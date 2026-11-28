@@ -65,6 +65,24 @@ class FusionPbxConfigService
         Log::info("FreeSWITCH extension config written: {$path}", ['domain' => $domain]);
     }
 
+    public function snapshotExtensionConfig(Extension $extension, string $domain): ?string
+    {
+        $path = "{$this->confDir}/directory/{$domain}/{$extension->number}.xml";
+        return File::exists($path) ? File::get($path) : null;
+    }
+
+    public function restoreExtensionConfig(Extension $extension, string $domain, ?string $snapshot): void
+    {
+        if ($snapshot === null) {
+            $this->deleteExtensionConfig($extension, $domain);
+            return;
+        }
+
+        $dir = "{$this->confDir}/directory/{$domain}";
+        $this->ensureDir($dir);
+        File::replace("{$dir}/{$extension->number}.xml", $snapshot);
+    }
+
     public function deleteExtensionConfig(Extension $extension, string $domain = 'default'): void
     {
         $path = "{$this->confDir}/directory/{$domain}/{$extension->number}.xml";
