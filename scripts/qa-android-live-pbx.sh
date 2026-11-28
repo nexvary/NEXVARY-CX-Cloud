@@ -52,7 +52,8 @@ printf '::add-mask::%s\n' "$pairing" "$old_password" "$replacement"
 certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)"
 (
   cd android
-  bash ./gradlew :app:connectedDebugAndroidTest --no-daemon \
+  java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain \
+    :app:connectedDebugAndroidTest --no-daemon \
     -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.LiveExtensionTest \
     -Pandroid.testInstrumentationRunnerArguments.pbxUrl=https://localhost:8443/ \
     "-Pandroid.testInstrumentationRunnerArguments.pbxCertificate=$certificate" \
