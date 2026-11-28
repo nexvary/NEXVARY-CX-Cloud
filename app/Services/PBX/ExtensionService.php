@@ -154,7 +154,9 @@ class ExtensionService
     {
         $domain = $this->resolveDomain($extension);
         $this->config->deleteExtensionConfig($extension, $domain);
-        $this->fs->reloadDialplan();
+        if (!$this->fs->reloadDialplan()) {
+            abort(503, 'FreeSWITCH configuration reload failed.');
+        }
     }
 
     public function getRegistrationStatus(Extension $extension): array
