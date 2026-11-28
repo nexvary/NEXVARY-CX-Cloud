@@ -1277,6 +1277,9 @@ jobs:
           }
           PHP
 
+      - name: Test — Gateway re-registration against an isolated Digest registrar
+        run: bash scripts/qa-registered-gateway.sh
+
       - name: Set up Java for live Android acceptance
         if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
         uses: actions/setup-java@v4

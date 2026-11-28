@@ -338,3 +338,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | TEL-003 Android gateway management | Partial | Native management supports drafts, edits, activation, deactivation, status and confirmed deletion. Gateway-only enrollment requires MFA and issues an expiring tenant-scoped token. PHP tests cover authorization and redaction, and Android CI runs lifecycle controls. | Collect run evidence and validate registered carrier use through the native screen. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-003 registered gateway recovery | Partial | Docker CI checks real Sofia registration before and after deactivation with an isolated Digest registrar and the same encrypted credential. | Collect CI evidence and verify an authorized third-party carrier account. |

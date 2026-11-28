@@ -344,3 +344,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Added one-time MFA enrollment for gateway-only administration. The native screen uses the shared web gateway routes for listing, draft creation, editing, activation, deactivation, deletion and Sofia state. Gateway credentials are omitted from responses.
 - Local PHP tests cover isolated enrollment, out-of-scope denial, tenant isolation and encrypted credentials. Native lifecycle interaction is exercised by the Android emulator workflow. External carrier tests still require an authorized account.
+
+## 2026-11-28 — TEL-003 authenticated registration lab
+
+- Added an isolated loopback SIP registrar that requires a valid Digest response from real Sofia. The Docker test exercises two independent successful registrations around disabling and reactivating the gateway. It uses synthetic credentials and never contacts a carrier.
+- Fixture syntax passed. PR #9 tracks the live registration evidence. Third-party carrier verification remains blocked by the lack of an authorized external test account.
