@@ -225,9 +225,8 @@ class FreeSwitchService
 
     public function reloadDialplan(string $context = ''): bool
     {
-        $cmd = $context ? "reloadxml" : "reloadxml";
-        $result = $this->api($cmd);
-        return $result !== false;
+        $result = $this->api('reloadxml');
+        return $result !== false && preg_match('/^\\+OK(?:\\s|$)/', trim($result)) === 1;
     }
 
     public function reloadSipProfiles(string $profile = 'external'): bool
