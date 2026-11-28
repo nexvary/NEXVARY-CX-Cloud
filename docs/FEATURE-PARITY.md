@@ -321,6 +321,14 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
+| TEL-002 native Android with a live PBX | Partial | Docker CI runs Android instrumentation against the live Laravel and FreeSWITCH stack over lab TLS. It exchanges a one-time scoped enrollment, drives the extension screen and checks the resulting credential with SIPp. | Collect run evidence on PR #7 and verify deployment enrollment on a physical device if required. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-002 inventory of shared legacy SIP files | Partial | A read-only command inventories an isolated copy, reports match or review status, and never prints credential material. A synthetic filesystem and SQLite test verified a unique match and preserved input files. | Run against the operator’s isolated migration copy and matching database. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
 | CX02.002 / TEL-003 gateway settings without credential replacement | Partial | Gateway edits apply the selected host, port, transport, proxy and caller-ID setting. The existing credential is preserved in protected XML. The database and XML roll back when Sofia rejects an active edit. Tests cover successful edits and simulated failure. Docker CI exercises a real Sofia gateway using a loopback address. | Verify registered-provider behavior with an authorized test account and native Android gateway parity. |
 
 | Requirement | Status | Implementation and evidence | Remaining acceptance |

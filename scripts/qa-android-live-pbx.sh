@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source scripts/qa-android-emulator.sh
+
+compose=(docker compose --env-file deploy/.env)
+tls_fixture="$(mktemp -d "$RUNNER_TEMP/nexvary-android-tls.XXXXXX")"
+trap 'docker rm -f nexvary-android-tls >/dev/null 2>&1 || true; kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true; rm -rf "$tls_fixture"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' \
+  -keyout "$tls_fixture/key.pem" -out "$tls_fixture/cert.pem" 2>/dev/null
+cat > "$tls_fixture/proxy.conf" <<CONF
+server {
+  listen 127.0.0.1:8443 ssl;
+  ssl_certificate /fixture/cert.pem;
+  ssl_certificate_key /fixture/key.pem;
+  location /api/mobile/v1/ {
+    proxy_pass http://127.0.0.1:${HTTP_PORT:-8080};
+    proxy_set_header Host $DOMAIN;
+    proxy_set_header X-Forwarded-Proto https;
+    access_log off;
+  }
+}
+CONF
+docker run --rm -d --network host --name nexvary-android-tls \
+  -v "$tls_fixture:/fixture:ro" -v "$tls_fixture/proxy.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine >/dev/null
+adb reverse tcp:8443 tcp:8443
+curl --silent --show-error --cacert "$tls_fixture/cert.pem" --retry 6 --retry-connrefused https://localhost:8443/api/mobile/v1/status >/dev/null
+
+bootstrap="$( "${compose[@]}" exec -T app php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+abort_unless(app()->environment('ci'), 403);
+$tenant = App\Models\Tenant::create(['name' => 'Android test', 'slug' => 'ci-android-device', 'status' => 'active']);
+$actor = App\Models\User::create([
+    'tenant_id' => $tenant->id, 'name' => 'Android test', 'email' => 'device-test@example.invalid',
+    'password' => Illuminate\Support\Facades\Hash::make(bin2hex(random_bytes(24))), 'mfa_enabled' => true,
+]);
+$actor->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+auth()->setUser($actor);
+$oldPassword = bin2hex(random_bytes(16));
+$app->make(App\Services\PBX\ExtensionService::class)->create(['number' => '7766', 'sip_password' => $oldPassword]);
+$token = $actor->createToken('ci-device-pair', ['mobile.pair', 'mobile.pair.extensions'], now()->addMinutes(12));
+echo $token->plainTextToken, ' ', $oldPassword;
+PHP
+)"
+read -r pairing old_password <<< "$bootstrap"
+test -n "$pairing" && test -n "$old_password"
+replacement="$(openssl rand -hex 16)"
+printf '::add-mask::%s\n' "$pairing" "$old_password" "$replacement"
+certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)"
+(
+  cd android
+  bash ./gradlew :app:connectedDebugAndroidTest --no-daemon \
+    -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.LiveExtensionTest \
+    -Pandroid.testInstrumentationRunnerArguments.pbxUrl=https://localhost:8443/ \
+    "-Pandroid.testInstrumentationRunnerArguments.pbxCertificate=$certificate" \
+    "-Pandroid.testInstrumentationRunnerArguments.pbxPairingToken=$pairing" \
+    "-Pandroid.testInstrumentationRunnerArguments.pbxReplacement=$replacement"
+)
+for scenario in register_ext register_expect_403; do
+  sed 's/ci-tenant-a\.pbx\.test/ci-android-device.pbx/g' "/tmp/$scenario.xml" > "$tls_fixture/$scenario.xml"
+done
+sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local -sf "$tls_fixture/register_expect_403.xml" -s 7766 -ap "$old_password" -m 1 -t u1 -timeout 15 >/dev/null
+sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local -sf "$tls_fixture/register_ext.xml" -s 7766 -ap "$replacement" -m 1 -t u1 -timeout 15 >/dev/null
+echo "PASS: live Android pairing, extension controls and replacement SIP credential"

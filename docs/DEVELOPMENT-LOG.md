@@ -319,6 +319,16 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Interruption recovery now revokes contacts that may have authenticated with an uncommitted credential. Docker CI terminates a worker after a real reload, then checks that the interrupted credential and contact are removed, the other tenant's contact stays active, and the committed password still registers. SQLite regression passed 230 tests and 1,303 assertions with one PostgreSQL-only test skipped. Android emulator setup now uses an explicit shared AVD directory after the SDK and emulator resolved different defaults.
 
+## 2026-11-28 — TEL-002 Android against live FreeSWITCH
+
+- Added a Docker CI acceptance scenario using Android instrumentation, the actual pairing client and extension screen, a test-only TLS certificate, and live Laravel/FreeSWITCH. SIPp checks the old and replacement credentials after the native disable/re-enable sequence.
+- Local validation: Bash syntax and diff checks. Android instrumentation and real SIP outcomes are tracked on draft PR #7. The scenario uses an isolated seeded enrollment rather than a production account.
+
+## 2026-11-28 — TEL-002 legacy ownership inventory
+
+- Added a read-only inventory for a copied shared SIP directory. It compares each candidate with the tenant, extension record and original ownership evidence and reports ambiguous entries for review without displaying credentials.
+- A SQLite feature test verified one match, one unresolved file, and identical input XML after the scan. Inventory of a real migration copy requires that copy and its matching database. The isolated Android scenario reached emulator boot and seeded its PBX; this batch also invokes the non-executable Gradle wrapper via Bash.
+
 ## 2026-11-28 — CX02.002 / TEL-003 gateway edits
 
 - Gateway edits now regenerate the protected FreeSWITCH configuration when provisioning fields change. Existing credentials stay in the XML when the form leaves the password blank. Active edits require a targeted Sofia acknowledgement. An unsuccessful edit restores the prior XML and rolls back the database. Draft gateways do not register when FreeSWITCH reloads.

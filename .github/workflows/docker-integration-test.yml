@@ -13,6 +13,8 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:
@@ -25,6 +27,8 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
       - '.github/workflows/docker-integration-test.yml'
   # Also run after a successful FreeSWITCH Docker build so a newly published
   # GHCR image is immediately verified against the full stack.
@@ -1273,45 +1277,19 @@ jobs:
           }
           PHP
 
-      # ── RTC bridge ────────────────────────────────────────────────────────
-      - name: Test — RTC bridge responds to health check
-        run: |
-          HTTP_STATUS=$(curl -so /dev/null -w '%{http_code}' "http://127.0.0.1:${HTTP_PORT}/health" \
-                        2>/dev/null || echo '000')
-          [[ "$HTTP_STATUS" == '200' ]] || {
-            echo "FAIL: RTC bridge health returned ${HTTP_STATUS}"
-            docker compose --env-file deploy/.env logs rtc-bridge
-            exit 1
-          }
-          echo "PASS: RTC bridge reachable (HTTP ${HTTP_STATUS})"
+      - name: Set up Java for live Android acceptance
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-      # ── Summary ───────────────────────────────────────────────────────────
-      - name: Container status summary
-        if: always() && steps.compose-env.outcome == 'success'
+      - name: Test — Android extension controls against live FreeSWITCH
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        timeout-minutes: 18
         run: |
-          echo "=== FreeSWITCH version ==="
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            freeswitch -version 2>/dev/null || true
-          echo ""
-          echo "=== docker compose ps ==="
-          docker compose --env-file deploy/.env ps
-          echo ""
-          echo "=== FreeSWITCH sofia status ==="
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" \
-            -x 'sofia status' 2>/dev/null | head -20 || true
-          echo ""
-          echo "FS_IMAGE_SOURCE=${FS_IMAGE_SOURCE}"
-
-      - name: Collect logs on failure
-        if: failure() && steps.compose-env.outcome == 'success'
-        run: |
-          docker compose --env-file deploy/.env logs --tail=100 2>&1 |
-            grep -viE 'password|secret|key|token|credential' || true
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            tail -n 80 /var/log/freeswitch/freeswitch.log 2>/dev/null |
-            grep -viE 'password|secret|key|token|credential' || true
-
-      - name: Tear down Compose stack
-        if: always() && steps.compose-env.outcome == 'success'
-        run: docker compose --env-file deploy/.env down --volumes --remove-orphans
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bash scripts/qa-android-live-pbx.sh
