@@ -255,3 +255,6 @@ Owner approved master plan. PR #6 targets feature/stage-1-foundation from docs/e
 - Tests: no runtime tests executed; documentation/static review only. PR workflow lookup returned no runs at time of inspection; not evidence of passing CI.
 - Merge status: PR open, not merged. No application or production changes.
 - Next: inspect existing Docker integration PR/workflows, config service and web/mobile extension lifecycle tests; resolve TEL-002 first with focused regression tests. Complete remaining Phase 00 inventory and matrix migration incrementally.
+
+## 2026-11-28 — TEL-002 incremental implementation (partial)
+Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Commits 21c9ac9, 6057dd3, c8be2509, b1f20e0. Added controller validation and reactivation guard, strict reloadxml acknowledgement, domain-only deletion and compensation on failed disabled activation. No runtime tests executed. Active password changes can still diverge on reload failure; disable path still needs failure handling and registration revocation. Legacy cleanup requires ownership-verified migration. Next: snapshot/restore, shared lifecycle, UI/mobile parity and regression/live tests. Not merged; draft review only.
