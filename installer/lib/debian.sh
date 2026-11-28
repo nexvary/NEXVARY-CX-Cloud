@@ -48,7 +48,13 @@ nx_add_sury_php() {
 
 nx_install_php_debian() {
   nx_step "Installing PHP 8.3 and required extensions"
-  nx_add_sury_php
+  if [[ "${NX_OS_ID:-}" == 'ubuntu' && "${NX_OS_VERSION:-}" == '24.04' ]]; then
+    # Ubuntu Noble already packages PHP 8.3 and its extensions.
+    nx_apt_update
+    _apt install -y ca-certificates curl gnupg
+  else
+    nx_add_sury_php
+  fi
 
   local packages=(
     php8.3-cli php8.3-fpm
