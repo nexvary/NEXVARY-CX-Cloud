@@ -83,9 +83,9 @@ Update this file in the same commit as development work. Do not infer prior comp
 | Item | Status | Evidence / Notes |
 |------|--------|-----------------|
 | IVR | Partial | `IvrProvisioningService` writes `autoload_configs/ivr.conf.d/nexvary-ivr-{id}.xml`. Wired into `IvrController` store/update/destroy. 2 Pest tests. |
-| Ring groups | Partial | `RingGroupProvisioningService` writes dialplan XML with bridge application (simultaneous/sequential). Wired into `RingGroupController`. 3 Pest tests. |
+| Ring groups | Partial | `RingGroupProvisioningService` writes dialplan XML with bridge application (simultaneous/sequential). Wired into `RingGroupController`. The Pest bridge test exercises two related members in the rendered dial string. Live call acceptance remains open. |
 | Queues | Partial | `QueueProvisioningService` writes `autoload_configs/fifo.conf.d/` XML + dialplan entry. Wired into `CallQueueController`. |
-| Agents | Partial | `CallAgent` model (tenant-scoped, extension FK, skill level, status). `CallAgentController` CRUD + status toggle. Agents/Index.tsx + Form.tsx. 4 Pest tests. |
+| Agents | Partial | `CallAgent` model (tenant-scoped, extension FK, skill level, status). `CallAgentController` CRUD + status toggle. Agents/Index.tsx + Form.tsx. Pest HTTP fixtures exercise the installed application using an administrator role. |
 | Distribution strategies | Partial | `call_queues.strategy` column (existing). Ring group strategy (simultaneous/sequential/ordered) used by `RingGroupProvisioningService`. |
 | Operator panel / live calls | Partial | `CallCenter/Live.tsx` page exists; mock data only |
 | Authorized hangup | Missing | Not implemented |

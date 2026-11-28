@@ -245,3 +245,10 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Updated FEATURE-PARITY.md from Missing → Partial (no OS-level test yet).
 
 **Next task:** Verify CI on this commit. Then CX03 call features (transfer, hold, parking, DND, forwarding, feature codes, MoH).
+
+## 2026-11-28 — Foundation CI stabilization (CX02, CX04)
+
+- Baseline [application CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/45949701468) on `36cc726` reported 13 failing PHP tests and a type error in the organization form. The baseline TypeScript error also reproduced locally.
+- Isolated the CI FreeSWITCH configuration directory, corrected ring-group member collection handling and IVR/dialplan error logging, fixed the call-agent administrator fixture, and removed the unsupported domain input from the organization form.
+- Local `npm run typecheck`, `npm run lint`, `npm run build`, and `node scripts/check-translations.js` passed. Lint reported six existing warnings. PostgreSQL and Docker confirmation is tracked on the draft pull request from `fix/foundation-app-ci`.
+- Merge status: pending draft review. Next: TEL-002 standalone prerequisites and recovery, and native Android acceptance in PR #7.
