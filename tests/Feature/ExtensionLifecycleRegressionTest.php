@@ -283,11 +283,13 @@ it('restores the old XML from an interrupted operation that did not commit', fun
         'creating' => false,
         'deleting' => false,
         'present' => true,
+        'revoke_on_rollback' => true,
     ]);
     $journal = "{$this->confDir}/directory/.nexvary-extension-operation";
     expect(File::get($journal))->not->toContain('synthetic-old-password');
     $this->configWriter->writeExtensionConfig($this->extension, 'uncommitted-synthetic-password', $this->domain);
     $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
 
     $this->artisan('nexvary:pbx:recover-extension')->assertSuccessful();
 
@@ -309,6 +311,7 @@ it('keeps the applied XML when a worker exited after the database committed', fu
         'creating' => false,
         'deleting' => false,
         'present' => true,
+        'revoke_on_rollback' => true,
     ]);
     $this->configWriter->writeExtensionConfig($this->extension, 'committed-synthetic-password', $this->domain);
     $this->extension->forceFill(['pbx_operation_id' => $id])->save();

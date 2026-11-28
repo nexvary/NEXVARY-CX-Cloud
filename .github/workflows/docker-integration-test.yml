@@ -1089,7 +1089,7 @@ jobs:
           echo "Directory check after restart: ${DIR_CHECK}"
           echo "PASS: Persistence after restart verified"
 
-      - name: Test — SIP extension disable, revocation and re-enable
+      - name: Test — SIP extension lifecycle and interrupted worker recovery
         run: |
           set -euo pipefail
           replacement=$(openssl rand -hex 16)
@@ -1144,6 +1144,62 @@ jobs:
           register /tmp/register_ext.xml "$replacement"
           [[ "$(registration "$domain_a")" == sofia/* ]]
           echo "PASS: disable revoked only the intended contact and re-enable required the replacement password"
+
+          interrupted=$(openssl rand -hex 16)
+          echo "::add-mask::$interrupted"
+          "${compose[@]}" exec -T -e CI_INTERRUPTED_PASSWORD="$interrupted" app php <<'PHP' &
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $extension = App\Models\Extension::forTenant($tenant->id)->where('number', '1001')->firstOrFail();
+          $pbx = new class($app->make(App\Services\PBX\FreeSwitchService::class))
+              extends App\Services\PBX\FreeSwitchService {
+              public function __construct(private readonly App\Services\PBX\FreeSwitchService $live) {}
+
+              public function reloadDialplan(string $context = ''): bool
+              {
+                  if (!$this->live->reloadDialplan($context)) {
+                      throw new RuntimeException('Could not load the staged XML.');
+                  }
+                  file_put_contents('/tmp/nexvary-extension-worker.pid', (string) getmypid());
+                  sleep(45);
+                  throw new RuntimeException('The test worker was not terminated.');
+              }
+          };
+          $service = new App\Services\PBX\ExtensionService(
+              $app->make(App\Services\PBX\FusionPbxConfigService::class), $pbx
+          );
+          $service->setEnabled($extension, true, getenv('CI_INTERRUPTED_PASSWORD'));
+          PHP
+          worker_client=$!
+
+          for attempt in $(seq 1 30); do
+            if "${compose[@]}" exec -T app test -s /tmp/nexvary-extension-worker.pid; then
+              break
+            fi
+            [[ "$attempt" != 30 ]] || { echo "Worker did not complete the staged reload"; exit 1; }
+            sleep 0.5
+          done
+          register /tmp/register_ext.xml "$interrupted"
+          "${compose[@]}" exec -T app sh -ec '
+            worker=$(cat /tmp/nexvary-extension-worker.pid)
+            case "$worker" in ""|*[!0-9]*) exit 1;; esac
+            kill -KILL "$worker"
+          '
+          if wait "$worker_client"; then
+            echo "The extension worker unexpectedly completed"
+            exit 1
+          fi
+
+          "${compose[@]}" exec -T app php artisan nexvary:pbx:recover-extension
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+          [[ "$(registration "$domain_b")" == "$tenant_b_contact" ]]
+          register /tmp/register_expect_403.xml "$interrupted"
+          register /tmp/register_ext.xml "$replacement"
+          echo "PASS: worker recovery restored the committed SIP credential after a real reload"
 
       # ── RTC bridge ────────────────────────────────────────────────────────
       - name: Test — RTC bridge responds to health check

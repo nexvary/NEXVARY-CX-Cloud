@@ -88,7 +88,7 @@ class ExtensionService
             $apply($extension, function (string $domain) use ($extension, $sipPassword) {
                 $this->config->ensureDomainDialplanDir($domain);
                 $this->config->writeExtensionConfig($extension, $sipPassword, $domain);
-            });
+            }, credentialChanged: true);
 
             return $extension->refresh();
         });
@@ -182,7 +182,10 @@ class ExtensionService
     {
         $extension->sip_password = $this->hashPassword($password);
         $apply($extension, fn (string $domain) =>
-            $this->config->writeExtensionConfig($extension, $password, $domain), revoke: $revoke);
+            $this->config->writeExtensionConfig($extension, $password, $domain),
+            revoke: $revoke,
+            credentialChanged: true,
+        );
     }
 
     private function applyExtensionSettings(Extension $extension, Closure $apply): void
@@ -234,6 +237,7 @@ class ExtensionService
                 bool $revoke = false,
                 bool $skipMissing = false,
                 bool $present = true,
+                bool $credentialChanged = false,
             ) use (&$rollback, $deleting) {
                 $domain = $this->resolveDomain($target);
                 $snapshot = $this->config->snapshotExtensionConfig($target, $domain);
@@ -253,6 +257,7 @@ class ExtensionService
                     'creating' => $target->wasRecentlyCreated,
                     'deleting' => $deleting,
                     'present' => $present,
+                    'revoke_on_rollback' => $credentialChanged,
                 ]);
                 $rollback = fn () => $this->restoreAfterFailure($target, $domain, $snapshot);
                 $write($domain);
@@ -339,6 +344,10 @@ class ExtensionService
             abort(503, 'FreeSWITCH configuration reload failed during extension recovery.');
         }
         $this->verifyDirectoryEntry($target, $domain, $committed ? $pending['present'] : $pending['snapshot'] !== null);
+        if (!$committed && ($pending['revoke_on_rollback'] ?? false)
+            && !$this->fs->revokeRegistrations($target->number, $domain)) {
+            abort(503, 'FreeSWITCH registration revocation failed during extension recovery.');
+        }
         $this->config->clearExtensionOperation();
     }
 
