@@ -286,3 +286,6 @@ Baseline application revision: `36cc726cc51dc16f106f032ac588f571c73bfe23` (PR #6
 | CX02.003 / QA-001 | 02 | Live SIP and RTP regression gate | Historical matrix reports Docker runs 45906906767 and 45908854069; not independently revalidated in this batch | Partial | Docker integration workflow; existing CX02 registration row | Inspect run artifacts and rerun registration, bidirectional RTP and tenant isolation at current revision | Historical reported evidence / current unverified | P1: inspect existing PR #1 and workflows before adding duplicate tests |
 
 No runtime changes or live tests in this baseline batch. Remaining CX requirements retain existing statuses pending individual evidence reconciliation.
+
+### TEL-002 incremental update (2026-11-28)
+CX02.001 remains **Partial**. Commits 21c9ac9, 6057dd3, c8be2509, b1f20e0 add replacement credential validation, positive reloadxml acknowledgement, domain-scoped deletion and failed disabled-activation compensation. Static review only; no tests executed. Remaining: active credential snapshot rollback, disable failure handling, UI/mobile parity, legacy migration ownership verification, registration revocation and live SIP tests. Do not merge until these gaps and regressions are addressed.
