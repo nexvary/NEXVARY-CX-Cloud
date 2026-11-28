@@ -73,11 +73,8 @@ class FusionPbxConfigService
             Log::info("FreeSWITCH extension config removed: {$path}");
         }
 
-        // Also remove from legacy default path if it exists (migration safety)
-        $legacy = "{$this->confDir}/directory/default/{$extension->number}.xml";
-        if (File::exists($legacy)) {
-            File::delete($legacy);
-        }
+        // Legacy shared-directory cleanup requires a separate ownership-verified migration.
+        // Never delete another domain's directory entry by extension number alone.
     }
 
     public function updateExtensionVariable(Extension $extension, string $key, string $value, string $domain = 'default'): void
