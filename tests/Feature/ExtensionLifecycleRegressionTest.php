@@ -3,6 +3,7 @@
 use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\ExtensionService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,6 +43,7 @@ it('disables and re-enables with a replacement password without touching another
     $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-other-password', $otherDomain);
     $otherXml = $this->configWriter->snapshotExtensionConfig($this->extension, $otherDomain);
     $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
 
     $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])
         ->assertOk()->assertJson(['enabled' => false]);
@@ -93,6 +95,7 @@ it('requires mobile admin ability and denies another tenant extension', function
     $adminToken = $this->admin->createToken('admin-test', ['mobile', 'mobile.admin'])->plainTextToken;
 
     $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
     $this->withToken($readToken)->postJson($endpoint . $this->extension->id . '/enabled', ['enabled' => false])
         ->assertForbidden();
     auth()->forgetGuards();
@@ -102,4 +105,84 @@ it('requires mobile admin ability and denies another tenant extension', function
     $this->withToken($adminToken)->postJson($endpoint . $this->extension->id . '/enabled', ['enabled' => false])
         ->assertOk()->assertJson(['enabled' => false]);
     expect($this->extension->fresh()->enabled)->toBeFalse();
+});
+
+it('restores the credential and keeps an enabled extension if registration revocation fails', function () {
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(false);
+
+    $this->actingAs($this->admin)->patchJson('/pbx/extensions/' . $this->extension->id, [
+        'sip_password' => 'synthetic-rotation-password',
+    ])->assertStatus(503);
+
+    expect($this->extension->fresh()->sip_password)->toBe(hash('sha256', 'synthetic-old-password'));
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
+});
+
+it('uses current persisted state when a stale request tries to rotate a disabled extension', function () {
+    $this->actingAs($this->admin);
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+    $service = app(ExtensionService::class);
+
+    $service->setEnabled($this->extension, false);
+    expect($this->extension->enabled)->toBeTrue();
+
+    expect(fn () => $service->update($this->extension, ['sip_password' => 'synthetic-stale-password']))
+        ->toThrow(Illuminate\Validation\ValidationException::class);
+    expect($this->extension->fresh()->enabled)->toBeFalse();
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBeNull();
+});
+
+it('persists escaped XML, restricts its mode, and withholds credentials from Inertia responses', function () {
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $password = '  example & < > " \' password  ';
+    $number = '6002';
+
+    $this->actingAs($this->admin)->post('/pbx/extensions', [
+        'number' => $number, 'sip_password' => $password, 'description' => 'Sales "Support"',
+    ])->assertRedirect('/pbx/extensions');
+
+    $extension = Extension::where('number', $number)->firstOrFail();
+    $path = "{$this->confDir}/directory/{$this->domain}/{$number}.xml";
+    expect(fileperms($path) & 0777)->toBe(0640);
+    $xml = simplexml_load_file($path);
+    expect((string) $xml->xpath('//param[@name="password"]')[0]['value'])->toBe($password);
+    expect((string) $xml->xpath('//variable[@name="effective_caller_id_name"]')[0]['value'])->toBe('Sales "Support"');
+
+    $this->get('/pbx/extensions/' . $extension->id . '/edit')->assertOk()
+        ->assertInertia(fn ($page) => $page->component('PBX/Extensions/Form')
+            ->missing('extension.sip_password')->missing('extension.voicemail_pin'));
+});
+
+it('rolls back failed creation and deletion through the normal extension routes', function () {
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->times(4)->andReturn(false, true, false, true);
+
+    $this->actingAs($this->admin)->postJson('/pbx/extensions', ['number' => '6002'])->assertStatus(503);
+    $this->assertDatabaseMissing('extensions', ['number' => '6002']);
+    expect(File::exists("{$this->confDir}/directory/{$this->domain}/6002.xml"))->toBeFalse();
+
+    $this->deleteJson('/pbx/extensions/' . $this->extension->id)->assertStatus(503);
+    $this->assertDatabaseHas('extensions', ['id' => $this->extension->id]);
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
+});
+
+it('prevents invalid extension identifiers from entering configuration paths', function () {
+    $this->actingAs($this->admin)->postJson('/pbx/extensions', ['number' => '../outside'])
+        ->assertUnprocessable()->assertJsonValidationErrors('number');
+});
+
+it('reports mobile registrations only for the exact enabled tenant SIP account', function () {
+    $token = $this->admin->createToken('read-status-test', ['mobile'])->plainTextToken;
+    $this->fs->shouldReceive('getRegistrations')->twice()->andReturn(
+        [['reg_user' => '1001', 'realm' => 'other.test']],
+        [['reg_user' => '1001', 'realm' => $this->domain]]
+    );
+
+    $this->withToken($token)->getJson('/api/mobile/v1/extensions')
+        ->assertOk()->assertJsonPath('data.0.registered', false);
+    $this->getJson('/api/mobile/v1/extensions')
+        ->assertOk()->assertJsonPath('data.0.registered', true);
 });

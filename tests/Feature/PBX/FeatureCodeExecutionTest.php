@@ -15,11 +15,9 @@ beforeEach(function () {
     $this->tenant = Tenant::factory()->create();
     $this->user   = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $this->fs     = Mockery::mock(FreeSwitchService::class);
-    $this->config = Mockery::mock(FusionPbxConfigService::class)->makePartial();
-    $this->config->shouldReceive('writeExtensionConfig')->andReturn(null)->byDefault();
-    $this->config->shouldReceive('updateExtensionVariable')->andReturn(null)->byDefault();
-    $this->config->shouldReceive('disableExtensionInFreeSWITCH')->andReturn(null)->byDefault();
-    $this->config->shouldReceive('ensureDialplanContext')->andReturn(null)->byDefault();
+    $this->config = Mockery::mock(FusionPbxConfigService::class);
+    $this->config->shouldReceive('withExtensionLock')->andReturnUsing(fn (Closure $operation) => $operation());
+    $this->config->shouldReceive('snapshotExtensionConfig')->andReturn(null);
     $this->service = new ExtensionService($this->config, $this->fs);
 });
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\Extension;
 use App\Services\PBX\ExtensionService;
+use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -13,6 +14,8 @@ use Inertia\Response;
 
 class ExtensionController extends Controller
 {
+    private const SIP_PASSWORD_RULES = ['nullable', 'string', 'min:8', 'max:128', 'regex:/\A(?!.*\$\$\{)[^\p{Cc}]*\z/u'];
+
     public function __construct(
         private readonly ExtensionService $extensions,
     ) {}
@@ -35,15 +38,14 @@ class ExtensionController extends Controller
 
         $validated = $request->validate([
             'number' => [
-                'required', 'string', 'max:20',
+                'required', 'string', 'regex:' . FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
                 // Unique within the tenant, allowing two tenants to both have ext 1001
                 Rule::unique('extensions', 'number')
-                    ->where('tenant_id', $tenantId)
-                    ->withoutTrashed(),
+                    ->where('tenant_id', $tenantId),
             ],
             'description'  => ['nullable', 'string', 'max:255'],
             'call_timeout' => ['integer', 'min:10', 'max:120'],
-            'sip_password' => ['nullable', 'string', 'min:8'],
+            'sip_password' => self::SIP_PASSWORD_RULES,
         ]);
 
         $this->extensions->create($validated);
@@ -54,7 +56,7 @@ class ExtensionController extends Controller
 
     public function show(Extension $extension): Response
     {
-        return Inertia::render('PBX/Extensions/Show', compact('extension'));
+        return $this->edit($extension);
     }
 
     public function edit(Extension $extension): Response
@@ -67,7 +69,7 @@ class ExtensionController extends Controller
         $validated = $request->validate([
             'description'  => ['nullable', 'string', 'max:255'],
             'call_timeout' => ['integer', 'min:10', 'max:120'],
-            'sip_password' => ['nullable', 'string', 'min:8'],
+            'sip_password' => self::SIP_PASSWORD_RULES,
         ]);
 
         $this->extensions->update($extension, $validated);
@@ -88,7 +90,7 @@ class ExtensionController extends Controller
     {
         $validated = $request->validate([
             'enabled' => ['required', 'boolean'],
-            'sip_password' => ['nullable', 'string', 'min:8'],
+            'sip_password' => self::SIP_PASSWORD_RULES,
         ]);
         $enabled = (bool) $validated['enabled'];
 
@@ -106,7 +108,7 @@ class ExtensionController extends Controller
     public function setForward(Request $request, Extension $extension): JsonResponse
     {
         $request->validate([
-            'number'  => ['nullable', 'string'],
+            'number'  => ['nullable', 'string', 'regex:/\A\+?[0-9]{1,20}\z/'],
             'enabled' => ['boolean'],
         ]);
 

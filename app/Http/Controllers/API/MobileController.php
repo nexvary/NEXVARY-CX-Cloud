@@ -7,6 +7,7 @@ use App\Models\CallRecord;
 use App\Models\Extension;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
+use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
@@ -86,16 +87,19 @@ class MobileController extends Controller
 
     public function extensions(): JsonResponse
     {
-        $extensions = Extension::latest()->get(['id', 'number', 'description', 'enabled']);
-        $registrations = $this->pbx->getRegistrations();
-        $registeredNumbers = collect($registrations)->pluck('user')->flip();
+        $extensions = Extension::latest()->get(['id', 'tenant_id', 'number', 'description', 'enabled']);
+        $domains = Tenant::whereKey($extensions->pluck('tenant_id')->filter()->unique()->values()->all())
+            ->get()->mapWithKeys(fn (Tenant $tenant) => [$tenant->id => strtolower($tenant->sipDomain())]);
+        $registered = collect($this->pbx->getRegistrations())
+            ->map(FreeSwitchService::registrationIdentity(...))->filter()->flip();
 
         $result = $extensions->map(fn($e) => [
             'id'          => $e->id,
             'number'      => $e->number,
             'description' => $e->description,
             'enabled'     => $e->enabled,
-            'registered'  => $registeredNumbers->has($e->number),
+            'registered'  => $e->enabled && isset($domains[$e->tenant_id])
+                && $registered->has($e->number . '@' . $domains[$e->tenant_id]),
         ]);
 
         return response()->json(['data' => $result, 'total' => $result->count()]);

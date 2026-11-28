@@ -333,5 +333,21 @@
     "route_deleted": "Route removed.",
     "freeze_activated": "Emergency freeze activated. Outbound calls are now blocked.",
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
+  },
+  "extensions": {
+    "enable": "Enable",
+    "disable": "Disable",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "confirm_disable": "Disable extension {{number}}?",
+    "state_error": "The extension status could not be changed. Please try again.",
+    "new_password": "New SIP password",
+    "edit": "Edit extension {{number}}",
+    "create": "Add extension",
+    "back": "Back to extensions",
+    "number": "Extension number",
+    "description": "Display name",
+    "timeout": "Ring timeout (seconds)",
+    "save": "Save"
   }
 }
