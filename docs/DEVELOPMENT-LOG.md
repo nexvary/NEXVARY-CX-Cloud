@@ -324,3 +324,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Gateway edits now regenerate the protected FreeSWITCH configuration when provisioning fields change. Existing credentials stay in the XML when the form leaves the password blank. Active edits require a targeted Sofia acknowledgement. An unsuccessful edit restores the prior XML and rolls back the database. Draft gateways do not register when FreeSWITCH reloads.
 - Regression tests use the real filesystem, SQLite and simulated ESL to verify credential preservation and compensation. Docker CI checks the running loopback gateway with no external provider.
 - Draft branch `feature/tel-003-trunk-edit-reconcile` builds on PR #7. Remaining acceptance includes credential continuity after a separate deactivate/reactivate cycle, registered-carrier behavior with an authorized test account, and Android gateway parity.
+
+## 2026-11-28 — TEL-003 trunk credential continuity
+
+- Draft gateways keep SIP credentials encrypted at rest. The shared lifecycle adopts known legacy XML before removing it on disable and restores its credential on activation. Active edits, activation and deactivation use the same lock and transaction. An offline explicit disable removes the file and reports that Sofia was unreachable.
+- Local SQLite regression passed 233 tests and 1,333 assertions, with one PostgreSQL-only test skipped. Docker acceptance exercises separate deactivate/reactivate operations on a live loopback gateway. Draft PR #9 remains open.

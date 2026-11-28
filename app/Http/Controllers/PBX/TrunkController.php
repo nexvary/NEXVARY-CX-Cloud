@@ -7,15 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\TrunkLifecycleService;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use RuntimeException;
 
 class TrunkController extends Controller
 {
@@ -24,6 +22,7 @@ class TrunkController extends Controller
     public function __construct(
         private readonly FreeSwitchService $pbx,
         private readonly FusionPbxConfigService $config,
+        private readonly TrunkLifecycleService $lifecycle,
     ) {}
 
     public function index(): Response
@@ -78,9 +77,11 @@ class TrunkController extends Controller
 
         $password = $validated['sip_password'] ?? '';
         unset($validated['sip_password']);
-        $trunk = Trunk::create($validated);
-        $this->config->writeTrunkConfig($trunk, $password);
-        $this->pbx->reloadSipProfiles();
+        $trunk = new Trunk($validated);
+        if ($password !== '') {
+            $trunk->sip_secret = $password;
+        }
+        $trunk->saveOrFail();
 
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_created'));
@@ -128,62 +129,10 @@ class TrunkController extends Controller
         $password = $validated['sip_password'] ?? '';
         unset($validated['sip_password']);
 
-        $this->config->withTrunkLock($trunk, function () use ($trunk, $validated, $password) {
-            $snapshot = null;
-            $written = false;
-            $active = false;
-            $requestedActivation = false;
-            $gateway = "nexvary-{$trunk->id}";
-
-            try {
-                DB::transaction(function () use ($trunk, $validated, $password, $gateway, &$active, &$snapshot, &$written, &$requestedActivation) {
-                    $current = Trunk::query()->lockForUpdate()->findOrFail($trunk->id);
-                    $active = $current->enabled;
-                    $current->fill($validated);
-
-                    if ($password !== '' || $current->isDirty(array_diff(array_keys($validated), ['name']))) {
-                        $snapshot = $this->config->snapshotTrunkConfig($current);
-                        $this->config->writeTrunkConfig($current, $password);
-                        $written = true;
-                        $requestedActivation = $current->enabled;
-                        $this->applyGatewayEdit($current, $gateway, $active);
-                    }
-                    if (!$current->save()) {
-                        throw new RuntimeException('Could not save the SIP gateway.');
-                    }
-                });
-            } catch (Throwable $failure) {
-                if ($written) {
-                    try {
-                        $this->config->restoreTrunkConfig($trunk, $snapshot);
-                        if ($active) {
-                            if (!$this->pbx->reloadGateway($gateway)) {
-                                Log::critical('SIP gateway rollback could not be acknowledged.', ['trunk_id' => $trunk->id]);
-                            }
-                        } elseif ($requestedActivation) {
-                            $this->pbx->api("sofia profile external killgw {$gateway}");
-                        }
-                    } catch (Throwable) {
-                        Log::critical('SIP gateway rollback could not restore its configuration.', ['trunk_id' => $trunk->id]);
-                    }
-                }
-                throw $failure;
-            }
-        });
+        $this->lifecycle->update($trunk, $validated, $password);
 
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_updated'));
-    }
-
-    private function applyGatewayEdit(Trunk $trunk, string $gateway, bool $wasActive): void
-    {
-        if ($trunk->enabled) {
-            abort_unless($this->pbx->reloadGateway($gateway), 503, 'FreeSWITCH did not apply the SIP gateway configuration.');
-        } elseif ($wasActive) {
-            $response = $this->pbx->api("sofia profile external killgw {$gateway}");
-            abort_unless($response !== false && str_starts_with(trim($response), '+OK'),
-                503, 'FreeSWITCH did not disable the SIP gateway.');
-        }
     }
 
     public function destroy(Trunk $trunk): \Illuminate\Http\RedirectResponse
@@ -215,7 +164,7 @@ class TrunkController extends Controller
      * Enable a gateway and register it with the SIP provider.
      *
      * Three-state model: configured (config file on disk) → enabled (DB flag) → registered (ESL state).
-     * Rollback: if FreeSWITCH is unreachable, the config file is removed and enabled stays false.
+     * A failed activation restores the prior configuration and saved state.
      */
     public function activate(Request $request, Trunk $trunk): JsonResponse
     {
@@ -225,29 +174,23 @@ class TrunkController extends Controller
             abort(403);
         }
 
-        // Stage an enabled configuration while keeping the saved flag unchanged until ESL acknowledges.
-        $snapshot = $this->config->snapshotTrunkConfig($trunk);
-        $pending = clone $trunk;
-        $pending->enabled = true;
-        $this->config->writeTrunkConfig($pending);
-
-        // Instruct FreeSWITCH to load the gateway; check ESL connectivity
-        $reloaded = $this->pbx->reloadGateway("nexvary-{$trunk->id}");
-
-        if (!$reloaded) {
-            $this->config->restoreTrunkConfig($trunk, $snapshot);
+        try {
+            $this->lifecycle->update($trunk, ['enabled' => true], $request->validate([
+                'sip_password' => self::PASSWORD_RULES,
+            ])['sip_password'] ?? null, forceApply: true);
+        } catch (HttpException $e) {
+            if ($e->getStatusCode() !== 503) {
+                throw $e;
+            }
 
             return response()->json([
-                'ok'         => false,
-                'configured' => $snapshot !== null,
-                'enabled'    => $trunk->enabled,
-                'status'     => 'ESL_ERROR',
-                'message'    => 'FreeSWITCH ESL is unreachable. Configuration rolled back.',
+                'ok' => false,
+                'configured' => $this->config->snapshotTrunkConfig($trunk) !== null,
+                'enabled' => $trunk->fresh()->enabled,
+                'status' => 'ESL_ERROR',
+                'message' => 'FreeSWITCH did not apply the gateway. Configuration rolled back.',
             ], 503);
         }
-
-        // ESL accepted the command — mark the trunk enabled in the database
-        $trunk->update(['enabled' => true]);
 
         // Query live registration state; the gateway may still be TRYING at this point
         $raw    = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") ?: '';
@@ -274,20 +217,14 @@ class TrunkController extends Controller
             abort(403);
         }
 
-        // Best-effort ESL kill (non-fatal if FreeSWITCH is unreachable)
-        $killed = $this->pbx->api("sofia profile external killgw nexvary-{$trunk->id}");
-
-        // Remove config file so the gateway cannot re-register on FreeSWITCH restart
-        $this->config->deleteTrunkConfig($trunk);
-
-        $trunk->update(['enabled' => false]);
+        $killed = $this->lifecycle->update($trunk, ['enabled' => false], allowOfflineDisable: true);
 
         return response()->json([
             'ok'         => true,
             'configured' => false,
             'enabled'    => false,
             'status'     => 'DISABLED',
-            'esl_killgw' => $killed !== false,
+            'esl_killgw' => $killed,
         ]);
     }
 

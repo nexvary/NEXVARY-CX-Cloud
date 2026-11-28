@@ -402,10 +402,10 @@ XML;
         return "{$this->confDir}/sip_profiles/external/nexvary-trunk-{$trunk->id}.xml";
     }
 
-    private function trunkPassword(Trunk $trunk, ?string $snapshot): string
+    public function trunkPassword(Trunk $trunk, ?string $snapshot): string
     {
         if ($snapshot === null) {
-            return $trunk->getRawOriginal('password') ?? '';
+            return $trunk->sip_secret ?? $trunk->getRawOriginal('password') ?? '';
         }
 
         $document = new DOMDocument();

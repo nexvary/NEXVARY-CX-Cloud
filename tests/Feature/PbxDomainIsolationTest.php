@@ -261,8 +261,8 @@ it('1C: trunk name must be unique within tenant', function () {
     [$tenant, $user] = makeIsolatedTenant('trunk.test.local');
     [$pbx, $config]  = mockExtServices();
 
-    $config->shouldReceive('writeTrunkConfig')->once();
-    $pbx->shouldReceive('reloadSipProfiles')->once()->andReturn(true);
+    $config->shouldNotReceive('writeTrunkConfig');
+    $pbx->shouldNotReceive('reloadSipProfiles');
 
     $this->actingAs($user)->post('/pbx/trunks', [
         'name'      => 'Primary SIP',

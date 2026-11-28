@@ -32,6 +32,7 @@ function mockPbxServices(): array
     $config = Mockery::mock(FusionPbxConfigService::class);
     $config->shouldReceive('withTrunkLock')->andReturnUsing(fn (Trunk $trunk, Closure $operation) => $operation())->byDefault();
     $config->shouldReceive('snapshotTrunkConfig')->andReturn(null)->byDefault();
+    $config->shouldReceive('trunkPassword')->andReturn('synthetic-gateway-password')->byDefault();
     app()->instance(FreeSwitchService::class, $pbx);
     app()->instance(FusionPbxConfigService::class, $config);
     return [$pbx, $config];
@@ -39,14 +40,12 @@ function mockPbxServices(): array
 
 // ── Create ────────────────────────────────────────────────────────────────────
 
-it('creates a trunk and writes the FreeSWITCH gateway config', function () {
+it('creates an encrypted trunk draft without loading a FreeSWITCH gateway', function () {
     [$tenant, $user] = makeTrunkAdmin();
     [$pbx, $config]  = mockPbxServices();
 
-    $config->shouldReceive('writeTrunkConfig')
-           ->once()
-           ->withArgs(fn ($trunk) => $trunk instanceof Trunk && $trunk->name === 'Test Trunk');
-    $pbx->shouldReceive('reloadSipProfiles')->once()->andReturn(true);
+    $config->shouldNotReceive('writeTrunkConfig');
+    $pbx->shouldNotReceive('reloadSipProfiles');
 
     $response = $this->actingAs($user)
         ->post('/pbx/trunks', [
@@ -54,24 +53,27 @@ it('creates a trunk and writes the FreeSWITCH gateway config', function () {
             'auth_mode' => 'credential',
             'sip_host'  => 'sip.example.com',
             'username'  => 'testuser',
+            'sip_password' => 'draft-secret',
         ]);
 
     $response->assertRedirect('/pbx/trunks');
     $this->assertDatabaseHas('trunks', [
         'name'     => 'Test Trunk',
         'sip_host' => 'sip.example.com',
-        'enabled'  => false, // new gateways default to disabled
+        'enabled'  => false,
     ]);
+    $draft = Trunk::withoutGlobalScopes()->where('name', 'Test Trunk')->firstOrFail();
+    expect($draft->sip_secret)->toBe('draft-secret');
+    expect($draft->getRawOriginal('sip_secret'))->not->toContain('draft-secret');
+    expect($draft->toArray())->not->toHaveKey('sip_secret');
 });
 
 it('derives SignalWire sip_host from space_name', function () {
     [$tenant, $user] = makeTrunkAdmin();
     [$pbx, $config]  = mockPbxServices();
 
-    $config->shouldReceive('writeTrunkConfig')
-           ->once()
-           ->withArgs(fn ($trunk) => $trunk->sip_host === 'my-space.sip.signalwire.com');
-    $pbx->shouldReceive('reloadSipProfiles')->once()->andReturn(true);
+    $config->shouldNotReceive('writeTrunkConfig');
+    $pbx->shouldNotReceive('reloadSipProfiles');
 
     $this->actingAs($user)
         ->post('/pbx/trunks', [
@@ -87,7 +89,7 @@ it('derives SignalWire sip_host from space_name', function () {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 
-it('updates a trunk and rewrites the config when a new password is supplied', function () {
+it('updates a disabled trunk and stores a replacement password encrypted', function () {
     [$tenant, $user] = makeTrunkAdmin();
     [$pbx, $config]  = mockPbxServices();
 
@@ -99,9 +101,7 @@ it('updates a trunk and rewrites the config when a new password is supplied', fu
         'enabled'   => false,
     ]);
 
-    $config->shouldReceive('writeTrunkConfig')
-           ->once()
-           ->withArgs(fn ($t, $pass) => $t->id === $trunk->id && $pass === 'new-secret');
+    $config->shouldNotReceive('writeTrunkConfig');
     $pbx->shouldNotReceive('reloadSipProfiles');
 
     $this->actingAs($user)
@@ -114,6 +114,7 @@ it('updates a trunk and rewrites the config when a new password is supplied', fu
         ]);
 
     $this->assertDatabaseHas('trunks', ['id' => $trunk->id, 'sip_host' => 'new.example.com']);
+    expect($trunk->fresh()->sip_secret)->toBe('new-secret');
 });
 
 it('renames a trunk without rewriting its gateway or reloading FreeSWITCH', function () {
@@ -240,7 +241,8 @@ it('activate rolls back config and returns 503 when ESL is unreachable', functio
         ->once()
         ->with("nexvary-{$trunk->id}")
         ->andReturn(false);
-    // Rollback: config file must be deleted when ESL fails
+    $pbx->shouldReceive('api')->once()->with("sofia profile external killgw nexvary-{$trunk->id}")->andReturn(false);
+    // Rollback removes the staged file when no original file existed.
     $config->shouldReceive('restoreTrunkConfig')
            ->once()
            ->withArgs(fn ($t, $snapshot) => $t->id === $trunk->id && $snapshot === null);
@@ -295,6 +297,7 @@ it('deactivate sends killgw, removes config file, marks trunk disabled', functio
         ->once()
         ->with("sofia profile external killgw nexvary-{$trunk->id}")
         ->andReturn('+OK');
+    $config->shouldReceive('snapshotTrunkConfig')->andReturn('<include/>');
     $config->shouldReceive('deleteTrunkConfig')
            ->once()
            ->withArgs(fn ($t) => $t->id === $trunk->id);
@@ -330,6 +333,7 @@ it('deactivate still removes config and disables trunk when ESL is unreachable',
         ->once()
         ->with("sofia profile external killgw nexvary-{$trunk->id}")
         ->andReturn(false);
+    $config->shouldReceive('snapshotTrunkConfig')->andReturn('<include/>');
     $config->shouldReceive('deleteTrunkConfig')->once();
 
     $this->actingAs($user)
@@ -448,3 +452,41 @@ it('reconciles active gateway edits without replacing its existing SIP password'
         File::deleteDirectory($directory);
     }
 })->with(['applied' => true, 'rolled back' => false]);
+
+it('adopts a legacy XML gateway secret and restores it on a later activation', function () {
+    [$tenant, $user] = makeTrunkAdmin();
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id,
+        'name' => 'Legacy active gateway',
+        'auth_mode' => 'credential',
+        'username' => 'lab-user',
+        'sip_host' => 'registrar.example.invalid',
+        'register' => true,
+        'enabled' => true,
+    ]);
+    $directory = sys_get_temp_dir() . '/nexvary-trunk-cycle-' . Str::uuid();
+    $writer = new FusionPbxConfigService($directory);
+    $credential = 'synthetic-gateway-credential';
+    $writer->writeTrunkConfig($trunk, $credential);
+    $gateway = "nexvary-{$trunk->id}";
+    $pbx = Mockery::mock(FreeSwitchService::class);
+    $pbx->shouldReceive('api')->once()->with("sofia profile external killgw {$gateway}")->andReturn('+OK');
+    $pbx->shouldReceive('reloadGateway')->once()->with($gateway)->andReturn(true);
+    $pbx->shouldReceive('api')->once()->with("sofia status gateway {$gateway}")->andReturn('TRYING');
+    app()->instance(FusionPbxConfigService::class, $writer);
+    app()->instance(FreeSwitchService::class, $pbx);
+
+    try {
+        $this->actingAs($user)->postJson("/pbx/trunks/{$trunk->id}/deactivate")->assertOk();
+        $saved = $trunk->fresh();
+        expect($writer->snapshotTrunkConfig($saved))->toBeNull();
+        expect($saved->getRawOriginal('sip_secret'))->not->toContain($credential);
+        expect($saved->sip_secret)->toBe($credential);
+        $this->postJson("/pbx/trunks/{$trunk->id}/activate")->assertOk()->assertJsonMissing(['sip_secret' => $credential]);
+        $active = $trunk->fresh();
+        expect($active->enabled)->toBeTrue();
+        expect($writer->trunkPassword($active, $writer->snapshotTrunkConfig($active)))->toBe($credential);
+    } finally {
+        File::deleteDirectory($directory);
+    }
+});

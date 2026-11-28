@@ -322,3 +322,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | CX02.002 / TEL-003 gateway settings without credential replacement | Partial | Gateway edits apply the selected host, port, transport, proxy and caller-ID setting. The existing credential is preserved in protected XML. The database and XML roll back when Sofia rejects an active edit. Tests cover successful edits and simulated failure. Docker CI exercises a real Sofia gateway using a loopback address. | Verify registered-provider behavior with an authorized test account and native Android gateway parity. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-003 deactivate and reactivate without replacing credentials | Partial | The shared gateway lifecycle adopts the existing credential into encrypted storage before removing live XML. Reactivation restores it. HTTP tests exercise the encrypted save and preserved credential. Docker CI exercises the explicit cycle on Sofia. | Collect run evidence on PR #9 and verify a registered external carrier with an authorized test account. |

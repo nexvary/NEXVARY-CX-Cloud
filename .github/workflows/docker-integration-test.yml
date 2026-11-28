@@ -1252,6 +1252,20 @@ jobs:
               }
 
               echo "PASS: Sofia loaded the new loopback gateway port and the XML retained its credential.\n";
+
+              $controller = $app->make(App\Http\Controllers\PBX\TrunkController::class);
+              $disabled = $controller->deactivate($request, $trunk)->getData(true);
+              if (!$disabled['esl_killgw'] || $trunk->fresh()->enabled || $writer->snapshotTrunkConfig($trunk) !== null
+                  || $trunk->fresh()->getRawOriginal('sip_secret') === $password) {
+                  throw new RuntimeException('The disabled gateway retained a live file or failed to encrypt its credential.');
+              }
+              $resumed = $controller->activate($request, $trunk->fresh())->getData(true);
+              $restored = $writer->snapshotTrunkConfig($trunk);
+              if (!$resumed['enabled'] || !$trunk->fresh()->enabled || $writer->trunkPassword($trunk->fresh(), $restored) !== $password) {
+                  throw new RuntimeException('Reactivation did not restore the prior gateway credential.');
+              }
+              echo "PASS: Sofia gateway deactivation and reactivation preserved the encrypted credential.\n";
+
           } finally {
               $pbx->api("sofia profile external killgw {$gateway}");
               $writer->deleteTrunkConfig($trunk);
