@@ -19,6 +19,7 @@ it('restores extension XML when PostgreSQL rejects the transaction at commit', f
     $config = new FusionPbxConfigService($directory);
     $fs = Mockery::mock(FreeSwitchService::class);
     $fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $fs->shouldReceive('extensionDirectoryContains')->once()->with($extension->number, $tenant->sipDomain())->andReturn(false);
     $fs->shouldReceive('revokeRegistrations')->once()->with($extension->number, $tenant->sipDomain())->andReturn(true);
 
     $domain = $tenant->sipDomain();

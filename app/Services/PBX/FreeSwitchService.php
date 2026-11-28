@@ -240,11 +240,27 @@ class FreeSwitchService
         return $result !== false && preg_match('/^\\+OK(?:\\s|$)/', trim($result)) === 1;
     }
 
+    public function extensionDirectoryContains(string $number, string $domain): ?bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return null;
+        }
+
+        $result = $this->api("user_exists id {$number} {$domain}");
+        if ($result === false) {
+            return null;
+        }
+
+        return match (trim($result)) {
+            'true'  => true,
+            'false' => false,
+            default => null,
+        };
+    }
+
     public function revokeRegistrations(string $number, string $domain): bool
     {
-        if (!preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
-            || strlen($domain) > 253
-            || !preg_match(FusionPbxConfigService::SIP_DOMAIN_PATTERN, $domain)) {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
             return false;
         }
 

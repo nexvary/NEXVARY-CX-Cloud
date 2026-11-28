@@ -12,7 +12,7 @@ NEXVARY CX Cloud is a self-hosted unified communications platform. Each customer
 │                                                              │
 │  ┌──────────────┐  ┌──────────────────────────────────────┐ │
 │  │   Browser    │  │        NEXVARY CX Cloud              │ │
-│  │  (Admin UI)  │◄─┤  Laravel 11 + React 18 + Inertia     │ │
+│  │  (Admin UI)  │◄─┤  Laravel 12 + React 18 + Inertia     │ │
 │  │  WebRTC      │  │  PHP 8.3  │  PostgreSQL  │  Redis     │ │
 │  └──────────────┘  └────────────┬─────────────────────────┘ │
 │                                  │ ESL (port 8021, internal) │
@@ -38,7 +38,7 @@ NEXVARY CX Cloud is a self-hosted unified communications platform. Each customer
 
 | Layer | Technology | Justification |
 |-------|-----------|--------------|
-| Backend | PHP 8.3 / Laravel 11 | FusionPBX compatibility, mature ecosystem |
+| Backend | PHP 8.3 / Laravel 12 | FusionPBX compatibility, mature ecosystem |
 | Frontend | React 18 + TypeScript | Component model, TypeScript safety |
 | SPA bridge | Inertia.js 2 | Laravel-React integration without API duplication |
 | CSS framework | Tailwind CSS 4 + Nexvary tokens | Custom design system |
@@ -97,16 +97,16 @@ Each module is independently toggleable. Core PBX operates without SMS, Email, o
 
 ## FreeSWITCH Integration
 
-NEXVARY writes standard FreeSWITCH XML configuration files in the FusionPBX directory layout:
+NEXVARY writes FreeSWITCH XML configuration under the configured `FREESWITCH_CONF_DIR`:
 
-- Extensions: `/etc/freeswitch/directory/default/{extension}.xml`
-- Gateways: `/etc/freeswitch/sip_profiles/external/nexvary-trunk-{id}.xml`
-- Dialplan: `/etc/freeswitch/dialplan/default/` and `/public/`
-- IVR: `/etc/freeswitch/autoload_configs/ivr.conf.d/`
+- Extensions: `directory/{sip-domain}/{extension}.xml`
+- Gateways: `sip_profiles/external/nexvary-trunk-{id}.xml`
+- Dialplan: `dialplan/{sip-domain}/` and `dialplan/public/`
+- IVR: `autoload_configs/ivr.conf.d/`
 
-Configuration changes are applied via `reloadxml` through the ESL API (port 8021, localhost-only).
+Extension provisioning requests `reloadxml` over the private FreeSWITCH Event Socket and checks the expected account state with `user_exists`. Disable and delete require the account to be absent before flushing the tenant-qualified registration on each active Sofia profile. An unsuccessful check fails the operation and triggers XML compensation.
 
-**FreeSWITCH ESL is never exposed to the internet.** All ESL communication is from the Laravel application on localhost.
+ESL must listen on a private interface and remain accessible only to authorized application components. The Compose deployment uses the restricted internal path described in its configuration.
 
 ## Security Architecture
 
@@ -134,4 +134,6 @@ PSTN → SIP Provider → FreeSWITCH (port 5060/5061)
 
 ## Configuration Source of Truth
 
-One authoritative configuration path: NEXVARY CX Cloud writes XML files; administrators never need to edit XML directly. The only FreeSWITCH configuration that exists outside NEXVARY is core FreeSWITCH defaults (sofia profile transports, codec priority, etc.) which are set during installation.
+The application writes individual extension XML files. Each tenant needs a loaded FreeSWITCH directory domain that includes `directory/{sip-domain}/*.xml`, plus the matching dialplan context for tenant calls. Sofia must preserve the tenant’s registration domain. The [Docker integration workflow](../.github/workflows/docker-integration-test.yml) configures these prerequisites in its disposable environment. Clean-install provisioning of these prerequisites remains an acceptance task.
+
+Extension XML contains the SIP secret and requires mode 0640 on a shared configuration volume. The application user needs write access to its tenant directory and the PBX process needs read access. Keep legacy directory entries until their tenant ownership has been verified. A database rollback or XML restoration cannot re-create a registration already removed from Sofia. The endpoint must register again.

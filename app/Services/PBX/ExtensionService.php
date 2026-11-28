@@ -137,6 +137,7 @@ class ExtensionService
             }
 
             if ($current->enabled && $sipPassword === null) {
+                $this->verifyDirectoryEntry($current, $this->resolveDomain($current), true);
                 return;
             }
 
@@ -215,7 +216,7 @@ class ExtensionService
     private function removeConfiguration(Extension $extension, Closure $apply): void
     {
         $apply($extension, fn (string $domain) =>
-            $this->config->deleteExtensionConfig($extension, $domain), revoke: true);
+            $this->config->deleteExtensionConfig($extension, $domain), revoke: true, present: false);
     }
 
     /**
@@ -226,7 +227,13 @@ class ExtensionService
     {
         return $this->config->withExtensionLock(function () use ($extension, $operation) {
             $rollback = null;
-            $apply = function (Extension $target, Closure $write, bool $revoke = false, bool $skipMissing = false) use (&$rollback) {
+            $apply = function (
+                Extension $target,
+                Closure $write,
+                bool $revoke = false,
+                bool $skipMissing = false,
+                bool $present = true,
+            ) use (&$rollback) {
                 $domain = $this->resolveDomain($target);
                 $snapshot = $this->config->snapshotExtensionConfig($target, $domain);
                 if ($skipMissing && $snapshot === null) {
@@ -238,6 +245,7 @@ class ExtensionService
                 if (!$this->fs->reloadDialplan()) {
                     abort(503, 'FreeSWITCH configuration reload failed.');
                 }
+                $this->verifyDirectoryEntry($target, $domain, $present);
                 if ($revoke && !$this->fs->revokeRegistrations($target->number, $domain)) {
                     abort(503, 'FreeSWITCH registration revocation failed.');
                 }
@@ -257,6 +265,13 @@ class ExtensionService
                 throw $e;
             }
         });
+    }
+
+    private function verifyDirectoryEntry(Extension $extension, string $domain, bool $expected): void
+    {
+        if ($this->fs->extensionDirectoryContains($extension->number, $domain) !== $expected) {
+            abort(503, 'FreeSWITCH did not confirm the expected extension directory state.');
+        }
     }
 
     public function getRegistrationStatus(Extension $extension): array

@@ -31,6 +31,9 @@ beforeEach(function () {
     app()->instance(FreeSwitchService::class, $this->fs);
     $this->domain = $this->tenant->sipDomain();
     $this->endpoint = '/pbx/extensions/' . $this->extension->id . '/enabled';
+    $this->fs->shouldReceive('extensionDirectoryContains')->andReturnUsing(
+        fn (string $number, string $domain) => File::exists("{$this->confDir}/directory/{$domain}/{$number}.xml")
+    )->byDefault();
     $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
 });
 
@@ -186,4 +189,25 @@ it('reports mobile registrations only for the exact enabled tenant SIP account',
         ->assertOk()->assertJsonPath('data.0.registered', false);
     $this->getJson('/api/mobile/v1/extensions')
         ->assertOk()->assertJsonPath('data.0.registered', true);
+});
+
+it('rolls back a new account when FreeSWITCH does not see it after reloading XML', function () {
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('extensionDirectoryContains')->once()->with('6002', $this->domain)->andReturn(false);
+
+    $this->actingAs($this->admin)->postJson('/pbx/extensions', ['number' => '6002'])
+        ->assertStatus(503);
+    $this->assertDatabaseMissing('extensions', ['number' => '6002']);
+    expect(File::exists("{$this->confDir}/directory/{$this->domain}/6002.xml"))->toBeFalse();
+});
+
+it('preserves the extension when another FreeSWITCH include still exposes it after removal', function () {
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('extensionDirectoryContains')->once()->with('1001', $this->domain)->andReturn(true);
+    $this->fs->shouldNotReceive('revokeRegistrations');
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])->assertStatus(503);
+    expect($this->extension->fresh()->enabled)->toBeTrue();
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
 });

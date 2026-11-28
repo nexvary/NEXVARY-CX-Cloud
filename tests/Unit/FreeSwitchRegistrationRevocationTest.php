@@ -31,3 +31,14 @@ it('requires a positive Sofia reply before acknowledging revocation', function (
     expect($service->revokeRegistrations('1001', 'first.test'))->toBeFalse();
     Mockery::close();
 });
+
+it('distinguishes a missing directory account from an ambiguous ESL response', function () {
+    $service = Mockery::mock(FreeSwitchService::class)->makePartial();
+    $service->shouldReceive('api')->with('user_exists id 1001 first.test')->times(3)
+        ->andReturn("true\n", 'false', '-ERR unavailable');
+
+    expect($service->extensionDirectoryContains('1001', 'first.test'))->toBeTrue();
+    expect($service->extensionDirectoryContains('1001', 'first.test'))->toBeFalse();
+    expect($service->extensionDirectoryContains('1001', 'first.test'))->toBeNull();
+    Mockery::close();
+});

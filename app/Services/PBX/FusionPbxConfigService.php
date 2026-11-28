@@ -147,11 +147,16 @@ class FusionPbxConfigService
         $this->replaceExtensionFile($path, $document->saveXML());
     }
 
+    public static function validExtensionIdentity(string $number, string $domain): bool
+    {
+        return preg_match(self::EXTENSION_NUMBER_PATTERN, $number) === 1
+            && strlen($domain) <= 253
+            && preg_match(self::SIP_DOMAIN_PATTERN, $domain) === 1;
+    }
+
     private function extensionPath(Extension $extension, string $domain): string
     {
-        if (!preg_match(self::EXTENSION_NUMBER_PATTERN, $extension->number)
-            || strlen($domain) > 253
-            || !preg_match(self::SIP_DOMAIN_PATTERN, $domain)) {
+        if (!self::validExtensionIdentity($extension->number, $domain)) {
             throw new RuntimeException('Invalid SIP extension number or domain.');
         }
 
