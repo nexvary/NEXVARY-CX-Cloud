@@ -306,3 +306,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | Preserve extension entries of ambiguous ownership | Partial | The lifecycle service checks the tenant realm and record marker. A legacy tenant file requires the product header and a credential matching the stored digest. Regression tests cover legacy rotation and conflict rejection with unchanged DB and XML. | Inventory legacy shared entries on an isolated migration copy before defining an adoption or removal procedure. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| Native Android extension lifecycle | Partial | The bilingual Extensions screen reads registration state and calls the same enable, disable and rotation service as web. Explicit web enrollment verifies password and TOTP, issues a one-use pairing QR and grants only the scoped management ability for one hour. PHP tests exercise the enrollment and authorization. Android CI builds the APK and exercises the UI in an emulator with a simulated API. | Verify native pairing and lifecycle against an isolated live FreeSWITCH server. |

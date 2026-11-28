@@ -297,3 +297,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - New extension XML carries its extension record ID. Before a lifecycle mutation, existing XML must match the record number and tenant realm. Older tenant XML also needs its original product header and a SIP credential matching the stored digest. Conflicting files, nonregular entries and symlinks fail closed.
 - Local PHP 8.4, SQLite and simulated ESL: full `php artisan test` passed 224 tests (1,263 assertions) with the PostgreSQL-only test skipped. Added regression coverage for legacy rotation and two ownership conflicts without changing DB state or contacting ESL.
 - [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) remains open. Standalone provisioning, native Android enrollment and device testing, worker-interruption recovery and recovery of known legacy shared entries remain open.
+
+## 2026-11-28 — TEL-002 scoped native Android administration
+
+- Added explicit password and authenticator verification on the existing web pairing page. Enrollment issues a five-minute, one-use QR and an audited one-hour device token scoped to extension management. Standard pairing remains read-only. The exchange atomically consumes the token and checks the administrator role.
+- Added Arabic and English native extension status, enable, disable and password rotation, with confirmation and error handling. Android CI for this pull request now builds the APK and runs two emulator tests using an in-memory API.
+- Local PHP 8.4 and SQLite: 227 passed (1,286 assertions), one PostgreSQL-only test skipped. TypeScript, ESLint with six existing warnings, translations, and production build passed. PostgreSQL, Compose SIP and Android results are tracked on [draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7).
+- Next: verify the native app against an isolated live system, standalone configuration prerequisites, and worker-interruption recovery.

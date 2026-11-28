@@ -6,12 +6,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.nexvary.cx.ui.call.ActiveCallScreen
 import com.nexvary.cx.ui.dialer.DialerScreen
+import com.nexvary.cx.ui.server.ExtensionsScreen
 import com.nexvary.cx.ui.server.ServerScreen
 
 sealed class Route(val path: String) {
     object Dialer : Route("dialer")
     object ActiveCall : Route("active_call")
     object Server : Route("server")
+    object Extensions : Route("extensions")
 }
 
 @Composable
@@ -31,7 +33,13 @@ fun NavGraph() {
             )
         }
         composable(Route.Server.path) {
-            ServerScreen(onBack = { navController.popBackStack() })
+            ServerScreen(
+                onBack = { navController.popBackStack() },
+                onExtensions = { navController.navigate(Route.Extensions.path) },
+            )
+        }
+        composable(Route.Extensions.path) {
+            ExtensionsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

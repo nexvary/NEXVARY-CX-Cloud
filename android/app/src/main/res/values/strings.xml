@@ -13,4 +13,22 @@
     <string name="channel_description">Active SIP call notification</string>
     <string name="notification_title">NEXVARY — Active Call</string>
     <string name="action_hangup">End Call</string>
+    <string name="extensions_title">Extensions</string>
+    <string name="extensions_back">Back</string>
+    <string name="extensions_refresh">Refresh</string>
+    <string name="extensions_read_only">Pair again with extension management enabled to make changes.</string>
+    <string name="extensions_empty">No extensions</string>
+    <string name="extensions_disabled">Disabled</string>
+    <string name="extensions_registered">Registered</string>
+    <string name="extensions_unregistered">Enabled · not registered</string>
+    <string name="extensions_enable">Enable</string>
+    <string name="extensions_disable">Disable</string>
+    <string name="extensions_rotate">Change SIP password</string>
+    <string name="extensions_password">New SIP password</string>
+    <string name="extensions_disable_confirm">Disable SIP registration for this extension?</string>
+    <string name="extensions_cancel">Cancel</string>
+    <string name="extensions_pair_again">Your session cannot manage extensions. Pair again from the web settings.</string>
+    <string name="extensions_conflict">The server found a conflicting SIP directory entry.</string>
+    <string name="extensions_password_rejected">The server rejected the SIP password.</string>
+    <string name="extensions_failed">Could not complete the request. Check the connection and refresh.</string>
 </resources>

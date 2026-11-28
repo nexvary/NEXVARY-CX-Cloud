@@ -15,9 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.nexvary.cx.R
 import com.nexvary.cx.ui.theme.*
 
 private enum class ScanMode { None, Camera, ManualPaste }
@@ -25,6 +27,7 @@ private enum class ScanMode { None, Camera, ManualPaste }
 @Composable
 fun ServerScreen(
     onBack: () -> Unit,
+    onExtensions: () -> Unit,
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -64,6 +67,13 @@ fun ServerScreen(
         }
 
         Spacer(Modifier.height(24.dp))
+
+        if (credentials?.deviceToken != null) {
+            OutlinedButton(onClick = onExtensions) {
+                Text(stringResource(R.string.extensions_title))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
 
         // Server card
         InfoCard(

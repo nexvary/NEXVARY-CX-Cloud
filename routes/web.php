@@ -240,6 +240,8 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
         // POST kept for direct AJAX callers
         Route::post('/devices/pair', [\App\Http\Controllers\API\MobileController::class, 'generatePairingToken'])
              ->name('devices.pair');
+        Route::post('/devices/pair/extensions', [\App\Http\Controllers\API\MobileController::class, 'generateExtensionPairingToken'])
+             ->middleware('throttle:6,1')->name('devices.pair.extensions');
 
     });
 

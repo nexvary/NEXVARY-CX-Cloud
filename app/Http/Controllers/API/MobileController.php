@@ -14,7 +14,11 @@ use App\Services\PBX\FreeSwitchService;
 use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use PragmaRX\Google2FA\Google2FA;
 
 /**
  * REST API for the NEXVARY CX Manager Android application.
@@ -85,7 +89,7 @@ class MobileController extends Controller
 
     // ── Extensions ────────────────────────────────────────────────────────────
 
-    public function extensions(): JsonResponse
+    public function extensions(Request $request): JsonResponse
     {
         $extensions = Extension::latest()->get(['id', 'tenant_id', 'number', 'description', 'enabled']);
         $domains = Tenant::whereKey($extensions->pluck('tenant_id')->filter()->unique()->values()->all())
@@ -102,7 +106,11 @@ class MobileController extends Controller
                 && $registered->has($e->number . '@' . $domains[$e->tenant_id]),
         ]);
 
-        return response()->json(['data' => $result, 'total' => $result->count()]);
+        $user = $request->user();
+        $canManage = $user->hasAnyRole(['superadmin', 'admin'])
+            && ($user->tokenCan('mobile.extensions.manage') || $user->tokenCan('mobile.admin'));
+
+        return response()->json(['data' => $result, 'total' => $result->count(), 'can_manage' => $canManage]);
     }
 
     // ── Active Calls ──────────────────────────────────────────────────────────
@@ -236,7 +244,7 @@ class MobileController extends Controller
      * server-side SVG (via bacon/bacon-qr-code) and passes the base64 image to
      * the frontend so no external QR service ever receives the token.
      */
-    public static function renderPairingPage(\Illuminate\Http\Request $request): \Illuminate\Http\Response|\Inertia\Response
+    public static function renderPairingPage(Request $request): \Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
 
@@ -258,27 +266,61 @@ class MobileController extends Controller
             'server_url'    => config('app.url'),
         ], JSON_UNESCAPED_SLASHES);
 
-        // Render QR as SVG using the already-required bacon/bacon-qr-code library.
-        // The SVG is base64-encoded and passed as a data URI so no external request
-        // is needed and the token never leaves the server boundary.
-        $qrDataUri = null;
+        return inertia('Settings/MobilePairing', [
+            'qr_data_uri' => self::pairingQr($payload),
+            'payload' => $payload,
+            'expires_at' => $expiresAt,
+        ])->toResponse($request)->header('Cache-Control', 'no-store');
+    }
+
+    public function generateExtensionPairingToken(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403, __('messages.mobile_pair_mfa_required'));
+        abort_unless(parse_url(config('app.url'), PHP_URL_SCHEME) === 'https', 409, __('messages.mobile_pair_https_required'));
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        $secret = Crypt::decryptString($user->mfa_secret);
+        if (!(new Google2FA())->verifyKey($secret, $validated['code'])) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
+
+        $expiresAt = now()->addMinutes(5);
+        $token = DB::transaction(function () use ($request, $user, $expiresAt) {
+            $token = $user->createToken('pairing-extensions', ['mobile.pair', 'mobile.pair.extensions'], $expiresAt);
+            $this->auditExtensionPairing($request, 'mobile.extensions.pairing_issued');
+
+            return $token;
+        });
+        $payload = json_encode([
+            'pairing_token' => $token->plainTextToken,
+            'server_url' => config('app.url'),
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return response()->json([
+            'qr_data_uri' => self::pairingQr($payload),
+            'payload' => $payload,
+            'expires_at' => $expiresAt->toIso8601String(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    private static function pairingQr(string $payload): ?string
+    {
         try {
             $renderer = new \BaconQrCode\Renderer\ImageRenderer(
                 new \BaconQrCode\Renderer\RendererStyle\RendererStyle(280),
                 new \BaconQrCode\Renderer\Image\SvgImageBackEnd(),
             );
-            $qrDataUri = 'data:image/svg+xml;base64,' . base64_encode(
+
+            return 'data:image/svg+xml;base64,' . base64_encode(
                 (new \BaconQrCode\Writer($renderer))->writeString($payload)
             );
         } catch (\Throwable) {
-            // Graceful degradation: page renders without QR — user can copy the payload
+            return null;
         }
-
-        return inertia('Settings/MobilePairing', [
-            'qr_data_uri'    => $qrDataUri,
-            'payload'        => $payload,
-            'expires_at'     => $expiresAt,
-        ]);
     }
 
     /**
@@ -293,24 +335,51 @@ class MobileController extends Controller
             'device_id'   => ['required', 'string', 'max:200'],
         ]);
 
-        $user        = $request->user();
-        $pairingToken = $request->bearerToken();
+        $user = $request->user();
+        $pairing = $user->currentAccessToken();
+        $elevated = in_array('mobile.pair.extensions', $pairing->abilities, true);
+        if ($elevated) {
+            abort_unless($user->mfa_enabled && $user->hasAnyRole(['superadmin', 'admin']), 403);
+        }
 
-        // Create the durable device token with minimal required abilities
-        $deviceToken = $user->createToken(
-            name: 'device-' . substr(md5($request->input('device_id')), 0, 8),
-            abilities: ['mobile'],
-            expiresAt: now()->addDays(90),
-        );
+        $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
+        $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $elevated, $expiresAt) {
+            $consumed = $user->tokens()->whereKey($pairing->getKey())
+                ->where('expires_at', '>', now())->delete();
+            abort_unless($consumed === 1, 401);
 
-        // Revoke the single-use pairing token immediately
-        $request->user()->currentAccessToken()->delete();
+            $abilities = $elevated ? ['mobile', 'mobile.extensions.manage'] : ['mobile'];
+
+            $deviceToken = $user->createToken(
+                'device-' . substr(md5($request->input('device_id')), 0, 8),
+                $abilities,
+                $expiresAt,
+            );
+            if ($elevated) {
+                $this->auditExtensionPairing($request, 'mobile.extensions.device_enrolled');
+            }
+
+            return $deviceToken;
+        });
 
         return response()->json([
-            'token'       => $deviceToken->plainTextToken,
-            'expires_at'  => now()->addDays(90)->toIso8601String(),
-            'server_url'  => config('app.url'),
+            'token' => $deviceToken->plainTextToken,
+            'expires_at' => $expiresAt->toIso8601String(),
+            'server_url' => config('app.url'),
             'api_version' => 'v1',
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    private function auditExtensionPairing(Request $request, string $action): void
+    {
+        DB::table('audit_logs')->insert([
+            'id' => Str::uuid(),
+            'user_id' => $request->user()->getKey(),
+            'action' => $action,
+            'new_values' => json_encode(['tenant_id' => $request->user()->tenant_id], JSON_THROW_ON_ERROR),
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 }

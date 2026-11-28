@@ -73,6 +73,13 @@ class FailOnSaveCredentialRepository(initial: SipCredentials? = null) : Credenti
 class FakeMobileApiService(
     private val exception: Exception? = null,
 ) : MobileApiService {
+    override suspend fun extensions() = error("Not used in server status tests")
+
+    override suspend fun updateExtension(
+        id: String,
+        change: com.nexvary.cx.data.model.ExtensionChange,
+    ) = error("Not used in server status tests")
+
     override suspend fun serverStatus(): ServerStatus {
         exception?.let { throw it }
         return ServerStatus(
