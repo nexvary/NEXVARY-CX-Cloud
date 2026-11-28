@@ -13,6 +13,8 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:
@@ -25,6 +27,8 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
       - '.github/workflows/docker-integration-test.yml'
   # Also run after a successful FreeSWITCH Docker build so a newly published
   # GHCR image is immediately verified against the full stack.
@@ -1200,6 +1204,23 @@ jobs:
           register /tmp/register_expect_403.xml "$interrupted"
           register /tmp/register_ext.xml "$replacement"
           echo "PASS: worker recovery restored the committed SIP credential after a real reload"
+
+      - name: Set up Java for live Android acceptance
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Test — Android extension controls against live FreeSWITCH
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        timeout-minutes: 18
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bash scripts/qa-android-live-pbx.sh
 
       # ── RTC bridge ────────────────────────────────────────────────────────
       - name: Test — RTC bridge responds to health check

@@ -318,3 +318,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | Recover an interrupted extension mutation | Partial | The service stages an encrypted snapshot under the shared lock, commits a database operation ID, and reconciles from the scheduled task or next write. PostgreSQL tests cover rejection at commit. A local PHP worker was killed after XML replacement and recovered with real file/SQLite state and simulated ESL. | Verify process interruption with live FreeSWITCH, concurrent workers and an existing registration. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-002 native Android with a live PBX | Partial | Docker CI runs Android instrumentation against the live Laravel and FreeSWITCH stack over lab TLS. It exchanges a one-time scoped enrollment, drives the extension screen and checks the resulting credential with SIPp. | Collect run evidence on PR #7 and verify deployment enrollment on a physical device if required. |

@@ -318,3 +318,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - [Docker integration on 423e530](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46193860918) passed with managed tenant manifests and a new FreeSWITCH volume. [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) remains open. Pending acceptance covers native Android against a live isolated PBX, Debian/Ubuntu provisioning outside Docker, actual SIP registration after worker interruption, and migration of ownership-confirmed legacy shared entries.
 
 - Interruption recovery now revokes contacts that may have authenticated with an uncommitted credential. Docker CI terminates a worker after a real reload, then checks that the interrupted credential and contact are removed, the other tenant's contact stays active, and the committed password still registers. SQLite regression passed 230 tests and 1,303 assertions with one PostgreSQL-only test skipped. Android emulator setup now uses an explicit shared AVD directory after the SDK and emulator resolved different defaults.
+
+## 2026-11-28 — TEL-002 Android against live FreeSWITCH
+
+- Added a Docker CI acceptance scenario using Android instrumentation, the actual pairing client and extension screen, a test-only TLS certificate, and live Laravel/FreeSWITCH. SIPp checks the old and replacement credentials after the native disable/re-enable sequence.
+- Local validation: Bash syntax and diff checks. Android instrumentation and real SIP outcomes are tracked on draft PR #7. The scenario uses an isolated seeded enrollment rather than a production account.
