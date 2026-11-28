@@ -93,6 +93,46 @@ class TrunkLifecycleService
         });
     }
 
+    public function delete(Trunk $trunk): void
+    {
+        $this->config->withTrunkLock($trunk, function () use ($trunk) {
+            $snapshot = null;
+            $removedFile = false;
+            $wasActive = false;
+            $gateway = "nexvary-{$trunk->id}";
+            try {
+                DB::transaction(function () use ($trunk, $gateway, &$snapshot, &$removedFile, &$wasActive) {
+                    $current = Trunk::query()->lockForUpdate()->findOrFail($trunk->id);
+                    $snapshot = $this->config->snapshotTrunkConfig($current);
+                    $wasActive = $current->enabled;
+                    if ($snapshot !== null) {
+                        $this->config->trunkPassword($current, $snapshot);
+                        $this->config->deleteTrunkConfig($current);
+                        $removedFile = true;
+                    }
+                    if ($wasActive || $removedFile) {
+                        abort_unless($this->stopGateway($gateway), 503, 'FreeSWITCH did not remove the SIP gateway.');
+                    }
+                    if (!$current->delete()) {
+                        throw new RuntimeException('Could not delete the SIP gateway.');
+                    }
+                });
+            } catch (Throwable $failure) {
+                if ($removedFile) {
+                    try {
+                        $this->config->restoreTrunkConfig($trunk, $snapshot);
+                        if ($wasActive && !$this->pbx->reloadGateway($gateway)) {
+                            Log::critical('SIP gateway delete rollback could not be acknowledged.', ['trunk_id' => $trunk->id]);
+                        }
+                    } catch (Throwable) {
+                        Log::critical('SIP gateway delete rollback could not restore its configuration.', ['trunk_id' => $trunk->id]);
+                    }
+                }
+                throw $failure;
+            }
+        });
+    }
+
     private function stopGateway(string $gateway): bool
     {
         $response = $this->pbx->api("sofia profile external killgw {$gateway}");

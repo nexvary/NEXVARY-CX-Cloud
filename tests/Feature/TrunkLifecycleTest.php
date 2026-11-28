@@ -156,8 +156,10 @@ it('deletes a trunk and removes its FreeSWITCH gateway config', function () {
         'enabled'   => false,
     ]);
 
-    $config->shouldReceive('deleteTrunk')->once()->with(Mockery::on(fn ($t) => $t->id === $trunk->id));
-    $pbx->shouldReceive('reloadSipProfiles')->once()->andReturn(true);
+    $config->shouldReceive('snapshotTrunkConfig')->andReturn('<include/>');
+    $config->shouldReceive('deleteTrunkConfig')->once()->with(Mockery::on(fn ($t) => $t->id === $trunk->id));
+    $pbx->shouldReceive('api')->once()->with("sofia profile external killgw nexvary-{$trunk->id}")->andReturn('+OK');
+    $pbx->shouldNotReceive('reloadSipProfiles');
 
     $this->actingAs($user)
         ->delete("/pbx/trunks/{$trunk->id}")

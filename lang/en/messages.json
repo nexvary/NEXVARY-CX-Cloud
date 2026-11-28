@@ -8,7 +8,7 @@
   "mobile_pair_admin_hint": "Confirm your password and authenticator code. Management access lasts for one hour.",
   "mobile_pair_password": "Current password",
   "mobile_pair_code": "Authenticator code",
-  "mobile_pair_mfa_required": "Enable multi-factor authentication before pairing for extension management.",
+  "mobile_pair_mfa_required": "Enable multi-factor authentication before pairing for management access.",
   "mobile_pair_https_required": "Extension management pairing requires an HTTPS server URL.",
   "mobile_pair_admin_failed": "Could not generate the extension management QR code.",
   "mobile_pair_admin_active": "Extension management pairing code",

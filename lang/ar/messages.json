@@ -8,7 +8,7 @@
   "mobile_pair_admin_hint": "أكّد كلمة المرور ورمز المصادقة. تستمر صلاحية الإدارة لمدة ساعة.",
   "mobile_pair_password": "كلمة المرور الحالية",
   "mobile_pair_code": "رمز تطبيق المصادقة",
-  "mobile_pair_mfa_required": "فعّل المصادقة متعددة العوامل قبل الإقران لإدارة الامتدادات.",
+  "mobile_pair_mfa_required": "فعّل المصادقة متعددة العوامل قبل طلب صلاحية الإدارة.",
   "mobile_pair_https_required": "يتطلب الإقران لإدارة الامتدادات عنوان خادم يستخدم HTTPS.",
   "mobile_pair_admin_failed": "تعذّر إنشاء رمز الإقران لإدارة الامتدادات.",
   "mobile_pair_admin_active": "رمز الإقران لإدارة الامتدادات",

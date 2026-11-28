@@ -354,3 +354,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Added an isolated loopback SIP registrar that requires a valid Digest response from real Sofia. The Docker test exercises two independent successful registrations around disabling and reactivating the gateway. It uses synthetic credentials and never contacts a carrier.
 - Fixture syntax passed. PR #9 tracks the live registration evidence. Third-party carrier verification remains blocked by the lack of an authorized external test account.
+
+- Gateway deletion now acquires the same lock and stops only the selected Sofia gateway. It restores the saved XML when removal is rejected and avoids restarting the external profile. Local SQLite regression passed 236 tests (1,348 assertions) with the PostgreSQL-only test skipped.

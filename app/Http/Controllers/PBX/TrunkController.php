@@ -154,9 +154,7 @@ class TrunkController extends Controller
 
     public function destroy(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        $this->config->deleteTrunk($trunk);
-        $trunk->delete();
-        $this->pbx->reloadSipProfiles();
+        $this->lifecycle->delete($trunk);
 
         if ($request->routeIs('mobile.trunks.*')) {
             return response()->json(['id' => $trunk->id], 200);
