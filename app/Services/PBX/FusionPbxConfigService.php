@@ -58,12 +58,17 @@ class FusionPbxConfigService
     {
         $directory = "{$this->confDir}/directory";
         $this->ensureDir($directory);
-        $lock = fopen("{$directory}/.nexvary-extension.lock", 'c');
+        $path = "{$directory}/.nexvary-extension.lock";
+        $lock = fopen($path, 'c');
         if ($lock === false) {
             throw new RuntimeException('Unable to open the extension configuration lock.');
         }
 
         try {
+            // The shared PBX group must be able to reopen the lock after a container restart.
+            if ((fstat($lock)['mode'] & 0777) !== 0660 && !chmod($path, 0660)) {
+                throw new RuntimeException('Unable to secure the extension configuration lock.');
+            }
             $deadline = hrtime(true) + 5_000_000_000;
             do {
                 if (flock($lock, LOCK_EX | LOCK_NB, $wouldBlock)) {

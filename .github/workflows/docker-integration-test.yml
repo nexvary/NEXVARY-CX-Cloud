@@ -1104,6 +1104,62 @@ jobs:
           echo "Directory check after restart: ${DIR_CHECK}"
           echo "PASS: Persistence after restart verified"
 
+      - name: Test — SIP extension disable, revocation and re-enable
+        run: |
+          set -euo pipefail
+          replacement=$(openssl rand -hex 16)
+          echo "::add-mask::$replacement"
+          compose=(docker compose --env-file deploy/.env)
+          domain_a=ci-tenant-a.pbx.test
+          domain_b=ci-tenant-b.pbx.test
+
+          register() {
+            sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local \
+              -sf "$1" -s 1001 -ap "$2" -m 1 -t u1 -timeout 15
+          }
+
+          registration() {
+            "${compose[@]}" exec -T freeswitch fs_cli -H 127.0.0.1 -P 8021 \
+              -p "$FS_ESL_PASSWORD" -x "sofia_contact internal/1001@$1" | tr -d '\r'
+          }
+
+          set_enabled() {
+            "${compose[@]}" exec -T -e CI_EXTENSION_ENABLED="$1" \
+              -e CI_REPLACEMENT_PASSWORD="$replacement" app php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $extension = App\Models\Extension::forTenant($tenant->id)->where('number', '1001')->firstOrFail();
+          $enabled = getenv('CI_EXTENSION_ENABLED') === '1';
+          $app->make(App\Services\PBX\ExtensionService::class)
+              ->setEnabled($extension, $enabled, $enabled ? getenv('CI_REPLACEMENT_PASSWORD') : null);
+          $current = App\Models\Extension::forTenant($tenant->id)->findOrFail($extension->id);
+          exit($current->enabled === $enabled ? 0 : 1);
+          PHP
+          }
+
+          sed "s/${domain_a}/${domain_b}/g" /tmp/register_ext.xml > /tmp/register_tenant_b.xml
+          register /tmp/register_ext.xml "$CI_SIP_PASS_A"
+          register /tmp/register_tenant_b.xml "$CI_SIP_PASS_B"
+          [[ "$(registration "$domain_a")" == sofia/* ]]
+          tenant_b_contact=$(registration "$domain_b")
+          [[ "$tenant_b_contact" == sofia/* ]]
+
+          set_enabled 0
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+          [[ "$(registration "$domain_b")" == "$tenant_b_contact" ]]
+          register /tmp/register_expect_403.xml "$CI_SIP_PASS_A"
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+
+          set_enabled 1
+          register /tmp/register_expect_403.xml "$CI_SIP_PASS_A"
+          register /tmp/register_ext.xml "$replacement"
+          [[ "$(registration "$domain_a")" == sofia/* ]]
+          echo "PASS: disable revoked only the intended contact and re-enable required the replacement password"
+
       # ── RTC bridge ────────────────────────────────────────────────────────
       - name: Test — RTC bridge responds to health check
         run: |

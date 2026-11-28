@@ -147,6 +147,7 @@ it('persists escaped XML, restricts its mode, and withholds credentials from Ine
     $extension = Extension::where('number', $number)->firstOrFail();
     $path = "{$this->confDir}/directory/{$this->domain}/{$number}.xml";
     expect(fileperms($path) & 0777)->toBe(0640);
+    expect(fileperms("{$this->confDir}/directory/.nexvary-extension.lock") & 0777)->toBe(0660);
     $xml = simplexml_load_file($path);
     expect((string) $xml->xpath('//param[@name="password"]')[0]['value'])->toBe($password);
     expect((string) $xml->xpath('//variable[@name="effective_caller_id_name"]')[0]['value'])->toBe('Sales "Support"');

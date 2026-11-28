@@ -4,6 +4,7 @@ namespace App\Services\PBX;
 
 use App\Models\RingGroup;
 use App\Models\Tenant;
+use Illuminate\Support\Collection;
 
 /**
  * Writes ring group dialplan XML to the tenant domain context.
@@ -52,7 +53,7 @@ class RingGroupProvisioningService
         $timeout = $ringGroup->timeout ?? 30;
 
         $membersRel = $ringGroup->members;
-        if ($membersRel instanceof IlluminateSupportCollection) {
+        if ($membersRel instanceof Collection) {
             $membersList = $membersRel->pluck('number')->toArray();
         } else {
             $membersList = is_array($membersRel) ? $membersRel : [];
