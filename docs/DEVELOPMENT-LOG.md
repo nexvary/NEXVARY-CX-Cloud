@@ -328,3 +328,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Added a read-only inventory for a copied shared SIP directory. It compares each candidate with the tenant, extension record and original ownership evidence and reports ambiguous entries for review without displaying credentials.
 - A SQLite feature test verified one match, one unresolved file, and identical input XML after the scan. Inventory of a real migration copy requires that copy and its matching database. The isolated Android scenario reached emulator boot and seeded its PBX; this batch also invokes the non-executable Gradle wrapper via Bash.
+
+## 2026-11-28 — CX01/TEL-002 standalone FreeSWITCH prerequisites
+
+- Fresh installer-managed FreeSWITCH uses an authenticated tenant-aware Sofia profile, a dedicated shared group, and the actual FreeSWITCH configuration directory in the application environment. Existing installations keep their configuration. An existing stopped instance requires explicit operator configuration before reuse.
+- Bash syntax and diff checks passed. Installer CI checks the actual profile transform and Unix permissions on a hosted Ubuntu filesystem. A complete clean host installation and its recovery drill remain open.

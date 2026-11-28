@@ -29,6 +29,10 @@ nx_install_freeswitch_debian() {
     return
   fi
 
+  if [[ -e /etc/freeswitch/freeswitch.xml || -e "${NX_FS_INSTALL_PREFIX}/conf/freeswitch.xml" ]]; then
+    nx_fatal "An existing FreeSWITCH configuration was found. Start the existing service or use --skip-freeswitch and configure it explicitly."
+  fi
+
   if [[ -n "${NX_SW_TOKEN:-}" ]]; then
     _nx_install_freeswitch_signalwire_debian
   else
@@ -87,7 +91,8 @@ _nx_install_freeswitch_signalwire_debian() {
     2>&1 | nx_log_passthrough
   nx_spinner_stop
 
-  nx_configure_freeswitch_esl
+  nx_prepare_managed_freeswitch /etc/freeswitch
+  nx_configure_freeswitch_esl /etc/freeswitch true
   systemctl enable freeswitch --now
   nx_ok "FreeSWITCH installed via SignalWire repository"
 }
@@ -114,7 +119,7 @@ nx_install_freeswitch_from_source() {
 
   # Dedicated system user (non-root, no login)
   if ! id freeswitch &>/dev/null; then
-    useradd --system --home-dir "${NX_FS_INSTALL_PREFIX}" \
+    useradd --system --user-group --home-dir "${NX_FS_INSTALL_PREFIX}" \
       --no-create-home --shell /usr/sbin/nologin \
       --comment 'FreeSWITCH softswitch' freeswitch
   fi
@@ -163,8 +168,9 @@ nx_install_freeswitch_from_source() {
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/freeswitch" /usr/local/bin/freeswitch 2>/dev/null || true
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/fs_cli"     /usr/local/bin/fs_cli     2>/dev/null || true
 
+  nx_prepare_managed_freeswitch "${NX_FS_INSTALL_PREFIX}/conf"
   _nx_write_freeswitch_systemd_unit
-  nx_configure_freeswitch_esl
+  nx_configure_freeswitch_esl "${NX_FS_INSTALL_PREFIX}/conf" true
 
   systemctl daemon-reload
   systemctl enable freeswitch --now
@@ -182,11 +188,10 @@ After=network.target postgresql.service redis-server.service
 Wants=network.target
 
 [Service]
-Type=forking
-PIDFile=${NX_FS_INSTALL_PREFIX}/run/freeswitch.pid
+Type=simple
 ExecStartPre=+/bin/mkdir -p ${NX_FS_INSTALL_PREFIX}/run ${NX_FS_INSTALL_PREFIX}/log
 ExecStartPre=+/bin/chown -R freeswitch:freeswitch ${NX_FS_INSTALL_PREFIX}/run ${NX_FS_INSTALL_PREFIX}/log
-ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -u freeswitch -g daemon -nc -nonat -nf
+ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -u freeswitch -g freeswitch -nc -nonat -nf
 ExecReload=/bin/kill -HUP \$MAINPID
 ExecStop=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -stop
 Restart=on-failure
@@ -241,13 +246,54 @@ EOF
   nx_ok "FreeSWITCH installed"
 }
 
+# Called only for a FreeSWITCH installation created by this installer.
+nx_prepare_managed_freeswitch() {
+  local conf="$1" profile="${1}/sip_profiles/internal.xml"
+  local dir
+  [[ -f "$profile" && ! -L "$profile" ]] || nx_fatal "The standalone internal SIP profile is missing."
+  if ! getent group nexvary-pbx >/dev/null; then
+    groupadd --system nexvary-pbx
+  fi
+  usermod -a -G nexvary-pbx freeswitch
+  usermod -a -G nexvary-pbx "$NX_APP_USER"
+
+  for dir in "$conf" "$conf/sip_profiles"; do
+    if ! runuser -u "$NX_APP_USER" -- test -x "$dir"; then
+      if ! command -v setfacl >/dev/null; then
+        DEBIAN_FRONTEND=noninteractive apt-get -y -q install acl
+      fi
+      setfacl -m g:nexvary-pbx:--x "$dir"
+    fi
+  done
+
+  for dir in directory dialplan dialplan/public sip_profiles/external; do
+    [[ ! -L "$conf/$dir" ]] || nx_fatal "Cannot use a symbolic link for a managed FreeSWITCH directory."
+    mkdir -p "$conf/$dir"
+    chgrp nexvary-pbx "$conf/$dir"
+    chmod 2770 "$conf/$dir"
+  done
+  sed -i \
+    -e '/^[[:space:]]*<param name="force-register-domain"/d' \
+    -e '/^[[:space:]]*<param name="force-register-db-domain"/d' \
+    -e '/^[[:space:]]*<param name="force-subscription-domain"/d' \
+    -e 's/<param name="auth-calls"[^>]*>/<param name="auth-calls" value="true"\/>/' \
+    "$profile"
+  grep -Eq '^[[:space:]]*<param name="auth-calls" value="true"/>' "$profile" ||
+    nx_fatal "The standalone internal SIP profile must require authentication."
+}
+
 # ── Configure ESL (loopback, strong password, root-only secrets) ──────────────
 
 nx_configure_freeswitch_esl() {
   # Locate the ESL config — package install uses /etc/freeswitch/,
   # source build uses ${NX_FS_INSTALL_PREFIX}/conf/
   local esl_conf
-  if [[ -f '/etc/freeswitch/autoload_configs/event_socket.conf.xml' ]]; then
+  local fs_dir="${1:-}" manage_tenants="${2:-false}"
+  if [[ -n "$fs_dir" && -f "$fs_dir/autoload_configs/event_socket.conf.xml" ]]; then
+    esl_conf="$fs_dir/autoload_configs/event_socket.conf.xml"
+  elif [[ -n "$fs_dir" ]]; then
+    nx_fatal "The standalone Event Socket configuration is missing."
+  elif [[ -f '/etc/freeswitch/autoload_configs/event_socket.conf.xml' ]]; then
     esl_conf='/etc/freeswitch/autoload_configs/event_socket.conf.xml'
   elif [[ -f "${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/event_socket.conf.xml" ]]; then
     esl_conf="${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/event_socket.conf.xml"
@@ -256,8 +302,9 @@ nx_configure_freeswitch_esl() {
     return 0
   fi
 
+  fs_dir="${fs_dir:-${esl_conf%/autoload_configs/event_socket.conf.xml}}"
   local esl_password
-  esl_password="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
+  esl_password="$(openssl rand -hex 24)"
 
   # Restrict to localhost and set generated password
   sed -i "s|<param name=\"listen-ip\" value=\"[^\"]*\"/>|<param name=\"listen-ip\" value=\"127.0.0.1\"/>|" \
@@ -275,6 +322,8 @@ nx_configure_freeswitch_esl() {
 # NEXVARY CX Cloud — FreeSWITCH configuration
 # Generated by installer on $(date -Iseconds)
 FREESWITCH_HOST=127.0.0.1
+FREESWITCH_CONF_DIR=${fs_dir}
+FREESWITCH_MANAGE_TENANT_XML=${manage_tenants}
 FREESWITCH_ESL_PORT=${NX_FS_ESL_PORT}
 FREESWITCH_ESL_PASSWORD=${esl_password}
 EOF

@@ -326,3 +326,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | TEL-002 inventory of shared legacy SIP files | Partial | A read-only command inventories an isolated copy, reports match or review status, and never prints credential material. A synthetic filesystem and SQLite test verified a unique match and preserved input files. | Run against the operator’s isolated migration copy and matching database. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| CX01/TEL-002 standalone tenant profiles and access | Partial | Fresh installer-managed deployments pass the actual configuration path to Laravel, require SIP authentication, retain tenant realms and share credential files through a dedicated group. Ubuntu CI exercises the installer helper and operating-system file permissions. | Run the complete clean installation and recovery drill on an isolated standalone host. |

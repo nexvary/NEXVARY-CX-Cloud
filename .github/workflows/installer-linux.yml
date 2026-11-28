@@ -9,11 +9,12 @@ on:
       - 'UPDATE-NEXVARY.sh'
       - '.github/workflows/installer-linux.yml'
   pull_request:
-    branches: [master, main]
+    branches: [master, main, docs/engineering-charter]
     paths:
       - 'installer/**'
       - 'INSTALL-NEXVARY.sh'
       - 'UPDATE-NEXVARY.sh'
+      - '.github/workflows/installer-linux.yml'
   workflow_dispatch:
 
 permissions:
@@ -104,6 +105,15 @@ jobs:
             -e NX_VERBOSE=1 \
             "${{ matrix.image }}" \
             bash /installer/tests/test-deps.sh "${{ matrix.adapter }}"
+
+  standalone-profile:
+    name: Standalone managed profile and Unix permissions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test on the hosted Ubuntu filesystem
+        run: sudo bash installer/tests/test-standalone-pbx.sh
 
   installer-script-lint:
     name: ShellCheck — installer scripts
