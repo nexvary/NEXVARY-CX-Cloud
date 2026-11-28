@@ -97,15 +97,15 @@ class ExtensionService
 
             if ($sipPassword !== null) {
                 $domain = $this->resolveDomain($extension);
-                $this->config->writeExtensionConfig($extension, $sipPassword, $domain);
-                if (!$this->fs->reloadDialplan()) {
-                    // For a previously disabled extension, remove the staged entry.
-                    // Active credential changes still require snapshot-based rollback.
-                    if (!$extension->enabled) {
-                        $this->config->deleteExtensionConfig($extension, $domain);
-                        $this->fs->reloadDialplan();
+                $snapshot = $this->config->snapshotExtensionConfig($extension, $domain);
+                try {
+                    $this->config->writeExtensionConfig($extension, $sipPassword, $domain);
+                    if (!$this->fs->reloadDialplan()) {
+                        abort(503, 'FreeSWITCH configuration reload failed.');
                     }
-                    abort(503, 'FreeSWITCH configuration reload failed.');
+                } catch (\Throwable $e) {
+                    $this->restoreAfterFailure($extension, $domain, $snapshot);
+                    throw $e;
                 }
             }
 
@@ -153,9 +153,15 @@ class ExtensionService
     public function disableInFreeSWITCH(Extension $extension): void
     {
         $domain = $this->resolveDomain($extension);
-        $this->config->deleteExtensionConfig($extension, $domain);
-        if (!$this->fs->reloadDialplan()) {
-            abort(503, 'FreeSWITCH configuration reload failed.');
+        $snapshot = $this->config->snapshotExtensionConfig($extension, $domain);
+        try {
+            $this->config->deleteExtensionConfig($extension, $domain);
+            if (!$this->fs->reloadDialplan()) {
+                abort(503, 'FreeSWITCH configuration reload failed.');
+            }
+        } catch (\Throwable $e) {
+            $this->restoreAfterFailure($extension, $domain, $snapshot);
+            throw $e;
         }
     }
 
@@ -196,6 +202,18 @@ class ExtensionService
         }
 
         return ['registered' => false, 'status' => 'not_registered', 'domain' => $domain];
+    }
+
+    private function restoreAfterFailure(Extension $extension, string $domain, ?string $snapshot): void
+    {
+        try {
+            $this->config->restoreExtensionConfig($extension, $domain, $snapshot);
+            if (!$this->fs->reloadDialplan()) {
+                Log::critical('Extension configuration rollback reload failed', ['extension_id' => $extension->id]);
+            }
+        } catch (\Throwable $e) {
+            Log::critical('Extension configuration rollback failed', ['extension_id' => $extension->id]);
+        }
     }
 
     private function hashPassword(string $password): string
