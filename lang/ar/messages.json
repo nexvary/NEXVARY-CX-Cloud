@@ -1,6 +1,11 @@
 {
+  "mobile_pair_scope": "صلاحية الإدارة",
+  "mobile_pair_extensions": "الامتدادات",
+  "mobile_pair_trunks": "بوابات SIP",
+  "mobile_pair_trunks_button": "الإقران لإدارة البوابات",
+  "mobile_pair_trunks_active": "رمز الإقران لإدارة البوابات",
   "mobile_pair_admin": "الإقران لإدارة الامتدادات",
-  "mobile_pair_admin_hint": "أكّد كلمة المرور ورمز المصادقة. يتيح هذا الإقران إدارة الامتدادات لمدة ساعة.",
+  "mobile_pair_admin_hint": "أكّد كلمة المرور ورمز المصادقة. تستمر صلاحية الإدارة لمدة ساعة.",
   "mobile_pair_password": "كلمة المرور الحالية",
   "mobile_pair_code": "رمز تطبيق المصادقة",
   "mobile_pair_mfa_required": "فعّل المصادقة متعددة العوامل قبل الإقران لإدارة الامتدادات.",

@@ -32,6 +32,15 @@ class TrunkController extends Controller
         ]);
     }
 
+    public function mobileIndex(): JsonResponse
+    {
+        return response()->json(Trunk::query()->latest()->paginate(25, [
+            'id', 'name', 'enabled', 'auth_mode', 'sip_host', 'sip_port', 'transport',
+            'proxy', 'username', 'realm', 'caller_id_name', 'caller_id_number',
+            'caller_id_in_from', 'register',
+        ]));
+    }
+
     public function create(): Response
     {
         return Inertia::render('PBX/Trunks/Form', [
@@ -39,7 +48,7 @@ class TrunkController extends Controller
         ]);
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public function store(Request $request): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $tenantId = $request->user()->tenant_id;
 
@@ -83,6 +92,10 @@ class TrunkController extends Controller
         }
         $trunk->saveOrFail();
 
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['id' => $trunk->id], 201);
+        }
+
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_created'));
     }
@@ -103,7 +116,7 @@ class TrunkController extends Controller
         ]);
     }
 
-    public function update(Request $request, Trunk $trunk): \Illuminate\Http\RedirectResponse
+    public function update(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $tenantId = $request->user()->tenant_id;
 
@@ -131,15 +144,23 @@ class TrunkController extends Controller
 
         $this->lifecycle->update($trunk, $validated, $password);
 
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['id' => $trunk->id], 200);
+        }
+
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_updated'));
     }
 
-    public function destroy(Trunk $trunk): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $this->config->deleteTrunk($trunk);
         $trunk->delete();
         $this->pbx->reloadSipProfiles();
+
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['id' => $trunk->id], 200);
+        }
 
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_deleted'));
@@ -153,9 +174,15 @@ class TrunkController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    public function health(Trunk $trunk): JsonResponse
+    public function health(Request $request, Trunk $trunk): JsonResponse
     {
+        if ($request->routeIs('mobile.trunks.*') && !$trunk->enabled) {
+            return response()->json(['status' => 'DISABLED']);
+        }
         $status = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}");
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['status' => $this->parseGatewayStatus($status ?: '')]);
+        }
 
         return response()->json(['raw' => $status]);
     }
@@ -201,8 +228,7 @@ class TrunkController extends Controller
             'configured' => true,
             'enabled'    => true,
             'status'     => $status,
-            'raw'        => $raw,
-        ]);
+        ] + ($request->routeIs('mobile.trunks.*') ? [] : ['raw' => $raw]));
     }
 
     /**

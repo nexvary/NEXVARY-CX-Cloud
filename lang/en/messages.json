@@ -1,6 +1,11 @@
 {
+  "mobile_pair_scope": "Management access",
+  "mobile_pair_extensions": "Extensions",
+  "mobile_pair_trunks": "SIP gateways",
+  "mobile_pair_trunks_button": "Pair for gateway management",
+  "mobile_pair_trunks_active": "Gateway management pairing code",
   "mobile_pair_admin": "Pair for extension management",
-  "mobile_pair_admin_hint": "Confirm your password and authenticator code. This pairing grants extension management for one hour.",
+  "mobile_pair_admin_hint": "Confirm your password and authenticator code. Management access lasts for one hour.",
   "mobile_pair_password": "Current password",
   "mobile_pair_code": "Authenticator code",
   "mobile_pair_mfa_required": "Enable multi-factor authentication before pairing for extension management.",

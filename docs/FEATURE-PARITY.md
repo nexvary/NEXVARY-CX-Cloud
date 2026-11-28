@@ -326,3 +326,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | TEL-003 deactivate and reactivate without replacing credentials | Partial | The shared gateway lifecycle adopts the existing credential into encrypted storage before removing live XML. Reactivation restores it. HTTP tests exercise the encrypted save and preserved credential. Docker CI exercises the explicit cycle on Sofia. | Collect run evidence on PR #9 and verify a registered external carrier with an authorized test account. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-003 Android gateway management | Partial | Native management supports drafts, edits, activation, deactivation, status and confirmed deletion. Gateway-only enrollment requires MFA and issues an expiring tenant-scoped token. PHP tests cover authorization and redaction, and Android CI runs lifecycle controls. | Collect run evidence and validate registered carrier use through the native screen. |

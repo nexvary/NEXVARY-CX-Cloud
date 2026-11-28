@@ -329,3 +329,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Draft gateways keep SIP credentials encrypted at rest. The shared lifecycle adopts known legacy XML before removing it on disable and restores its credential on activation. Active edits, activation and deactivation use the same lock and transaction. An offline explicit disable removes the file and reports that Sofia was unreachable.
 - Local SQLite regression passed 233 tests and 1,333 assertions, with one PostgreSQL-only test skipped. Docker acceptance exercises separate deactivate/reactivate operations on a live loopback gateway. Draft PR #9 remains open.
+
+## 2026-11-28 — TEL-003 scoped native gateway management
+
+- Added one-time MFA enrollment for gateway-only administration. The native screen uses the shared web gateway routes for listing, draft creation, editing, activation, deactivation, deletion and Sofia state. Gateway credentials are omitted from responses.
+- Local PHP tests cover isolated enrollment, out-of-scope denial, tenant isolation and encrypted credentials. Native lifecycle interaction is exercised by the Android emulator workflow. External carrier tests still require an authorized account.

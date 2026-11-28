@@ -490,3 +490,25 @@ it('adopts a legacy XML gateway secret and restores it on a later activation', f
         File::deleteDirectory($directory);
     }
 });
+
+it('scopes native gateway edits to an elevated token and its tenant', function () {
+    [$tenant, $user] = makeTrunkAdmin();
+    $foreignTenant = Tenant::factory()->create();
+    $foreign = Trunk::withoutGlobalScopes()->create([
+        'tenant_id' => $foreignTenant->id, 'name' => 'Foreign gateway', 'sip_host' => 'other.example.invalid',
+    ]);
+    $readToken = $user->createToken('extensions only', ['mobile', 'mobile.extensions.manage'])->plainTextToken;
+    $trunksToken = $user->createToken('trunks only', ['mobile', 'mobile.trunks.manage'])->plainTextToken;
+    $endpoint = '/api/mobile/v1/trunks';
+    $payload = [
+        'name' => 'Android draft', 'sip_host' => 'lab.example.invalid', 'auth_mode' => 'credential',
+        'username' => 'lab-user', 'sip_password' => 'synthetic-native-secret',
+    ];
+    $this->withToken($readToken)->postJson($endpoint, $payload)->assertForbidden();
+    auth()->forgetGuards();
+    $id = $this->withToken($trunksToken)->postJson($endpoint, $payload)->assertCreated()->json('id');
+    $this->getJson($endpoint)->assertOk()->assertJsonPath('data.0.id', $id)
+        ->assertJsonMissingPath('data.0.sip_secret')->assertJsonMissingPath('data.0.password');
+    $this->deleteJson("$endpoint/{$foreign->id}")->assertNotFound();
+    expect(Trunk::withoutGlobalScopes()->findOrFail($id)->sip_secret)->toBe('synthetic-native-secret');
+});

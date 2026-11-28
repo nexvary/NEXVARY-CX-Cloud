@@ -44,6 +44,18 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     Route::get('/extensions',   [MobileController::class, 'extensions'])->name('extensions');
     Route::post('/extensions/{extension}/enabled', [ExtensionController::class, 'setEnabled'])
          ->middleware(['mobile.token:mobile.extensions.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1'])->name('extensions.enabled');
+    Route::prefix('trunks')->name('trunks.')->middleware([
+        'mobile.token:mobile.trunks.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1',
+    ])->group(function () {
+        $controller = \App\Http\Controllers\PBX\TrunkController::class;
+        Route::get('/', [$controller, 'mobileIndex'])->name('index');
+        Route::post('/', [$controller, 'store'])->name('store');
+        Route::patch('/{trunk}', [$controller, 'update'])->name('update');
+        Route::delete('/{trunk}', [$controller, 'destroy'])->name('destroy');
+        Route::get('/{trunk}/health', [$controller, 'health'])->name('health');
+        Route::post('/{trunk}/activate', [$controller, 'activate'])->name('activate');
+        Route::post('/{trunk}/deactivate', [$controller, 'deactivate'])->name('deactivate');
+    });
     Route::get('/calls/active', [MobileController::class, 'activeCalls'])->name('calls.active');
     Route::get('/calls',        [MobileController::class, 'callHistory'])->name('calls');
 

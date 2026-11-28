@@ -4,6 +4,7 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
 import com.nexvary.cx.data.CredentialRepository
 import com.nexvary.cx.data.CredentialStore
 import com.nexvary.cx.data.MobileApiService
+import com.nexvary.cx.data.GatewayApiService
 import com.nexvary.cx.sip.LinphoneSipEngine
 import com.nexvary.cx.sip.SipEngine
 import dagger.Binds
@@ -94,4 +95,8 @@ object NetworkModule {
     @Singleton
     fun provideMobileApiService(retrofit: Retrofit): MobileApiService =
         retrofit.create(MobileApiService::class.java)
+    @Provides
+    @Singleton
+    fun provideGatewayApiService(retrofit: Retrofit): GatewayApiService =
+        retrofit.create(GatewayApiService::class.java)
 }
