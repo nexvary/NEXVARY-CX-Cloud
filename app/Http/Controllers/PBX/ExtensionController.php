@@ -86,20 +86,27 @@ class ExtensionController extends Controller
 
     public function setEnabled(Request $request, Extension $extension): JsonResponse
     {
-        $enabled = $request->boolean('enabled');
-        $extension->update(['enabled' => $enabled]);
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'sip_password' => ['nullable', 'string', 'min:8'],
+        ]);
+        $enabled = (bool) $validated['enabled'];
 
-        // Write or remove the FreeSWITCH directory entry based on enabled state
-        if ($enabled) {
-            // Re-derive the plaintext password is not possible after hashing; rewrite
-            // only if a new password is provided, otherwise leave the existing config file
-            if ($request->filled('sip_password')) {
-                $this->extensions->update($extension, ['sip_password' => $request->input('sip_password')]);
-            }
-        } else {
-            // Remove the config file — FreeSWITCH will reject SIP REGISTER with 403
+        // A disabled extension has no directory XML. Its hashed password cannot
+        // be recovered, so require a replacement before attempting activation.
+        if ($enabled && !$extension->enabled && empty($validated['sip_password'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'sip_password' => ['A new SIP password is required to re-enable this extension.'],
+            ]);
+        }
+
+        if ($enabled && !empty($validated['sip_password'])) {
+            $this->extensions->update($extension, ['sip_password' => $validated['sip_password']]);
+        } elseif (!$enabled) {
             $this->extensions->disableInFreeSWITCH($extension);
         }
+
+        $extension->update(['enabled' => $enabled]);
 
         return response()->json(['ok' => true, 'enabled' => $enabled]);
     }
