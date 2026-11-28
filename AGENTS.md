@@ -59,3 +59,52 @@ Use a shared service layer for web/mobile, versioned API contracts and authoriza
 
 ## Independent product identity
 Use only NEXVARY CX Cloud / Nexvary branding in UI, menus, help, marketing, screenshots and user-facing migration labels. Do not mention competing PBX product names in newly authored product content or agent instructions. Audit existing references and replace nonessential mentions with neutral terminology; preserve legally required attribution, license notices and technical compatibility identifiers where removal would break functionality or compliance. Never conceal third-party licensing obligations. Keep the familiar navigation and full functional scope unchanged.
+
+## Engineering master plan and evidence gates (2026-11-28)
+
+This section operationalizes CX01–CX13 without reducing any existing mandatory scope. Preserve native Android parity, fax, visual builder, branding, provider ecosystem and both ledgers. The product is self-hosted first; distributed deployments are optional. Keep Laravel 12/PHP 8.3, React/TypeScript, PostgreSQL, Redis and FreeSWITCH unless an evidence-backed architecture decision is approved. Keep core PBX independent of AI and external optional services.
+
+### Execution sequence and exit criteria
+| Phase | Required outcome | Acceptance evidence |
+| --- | --- | --- |
+| 00 Audit | Inventory HEAD, branches, PRs, modules, migrations, dependencies, deployment modes, tests and CX requirements; reconcile feature matrix with actual code | Baseline commit, per-feature evidence and gaps, prioritized backlog; unknowns explicitly marked |
+| 01 Foundation | Secure installation, upgrade, recovery, identity, tenant isolation, secrets, audit and operations | Clean install, upgrade and restore drills; negative authorization tests; real screenshots |
+| 02 Telephony core | Central provisioning orchestration, ESL, extensions, gateways, routes, CDR and events | Real SIP registration and internal/inbound/outbound calls in isolated lab; two-way media; failure and rollback tests |
+| 03 WebRTC | Browser softphone, secure signaling, ICE/STUN/TURN, DTLS-SRTP, hold, transfer and conferencing | Browser-to-SIP and browser-to-browser calls, NAT/TURN scenarios, authorization and reconnect tests |
+| 04 Contact center | IVR, ACD, queues, agents, supervisor, recording, voicemail, fax and call features | Real call scenarios, queue distribution, permissions, recording retention and fax interoperability |
+| 05 Omnichannel/CRM | Provider presets and integrations, SMS/MMS, email, contacts, tickets and conversation history | Authorized provider tests, signed webhooks, delivery status, retries, consent and tenant isolation |
+| 06 Billing | Rating, prepaid/postpaid, balances, invoices, reconciliation and fraud controls | Deterministic rating fixtures, duplicate-event/idempotency tests, ledger reconciliation and spending enforcement |
+| 07 Voice AI | Optional real-time voice agents, transcription, translation, analytics and human handoff | Authorized end-to-end calls, latency and cost measurements, consent and provider outage fallback |
+| 08 Scale/operations | Optional SBC, routing, HA, monitoring, backups and disaster recovery | SIPp load tests, measured CPS/concurrency, failover and recovery drills; publish hardware and topology |
+| 09 Release | Stable versioned release, installation and upgrade artifacts, documentation and support readiness | Full regression, security review, live acceptance, signed release artifacts and owner approval |
+
+Android API/UI parity and visual workflow builder must progress alongside each relevant phase, not be deferred until release. Phase dependencies govern work; do not skip critical security or telephony blockers to add cosmetic features.
+
+### Telephony Orchestrator
+Implement a shared, tenant-aware service layer for web and mobile. Separate desired configuration from observed FreeSWITCH state. Track revision, operation ID, actor, tenant, timestamps, applied revision and errors. Validate and authorize; compile allowlisted XML safely; stage and atomically replace files where supported; apply targeted reloads; inspect actual ESL responses and observed state; commit verified status or record failure and perform compensating rollback. Do not claim database/filesystem/FreeSWITCH changes are one ACID transaction. Use idempotency, per-resource locking, retry bounds, reconciliation after restart and audit trails. Preserve existing credentials securely; never expose plaintext secrets. Distinguish configured, enabled, registered and healthy; IP-auth trunks may not register. Avoid interrupting active calls unnecessarily.
+
+### Initial audit hypotheses (verify against current HEAD before fixing)
+| ID | Priority | Evidence location | Required verification / correction |
+| --- | --- | --- | --- |
+| TEL-001 | P0 | rtc-bridge/src/index.js | JSON forwarded to SIP WebSocket is inconsistent with RFC 7118; choose one valid SIP/WSS or Verto design and prove real calls |
+| TEL-002 | P0 | app/Http/Controllers/PBX/ExtensionController.php | Disable removes configuration; re-enable without new password may leave DB and PBX inconsistent; test full lifecycle |
+| TEL-003 | P0 | app/Http/Controllers/PBX/TrunkController.php | Non-password edits may not regenerate XML; verify service behavior, credentials, activation and rollback |
+| SEC-001 | P1 | rtc-bridge/src/index.js | Verify token identity/tenant/extension binding, expiry, origin checks, connection limits and protection of ICE configuration; use short-lived TURN credentials |
+| QA-001 | P1 | .github/workflows/ci.yml | Reviewed CI lacks live FreeSWITCH service; inspect other workflows and add isolated live telecom tests if absent |
+| GOV-001 | P1 | repository visibility and LICENSE | Public visibility with proprietary licensing requires owner review; do not change visibility without approval |
+| DOC-001 | P2 | docs/ARCHITECTURE.md, composer.json, README.md | Reconcile Laravel version and missing/stale documentation links |
+
+These are preliminary findings, not claims of current exploitability or a complete audit. Revalidate, record exact commit and tests, and close only with evidence. P0 = release blocker; P1 = high; P2 = medium; P3 = improvement.
+
+### Mandatory planned-versus-implemented comparison
+In docs/FEATURE-PARITY.md maintain one row per independently testable requirement (not just one row per CX category). Use stable IDs such as CX02.001. Required columns: requirement ID, phase, planned behavior, actual observed behavior, status (Verified/Partial/Missing/Blocked), implementation paths, acceptance test, evidence type (live/simulated/static/unverified), evidence link and commit, remaining gap, priority, next action. Unknown behavior is not Missing unless absence is established; use Blocked with reason when inspection cannot establish status. Verified requires applicable acceptance tests, including live telecom/provider tests where required. A UI, route, mock, draft or passing unrelated CI cannot establish completion. Do not invent percentages; if reporting progress, disclose verified count, total scoped requirements and blocked count. Keep historical evidence and invalidate stale verification when relevant code changes.
+
+Before each task: read AGENTS.md, latest ledger entry, relevant matrix rows, current branch/HEAD and relevant code/tests. Compare target vs actual, choose highest-priority dependency-ready gap, define acceptance tests. After each task: update matrix and append ledger entry with actual changes, test commands/results, evidence, commit/PR, blockers and next action. Preserve history. Report failures honestly. Do not repeat work already verified at the relevant revision.
+
+### Quality targets and release governance
+Proposed targets, not current measurements: 99.99% availability only for validated HA topology and defined measurement window; MOS >=4.0 under stated conditions (label estimated vs measured); packet loss <1%, jitter <30 ms, one-way media latency <150 ms, internal call setup <1 s under defined lab conditions. Capacity/CPS depend on hardware, codecs, transcoding, recording and topology; publish test parameters and results. No known unresolved critical security findings at release; all critical tenant isolation and business-flow tests must pass. Do not imply certification or regulatory compliance without evidence.
+
+Use existing branches and protections; propose stable main, integration develop, feature/fix/release/hotfix branches only after inventory. Work in bounded branches, use PRs, never force-push or bypass checks. Do not change default branch, visibility, production infrastructure or publish releases without owner approval. Commercial editions (Essential, Professional, Enterprise, AI) are proposals only; use one codebase and feature flags if approved, without reducing existing roadmap scope. No live paid provider use or production deployment without explicit authorization.
+
+### Definition of done
+A feature is done only when implementation, authorization, tenant isolation, error handling, applicable web/mobile parity, localization, documentation, regression tests and real operational acceptance evidence are complete. Report partial or blocked work accurately. No fake success, invented test results or silent scope reduction.
