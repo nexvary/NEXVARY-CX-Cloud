@@ -322,3 +322,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | TEL-002 native Android with a live PBX | Partial | Docker CI runs Android instrumentation against the live Laravel and FreeSWITCH stack over lab TLS. It exchanges a one-time scoped enrollment, drives the extension screen and checks the resulting credential with SIPp. | Collect run evidence on PR #7 and verify deployment enrollment on a physical device if required. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-002 inventory of shared legacy SIP files | Partial | A read-only command inventories an isolated copy, reports match or review status, and never prints credential material. A synthetic filesystem and SQLite test verified a unique match and preserved input files. | Run against the operator’s isolated migration copy and matching database. |

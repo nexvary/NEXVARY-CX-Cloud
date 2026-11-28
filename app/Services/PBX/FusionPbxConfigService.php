@@ -154,7 +154,7 @@ class FusionPbxConfigService
         return $xml;
     }
 
-    private function ownsExtensionConfig(Extension $extension, string $domain, string $xml): bool
+    public function ownsExtensionConfig(Extension $extension, string $domain, string $xml): bool
     {
         $document = new DOMDocument();
         if ($xml === '' || !$document->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) || $document->doctype !== null) {

@@ -323,3 +323,23 @@ it('keeps the applied XML when a worker exited after the database committed', fu
         ->toContain('committed-synthetic-password');
     expect($this->configWriter->hasPendingExtensionOperation())->toBeFalse();
 });
+
+it('reports matching shared files from a copy without exposing credentials or changing files', function () {
+    $copy = $this->confDir . '-inventory';
+    File::ensureDirectoryExists("$copy/default");
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    File::put("$copy/default/1001.xml", $xml);
+    File::put("$copy/unknown.xml", '<include><user id="9999"/></include>');
+
+    try {
+        expect(\Illuminate\Support\Facades\Artisan::call('nexvary:pbx:inventory-legacy-extensions', ['directory' => $copy]))->toBe(0);
+        $result = json_decode(\Illuminate\Support\Facades\Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        expect($result)->toBe([
+            ['path' => 'default/1001.xml', 'status' => 'matched', 'extension_id' => $this->extension->id],
+            ['path' => 'unknown.xml', 'status' => 'needs_review'],
+        ]);
+        expect(File::get("$copy/default/1001.xml"))->toBe($xml);
+    } finally {
+        File::deleteDirectory($copy);
+    }
+});

@@ -323,3 +323,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Added a Docker CI acceptance scenario using Android instrumentation, the actual pairing client and extension screen, a test-only TLS certificate, and live Laravel/FreeSWITCH. SIPp checks the old and replacement credentials after the native disable/re-enable sequence.
 - Local validation: Bash syntax and diff checks. Android instrumentation and real SIP outcomes are tracked on draft PR #7. The scenario uses an isolated seeded enrollment rather than a production account.
+
+## 2026-11-28 — TEL-002 legacy ownership inventory
+
+- Added a read-only inventory for a copied shared SIP directory. It compares each candidate with the tenant, extension record and original ownership evidence and reports ambiguous entries for review without displaying credentials.
+- A SQLite feature test verified one match, one unresolved file, and identical input XML after the scan. Inventory of a real migration copy requires that copy and its matching database. The isolated Android scenario reached emulator boot and seeded its PBX; this batch also invokes the non-executable Gradle wrapper via Bash.
