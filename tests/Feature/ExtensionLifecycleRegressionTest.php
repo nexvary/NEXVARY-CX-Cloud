@@ -211,3 +211,39 @@ it('preserves the extension when another FreeSWITCH include still exposes it aft
     expect($this->extension->fresh()->enabled)->toBeTrue();
     expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
 });
+
+it('rotates the credential of a legacy tenant entry with matching ownership evidence', function () {
+    $path = "{$this->confDir}/directory/{$this->domain}/1001.xml";
+    $legacy = preg_replace('/^<!-- NEXVARY extension ID: .* -->\R/m', '', File::get($path));
+    File::put($path, $legacy);
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, [
+        'enabled' => true,
+        'sip_password' => 'synthetic-replacement-password',
+    ])->assertOk();
+
+    expect(File::get($path))->toContain('NEXVARY extension ID: ' . $this->extension->id);
+});
+
+it('refuses to remove an existing directory entry with conflicting ownership', function (string $conflict) {
+    $path = "{$this->confDir}/directory/{$this->domain}/1001.xml";
+    $xml = File::get($path);
+    $conflictingXml = match ($conflict) {
+        'record' => str_replace($this->extension->id, (string) Str::uuid(), $xml),
+        'legacy credential' => str_replace(
+            'synthetic-old-password',
+            'synthetic-foreign-password',
+            preg_replace('/^<!-- NEXVARY extension ID: .* -->\R/m', '', $xml)
+        ),
+    };
+    File::put($path, $conflictingXml);
+    $this->fs->shouldNotReceive('reloadDialplan');
+    $this->fs->shouldNotReceive('revokeRegistrations');
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])->assertConflict();
+
+    expect($this->extension->fresh()->enabled)->toBeTrue();
+    expect(File::get($path))->toBe($conflictingXml);
+})->with(['record', 'legacy credential']);

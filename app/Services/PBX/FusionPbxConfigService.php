@@ -8,6 +8,7 @@ use App\Models\OutboundRoute;
 use App\Models\Trunk;
 use App\Models\SipProfile;
 use Closure;
+use DOMComment;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
@@ -96,7 +97,51 @@ class FusionPbxConfigService
     {
         $path = $this->extensionPath($extension, $domain);
 
-        return File::exists($path) ? File::get($path) : null;
+        if (!File::exists($path)) {
+            return null;
+        }
+
+        abort_unless(is_file($path), 409, 'The SIP directory entry is not a regular file.');
+        $xml = File::get($path);
+        abort_unless(
+            $this->ownsExtensionConfig($extension, $domain, $xml),
+            409,
+            'The SIP directory entry conflicts with this extension.'
+        );
+
+        return $xml;
+    }
+
+    private function ownsExtensionConfig(Extension $extension, string $domain, string $xml): bool
+    {
+        $document = new DOMDocument();
+        if ($xml === '' || !$document->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) || $document->doctype !== null) {
+            return false;
+        }
+
+        $xpath = new DOMXPath($document);
+        $users = $xpath->query('/include/user');
+        $realm = $xpath->evaluate('string(/include/user/variables/variable[@name="domain_name"]/@value)');
+        $context = $xpath->evaluate('string(/include/user/variables/variable[@name="user_context"]/@value)');
+        if ($users->length !== 1 || $users->item(0)->getAttribute('id') !== $extension->number
+            || $realm !== $domain || $context !== $domain) {
+            return false;
+        }
+
+        foreach ($xpath->query('/comment()') as $comment) {
+            if ($comment instanceof DOMComment && str_starts_with(trim($comment->data), 'NEXVARY extension ID: ')) {
+                return trim($comment->data) === 'NEXVARY extension ID: ' . $extension->getKey();
+            }
+        }
+
+        // Older files have no record ID. Only adopt a tenant entry whose existing
+        // credential matches the stored digest and whose product and realm agree.
+        $header = "NEXVARY CX Cloud — Extension {$extension->number} @ {$domain} | Generated: ";
+        $digest = $extension->getRawOriginal('sip_password');
+        $password = $xpath->evaluate('string(/include/user/params/param[@name="password"]/@value)');
+        return $domain !== 'default'
+            && str_starts_with(trim($xpath->evaluate('string(/comment()[1])')), $header)
+            && is_string($digest) && $password !== '' && hash_equals($digest, hash('sha256', $password));
     }
 
     public function restoreExtensionConfig(Extension $extension, string $domain, ?string $snapshot): void
@@ -160,7 +205,11 @@ class FusionPbxConfigService
             throw new RuntimeException('Invalid SIP extension number or domain.');
         }
 
-        return "{$this->confDir}/directory/{$domain}/{$extension->number}.xml";
+        $directory = "{$this->confDir}/directory/{$domain}";
+        $path = "{$directory}/{$extension->number}.xml";
+        abort_if(is_link($directory) || is_link($path), 409, 'The SIP directory entry is a symbolic link.');
+
+        return $path;
     }
 
     private function replaceExtensionFile(string $path, string $xml): void
@@ -346,6 +395,7 @@ XML;
 
     private function renderExtensionXml(Extension $extension, string $password, string $domain): string
     {
+        $id = $extension->getKey();
         $password = htmlspecialchars($password, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $number  = htmlspecialchars($extension->number, ENT_XML1);
         $dom     = htmlspecialchars($domain, ENT_XML1);
@@ -359,6 +409,7 @@ XML;
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!-- NEXVARY CX Cloud — Extension {$number} @ {$dom} | Generated: {$this->timestamp()} -->
+<!-- NEXVARY extension ID: {$id} -->
 <include>
   <user id="{$number}">
     <params>
