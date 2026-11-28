@@ -245,3 +245,13 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Updated FEATURE-PARITY.md from Missing → Partial (no OS-level test yet).
 
 **Next task:** Verify CI on this commit. Then CX03 call features (transfer, hold, parking, DND, forwarding, feature codes, MoH).
+
+## 2026-11-28 — Phase 00 focused telecom baseline (partial)
+
+Owner approved master plan. PR #6 targets feature/stage-1-foundation from docs/engineering-charter. Baseline application revision: 36cc726cc51dc16f106f032ac588f571c73bfe23.
+- Charter commit d119e29e1c7ff13bb4ef1d6991023ad9d6c3f033 adds phase gates and evidence requirements.
+- Matrix commit 909f69cb3a3dabdff4a1b32cba39a4f28e74e7f4 adds five focused CX02/CX09 rows, retaining historical entries.
+- Static review: extension lifecycle, trunk update, RTC signaling and authentication. Existing matrix reports earlier Docker SIP registration and bidirectional RTP; not independently verified in this batch.
+- Tests: no runtime tests executed; documentation/static review only. PR workflow lookup returned no runs at time of inspection; not evidence of passing CI.
+- Merge status: PR open, not merged. No application or production changes.
+- Next: inspect existing Docker integration PR/workflows, config service and web/mobile extension lifecycle tests; resolve TEL-002 first with focused regression tests. Complete remaining Phase 00 inventory and matrix migration incrementally.

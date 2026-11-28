@@ -272,3 +272,17 @@ Update this file in the same commit as development work. Do not infer prior comp
 ---
 
 *Last updated: 2026-11-27 (CX03 active-call: hold/resume/transfer/park/pickup/DND/forwarding; CX04: IVR/ring-group/queue live provisioning, call agents) | Branch: feature/stage-1-foundation*
+
+## Phase 00 — focused engineering baseline (2026-11-28)
+
+Baseline application revision: `36cc726cc51dc16f106f032ac588f571c73bfe23` (PR #6 base). Existing CX tables remain historical evidence; this focused register does not yet migrate all requirements to the new schema.
+
+| ID | Phase | Planned behavior | Actual observed behavior | Status | Implementation paths | Acceptance test | Evidence type / revision | Gap / priority / next action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CX02.001 / TEL-002 | 02 | Disable and re-enable extension with consistent PBX state | Disable deletes directory XML; enable without password sets DB flag but does not recreate XML | Partial | ExtensionController.php; ExtensionService.php | Disable then enable; verify XML, SIP registration, wrong password rejection and ESL failure handling | Static / baseline | P0: design secure credential recovery or require validated replacement password; shared web/mobile lifecycle |
+| CX02.002 / TEL-003 | 02 | Trunk edits reconcile all configuration fields | Controller writes XML only when password supplied during update | Partial | TrunkController.php | Change host/port/transport without changing password; verify applied XML and gateway state; rollback on failure | Static / baseline | P0: inspect config service and preserve credentials |
+| CX09.001 / TEL-001 | 03 | Standards-compliant browser SIP signaling | Bridge serializes JSON to upstream SIP WebSocket | Partial | rtc-bridge/src/index.js | Real browser-to-SIP and browser-to-browser calls, two-way media | Static / baseline | P0: select interoperable signaling path |
+| CX09.002 / SEC-001 | 03 | Tenant-bound short-lived RTC authorization | Shared token and unauthenticated ICE endpoint within bridge | Partial | rtc-bridge/src/index.js | Reject wrong tenant/extension, expired token and unauthorized ICE requests | Static / baseline | P1: inspect reverse proxy and token issuer |
+| CX02.003 / QA-001 | 02 | Live SIP and RTP regression gate | Historical matrix reports Docker runs 45906906767 and 45908854069; not independently revalidated in this batch | Partial | Docker integration workflow; existing CX02 registration row | Inspect run artifacts and rerun registration, bidirectional RTP and tenant isolation at current revision | Historical reported evidence / current unverified | P1: inspect existing PR #1 and workflows before adding duplicate tests |
+
+No runtime changes or live tests in this baseline batch. Remaining CX requirements retain existing statuses pending individual evidence reconciliation.
