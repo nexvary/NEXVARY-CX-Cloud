@@ -163,9 +163,19 @@ class ExtensionService
     {
         DB::transaction(function () use ($extension) {
             $domain = $this->resolveDomain($extension);
-            $this->config->deleteExtensionConfig($extension, $domain);
-            $extension->delete();
-            $this->fs->reloadDialplan();
+            $snapshot = $this->config->snapshotExtensionConfig($extension, $domain);
+            try {
+                $this->config->deleteExtensionConfig($extension, $domain);
+                if (!$extension->delete()) {
+                    throw new \RuntimeException('Unable to delete extension.');
+                }
+                if (!$this->fs->reloadDialplan()) {
+                    abort(503, 'FreeSWITCH configuration reload failed.');
+                }
+            } catch (\Throwable $e) {
+                $this->restoreAfterFailure($extension, $domain, $snapshot);
+                throw $e;
+            }
         });
     }
 
