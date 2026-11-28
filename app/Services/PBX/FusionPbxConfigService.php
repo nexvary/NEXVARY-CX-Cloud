@@ -263,6 +263,7 @@ XML;
 
     private function renderExtensionXml(Extension $extension, string $password, string $domain): string
     {
+        $password = htmlspecialchars($password, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $number  = htmlspecialchars($extension->number, ENT_XML1);
         $dom     = htmlspecialchars($domain, ENT_XML1);
         $vmPin   = htmlspecialchars((string) $extension->voicemail_pin, ENT_XML1);
