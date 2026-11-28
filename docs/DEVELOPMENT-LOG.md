@@ -333,3 +333,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Fresh installer-managed FreeSWITCH uses an authenticated tenant-aware Sofia profile, a dedicated shared group, and the actual FreeSWITCH configuration directory in the application environment. Existing installations keep their configuration. An existing stopped instance requires explicit operator configuration before reuse.
 - Bash syntax and diff checks passed. Installer CI checks the actual profile transform and Unix permissions on a hosted Ubuntu filesystem. A complete clean host installation and its recovery drill remain open.
+
+- The Ubuntu 24.04 dependency check repeatedly encountered an inconsistent third-party package index. The installer now uses Ubuntu's PHP 8.3 packages on 24.04 and preserves the existing package source on other supported platforms. The hosted standalone permissions test passed without Docker.
