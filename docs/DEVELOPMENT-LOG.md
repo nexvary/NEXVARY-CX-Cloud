@@ -265,3 +265,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - `2c2b517`: escape SIP password XML attribute values.
 - `bac5187`: return HTTP 503 when disabling an extension fails to reload FreeSWITCH XML.
 - Partial implementation only: filesystem snapshot restoration, registration revocation, and regression tests remain outstanding. No new passing CI evidence verified.
+
+- `0a1fa00`, `da24718`: implement tenant-scoped XML snapshot and compensating restore for credential updates and disable failures. Rollback failures are logged without credentials. Runtime verification, registration revocation, concurrency and database commit failure handling remain outstanding.
