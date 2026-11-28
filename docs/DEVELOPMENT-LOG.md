@@ -267,3 +267,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Partial implementation only: filesystem snapshot restoration, registration revocation, and regression tests remain outstanding. No new passing CI evidence verified.
 
 - `0a1fa00`, `da24718`: implement tenant-scoped XML snapshot and compensating restore for credential updates and disable failures. Rollback failures are logged without credentials. Runtime verification, registration revocation, concurrency and database commit failure handling remain outstanding.
+
+- `37a0dee`, `2ca8aeb`, `6cd565a`: use atomic XML replacement, detect deletion failure, and compensate create/delete failures. Pending runtime tests and verification of filesystem permissions, transaction commit failures and registration revocation.
