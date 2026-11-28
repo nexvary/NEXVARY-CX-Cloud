@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
+use App\Http\Controllers\PBX\ExtensionController;
 use App\Http\Controllers\API\StatusController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,6 +42,8 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
 
     // PBX
     Route::get('/extensions',   [MobileController::class, 'extensions'])->name('extensions');
+    Route::post('/extensions/{extension}/enabled', [ExtensionController::class, 'setEnabled'])
+         ->middleware(['mobile.token:mobile.admin', 'nexvary.admin', 'throttle:30,1'])->name('extensions.enabled');
     Route::get('/calls/active', [MobileController::class, 'activeCalls'])->name('calls.active');
     Route::get('/calls',        [MobileController::class, 'callHistory'])->name('calls');
 
