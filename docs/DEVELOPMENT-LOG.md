@@ -304,3 +304,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Added Arabic and English native extension status, enable, disable and password rotation, with confirmation and error handling. Android CI for this pull request now builds the APK and runs two emulator tests using an in-memory API.
 - Local PHP 8.4 and SQLite: 227 passed (1,286 assertions), one PostgreSQL-only test skipped. TypeScript, ESLint with six existing warnings, translations, and production build passed. PostgreSQL, Compose SIP and Android results are tracked on [draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7).
 - Next: verify the native app against an isolated live system, standalone configuration prerequisites, and worker-interruption recovery.
+
+## 2026-11-28 — TEL-002 fresh standalone Docker configuration
+
+- Enabled managed tenant manifests for fresh Docker installs. The app publishes directory and dialplan manifests without replacing operator files. The FreeSWITCH entrypoint prepares the authenticated, tenant-aware internal profile on a fresh volume. The Docker suite uses the checked-out entrypoint and app-generated manifests for SIPp.
+- Local PHP 8.4 and SQLite: 228 passed (1,293 assertions), one PostgreSQL-only test skipped. Entrypoint passes `bash -n`. Android APK and unit tests passed on `6e04890`; emulator setup failed before launch because the SDK tools were outside PATH. The workflow now resolves those tools from the Android SDK directory.
+- [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) is pending updated CI. Remaining acceptance: live Android-to-PBX verification, clean Debian/Ubuntu provisioning, recovery after terminating a worker, and an isolated legacy migration inventory.

@@ -172,6 +172,14 @@ jobs:
       # ── Start the stack ────────────────────────────────────────────────────
       - name: Start Compose stack
         run: |
+          # Exercise the checked-out entrypoint with the prebuilt FreeSWITCH binary.
+          cat > compose.override.yaml <<'YAML'
+          services:
+            freeswitch:
+              entrypoint: ["/bin/bash", "/docker-entrypoint.sh"]
+              volumes:
+                - ./docker/freeswitch/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+          YAML
           docker compose --env-file deploy/.env up --detach --remove-orphans
           echo "Stack started. FS image source: ${FS_IMAGE_SOURCE}"
         timeout-minutes: 5
@@ -346,45 +354,22 @@ jobs:
           # Suppress any line that might echo a password value
           echo "$OUTPUT" | grep -vEi 'password' || true
 
-          # Stock FreeSWITCH loads top-level XML manifests. Each manifest
-          # activates only its own tenant directory and dialplan context.
+          # The app creates directory and dialplan manifests in its shared configuration volume.
           for tenant in ci-tenant-a.pbx.test ci-tenant-b.pbx.test; do
-            docker compose --env-file deploy/.env exec -T freeswitch \
-              tee "/etc/freeswitch/directory/${tenant}.xml" >/dev/null <<XML
-          <include>
-            <domain name="${tenant}">
-              <params>
-                <param name="dial-string" value="\${sofia_contact(internal/\${dialed_user}@\${dialed_domain})}"/>
-              </params>
-              <users>
-                <X-PRE-PROCESS cmd="include" data="${tenant}/*.xml"/>
-              </users>
-            </domain>
-          </include>
-          XML
-            docker compose --env-file deploy/.env exec -T freeswitch \
-              tee "/etc/freeswitch/dialplan/${tenant}.xml" >/dev/null <<XML
-          <include>
-            <context name="${tenant}">
-              <extension name="ci-tenant-extension">
-                <condition field="destination_number" expression="^(1001|1002)\$">
-                  <action application="bridge" data="user/\$1@${tenant}"/>
-                </condition>
-              </extension>
-            </context>
-          </include>
-          XML
+            docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/directory/${tenant}.xml"
+            docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/dialplan/${tenant}.xml"
           done
 
-          # Keep each tenant's registration realm and contact namespace.
-          # These changes apply only to the disposable Compose test volume.
+          # Confirm the clean startup retained the tenant realm. Pin codecs only
+          # for the deterministic SIPp media fixture.
+          docker compose --env-file deploy/.env exec -T freeswitch bash -ec '
+            profile=/etc/freeswitch/sip_profiles/internal.xml
+            ! grep -Eq "^[[:space:]]*<param name=\"force-(register-domain|register-db-domain|subscription-domain)\"" "$profile" &&
+              grep -Eq "^[[:space:]]*<param name=\"auth-calls\" value=\"true\"/>" "$profile"
+          '
           docker compose --env-file deploy/.env exec -T freeswitch sed -i \
-            -e '/<param name="force-register-domain"/d' \
-            -e '/<param name="force-register-db-domain"/d' \
-            -e '/<param name="force-subscription-domain"/d' \
             -e 's/<param name="inbound-codec-prefs"[^>]*>/<param name="inbound-codec-prefs" value="PCMU,PCMA"\/>/' \
             -e 's/<param name="outbound-codec-prefs"[^>]*>/<param name="outbound-codec-prefs" value="PCMU,PCMA"\/>/' \
-            -e 's/<param name="auth-calls"[^>]*>/<param name="auth-calls" value="true"\/>/' \
             /etc/freeswitch/sip_profiles/internal.xml
           docker compose --env-file deploy/.env restart freeswitch
           for attempt in $(seq 1 30); do

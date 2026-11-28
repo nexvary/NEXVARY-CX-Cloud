@@ -247,3 +247,25 @@ it('refuses to remove an existing directory entry with conflicting ownership', f
     expect($this->extension->fresh()->enabled)->toBeTrue();
     expect(File::get($path))->toBe($conflictingXml);
 })->with(['record', 'legacy credential']);
+
+it('creates tenant manifests on a managed volume and preserves existing operator XML', function () {
+    $directoryPath = "{$this->confDir}/directory/{$this->domain}.xml";
+    $dialplanPath = "{$this->confDir}/dialplan/{$this->domain}.xml";
+    expect(File::exists($directoryPath))->toBeFalse();
+    expect(File::exists($dialplanPath))->toBeFalse();
+
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+
+    $directory = simplexml_load_file($directoryPath);
+    $dialplan = simplexml_load_file($dialplanPath);
+    expect((string) $directory->domain['name'])->toBe($this->domain);
+    expect((string) $directory->domain->users->{'X-PRE-PROCESS'}['data'])->toBe($this->domain . '/*.xml');
+    expect((string) $dialplan->context['name'])->toBe($this->domain);
+    expect((string) $dialplan->context->extension->condition->action['data'])->toBe('user/$1@' . $this->domain);
+
+    $custom = "<include><!-- existing operator XML --></include>\n";
+    File::put($dialplanPath, $custom);
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+    expect(File::get($dialplanPath))->toBe($custom);
+});

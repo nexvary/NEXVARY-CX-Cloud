@@ -310,3 +310,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | Native Android extension lifecycle | Partial | The bilingual Extensions screen reads registration state and calls the same enable, disable and rotation service as web. Explicit web enrollment verifies password and TOTP, issues a one-use pairing QR and grants only the scoped management ability for one hour. PHP tests exercise the enrollment and authorization. Android CI builds the APK and exercises the UI in an emulator with a simulated API. | Verify native pairing and lifecycle against an isolated live FreeSWITCH server. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| Load tenant SIP directory and contexts on standalone Docker | Partial | Fresh Docker installs preserve the registration realm and require authenticated calls. The app publishes its tenant manifests atomically without replacing existing files. Laravel tests exercise generation and preservation. Docker CI checks the profiles, live registration and media. | Verify standalone Debian/Ubuntu installation and collect live evidence from the updated Docker run. |

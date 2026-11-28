@@ -90,6 +90,9 @@ class FusionPbxConfigService
     public function writeExtensionConfig(Extension $extension, string $sipPassword, string $domain = 'default'): void
     {
         $path = $this->extensionPath($extension, $domain);
+        if (config('nexvary.freeswitch.manage_tenant_xml') && $domain !== 'default') {
+            $this->ensureTenantManifests($domain);
+        }
         $this->replaceExtensionFile($path, $this->renderExtensionXml($extension, $sipPassword, $domain));
     }
 
@@ -244,6 +247,66 @@ class FusionPbxConfigService
     public function ensureDomainDialplanDir(string $domain): void
     {
         $this->ensureDir("{$this->confDir}/dialplan/{$domain}");
+    }
+
+    private function ensureTenantManifests(string $domain): void
+    {
+        abort_if(is_link("{$this->confDir}/dialplan/{$domain}"), 409, 'The SIP dialplan directory is a symbolic link.');
+        $this->ensureDir("{$this->confDir}/directory/{$domain}");
+        $this->ensureDomainDialplanDir($domain);
+
+        $directory = <<<'XML'
+<include>
+  <domain name="%s">
+    <params>
+      <param name="dial-string" value="${sofia_contact(internal/${dialed_user}@${dialed_domain})}"/>
+    </params>
+    <users>
+      <X-PRE-PROCESS cmd="include" data="%s/*.xml"/>
+    </users>
+  </domain>
+</include>
+
+XML;
+        $dialplan = <<<'XML'
+<include>
+  <context name="%s">
+    <X-PRE-PROCESS cmd="include" data="%s/*.xml"/>
+    <extension name="nexvary-local-extension">
+      <condition field="destination_number" expression="^([0-9A-Za-z+][0-9A-Za-z+_.-]{0,19})$">
+        <action application="bridge" data="user/$1@%s"/>
+      </condition>
+    </extension>
+  </context>
+</include>
+
+XML;
+        $this->installTenantManifest("{$this->confDir}/directory/{$domain}.xml", sprintf($directory, $domain, $domain));
+        $this->installTenantManifest("{$this->confDir}/dialplan/{$domain}.xml", sprintf($dialplan, $domain, $domain, $domain));
+    }
+
+    private function installTenantManifest(string $path, string $xml): void
+    {
+        abort_if(is_link($path), 409, 'The SIP tenant manifest is a symbolic link.');
+        if (is_file($path)) {
+            return;
+        }
+
+        $temporary = tempnam(dirname($path), '.tenant-');
+        if ($temporary === false) {
+            throw new RuntimeException('Unable to stage the SIP tenant manifest.');
+        }
+
+        try {
+            if (File::put($temporary, $xml) !== strlen($xml) || !chmod($temporary, 0640)) {
+                throw new RuntimeException('Unable to write the SIP tenant manifest.');
+            }
+            if (!@link($temporary, $path) && (!is_file($path) || is_link($path))) {
+                throw new RuntimeException('Unable to install the SIP tenant manifest.');
+            }
+        } finally {
+            File::delete($temporary);
+        }
     }
 
     // ── Trunks / Gateways ─────────────────────────────────────────────────────
