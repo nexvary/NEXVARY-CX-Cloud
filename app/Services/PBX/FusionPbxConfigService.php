@@ -12,6 +12,7 @@ use DOMComment;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -85,6 +86,44 @@ class FusionPbxConfigService
         } finally {
             fclose($lock);
         }
+    }
+
+    public function hasPendingExtensionOperation(): bool
+    {
+        $path = $this->extensionOperationPath();
+
+        return is_link($path) || File::exists($path);
+    }
+
+    public function readPendingExtensionOperation(): ?array
+    {
+        $path = $this->extensionOperationPath();
+        abort_if(is_link($path), 503, 'The SIP extension operation journal is a symbolic link.');
+        if (!File::exists($path)) {
+            return null;
+        }
+        abort_unless(is_file($path), 503, 'The SIP extension operation journal is not a regular file.');
+
+        return json_decode(Crypt::decryptString(File::get($path)), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function recordExtensionOperation(array $operation): void
+    {
+        $path = $this->extensionOperationPath();
+        $encrypted = Crypt::encryptString(json_encode($operation, JSON_THROW_ON_ERROR));
+        $this->replaceExtensionFile($path, $encrypted);
+    }
+
+    public function clearExtensionOperation(): void
+    {
+        if (!File::delete($this->extensionOperationPath())) {
+            throw new RuntimeException('Unable to remove the completed SIP extension operation journal.');
+        }
+    }
+
+    private function extensionOperationPath(): string
+    {
+        return "{$this->confDir}/directory/.nexvary-extension-operation";
     }
 
     public function writeExtensionConfig(Extension $extension, string $sipPassword, string $domain = 'default'): void

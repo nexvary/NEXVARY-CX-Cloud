@@ -269,3 +269,54 @@ it('creates tenant manifests on a managed volume and preserves existing operator
     $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
     expect(File::get($dialplanPath))->toBe($custom);
 });
+
+it('restores the old XML from an interrupted operation that did not commit', function () {
+    $snapshot = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->configWriter->recordExtensionOperation([
+        'id' => (string) Str::uuid(),
+        'extension_id' => $this->extension->id,
+        'tenant_id' => $this->tenant->id,
+        'number' => $this->extension->number,
+        'domain' => $this->domain,
+        'snapshot' => $snapshot,
+        'previous_id' => null,
+        'creating' => false,
+        'deleting' => false,
+        'present' => true,
+    ]);
+    $journal = "{$this->confDir}/directory/.nexvary-extension-operation";
+    expect(File::get($journal))->not->toContain('synthetic-old-password');
+    $this->configWriter->writeExtensionConfig($this->extension, 'uncommitted-synthetic-password', $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+
+    $this->artisan('nexvary:pbx:recover-extension')->assertSuccessful();
+
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($snapshot);
+    expect(File::exists($journal))->toBeFalse();
+});
+
+it('keeps the applied XML when a worker exited after the database committed', function () {
+    $id = (string) Str::uuid();
+    $snapshot = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->configWriter->recordExtensionOperation([
+        'id' => $id,
+        'extension_id' => $this->extension->id,
+        'tenant_id' => $this->tenant->id,
+        'number' => $this->extension->number,
+        'domain' => $this->domain,
+        'snapshot' => $snapshot,
+        'previous_id' => null,
+        'creating' => false,
+        'deleting' => false,
+        'present' => true,
+    ]);
+    $this->configWriter->writeExtensionConfig($this->extension, 'committed-synthetic-password', $this->domain);
+    $this->extension->forceFill(['pbx_operation_id' => $id])->save();
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+
+    $this->artisan('nexvary:pbx:recover-extension')->assertSuccessful();
+
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))
+        ->toContain('committed-synthetic-password');
+    expect($this->configWriter->hasPendingExtensionOperation())->toBeFalse();
+});

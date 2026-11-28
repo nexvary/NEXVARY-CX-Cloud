@@ -64,6 +64,9 @@ function mockExtServices(): array
     $pbx->shouldReceive('extensionDirectoryContains')->andReturn(true)->byDefault();
     $config->shouldReceive('withExtensionLock')->andReturnUsing(fn (Closure $operation) => $operation())->byDefault();
     $config->shouldReceive('snapshotExtensionConfig')->andReturn(null)->byDefault();
+    $config->shouldReceive('readPendingExtensionOperation')->andReturn(null)->byDefault();
+    $config->shouldReceive('recordExtensionOperation')->andReturn(null)->byDefault();
+    $config->shouldReceive('clearExtensionOperation')->andReturn(null)->byDefault();
     app()->instance(FreeSwitchService::class, $pbx);
     app()->instance(FusionPbxConfigService::class, $config);
     return [$pbx, $config];

@@ -162,7 +162,7 @@ class ExtensionService
             if (!$current->delete()) {
                 throw new RuntimeException('Unable to delete extension.');
             }
-        });
+        }, deleting: true);
     }
 
     public function setDnd(Extension $extension, bool $enabled): void
@@ -223,9 +223,10 @@ class ExtensionService
      * Hold a shared configuration lock through database commit or compensation.
      * All callers acquire it before locking a row or changing directory XML.
      */
-    private function mutate(?Extension $extension, Closure $operation): mixed
+    private function mutate(?Extension $extension, Closure $operation, bool $deleting = false): mixed
     {
-        return $this->config->withExtensionLock(function () use ($extension, $operation) {
+        return $this->config->withExtensionLock(function () use ($extension, $operation, $deleting) {
+            $this->reconcilePendingOperation();
             $rollback = null;
             $apply = function (
                 Extension $target,
@@ -233,13 +234,26 @@ class ExtensionService
                 bool $revoke = false,
                 bool $skipMissing = false,
                 bool $present = true,
-            ) use (&$rollback) {
+            ) use (&$rollback, $deleting) {
                 $domain = $this->resolveDomain($target);
                 $snapshot = $this->config->snapshotExtensionConfig($target, $domain);
                 if ($skipMissing && $snapshot === null) {
                     return;
                 }
 
+                $operationId = (string) Str::uuid();
+                $this->config->recordExtensionOperation([
+                    'id' => $operationId,
+                    'extension_id' => $target->getKey(),
+                    'tenant_id' => $target->tenant_id,
+                    'number' => $target->number,
+                    'domain' => $domain,
+                    'snapshot' => $snapshot,
+                    'previous_id' => $target->getRawOriginal('pbx_operation_id'),
+                    'creating' => $target->wasRecentlyCreated,
+                    'deleting' => $deleting,
+                    'present' => $present,
+                ]);
                 $rollback = fn () => $this->restoreAfterFailure($target, $domain, $snapshot);
                 $write($domain);
                 if (!$this->fs->reloadDialplan()) {
@@ -249,22 +263,92 @@ class ExtensionService
                 if ($revoke && !$this->fs->revokeRegistrations($target->number, $domain)) {
                     abort(503, 'FreeSWITCH registration revocation failed.');
                 }
+                DB::table('extensions')->where('id', $target->getKey())->update(['pbx_operation_id' => $operationId]);
             };
 
+            $prepared = false;
             try {
-                return DB::transaction(function () use ($extension, $operation, $apply) {
+                $result = DB::transaction(function () use ($extension, $operation, $apply, &$prepared) {
                     $current = $extension?->newQueryWithoutScopes()
                         ->where('tenant_id', $extension->tenant_id)
                         ->lockForUpdate()
                         ->findOrFail($extension->getKey());
 
-                    return $operation($current, $apply);
+                    $result = $operation($current, $apply);
+                    $prepared = true;
+
+                    return $result;
                 });
             } catch (Throwable $e) {
-                $rollback?->__invoke();
+                if ($prepared && $rollback !== null) {
+                    // The commit may have reached PostgreSQL before the client lost its connection.
+                    try {
+                        $this->reconcilePendingOperation();
+                    } catch (Throwable) {
+                        Log::critical('Unable to reconcile the SIP extension operation after a commit error.');
+                    }
+                } elseif ($rollback?->__invoke()) {
+                    $this->clearOperationAfterMutation();
+                }
                 throw $e;
             }
+
+            if ($rollback !== null) {
+                $this->clearOperationAfterMutation();
+            }
+
+            return $result;
         });
+    }
+
+    public function recoverPendingOperation(): void
+    {
+        if ($this->config->hasPendingExtensionOperation()) {
+            $this->config->withExtensionLock(fn () => $this->reconcilePendingOperation());
+        }
+    }
+
+    private function reconcilePendingOperation(): void
+    {
+        $pending = $this->config->readPendingExtensionOperation();
+        if ($pending === null) {
+            return;
+        }
+
+        $row = Extension::withoutGlobalScopes()->find($pending['extension_id']);
+        $committed = $row === null
+            ? $pending['deleting']
+            : $row->getRawOriginal('pbx_operation_id') === $pending['id'];
+        $rolledBack = $row === null
+            ? $pending['creating']
+            : !$pending['creating'] && $row->getRawOriginal('pbx_operation_id') === $pending['previous_id'];
+        abort_unless($committed || $rolledBack, 503, 'The pending SIP operation does not match the database.');
+
+        $target = $row ?? new Extension(['tenant_id' => $pending['tenant_id'], 'number' => $pending['number']]);
+        $target->setAttribute($target->getKeyName(), $pending['extension_id']);
+        $domain = $pending['domain'];
+        abort_unless($target->tenant_id === $pending['tenant_id'] && $target->number === $pending['number']
+            && $this->resolveDomain($target) === $domain, 503, 'The pending SIP operation no longer matches the tenant.');
+
+        $current = $this->config->snapshotExtensionConfig($target, $domain);
+        if (!$committed && $current !== $pending['snapshot']) {
+            $this->config->restoreExtensionConfig($target, $domain, $pending['snapshot']);
+        }
+
+        if (!$this->fs->reloadDialplan()) {
+            abort(503, 'FreeSWITCH configuration reload failed during extension recovery.');
+        }
+        $this->verifyDirectoryEntry($target, $domain, $committed ? $pending['present'] : $pending['snapshot'] !== null);
+        $this->config->clearExtensionOperation();
+    }
+
+    private function clearOperationAfterMutation(): void
+    {
+        try {
+            $this->config->clearExtensionOperation();
+        } catch (Throwable) {
+            Log::critical('Unable to clear the SIP extension operation journal.');
+        }
     }
 
     private function verifyDirectoryEntry(Extension $extension, string $domain, bool $expected): void
@@ -303,15 +387,21 @@ class ExtensionService
         return ['registered' => false, 'status' => 'not_registered', 'domain' => $domain];
     }
 
-    private function restoreAfterFailure(Extension $extension, string $domain, ?string $snapshot): void
+    private function restoreAfterFailure(Extension $extension, string $domain, ?string $snapshot): bool
     {
         try {
             $this->config->restoreExtensionConfig($extension, $domain, $snapshot);
             if (!$this->fs->reloadDialplan()) {
                 Log::critical('Extension configuration rollback reload failed', ['extension_id' => $extension->id]);
+
+                return false;
             }
+
+            return true;
         } catch (Throwable) {
             Log::critical('Extension configuration rollback failed', ['extension_id' => $extension->id]);
+
+            return false;
         }
     }
 

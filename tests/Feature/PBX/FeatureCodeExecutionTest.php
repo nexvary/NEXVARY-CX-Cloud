@@ -18,6 +18,9 @@ beforeEach(function () {
     $this->config = Mockery::mock(FusionPbxConfigService::class);
     $this->config->shouldReceive('withExtensionLock')->andReturnUsing(fn (Closure $operation) => $operation());
     $this->config->shouldReceive('snapshotExtensionConfig')->andReturn(null);
+    $this->config->shouldReceive('readPendingExtensionOperation')->andReturn(null)->byDefault();
+    $this->config->shouldReceive('recordExtensionOperation')->andReturn(null)->byDefault();
+    $this->config->shouldReceive('clearExtensionOperation')->andReturn(null)->byDefault();
     $this->service = new ExtensionService($this->config, $this->fs);
 });
 

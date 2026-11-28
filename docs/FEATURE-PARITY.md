@@ -314,3 +314,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | Load tenant SIP directory and contexts on standalone Docker | Partial | Fresh Docker installs preserve the registration realm and require authenticated calls. The app publishes its tenant manifests atomically without replacing existing files. Laravel tests exercise generation and preservation. Docker CI checks the profiles, live registration and media. | Verify standalone Debian/Ubuntu installation and collect live evidence from the updated Docker run. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| Recover an interrupted extension mutation | Partial | The service stages an encrypted snapshot under the shared lock, commits a database operation ID, and reconciles from the scheduled task or next write. PostgreSQL tests cover rejection at commit. A local PHP worker was killed after XML replacement and recovered with real file/SQLite state and simulated ESL. | Verify process interruption with live FreeSWITCH, concurrent workers and an existing registration. |

@@ -19,7 +19,8 @@ it('restores extension XML when PostgreSQL rejects the transaction at commit', f
     $config = new FusionPbxConfigService($directory);
     $fs = Mockery::mock(FreeSwitchService::class);
     $fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
-    $fs->shouldReceive('extensionDirectoryContains')->once()->with($extension->number, $tenant->sipDomain())->andReturn(false);
+    $fs->shouldReceive('extensionDirectoryContains')->twice()->with($extension->number, $tenant->sipDomain())
+        ->andReturn(false, true);
     $fs->shouldReceive('revokeRegistrations')->once()->with($extension->number, $tenant->sipDomain())->andReturn(true);
 
     $domain = $tenant->sipDomain();
@@ -45,6 +46,7 @@ it('restores extension XML when PostgreSQL rejects the transaction at commit', f
 
         expect($extension->fresh()->enabled)->toBeTrue();
         expect($config->snapshotExtensionConfig($extension, $domain))->toBe($snapshot);
+        expect($config->hasPendingExtensionOperation())->toBeFalse();
     } finally {
         File::deleteDirectory($directory);
         DB::unprepared('DROP TRIGGER reject_test_extension_disable ON extensions; DROP FUNCTION reject_test_extension_disable();');

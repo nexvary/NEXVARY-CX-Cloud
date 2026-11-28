@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         health: '/up',
     )
+    ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
+    })
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password']);
         $middleware->web(append: [
