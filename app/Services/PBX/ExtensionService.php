@@ -87,6 +87,11 @@ class ExtensionService
         return DB::transaction(function () use ($extension, $data) {
             $sipPassword = null;
             if (!empty($data['sip_password'])) {
+                if (!$extension->enabled && ($data['enabled'] ?? false) !== true) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'sip_password' => ['Re-enable the extension before changing its SIP password.'],
+                    ]);
+                }
                 $sipPassword = $data['sip_password'];
                 $data['sip_password'] = $this->hashPassword($sipPassword);
             } else {
@@ -111,6 +116,39 @@ class ExtensionService
 
             return $extension->fresh();
         });
+    }
+
+    /**
+     * Shared lifecycle entry point for authorized web and mobile callers.
+     */
+    public function setEnabled(Extension $extension, bool $enabled, ?string $sipPassword = null): void
+    {
+        if ($enabled) {
+            if (!$extension->enabled && ($sipPassword === null || strlen($sipPassword) < 8)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'sip_password' => ['A new SIP password is required to re-enable this extension.'],
+                ]);
+            }
+            if ($sipPassword !== null && $sipPassword !== '') {
+                $this->update($extension, ['sip_password' => $sipPassword, 'enabled' => true]);
+            }
+            return;
+        }
+
+        $domain = $this->resolveDomain($extension);
+        $snapshot = $this->config->snapshotExtensionConfig($extension, $domain);
+        try {
+            DB::transaction(function () use ($extension, $domain) {
+                $this->config->deleteExtensionConfig($extension, $domain);
+                if (!$this->fs->reloadDialplan()) {
+                    abort(503, 'FreeSWITCH configuration reload failed.');
+                }
+                $extension->update(['enabled' => false]);
+            });
+        } catch (\Throwable $e) {
+            $this->restoreAfterFailure($extension, $domain, $snapshot);
+            throw $e;
+        }
     }
 
     public function delete(Extension $extension): void
