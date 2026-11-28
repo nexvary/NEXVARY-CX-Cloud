@@ -61,6 +61,12 @@ function mockExtServices(): array
 {
     $pbx    = Mockery::mock(FreeSwitchService::class);
     $config = Mockery::mock(FusionPbxConfigService::class);
+    $pbx->shouldReceive('extensionDirectoryContains')->andReturn(true)->byDefault();
+    $config->shouldReceive('withExtensionLock')->andReturnUsing(fn (Closure $operation) => $operation())->byDefault();
+    $config->shouldReceive('snapshotExtensionConfig')->andReturn(null)->byDefault();
+    $config->shouldReceive('readPendingExtensionOperation')->andReturn(null)->byDefault();
+    $config->shouldReceive('recordExtensionOperation')->andReturn(null)->byDefault();
+    $config->shouldReceive('clearExtensionOperation')->andReturn(null)->byDefault();
     app()->instance(FreeSwitchService::class, $pbx);
     app()->instance(FusionPbxConfigService::class, $config);
     return [$pbx, $config];
@@ -212,6 +218,8 @@ it('1B: deletes extension config from per-domain path', function () {
         ->once()
         ->withArgs(fn ($e, $dom) => $e->id === $ext->id && $dom === 'del.test.local');
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $pbx->shouldReceive('extensionDirectoryContains')->once()->with($ext->number, 'del.test.local')->andReturn(false);
+    $pbx->shouldReceive('revokeRegistrations')->once()->with($ext->number, 'del.test.local')->andReturn(true);
 
     $this->actingAs($user)->delete("/pbx/extensions/{$ext->id}")
         ->assertRedirect('/pbx/extensions');
@@ -236,6 +244,8 @@ it('1B: disabling an extension removes its FreeSWITCH directory entry', function
         ->once()
         ->withArgs(fn ($e, $dom) => $dom === 'disable.test.local');
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $pbx->shouldReceive('extensionDirectoryContains')->once()->with($ext->number, 'disable.test.local')->andReturn(false);
+    $pbx->shouldReceive('revokeRegistrations')->once()->with($ext->number, 'disable.test.local')->andReturn(true);
 
     $this->actingAs($user)
         ->post("/pbx/extensions/{$ext->id}/enabled", ['enabled' => false])

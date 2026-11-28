@@ -12,8 +12,11 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         health: '/up',
     )
+    ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
+    })
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->trimStrings(except: ['*.password', '*.password_confirmation']);
+        $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password']);
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
@@ -26,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->dontFlash(['sip_password', 'code']);
         $exceptions->renderable(function (\Illuminate\Auth\AuthenticationException $e, $request) {
             if ($request->expectsJson() || $request->header('X-Inertia')) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);

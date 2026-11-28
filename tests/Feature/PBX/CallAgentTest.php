@@ -8,10 +8,13 @@ use App\Models\CallAgent;
 use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    config(['nexvary.installed' => true]);
     $this->tenant = Tenant::factory()->create();
     $this->user   = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->user->assignRole(Role::findOrCreate('admin', 'web'));
 });
 
 it('admin can create a call agent', function () {
@@ -57,4 +60,15 @@ it('agent status can be updated via JSON endpoint', function () {
         ->assertJson(['ok' => true, 'status' => 'on_break']);
 
     expect($agent->fresh()->status)->toBe('on_break');
+});
+
+it('rejects assigning another tenant extension when creating or editing an agent', function () {
+    $extension = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $agent = CallAgent::factory()->create(['tenant_id' => $this->tenant->id]);
+    $payload = ['name' => 'Support Agent', 'status' => 'available', 'extension_id' => $extension->id];
+
+    $this->actingAs($this->user)->postJson(route('pbx.agents.store'), $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors('extension_id');
+    $this->patchJson(route('pbx.agents.update', $agent), $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors('extension_id');
 });

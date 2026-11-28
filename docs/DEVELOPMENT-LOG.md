@@ -255,3 +255,83 @@ Owner approved master plan. PR #6 targets feature/stage-1-foundation from docs/e
 - Tests: no runtime tests executed; documentation/static review only. PR workflow lookup returned no runs at time of inspection; not evidence of passing CI.
 - Merge status: PR open, not merged. No application or production changes.
 - Next: inspect existing Docker integration PR/workflows, config service and web/mobile extension lifecycle tests; resolve TEL-002 first with focused regression tests. Complete remaining Phase 00 inventory and matrix migration incrementally.
+
+## 2026-11-28 — TEL-002 incremental implementation (partial)
+Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Commits 21c9ac9, 6057dd3, c8be2509, b1f20e0. Added controller validation and reactivation guard, strict reloadxml acknowledgement, domain-only deletion and compensation on failed disabled activation. No runtime tests executed. Active password changes can still diverge on reload failure; disable path still needs failure handling and registration revocation. Legacy cleanup requires ownership-verified migration. Next: snapshot/restore, shared lifecycle, UI/mobile parity and regression/live tests. Not merged; draft review only.
+
+
+### TEL-002 follow-up — 2026-11-28
+
+- `2c2b517`: escape SIP password XML attribute values.
+- `bac5187`: return HTTP 503 when disabling an extension fails to reload FreeSWITCH XML.
+- Partial implementation only: filesystem snapshot restoration, registration revocation, and regression tests remain outstanding. No new passing CI evidence verified.
+
+- `0a1fa00`, `da24718`: implement tenant-scoped XML snapshot and compensating restore for credential updates and disable failures. Rollback failures are logged without credentials. Runtime verification, registration revocation, concurrency and database commit failure handling remain outstanding.
+
+- `37a0dee`, `2ca8aeb`, `6cd565a`: use atomic XML replacement, detect deletion failure, and compensate create/delete failures. Pending runtime tests and verification of filesystem permissions, transaction commit failures and registration revocation.
+
+## 2026-11-28 — TEL-002 shared lifecycle and simulated regression coverage (partial)
+- Starting PR #7 HEAD 235e2df; reviewed existing snapshot/restore and retained it. Prior Docker integration run 46181403346 succeeded, scope not independently inspected. PR #6 open; PR #7 open draft.
+- aea022c: shared setEnabled service, activation DB state and credential update in one DB transaction, disabled password edit guard, compensating disable path. 25cae16: web controller delegates. eddae91: mobile v1 endpoint with token ability, administrator role and rate limit. 34284b7: ExtensionLifecycleRegressionTest.php, four regression scenarios with temporary configuration and mocked ESL.
+- Attempted git ls-remote in local environment: DNS could not resolve github.com; PHP present but Composer/Docker unavailable. No local Laravel or SIP tests executed. GitHub Docker run 46183126248 in progress at inspection; existing CI workflow filters do not include this stacked PR base. Confirm exact test execution before claiming pass. Other writers advanced PR #7 concurrently; do not overwrite or duplicate their work. Re-read latest HEAD and reconcile before next code changes.
+- Remaining: real SIP registration revocation and wrong-password rejection after re-enable; locks/reconciliation, DB commit failure on activation, authorization/audit review, web form and native Android UI, explicit focused CI evidence. Draft PR #7 not merged; no production changes.
+
+## 2026-11-28 — TEL-002 extension consistency, registration revocation and web controls (partial)
+
+- Scope: `ExtensionService`, `FusionPbxConfigService`, `FreeSwitchService`, extension routes and form, mobile registration status, and focused Pest regressions. Mutations hold a shared config-volume lock through transaction commit or XML compensation. Writes use atomic rename and mode 0640. Disable, delete and active credential rotation require a positive acknowledgement for tenant-qualified registration removal.
+- Web form supports lifecycle changes and SIP password entry. The mobile enable/disable endpoint still requires both admin role and the `mobile.admin` token ability. Mobile pairing remains read-only by default.
+- Evidence: focused Pest tests use SQLite, isolated XML and simulated ESL. Frontend type check, lint and build passed locally. Existing Docker run [46183166142](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46183166142) succeeded on the previous head `091caa8`. See the [PR #7 commit list](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7/commits) for this milestone. Draft, pending acceptance.
+- Remaining: live SIP acceptance for the new lifecycle, production tenant manifests and profile settings, rollback after process interruption, legacy shared directory ownership, and native Android controls. A registration already removed during a failed operation must re-register after XML compensation.
+
+- Follow-up verification: PostgreSQL 17 under PHP 8.4 passed all 219 tests (1,238 assertions) before the additional lock-mode assertion. `ExtensionCommitFailureTest` raised an actual deferred PostgreSQL constraint at commit and confirmed the original directory XML and unchanged enabled flag. Fixed the SMS schema rollback ordering found during setup, the ring-group member collection type, missing installed/admin state in call-agent fixtures, and cross-tenant validation of a call agent’s extension reference.
+- CI changes: run the application checks for pull requests into the current foundation and charter branches, isolate the test FreeSWITCH configuration path, and add the Docker SIP disable/re-enable acceptance scenario. The acceptance scenario uses two registered accounts with the same number in different domains and checks both password rejection and successful replacement credential registration.
+
+## 2026-11-28 — TEL-002 live SIP acceptance and directory verification (partial)
+
+- [Application CI #266](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46185063110) and [Docker integration #168](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46185063120) succeeded on [d8efa68](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/d8efa68467fe7207a109c8ffafc8e5d3fcda1670). The Docker job used the actual FreeSWITCH Sofia registration table and SIPp. It verified that disabling removed only the intended contact, rejected registration while disabled and with the old password after re-enable, and accepted the replacement password. The same run passed the existing SIP call, RTP and tenant isolation scenarios.
+- Follow-up: `ExtensionService` now requires the expected tenant directory state from FreeSWITCH `user_exists` after reload. A missing manifest on create and a conflicting entry on disable both trigger compensation. Updated the architecture document with per-domain configuration prerequisites and shared-volume permissions. The full local PostgreSQL 17 suite passed with 222 tests and 1,256 assertions using PHP 8.4. The SQLite suite passed 221 tests and skipped the PostgreSQL-only case. The follow-up’s current-revision CI is tracked in [draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7).
+- Open acceptance: clean-install tenant directory and dialplan provisioning, native Android administration and enrollment, process interruption reconciliation, and verification of legacy entry ownership. Production release remains blocked.
+
+## 2026-11-28 — TEL-002 tenant directory ownership
+
+- New extension XML carries its extension record ID. Before a lifecycle mutation, existing XML must match the record number and tenant realm. Older tenant XML also needs its original product header and a SIP credential matching the stored digest. Conflicting files, nonregular entries and symlinks fail closed.
+- Local PHP 8.4, SQLite and simulated ESL: full `php artisan test` passed 224 tests (1,263 assertions) with the PostgreSQL-only test skipped. Added regression coverage for legacy rotation and two ownership conflicts without changing DB state or contacting ESL.
+- [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) remains open. Standalone provisioning, native Android enrollment and device testing, worker-interruption recovery and recovery of known legacy shared entries remain open.
+
+## 2026-11-28 — TEL-002 scoped native Android administration
+
+- Added explicit password and authenticator verification on the existing web pairing page. Enrollment issues a five-minute, one-use QR and an audited one-hour device token scoped to extension management. Standard pairing remains read-only. The exchange atomically consumes the token and checks the administrator role.
+- Added Arabic and English native extension status, enable, disable and password rotation, with confirmation and error handling. Android CI for this pull request now builds the APK and runs two emulator tests using an in-memory API.
+- Local PHP 8.4 and SQLite: 227 passed (1,286 assertions), one PostgreSQL-only test skipped. TypeScript, ESLint with six existing warnings, translations, and production build passed. PostgreSQL, Compose SIP and Android results are tracked on [draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7).
+- Next: verify the native app against an isolated live system, standalone configuration prerequisites, and worker-interruption recovery.
+
+## 2026-11-28 — TEL-002 fresh standalone Docker configuration
+
+- Enabled managed tenant manifests for fresh Docker installs. The app publishes directory and dialplan manifests without replacing operator files. The FreeSWITCH entrypoint prepares the authenticated, tenant-aware internal profile on a fresh volume. The Docker suite uses the checked-out entrypoint and app-generated manifests for SIPp.
+- Local PHP 8.4 and SQLite: 228 passed (1,293 assertions), one PostgreSQL-only test skipped. Entrypoint passes `bash -n`. Android APK and unit tests passed on `6e04890`; emulator setup failed before launch because the SDK tools were outside PATH. The workflow now resolves those tools from the Android SDK directory.
+- [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) is pending updated CI. Remaining acceptance: live Android-to-PBX verification, clean Debian/Ubuntu provisioning, recovery after terminating a worker, and an isolated legacy migration inventory.
+
+## 2026-11-28 — TEL-002 interruption recovery
+
+- The shared configuration volume holds an encrypted operation journal until the extension database transaction is confirmed. Recovery retains committed XML, or restores the prior snapshot while holding the same lock. It confirms the FreeSWITCH directory state before clearing the journal. It runs every minute under Laravel scheduling, on a subsequent mutation, or via `php artisan nexvary:pbx:recover-extension`.
+- Full local PHP 8.4 and PostgreSQL 17 regression passed 231 tests and 1,310 assertions, including a deferred database constraint failing at commit. In a separate run an actual PHP process was killed after replacing the XML, and the recovery command restored the committed credentials. The kill run used SQLite and simulated ESL.
+- [Docker integration on 423e530](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46193860918) passed with managed tenant manifests and a new FreeSWITCH volume. [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) remains open. Pending acceptance covers native Android against a live isolated PBX, Debian/Ubuntu provisioning outside Docker, actual SIP registration after worker interruption, and migration of ownership-confirmed legacy shared entries.
+
+- Interruption recovery now revokes contacts that may have authenticated with an uncommitted credential. Docker CI terminates a worker after a real reload, then checks that the interrupted credential and contact are removed, the other tenant's contact stays active, and the committed password still registers. SQLite regression passed 230 tests and 1,303 assertions with one PostgreSQL-only test skipped. Android emulator setup now uses an explicit shared AVD directory after the SDK and emulator resolved different defaults.
+
+## 2026-11-28 — TEL-002 Android against live FreeSWITCH
+
+- Added a Docker CI acceptance scenario using Android instrumentation, the actual pairing client and extension screen, a test-only TLS certificate, and live Laravel/FreeSWITCH. SIPp checks the old and replacement credentials after the native disable/re-enable sequence.
+- Local validation: Bash syntax and diff checks. Android instrumentation and real SIP outcomes are tracked on draft PR #7. The scenario uses an isolated seeded enrollment rather than a production account.
+
+## 2026-11-28 — TEL-002 legacy ownership inventory
+
+- Added a read-only inventory for a copied shared SIP directory. It compares each candidate with the tenant, extension record and original ownership evidence and reports ambiguous entries for review without displaying credentials.
+- A SQLite feature test verified one match, one unresolved file, and identical input XML after the scan. Inventory of a real migration copy requires that copy and its matching database. The isolated Android scenario reached emulator boot and seeded its PBX; this batch also invokes the non-executable Gradle wrapper via Bash.
+
+## 2026-11-28 — CX01/TEL-002 standalone FreeSWITCH prerequisites
+
+- Fresh installer-managed FreeSWITCH uses an authenticated tenant-aware Sofia profile, a dedicated shared group, and the actual FreeSWITCH configuration directory in the application environment. Existing installations keep their configuration. An existing stopped instance requires explicit operator configuration before reuse.
+- Bash syntax and diff checks passed. Installer CI checks the actual profile transform and Unix permissions on a hosted Ubuntu filesystem. A complete clean host installation and its recovery drill remain open.
+
+- The Ubuntu 24.04 dependency check repeatedly encountered an inconsistent third-party package index. The installer now uses Ubuntu's PHP 8.3 packages on 24.04 and preserves the existing package source on other supported platforms. The hosted standalone permissions test passed without Docker.

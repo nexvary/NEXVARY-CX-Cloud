@@ -7,8 +7,15 @@ use App\Models\InboundRoute;
 use App\Models\OutboundRoute;
 use App\Models\Trunk;
 use App\Models\SipProfile;
+use Closure;
+use DOMComment;
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * Writes FreeSWITCH configuration files in the FusionPBX directory layout.
@@ -46,63 +53,227 @@ class FusionPbxConfigService
 
     // ── Extensions ────────────────────────────────────────────────────────────
 
-    /**
-     * Write the FreeSWITCH directory entry for an extension.
-     *
-     * @param string $domain     The tenant's SIP domain (e.g. company.nexvary.cloud)
-     *                           Used as both the directory path and user_context value.
-     * @param string $sipPassword  Plaintext SIP credential — stored in the FS config file only.
-     */
+    public const EXTENSION_NUMBER_PATTERN = '/\A[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}\z/';
+    public const SIP_DOMAIN_PATTERN = '/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z/';
+
+    public function withExtensionLock(Closure $operation): mixed
+    {
+        $directory = "{$this->confDir}/directory";
+        $this->ensureDir($directory);
+        $path = "{$directory}/.nexvary-extension.lock";
+        $lock = fopen($path, 'c');
+        if ($lock === false) {
+            throw new RuntimeException('Unable to open the extension configuration lock.');
+        }
+
+        try {
+            // The shared PBX group must be able to reopen the lock after a container restart.
+            if ((fstat($lock)['mode'] & 0777) !== 0660 && !chmod($path, 0660)) {
+                throw new RuntimeException('Unable to secure the extension configuration lock.');
+            }
+            $deadline = hrtime(true) + 5_000_000_000;
+            do {
+                if (flock($lock, LOCK_EX | LOCK_NB, $wouldBlock)) {
+                    return $operation();
+                }
+                if (!$wouldBlock) {
+                    throw new RuntimeException('Unable to acquire the extension configuration lock.');
+                }
+                usleep(25_000);
+            } while (hrtime(true) < $deadline);
+
+            abort(503, 'Extension configuration is busy. Retry shortly.');
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    public function hasPendingExtensionOperation(): bool
+    {
+        $path = $this->extensionOperationPath();
+
+        return is_link($path) || File::exists($path);
+    }
+
+    public function readPendingExtensionOperation(): ?array
+    {
+        $path = $this->extensionOperationPath();
+        abort_if(is_link($path), 503, 'The SIP extension operation journal is a symbolic link.');
+        if (!File::exists($path)) {
+            return null;
+        }
+        abort_unless(is_file($path), 503, 'The SIP extension operation journal is not a regular file.');
+
+        return json_decode(Crypt::decryptString(File::get($path)), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function recordExtensionOperation(array $operation): void
+    {
+        $path = $this->extensionOperationPath();
+        $encrypted = Crypt::encryptString(json_encode($operation, JSON_THROW_ON_ERROR));
+        $this->replaceExtensionFile($path, $encrypted);
+    }
+
+    public function clearExtensionOperation(): void
+    {
+        if (!File::delete($this->extensionOperationPath())) {
+            throw new RuntimeException('Unable to remove the completed SIP extension operation journal.');
+        }
+    }
+
+    private function extensionOperationPath(): string
+    {
+        return "{$this->confDir}/directory/.nexvary-extension-operation";
+    }
+
     public function writeExtensionConfig(Extension $extension, string $sipPassword, string $domain = 'default'): void
     {
-        $dir = "{$this->confDir}/directory/{$domain}";
-        $this->ensureDir($dir);
+        $path = $this->extensionPath($extension, $domain);
+        if (config('nexvary.freeswitch.manage_tenant_xml') && $domain !== 'default') {
+            $this->ensureTenantManifests($domain);
+        }
+        $this->replaceExtensionFile($path, $this->renderExtensionXml($extension, $sipPassword, $domain));
+    }
 
-        $xml  = $this->renderExtensionXml($extension, $sipPassword, $domain);
-        $path = "{$dir}/{$extension->number}.xml";
+    public function snapshotExtensionConfig(Extension $extension, string $domain): ?string
+    {
+        $path = $this->extensionPath($extension, $domain);
 
-        File::put($path, $xml);
-        Log::info("FreeSWITCH extension config written: {$path}", ['domain' => $domain]);
+        if (!File::exists($path)) {
+            return null;
+        }
+
+        abort_unless(is_file($path), 409, 'The SIP directory entry is not a regular file.');
+        $xml = File::get($path);
+        abort_unless(
+            $this->ownsExtensionConfig($extension, $domain, $xml),
+            409,
+            'The SIP directory entry conflicts with this extension.'
+        );
+
+        return $xml;
+    }
+
+    public function ownsExtensionConfig(Extension $extension, string $domain, string $xml): bool
+    {
+        $document = new DOMDocument();
+        if ($xml === '' || !$document->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) || $document->doctype !== null) {
+            return false;
+        }
+
+        $xpath = new DOMXPath($document);
+        $users = $xpath->query('/include/user');
+        $realm = $xpath->evaluate('string(/include/user/variables/variable[@name="domain_name"]/@value)');
+        $context = $xpath->evaluate('string(/include/user/variables/variable[@name="user_context"]/@value)');
+        if ($users->length !== 1 || $users->item(0)->getAttribute('id') !== $extension->number
+            || $realm !== $domain || $context !== $domain) {
+            return false;
+        }
+
+        foreach ($xpath->query('/comment()') as $comment) {
+            if ($comment instanceof DOMComment && str_starts_with(trim($comment->data), 'NEXVARY extension ID: ')) {
+                return trim($comment->data) === 'NEXVARY extension ID: ' . $extension->getKey();
+            }
+        }
+
+        // Older files have no record ID. Only adopt a tenant entry whose existing
+        // credential matches the stored digest and whose product and realm agree.
+        $header = "NEXVARY CX Cloud — Extension {$extension->number} @ {$domain} | Generated: ";
+        $digest = $extension->getRawOriginal('sip_password');
+        $password = $xpath->evaluate('string(/include/user/params/param[@name="password"]/@value)');
+        return $domain !== 'default'
+            && str_starts_with(trim($xpath->evaluate('string(/comment()[1])')), $header)
+            && is_string($digest) && $password !== '' && hash_equals($digest, hash('sha256', $password));
+    }
+
+    public function restoreExtensionConfig(Extension $extension, string $domain, ?string $snapshot): void
+    {
+        if ($snapshot === null) {
+            $this->deleteExtensionConfig($extension, $domain);
+            return;
+        }
+
+        $this->replaceExtensionFile($this->extensionPath($extension, $domain), $snapshot);
     }
 
     public function deleteExtensionConfig(Extension $extension, string $domain = 'default'): void
     {
-        $path = "{$this->confDir}/directory/{$domain}/{$extension->number}.xml";
-        if (File::exists($path)) {
-            File::delete($path);
-            Log::info("FreeSWITCH extension config removed: {$path}");
-        }
-
-        // Also remove from legacy default path if it exists (migration safety)
-        $legacy = "{$this->confDir}/directory/default/{$extension->number}.xml";
-        if (File::exists($legacy)) {
-            File::delete($legacy);
+        $path = $this->extensionPath($extension, $domain);
+        if (File::exists($path) && !File::delete($path)) {
+            throw new RuntimeException('Unable to remove extension configuration.');
         }
     }
 
-    public function updateExtensionVariable(Extension $extension, string $key, string $value, string $domain = 'default'): void
+    public function updateExtensionVariables(Extension $extension, array $variables, string $domain): void
     {
-        $path = "{$this->confDir}/directory/{$domain}/{$extension->number}.xml";
-        if (!File::exists($path)) {
-            return;
+        $path = $this->extensionPath($extension, $domain);
+        $document = new DOMDocument();
+        if (!$document->loadXML(File::get($path), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            throw new RuntimeException('Unable to read extension configuration.');
         }
 
-        $xml = File::get($path);
-        if (preg_match('/<variable name="' . preg_quote($key, '/') . '"/', $xml)) {
-            $xml = preg_replace(
-                '/<variable name="' . preg_quote($key, '/') . '" value="[^"]*"/',
-                "<variable name=\"{$key}\" value=\"{$value}\"",
-                $xml
-            );
-        } else {
-            $xml = str_replace(
-                '</variables>',
-                "  <variable name=\"{$key}\" value=\"{$value}\"/>\n</variables>",
-                $xml
-            );
+        $xpath = new DOMXPath($document);
+        $container = $xpath->query('/include/user/variables')->item(0);
+        if (!$container instanceof DOMElement) {
+            throw new RuntimeException('Extension configuration has no variables section.');
         }
 
-        File::put($path, $xml);
+        $existing = [];
+        foreach ($xpath->query('variable', $container) as $variable) {
+            $existing[$variable->getAttribute('name')] = $variable;
+        }
+        foreach ($variables as $name => $value) {
+            $variable = $existing[$name] ?? null;
+            if ($variable === null) {
+                $variable = $container->appendChild($document->createElement('variable'));
+                $variable->setAttribute('name', $name);
+            }
+            $variable->setAttribute('value', $value);
+        }
+
+        $this->replaceExtensionFile($path, $document->saveXML());
+    }
+
+    public static function validExtensionIdentity(string $number, string $domain): bool
+    {
+        return preg_match(self::EXTENSION_NUMBER_PATTERN, $number) === 1
+            && strlen($domain) <= 253
+            && preg_match(self::SIP_DOMAIN_PATTERN, $domain) === 1;
+    }
+
+    private function extensionPath(Extension $extension, string $domain): string
+    {
+        if (!self::validExtensionIdentity($extension->number, $domain)) {
+            throw new RuntimeException('Invalid SIP extension number or domain.');
+        }
+
+        $directory = "{$this->confDir}/directory/{$domain}";
+        $path = "{$directory}/{$extension->number}.xml";
+        abort_if(is_link($directory) || is_link($path), 409, 'The SIP directory entry is a symbolic link.');
+
+        return $path;
+    }
+
+    private function replaceExtensionFile(string $path, string $xml): void
+    {
+        $directory = dirname($path);
+        $this->ensureDir($directory);
+        $temporary = tempnam($directory, '.extension-');
+        if ($temporary === false) {
+            throw new RuntimeException('Unable to stage extension configuration.');
+        }
+
+        try {
+            if (File::put($temporary, $xml) !== strlen($xml)
+                || !chmod($temporary, 0640)
+                || !File::move($temporary, $path)) {
+                throw new RuntimeException('Unable to replace extension configuration.');
+            }
+        } finally {
+            if (File::exists($temporary)) {
+                File::delete($temporary);
+            }
+        }
     }
 
     // ── Domain dialplan context ───────────────────────────────────────────────
@@ -115,6 +286,66 @@ class FusionPbxConfigService
     public function ensureDomainDialplanDir(string $domain): void
     {
         $this->ensureDir("{$this->confDir}/dialplan/{$domain}");
+    }
+
+    private function ensureTenantManifests(string $domain): void
+    {
+        abort_if(is_link("{$this->confDir}/dialplan/{$domain}"), 409, 'The SIP dialplan directory is a symbolic link.');
+        $this->ensureDir("{$this->confDir}/directory/{$domain}");
+        $this->ensureDomainDialplanDir($domain);
+
+        $directory = <<<'XML'
+<include>
+  <domain name="%s">
+    <params>
+      <param name="dial-string" value="${sofia_contact(internal/${dialed_user}@${dialed_domain})}"/>
+    </params>
+    <users>
+      <X-PRE-PROCESS cmd="include" data="%s/*.xml"/>
+    </users>
+  </domain>
+</include>
+
+XML;
+        $dialplan = <<<'XML'
+<include>
+  <context name="%s">
+    <X-PRE-PROCESS cmd="include" data="%s/*.xml"/>
+    <extension name="nexvary-local-extension">
+      <condition field="destination_number" expression="^([0-9A-Za-z+][0-9A-Za-z+_.-]{0,19})$">
+        <action application="bridge" data="user/$1@%s"/>
+      </condition>
+    </extension>
+  </context>
+</include>
+
+XML;
+        $this->installTenantManifest("{$this->confDir}/directory/{$domain}.xml", sprintf($directory, $domain, $domain));
+        $this->installTenantManifest("{$this->confDir}/dialplan/{$domain}.xml", sprintf($dialplan, $domain, $domain, $domain));
+    }
+
+    private function installTenantManifest(string $path, string $xml): void
+    {
+        abort_if(is_link($path), 409, 'The SIP tenant manifest is a symbolic link.');
+        if (is_file($path)) {
+            return;
+        }
+
+        $temporary = tempnam(dirname($path), '.tenant-');
+        if ($temporary === false) {
+            throw new RuntimeException('Unable to stage the SIP tenant manifest.');
+        }
+
+        try {
+            if (File::put($temporary, $xml) !== strlen($xml) || !chmod($temporary, 0640)) {
+                throw new RuntimeException('Unable to write the SIP tenant manifest.');
+            }
+            if (!@link($temporary, $path) && (!is_file($path) || is_link($path))) {
+                throw new RuntimeException('Unable to install the SIP tenant manifest.');
+            }
+        } finally {
+            File::delete($temporary);
+        }
     }
 
     // ── Trunks / Gateways ─────────────────────────────────────────────────────
@@ -266,18 +497,21 @@ XML;
 
     private function renderExtensionXml(Extension $extension, string $password, string $domain): string
     {
+        $id = $extension->getKey();
+        $password = htmlspecialchars($password, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $number  = htmlspecialchars($extension->number, ENT_XML1);
         $dom     = htmlspecialchars($domain, ENT_XML1);
         $vmPin   = htmlspecialchars((string) $extension->voicemail_pin, ENT_XML1);
         $dnd     = $extension->dnd_enabled ? 'true' : 'false';
-        $fwd     = htmlspecialchars($extension->forward_destination ?? '', ENT_XML1);
+        $fwd     = htmlspecialchars($extension->forward_destination ?? '', ENT_XML1 | ENT_QUOTES | ENT_DISALLOWED);
         $fwdEnabled = $extension->forward_enabled ? 'true' : 'false';
         $timeout = $extension->call_timeout ?? 30;
-        $desc    = htmlspecialchars($extension->description ?? '', ENT_XML1);
+        $desc    = htmlspecialchars($extension->description ?? '', ENT_XML1 | ENT_QUOTES | ENT_DISALLOWED);
 
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!-- NEXVARY CX Cloud — Extension {$number} @ {$dom} | Generated: {$this->timestamp()} -->
+<!-- NEXVARY extension ID: {$id} -->
 <include>
   <user id="{$number}">
     <params>

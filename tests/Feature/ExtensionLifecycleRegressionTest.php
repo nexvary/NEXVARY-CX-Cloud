@@ -1,0 +1,345 @@
+<?php
+
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\PBX\ExtensionService;
+use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\FusionPbxConfigService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+beforeEach(function () {
+    config(['nexvary.installed' => true]);
+    $this->tenant = Tenant::factory()->create();
+    $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->admin->assignRole(Role::findOrCreate('admin', 'web'));
+    $this->extension = Extension::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'number' => '1001',
+        'sip_password' => hash('sha256', 'synthetic-old-password'),
+        'enabled' => true,
+    ]);
+    $this->confDir = sys_get_temp_dir() . '/nx-extension-test-' . Str::uuid();
+    $this->configWriter = new FusionPbxConfigService($this->confDir);
+    app()->instance(FusionPbxConfigService::class, $this->configWriter);
+    $this->fs = Mockery::mock(FreeSwitchService::class);
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $this->domain = $this->tenant->sipDomain();
+    $this->endpoint = '/pbx/extensions/' . $this->extension->id . '/enabled';
+    $this->fs->shouldReceive('extensionDirectoryContains')->andReturnUsing(
+        fn (string $number, string $domain) => File::exists("{$this->confDir}/directory/{$domain}/{$number}.xml")
+    )->byDefault();
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+});
+
+afterEach(function () {
+    File::deleteDirectory($this->confDir);
+});
+
+it('disables and re-enables with a replacement password without touching another domain', function () {
+    $otherDomain = 'other-test.invalid';
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-other-password', $otherDomain);
+    $otherXml = $this->configWriter->snapshotExtensionConfig($this->extension, $otherDomain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])
+        ->assertOk()->assertJson(['enabled' => false]);
+    expect($this->extension->fresh()->enabled)->toBeFalse();
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBeNull();
+
+    $this->postJson($this->endpoint, ['enabled' => true])
+        ->assertUnprocessable()->assertJsonValidationErrors('sip_password');
+    $this->postJson($this->endpoint, ['enabled' => true, 'sip_password' => 'synthetic-new-password'])
+        ->assertOk()->assertJson(['enabled' => true]);
+    expect($this->extension->fresh()->enabled)->toBeTrue();
+    expect($this->extension->fresh()->sip_password)->toBe(hash('sha256', 'synthetic-new-password'));
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))
+        ->toContain('synthetic-new-password');
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $otherDomain))->toBe($otherXml);
+});
+
+it('restores the original directory entry when disable reload fails', function () {
+    $oldXml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(false, true);
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])->assertStatus(503);
+    expect($this->extension->fresh()->enabled)->toBeTrue();
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($oldXml);
+});
+
+it('rolls back failed activation and rejects credential edits on a disabled extension', function () {
+    $this->extension->update(['enabled' => false]);
+    $this->configWriter->deleteExtensionConfig($this->extension, $this->domain);
+    $oldHash = $this->extension->sip_password;
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(false, true);
+
+    $this->actingAs($this->admin)->patchJson('/pbx/extensions/' . $this->extension->id, [
+        'sip_password' => 'synthetic-new-password',
+    ])->assertUnprocessable()->assertJsonValidationErrors('sip_password');
+
+    $this->postJson($this->endpoint, ['enabled' => true, 'sip_password' => 'synthetic-new-password'])
+        ->assertStatus(503);
+    expect($this->extension->fresh()->enabled)->toBeFalse();
+    expect($this->extension->fresh()->sip_password)->toBe($oldHash);
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBeNull();
+});
+
+it('requires mobile admin ability and denies another tenant extension', function () {
+    $other = Tenant::factory()->create();
+    $foreign = Extension::factory()->create(['tenant_id' => $other->id]);
+    $endpoint = '/api/mobile/v1/extensions/';
+    $readToken = $this->admin->createToken('read-test', ['mobile'])->plainTextToken;
+    $adminToken = $this->admin->createToken('admin-test', ['mobile', 'mobile.admin'])->plainTextToken;
+
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+    $this->withToken($readToken)->postJson($endpoint . $this->extension->id . '/enabled', ['enabled' => false])
+        ->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($adminToken)->postJson($endpoint . $foreign->id . '/enabled', ['enabled' => false])
+        ->assertNotFound();
+    auth()->forgetGuards();
+    $this->withToken($adminToken)->postJson($endpoint . $this->extension->id . '/enabled', ['enabled' => false])
+        ->assertOk()->assertJson(['enabled' => false]);
+    expect($this->extension->fresh()->enabled)->toBeFalse();
+});
+
+it('restores the credential and keeps an enabled extension if registration revocation fails', function () {
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(false);
+
+    $this->actingAs($this->admin)->patchJson('/pbx/extensions/' . $this->extension->id, [
+        'sip_password' => 'synthetic-rotation-password',
+    ])->assertStatus(503);
+
+    expect($this->extension->fresh()->sip_password)->toBe(hash('sha256', 'synthetic-old-password'));
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
+});
+
+it('uses current persisted state when a stale request tries to rotate a disabled extension', function () {
+    $this->actingAs($this->admin);
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+    $service = app(ExtensionService::class);
+
+    $service->setEnabled($this->extension, false);
+    expect($this->extension->enabled)->toBeTrue();
+
+    expect(fn () => $service->update($this->extension, ['sip_password' => 'synthetic-stale-password']))
+        ->toThrow(Illuminate\Validation\ValidationException::class);
+    expect($this->extension->fresh()->enabled)->toBeFalse();
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBeNull();
+});
+
+it('persists escaped XML, restricts its mode, and withholds credentials from Inertia responses', function () {
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $password = '  example & < > " \' password  ';
+    $number = '6002';
+
+    $this->actingAs($this->admin)->post('/pbx/extensions', [
+        'number' => $number, 'sip_password' => $password, 'description' => 'Sales "Support"',
+    ])->assertRedirect('/pbx/extensions');
+
+    $extension = Extension::where('number', $number)->firstOrFail();
+    $path = "{$this->confDir}/directory/{$this->domain}/{$number}.xml";
+    expect(fileperms($path) & 0777)->toBe(0640);
+    expect(fileperms("{$this->confDir}/directory/.nexvary-extension.lock") & 0777)->toBe(0660);
+    $xml = simplexml_load_file($path);
+    expect((string) $xml->xpath('//param[@name="password"]')[0]['value'])->toBe($password);
+    expect((string) $xml->xpath('//variable[@name="effective_caller_id_name"]')[0]['value'])->toBe('Sales "Support"');
+
+    $this->get('/pbx/extensions/' . $extension->id . '/edit')->assertOk()
+        ->assertInertia(fn ($page) => $page->component('PBX/Extensions/Form')
+            ->missing('extension.sip_password')->missing('extension.voicemail_pin'));
+});
+
+it('rolls back failed creation and deletion through the normal extension routes', function () {
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->times(4)->andReturn(false, true, false, true);
+
+    $this->actingAs($this->admin)->postJson('/pbx/extensions', ['number' => '6002'])->assertStatus(503);
+    $this->assertDatabaseMissing('extensions', ['number' => '6002']);
+    expect(File::exists("{$this->confDir}/directory/{$this->domain}/6002.xml"))->toBeFalse();
+
+    $this->deleteJson('/pbx/extensions/' . $this->extension->id)->assertStatus(503);
+    $this->assertDatabaseHas('extensions', ['id' => $this->extension->id]);
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
+});
+
+it('prevents invalid extension identifiers from entering configuration paths', function () {
+    $this->actingAs($this->admin)->postJson('/pbx/extensions', ['number' => '../outside'])
+        ->assertUnprocessable()->assertJsonValidationErrors('number');
+});
+
+it('reports mobile registrations only for the exact enabled tenant SIP account', function () {
+    $token = $this->admin->createToken('read-status-test', ['mobile'])->plainTextToken;
+    $this->fs->shouldReceive('getRegistrations')->twice()->andReturn(
+        [['reg_user' => '1001', 'realm' => 'other.test']],
+        [['reg_user' => '1001', 'realm' => $this->domain]]
+    );
+
+    $this->withToken($token)->getJson('/api/mobile/v1/extensions')
+        ->assertOk()->assertJsonPath('data.0.registered', false);
+    $this->getJson('/api/mobile/v1/extensions')
+        ->assertOk()->assertJsonPath('data.0.registered', true);
+});
+
+it('rolls back a new account when FreeSWITCH does not see it after reloading XML', function () {
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('extensionDirectoryContains')->once()->with('6002', $this->domain)->andReturn(false);
+
+    $this->actingAs($this->admin)->postJson('/pbx/extensions', ['number' => '6002'])
+        ->assertStatus(503);
+    $this->assertDatabaseMissing('extensions', ['number' => '6002']);
+    expect(File::exists("{$this->confDir}/directory/{$this->domain}/6002.xml"))->toBeFalse();
+});
+
+it('preserves the extension when another FreeSWITCH include still exposes it after removal', function () {
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldReceive('extensionDirectoryContains')->once()->with('1001', $this->domain)->andReturn(true);
+    $this->fs->shouldNotReceive('revokeRegistrations');
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])->assertStatus(503);
+    expect($this->extension->fresh()->enabled)->toBeTrue();
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($xml);
+});
+
+it('rotates the credential of a legacy tenant entry with matching ownership evidence', function () {
+    $path = "{$this->confDir}/directory/{$this->domain}/1001.xml";
+    $legacy = preg_replace('/^<!-- NEXVARY extension ID: .* -->\R/m', '', File::get($path));
+    File::put($path, $legacy);
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, [
+        'enabled' => true,
+        'sip_password' => 'synthetic-replacement-password',
+    ])->assertOk();
+
+    expect(File::get($path))->toContain('NEXVARY extension ID: ' . $this->extension->id);
+});
+
+it('refuses to remove an existing directory entry with conflicting ownership', function (string $conflict) {
+    $path = "{$this->confDir}/directory/{$this->domain}/1001.xml";
+    $xml = File::get($path);
+    $conflictingXml = match ($conflict) {
+        'record' => str_replace($this->extension->id, (string) Str::uuid(), $xml),
+        'legacy credential' => str_replace(
+            'synthetic-old-password',
+            'synthetic-foreign-password',
+            preg_replace('/^<!-- NEXVARY extension ID: .* -->\R/m', '', $xml)
+        ),
+    };
+    File::put($path, $conflictingXml);
+    $this->fs->shouldNotReceive('reloadDialplan');
+    $this->fs->shouldNotReceive('revokeRegistrations');
+
+    $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])->assertConflict();
+
+    expect($this->extension->fresh()->enabled)->toBeTrue();
+    expect(File::get($path))->toBe($conflictingXml);
+})->with(['record', 'legacy credential']);
+
+it('creates tenant manifests on a managed volume and preserves existing operator XML', function () {
+    $directoryPath = "{$this->confDir}/directory/{$this->domain}.xml";
+    $dialplanPath = "{$this->confDir}/dialplan/{$this->domain}.xml";
+    expect(File::exists($directoryPath))->toBeFalse();
+    expect(File::exists($dialplanPath))->toBeFalse();
+
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+
+    $directory = simplexml_load_file($directoryPath);
+    $dialplan = simplexml_load_file($dialplanPath);
+    expect((string) $directory->domain['name'])->toBe($this->domain);
+    expect((string) $directory->domain->users->{'X-PRE-PROCESS'}['data'])->toBe($this->domain . '/*.xml');
+    expect((string) $dialplan->context['name'])->toBe($this->domain);
+    expect((string) $dialplan->context->extension->condition->action['data'])->toBe('user/$1@' . $this->domain);
+
+    $custom = "<include><!-- existing operator XML --></include>\n";
+    File::put($dialplanPath, $custom);
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+    expect(File::get($dialplanPath))->toBe($custom);
+});
+
+it('restores the old XML from an interrupted operation that did not commit', function () {
+    $snapshot = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->configWriter->recordExtensionOperation([
+        'id' => (string) Str::uuid(),
+        'extension_id' => $this->extension->id,
+        'tenant_id' => $this->tenant->id,
+        'number' => $this->extension->number,
+        'domain' => $this->domain,
+        'snapshot' => $snapshot,
+        'previous_id' => null,
+        'creating' => false,
+        'deleting' => false,
+        'present' => true,
+        'revoke_on_rollback' => true,
+    ]);
+    $journal = "{$this->confDir}/directory/.nexvary-extension-operation";
+    expect(File::get($journal))->not->toContain('synthetic-old-password');
+    $this->configWriter->writeExtensionConfig($this->extension, 'uncommitted-synthetic-password', $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+
+    $this->artisan('nexvary:pbx:recover-extension')->assertSuccessful();
+
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($snapshot);
+    expect(File::exists($journal))->toBeFalse();
+});
+
+it('keeps the applied XML when a worker exited after the database committed', function () {
+    $id = (string) Str::uuid();
+    $snapshot = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->configWriter->recordExtensionOperation([
+        'id' => $id,
+        'extension_id' => $this->extension->id,
+        'tenant_id' => $this->tenant->id,
+        'number' => $this->extension->number,
+        'domain' => $this->domain,
+        'snapshot' => $snapshot,
+        'previous_id' => null,
+        'creating' => false,
+        'deleting' => false,
+        'present' => true,
+        'revoke_on_rollback' => true,
+    ]);
+    $this->configWriter->writeExtensionConfig($this->extension, 'committed-synthetic-password', $this->domain);
+    $this->extension->forceFill(['pbx_operation_id' => $id])->save();
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+
+    $this->artisan('nexvary:pbx:recover-extension')->assertSuccessful();
+
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))
+        ->toContain('committed-synthetic-password');
+    expect($this->configWriter->hasPendingExtensionOperation())->toBeFalse();
+});
+
+it('reports matching shared files from a copy without exposing credentials or changing files', function () {
+    $copy = $this->confDir . '-inventory';
+    File::ensureDirectoryExists("$copy/default");
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    File::put("$copy/default/1001.xml", $xml);
+    File::put("$copy/unknown.xml", '<include><user id="9999"/></include>');
+
+    try {
+        expect(\Illuminate\Support\Facades\Artisan::call('nexvary:pbx:inventory-legacy-extensions', ['directory' => $copy]))->toBe(0);
+        $result = json_decode(\Illuminate\Support\Facades\Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        expect($result)->toBe([
+            ['path' => 'default/1001.xml', 'status' => 'matched', 'extension_id' => $this->extension->id],
+            ['path' => 'unknown.xml', 'status' => 'needs_review'],
+        ]);
+        expect(File::get("$copy/default/1001.xml"))->toBe($xml);
+    } finally {
+        File::deleteDirectory($copy);
+    }
+});

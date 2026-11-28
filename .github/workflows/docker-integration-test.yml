@@ -13,6 +13,8 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:
@@ -25,6 +27,8 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
       - '.github/workflows/docker-integration-test.yml'
   # Also run after a successful FreeSWITCH Docker build so a newly published
   # GHCR image is immediately verified against the full stack.
@@ -172,6 +176,14 @@ jobs:
       # ── Start the stack ────────────────────────────────────────────────────
       - name: Start Compose stack
         run: |
+          # Exercise the checked-out entrypoint with the prebuilt FreeSWITCH binary.
+          cat > compose.override.yaml <<'YAML'
+          services:
+            freeswitch:
+              entrypoint: ["/bin/bash", "/docker-entrypoint.sh"]
+              volumes:
+                - ./docker/freeswitch/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+          YAML
           docker compose --env-file deploy/.env up --detach --remove-orphans
           echo "Stack started. FS image source: ${FS_IMAGE_SOURCE}"
         timeout-minutes: 5
@@ -346,45 +358,22 @@ jobs:
           # Suppress any line that might echo a password value
           echo "$OUTPUT" | grep -vEi 'password' || true
 
-          # Stock FreeSWITCH loads top-level XML manifests. Each manifest
-          # activates only its own tenant directory and dialplan context.
+          # The app creates directory and dialplan manifests in its shared configuration volume.
           for tenant in ci-tenant-a.pbx.test ci-tenant-b.pbx.test; do
-            docker compose --env-file deploy/.env exec -T freeswitch \
-              tee "/etc/freeswitch/directory/${tenant}.xml" >/dev/null <<XML
-          <include>
-            <domain name="${tenant}">
-              <params>
-                <param name="dial-string" value="\${sofia_contact(internal/\${dialed_user}@\${dialed_domain})}"/>
-              </params>
-              <users>
-                <X-PRE-PROCESS cmd="include" data="${tenant}/*.xml"/>
-              </users>
-            </domain>
-          </include>
-          XML
-            docker compose --env-file deploy/.env exec -T freeswitch \
-              tee "/etc/freeswitch/dialplan/${tenant}.xml" >/dev/null <<XML
-          <include>
-            <context name="${tenant}">
-              <extension name="ci-tenant-extension">
-                <condition field="destination_number" expression="^(1001|1002)\$">
-                  <action application="bridge" data="user/\$1@${tenant}"/>
-                </condition>
-              </extension>
-            </context>
-          </include>
-          XML
+            docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/directory/${tenant}.xml"
+            docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/dialplan/${tenant}.xml"
           done
 
-          # Keep each tenant's registration realm and contact namespace.
-          # These changes apply only to the disposable Compose test volume.
+          # Confirm the clean startup retained the tenant realm. Pin codecs only
+          # for the deterministic SIPp media fixture.
+          docker compose --env-file deploy/.env exec -T freeswitch bash -ec '
+            profile=/etc/freeswitch/sip_profiles/internal.xml
+            ! grep -Eq "^[[:space:]]*<param name=\"force-(register-domain|register-db-domain|subscription-domain)\"" "$profile" &&
+              grep -Eq "^[[:space:]]*<param name=\"auth-calls\" value=\"true\"/>" "$profile"
+          '
           docker compose --env-file deploy/.env exec -T freeswitch sed -i \
-            -e '/<param name="force-register-domain"/d' \
-            -e '/<param name="force-register-db-domain"/d' \
-            -e '/<param name="force-subscription-domain"/d' \
             -e 's/<param name="inbound-codec-prefs"[^>]*>/<param name="inbound-codec-prefs" value="PCMU,PCMA"\/>/' \
             -e 's/<param name="outbound-codec-prefs"[^>]*>/<param name="outbound-codec-prefs" value="PCMU,PCMA"\/>/' \
-            -e 's/<param name="auth-calls"[^>]*>/<param name="auth-calls" value="true"\/>/' \
             /etc/freeswitch/sip_profiles/internal.xml
           docker compose --env-file deploy/.env restart freeswitch
           for attempt in $(seq 1 30); do
@@ -1103,6 +1092,139 @@ jobs:
             2>/dev/null | tr -d '\r' | head -5 || echo '')
           echo "Directory check after restart: ${DIR_CHECK}"
           echo "PASS: Persistence after restart verified"
+
+      - name: Test — SIP extension lifecycle and interrupted worker recovery
+        run: |
+          set -euo pipefail
+          replacement=$(openssl rand -hex 16)
+          echo "::add-mask::$replacement"
+          compose=(docker compose --env-file deploy/.env)
+          domain_a=ci-tenant-a.pbx.test
+          domain_b=ci-tenant-b.pbx.test
+
+          register() {
+            sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local \
+              -sf "$1" -s 1001 -ap "$2" -m 1 -t u1 -timeout 15
+          }
+
+          registration() {
+            "${compose[@]}" exec -T freeswitch fs_cli -H 127.0.0.1 -P 8021 \
+              -p "$FS_ESL_PASSWORD" -x "sofia_contact internal/1001@$1" | tr -d '\r'
+          }
+
+          set_enabled() {
+            "${compose[@]}" exec -T -e CI_EXTENSION_ENABLED="$1" \
+              -e CI_REPLACEMENT_PASSWORD="$replacement" app php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $extension = App\Models\Extension::forTenant($tenant->id)->where('number', '1001')->firstOrFail();
+          $enabled = getenv('CI_EXTENSION_ENABLED') === '1';
+          $app->make(App\Services\PBX\ExtensionService::class)
+              ->setEnabled($extension, $enabled, $enabled ? getenv('CI_REPLACEMENT_PASSWORD') : null);
+          $current = App\Models\Extension::forTenant($tenant->id)->findOrFail($extension->id);
+          exit($current->enabled === $enabled ? 0 : 1);
+          PHP
+          }
+
+          sed "s/${domain_a}/${domain_b}/g" /tmp/register_ext.xml > /tmp/register_tenant_b.xml
+          register /tmp/register_ext.xml "$CI_SIP_PASS_A"
+          register /tmp/register_tenant_b.xml "$CI_SIP_PASS_B"
+          [[ "$(registration "$domain_a")" == sofia/* ]]
+          tenant_b_contact=$(registration "$domain_b")
+          [[ "$tenant_b_contact" == sofia/* ]]
+
+          set_enabled 0
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+          [[ "$(registration "$domain_b")" == "$tenant_b_contact" ]]
+          register /tmp/register_expect_403.xml "$CI_SIP_PASS_A"
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+
+          set_enabled 1
+          register /tmp/register_expect_403.xml "$CI_SIP_PASS_A"
+          register /tmp/register_ext.xml "$replacement"
+          [[ "$(registration "$domain_a")" == sofia/* ]]
+          echo "PASS: disable revoked only the intended contact and re-enable required the replacement password"
+
+          interrupted=$(openssl rand -hex 16)
+          echo "::add-mask::$interrupted"
+          "${compose[@]}" exec -T -e CI_INTERRUPTED_PASSWORD="$interrupted" app php <<'PHP' &
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $extension = App\Models\Extension::forTenant($tenant->id)->where('number', '1001')->firstOrFail();
+          $pbx = new class($app->make(App\Services\PBX\FreeSwitchService::class))
+              extends App\Services\PBX\FreeSwitchService {
+              public function __construct(private readonly App\Services\PBX\FreeSwitchService $live) {}
+
+              public function reloadDialplan(string $context = ''): bool
+              {
+                  if (!$this->live->reloadDialplan($context)) {
+                      throw new RuntimeException('Could not load the staged XML.');
+                  }
+                  file_put_contents('/tmp/nexvary-extension-worker.pid', (string) getmypid());
+                  sleep(45);
+                  throw new RuntimeException('The test worker was not terminated.');
+              }
+          };
+          $service = new App\Services\PBX\ExtensionService(
+              $app->make(App\Services\PBX\FusionPbxConfigService::class), $pbx
+          );
+          $service->setEnabled($extension, true, getenv('CI_INTERRUPTED_PASSWORD'));
+          PHP
+          worker_client=$!
+
+          for attempt in $(seq 1 30); do
+            if "${compose[@]}" exec -T app test -s /tmp/nexvary-extension-worker.pid; then
+              break
+            fi
+            [[ "$attempt" != 30 ]] || { echo "Worker did not complete the staged reload"; exit 1; }
+            sleep 0.5
+          done
+          register /tmp/register_ext.xml "$interrupted"
+          "${compose[@]}" exec -T app sh -ec '
+            worker=$(cat /tmp/nexvary-extension-worker.pid)
+            case "$worker" in ""|*[!0-9]*) exit 1;; esac
+            kill -KILL "$worker"
+          '
+          if wait "$worker_client"; then
+            echo "The extension worker unexpectedly completed"
+            exit 1
+          fi
+
+          "${compose[@]}" exec -T app php artisan nexvary:pbx:recover-extension
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+          [[ "$(registration "$domain_b")" == "$tenant_b_contact" ]]
+          register /tmp/register_expect_403.xml "$interrupted"
+          register /tmp/register_ext.xml "$replacement"
+          echo "PASS: worker recovery restored the committed SIP credential after a real reload"
+
+      - name: Set up Java for live Android acceptance
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up the Gradle cache for live Android acceptance
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test — Android extension controls against live FreeSWITCH
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        timeout-minutes: 18
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bash scripts/qa-android-live-pbx.sh
 
       # ── RTC bridge ────────────────────────────────────────────────────────
       - name: Test — RTC bridge responds to health check

@@ -7,4 +7,22 @@
     <string name="pairing_error_connection_failed">فشل الاتصال بالخادم</string>
     <string name="pairing_error_sip_config">تم الإقران — خطأ في إعداد SIP</string>
     <string name="pairing_error_unexpected">حدث خطأ غير متوقع — يرجى المحاولة مجدداً</string>
+    <string name="extensions_title">الامتدادات</string>
+    <string name="extensions_back">رجوع</string>
+    <string name="extensions_refresh">تحديث</string>
+    <string name="extensions_read_only">أعد الإقران مع تفعيل إدارة الامتدادات لإجراء التغييرات.</string>
+    <string name="extensions_empty">لا توجد امتدادات</string>
+    <string name="extensions_disabled">معطّل</string>
+    <string name="extensions_registered">مسجّل</string>
+    <string name="extensions_unregistered">مفعّل · غير مسجّل</string>
+    <string name="extensions_enable">تفعيل</string>
+    <string name="extensions_disable">تعطيل</string>
+    <string name="extensions_rotate">تغيير كلمة مرور SIP</string>
+    <string name="extensions_password">كلمة مرور SIP الجديدة</string>
+    <string name="extensions_disable_confirm">هل تريد تعطيل تسجيل SIP لهذا الامتداد؟</string>
+    <string name="extensions_cancel">إلغاء</string>
+    <string name="extensions_pair_again">لا تسمح جلستك بإدارة الامتدادات. أعد الإقران من إعدادات الويب.</string>
+    <string name="extensions_conflict">عثر الخادم على إدخال متعارض في دليل SIP.</string>
+    <string name="extensions_password_rejected">رفض الخادم كلمة مرور SIP.</string>
+    <string name="extensions_failed">تعذّر إكمال الطلب. تحقّق من الاتصال وحدّث الصفحة.</string>
 </resources>

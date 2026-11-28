@@ -183,6 +183,17 @@ class FreeSwitchService
         }
     }
 
+    public static function registrationIdentity(array $registration): ?string
+    {
+        $user = $registration['reg_user'] ?? $registration['user'] ?? '';
+        $realm = $registration['realm'] ?? $registration['domain_name'] ?? '';
+        if (str_contains($user, '@')) {
+            [$user, $realm] = explode('@', $user, 2);
+        }
+
+        return $user !== '' && $realm !== '' ? $user . '@' . strtolower($realm) : null;
+    }
+
     public function getRegistrationCount(): int
     {
         $registrations = $this->getRegistrations();
@@ -225,9 +236,59 @@ class FreeSwitchService
 
     public function reloadDialplan(string $context = ''): bool
     {
-        $cmd = $context ? "reloadxml" : "reloadxml";
-        $result = $this->api($cmd);
-        return $result !== false;
+        $result = $this->api('reloadxml');
+        return $result !== false && preg_match('/^\\+OK(?:\\s|$)/', trim($result)) === 1;
+    }
+
+    public function extensionDirectoryContains(string $number, string $domain): ?bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return null;
+        }
+
+        $result = $this->api("user_exists id {$number} {$domain}");
+        if ($result === false) {
+            return null;
+        }
+
+        return match (trim($result)) {
+            'true'  => true,
+            'false' => false,
+            default => null,
+        };
+    }
+
+    public function revokeRegistrations(string $number, string $domain): bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return false;
+        }
+
+        $response = $this->api('sofia xmlstatus');
+        if ($response === false || trim($response) === '') {
+            return false;
+        }
+
+        $status = simplexml_load_string($response, options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        if ($status === false || $status->getName() !== 'profiles' || count($status->profile) === 0) {
+            return false;
+        }
+
+        // Sofia reports the same profile once per listening transport.
+        $profiles = array_unique(array_map(static fn ($profile) => (string) $profile->name, iterator_to_array($status->profile, false)));
+        foreach ($profiles as $profile) {
+            if (!preg_match('/\A[A-Za-z0-9_][A-Za-z0-9_.-]*\z/', $profile)) {
+                return false;
+            }
+        }
+        foreach ($profiles as $profile) {
+            $result = $this->api("sofia profile {$profile} flush_inbound_reg {$number}@{$domain}");
+            if ($result === false || !preg_match('/^\+OK(?:\s|$)/', trim($result))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function reloadSipProfiles(string $profile = 'external'): bool

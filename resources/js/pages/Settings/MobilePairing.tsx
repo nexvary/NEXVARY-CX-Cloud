@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import { Head, router } from '@inertiajs/react';
 import { Smartphone, RefreshCw, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -9,7 +11,14 @@ interface Props {
     expires_at: string;
 }
 
-export default function MobilePairing({ qr_data_uri, payload, expires_at }: Props) {
+export default function MobilePairing(standard: Props) {
+    const { t } = useTranslation();
+    const [elevated, setElevated] = useState<Props | null>(null);
+    const [password, setPassword] = useState('');
+    const [code, setCode] = useState('');
+    const [error, setError] = useState('');
+    const [pending, setPending] = useState(false);
+    const { qr_data_uri, payload, expires_at } = elevated ?? standard;
     const [copied, setCopied] = useState(false);
 
     const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
@@ -18,7 +27,29 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
     });
 
     function refresh() {
+        setElevated(null);
         router.reload({ only: ['qr_data_uri', 'payload', 'expires_at'] });
+    }
+
+    async function createManagementPairing(event: React.FormEvent) {
+        event.preventDefault();
+        setPending(true);
+        setError('');
+        setElevated(null);
+        try {
+            const { data } = await axios.post<Props>('/settings/devices/pair/extensions', {
+                current_password: password,
+                code,
+            }, { headers: { Accept: 'application/json' } });
+            setElevated(data);
+        } catch (failure) {
+            const response = axios.isAxiosError<{ message?: string }>(failure) ? failure.response : undefined;
+            setError(response?.data.message ?? t('mobile_pair_admin_failed'));
+        } finally {
+            setPassword('');
+            setCode('');
+            setPending(false);
+        }
     }
 
     async function copyPayload() {
@@ -52,6 +83,7 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
                     className="rounded-2xl p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
+                    {elevated && <strong>{t('mobile_pair_admin_active')}</strong>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -84,6 +116,24 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
                         </button>
                     </div>
                 </div>
+
+                <form className="nx-card mt-5 p-4 space-y-3" onSubmit={createManagementPairing}>
+                    <p className="text-sm text-nx-muted">{t('mobile_pair_admin_hint')}</p>
+                    <label className="block">
+                        <span className="nx-label">{t('mobile_pair_password')}</span>
+                        <input className="nx-input" type="password" autoComplete="current-password"
+                            value={password} onChange={event => setPassword(event.target.value)} required />
+                    </label>
+                    <label className="block">
+                        <span className="nx-label">{t('mobile_pair_code')}</span>
+                        <input className="nx-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                            value={code} onChange={event => setCode(event.target.value)} required />
+                    </label>
+                    {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+                    <button type="submit" disabled={pending} className="nx-btn-primary">
+                        {t('mobile_pair_admin')}
+                    </button>
+                </form>
 
                 {/* Instructions */}
                 <ol className="mt-5 space-y-2 text-sm" style={{ color: 'var(--nx-muted)' }}>

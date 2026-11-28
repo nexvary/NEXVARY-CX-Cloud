@@ -1,5 +1,12 @@
 pluginManagement {
     repositories {
+        exclusiveContent {
+            forRepository { mavenCentral() }
+            filter {
+                includeGroup("com.google.dagger.hilt.android")
+                includeGroup("com.google.dagger")
+            }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()

@@ -15,6 +15,7 @@ return [
         'sip_port'     => (int) env('FREESWITCH_SIP_PORT', 5060),
         'tls_port'     => (int) env('FREESWITCH_TLS_PORT', 5061),
         'conf_dir'     => env('FREESWITCH_CONF_DIR', '/etc/freeswitch'),
+        'manage_tenant_xml' => env('FREESWITCH_MANAGE_TENANT_XML', false),
         'log_dir'      => env('FREESWITCH_LOG_DIR', '/var/log/freeswitch'),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),

@@ -13,7 +13,24 @@ FS_OVERRIDE_CONF='/usr/share/nexvary/freeswitch-overrides'
 # ── Initialise config volume on first run ─────────────────────────────────────
 if [[ ! -f "${FS_CONF}/freeswitch.xml" ]]; then
   printf '[FS-INIT] Populating %s from image defaults...\n' "${FS_CONF}"
-  cp -r "${FS_DEFAULT_CONF}/." "${FS_CONF}/"
+  if [[ "${FREESWITCH_MANAGE_TENANT_XML:-false}" == 'true' ]]; then
+    initial_config="$(mktemp -d "${FS_CONF}/.initial-config.XXXXXX")"
+    trap 'rm -rf -- "$initial_config"' EXIT
+    cp -r "${FS_DEFAULT_CONF}/." "${initial_config}/"
+    internal_profile="${initial_config}/sip_profiles/internal.xml"
+    sed -i \
+      -e '/^[[:space:]]*<param name="force-register-domain"/d' \
+      -e '/^[[:space:]]*<param name="force-register-db-domain"/d' \
+      -e '/^[[:space:]]*<param name="force-subscription-domain"/d' \
+      -e 's/<param name="auth-calls"[^>]*>/<param name="auth-calls" value="true"\/>/' \
+      "$internal_profile"
+    grep -Eq '^[[:space:]]*<param name="auth-calls" value="true"/>' "$internal_profile"
+    cp -r "${initial_config}/." "${FS_CONF}/"
+    rm -rf -- "$initial_config"
+    trap - EXIT
+  else
+    cp -r "${FS_DEFAULT_CONF}/." "${FS_CONF}/"
+  fi
 fi
 
 # Apply our overlay (event_socket.conf.xml, sofia profile tweaks, etc.)

@@ -4,23 +4,23 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Enforces that the authenticated Sanctum token carries the 'mobile' ability.
- * Also enforces 'mobile.admin' for privileged write operations (pairing, restart).
- *
- * This prevents web session tokens or other service tokens from being used
- * to access the mobile API endpoints.
+ * Requires a personal bearer token with one of the allowed mobile abilities.
  */
 class EnsureMobileToken
 {
-    public function handle(Request $request, Closure $next, string $ability = 'mobile'): Response
+    public function handle(Request $request, Closure $next, string ...$abilities): Response
     {
-        if (!$request->user()?->tokenCan($ability)) {
+        $token = $request->user()?->currentAccessToken();
+        $abilities = $abilities ?: ['mobile'];
+        if (!$request->bearerToken() || !$token instanceof PersonalAccessToken
+            || !collect($abilities)->contains(fn (string $ability) => $token->can($ability))) {
             return response()->json([
                 'error'   => 'Unauthorized',
-                'message' => "Token does not have the required '{$ability}' ability.",
+                'message' => 'Token does not have the required ability.',
             ], 403);
         }
 

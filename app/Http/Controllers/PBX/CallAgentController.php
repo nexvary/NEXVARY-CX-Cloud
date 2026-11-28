@@ -5,10 +5,10 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\CallAgent;
 use App\Models\Extension;
-use App\Models\CallQueue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -43,7 +43,8 @@ class CallAgentController extends Controller
     {
         $data = $request->validate([
             'name'         => ['required', 'string', 'max:128'],
-            'extension_id' => ['nullable', 'uuid'],
+            'extension_id' => ['nullable', 'uuid', Rule::exists('extensions', 'id')
+                ->where('tenant_id', $request->user()->tenant_id)],
             'skill_level'  => ['integer', 'min:1', 'max:10'],
             'status'       => ['required', 'in:available,unavailable,on_break'],
             'enabled'      => ['boolean'],
@@ -71,7 +72,8 @@ class CallAgentController extends Controller
     {
         $data = $request->validate([
             'name'         => ['required', 'string', 'max:128'],
-            'extension_id' => ['nullable', 'uuid'],
+            'extension_id' => ['nullable', 'uuid', Rule::exists('extensions', 'id')
+                ->where('tenant_id', $request->user()->tenant_id)],
             'skill_level'  => ['integer', 'min:1', 'max:10'],
             'status'       => ['required', 'in:available,unavailable,on_break'],
             'enabled'      => ['boolean'],

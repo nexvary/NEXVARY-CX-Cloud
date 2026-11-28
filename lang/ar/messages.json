@@ -1,4 +1,12 @@
 {
+  "mobile_pair_admin": "الإقران لإدارة الامتدادات",
+  "mobile_pair_admin_hint": "أكّد كلمة المرور ورمز المصادقة. يتيح هذا الإقران إدارة الامتدادات لمدة ساعة.",
+  "mobile_pair_password": "كلمة المرور الحالية",
+  "mobile_pair_code": "رمز تطبيق المصادقة",
+  "mobile_pair_mfa_required": "فعّل المصادقة متعددة العوامل قبل الإقران لإدارة الامتدادات.",
+  "mobile_pair_https_required": "يتطلب الإقران لإدارة الامتدادات عنوان خادم يستخدم HTTPS.",
+  "mobile_pair_admin_failed": "تعذّر إنشاء رمز الإقران لإدارة الامتدادات.",
+  "mobile_pair_admin_active": "رمز الإقران لإدارة الامتدادات",
   "management": {
     "field_destination": "التحويلة الوجهة",
     "field_enabled": "الحالة",
@@ -333,5 +341,21 @@
     "route_deleted": "تم حذف المسار.",
     "freeze_activated": "تم تفعيل التجميد الطارئ. تم حظر المكالمات الصادرة.",
     "freeze_deactivated": "تم رفع التجميد. استُؤنفت المكالمات الصادرة."
+  },
+  "extensions": {
+    "enable": "تفعيل",
+    "disable": "تعطيل",
+    "enabled": "مفعّل",
+    "disabled": "معطّل",
+    "confirm_disable": "هل تريد تعطيل الامتداد {{number}}؟",
+    "state_error": "تعذّر تغيير حالة الامتداد. حاول مرة أخرى.",
+    "new_password": "كلمة مرور SIP الجديدة",
+    "edit": "تعديل الامتداد {{number}}",
+    "create": "إضافة امتداد",
+    "back": "العودة إلى الامتدادات",
+    "number": "رقم الامتداد",
+    "description": "الاسم المعروض",
+    "timeout": "مهلة الرنين بالثواني",
+    "save": "حفظ"
   }
 }
