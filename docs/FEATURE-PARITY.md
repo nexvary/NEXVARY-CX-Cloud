@@ -329,6 +329,10 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
+| CX01/TEL-002 standalone tenant profiles and access | Partial | Fresh installer-managed deployments pass the actual configuration path to Laravel, require SIP authentication, retain tenant realms and share credential files through a dedicated group. Ubuntu CI exercises the installer helper and operating-system file permissions. | Run the complete clean installation and recovery drill on an isolated standalone host. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
 | CX02.002 / TEL-003 gateway settings without credential replacement | Partial | Gateway edits apply the selected host, port, transport, proxy and caller-ID setting. The existing credential is preserved in protected XML. The database and XML roll back when Sofia rejects an active edit. Tests cover successful edits and simulated failure. Docker CI exercises a real Sofia gateway using a loopback address. | Verify registered-provider behavior with an authorized test account and native Android gateway parity. |
 
 | Requirement | Status | Implementation and evidence | Remaining acceptance |

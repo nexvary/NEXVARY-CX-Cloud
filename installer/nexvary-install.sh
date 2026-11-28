@@ -160,6 +160,7 @@ esac
 # ── Phase 3: FreeSWITCH ───────────────────────────────────────────────────────
 
 nx_section "Phase 3 — FreeSWITCH"
+nx_create_app_user
 
 if [[ "${NX_FS_SKIP:-}" == '1' ]]; then
   nx_warn "FreeSWITCH installation skipped (--skip-freeswitch)"
@@ -183,7 +184,6 @@ fi
 
 # app.sh already sourced above for nx_recover_install
 
-nx_create_app_user
 nx_deploy_app
 nx_composer_install
 nx_build_frontend

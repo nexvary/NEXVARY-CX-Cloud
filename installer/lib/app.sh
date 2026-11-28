@@ -259,12 +259,15 @@ nx_generate_env() {
 
   # Read FreeSWITCH credentials if present
   local fs_host='127.0.0.1' fs_port='8021' fs_password=''
+  local fs_dir='/etc/freeswitch' manage_tenants='false'
   if [[ -f /etc/nexvary/freeswitch.conf ]]; then
     # shellcheck source=/dev/null
     source /etc/nexvary/freeswitch.conf 2>/dev/null || true
     fs_host="${FREESWITCH_HOST:-127.0.0.1}"
     fs_port="${FREESWITCH_ESL_PORT:-8021}"
     fs_password="${FREESWITCH_ESL_PASSWORD:-}"
+    fs_dir="${FREESWITCH_CONF_DIR:-/etc/freeswitch}"
+    manage_tenants="${FREESWITCH_MANAGE_TENANT_XML:-false}"
   fi
 
   local app_key; app_key="base64:$(openssl rand -base64 32)"
@@ -296,6 +299,8 @@ SESSION_DRIVER=redis
 CACHE_STORE=redis
 
 FREESWITCH_HOST=${fs_host}
+FREESWITCH_CONF_DIR=${fs_dir}
+FREESWITCH_MANAGE_TENANT_XML=${manage_tenants}
 FREESWITCH_ESL_PORT=${fs_port}
 FREESWITCH_ESL_PASSWORD=${fs_password}
 
