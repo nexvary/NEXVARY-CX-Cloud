@@ -98,7 +98,15 @@ class ExtensionService
             if ($sipPassword !== null) {
                 $domain = $this->resolveDomain($extension);
                 $this->config->writeExtensionConfig($extension, $sipPassword, $domain);
-                $this->fs->reloadDialplan();
+                if (!$this->fs->reloadDialplan()) {
+                    // For a previously disabled extension, remove the staged entry.
+                    // Active credential changes still require snapshot-based rollback.
+                    if (!$extension->enabled) {
+                        $this->config->deleteExtensionConfig($extension, $domain);
+                        $this->fs->reloadDialplan();
+                    }
+                    abort(503, 'FreeSWITCH configuration reload failed.');
+                }
             }
 
             return $extension->fresh();
