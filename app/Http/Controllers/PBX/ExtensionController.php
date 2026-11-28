@@ -92,21 +92,7 @@ class ExtensionController extends Controller
         ]);
         $enabled = (bool) $validated['enabled'];
 
-        // A disabled extension has no directory XML. Its hashed password cannot
-        // be recovered, so require a replacement before attempting activation.
-        if ($enabled && !$extension->enabled && empty($validated['sip_password'])) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'sip_password' => ['A new SIP password is required to re-enable this extension.'],
-            ]);
-        }
-
-        if ($enabled && !empty($validated['sip_password'])) {
-            $this->extensions->update($extension, ['sip_password' => $validated['sip_password']]);
-        } elseif (!$enabled) {
-            $this->extensions->disableInFreeSWITCH($extension);
-        }
-
-        $extension->update(['enabled' => $enabled]);
+        $this->extensions->setEnabled($extension, $enabled, $validated['sip_password'] ?? null);
 
         return response()->json(['ok' => true, 'enabled' => $enabled]);
     }
