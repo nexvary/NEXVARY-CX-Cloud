@@ -61,7 +61,7 @@ class FusionPbxConfigService
         $xml  = $this->renderExtensionXml($extension, $sipPassword, $domain);
         $path = "{$dir}/{$extension->number}.xml";
 
-        File::put($path, $xml);
+        File::replace($path, $xml);
         Log::info("FreeSWITCH extension config written: {$path}", ['domain' => $domain]);
     }
 
@@ -87,7 +87,9 @@ class FusionPbxConfigService
     {
         $path = "{$this->confDir}/directory/{$domain}/{$extension->number}.xml";
         if (File::exists($path)) {
-            File::delete($path);
+            if (!File::delete($path)) {
+                throw new \RuntimeException('Unable to remove extension configuration.');
+            }
             Log::info("FreeSWITCH extension config removed: {$path}");
         }
 
