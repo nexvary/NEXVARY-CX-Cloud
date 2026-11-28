@@ -58,18 +58,27 @@ class FusionPbxConfigService
 
     public function withExtensionLock(Closure $operation): mixed
     {
-        $directory = "{$this->confDir}/directory";
-        $this->ensureDir($directory);
-        $path = "{$directory}/.nexvary-extension.lock";
+        return $this->withConfigLock("{$this->confDir}/directory/.nexvary-extension.lock", $operation);
+    }
+
+    public function withTrunkLock(Trunk $trunk, Closure $operation): mixed
+    {
+        return $this->withConfigLock($this->trunkPath($trunk) . '.lock', $operation);
+    }
+
+    private function withConfigLock(string $path, Closure $operation): mixed
+    {
+        $this->ensureDir(dirname($path));
+        abort_if(is_link($path), 409, 'The PBX configuration lock is a symbolic link.');
         $lock = fopen($path, 'c');
         if ($lock === false) {
-            throw new RuntimeException('Unable to open the extension configuration lock.');
+            throw new RuntimeException('Unable to open the PBX configuration lock.');
         }
 
         try {
             // The shared PBX group must be able to reopen the lock after a container restart.
             if ((fstat($lock)['mode'] & 0777) !== 0660 && !chmod($path, 0660)) {
-                throw new RuntimeException('Unable to secure the extension configuration lock.');
+                throw new RuntimeException('Unable to secure the PBX configuration lock.');
             }
             $deadline = hrtime(true) + 5_000_000_000;
             do {
@@ -77,12 +86,12 @@ class FusionPbxConfigService
                     return $operation();
                 }
                 if (!$wouldBlock) {
-                    throw new RuntimeException('Unable to acquire the extension configuration lock.');
+                    throw new RuntimeException('Unable to acquire the PBX configuration lock.');
                 }
                 usleep(25_000);
             } while (hrtime(true) < $deadline);
 
-            abort(503, 'Extension configuration is busy. Retry shortly.');
+            abort(503, 'PBX configuration is busy. Retry shortly.');
         } finally {
             fclose($lock);
         }
@@ -111,7 +120,7 @@ class FusionPbxConfigService
     {
         $path = $this->extensionOperationPath();
         $encrypted = Crypt::encryptString(json_encode($operation, JSON_THROW_ON_ERROR));
-        $this->replaceExtensionFile($path, $encrypted);
+        $this->replaceProtectedConfigFile($path, $encrypted);
     }
 
     public function clearExtensionOperation(): void
@@ -132,7 +141,7 @@ class FusionPbxConfigService
         if (config('nexvary.freeswitch.manage_tenant_xml') && $domain !== 'default') {
             $this->ensureTenantManifests($domain);
         }
-        $this->replaceExtensionFile($path, $this->renderExtensionXml($extension, $sipPassword, $domain));
+        $this->replaceProtectedConfigFile($path, $this->renderExtensionXml($extension, $sipPassword, $domain));
     }
 
     public function snapshotExtensionConfig(Extension $extension, string $domain): ?string
@@ -193,7 +202,7 @@ class FusionPbxConfigService
             return;
         }
 
-        $this->replaceExtensionFile($this->extensionPath($extension, $domain), $snapshot);
+        $this->replaceProtectedConfigFile($this->extensionPath($extension, $domain), $snapshot);
     }
 
     public function deleteExtensionConfig(Extension $extension, string $domain = 'default'): void
@@ -231,7 +240,7 @@ class FusionPbxConfigService
             $variable->setAttribute('value', $value);
         }
 
-        $this->replaceExtensionFile($path, $document->saveXML());
+        $this->replaceProtectedConfigFile($path, $document->saveXML());
     }
 
     public static function validExtensionIdentity(string $number, string $domain): bool
@@ -254,20 +263,20 @@ class FusionPbxConfigService
         return $path;
     }
 
-    private function replaceExtensionFile(string $path, string $xml): void
+    private function replaceProtectedConfigFile(string $path, string $xml): void
     {
         $directory = dirname($path);
         $this->ensureDir($directory);
-        $temporary = tempnam($directory, '.extension-');
+        $temporary = tempnam($directory, '.nexvary-config-');
         if ($temporary === false) {
-            throw new RuntimeException('Unable to stage extension configuration.');
+            throw new RuntimeException('Unable to stage protected PBX configuration.');
         }
 
         try {
             if (File::put($temporary, $xml) !== strlen($xml)
                 || !chmod($temporary, 0640)
                 || !File::move($temporary, $path)) {
-                throw new RuntimeException('Unable to replace extension configuration.');
+                throw new RuntimeException('Unable to replace protected PBX configuration.');
             }
         } finally {
             if (File::exists($temporary)) {
@@ -356,22 +365,58 @@ XML;
      */
     public function writeTrunkConfig(Trunk $trunk, string $password = ''): void
     {
-        $dir = "{$this->confDir}/sip_profiles/external";
-        $this->ensureDir($dir);
+        $path = $this->trunkPath($trunk);
+        $snapshot = $this->snapshotTrunkConfig($trunk);
+        $existingPassword = $this->trunkPassword($trunk, $snapshot);
+        $this->replaceProtectedConfigFile($path, $this->renderGatewayXml($trunk, $password !== '' ? $password : $existingPassword));
+    }
 
-        $xml  = $this->renderGatewayXml($trunk, $password);
-        $path = "{$dir}/nexvary-trunk-{$trunk->id}.xml";
+    public function snapshotTrunkConfig(Trunk $trunk): ?string
+    {
+        $path = $this->trunkPath($trunk);
+        abort_if(is_link($path), 409, 'The SIP gateway configuration is a symbolic link.');
 
-        File::put($path, $xml);
-        Log::info("FreeSWITCH trunk config written: {$path}");
+        return File::exists($path) ? File::get($path) : null;
+    }
+
+    public function restoreTrunkConfig(Trunk $trunk, ?string $snapshot): void
+    {
+        if ($snapshot === null) {
+            $this->deleteTrunkConfig($trunk);
+
+            return;
+        }
+        $this->replaceProtectedConfigFile($this->trunkPath($trunk), $snapshot);
     }
 
     public function deleteTrunkConfig(Trunk $trunk): void
     {
-        $path = "{$this->confDir}/sip_profiles/external/nexvary-trunk-{$trunk->id}.xml";
-        if (File::exists($path)) {
-            File::delete($path);
+        $path = $this->trunkPath($trunk);
+        if (File::exists($path) && !File::delete($path)) {
+            throw new RuntimeException('Unable to remove the SIP gateway configuration.');
         }
+    }
+
+    private function trunkPath(Trunk $trunk): string
+    {
+        return "{$this->confDir}/sip_profiles/external/nexvary-trunk-{$trunk->id}.xml";
+    }
+
+    private function trunkPassword(Trunk $trunk, ?string $snapshot): string
+    {
+        if ($snapshot === null) {
+            return $trunk->getRawOriginal('password') ?? '';
+        }
+
+        $document = new DOMDocument();
+        abort_unless($snapshot !== '' && $document->loadXML($snapshot, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+            && $document->doctype === null, 409, 'The existing SIP gateway configuration could not be read.');
+        $xpath = new DOMXPath($document);
+        $gateways = $xpath->query('/include/gateway');
+        abort_unless($gateways->length === 1 && $gateways->item(0)->getAttribute('name') === "nexvary-{$trunk->id}",
+            409, 'The existing SIP gateway configuration belongs to a different gateway.');
+
+        return $xpath->evaluate('string(/include/gateway/param[@name="password"]/@value)');
     }
 
     /** Alias used by TrunkController. */
@@ -546,30 +591,39 @@ XML;
 
     private function renderGatewayXml(Trunk $trunk, string $password = ''): string
     {
-        $name         = htmlspecialchars("nexvary-{$trunk->id}", ENT_XML1);
-        $host         = htmlspecialchars($trunk->sip_host, ENT_XML1);
-        $user         = htmlspecialchars($trunk->username ?? '', ENT_XML1);
-        $pass         = htmlspecialchars($password ?: ($trunk->getRawOriginal('password') ?? ''), ENT_XML1);
-        $realm        = htmlspecialchars($trunk->realm ?? $trunk->sip_host, ENT_XML1);
-        $transport    = $trunk->transport ?? 'udp';
-        $register     = $trunk->register ? 'true' : 'false';
-        $callerIdName = htmlspecialchars($trunk->caller_id_name ?? 'NEXVARY CX', ENT_XML1);
-        $callerIdNum  = htmlspecialchars($trunk->caller_id_number ?? '', ENT_XML1);
+        $flags = ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE | ENT_DISALLOWED;
+        $name = "nexvary-{$trunk->id}";
+        $hostname = $trunk->sip_host;
+        $registrar = filter_var($hostname, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[{$hostname}]" : $hostname;
+        if ($trunk->sip_port && $trunk->sip_port !== 5060) {
+            $registrar .= ":{$trunk->sip_port}";
+        }
+        $host = htmlspecialchars($registrar, $flags);
+        $proxy = htmlspecialchars($trunk->proxy ?: $registrar, $flags);
+        $user = htmlspecialchars($trunk->username ?? '', $flags);
+        $pass = htmlspecialchars($password, $flags);
+        $realm = htmlspecialchars($trunk->realm ?: $hostname, $flags);
+        $transport = htmlspecialchars($trunk->transport ?? 'udp', $flags);
+        $register = $trunk->enabled && $trunk->register && $trunk->auth_mode !== 'ip_acl' ? 'true' : 'false';
+        $callerIdInFrom = $trunk->caller_id_in_from ? 'true' : 'false';
+        $callerIdName = htmlspecialchars($trunk->caller_id_name ?? 'NEXVARY CX', $flags);
+        $callerIdNum = htmlspecialchars($trunk->caller_id_number ?? '', $flags);
 
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- NEXVARY CX Cloud — Trunk {$trunk->id} ({$trunk->name}) | Generated: {$this->timestamp()} -->
+<!-- NEXVARY CX Cloud — Trunk {$trunk->id} | Generated: {$this->timestamp()} -->
 <include>
   <gateway name="{$name}">
     <param name="username" value="{$user}"/>
     <param name="realm" value="{$realm}"/>
     <param name="from-domain" value="{$realm}"/>
     <param name="password" value="{$pass}"/>
-    <param name="proxy" value="{$host}"/>
+    <param name="proxy" value="{$proxy}"/>
     <param name="register-proxy" value="{$host}"/>
     <param name="register" value="{$register}"/>
+    <param name="register-transport" value="{$transport}"/>
     <param name="contact-params" value="transport={$transport}"/>
-    <param name="caller-id-in-from" value="false"/>
+    <param name="caller-id-in-from" value="{$callerIdInFrom}"/>
     <param name="outbound-caller-id-name" value="{$callerIdName}"/>
     <param name="outbound-caller-id-number" value="{$callerIdNum}"/>
     <param name="retry-seconds" value="30"/>

@@ -318,3 +318,7 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | Recover an interrupted extension mutation | Partial | The service stages an encrypted snapshot under the shared lock, commits a database operation ID, and reconciles from the scheduled task or next write. PostgreSQL tests cover rejection at commit. A local PHP worker was killed after XML replacement and recovered with real file/SQLite state and simulated ESL. | Verify process interruption with live FreeSWITCH, concurrent workers and an existing registration. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| CX02.002 / TEL-003 gateway settings without credential replacement | Partial | Gateway edits apply the selected host, port, transport, proxy and caller-ID setting. The existing credential is preserved in protected XML. The database and XML roll back when Sofia rejects an active edit. Tests cover successful edits and simulated failure. Docker CI exercises a real Sofia gateway using a loopback address. | Verify registered-provider behavior with an authorized test account and native Android gateway parity. |

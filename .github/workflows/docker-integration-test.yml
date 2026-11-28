@@ -1201,6 +1201,64 @@ jobs:
           register /tmp/register_ext.xml "$replacement"
           echo "PASS: worker recovery restored the committed SIP credential after a real reload"
 
+      - name: Test — Apply a SIP gateway edit without changing its credential
+        run: |
+          docker compose --env-file deploy/.env exec -T app php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $actor = new App\Models\User(['tenant_id' => $tenant->id]);
+          auth()->setUser($actor);
+          $trunk = App\Models\Trunk::create([
+              'tenant_id' => $tenant->id,
+              'name' => 'CI loopback gateway',
+              'auth_mode' => 'ip_acl',
+              'sip_host' => '127.0.0.1',
+              'sip_port' => 5095,
+              'transport' => 'udp',
+              'register' => false,
+              'enabled' => true,
+          ]);
+
+          $writer = $app->make(App\Services\PBX\FusionPbxConfigService::class);
+          $pbx = $app->make(App\Services\PBX\FreeSwitchService::class);
+          $gateway = "nexvary-{$trunk->id}";
+          $password = bin2hex(random_bytes(16));
+          try {
+              $writer->writeTrunkConfig($trunk, $password);
+              if (!$pbx->reloadGateway($gateway)) {
+                  throw new RuntimeException('Could not start the isolated SIP gateway.');
+              }
+
+              $request = Illuminate\Http\Request::create('/pbx/trunks/' . $trunk->id, 'PATCH', [
+                  'name' => $trunk->name,
+                  'auth_mode' => 'ip_acl',
+                  'sip_host' => '127.0.0.1',
+                  'sip_port' => 5096,
+                  'transport' => 'tcp',
+              ]);
+              $request->setUserResolver(fn () => $actor);
+              $app->make(App\Http\Controllers\PBX\TrunkController::class)->update($request, $trunk);
+
+              $status = $pbx->api("sofia status gateway {$gateway}");
+              $xml = simplexml_load_string($writer->snapshotTrunkConfig($trunk));
+              if (!preg_match('/^Proxy\s+.*127\.0\.0\.1:5096\b/m', $status ?: '')
+                  || (string) $xml->xpath('/include/gateway/param[@name="password"]')[0]['value'] !== $password
+                  || $trunk->fresh()->sip_port !== 5096) {
+                  throw new RuntimeException('The persisted and running loopback gateway did not match the edit.');
+              }
+
+              echo "PASS: Sofia loaded the new loopback gateway port and the XML retained its credential.\n";
+          } finally {
+              $pbx->api("sofia profile external killgw {$gateway}");
+              $writer->deleteTrunkConfig($trunk);
+              $trunk->delete();
+          }
+          PHP
+
       # ── RTC bridge ────────────────────────────────────────────────────────
       - name: Test — RTC bridge responds to health check
         run: |

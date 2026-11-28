@@ -299,9 +299,14 @@ class FreeSwitchService
 
     public function reloadGateway(string $gateway): bool
     {
-        $this->api("sofia profile external killgw {$gateway}");
+        $result = $this->api("sofia profile external killgw {$gateway}");
+        if ($result === false || (!preg_match('/^\+OK\b/', trim($result)) && trim($result) !== '-ERR no such gateway.')) {
+            return false;
+        }
+
         $result = $this->api("sofia profile external startgw {$gateway}");
-        return $result !== false;
+
+        return $result !== false && preg_match('/^\+OK start gateway\b/m', $result) === 1;
     }
 
 

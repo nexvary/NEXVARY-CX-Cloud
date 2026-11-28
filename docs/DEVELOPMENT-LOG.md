@@ -318,3 +318,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - [Docker integration on 423e530](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46193860918) passed with managed tenant manifests and a new FreeSWITCH volume. [Draft PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) remains open. Pending acceptance covers native Android against a live isolated PBX, Debian/Ubuntu provisioning outside Docker, actual SIP registration after worker interruption, and migration of ownership-confirmed legacy shared entries.
 
 - Interruption recovery now revokes contacts that may have authenticated with an uncommitted credential. Docker CI terminates a worker after a real reload, then checks that the interrupted credential and contact are removed, the other tenant's contact stays active, and the committed password still registers. SQLite regression passed 230 tests and 1,303 assertions with one PostgreSQL-only test skipped. Android emulator setup now uses an explicit shared AVD directory after the SDK and emulator resolved different defaults.
+
+## 2026-11-28 — CX02.002 / TEL-003 gateway edits
+
+- Gateway edits now regenerate the protected FreeSWITCH configuration when provisioning fields change. Existing credentials stay in the XML when the form leaves the password blank. Active edits require a targeted Sofia acknowledgement. An unsuccessful edit restores the prior XML and rolls back the database. Draft gateways do not register when FreeSWITCH reloads.
+- Regression tests use the real filesystem, SQLite and simulated ESL to verify credential preservation and compensation. Docker CI checks the running loopback gateway with no external provider.
+- Draft branch `feature/tel-003-trunk-edit-reconcile` builds on PR #7. Remaining acceptance includes credential continuity after a separate deactivate/reactivate cycle, registered-carrier behavior with an authorized test account, and Android gateway parity.
