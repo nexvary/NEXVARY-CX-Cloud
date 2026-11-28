@@ -75,8 +75,16 @@ class ExtensionService
 
             $domain = $this->resolveDomain($extension);
             $this->config->ensureDomainDialplanDir($domain);
-            $this->config->writeExtensionConfig($extension, $sipPassword, $domain);
-            $this->fs->reloadDialplan();
+            $snapshot = $this->config->snapshotExtensionConfig($extension, $domain);
+            try {
+                $this->config->writeExtensionConfig($extension, $sipPassword, $domain);
+                if (!$this->fs->reloadDialplan()) {
+                    abort(503, 'FreeSWITCH configuration reload failed.');
+                }
+            } catch (\Throwable $e) {
+                $this->restoreAfterFailure($extension, $domain, $snapshot);
+                throw $e;
+            }
 
             return $extension->fresh();
         });
