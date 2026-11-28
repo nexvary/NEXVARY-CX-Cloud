@@ -56,7 +56,8 @@ class LiveExtensionTest {
             override fun buildHttpClient() = trustedClient()
         }
 
-        val token = requireNotNull(arguments.getString("pbxPairingToken"))
+        val token = Base64.getDecoder().decode(requireNotNull(arguments.getString("pbxPairingToken")))
+            .toString(Charsets.UTF_8)
         val paired = runBlocking {
             val result = pairing.exchange(url, token, "live-extensions-test")
             try {

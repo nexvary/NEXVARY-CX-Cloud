@@ -1212,6 +1212,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up the Gradle cache for live Android acceptance
+        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Test — Android extension controls against live FreeSWITCH
         if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
         timeout-minutes: 18

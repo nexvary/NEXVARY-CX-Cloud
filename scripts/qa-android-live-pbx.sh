@@ -49,6 +49,8 @@ read -r pairing old_password <<< "$bootstrap"
 test -n "$pairing" && test -n "$old_password"
 replacement="$(openssl rand -hex 16)"
 printf '::add-mask::%s\n' "$pairing" "$old_password" "$replacement"
+pairing_payload="$(printf '%s' "$pairing" | base64 -w0)"
+printf '::add-mask::%s\n' "$pairing_payload"
 certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)"
 (
   cd android
@@ -57,7 +59,7 @@ certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w
     -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.LiveExtensionTest \
     -Pandroid.testInstrumentationRunnerArguments.pbxUrl=https://localhost:8443/ \
     "-Pandroid.testInstrumentationRunnerArguments.pbxCertificate=$certificate" \
-    "-Pandroid.testInstrumentationRunnerArguments.pbxPairingToken=$pairing" \
+    "-Pandroid.testInstrumentationRunnerArguments.pbxPairingToken=$pairing_payload" \
     "-Pandroid.testInstrumentationRunnerArguments.pbxReplacement=$replacement"
 )
 for scenario in register_ext register_expect_403; do
