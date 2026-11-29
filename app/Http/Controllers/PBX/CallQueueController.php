@@ -4,9 +4,9 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallQueue;
+use App\Models\Extension;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\QueueProvisioningService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -26,9 +26,9 @@ class CallQueueController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('PBX/Queues/Form');
+        return $this->form($request);
     }
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
@@ -43,14 +43,27 @@ class CallQueueController extends Controller
                          ->with('success', __('messages.queue_created'));
     }
 
-    public function show(CallQueue $queue): Response
+    public function show(Request $request, CallQueue $queue): Response
     {
-        return Inertia::render('PBX/Queues/Form', ['queue' => $queue, 'readonly' => true]);
+        return $this->form($request, $queue, true);
     }
 
-    public function edit(CallQueue $queue): Response
+    public function edit(Request $request, CallQueue $queue): Response
     {
-        return Inertia::render('PBX/Queues/Form', ['queue' => $queue]);
+        return $this->form($request, $queue);
+    }
+
+    private function form(Request $request, ?CallQueue $queue = null, bool $readonly = false): Response
+    {
+        $tenantId = $queue?->tenant_id ?? $request->user()->tenant_id;
+        abort_if($tenantId === null, 403, 'Queue configuration requires a tenant context.');
+
+        return Inertia::render('PBX/Queues/Form', [
+            'queue' => $queue,
+            'readonly' => $readonly,
+            'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
+                ->orderBy('number')->get(['number', 'description']),
+        ]);
     }
 
     public function update(Request $request, CallQueue $queue): \Illuminate\Http\RedirectResponse
@@ -78,11 +91,6 @@ class CallQueueController extends Controller
                          ->with('success', __('messages.queue_deleted'));
     }
 
-    public function agentStatus(Request $request, CallQueue $queue, string $agent): JsonResponse
-    {
-        return response()->json(['ok' => true]);
-    }
-
     private function validateQueue(Request $request, ?CallQueue $queue = null): array
     {
         $tenantId = $request->user()->tenant_id;
@@ -99,6 +107,10 @@ class CallQueueController extends Controller
             'extension' => ['nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueInTenant('extension')],
             'strategy' => ['required', 'string', 'max:32'],
             'timeout' => ['integer', 'between:30,3600'],
+            'overflow_extension' => [
+                'bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
+                Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed(),
+            ],
             'moh_sound' => ['nullable', 'string', 'regex:'.QueueProvisioningService::MOH_PATTERN],
             'enabled' => ['boolean'],
         ]);

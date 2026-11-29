@@ -69,3 +69,29 @@ sleep 1
 [[ "$(fs "uuid_exists $disabled")" == false ]]
 [[ "$(fs "uuid_getvar $caller_b signal_bond")" == "$agent_b" ]]
 echo 'Disabled dialplan left the other tenant call connected.'
+
+queue_a=$(queue overflow a)
+endpoint a 1001 5150 6420 440
+overflow_caller_endpoint=${pids[-1]}
+endpoint a 1002 5151 6424 660
+overflow_answer_endpoint=${pids[-1]}
+caller_a=$(originate a 1001); channels+=("$caller_a")
+start=$SECONDS
+[[ "$(fs "uuid_transfer $caller_a 3290 XML ci-tenant-a.pbx.test")" == +OK ]]
+wait_fifo "$queue_a" 1
+peer=''
+while [[ $((SECONDS-start)) -lt 38 ]]; do
+    peer=$(fs "uuid_getvar $caller_a signal_bond")
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .3
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ $((SECONDS-start)) -ge 25 ]]
+wait_fifo "$queue_a" 0
+[[ "$(fs "uuid_getvar $peer dialed_user")" == 1002 ]]
+verify_media "$caller_a" "$peer" 'FIFO overflow to tenant extension'
+[[ "$(fs "uuid_kill $caller_a NORMAL_CLEARING")" == +OK ]]
+wait "$overflow_caller_endpoint"
+wait "$overflow_answer_endpoint"
+echo 'Timeout removed the waiter and connected the configured tenant extension.'

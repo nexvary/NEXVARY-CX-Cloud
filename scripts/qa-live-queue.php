@@ -21,11 +21,14 @@ if ($operation === 'delete') {
     exit;
 }
 
-if (!in_array($operation, ['enable', 'disable'], true)) {
+if (!in_array($operation, ['enable', 'disable', 'overflow'], true)) {
     throw new InvalidArgumentException('Invalid queue fixture operation.');
 }
 
-$queue->fill(['tenant_id' => $tenant->id, 'extension' => '3290', 'timeout' => 30, 'enabled' => $operation === 'enable']);
+$queue->fill(['tenant_id' => $tenant->id, 'extension' => '3290', 'timeout' => 30, 'enabled' => $operation !== 'disable']);
+$queue->overflow_extension = $operation === 'overflow'
+    ? '1002'
+    : null;
 $queue->save();
 $service->provision($queue);
 echo "nexvary-q-{$queue->id}@{$tenant->sipDomain()}\n";

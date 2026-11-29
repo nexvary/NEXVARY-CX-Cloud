@@ -1,12 +1,14 @@
 import React from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import { Save, ArrowLeft } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
-interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean }
-interface Props { queue?: CallQueue }
+interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null }
+interface Props { queue?: CallQueue | null; readonly?: boolean; overflowExtensions: { number: string; description: string | null }[] }
 
-const QueueForm: React.FC<Props> = ({ queue }) => {
+const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions }) => {
+  const { t } = useTranslation();
   const isEdit = Boolean(queue?.id);
   const { data, setData, post, patch, processing, errors } = useForm({
     name: queue?.name ?? '',
@@ -14,10 +16,12 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
     strategy: queue?.strategy ?? 'ring-all',
     timeout: queue?.timeout ?? 60,
     enabled: queue?.enabled ?? true,
+    overflow_extension: queue?.overflow_extension ?? '',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (readonly) return;
     if (isEdit) patch(`/pbx/queues/${queue!.id}`);
     else post('/pbx/queues');
   };
@@ -34,6 +38,7 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
         </div>
 
         <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
+          <fieldset disabled={readonly} className="space-y-5">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="nx-label">Queue Name</label>
@@ -49,13 +54,14 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="nx-label">Ring Strategy</label>
-              <select className="nx-select" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
+              <label className="nx-label" htmlFor="queue-strategy">{t('management.queue_strategy_setting')}</label>
+              <select id="queue-strategy" className="nx-select" aria-describedby="queue-engine" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
                 <option value="ring-all">Ring All</option>
                 <option value="round-robin">Round Robin</option>
                 <option value="least-calls">Least Calls</option>
                 <option value="random">Random</option>
               </select>
+              <p id="queue-engine" className="mt-1 text-xs text-nx-muted">{t('management.queue_strategy_engine')}</p>
             </div>
             <div>
               <label className="nx-label">Timeout (seconds)</label>
@@ -64,16 +70,31 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
             </div>
           </div>
 
+          <div>
+            <label htmlFor="queue-overflow" className="nx-label">{t('management.queue_overflow')}</label>
+            <select id="queue-overflow" className="nx-input" value={data.overflow_extension}
+                    onChange={event => setData('overflow_extension', event.target.value)}>
+              <option value="">{t('management.queue_overflow_none')}</option>
+              {data.overflow_extension && !overflowExtensions.some(endpoint => endpoint.number === data.overflow_extension) &&
+                <option value={data.overflow_extension}>{t('ivr_editor.unavailable')}</option>}
+              {overflowExtensions.map(endpoint => <option key={endpoint.number} value={endpoint.number}>
+                {endpoint.number}{endpoint.description ? ` — ${endpoint.description}` : ''}
+              </option>)}
+            </select>
+            {errors.overflow_extension && <p role="alert" className="nx-error">{errors.overflow_extension}</p>}
+          </div>
+
           <div className="flex items-center gap-2">
             <input type="checkbox" id="enabled" checked={data.enabled}
                    onChange={e => setData('enabled', e.target.checked)} className="rounded" />
             <label htmlFor="enabled" className="text-sm" style={{ color: 'var(--nx-silver)' }}>Enabled</label>
           </div>
 
+          </fieldset>
           <div className="flex gap-3 pt-2">
-            <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
+            {!readonly && <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
               <Save className="w-4 h-4" />{isEdit ? 'Update' : 'Create'} Queue
-            </button>
+            </button>}
             <Link href="/pbx/queues" className="nx-btn-ghost">Cancel</Link>
           </div>
         </form>

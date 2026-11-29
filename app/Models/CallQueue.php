@@ -14,7 +14,7 @@ class CallQueue extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
-        'announce_holdtime', 'enabled',
+        'announce_holdtime', 'enabled', 'overflow_extension',
     ];
 
     protected function casts(): array

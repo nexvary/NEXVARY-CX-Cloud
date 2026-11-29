@@ -45,6 +45,10 @@
         "managed": "تُدار إعدادات السنترال من FusionPBX"
     },
   "management": {
+    "queue_strategy_setting": "استراتيجية التوزيع المحفوظة",
+    "queue_strategy_engine": "يعالج المحرك الحالي المكالمات بالترتيب الذي دخلت به الطابور.",
+    "queue_overflow": "امتداد تجاوز المهلة",
+    "queue_overflow_none": "إنهاء المكالمة عند انتهاء مهلة الانتظار",
     "field_destination": "التحويلة الوجهة",
     "field_enabled": "الحالة",
     "enabled": "مفعّل",

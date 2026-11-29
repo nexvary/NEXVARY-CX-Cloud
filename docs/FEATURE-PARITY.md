@@ -95,9 +95,9 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | --- | --- | --- | --- | --- | --- |
 | CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | Verify RTP telephone events, locale-specific prompt playback, and native Android controls. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ring-group.sh` | [L17] ordered busy progression and [L20] simultaneous ring, SIP cancellation, bidirectional RTP and preserved winner dialog | Verify no-answer progression, all fallback types and the device workflow. |
-| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] real two-tenant FIFO routing, SIPp agent bridge and RTP, timeout and disable | Verify app-managed agent assignment, distribution, explicit overflow, abandonment and restart recovery. |
+| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | Verify application-managed assignment and distribution, abandonment, and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
-| CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/CallQueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
+| CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
 | CX04-008 | CDR | Verified | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `app/Console/Commands/PBX/PruneCallRecords.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] and [L24] authentic inbound and outbound CDRs over HTTPS, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression | Recording retention remains under CX04-010. |
@@ -350,6 +350,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l22"></a>L22 | Local real FreeSWITCH mod_xml_cdr over HTTPS with a lab CA, SIPp and PostgreSQL | CX04 CDR batch on draft PR #10 | [HTTP regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-authenticated-call-detail-ingestion) |
 | <a id="l23"></a>L23 | Local PHP 8.4, PostgreSQL 16 and real FreeSWITCH CDR fixtures | CX08 rating batch on draft PR #10 | [Posting regression](../tests/Feature/CallRatingTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-precise-and-idempotent-call-rating) |
 | <a id="l24"></a>L24 | Local Docker/Sofia 1.10.11, SIPp, real inbound and outbound CDRs, PostgreSQL HTTP regressions and Chromium | CX02/CX04 codec, retention and dashboard batch on draft PR #10 | [Development ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-cx04-codecs-retention-and-dashboard) |
+| <a id="l25"></a>L25 | Local FreeSWITCH 1.10.11 with its v1.10.11 FIFO module, PostgreSQL, Redis and SIPp/PCMU | CX04 queue overflow batch on draft PR #10 | [Harness](../scripts/qa-live-queue.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-timeout-overflow) |
 
 [T]: #t
 [A7]: #a7
@@ -380,3 +381,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L22]: #l22
 [L23]: #l23
 [L24]: #l24
+[L25]: #l25

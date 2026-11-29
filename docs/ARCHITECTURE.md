@@ -112,6 +112,10 @@ The IVR web editor saves digit routes to an enabled extension, another enabled I
 
 ESL must listen on a private interface and remain accessible only to authorized application components. The Compose deployment uses the restricted internal path described in its configuration.
 
+The queue editor can send a timed-out FIFO caller to an enabled extension number in the same tenant. FreeSWITCH transfers the caller into a tenant- and queue-scoped overflow dialplan after removing the caller from FIFO. The queue can also end the call at timeout. The distribution strategy setting remains stored for future agent distribution support.
+
+يستطيع محرر الطوابير توجيه المتصل إلى رقم امتداد مفعّل في نطاق العميل عند انتهاء المهلة. يخرج المتصل من الطابور قبل التحويل. يمكن إنهاء المكالمة بدلًا من التحويل عند انتهاء المهلة.
+
 ### Call detail ingress
 
 An administrator can configure `mod_xml_cdr` to POST to `/webhooks/freeswitch/cdr` over HTTPS. Set `NEXVARY_CDR_SECRET` in the Laravel environment and the same secret in FreeSWITCH's `cred` parameter as `nexvary:<secret>`. The integration supports raw XML and legacy URL-encoded `cdr` form posts. Basic credentials are checked before parsing, and the configuration writer enables certificate-chain and hostname verification. On the receiving side, a SIP domain supplies the tenant. Any explicit tenant identifier must agree with it. PostgreSQL's unique channel UUID makes retried delivery idempotent.

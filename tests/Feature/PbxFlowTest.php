@@ -436,3 +436,26 @@ it('voicemail index is accessible to admin and returns a page', function () {
         ->get('/pbx/voicemail')
         ->assertOk();
 });
+
+it('only publishes a FIFO overflow extension owned by the current tenant', function () {
+    [$tenant, $user] = pbxAdmin();
+    [$foreign] = pbxAdmin();
+    $pbx = mockPbx();
+    $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $valid = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1002', 'enabled' => true]);
+    $invalid = Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '1003', 'enabled' => true]);
+    $payload = ['name' => 'Support overflow', 'strategy' => 'ring-all', 'extension' => '3290'];
+
+    $this->actingAs($user)->postJson('/pbx/queues', $payload + ['overflow_extension' => $invalid->number])
+        ->assertUnprocessable()->assertJsonValidationErrors('overflow_extension');
+    $this->post('/pbx/queues', $payload + ['overflow_extension' => $valid->number])->assertRedirect('/pbx/queues');
+    $queue = CallQueue::forTenant($tenant->id)->sole();
+    $directory = rtrim(config('nexvary.freeswitch.conf_dir'), '/');
+    $domain = $tenant->sipDomain();
+    $document = new DOMDocument;
+    expect($document->load("{$directory}/dialplan/{$domain}/nexvary-queue-dp-{$queue->id}.xml"))->toBeTrue();
+    $xpath = new DOMXPath($document);
+    expect($queue->overflow_extension)->toBe($valid->number)
+        ->and($xpath->evaluate('string(//action[@application="bridge"]/@data)'))->toBe("user/1002@{$domain}")
+        ->and($xpath->evaluate('string(//condition[@field="${nexvary_fifo_overflow}"]/@expression)'))->toBe("^{$queue->id}$");
+});

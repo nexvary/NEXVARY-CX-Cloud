@@ -124,7 +124,7 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }): N
         { label: t('nav.live_calls'), href: '/call-center/live', icon: 'telephony' },
         { label: t('nav.call_records'), href: '/call-center/records', icon: FileText },
         { label: t('nav.recordings'), href: '/call-center/recordings', icon: 'recordings' },
-        { label: t('nav.agents'), href: '/call-center/agents', icon: 'agents' },
+        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents' },
       ],
     },
     {
@@ -303,7 +303,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const visibleNavItems = rawProps.fusionPbx
     ? navItems.filter(item => !['#pbx', '/admin/call-freeze'].includes(item.href)).map(item => ({
         ...item,
-        children: item.children?.filter(child => !['/call-center/live', '/call-center/agents'].includes(child.href)),
+        children: item.children?.filter(child => !['/call-center/live', '/pbx/agents'].includes(child.href)),
       }))
     : navItems;
   const [sidebarOpen, setSidebarOpen] = useState(() =>
