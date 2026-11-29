@@ -1317,7 +1317,28 @@ jobs:
         if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare Android instrumentation dependencies
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
+        working-directory: android
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          gradle_log="$(mktemp)"
+          trap 'rm -f "$gradle_log"' EXIT
+
+          for attempt in 1 2 3; do
+            if bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon 2>&1 | tee "$gradle_log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$gradle_log"; then
+              exit 1
+            fi
+            echo "Android package repository temporarily unavailable. Retrying dependency preparation."
+            sleep "$((attempt * 20))"
+          done
+
       - name: Test — Android gateway controls against live FreeSWITCH
+        id: live-android-gateway
         if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
         timeout-minutes: 18
         run: |
@@ -1327,7 +1348,24 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           bash scripts/qa-android-live-pbx.sh trunks
 
+      - name: Upload live Android gateway test results
+        if: ${{ !cancelled() && (steps.live-android-gateway.outcome == 'success' || steps.live-android-gateway.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-gateway-results
+          path: android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+
       - name: Test — Android extension controls against live FreeSWITCH
+        id: live-android-extension
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
         timeout-minutes: 18
         run: bash scripts/qa-android-live-pbx.sh extensions
+
+      - name: Upload live Android extension test results
+        if: ${{ !cancelled() && (steps.live-android-extension.outcome == 'success' || steps.live-android-extension.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-extension-results
+          path: android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
