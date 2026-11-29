@@ -560,3 +560,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Visual inspection of the earlier RTL evidence exposed English text inside the Arabic dashboard after an Inertia sign-in. Locale synchronization now runs at application navigation, before page-level subscriptions can miss the initial language change.
 - Chromium asserted the dashboard heading and call-center module title in both languages immediately after sign-in, then exercised both themes at desktop and mobile widths. The evidence index identifies the revised dashboard capture commit. TypeScript, ESLint and Vite passed. No requirement status changed.
+
+## 2026-11-29 — CX01 existing TLS certificate reuse
+
+- The HTTPS stage detects incomplete certificate installations, checks hostname and validity, compares public keys, and checks private-key ownership and mode before altering Nginx. It preserves Certbot's live symlinks and archive files. It avoids loading the managed virtual host twice and restores the previous files when Nginx rejects the updated configuration.
+- Debian 12 and Nginx 1.22 passed two applications of the HTTPS stage, an HTTP 301 redirect and a CA- and hostname-verified HTTPS response. The fixture verified the certificate fingerprint, private-key inode, ownership and permissions, and rejection of a loose mode, mismatched key, wrong hostname and incomplete pair.
+- The hosted Ubuntu workflow exercises the HTTPS stage with native Nginx under systemd. The full native installation with a preexisting certificate remains the acceptance criterion for CX01-008. Its status stays Implemented.

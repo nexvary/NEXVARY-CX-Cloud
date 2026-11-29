@@ -220,7 +220,7 @@ nx_configure_php_fpm
 # Auto-detect an existing Let's Encrypt certificate so the owner does not
 # need a flag when the host already has HTTPS configured.
 if [[ -z "${NX_HTTPS:-}" && -n "${NX_DOMAIN:-}" ]]; then
-  if [[ -f "/etc/letsencrypt/live/${NX_DOMAIN}/fullchain.pem" ]]; then
+  if nx_has_existing_certificate; then
     export NX_HTTPS='existing-cert'
     nx_info "Existing certificate detected for ${NX_DOMAIN} — reusing (pass --https=certbot to override)."
   fi

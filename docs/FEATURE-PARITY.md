@@ -27,7 +27,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-005 | Setup wizard | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium, PostgreSQL and Redis wizard runs in Arabic and English | — |
 | CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
-| CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | Static inventory [T], existing certificate reuse path | Run a native installation with an existing certificate. |
+| CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | [T] existing reuse path, [L26] Debian 12 Nginx HTTPS stage with a preexisting certificate | Run a native installation with an existing certificate. |
 | CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] app and FreeSWITCH file recovery plus failed archive handling | Induce a full failed upgrade and restore DB and services. |
 | CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot | Prove database and service recovery with persistent user data. |
 | CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
@@ -351,6 +351,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l23"></a>L23 | Local PHP 8.4, PostgreSQL 16 and real FreeSWITCH CDR fixtures | CX08 rating batch on draft PR #10 | [Posting regression](../tests/Feature/CallRatingTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-precise-and-idempotent-call-rating) |
 | <a id="l24"></a>L24 | Local Docker/Sofia 1.10.11, SIPp, real inbound and outbound CDRs, PostgreSQL HTTP regressions and Chromium | CX02/CX04 codec, retention and dashboard batch on draft PR #10 | [Development ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-cx04-codecs-retention-and-dashboard) |
 | <a id="l25"></a>L25 | Local FreeSWITCH 1.10.11 with its v1.10.11 FIFO module, PostgreSQL, Redis and SIPp/PCMU | CX04 queue overflow batch on draft PR #10 | [Harness](../scripts/qa-live-queue.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-timeout-overflow) |
+| <a id="l26"></a>L26 | Debian 12 disposable container, Nginx 1.22 and OpenSSL with a test CA trusted by curl | Certificate reuse batch on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx01-existing-tls-certificate-reuse) |
 
 [T]: #t
 [A7]: #a7
@@ -382,3 +383,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L23]: #l23
 [L24]: #l24
 [L25]: #l25
+[L26]: #l26

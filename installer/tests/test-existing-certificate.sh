@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Run as root on a disposable Linux installation with Nginx and OpenSSL.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+source "$root/lib/nginx.sh"
+nx_step() { printf '%s\n' "$*"; }
+nx_ok() { printf '%s\n' "$*"; }
+nx_error() { printf '%s\n' "$*" >&2; }
+nx_fatal() { nx_error "$*"; exit 1; }
+nx_log_passthrough() { cat; }
+
+export NX_DOMAIN=existing-certificate.pbx.test
+export NX_APP_DIR=/var/www/nexvary-certificate-fixture
+cert_dir="/etc/letsencrypt/live/$NX_DOMAIN"
+archive="/etc/letsencrypt/archive/$NX_DOMAIN"
+config=/etc/nginx/conf.d/nexvary-cx.conf
+[[ ! -e "$archive" && ! -e "$config" ]] || nx_fatal 'An empty, disposable test host is required.'
+
+fixture_dir=$(mktemp -d)
+trap 'rm -rf "$fixture_dir"' EXIT
+mkdir -p "$cert_dir" "$archive" "$NX_APP_DIR/public"
+printf 'certificate reuse fixture\n' > "$NX_APP_DIR/public/index.html"
+printf 'APP_URL=http://%s\n' "$NX_DOMAIN" > "$NX_APP_DIR/.env"
+openssl req -x509 -nodes -newkey rsa:2048 -days 2 -subj "/CN=$NX_DOMAIN" \
+  -addext "subjectAltName=DNS:$NX_DOMAIN" -keyout "$archive/privkey1.pem" \
+  -out "$archive/fullchain1.pem" 2>/dev/null
+chmod 0600 "$archive/privkey1.pem"
+ln -s "../../archive/$NX_DOMAIN/fullchain1.pem" "$cert_dir/fullchain.pem"
+ln -s "../../archive/$NX_DOMAIN/privkey1.pem" "$cert_dir/privkey.pem"
+
+nx_has_existing_certificate
+# The container stage checks a real Nginx reload. Native acceptance uses systemd.
+if [[ ${NX_TLS_CONTAINER_TEST:-0} == 1 ]]; then
+  nginx
+  systemctl() {
+    [[ "$*" == 'reload nginx' ]] || return 1
+    nginx -s reload
+  }
+else
+  systemctl start nginx
+fi
+
+before=$(stat -Lc '%i %a %u' "$cert_dir/privkey.pem")
+fingerprint=$(openssl x509 -in "$cert_dir/fullchain.pem" -noout -fingerprint -sha256)
+nx_configure_nginx_https
+cp "$config" "$fixture_dir/installed.conf"
+nx_configure_nginx_https
+cmp -s "$config" "$fixture_dir/installed.conf"
+[[ "$(stat -Lc '%i %a %u' "$cert_dir/privkey.pem")" == "$before" ]]
+[[ "$(openssl x509 -in "$cert_dir/fullchain.pem" -noout -fingerprint -sha256)" == "$fingerprint" ]]
+grep -Fx "APP_URL=https://$NX_DOMAIN" "$NX_APP_DIR/.env"
+redirect=$(curl -fsSI --noproxy '*' --resolve "$NX_DOMAIN:80:127.0.0.1" "http://$NX_DOMAIN/")
+[[ "$redirect" == *"Location: https://$NX_DOMAIN/"* ]]
+body=$(curl -fsS --retry 3 --retry-connrefused --noproxy '*' --cacert "$archive/fullchain1.pem" \
+  --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/index.html")
+[[ "$body" == "certificate reuse fixture" ]]
+
+chmod 0644 "$archive/privkey1.pem"
+if (nx_configure_nginx_https); then nx_fatal 'An exposed private key was accepted.'; fi
+chmod 0600 "$archive/privkey1.pem"
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$fixture_dir/wrong-key.pem" 2>/dev/null
+chmod 0600 "$fixture_dir/wrong-key.pem"
+ln -sfn "$fixture_dir/wrong-key.pem" "$cert_dir/privkey.pem"
+if (nx_configure_nginx_https); then nx_fatal 'A mismatched private key was accepted.'; fi
+ln -sfn "../../archive/$NX_DOMAIN/privkey1.pem" "$cert_dir/privkey.pem"
+if nx_validate_existing_certificate other.pbx.test "$cert_dir/fullchain.pem" "$cert_dir/privkey.pem"; then
+  nx_fatal 'A certificate for a different hostname was accepted.'
+fi
+rm "$cert_dir/privkey.pem"
+nx_has_existing_certificate
+if (nx_configure_nginx_https); then nx_fatal 'An incomplete certificate was accepted.'; fi
+ln -s "../../archive/$NX_DOMAIN/privkey1.pem" "$cert_dir/privkey.pem"
+cmp -s "$config" "$fixture_dir/installed.conf"
+[[ "$(stat -Lc '%i %a %u' "$cert_dir/privkey.pem")" == "$before" ]]
+printf 'PASS: certificate validation, idempotent reuse, HTTPS redirect and verified TLS response.\n'
