@@ -50,8 +50,15 @@ cmp -s "$config" "$fixture_dir/installed.conf"
 [[ "$(stat -Lc '%i %a %u' "$cert_dir/privkey.pem")" == "$before" ]]
 [[ "$(openssl x509 -in "$cert_dir/fullchain.pem" -noout -fingerprint -sha256)" == "$fingerprint" ]]
 grep -Fx "APP_URL=https://$NX_DOMAIN" "$NX_APP_DIR/.env"
-redirect=$(curl -fsSI --noproxy '*' --resolve "$NX_DOMAIN:80:127.0.0.1" "http://$NX_DOMAIN/")
-[[ "$redirect" == *"Location: https://$NX_DOMAIN/"* ]]
+# A successful systemd reload returns before the new workers necessarily accept requests.
+expected_redirect="301 https://$NX_DOMAIN/"
+for _ in {1..20}; do
+  redirect=$(curl -fsS --max-time 2 -o /dev/null -w '%{http_code} %{redirect_url}' \
+    --noproxy '*' --resolve "$NX_DOMAIN:80:127.0.0.1" "http://$NX_DOMAIN/" || true)
+  [[ "$redirect" == "$expected_redirect" ]] && break
+  sleep .25
+done
+[[ "$redirect" == "$expected_redirect" ]] || nx_fatal "Unexpected HTTP response: $redirect"
 body=$(curl -fsS --retry 3 --retry-connrefused --noproxy '*' --cacert "$archive/fullchain1.pem" \
   --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/index.html")
 [[ "$body" == "certificate reuse fixture" ]]
@@ -61,7 +68,7 @@ if [[ ${NX_TLS_CONTAINER_TEST:-0} != 1 ]]; then
   printf '%s\n' '<?php echo "PHP via existing TLS";' > "$NX_APP_DIR/public/index.php"
   php_body=$(curl -fsS --noproxy '*' --cacert "$archive/fullchain1.pem" \
     --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/")
-  [[ "$php_body" == 'PHP via existing TLS' ]]
+  [[ "$php_body" == 'PHP via existing TLS' ]] || nx_fatal "Unexpected PHP response over TLS."
 fi
 
 chmod 0644 "$archive/privkey1.pem"
