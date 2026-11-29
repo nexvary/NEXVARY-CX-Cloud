@@ -96,7 +96,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | [L28] RFC 4733 telephone event selected the configured extension; verify locale-specific prompt playback and native Android controls. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Http/Controllers/PBX/RingGroupController.php`, `scripts/qa-live-ring-group.sh` | [L20] simultaneous ring and SIP cancellation; [L31] no-answer progression and extension fallback; [L37] IVR and voicemail fallback, with tenant authorization | Complete the native Android workflow and its live acceptance. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | [L32] SIP caller abandonment passed. Verify application-managed assignment and distribution and restart recovery. |
-| CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
+| CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php`, `tests/Feature/PBX/CallQueueMembershipMigrationTest.php` | [A8] administrator path, [A9] tenant-scope checks, and [L41] PostgreSQL membership migration and ownership | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
@@ -366,6 +366,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l38"></a>L38 | Isolated Redis shared by two PHP processes, live FreeSWITCH and registered SIPp endpoints | CX03 transfer contention batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-transfer-contention) |
 | <a id="l39"></a>L39 | Local PostgreSQL, FreeSWITCH Sofia and SIPp digest for two synthetic tenants | CX03 ringing group pickup on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-ringing-group-pickup) |
 | <a id="l40"></a>L40 | Isolated FreeSWITCH 1.10.11, Redis and registered SIPp endpoints with a separate ringing leg | CX03 answered consultation verification on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-attended-transfer-answer-check) |
+| <a id="l41"></a>L41 | PostgreSQL 16, both historical membership layouts, rollback, interrupted transaction, and database-enforced tenant boundaries | CX04 membership migration on draft PR #10 | [Tests](../tests/Feature/PBX/CallQueueMembershipMigrationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-membership-reconciliation) |
 
 [T]: #t
 [A7]: #a7
@@ -412,3 +413,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L38]: #l38
 [L39]: #l39
 [L40]: #l40
+[L41]: #l41
