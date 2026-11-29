@@ -47,11 +47,13 @@ def matches_tone(samples, energy, frequency):
     return 2 * (cosine ** 2 + sine ** 2) / (160 * energy) > 0.80
 
 
-def verify(port, seconds, frequency, forbidden_frequency=None):
+def verify(port, seconds, frequency, forbidden_frequency=None, onset_limit=0):
     # SOCK_DGRAM on AF_PACKET omits the link-layer header. Ignore the outgoing
     # copy on loopback so each received RTP frame is counted once.
     with socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0800)) as capture:
-        deadline = time.monotonic() + seconds
+        started = time.monotonic()
+        awaiting_onset = onset_limit > 0
+        deadline = started + (onset_limit if awaiting_onset else seconds)
         frames = matches = forbidden = 0
         while (remaining := deadline - time.monotonic()) > 0:
             capture.settimeout(remaining)
@@ -64,14 +66,26 @@ def verify(port, seconds, frequency, forbidden_frequency=None):
             payload = rtp_payload(packet, port)
             if len(payload) != 160:
                 continue
-            frames += 1
             samples = [ulaw(byte) for byte in payload]
             energy = sum(sample * sample for sample in samples)
-            if energy < 160 * 500 ** 2:
-                continue
-            matches += matches_tone(samples, energy, frequency)
-            if forbidden_frequency and matches_tone(samples, energy, forbidden_frequency):
+            audible = energy >= 160 * 500 ** 2
+            matches_expected = audible and matches_tone(samples, energy, frequency)
+            if awaiting_onset:
+                if not matches_expected:
+                    continue
+                now = time.monotonic()
+                elapsed = now - started
+                if elapsed > onset_limit:
+                    break
+                print(f'RTP port {port}: {frequency} Hz started after {elapsed:.3f} s (limit {onset_limit:.3f} s).')
+                awaiting_onset = False
+                deadline = now + seconds
+            frames += 1
+            matches += matches_expected
+            if audible and forbidden_frequency and matches_tone(samples, energy, forbidden_frequency):
                 forbidden += 1
+    if awaiting_onset:
+        raise SystemExit(f'RTP port {port}: tone did not start within {onset_limit:.3f} s.')
     print(f'RTP port {port}: {matches}/{frames} PCMU frames matched the {frequency} Hz tone.')
     if forbidden_frequency:
         print(f'RTP port {port}: {forbidden} frames matched the forbidden {forbidden_frequency} Hz tone.')
@@ -82,7 +96,9 @@ def verify(port, seconds, frequency, forbidden_frequency=None):
 mode = sys.argv[1]
 if mode == 'generate':
     generate(sys.argv[2], int(sys.argv[3]))
+elif mode == 'verify-hold':
+    verify(int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), onset_limit=0.5)
 elif mode == 'verify':
     verify(int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else None)
 else:
-    raise SystemExit('Expected generate or verify.')
+    raise SystemExit('Expected generate, verify, or verify-hold.')

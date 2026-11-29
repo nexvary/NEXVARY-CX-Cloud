@@ -52,6 +52,10 @@ tone_at() {
     "${capture[@]}" "$PWD/scripts/qa-pcmu-tone.py" verify "$port" 1.3 "$@"
 }
 
+hold_tone_at() {
+    "${capture[@]}" "$PWD/scripts/qa-pcmu-tone.py" verify-hold "$1" 1.3 880
+}
+
 endpoint a 1001 5192 6572 440 scripts/qa-live-moh-endpoint.xml
 endpoint a 1002 5193 6576 550
 endpoint b 1001 5194 6580 660
@@ -74,7 +78,7 @@ for _ in 1 2; do
     [[ "$(hold_control hold "$held")" == true ]]
     wait_var "$held" remote_audio_media_flow recvonly
     [[ "$(fs "uuid_getvar $held signal_bond")" == "$waiting" ]]
-    tone_at 6576 880
+    hold_tone_at 6576
     tone_at 6584 660
     [[ "$(hold_control resume "$held")" == true ]]
     wait_var "$held" remote_audio_media_flow sendrecv
@@ -85,7 +89,7 @@ done
 
 [[ "$(hold_control hold "$held")" == true ]]
 wait_var "$held" remote_audio_media_flow recvonly
-tone_at 6576 880
+hold_tone_at 6576
 [[ "$(fs "uuid_kill $held NORMAL_CLEARING")" == +OK ]]
 for _ in {1..30}; do
     [[ "$(fs "uuid_exists $waiting")" == false ]] && break
