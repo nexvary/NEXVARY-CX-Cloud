@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**34 / 226 = 15.04%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**35 / 226 = 15.49%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 116 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 115 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 34 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 35 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -173,7 +173,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX08-001 | Contacts | Partial | `resources/js/pages/CRM/Contacts/`, `tests/Feature/CrmBillingTest.php` | [A9] CRUD and isolation tests | Implement and verify profiles, exports and call/message links. |
 | CX08-002 | Tickets | Partial | `resources/js/pages/CRM/Tickets/`, `tests/Feature/CrmBillingTest.php` | [A9] CRUD and isolation tests | Verify replies, assignment, transitions and client history. |
 | CX08-003 | Call / message linkage | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX08-004 | Rate tables | Partial | `app/Services/Billing/RatingEngine.php`, `tests/Unit/RatingEngineTest.php` | [A9] rating and decimal calculation tests | Verify applied tariffs against real CDRs and rounding policies. |
+| CX08-004 | Rate tables | Verified | `app/Services/Billing/RatingEngine.php`, `tests/Unit/RatingEngineTest.php`, `scripts/qa-live-tariffs.sh` | [L33] fresh FreeSWITCH CDRs for two tenants, longest active prefix, rounded increments and minimum duration, fixed connection fee and six-decimal currency amounts | Debits, balance changes and invoices remain tracked in CX08-005. |
 | CX08-005 | Billing / balances / invoices | Partial | `resources/js/pages/Billing/Accounts/`, `resources/js/pages/Billing/Invoices.tsx` | [A9] billing HTTP and rating tests | Prove idempotent debits, audit, invoice generation and balances. |
 | CX08-006 | Usage reports | Verified | `app/Http/Controllers/Billing/UsageReportController.php`, `resources/js/pages/Billing/Reports.tsx`, `tests/Feature/CallRatingTest.php` | [L29] report values reconciled to posted charges using PostgreSQL and real Chromium in both languages; tenant, date and role isolation checked | Balance and invoice generation remain under CX08-005. |
 | CX08-007 | Reconciliation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -358,6 +358,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l30"></a>L30 | Laravel, PostgreSQL and Chromium, synthetic recovery login, local TOTP and QR generation | CX07 recovery batch on draft PR #10 | [Feature tests](../tests/Feature/MfaSetupTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-mfa-recovery-and-authenticator-replacement) |
 | <a id="l31"></a>L31 | FreeSWITCH and independent SIPp endpoints, ordered member timeout, CANCEL handling and fallback extension | CX04 ringing timeout batch on draft PR #10 | [Harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-missed-ring-progression) |
 | <a id="l32"></a>L32 | Isolated FreeSWITCH 1.10.11 with FIFO, Laravel and SIPp on two tenant contexts | CX04 queue abandonment batch on draft PR #10 | [Harness](../scripts/qa-live-fifo-abandonment.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-sip-caller-abandonment) |
+| <a id="l33"></a>L33 | Two separate Sofia/SIPp calls, authenticated XML CDR ingestion and production rating service on isolated PostgreSQL | CX08 tariff acceptance batch on draft PR #10 | [Harness](../scripts/qa-live-tariffs.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-live-cdr-tariff-acceptance) |
 
 [T]: #t
 [A7]: #a7
@@ -396,3 +397,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L30]: #l30
 [L31]: #l31
 [L32]: #l32
+[L33]: #l33
