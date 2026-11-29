@@ -149,8 +149,9 @@ jobs:
           FS_IMAGE="ghcr.io/nexvary/nexvary-cx-freeswitch:${FS_VERSION}"
           if docker pull "${FS_IMAGE}" \
             && docker run --rm --network none --entrypoint freeswitch "${FS_IMAGE}" -version \
-            && docker run --rm --network none --entrypoint test "${FS_IMAGE}" \
-              -s /usr/local/lib/freeswitch/mod/mod_event_socket.so \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
+              /usr/share/nexvary/freeswitch-required-modules.txt \
+              | cmp -s docker/freeswitch/required-modules.txt - \
             && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
               /usr/share/nexvary/freeswitch-overrides/autoload_configs/event_socket.conf.xml \
               | cmp -s docker/freeswitch/conf/autoload_configs/event_socket.conf.xml -; then
@@ -336,8 +337,7 @@ jobs:
       # ── FreeSWITCH modules check (via docker exec, not host fs_cli) ────────
       - name: Test — FreeSWITCH required modules loaded
         run: |
-          # mod_verto is disabled (requires libks2; not needed — NEXVARY uses rtc-bridge)
-          for MOD in mod_sofia mod_event_socket mod_dialplan_xml mod_spandsp; do
+          while IFS= read -r MOD; do
             RESULT=$(docker compose --env-file deploy/.env exec -T freeswitch \
               fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" \
               -x "module_exists ${MOD}" 2>/dev/null | tr -d '\r' || echo '')
@@ -346,7 +346,7 @@ jobs:
               exit 1
             }
             echo "PASS: ${MOD} loaded"
-          done
+          done < docker/freeswitch/required-modules.txt
 
       # ── Setup CI test tenants + extensions via artisan ────────────────────
       - name: Setup CI SIP test tenants (via artisan)

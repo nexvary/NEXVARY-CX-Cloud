@@ -129,6 +129,7 @@ COPY --from=builder /usr/local/bin/fs_cli        /usr/local/bin/fs_cli
 COPY --from=builder /usr/local/lib/freeswitch    /usr/local/lib/freeswitch
 COPY --from=builder /usr/local/lib/libfreeswitch.so* /usr/local/lib/
 COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
+COPY --from=builder /usr/src/freeswitch/LICENSE /usr/share/doc/freeswitch/LICENSE
 
 # spandsp3 runtime library (built from source, not in Debian)
 COPY --from=spandsp-builder /usr/local/lib/libspandsp* /usr/local/lib/
@@ -138,6 +139,10 @@ COPY --from=builder /usr/local/lib/libsofia* /usr/local/lib/
 
 # Default configuration shipped with the image; entrypoint copies to volume on first run
 COPY --from=builder /usr/local/etc/freeswitch    /usr/share/nexvary/freeswitch-defaults
+RUN sed -i 's|<!--<load module="mod_callcenter"/>-->|<load module="mod_callcenter"/>|' \
+        /usr/share/nexvary/freeswitch-defaults/autoload_configs/modules.conf.xml \
+    && grep -q '^[[:space:]]*<load module="mod_callcenter"/>' \
+        /usr/share/nexvary/freeswitch-defaults/autoload_configs/modules.conf.xml
 
 # Our configuration overrides (applied on top of the defaults)
 COPY conf/ /usr/share/nexvary/freeswitch-overrides/
@@ -145,6 +150,8 @@ COPY conf/ /usr/share/nexvary/freeswitch-overrides/
 # Shared group for config dir access: app container (uid 1001 nexvary) writes,
 # FreeSWITCH (uid 0) owns. GID 2000 must match docker/app/Dockerfile.
 RUN groupadd -g 2000 nexvary-pbx
+
+COPY required-modules.txt /usr/share/nexvary/freeswitch-required-modules.txt
 
 # Runtime directories
 RUN mkdir -p \
@@ -156,11 +163,12 @@ RUN mkdir -p \
         /var/lib/freeswitch/db \
     && ldconfig \
     && freeswitch -version \
-    && for module in mod_sofia mod_event_socket mod_dialplan_xml mod_spandsp; do \
+    && while IFS= read -r module; do \
         path="/usr/local/lib/freeswitch/mod/${module}.so"; \
-        test -s "$path" || exit 1; \
-        if ldd "$path" | grep -q 'not found'; then ldd "$path"; exit 1; fi; \
-    done
+        test -s "$path" || { echo "Missing $path" >&2; exit 1; }; \
+        dependencies="$(ldd "$path")" || exit 1; \
+        if printf '%s\n' "$dependencies" | grep -q 'not found'; then echo "$dependencies" >&2; exit 1; fi; \
+    done < /usr/share/nexvary/freeswitch-required-modules.txt
 
 VOLUME ["/etc/freeswitch", "/var/log/freeswitch", "/var/lib/freeswitch/recordings"]
 

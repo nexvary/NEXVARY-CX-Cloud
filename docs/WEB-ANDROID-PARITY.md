@@ -11,6 +11,7 @@ Evidence refers to the revisions in the [requirement register](FEATURE-PARITY.md
 | DIDs, inbound/outbound routes, SIP profiles and dialplan | No dedicated native workflow identified. | Shared routes and permissions followed by provisioning and rollback tests on device. |
 | IVR, ring groups, queues and agents | No dedicated native workflow identified. | Native edit, publish, validation and actual calls. |
 | Active calls and call records | Read endpoints exist; full administrative workflow remains open. | Tenant-bound visibility, hangup, hold/transfer, filtering and recording permissions on device. |
+| Parking and pickup | Tenant-scoped v1 server operations have simulated ESL acceptance. | Run server acceptance with real SIP calls, then add and exercise native controls. |
 | Recordings, voicemail and fax | Complete administrative workflow unavailable. | Authorized capture, playback, downloads and retention controls. |
 | SMS/MMS and email | SMS inbox/message API exists. | Native inbox and outbound workflows with applicable provider policies, and email administration. |
 | CRM and billing | No dedicated native workflows identified. | Customer/ticket and authorized billing administration with tenant checks. |

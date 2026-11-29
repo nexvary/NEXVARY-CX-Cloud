@@ -76,7 +76,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Blind and attended transfer under live traffic. |
 | CX03-002 | Hold / resume | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify hold/resume and media continuity. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
-| CX03-004 | Parking | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL and [L13] scoped parked-call listings | Exercise real parking, timeout and slot reuse. |
+| CX03-004 | Parking | Partial | `app/Services/PBX/ActiveCallService.php`, `docker/freeswitch/required-modules.txt`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL and [L13] scoped parked-call listings | Verify the new image, then exercise real parking, timeout and slot reuse. |
 | CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L13] both channel ownership checks and same-tenant pickup with simulated ESL | Verify real pickup and slot reuse under concurrent traffic. |
 | CX03-006 | DND | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHPUnit | Verify live routing while DND is active. |
 | CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
@@ -95,7 +95,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | --- | --- | --- | --- | --- | --- |
 | CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `tests/Feature/PBX/IvrProvisioningTest.php` | [A9] PHPUnit | Exercise prompts and DTMF in real calls. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `tests/Feature/PBX/RingGroupProvisioningTest.php` | [A8] PHPUnit with rendered bridge strings | Verify order and simultaneous ringing in real calls. |
-| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php` | Static inventory [T], FIFO XML and routing | Verify live queue entry, overflow and abandonment. |
+| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `docker/freeswitch/required-modules.txt` | Static inventory [T], FIFO XML and routing | Verify FIFO loads, then exercise live queue entry, overflow and abandonment. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [A8] ring group regression | Verify each strategy with actual agents and calls. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |

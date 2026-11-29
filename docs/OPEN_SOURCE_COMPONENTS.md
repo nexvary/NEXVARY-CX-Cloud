@@ -70,6 +70,8 @@ The following FreeSWITCH multi-tenancy patterns were studied from FusionPBX and 
 
 NEXVARY connects to FreeSWITCH via its native Event Socket Library (ESL) protocol.
 No FreeSWITCH source code is bundled in the NEXVARY application layer.
+
+The Docker image builds FIFO, valet parking and call center from [FreeSWITCH v1.10.11](https://github.com/signalwire/freeswitch/tree/f24064f7c9c2b939226712d3f498c17931386589/src/mod/applications). The source headers for `mod_fifo`, `mod_valet_parking` and `mod_callcenter` specify MPL 1.1. The image retains the upstream `LICENSE` file and builds the modules without local patches. FreeSWITCH names the loadable parking module `mod_valet_parking` and its dialplan application `valet_park`.
 The Docker image is built separately and published to GHCR.
 
 ---
