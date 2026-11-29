@@ -4,25 +4,25 @@ The baseline has 226 requirements, including 1 Implemented and 119 Partial.
 The inventory below records those 120 rows from [the reference commit](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/f584ae5be45b097d7b6f1cd6b2ecfb7a578828c3/docs/FEATURE-PARITY.md).
 The current engineering status is tracked in the [requirement register](../FEATURE-PARITY.md).
 
-The ranked queue starts with certificate reuse and the requested call and queue priorities. It then alternates short acceptance runs with tenant, media and financial integrity work. The first 44 rows are primary candidates. The next 20 can run as prerequisites become available. Effort is a planning range for one engineer and excludes time waiting for external access. The classification reflects the apparent remaining work at the baseline and can change after a live run.
+The ranked queue follows the current telephony priorities, starting with hold audio, pickup and consultation. The inventory below retains original acceptance requirements. The queue labels rows that now pass acceptance. It then alternates short acceptance runs with tenant, media and financial integrity work. The first 44 rows are primary candidates. The next 20 can run as prerequisites become available. Effort is a planning range for one engineer and excludes time waiting for external access. The classification reflects the apparent remaining work at the baseline and can change after a live run.
 
 Some IDs cited as partial in the request were Missing in the register at the reference commit. CX08-003, CX08-009, CX08-011, CX09-009, CX10-017 and CX12-004 stay in the register with their original statuses. The four Blocked rows CX02-021, CX06-012, CX10-026 and CX13-025 retain their [release prerequisites](../ACCEPTANCE-BLOCKERS.md).
 
 | Rank | Requirement | Remaining work class | Effort |
 | --- | --- | --- | --- |
-| 1 · Primary | [CX01-008 — Certificate reuse](#cx01-008) | Acceptance Only | 0.5–2 days |
-| 2 · Primary | [CX03-014 — Music on hold](#cx03-014) | Moderate Development | 3–8 days |
-| 3 · Primary | [CX03-005 — Pickup](#cx03-005) | Moderate Development | 3–8 days |
-| 4 · Primary | [CX03-001 — Transfer](#cx03-001) | Integration Completion | 2–5 days |
-| 5 · Primary | [CX04-001 — IVR](#cx04-001) | Moderate Development | 3–8 days |
-| 6 · Primary | [CX04-002 — Ring groups](#cx04-002) | Integration Completion | 2–5 days |
-| 7 · Primary | [CX04-004 — Agents](#cx04-004) | Integration Completion | 2–5 days |
-| 8 · Primary | [CX04-014 — Skills, availability and agent state](#cx04-014) | Integration Completion | 2–5 days |
-| 9 · Primary | [CX04-003 — Queues](#cx04-003) | Moderate Development | 3–8 days |
-| 10 · Primary | [CX04-005 — Distribution strategies](#cx04-005) | Moderate Development | 3–8 days |
-| 11 · Primary | [CX02-015 — Dialplan editor](#cx02-015) | Minor Fix | 1–3 days |
+| 1 · Primary | [CX03-014 — Music on hold](#cx03-014) · Verified | Moderate Development | 3–8 days |
+| 2 · Primary | [CX03-005 — Pickup](#cx03-005) | Moderate Development | 3–8 days |
+| 3 · Primary | [CX03-001 — Transfer](#cx03-001) | Integration Completion | 2–5 days |
+| 4 · Primary | [CX04-004 — Agents](#cx04-004) | Integration Completion | 2–5 days |
+| 5 · Primary | [CX04-014 — Skills, availability and agent state](#cx04-014) | Integration Completion | 2–5 days |
+| 6 · Primary | [CX04-005 — Distribution strategies](#cx04-005) | Moderate Development | 3–8 days |
+| 7 · Primary | [CX04-003 — Queues](#cx04-003) | Moderate Development | 3–8 days |
+| 8 · Primary | [CX04-001 — IVR](#cx04-001) | Moderate Development | 3–8 days |
+| 9 · Primary | [CX04-002 — Ring groups](#cx04-002) | Integration Completion | 2–5 days |
+| 10 · Primary | [CX01-008 — Certificate reuse](#cx01-008) | Acceptance Only | 0.5–2 days |
+| 11 · Primary | [CX02-015 — Dialplan editor](#cx02-015) · Verified | Minor Fix | 1–3 days |
 | 12 · Primary | [CX03-008 — Blacklist](#cx03-008) | Minor Fix | 1–3 days |
-| 13 · Primary | [CX03-006 — DND](#cx03-006) | Acceptance Only | 0.5–2 days |
+| 13 · Primary | [CX03-006 — DND](#cx03-006) · Verified | Acceptance Only | 0.5–2 days |
 | 14 · Primary | [CX03-010 — Day / night mode](#cx03-010) | Moderate Development | 3–8 days |
 | 15 · Primary | [CX03-009 — Business hours / holidays](#cx03-009) | Integration Completion | 2–5 days |
 | 16 · Primary | [CX02-009 — Number translation](#cx02-009) | Integration Completion | 2–5 days |
@@ -30,7 +30,7 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 | 18 · Primary | [CX02-013 — TLS / SRTP](#cx02-013) | Integration Completion | 2–5 days |
 | 19 · Primary | [CX03-013 — Feature codes](#cx03-013) | Acceptance Only | 0.5–2 days |
 | 20 · Primary | [CX03-003 — Call waiting](#cx03-003) | Acceptance Only | 0.5–2 days |
-| 21 · Primary | [CX07-004 — MFA / recovery](#cx07-004) | Minor Fix | 1–3 days |
+| 21 · Primary | [CX07-004 — MFA / recovery](#cx07-004) · Verified | Minor Fix | 1–3 days |
 | 22 · Primary | [CX07-018 — Session expiry, rotation and privilege changes](#cx07-018) | Minor Fix | 1–3 days |
 | 23 · Primary | [CX07-017 — Emergency call freeze](#cx07-017) | Integration Completion | 2–5 days |
 | 24 · Primary | [CX04-010 — Recording access and retention](#cx04-010) | Minor Fix | 1–3 days |
@@ -39,8 +39,8 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 | 27 · Primary | [CX02-017 — Configuration activation and rollback](#cx02-017) | Integration Completion | 2–5 days |
 | 28 · Primary | [CX02-023 — Gateway non-secret edits preserving existing credentials](#cx02-023) | Acceptance Only | 0.5–2 days |
 | 29 · Primary | [CX07-001 — Tenants / domains](#cx07-001) | Integration Completion | 2–5 days |
-| 30 · Primary | [CX08-004 — Rate tables](#cx08-004) | Acceptance Only | 0.5–2 days |
-| 31 · Primary | [CX08-006 — Usage reports](#cx08-006) | Moderate Development | 3–8 days |
+| 30 · Primary | [CX08-004 — Rate tables](#cx08-004) · Verified | Acceptance Only | 0.5–2 days |
+| 31 · Primary | [CX08-006 — Usage reports](#cx08-006) · Verified | Moderate Development | 3–8 days |
 | 32 · Primary | [CX08-010 — Ticket replies, assignment, priorities and status](#cx08-010) | Acceptance Only | 0.5–2 days |
 | 33 · Primary | [CX08-002 — Tickets](#cx08-002) | Integration Completion | 2–5 days |
 | 34 · Primary | [CX08-005 — Billing / balances / invoices](#cx08-005) | Moderate Development | 3–8 days |

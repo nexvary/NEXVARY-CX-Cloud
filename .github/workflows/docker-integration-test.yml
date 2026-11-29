@@ -25,6 +25,9 @@ on:
       - 'scripts/qa-live-transfer.*'
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
+      - 'scripts/qa-live-moh*'
+      - 'scripts/qa-pcmu-tone.py'
+      - 'scripts/qa-live-dnd.*'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ivr-rtp-endpoint.xml'
       - 'scripts/qa-rtp-telephone-event.py'
@@ -57,6 +60,9 @@ on:
       - 'scripts/qa-live-transfer.*'
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
+      - 'scripts/qa-live-moh*'
+      - 'scripts/qa-pcmu-tone.py'
+      - 'scripts/qa-live-dnd.*'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ivr-rtp-endpoint.xml'
       - 'scripts/qa-rtp-telephone-event.py'
@@ -192,7 +198,10 @@ jobs:
               | cmp -s docker/freeswitch/docker-entrypoint.sh - \
             && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
               /usr/share/nexvary/freeswitch-overrides/autoload_configs/event_socket.conf.xml \
-              | cmp -s docker/freeswitch/conf/autoload_configs/event_socket.conf.xml -; then
+              | cmp -s docker/freeswitch/conf/autoload_configs/event_socket.conf.xml - \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
+              /usr/share/doc/freeswitch/nexvary-local-audio-hold.patch \
+              | cmp -s docker/freeswitch/patches/local-audio-hold.patch -; then
             echo "PASS: Pulled ${FS_IMAGE} from GHCR"
             echo "FS_IMAGE_SOURCE=ghcr" >> "$GITHUB_ENV"
           else
@@ -1111,6 +1120,38 @@ jobs:
         with:
           name: live-hold-results
           path: /tmp/nexvary-live-hold.log
+          retention-days: 14
+
+      - name: Test — Live hold music decoded at the SIP recipient
+        id: live-moh
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-moh.sh 2>&1 | tee /tmp/nexvary-live-moh.log
+
+      - name: Upload live hold music evidence
+        if: ${{ !cancelled() && (steps.live-moh.outcome == 'success' || steps.live-moh.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-moh-results
+          path: /tmp/nexvary-live-moh.log
+          retention-days: 14
+
+      - name: Test — Live tenant extension DND
+        id: live-dnd
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-dnd.sh 2>&1 | tee /tmp/nexvary-live-dnd.log
+
+      - name: Upload live DND results
+        if: ${{ !cancelled() && (steps.live-dnd.outcome == 'success' || steps.live-dnd.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-dnd-results
+          path: /tmp/nexvary-live-dnd.log
           retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────

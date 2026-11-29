@@ -81,6 +81,9 @@ RUN git clone --depth=1 --branch v${FS_VERSION} \
 
 WORKDIR /usr/src/freeswitch
 
+COPY patches/local-audio-hold.patch /usr/src/local-audio-hold.patch
+RUN git apply --unidiff-zero /usr/src/local-audio-hold.patch
+
 COPY modules.conf /usr/src/freeswitch/modules.conf
 
 # automake 1.16.x (Debian bookworm) generates a malformed rebuild rule at
@@ -130,6 +133,7 @@ COPY --from=builder /usr/local/lib/freeswitch    /usr/local/lib/freeswitch
 COPY --from=builder /usr/local/lib/libfreeswitch.so* /usr/local/lib/
 COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
 COPY --from=builder /usr/src/freeswitch/LICENSE /usr/share/doc/freeswitch/LICENSE
+COPY --from=builder /usr/src/local-audio-hold.patch /usr/share/doc/freeswitch/nexvary-local-audio-hold.patch
 
 # spandsp3 runtime library (built from source, not in Debian)
 COPY --from=spandsp-builder /usr/local/lib/libspandsp* /usr/local/lib/

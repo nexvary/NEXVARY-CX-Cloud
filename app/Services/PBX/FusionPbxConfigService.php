@@ -55,6 +55,8 @@ class FusionPbxConfigService
     // ── Extensions ────────────────────────────────────────────────────────────
 
     public const EXTENSION_NUMBER_PATTERN = '/\A[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}\z/';
+    private const DND_DIAL_STRING = 'error/USER_BUSY';
+
     public const SIP_DOMAIN_PATTERN = '/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z/';
 
     public function withExtensionLock(Closure $operation): mixed
@@ -249,6 +251,25 @@ class FusionPbxConfigService
                 $variable->setAttribute('name', $name);
             }
             $variable->setAttribute('value', $value);
+        }
+
+        if (isset($variables['do_not_disturb'])) {
+            $params = $xpath->query('/include/user/params')->item(0);
+            if (!$params instanceof DOMElement) {
+                throw new RuntimeException('Extension configuration has no parameters section.');
+            }
+            $dialString = $xpath->query('param[@name="dial-string"]', $params)->item(0);
+            if ($variables['do_not_disturb'] === 'true') {
+                abort_if($dialString && $dialString->getAttribute('value') !== self::DND_DIAL_STRING, 409,
+                    'The extension has a custom dial string. Its DND routing must be managed separately.');
+                if (!$dialString) {
+                    $dialString = $params->appendChild($document->createElement('param'));
+                    $dialString->setAttribute('name', 'dial-string');
+                    $dialString->setAttribute('value', self::DND_DIAL_STRING);
+                }
+            } elseif ($dialString?->getAttribute('value') === self::DND_DIAL_STRING) {
+                $params->removeChild($dialString);
+            }
         }
 
         $this->replaceProtectedConfigFile($path, $document->saveXML());
@@ -576,6 +597,9 @@ XML;
         $dom     = htmlspecialchars($domain, ENT_XML1);
         $vmPin   = htmlspecialchars((string) $extension->voicemail_pin, ENT_XML1);
         $dnd     = $extension->dnd_enabled ? 'true' : 'false';
+        $dndParam = $extension->dnd_enabled
+            ? sprintf("\n      <param name=\"dial-string\" value=\"%s\"/>", self::DND_DIAL_STRING)
+            : '';
         $fwd     = htmlspecialchars($extension->forward_destination ?? '', ENT_XML1 | ENT_QUOTES | ENT_DISALLOWED);
         $fwdEnabled = $extension->forward_enabled ? 'true' : 'false';
         $timeout = $extension->call_timeout ?? 30;
@@ -589,7 +613,7 @@ XML;
   <user id="{$number}">
     <params>
       <param name="password" value="{$password}"/>
-      <param name="vm-password" value="{$vmPin}"/>
+      <param name="vm-password" value="{$vmPin}"/>{$dndParam}
     </params>
     <variables>
       <variable name="toll_allow" value="domestic,international,local"/>

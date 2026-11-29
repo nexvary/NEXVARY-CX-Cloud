@@ -110,7 +110,7 @@ class ExtensionService
 
                 $this->writeCredential($current, $password, $apply, revoke: true);
             } else {
-                $this->applyExtensionSettings($current, $apply);
+                $this->applyExtensionSettings($current, $apply, array_key_exists('dnd_enabled', $data));
             }
 
             if (!$current->save()) {
@@ -188,7 +188,7 @@ class ExtensionService
         );
     }
 
-    private function applyExtensionSettings(Extension $extension, Closure $apply): void
+    private function applyExtensionSettings(Extension $extension, Closure $apply, bool $reconcileDnd): void
     {
         if (!$extension->enabled) {
             return;
@@ -202,7 +202,7 @@ class ExtensionService
         if ($extension->isDirty('call_timeout')) {
             $variables['call_timeout'] = (string) $extension->call_timeout;
         }
-        if ($extension->isDirty('dnd_enabled')) {
+        if ($reconcileDnd) {
             $variables['do_not_disturb'] = $extension->dnd_enabled ? 'true' : 'false';
         }
         if ($extension->isDirty(['forward_destination', 'forward_enabled'])) {

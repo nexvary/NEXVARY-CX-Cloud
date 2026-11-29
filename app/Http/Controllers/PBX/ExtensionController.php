@@ -101,6 +101,7 @@ class ExtensionController extends Controller
 
     public function setDnd(Request $request, Extension $extension): JsonResponse
     {
+        $request->validate(['enabled' => ['required', 'boolean']]);
         $this->extensions->setDnd($extension, $request->boolean('enabled'));
         return response()->json(['ok' => true]);
     }

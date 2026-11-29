@@ -9,10 +9,11 @@ if (!$app->environment('testing', 'ci')) {
 }
 
 [, $operation, $uuid] = $argv;
+$mohClass = $argv[3] ?? 'default';
 $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
 $service = $app->make(App\Services\PBX\ActiveCallService::class);
 $result = match ($operation) {
-    'hold' => $service->hold($uuid, $tenant->id, 'default'),
+    'hold' => $service->hold($uuid, $tenant->id, $mohClass),
     'resume' => $service->resume($uuid, $tenant->id),
 };
 

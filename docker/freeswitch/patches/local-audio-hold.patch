@@ -1,0 +1,17 @@
+--- a/src/switch_core_media.c
++++ b/src/switch_core_media.c
+@@ -4755 +4755,13 @@
+-		if (sdp_type == SDP_TYPE_RESPONSE && (switch_channel_test_flag(other_session->channel, CF_REINVITE) || switch_channel_direction(session->channel) == SWITCH_CALL_DIRECTION_OUTBOUND)) {
++		/* A locally initiated audio hold terminates the offer/answer on this leg.
++		 * The bridged leg still needs its independently negotiated audio direction
++		 * to play the local hold source. Keep normal SDP propagation for resume
++		 * and for offers initiated by an endpoint. */
++		switch_bool_t local_audio_hold_response = type == SWITCH_MEDIA_TYPE_AUDIO
++			&& (rmode == SWITCH_MEDIA_FLOW_RECVONLY || rmode == SWITCH_MEDIA_FLOW_INACTIVE)
++			&& switch_channel_test_flag(session->channel, CF_HOLD)
++			&& switch_channel_test_flag(session->channel, CF_SUSPEND)
++			&& switch_channel_test_flag(session->channel, CF_LEG_HOLDING);
++
++		if (sdp_type == SDP_TYPE_RESPONSE && !local_audio_hold_response &&
++			(switch_channel_test_flag(other_session->channel, CF_REINVITE) ||
++			 switch_channel_direction(session->channel) == SWITCH_CALL_DIRECTION_OUTBOUND)) {

@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**35 / 226 = 15.49%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**37 / 226 = 16.37%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 115 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 113 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 35 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 37 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -78,7 +78,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
 | CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
 | CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-parking.sh` | [L14] real parked-call retrieval and cross-tenant denial | Verify directed and group pickup of ringing calls and concurrent demand. |
-| CX03-006 | DND | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHPUnit | Verify live routing while DND is active. |
+| CX03-006 | DND | Verified | `app/Services/PBX/ExtensionService.php`, `app/Services/PBX/FusionPbxConfigService.php`, `scripts/qa-live-dnd.sh` | [L35] registered live endpoint rejected new calls with USER_BUSY, preserved active media and the other tenant, then routed normally after clearing DND | Managed tenant extension routing. Handset feature codes are tracked separately. |
 | CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
 | CX03-008 | Blacklist | Partial | `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php` | [A9] PHPUnit | Confirm actual call rejection and allowed calls. |
 | CX03-009 | Business hours / holidays | Partial | `app/Services/PBX/BusinessHoursService.php`, `tests/Feature/PBX/BusinessHoursTest.php` | [A9] PHPUnit | Verify actual routing across holidays and time zones. |
@@ -86,7 +86,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-011 | Dial by name | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX03-012 | Hot desking | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX03-013 | Feature codes | Partial | `routes/web.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHP fixtures and code table | Dial supported codes in SIP sessions and verify tenant scope. |
-| CX03-014 | Music on hold | Partial | `app/Services/PBX/MohService.php`, `tests/Feature/PBX/MohTest.php` | [L19] live FreeSWITCH opened the local music stream during hold, but the receiving endpoint got no RTP during the sampled held interval. | [L28] the held peer stayed locally recvonly following the SIP re-INVITE response. Verify actual audio on held calls. |
+| CX03-014 | Music on hold | Verified | `docker/freeswitch/patches/local-audio-hold.patch`, `app/Services/PBX/ActiveCallService.php`, `scripts/qa-live-moh.sh` | [L34] named 880 Hz stream decoded at the recipient through three holds, with two clean resumptions and isolated second tenant | Accepted on the patched FreeSWITCH 1.10.11 Docker build. Native packages must incorporate the same source fix. |
 | CX03-015 | Announcements and audio management | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX04 — Contact Center
@@ -359,6 +359,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l31"></a>L31 | FreeSWITCH and independent SIPp endpoints, ordered member timeout, CANCEL handling and fallback extension | CX04 ringing timeout batch on draft PR #10 | [Harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-missed-ring-progression) |
 | <a id="l32"></a>L32 | Isolated FreeSWITCH 1.10.11 with FIFO, Laravel and SIPp on two tenant contexts | CX04 queue abandonment batch on draft PR #10 | [Harness](../scripts/qa-live-fifo-abandonment.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-sip-caller-abandonment) |
 | <a id="l33"></a>L33 | Two separate Sofia/SIPp calls, authenticated XML CDR ingestion and production rating service on isolated PostgreSQL | CX08 tariff acceptance batch on draft PR #10 | [Harness](../scripts/qa-live-tariffs.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-live-cdr-tariff-acceptance) |
+| <a id="l34"></a>L34 | FreeSWITCH 1.10.11 rebuilt from the pinned source in an isolated Docker lab, SIPp and decoded received PCMU | CX03 local audio hold batch on draft PR #10 | [Harness](../scripts/qa-live-moh.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-audio-and-dnd) |
+| <a id="l35"></a>L35 | Isolated registered SIPp endpoints across two tenants with PostgreSQL and live Sofia | CX03 managed DND batch on draft PR #10 | [Harness](../scripts/qa-live-dnd.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-audio-and-dnd) |
 
 [T]: #t
 [A7]: #a7
@@ -398,3 +400,5 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L31]: #l31
 [L32]: #l32
 [L33]: #l33
+[L34]: #l34
+[L35]: #l35

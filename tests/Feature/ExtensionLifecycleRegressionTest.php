@@ -387,3 +387,22 @@ it('reports matching shared files from a copy without exposing credentials or ch
         File::deleteDirectory($copy);
     }
 });
+
+it('activates and clears DND without changing credentials or revoking registrations', function () {
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $this->fs->shouldNotReceive('revokeRegistrations');
+    $endpoint = "/pbx/extensions/{$this->extension->id}/dnd";
+
+    $this->actingAs($this->admin)->postJson($endpoint, ['enabled' => true])->assertOk();
+    $xml = simplexml_load_string($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain));
+    expect((string) $xml->xpath('//param[@name="dial-string"]/@value')[0])->toBe('error/USER_BUSY')
+        ->and((string) $xml->xpath('//param[@name="password"]/@value')[0])->toBe('synthetic-old-password')
+        ->and($this->extension->fresh()->dnd_enabled)->toBeTrue();
+
+    $this->postJson($endpoint, [])->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->postJson($endpoint, ['enabled' => false])->assertOk();
+    $xml = simplexml_load_string($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain));
+    expect($xml->xpath('//param[@name="dial-string"]'))->toBe([])
+        ->and((string) $xml->xpath('//param[@name="password"]/@value')[0])->toBe('synthetic-old-password')
+        ->and($this->extension->fresh()->dnd_enabled)->toBeFalse();
+});
