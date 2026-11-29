@@ -73,7 +73,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-transfer.sh` | [L18] live blind and attended transfer services, bidirectional RTP and foreign leg rejection | [L38] competing requests rejected during a real Redis lock. Verify the complete operator consultation flow and destination-failure recovery. |
+| CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-transfer.sh` | [L18] live blind and attended transfer, [L38] Redis contention, [L40] rejected completion while the destination rings with original RTP preserved | Verify the complete operator consultation flow and destination-failure recovery. |
 | CX03-002 | Hold / resume | Verified | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-hold.sh` | [L19] live SIPp re-INVITE/ACK, HELD state, unchanged bridge, bidirectional RTP after resume, teardown and foreign/ended denial | Hold music audio is tracked under CX03-014. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
 | CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
@@ -365,6 +365,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l37"></a>L37 | Live FreeSWITCH/SIPp and Chromium using synthetic tenants | [`4c057eb`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4c057eb7a8e699c583ab3c8c3c385f19b7f5998e) | [Harness](../scripts/qa-live-ring-group.sh) and [browser captures](design/evidence/README.md#ring-group-fallbacks) |
 | <a id="l38"></a>L38 | Isolated Redis shared by two PHP processes, live FreeSWITCH and registered SIPp endpoints | CX03 transfer contention batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-transfer-contention) |
 | <a id="l39"></a>L39 | Local PostgreSQL, FreeSWITCH Sofia and SIPp digest for two synthetic tenants | CX03 ringing group pickup on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-ringing-group-pickup) |
+| <a id="l40"></a>L40 | Isolated FreeSWITCH 1.10.11, Redis and registered SIPp endpoints with a separate ringing leg | CX03 answered consultation verification on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-attended-transfer-answer-check) |
 
 [T]: #t
 [A7]: #a7
@@ -410,3 +411,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L37]: #l37
 [L38]: #l38
 [L39]: #l39
+[L40]: #l40

@@ -468,18 +468,35 @@ class FreeSwitchService
     }
 
     /**
-     * Attended (consultative) transfer: bridge two active call legs together.
-     * $origUuid and $consultUuid are both live call legs.
+     * Bridge answered legs and wait for the switch to report the new bridge.
      */
     public function attendedTransfer(string $origUuid, string $consultUuid): bool
     {
-        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || $origUuid === $consultUuid) {
+        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || strcasecmp($origUuid, $consultUuid) === 0) {
             return false;
         }
 
-        $result = $this->api("uuid_bridge {$origUuid} {$consultUuid}");
+        foreach ([$origUuid, $consultUuid] as $uuid) {
+            if (trim((string) $this->api("uuid_getvar {$uuid} endpoint_disposition")) !== 'ANSWER') {
+                return false;
+            }
+        }
 
-        return trim((string) $result) === "+OK {$consultUuid}";
+        if (trim((string) $this->api("uuid_bridge {$origUuid} {$consultUuid}")) !== "+OK {$consultUuid}") {
+            return false;
+        }
+
+        // uuid_bridge replies before the two channels finish rebridging.
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            if (trim((string) $this->api("uuid_getvar {$origUuid} signal_bond")) === $consultUuid
+                && trim((string) $this->api("uuid_getvar {$consultUuid} signal_bond")) === $origUuid) {
+                return true;
+            }
+
+            usleep(100_000);
+        }
+
+        return false;
     }
 
     // ── Health ────────────────────────────────────────────────────────────────

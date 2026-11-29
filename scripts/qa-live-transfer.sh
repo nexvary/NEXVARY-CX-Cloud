@@ -37,6 +37,25 @@ echo 'A separate worker held the same tenant lock. Both competing transfers were
 [[ "$(transfer attended "$caller" "$consult")" == true ]]
 wait_var "$caller" signal_bond "$consult"
 verify_media "$caller" "$consult" 'Attended transfer'
+
+endpoint a 1002 5136 6380 550 scripts/qa-ring-cancel-endpoint.xml
+ringing=$(cat /proc/sys/kernel/random/uuid)
+channels+=("$ringing")
+domain=ci-tenant-a.pbx.test
+[[ "$(fs "bgapi originate {origination_uuid=$ringing,originate_timeout=10,domain_name=$domain}user/1002@$domain &park()")" == +OK* ]]
+call_state=
+for _ in {1..30}; do
+    call_state=$(fs "uuid_dump $ringing" | awk -F ': ' '$1 == "Channel-Call-State" { print $2 }')
+    [[ "$call_state" == RINGING ]] && break
+    sleep .1
+done
+[[ "$call_state" == RINGING ]]
+[[ "$(transfer attended "$caller" "$ringing")" == false ]]
+wait_var "$caller" signal_bond "$consult"
+wait_var "$consult" signal_bond "$caller"
+verify_media "$caller" "$consult" 'Original bridge after rejected ringing consultation'
+[[ "$(fs "uuid_kill $ringing NORMAL_CLEARING")" == +OK ]]
+
 [[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
 if [[ "$(fs "uuid_exists $consult")" == true ]]; then
     fs "uuid_kill $consult NORMAL_CLEARING" >/dev/null
