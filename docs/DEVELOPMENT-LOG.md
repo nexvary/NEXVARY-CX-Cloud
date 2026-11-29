@@ -416,3 +416,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Established the first auditable denominator of 226 requirements. The baseline is 22 Verified, 125 Partial, 4 Implemented, 71 Missing and 4 Blocked. Engineering verification is 9.73%. The previous register used mixed tables and duplicate milestone rows, which makes its percentage incomparable.
 - Added a separate web–Android coverage table. Each verification in the register uses its observed source revision and environment, including real SIPp/RTP and Android labs. Provider interoperability, native install recovery and production readiness remain open.
 - `node scripts/check-feature-parity.mjs` and `git diff --check` passed. Next phase integrates the open work on an isolated branch and tests the assembled tree.
+
+## 2026-11-29 — P1 integrated foundation and telephony tree
+
+- Brought the heads of PRs #3–#9 together through the catalog, foundation CI and Docker branches. Resolved app, Arabic/English locale and CI conflicts. Retained the historical development entries and the audited CX register.
+- Preserved read-only managed PBX behavior for mobile extension/gateway routes and elevated pairing. Configuration locks, file replacement and recovery journal deletion cannot write in managed mode. The new regressions cover scoped mobile requests, elevation, on-disk changes and the retained cross-tenant call-agent check.
+- Local PostgreSQL 16 and PHP 8.4 regression passed 254 tests and 1,596 assertions. TypeScript, ESLint, Vite, all 347 Arabic translation keys, matrix and shell syntax checks passed. Docker and Android workflows on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) exercise both native telephony workflows on the integrated tree. The installer matrix includes the integration PR base.
+- The requirement count remains 226. Existing source evidence retains its original revisions while integrated acceptance runs. No change to the base branches.

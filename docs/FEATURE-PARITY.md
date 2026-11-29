@@ -164,7 +164,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
 | CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
 | CX07-018 | Session expiry, rotation and privilege changes | Partial | `routes/web.php`, `routes/api.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] session and ability checks at enrollment | Verify expiration, revocation and downgrade on active clients. |
-| CX07-019 | Read-only externally managed PBX monitoring | Partial | `app/Services/PBX/FreeSwitchService.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] PHP denials and [L3] isolated live ESL count and write rejection | Verify independent pilot configuration and calls with Nexvary stopped. |
+| CX07-019 | Read-only externally managed PBX monitoring | Partial | `app/Services/PBX/FreeSwitchService.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] PHP denials and [L3] isolated live ESL count and write rejection; PR #10 adds scoped mobile and filesystem denials | Verify independent pilot configuration and calls with Nexvary stopped. |
 
 ## CX08 — CRM and Billing
 

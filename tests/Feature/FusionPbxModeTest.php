@@ -1,9 +1,13 @@
 <?php
 
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\Trunk;
 use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
@@ -74,6 +78,40 @@ it('blocks direct management requests before controllers can change the PBX', fu
     $this->postJson('/api/v1/calls/test-call/transfer')->assertForbidden();
     $this->postJson('/api/v1/calls/test-call/park')->assertForbidden();
     $this->postJson('/api/v1/calls/parking/test-slot/pickup')->assertForbidden();
+});
+
+it('keeps tenant-scoped mobile PBX administration read only in managed mode', function () {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->assignRole(Role::findOrCreate('admin', 'web'));
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
+    $token = $user->createToken('test mobile scopes', ['mobile', 'mobile.extensions.manage', 'mobile.trunks.manage'])->plainTextToken;
+
+    $this->withToken($token)->getJson('/api/mobile/v1/extensions')->assertForbidden();
+    $this->postJson("/api/mobile/v1/extensions/{$extension->id}/enabled", ['enabled' => false])->assertForbidden();
+    $this->getJson('/api/mobile/v1/trunks')->assertForbidden();
+    $this->postJson('/api/mobile/v1/trunks', ['name' => 'Test draft'])->assertForbidden();
+    $this->assertDatabaseHas('extensions', ['id' => $extension->id, 'enabled' => true]);
+
+    auth()->forgetGuards();
+    $this->actingAs($user)->postJson('/settings/devices/pair/extensions')->assertForbidden();
+    $this->postJson('/settings/devices/pair/trunks')->assertForbidden();
+});
+
+it('rejects managed-mode configuration locks and restoration before touching disk', function () {
+    $root = sys_get_temp_dir() . '/nexvary-managed-' . Str::uuid();
+    $writer = new FusionPbxConfigService($root);
+    $operations = [
+        fn () => $writer->withExtensionLock(fn () => null),
+        fn () => $writer->withTrunkLock(new Trunk(), fn () => null),
+        fn () => $writer->restoreTrunkConfig(new Trunk(), '<include/>'),
+        fn () => $writer->clearExtensionOperation(),
+    ];
+
+    foreach ($operations as $operation) {
+        expect($operation)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    }
+    expect(file_exists($root))->toBeFalse();
 });
 
 it('blocks direct XML writes, reload commands and restart commands', function () {

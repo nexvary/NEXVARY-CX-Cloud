@@ -68,6 +68,8 @@ class FusionPbxConfigService
 
     private function withConfigLock(string $path, Closure $operation): mixed
     {
+        PbxMode::requireLocalManagement();
+
         $this->ensureDir(dirname($path));
         abort_if(is_link($path), 409, 'The PBX configuration lock is a symbolic link.');
         $lock = fopen($path, 'c');
@@ -125,6 +127,8 @@ class FusionPbxConfigService
 
     public function clearExtensionOperation(): void
     {
+        PbxMode::requireLocalManagement();
+
         if (!File::delete($this->extensionOperationPath())) {
             throw new RuntimeException('Unable to remove the completed SIP extension operation journal.');
         }
@@ -271,6 +275,8 @@ class FusionPbxConfigService
 
     private function replaceProtectedConfigFile(string $path, string $xml): void
     {
+        PbxMode::requireLocalManagement();
+
         $directory = dirname($path);
         $this->ensureDir($directory);
         $temporary = tempnam($directory, '.nexvary-config-');
@@ -368,8 +374,8 @@ XML;
     // ── Trunks / Gateways ─────────────────────────────────────────────────────
 
     /**
-     * @param string $password  Plaintext SIP credential — stored in the FS config file only,
-     *                          never persisted to the database.
+     * @param string $password  Plaintext SIP credential for the protected gateway XML.
+     *                          Durable credentials are encrypted in the database.
      */
     public function writeTrunkConfig(Trunk $trunk, string $password = ''): void
     {

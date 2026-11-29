@@ -248,9 +248,9 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
         Route::post('/devices/pair', [\App\Http\Controllers\API\MobileController::class, 'generatePairingToken'])
              ->name('devices.pair');
         Route::post('/devices/pair/extensions', [\App\Http\Controllers\API\MobileController::class, 'generateExtensionPairingToken'])
-             ->middleware('throttle:6,1')->name('devices.pair.extensions');
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.extensions');
         Route::post('/devices/pair/trunks', [\App\Http\Controllers\API\MobileController::class, 'generateTrunkPairingToken'])
-             ->middleware('throttle:6,1')->name('devices.pair.trunks');
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.trunks');
 
     });
 

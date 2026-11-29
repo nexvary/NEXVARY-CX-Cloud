@@ -9,7 +9,7 @@ on:
       - 'UPDATE-NEXVARY.sh'
       - '.github/workflows/installer-linux.yml'
   pull_request:
-    branches: [master, main, docs/engineering-charter]
+    branches: [master, main, feature/stage-1-foundation, docs/engineering-charter]
     paths:
       - 'installer/**'
       - 'INSTALL-NEXVARY.sh'

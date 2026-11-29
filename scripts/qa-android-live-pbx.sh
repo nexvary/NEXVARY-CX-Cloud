@@ -11,7 +11,7 @@ source scripts/qa-android-emulator.sh
 
 compose=(docker compose --env-file deploy/.env)
 tls_fixture="$(mktemp -d "$RUNNER_TEMP/nexvary-android-tls.XXXXXX")"
-trap 'docker rm -f nexvary-android-tls >/dev/null 2>&1 || true; kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true; rm -rf "$tls_fixture"' EXIT
+trap 'docker rm -f nexvary-android-tls >/dev/null 2>&1 || true; kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true; wait "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true; rm -rf "$tls_fixture"' EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' \
   -keyout "$tls_fixture/key.pem" -out "$tls_fixture/cert.pem" 2>/dev/null
 cat > "$tls_fixture/proxy.conf" <<CONF
@@ -38,14 +38,15 @@ require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 abort_unless(app()->environment('ci'), 403);
-$tenant = App\Models\Tenant::create(['name' => 'Android test', 'slug' => 'ci-android-device', 'status' => 'active']);
+$scope = getenv('NX_ANDROID_LIVE_SCOPE');
+$slug = $scope === 'extensions' ? 'ci-android-device' : 'ci-android-gateway';
+$tenant = App\Models\Tenant::create(['name' => 'Android test', 'slug' => $slug, 'status' => 'active']);
 $actor = App\Models\User::create([
-    'tenant_id' => $tenant->id, 'name' => 'Android test', 'email' => 'device-test@example.invalid',
+    'tenant_id' => $tenant->id, 'name' => 'Android test', 'email' => "{$slug}@example.invalid",
     'password' => Illuminate\Support\Facades\Hash::make(bin2hex(random_bytes(24))), 'mfa_enabled' => true,
 ]);
 $actor->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
 auth()->setUser($actor);
-$scope = getenv('NX_ANDROID_LIVE_SCOPE');
 $token = $actor->createToken('ci-device-pair', ['mobile.pair', "mobile.pair.{$scope}"], now()->addMinutes(12));
 if ($scope === 'extensions') {
     $oldPassword = bin2hex(random_bytes(16));
