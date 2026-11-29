@@ -46,7 +46,7 @@ if ($operation === 'delete') {
     exit;
 }
 
-if (!in_array($operation, ['enable', 'disable', 'simultaneous', 'extension-fallback', 'ivr-fallback', 'voicemail-fallback', 'pickup'], true)) {
+if (!in_array($operation, ['enable', 'disable', 'simultaneous', 'extension-fallback', 'ivr-fallback', 'voicemail-fallback', 'pickup', 'pickup-single'], true)) {
     throw new InvalidArgumentException('Invalid ring group fixture operation.');
 }
 
@@ -61,7 +61,7 @@ if ($operation === 'ivr-fallback') {
 $group->fill([
     'tenant_id' => $tenant->id, 'extension' => '5290', 'timeout' => 10,
     'strategy' => $operation === 'simultaneous' ? 'simultaneous' : 'ordered', 'enabled' => $operation !== 'disable',
-    'pickup_enabled' => $operation === 'pickup',
+    'pickup_enabled' => in_array($operation, ['pickup', 'pickup-single'], true),
     'destination_type' => match ($operation) {
         'extension-fallback' => 'extension',
         'ivr-fallback' => 'ivr',
@@ -78,7 +78,7 @@ $group->fill([
 $group->save();
 $group->members()->delete();
 $group->members()->create(['number' => '1002', 'priority' => 0]);
-if (!in_array($operation, ['extension-fallback', 'ivr-fallback', 'voicemail-fallback'], true)) {
+if (!in_array($operation, ['extension-fallback', 'ivr-fallback', 'voicemail-fallback', 'pickup-single'], true)) {
     $group->members()->create(['number' => '1001', 'priority' => 1]);
 }
 $service->provision($group);

@@ -692,3 +692,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The read-only Artisan command `nexvary:pbx:report-unresolved-queue-memberships <tenant-uuid>` audits both historical layouts. It reports one JSON row per unresolved historical membership under a current queue owned by the requested tenant. Each row includes the historical ID, queue ID, and reason. Foreign endpoint and agent IDs are omitted.
 - PostgreSQL exercised the command on both layouts alongside migration, rollback and transactional retry. The four tests passed with 40 assertions, including ambiguous and missing agent links, a foreign owner and exclusion of another tenant's records. The historical rows remain available for operator review. CX04-004 remains Partial pending live state and allocation.
+
+## 2026-11-29 — CX03 group pickup after answer and timeout
+
+- Live SIPp signaled 180 Ringing on the group's original member and then answered. The harness observed FreeSWITCH's `endpoint_disposition=ANSWER` and both bridge directions before dialing pickup. The claim was denied and the original bridge exchanged RTP at 68/68 and 70/71 packets received/sent on the two legs. A second call let the member time out. SIPp verified CANCEL, both observed SIP legs cleared, and a subsequent authenticated claim was denied.
+- The first draft of the answer test used `signal_bond` alone. Switch logs showed a valid pickup winning while the original member was still ringing. The fixture now requires the answer signal independently. The suite also exercised contention, a foreign tenant, an unauthorized member, and abandonment.
+- CX03-005 remains Partial. The new checks establish outcomes after an answer or timeout has settled. Directed pickup still needs a switch-local alerting and ownership check at claim arbitration, followed by the cancellation race and restart tests.

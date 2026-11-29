@@ -77,7 +77,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-002 | Hold / resume | Verified | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-hold.sh` | [L19] live SIPp re-INVITE/ACK, HELD state, unchanged bridge, bidirectional RTP after resume, teardown and foreign/ended denial | Hold music audio is tracked under CX03-014. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
 | CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
-| CX03-005 | Pickup | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ringing-pickup.sh` | [L39] opted-in ringing group, authenticated membership, atomic contention, SIP CANCEL, bidirectional RTP, caller abandonment and stale rejection | Complete directed pickup, verify alerting as a prerequisite throughout the claim window, and exercise cancellation during a claim and restart recovery. |
+| CX03-005 | Pickup | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ringing-pickup.sh` | [L39] opted-in ringing group, authenticated membership, atomic contention, SIP CANCEL, bidirectional RTP, caller abandonment and stale rejection; [L44] rejection after a member answers and after ring timeout | Complete direct extension pickup with a switch-local alerting check at arbitration, then exercise cancellation during the claim and restart recovery. |
 | CX03-006 | DND | Verified | `app/Services/PBX/ExtensionService.php`, `app/Services/PBX/FusionPbxConfigService.php`, `scripts/qa-live-dnd.sh` | [L35] registered live endpoint rejected new calls with USER_BUSY, preserved active media and the other tenant, then routed normally after clearing DND | Managed tenant extension routing. Handset feature codes are tracked separately. |
 | CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
 | CX03-008 | Blacklist | Verified | `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php`, `scripts/qa-live-blacklist.sh` | [L42] authenticated SIP 603 before answer for matching caller and destination rules, with bidirectional RTP for allowed calls in both tenants | — |
@@ -369,6 +369,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l41"></a>L41 | PostgreSQL 16, both historical membership layouts, rollback, interrupted transaction, and database-enforced tenant boundaries | CX04 membership migration on draft PR #10 | [Tests](../tests/Feature/PBX/CallQueueMembershipMigrationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-membership-reconciliation) |
 | <a id="l42"></a>L42 | Isolated FreeSWITCH 1.10.11, PostgreSQL and authenticated SIPp with two tenants, SIP 603 and G.711 RTP | CX03 blacklist batch on draft PR #10 | [Harness](../scripts/qa-live-blacklist.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-blacklist-acceptance) |
 | <a id="l43"></a>L43 | Laravel HTTP kernel and PostgreSQL, real Sanctum bearer tokens and two tenants | CX07/CX10 bearer lifecycle on draft PR #10 | [Tests](../tests/Feature/MobileSessionLifecycleTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-and-cx10-bearer-session-lifecycle) |
+| <a id="l44"></a>L44 | FreeSWITCH 1.10.11 and SIPp, two real ringing group calls where the target answered or timed out | CX03 pickup termination cases on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-group-pickup-after-answer-and-timeout) |
 
 [T]: #t
 [A7]: #a7
@@ -418,3 +419,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L41]: #l41
 [L42]: #l42
 [L43]: #l43
+[L44]: #l44

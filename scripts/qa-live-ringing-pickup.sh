@@ -13,7 +13,7 @@ cleanup() {
     group pickup-nonmember-delete >/dev/null || true
 }
 trap cleanup EXIT
-trap 'echo "Ringing pickup lab failed at line $LINENO" >&2; tail -n 18 -- "$test_dir"/pick-*.log >&2 || true' ERR
+trap 'echo "Ringing pickup lab failed at line $LINENO" >&2; grep -hE "aborting call|Aborting call" "$test_dir"/pick-*.errors >&2 || true' ERR
 
 pickup() {
     local tenant=$1 number=$2 port=$3 media_port=$4 secret=$CI_SIP_PASS_A
@@ -31,6 +31,7 @@ pickup() {
     "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
         -key caller "$number" -key domain "ci-tenant-$tenant.pbx.test" -s '*25290' \
         -au "$number" -ap "$secret" -p "$port" "${media_options[@]}" -m 1 -t u1 -timeout 17 -nostdin \
+        -trace_err -error_file "$test_dir/pick-$port.errors" \
         >"$test_dir/pick-$port.log" 2>&1 &
     pids+=("$!")
 }
@@ -121,3 +122,45 @@ pickup a 1001 5239 6736
 wait "${pids[-1]}"
 [[ -f "$test_dir/rejected-5239" ]]
 echo 'Hanging up an unclaimed call cancelled the ringing SIP dialog, removed both observed legs, and rejected a subsequent claim.'
+
+endpoint a 1001 5240 6740 440
+caller_pid=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+endpoint a 1002 5241 6744 550 scripts/qa-ring-answer-endpoint.xml
+callee_pid=${pids[-1]}
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+ringing=$(wait_for_ring 5241)
+channels+=("$ringing")
+wait_var "$ringing" endpoint_disposition ANSWER
+wait_var "$caller" signal_bond "$ringing"
+wait_var "$ringing" signal_bond "$caller"
+pickup a 1001 5242 6748
+wait "${pids[-1]}"
+[[ -f "$test_dir/rejected-5242" ]]
+wait_var "$caller" signal_bond "$ringing"
+verify_media "$caller" "$ringing" 'Original member answered before pickup'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$caller_pid"
+wait "$callee_pid"
+
+group pickup-single
+endpoint a 1001 5243 6752 440
+caller_pid=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+endpoint a 1002 5244 6756 550 scripts/qa-ring-cancel-endpoint.xml
+callee_pid=${pids[-1]}
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+ringing=$(wait_for_ring 5244)
+channels+=("$ringing")
+for _ in {1..142}; do
+    [[ "$(fs "uuid_exists $caller")" == false ]] && break
+    sleep .1
+done
+[[ "$(fs "uuid_exists $caller")" == false ]]
+wait "$callee_pid"
+wait "$caller_pid"
+[[ "$(fs "uuid_exists $ringing")" == false ]]
+pickup a 1002 5245 6760
+wait "${pids[-1]}"
+[[ -f "$test_dir/rejected-5245" ]]
+echo 'A timed-out call cancelled the ringing SIP dialog, removed both observed legs, and rejected a subsequent claim.'
