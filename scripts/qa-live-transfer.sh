@@ -20,6 +20,20 @@ foreign=$(originate b 1001); channels+=("$foreign")
 [[ "$(transfer attended "$caller" "$foreign")" == false ]]
 [[ "$(fs "uuid_getvar $caller signal_bond")" == '_undef_' ]]
 [[ "$(fs "uuid_exists $foreign")" == true ]]
+transfer lock "$caller" "$consult" > "$test_dir/transfer-lock.log" &
+lock_pid=$!
+pids+=("$lock_pid")
+for _ in {1..30}; do
+    grep -qx ready "$test_dir/transfer-lock.log" && break
+    sleep .1
+done
+grep -qx ready "$test_dir/transfer-lock.log"
+[[ "$(transfer attended "$caller" "$consult")" == false ]]
+[[ "$(transfer blind "$caller" 1002)" == false ]]
+[[ "$(fs "uuid_getvar $caller signal_bond")" == '_undef_' ]]
+[[ "$(fs "uuid_exists $consult")" == true ]]
+wait "$lock_pid"
+echo 'A separate worker held the same tenant lock. Both competing transfers were denied without altering the calls.'
 [[ "$(transfer attended "$caller" "$consult")" == true ]]
 wait_var "$caller" signal_bond "$consult"
 verify_media "$caller" "$consult" 'Attended transfer'

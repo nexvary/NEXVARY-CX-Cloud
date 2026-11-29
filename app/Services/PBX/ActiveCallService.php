@@ -123,24 +123,13 @@ class ActiveCallService
      */
     public function blindTransfer(string $uuid, string $destination, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
+        if (!Str::isUuid($uuid) || !preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $destination)) {
             return false;
         }
 
-        $tenant = Tenant::find($tenantId);
-        if (! $tenant) {
-            return false;
-        }
-
-        if (! $this->fs->connect()) {
-            return false;
-        }
-
-        try {
-            return $this->fs->transferCall($uuid, $destination, $tenant->sipDomain());
-        } finally {
-            $this->fs->disconnect();
-        }
+        return $this->controlTransfer($tenantId, fn (string $domain) =>
+            $this->channelAndPeerBelongToDomain($uuid, $domain)
+                && $this->fs->transferCall($uuid, $destination, $domain));
     }
 
     /**
@@ -148,24 +137,35 @@ class ActiveCallService
      */
     public function attendedTransfer(string $origUuid, string $consultUuid, string $tenantId): bool
     {
-        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || $origUuid === $consultUuid) {
+        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || strcasecmp($origUuid, $consultUuid) === 0) {
             return false;
         }
 
-        $tenant = Tenant::find($tenantId);
-        if (!$tenant || !$this->fs->connect()) {
-            return false;
-        }
-
-        try {
-            $domain = $tenant->sipDomain();
-
-            return $this->channelAndPeerBelongToDomain($origUuid, $domain)
+        return $this->controlTransfer($tenantId, fn (string $domain) =>
+            $this->channelAndPeerBelongToDomain($origUuid, $domain)
                 && $this->channelAndPeerBelongToDomain($consultUuid, $domain)
-                && $this->fs->attendedTransfer($origUuid, $consultUuid);
-        } finally {
-            $this->fs->disconnect();
+                && $this->fs->attendedTransfer($origUuid, $consultUuid));
+    }
+
+    private function controlTransfer(string $tenantId, \Closure $operation): bool
+    {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant) {
+            return false;
         }
+
+        // Blind and attended transfers may affect the current partner leg too.
+        return Cache::lock("pbx:transfer:{$tenant->id}", 60)->get(function () use ($tenant, $operation) {
+            if (!$this->fs->connect()) {
+                return false;
+            }
+
+            try {
+                return $operation($tenant->sipDomain());
+            } finally {
+                $this->fs->disconnect();
+            }
+        });
     }
 
     // ── Parking ───────────────────────────────────────────────────────────────

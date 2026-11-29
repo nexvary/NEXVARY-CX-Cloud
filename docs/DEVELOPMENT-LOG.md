@@ -640,3 +640,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The isolated gateway sent a real UDP SIP INVITE to its original peer. A controller PATCH without a SIP password changed the outbound proxy, transport and caller-ID behavior. The inspection peer received the next INVITE via TCP on the new proxy port and observed the intended From user. The encrypted credential was byte-for-byte unchanged. Both peers returned SIP 486 to complete the synthetic call attempt.
 - CX02-023 moves to Verified. The register has 38 Verified (16.81%), 1 Implemented, 112 Partial, 71 Missing and 4 Blocked. Implementation coverage remains 66.81%. Another 37 verified requirements are needed to reach 75.
+
+## 2026-11-29 — CX03 transfer contention
+
+- Blind and attended transfers now share a tenant-scoped Redis lock. The service checks the target and associated call legs under the lock before sending a switch command. A second PHP worker held the lock during a live SIPp test. Both competing requests were rejected and left the original and consultation legs available. After release, attended and blind transfer each completed with bidirectional RTP.
+- CX03-001 remains Partial. The next acceptance run needs the full operator consultation, cancellation and failure recovery workflow. The FIFO smoke suite also passed twice in sequence on the isolated stock lab, with the existing overflow and tenant assertions. The earlier intermittent failure did not reproduce, so its root cause remains open.

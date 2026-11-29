@@ -55,7 +55,7 @@ it('resumes a held call', function () {
 });
 
 it('performs blind transfer', function () {
-    $uuid = 'test-uuid-xfer';
+    $uuid = (string) \Illuminate\Support\Str::uuid();
 
     $this->fs->shouldReceive('transferCall')
         ->once()->with($uuid, '1003', Mockery::type('string'))
@@ -63,6 +63,16 @@ it('performs blind transfer', function () {
 
     $result = $this->service->blindTransfer($uuid, '1003', $this->tenant->id);
     expect($result)->toBeTrue();
+});
+
+it('rejects a blind transfer whose existing peer is outside the tenant', function () {
+    $original = (string) \Illuminate\Support\Str::uuid();
+    $peer = (string) \Illuminate\Support\Str::uuid();
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$original} signal_bond")->andReturn($peer);
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$peer} domain_name")->andReturn('foreign.pbx.test');
+    $this->fs->shouldNotReceive('transferCall');
+
+    expect($this->service->blindTransfer($original, '1003', $this->tenant->id))->toBeFalse();
 });
 
 it('denies hold from a different tenant', function () {
