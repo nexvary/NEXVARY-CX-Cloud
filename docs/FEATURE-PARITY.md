@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**28 / 226 = 12.39%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**29 / 226 = 12.83%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 122 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 121 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 28 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 29 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -183,7 +183,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX08-011 | CRM notes, tags and customer timeline | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX08-012 | CRM search, filters, export and import | Partial | `resources/js/pages/CRM/` | Static inventory [T], listing and filter surfaces | Verify authorized imports/exports and advanced filters. |
 | CX08-013 | CRM reports and communication history | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX08-014 | Prefix rating, increments and connection fees | Partial | `app/Services/Billing/RatingEngine.php`, `tests/Unit/RatingEngineTest.php` | [A9] deterministic rating fixtures | Exercise per-currency rounding, duplicate CDRs and concurrent posting. |
+| CX08-014 | Prefix rating, increments and connection fees | Verified | `app/Services/Billing/RatingEngine.php`, `app/Console/Commands/Billing/RateAccount.php`, `tests/Feature/CallRatingTest.php` | [L23] authentic lab CDRs, GBP and USD precision, longest prefix, 6-second increments, connection fee and PostgreSQL writer contention with a single posted charge | Account assignment, debits and invoicing are tracked separately. |
 | CX08-015 | Prepaid/postpaid credit limits and adjustments | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX08-016 | Commercial spending limits and billing fraud alerts | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
@@ -348,6 +348,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l20"></a>L20 | Isolated Docker, FreeSWITCH 1.10.11, PostgreSQL/Redis, SIPp INFO, cancellation and G.711/PCMU media | CX04 IVR and ringing batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh), [ringing harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-ivr-submenus-and-simultaneous-ringing) |
 | <a id="l21"></a>L21 | Local Chromium 156, Laravel and PostgreSQL, Arabic/English, Day/Night, 1440×900 and 390×844 | CX12 icons and information batch on draft PR #10 | [Browser tests](../scripts/qa-installation.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx12-icons-account-language-and-information-pages) |
 | <a id="l22"></a>L22 | Local real FreeSWITCH mod_xml_cdr over HTTPS with a lab CA, SIPp and PostgreSQL | CX04 CDR batch on draft PR #10 | [HTTP regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-authenticated-call-detail-ingestion) |
+| <a id="l23"></a>L23 | Local PHP 8.4, PostgreSQL 16 and real FreeSWITCH CDR fixtures | CX08 rating batch on draft PR #10 | [Posting regression](../tests/Feature/CallRatingTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-precise-and-idempotent-call-rating) |
 
 [T]: #t
 [A7]: #a7
@@ -376,3 +377,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L20]: #l20
 [L21]: #l21
 [L22]: #l22
+[L23]: #l23
