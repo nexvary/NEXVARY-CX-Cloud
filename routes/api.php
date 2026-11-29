@@ -4,24 +4,25 @@ use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
 use App\Http\Controllers\PBX\ExtensionController;
 use App\Http\Controllers\API\StatusController;
+use App\Http\Middleware\RequireLocalPbx;
 use Illuminate\Support\Facades\Route;
 
 // ── Public health / status ────────────────────────────────────────────────
 Route::get('/health', [StatusController::class, 'health'])->name('api.health');
-Route::get('/pbx/status', [StatusController::class, 'pbxStatus'])->name('api.pbx_status');
+Route::get('/pbx/status', [StatusController::class, 'pbxStatus'])->middleware(RequireLocalPbx::class)->name('api.pbx_status');
 
 // ── Authenticated API (Sanctum) ───────────────────────────────────────────
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/user', fn(\Illuminate\Http\Request $r) => $r->user())->name('api.user');
 
     // Real-time dashboard metrics
-    Route::get('/metrics/live', [StatusController::class, 'liveMetrics'])->name('api.metrics.live');
+    Route::get('/metrics/live', [StatusController::class, 'liveMetrics'])->middleware(RequireLocalPbx::class)->name('api.metrics.live');
 
     // Active calls JSON
-    Route::get('/calls/active', [StatusController::class, 'activeCalls'])->name('api.calls.active');
+    Route::get('/calls/active', [StatusController::class, 'activeCalls'])->middleware(RequireLocalPbx::class)->name('api.calls.active');
 
     // CX03 active-call control
-    Route::prefix('v1/calls')->name('calls.')->group(function () {
+    Route::prefix('v1/calls')->name('calls.')->middleware(RequireLocalPbx::class)->group(function () {
         Route::get('/', [ActiveCallController::class, 'index'])->name('index');
         Route::post('/{uuid}/hold', [ActiveCallController::class, 'hold'])->name('hold');
         Route::delete('/{uuid}/hold', [ActiveCallController::class, 'resume'])->name('resume');
@@ -38,14 +39,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
 Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile.token:mobile'])->group(function () {
     // Server and service health
     Route::get('/status',       [MobileController::class, 'serverStatus'])->name('status');
-    Route::get('/alerts',       [MobileController::class, 'alerts'])->name('alerts');
+    Route::get('/alerts',       [MobileController::class, 'alerts'])->middleware(RequireLocalPbx::class)->name('alerts');
 
     // PBX
-    Route::get('/extensions',   [MobileController::class, 'extensions'])->name('extensions');
+    Route::get('/extensions',   [MobileController::class, 'extensions'])->middleware(RequireLocalPbx::class)->name('extensions');
     Route::post('/extensions/{extension}/enabled', [ExtensionController::class, 'setEnabled'])
-         ->middleware(['mobile.token:mobile.extensions.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1'])->name('extensions.enabled');
+         ->middleware([RequireLocalPbx::class, 'mobile.token:mobile.extensions.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1'])->name('extensions.enabled');
     Route::prefix('trunks')->name('trunks.')->middleware([
-        'mobile.token:mobile.trunks.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1',
+        RequireLocalPbx::class, 'mobile.token:mobile.trunks.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1',
     ])->group(function () {
         $controller = \App\Http\Controllers\PBX\TrunkController::class;
         Route::get('/', [$controller, 'mobileIndex'])->name('index');
@@ -56,7 +57,7 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::post('/{trunk}/activate', [$controller, 'activate'])->name('activate');
         Route::post('/{trunk}/deactivate', [$controller, 'deactivate'])->name('deactivate');
     });
-    Route::get('/calls/active', [MobileController::class, 'activeCalls'])->name('calls.active');
+    Route::get('/calls/active', [MobileController::class, 'activeCalls'])->middleware(RequireLocalPbx::class)->name('calls.active');
     Route::get('/calls',        [MobileController::class, 'callHistory'])->name('calls');
 
     // SMS — tenant isolation enforced via BelongsToTenant global scope

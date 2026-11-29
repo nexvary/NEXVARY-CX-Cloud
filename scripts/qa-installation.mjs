@@ -185,6 +185,20 @@ try {
         await page.locator('main a[href="/admin"]').first().click();
         await page.waitForURL('**/admin');
     }
+    await page.goto(base + '/settings/integrations');
+    const catalog = page.getByRole('region', {
+        name: locale === 'ar' ? 'كتالوج مزوّدي SIP (25)' : 'SIP provider catalog (25)',
+    });
+    await catalog.waitFor();
+    const providerLinks = await catalog.getByRole('link').evaluateAll(links => links.map(link => link.href));
+    assert.equal(providerLinks.length, 25);
+    assert.ok(providerLinks.every(url => new URL(url).protocol === 'https:'));
+    for (const provider of ['Telnyx', 'Sinch']) {
+        const label = locale === 'ar' ? `وثائق ${provider}` : `${provider} documentation`;
+        await catalog.getByRole('link', { name: label, exact: true }).waitFor();
+    }
+    await record('22-sip-provider-catalog');
+
     if (view === 'mobile') {
         const toggle = page.locator('button[aria-controls="app-navigation"]');
         if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();

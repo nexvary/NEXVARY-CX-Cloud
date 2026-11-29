@@ -137,6 +137,8 @@ class FusionPbxConfigService
 
     public function writeExtensionConfig(Extension $extension, string $sipPassword, string $domain = 'default'): void
     {
+        PbxMode::requireLocalManagement();
+
         $path = $this->extensionPath($extension, $domain);
         if (config('nexvary.freeswitch.manage_tenant_xml') && $domain !== 'default') {
             $this->ensureTenantManifests($domain);
@@ -207,6 +209,8 @@ class FusionPbxConfigService
 
     public function deleteExtensionConfig(Extension $extension, string $domain = 'default'): void
     {
+        PbxMode::requireLocalManagement();
+
         $path = $this->extensionPath($extension, $domain);
         if (File::exists($path) && !File::delete($path)) {
             throw new RuntimeException('Unable to remove extension configuration.');
@@ -215,6 +219,8 @@ class FusionPbxConfigService
 
     public function updateExtensionVariables(Extension $extension, array $variables, string $domain): void
     {
+        PbxMode::requireLocalManagement();
+
         $path = $this->extensionPath($extension, $domain);
         $document = new DOMDocument();
         if (!$document->loadXML(File::get($path), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
@@ -294,6 +300,8 @@ class FusionPbxConfigService
      */
     public function ensureDomainDialplanDir(string $domain): void
     {
+        PbxMode::requireLocalManagement();
+
         $this->ensureDir("{$this->confDir}/dialplan/{$domain}");
     }
 
@@ -365,6 +373,8 @@ XML;
      */
     public function writeTrunkConfig(Trunk $trunk, string $password = ''): void
     {
+        PbxMode::requireLocalManagement();
+
         $path = $this->trunkPath($trunk);
         $snapshot = $this->snapshotTrunkConfig($trunk);
         $existingPassword = $this->trunkPassword($trunk, $snapshot);
@@ -391,6 +401,8 @@ XML;
 
     public function deleteTrunkConfig(Trunk $trunk): void
     {
+        PbxMode::requireLocalManagement();
+
         $path = $this->trunkPath($trunk);
         if (File::exists($path) && !File::delete($path)) {
             throw new RuntimeException('Unable to remove the SIP gateway configuration.');
@@ -435,6 +447,8 @@ XML;
      */
     public function writeInboundRoute(array $route): void
     {
+        PbxMode::requireLocalManagement();
+
         $dir = "{$this->confDir}/dialplan/public";
         $this->ensureDir($dir);
 
@@ -446,6 +460,8 @@ XML;
 
     public function deleteInboundRoute(array $route): void
     {
+        PbxMode::requireLocalManagement();
+
         $path = "{$this->confDir}/dialplan/public/nexvary-inbound-{$route['id']}.xml";
         if (File::exists($path)) {
             File::delete($path);
@@ -461,6 +477,8 @@ XML;
      */
     public function writeOutboundRoute(array $route): void
     {
+        PbxMode::requireLocalManagement();
+
         $domain = $route['domain'] ?? 'default';
         $dir    = "{$this->confDir}/dialplan/{$domain}";
         $this->ensureDir($dir);
@@ -473,6 +491,8 @@ XML;
 
     public function deleteOutboundRoute(array $route): void
     {
+        PbxMode::requireLocalManagement();
+
         $domain = $route['domain'] ?? 'default';
         $path   = "{$this->confDir}/dialplan/{$domain}/nexvary-outbound-{$route['id']}.xml";
         if (File::exists($path)) {
@@ -496,6 +516,8 @@ XML;
      */
     public function writeCdrConfig(string $appUrl, string $secret): void
     {
+        PbxMode::requireLocalManagement();
+
         $url     = rtrim($appUrl, '/') . '/webhooks/freeswitch/cdr';
         $encoded = base64_encode('nexvary:' . $secret);
 
@@ -527,14 +549,17 @@ XML;
 
     public function writeIvrMenu(array $menu): void
     {
+        PbxMode::requireLocalManagement();
+
         $dir  = "{$this->confDir}/autoload_configs";
         $xml  = $this->renderIvrMenuXml($menu);
         $path = "{$dir}/ivr.conf.d/nexvary-ivr-{$menu['id']}.xml";
         $this->ensureDir(dirname($path));
         try {
             File::put($path, $xml);
-        } catch (Throwable $e) {
-            IlluminateSupportFacadesLog::warning("FusionPbxConfigService: IVR write failed: {$e->getMessage()}");
+        } catch (\Throwable $e) {
+            Log::warning("FusionPbxConfigService: IVR write failed: {$e->getMessage()}");
+            throw $e;
         }
     }
 
@@ -855,8 +880,9 @@ XML;
         $this->ensureDir($dir);
         try {
             File::put("{$dir}/{$filename}", $xml);
-        } catch (Throwable $e) {
-            IlluminateSupportFacadesLog::warning("FusionPbxConfigService: dialplan write failed: {$e->getMessage()}");
+        } catch (\Throwable $e) {
+            Log::warning("FusionPbxConfigService: dialplan write failed: {$e->getMessage()}");
+            throw $e;
         }
     }
 

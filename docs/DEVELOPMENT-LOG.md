@@ -246,6 +246,39 @@ Append entries; preserve history. Do not infer prior completion without evidence
 
 **Next task:** Verify CI on this commit. Then CX03 call features (transfer, hold, parking, DND, forwarding, feature codes, MoH).
 
+## 2026-11-28 — Foundation CI stabilization (CX02, CX04)
+
+- Baseline [application CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/45949701468) on `36cc726` reported 13 failing PHP tests and a type error in the organization form. The baseline TypeScript error also reproduced locally.
+- Isolated the CI FreeSWITCH configuration directory, corrected ring-group member collection handling and IVR/dialplan error logging, fixed the call-agent administrator fixture, and removed the unsupported domain input from the organization form.
+- Local `npm run typecheck`, `npm run lint`, `npm run build`, and `node scripts/check-translations.js` passed. Lint reported six existing warnings. PostgreSQL and Docker confirmation is tracked on the draft pull request from `fix/foundation-app-ci`.
+- Merge status: pending draft review. Next: TEL-002 standalone prerequisites and recovery, and native Android acceptance in PR #7.
+
+## 2026-11-29 — Foundation frontend and CI (CX02)
+
+- Aligned application CI with the Node.js 22 runtime used by the Docker build and installation QA. Removed six explicit-any lint warnings from the PBX route, number translation, SIP profile and dialplan rule forms.
+- Dialplan create and edit now submit conditions and actions as nested Inertia form fields, matching Laravel's array validation. The form previously passed these values as request options.
+- Local TypeScript, ESLint (zero warnings), Vite production build and Arabic translation completeness passed. [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8) tracks PostgreSQL and Actions results. Live dialplan execution remains open.
+
+## 2026-11-29 — CX12 translation dependency audit
+
+- Updated i18next to 26.7.2 to address [GHSA-6jcc-5g8w-32mx](https://github.com/advisories/GHSA-6jcc-5g8w-32mx). Kept the existing React adapter, which allows this version.
+- Localization CI now loads the project dictionaries through the runtime and asserts English and Arabic lookup and direction. Installation and visual QA now runs for PRs targeting the foundation branch.
+- Local TypeScript, ESLint, Vite build and localization passed. Full npm audit reported zero vulnerabilities. Browser evidence and merge status are tracked in [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8).
+
+## 2026-11-29 — CX03/CX07 managed PBX reconciliation
+
+- Reconciled [PR #3](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/3) with the foundation and its separately reviewed CI fixes from PR #8. Preserved the responsive dashboard, organization settings and standalone call-control routes.
+- In managed mode, the newly inherited v1 active-call routes stop at the local-management guard. Verified administrators retain the dedicated read-only status. Added seven regression assertions for blocked list, hold, resume, transfer, park and pickup requests.
+- Local PHP 8.4 and PostgreSQL 16 passed 219 tests and 1,357 assertions. TypeScript, lint, production build and Arabic/English localization passed. Independent managed-server acceptance still requires measuring an active SIP call and bidirectional RTP, comparing the live counts, and repeating the call with Nexvary stopped.
+
+## 2026-11-29 — CX13 provider catalog on the managed branch
+
+- Reconciled [PR #5](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/5) with PR #3. The shared provider registry already comes from the foundation. The remaining change exposes the 25 documented entries and HTTPS documentation links in Integrations.
+- Browser QA checks both Arabic and English catalog views and counts all 25 links. Application and browser QA now run for pull requests into the managed branch. Carrier activation and interoperability require separate runtime evidence.
+- Local PHP 8.4/PostgreSQL 16 passed 219 tests and 1,369 assertions. TypeScript, ESLint, Vite build and localization passed. Browser results are tracked in PR #5.
+
+- [Initial Chromium run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205514501) found an overflow at 390 px caused by the non-wrapping Telnyx controls. The responsive layout now stacks and wraps those controls. Local Chromium against managed Laravel and PostgreSQL confirmed all 25 links without overflow at 390 and 1440 px in Arabic and English.
+
 ## 2026-11-28 — Phase 00 focused telecom baseline (partial)
 
 Owner approved master plan. PR #6 targets feature/stage-1-foundation from docs/engineering-charter. Baseline application revision: 36cc726cc51dc16f106f032ac588f571c73bfe23.

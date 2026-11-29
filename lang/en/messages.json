@@ -12,6 +12,13 @@
   "mobile_pair_https_required": "Extension management pairing requires an HTTPS server URL.",
   "mobile_pair_admin_failed": "Could not generate the extension management QR code.",
   "mobile_pair_admin_active": "Extension management pairing code",
+    "fusionpbx": {
+        "connected": "Connected",
+        "unreachable": "ESL unreachable",
+        "active_calls": "Active calls",
+        "count_unavailable": "Unavailable",
+        "managed": "Managed by FusionPBX"
+    },
   "management": {
     "field_destination": "Destination extension",
     "field_enabled": "Status",

@@ -55,7 +55,7 @@ const NumberTranslationForm: React.FC<Props> = ({ translation }) => {
               </div>
               <div>
                 <label className="nx-label">Direction</label>
-                <select className="nx-input" value={data.direction} onChange={e => setData('direction', e.target.value as any)}>
+                <select className="nx-input" value={data.direction} onChange={e => setData('direction', e.target.value)}>
                   <option value="both">Both</option>
                   <option value="inbound">Inbound</option>
                   <option value="outbound">Outbound</option>

@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Server;
 
+use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\PbxMode;
+use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,16 +21,58 @@ class ServerController extends Controller
 
     public function index(): Response
     {
-        $pbxStatus = $this->pbx->getStatus();
-        $metrics   = $this->collectMetrics();
+        $fusionPbx = PbxMode::fusionPbx();
+
+        try {
+            $pbxStatus = $this->pbx->getStatus();
+            if ($fusionPbx) {
+                unset($pbxStatus['raw']);
+                $pbxStatus['active_calls'] = $pbxStatus['connected'] ? $this->pbx->readActiveCallCount() : null;
+            }
+        } finally {
+            $this->pbx->disconnect();
+        }
+
+        $metrics = $this->collectMetrics($pbxStatus['connected']);
 
         return Inertia::render('Settings/Server', [
+            'fusionPbx' => $fusionPbx,
             'pbx'     => $pbxStatus,
             'metrics' => $metrics,
         ]);
     }
 
-    private function collectMetrics(): array
+    public function integrations(): Response
+    {
+        $fusionPbx = PbxMode::fusionPbx();
+        $url = filter_var(config('nexvary.freeswitch.fusionpbx_admin_url'), FILTER_VALIDATE_URL);
+        $parts = $url ? parse_url($url) : [];
+
+        return Inertia::render('Settings/Integrations', [
+            'telnyx_configured' => TelnyxService::configured(),
+            'sipProviders' => array_values(array_map(
+                static fn (array $preset): array => [
+                    'key' => $preset['key'],
+                    'label' => $preset['label'],
+                    'docsUrl' => $preset['docs_url'],
+                ],
+                SipProviderPresets::documented(),
+            )),
+            'fusionPbx' => $fusionPbx,
+            'fusionPbxAdminUrl' => $fusionPbx && ($parts['scheme'] ?? null) === 'https'
+                && !isset($parts['user']) && !isset($parts['query']) && !isset($parts['fragment'])
+                ? $url : null,
+        ]);
+    }
+
+    public function email(): Response
+    {
+        return Inertia::render('Settings/Email', [
+            'fusionPbx' => PbxMode::fusionPbx(),
+        ]);
+    }
+
+    private function collectMetrics(bool $pbxConnected): array
     {
         $isWindows = PHP_OS_FAMILY === 'Windows';
 
@@ -100,7 +145,7 @@ class ServerController extends Controller
             'disk_percent'  => $diskPercent,
             'postgresql'    => $pgOk,
             'redis'         => $redisOk,
-            'freeswitch'    => $pbxStatus['connected'] ?? false,
+            'freeswitch'    => $pbxConnected,
             'php_version'   => PHP_VERSION,
             'os'            => php_uname('s') . ' ' . php_uname('r'),
             'timestamp'     => now()->toIso8601String(),
