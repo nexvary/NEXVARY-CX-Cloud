@@ -30,6 +30,8 @@ on:
       - 'scripts/qa-live-moh*'
       - 'scripts/qa-pcmu-tone.py'
       - 'scripts/qa-live-dnd.*'
+      - 'scripts/qa-live-blacklist.*'
+      - 'scripts/qa-blacklist-uac.xml'
       - 'scripts/qa-live-gateway-edits.*'
       - 'scripts/qa-gateway-transport.py'
       - 'scripts/qa-ivr-endpoint.xml'
@@ -69,6 +71,8 @@ on:
       - 'scripts/qa-live-moh*'
       - 'scripts/qa-pcmu-tone.py'
       - 'scripts/qa-live-dnd.*'
+      - 'scripts/qa-live-blacklist.*'
+      - 'scripts/qa-blacklist-uac.xml'
       - 'scripts/qa-live-gateway-edits.*'
       - 'scripts/qa-gateway-transport.py'
       - 'scripts/qa-ivr-endpoint.xml'
@@ -1112,6 +1116,22 @@ jobs:
         with:
           name: live-ringing-pickup
           path: /tmp/nexvary-live-ringing-pickup.log
+          retention-days: 14
+
+      - name: Test — Tenant blacklist rejection and allowed SIP media
+        id: live-blacklist
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-blacklist.sh 2>&1 | tee /tmp/nexvary-live-blacklist.log
+
+      - name: Upload live blacklist evidence
+        if: ${{ !cancelled() && (steps.live-blacklist.outcome == 'success' || steps.live-blacklist.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-blacklist-results
+          path: /tmp/nexvary-live-blacklist.log
           retention-days: 14
 
       - name: Test — Live blind and attended call transfer

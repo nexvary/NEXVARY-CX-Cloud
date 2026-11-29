@@ -893,6 +893,15 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'ring group dialplan');
     }
 
+    public function reconcileBlacklistDialplan(string $domain, string $entryId, ?string $xml, Closure $reload): void
+    {
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($entryId), 422, 'Invalid blacklist identity.');
+        $directory = "{$this->confDir}/dialplan/{$domain}";
+        $path = "{$directory}/00-nexvary-blacklist-{$entryId}.xml";
+        $legacy = "{$directory}/nexvary-blacklist-{$entryId}.xml";
+        $this->reconcileLocalConfig($path, [$path => $xml, $legacy => null], $reload, 'blacklist dialplan');
+    }
+
     private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature): void
     {
         abort_if(is_link(dirname($lockPath)), 409, 'The dialplan directory is a symbolic link.');

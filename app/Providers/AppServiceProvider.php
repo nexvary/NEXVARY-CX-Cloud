@@ -31,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DeviceProvisionService::class, fn() => new DeviceProvisionService());
         $this->app->bind(DialplanRuleService::class, fn() => DialplanRuleService::make());
         $this->app->bind(ActiveCallService::class, fn() => new ActiveCallService(app(FreeSwitchService::class)));
-        $this->app->bind(BlacklistService::class, fn() => new BlacklistService(app(FusionPbxConfigService::class)));
+        $this->app->bind(BlacklistService::class, fn() => new BlacklistService(app(FusionPbxConfigService::class), app(FreeSwitchService::class)));
         $this->app->bind(BusinessHoursService::class, fn() => new BusinessHoursService(app(FusionPbxConfigService::class)));
         $this->app->bind(MohService::class, fn() => new MohService());
         $this->app->bind(IvrProvisioningService::class, fn() => new IvrProvisioningService(app(FusionPbxConfigService::class), app(FreeSwitchService::class)));

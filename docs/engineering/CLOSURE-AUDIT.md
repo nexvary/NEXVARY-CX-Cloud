@@ -21,7 +21,7 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 | 9 · Primary | [CX04-002 — Ring groups](#cx04-002) · Android acceptance remains | Integration Completion | 2–5 days |
 | 10 · Primary | [CX01-008 — Certificate reuse](#cx01-008) | Acceptance Only | 0.5–2 days |
 | 11 · Primary | [CX02-015 — Dialplan editor](#cx02-015) · Verified | Minor Fix | 1–3 days |
-| 12 · Primary | [CX03-008 — Blacklist](#cx03-008) | Minor Fix | 1–3 days |
+| 12 · Primary | [CX03-008 — Blacklist](#cx03-008) · Verified | Minor Fix | 1–3 days |
 | 13 · Primary | [CX03-006 — DND](#cx03-006) · Verified | Acceptance Only | 0.5–2 days |
 | 14 · Primary | [CX03-010 — Day / night mode](#cx03-010) | Moderate Development | 3–8 days |
 | 15 · Primary | [CX03-009 — Business hours / holidays](#cx03-009) | Integration Completion | 2–5 days |
@@ -500,11 +500,12 @@ Partial · Moderate Development · 3–8 days · 54 · Reserve.
 <a id="cx03-008"></a>
 ### CX03-008 — Blacklist
 
-Partial · Minor Fix · 1–3 days · 12 · Primary.
+Verified · Minor Fix · 1–3 days · 12 · Primary.
 
 - **Implementation** — `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php`
 - **Existing evidence** — [A9](../FEATURE-PARITY.md#a9) PHPUnit
 - **Original remaining criterion** — Confirm actual call rejection and allowed calls.
+- **Acceptance result** — [L42](../FEATURE-PARITY.md#l42) captured SIP 603 before answer on matching calls and two-way media for the allowed calls in both tenants. Disabling and deleting each restored routing.
 - **Engineering work** — Use the cited implementation to satisfy the remaining criterion for blacklist. Address defects found during acceptance.
 - **Acceptance run** — Correlate SIP dialogs and ESL UUIDs. Where bridged, measure bidirectional media and confirm teardown.
 - **Dependencies** — Laravel call control, Redis, Sofia and two SIPp tenants.
