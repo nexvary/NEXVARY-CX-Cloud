@@ -112,7 +112,8 @@ nx_install_postgresql_debian() {
 nx_install_redis_debian() {
   nx_step "Installing Redis 7"
 
-  if dpkg -l redis-server &>/dev/null; then
+  if [[ "$(dpkg-query -W -f='${db:Status-Status}' redis-server 2>/dev/null)" == installed ]] \
+      && command -v redis-cli >/dev/null; then
     nx_ok "Redis already installed"
     if systemctl is-system-running --quiet 2>/dev/null; then
       systemctl enable redis-server --now || true

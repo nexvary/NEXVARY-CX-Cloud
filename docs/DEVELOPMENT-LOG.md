@@ -525,3 +525,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Recorded 36 real captures from `dfc137b` with synthetic data. Covered the dashboard and information pages in Arabic/English, Day/Night and desktop/mobile, plus administrative, PBX, live call, queue, ring group, IVR, CRM, billing, report and security pages in the English desktop Night theme. [Capture index](design/evidence/README.md).
 - The captures establish browser rendering and the named interactions. The fixture left the switch offline for the module capture. Android, native softphone and unlisted workflows require their own acceptance captures.
+
+- Stronger dependency assertions exposed a separate issue. `dpkg -l redis-server` can return success for an entry in package metadata while Redis is absent. The installer now checks the actual installed status and the presence of the Redis client before taking the reuse path.
