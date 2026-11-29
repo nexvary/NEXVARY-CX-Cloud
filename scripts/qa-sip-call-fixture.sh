@@ -37,6 +37,19 @@ cleanup_calls() {
     for uuid in "${channels[@]}"; do
         fs "uuid_kill $uuid NORMAL_CLEARING" >/dev/null 2>&1 || true
     done
+    # An interrupted docker exec can leave its SIPp child waiting in the container.
+    local pid_file
+    for pid_file in "$test_dir"/endpoint-*.pid; do
+        if [[ -f "$pid_file" ]]; then
+            "${client[@]}" sh -c '
+                pid=$(cat "$1")
+                if [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = sipp ] &&
+                    tr "\000" "\n" <"/proc/$pid/cmdline" | grep -Fxq "$2"; then
+                    kill "$pid" 2>/dev/null || true
+                fi
+            ' sh "$pid_file" "${pid_file%.pid}.xml"
+        fi
+    done
     for pid in "${pids[@]}"; do
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
@@ -68,6 +81,10 @@ endpoint() {
     local tenant=$1 number=$2 sip_port=$3 media_port=$4 frequency=$5 password=$CI_SIP_PASS_A
     local scenario=${6:-scripts/qa-parking-endpoint.xml}
     local -a media_options=(-mp "$media_port")
+    local -a sipp_endpoint=("${client[@]}" sipp)
+    if [[ -n ${QA_SIP_CLIENT_CONTAINER:-} ]]; then
+        sipp_endpoint=("${client[@]}" sh -c 'echo "$$" > "$1"; shift; exec "$@"' sh "$test_dir/endpoint-$sip_port.pid" sipp)
+    fi
     if [[ "$sipp_help" == *-min_rtp_port* ]]; then
         media_options=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port + 3))")
     fi
@@ -79,7 +96,7 @@ endpoint() {
     }
     sed "s|__TONE__|$test_dir/$frequency.ulaw|" "$scenario" >"$test_dir/endpoint-$sip_port.xml"
     # Registered endpoints can receive Sofia's voicemail MWI NOTIFY before INVITE.
-    "${client[@]}" sipp -aa -i "$client_ip" -mi "$client_ip" -bind_local -sf "$test_dir/endpoint-$sip_port.xml" \
+    "${sipp_endpoint[@]}" -aa -i "$client_ip" -mi "$client_ip" -bind_local -sf "$test_dir/endpoint-$sip_port.xml" \
         -p "$sip_port" "${media_options[@]}" -m 1 -t u1 -timeout 155 -nostdin >"$test_dir/endpoint-$sip_port.log" 2>&1 &
     pids+=("$!")
     for _ in {1..30}; do

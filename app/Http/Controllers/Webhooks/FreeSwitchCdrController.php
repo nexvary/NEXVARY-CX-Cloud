@@ -3,113 +3,103 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
-use App\Models\CallRecord;
+use App\Models\Domain;
 use App\Models\Extension;
+use App\Models\Tenant;
 use App\Models\Trunk;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
-/**
- * Receives XML-CDR records from FreeSWITCH mod_xml_cdr via HTTP POST.
- *
- * FreeSWITCH configuration (autoload_configs/xml_cdr.conf.xml):
- *   <param name="url" value="https://your-domain/webhooks/freeswitch/cdr"/>
- *   <param name="retries" value="2"/>
- *   <param name="delay" value="5"/>
- *   <param name="auth-scheme" value="basic"/>
- *   <param name="credentials" value="nexvary:${nexvary_cdr_secret}"/>
- *
- * The endpoint is IP-ACL protected via config/nexvary.php freeswitch.allowed_ips
- * and optionally authenticated with NEXVARY_CDR_SECRET in the environment.
- */
 class FreeSwitchCdrController extends Controller
 {
     public function store(Request $request): Response
     {
-        // Verify shared secret when configured
-        $secret = config('nexvary.freeswitch.cdr_secret');
-        if ($secret) {
-            [$user, $pass] = explode(':', base64_decode(substr($request->header('Authorization', 'Basic '), 7)), 2);
-            if ($pass !== $secret) {
-                return response('Unauthorized', 401);
-            }
-        }
+        $secret = (string) config('nexvary.freeswitch.cdr_secret');
+        abort_if($secret === '', 503, 'CDR ingestion is disabled.');
+        abort_unless($request->getUser() === 'nexvary' && hash_equals($secret, (string) $request->getPassword()), 401);
 
-        $xml = $request->getContent();
-        if (empty($xml)) {
-            return response('No body', 400);
-        }
+        $xml = $request->getContentTypeFormat() === 'form' ? $request->request->get('cdr') : $request->getContent();
+        abort_if(!is_string($xml) || $xml === '', 400, 'Missing CDR.');
+        abort_if(strlen($xml) > 1024 * 1024, 413);
+        abort_if(str_contains($xml, "\0") || preg_match('/<!DOCTYPE|<!ENTITY/i', $xml), 400, 'Invalid CDR XML.');
 
-        try {
-            $this->processXmlCdr($xml);
-        } catch (\Throwable $e) {
-            Log::error('FreeSWITCH CDR parse error', ['error' => $e->getMessage()]);
-            // Return 200 so FreeSWITCH doesn't retry indefinitely
-        }
+        $cdr = simplexml_load_string($xml, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        abort_unless($cdr && $cdr->getName() === 'cdr' && isset($cdr->variables), 400, 'Invalid CDR XML.');
+
+        $vars = $cdr->variables;
+        $profile = $cdr->callflow[0]->caller_profile ?? null;
+        $uuid = (string) ($vars->uuid ?? $profile?->uuid);
+        $start = (int) $vars->start_epoch;
+        $end = (int) $vars->end_epoch;
+        $answer = (int) $vars->answer_epoch;
+        $duration = (int) $vars->duration;
+        $billsec = (int) $vars->billsec;
+        $direction = (string) $vars->direction;
+        abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
+            && ($answer === 0 || ($answer >= $start && $answer <= $end))
+            && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
+            && in_array($direction, ['inbound', 'outbound', 'internal'], true), 422, 'Invalid CDR fields.');
+
+        $tenant = $this->tenant((string) $vars->domain_name, (string) $vars->nexvary_tenant_id);
+        abort_if($tenant === null, 422, 'Unknown CDR tenant.');
+
+        // FreeSWITCH URL-encodes channel variables, while caller profile fields are XML-escaped.
+        $caller = isset($vars->caller_id_number) ? rawurldecode((string) $vars->caller_id_number) : (string) $profile?->caller_id_number;
+        $destination = isset($vars->destination_number) ? rawurldecode((string) $vars->destination_number) : (string) $profile?->destination_number;
+        $name = isset($vars->caller_id_name) ? rawurldecode((string) $vars->caller_id_name) : (string) $profile?->caller_id_name;
+        $extension = Extension::forTenant($tenant->id)
+            ->where('number', $direction === 'outbound' ? $caller : $destination)->value('id');
+        $gateway = (string) $vars->nexvary_gateway_id;
+        $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
+        $recording = rawurldecode((string) $vars->record_path);
+
+        DB::table('call_records')->insertOrIgnore([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenant->id,
+            'uuid' => strtolower($uuid),
+            'direction' => $direction,
+            'caller_id_number' => Str::substr(str_replace("\0", '', $caller), 0, 30),
+            'caller_id_name' => Str::substr(str_replace("\0", '', $name), 0, 255) ?: null,
+            'destination_number' => Str::substr(str_replace("\0", '', $destination), 0, 30),
+            'started_at' => now()->setTimestamp($start),
+            'answered_at' => $answer > 0 ? now()->setTimestamp($answer) : null,
+            'ended_at' => now()->setTimestamp($end),
+            'duration_seconds' => $duration,
+            'billable_seconds' => $billsec,
+            'billable' => $billsec > 0,
+            'hangup_cause' => Str::substr((string) $vars->hangup_cause, 0, 50) ?: null,
+            'extension_id' => $extension,
+            'trunk_id' => $trunk,
+            'recording_path' => Str::substr(str_replace("\0", '', $recording), 0, 255) ?: null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         return response('', 200);
     }
 
-    private function processXmlCdr(string $xml): void
+    private function tenant(string $domain, string $tenantId): ?Tenant
     {
-        $doc = new \SimpleXMLElement($xml, LIBXML_NOERROR);
-        $vars = $doc->variables ?? null;
-        if (!$vars) {
-            return;
+        if ($domain === '') {
+            return Str::isUuid($tenantId) ? Tenant::find($tenantId) : null;
         }
 
-        $uuid             = (string) ($vars->uuid ?? '');
-        $direction        = (string) ($vars->direction ?? 'inbound');
-        $callerIdNumber   = (string) ($vars->caller_id_number ?? '');
-        $callerIdName     = (string) ($vars->caller_id_name ?? '');
-        $destinationNumber= (string) ($vars->destination_number ?? '');
-        $hangupCause      = (string) ($vars->hangup_cause ?? '');
-        $duration         = (int) ($vars->duration ?? 0);
-        $billsec          = (int) ($vars->billsec ?? 0);
-        $startEpoch       = (int) ($vars->start_epoch ?? 0);
-        $answerEpoch      = (int) ($vars->answer_epoch ?? 0);
-        $endEpoch         = (int) ($vars->end_epoch ?? 0);
-        $recordingPath    = (string) ($vars->record_path ?? '');
-        $tenantId         = (string) ($vars->nexvary_tenant_id ?? '');
-        $gatewayId        = (string) ($vars->nexvary_gateway_id ?? '');
-
-        // Skip calls with no meaningful data
-        if (!$uuid || $duration === 0) {
-            return;
+        $domain = strtolower(rawurldecode($domain));
+        $assigned = Domain::withTrashed()->where('name', $domain)->first();
+        if ($assigned && (!$assigned->enabled || $assigned->trashed() || !in_array($assigned->type, ['sip', 'both'], true))) {
+            return null;
         }
 
-        // Avoid duplicate inserts on retried webhooks
-        if (CallRecord::where('uuid', $uuid)->exists()) {
-            return;
+        $tenant = $assigned?->tenant;
+        if (!$assigned && str_ends_with($domain, '.pbx')) {
+            $candidate = Tenant::where('slug', substr($domain, 0, -4))->first();
+            if ($candidate?->sipDomain() === $domain) {
+                $tenant = $candidate;
+            }
         }
 
-        // Look up associated extension and trunk by number
-        $extension = Extension::withoutGlobalScopes()
-            ->where('number', $direction === 'outbound' ? $callerIdNumber : $destinationNumber)
-            ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
-            ->first();
-
-        $trunk = $gatewayId
-            ? Trunk::withoutGlobalScopes()->find($gatewayId)
-            : null;
-
-        CallRecord::withoutGlobalScopes()->create([
-            'tenant_id'          => $tenantId ?: ($extension?->tenant_id),
-            'uuid'               => $uuid,
-            'caller_id_number'   => $callerIdNumber,
-            'caller_id_name'     => $callerIdName,
-            'destination_number' => $destinationNumber,
-            'direction'          => $direction,
-            'duration_seconds'   => $duration,
-            'billable_seconds'   => $billsec,
-            'hangup_cause'       => $hangupCause,
-            'recording_path'     => $recordingPath ?: null,
-            'extension_id'       => $extension?->id,
-            'trunk_id'           => $trunk?->id,
-            'started_at'         => $startEpoch  ? now()->setTimestamp($startEpoch)  : null,
-            'answered_at'        => $answerEpoch ? now()->setTimestamp($answerEpoch) : null,
-            'ended_at'           => $endEpoch    ? now()->setTimestamp($endEpoch)    : null,
-        ]);
+        return $tenantId === '' || $tenant?->id === $tenantId ? $tenant : null;
     }
 }

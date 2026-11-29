@@ -525,31 +525,31 @@ XML;
     {
         PbxMode::requireLocalManagement();
 
-        $url     = rtrim($appUrl, '/') . '/webhooks/freeswitch/cdr';
-        $encoded = base64_encode('nexvary:' . $secret);
-
-        $xml = <<<XML
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- NEXVARY CX Cloud — CDR webhook | Generated: {$this->timestamp()} -->
-<configuration name="xml_cdr.conf" description="XML CDR Config">
-  <settings>
-    <param name="url" value="{$url}"/>
-    <param name="retries" value="3"/>
-    <param name="delay" value="5"/>
-    <param name="log-http-and-xml" value="false"/>
-    <param name="auth-scheme" value="basic"/>
-    <param name="credentials" value="{$encoded}"/>
-    <param name="encode" value="true"/>
-    <param name="log-errors" value="true"/>
-    <param name="prefix-a-leg" value="true"/>
-    <param name="log-b-leg" value="false"/>
-  </settings>
-</configuration>
-XML;
+        abort_unless(parse_url($appUrl, PHP_URL_SCHEME) === 'https' && $secret !== '', 422, 'CDR delivery requires HTTPS and a shared secret.');
+        $document = new \DOMDocument('1.0', 'UTF-8');
+        $document->formatOutput = true;
+        $configuration = $document->appendChild($document->createElement('configuration'));
+        $configuration->setAttribute('name', 'xml_cdr.conf');
+        $settings = $configuration->appendChild($document->createElement('settings'));
+        foreach ([
+            'url' => rtrim($appUrl, '/').'/webhooks/freeswitch/cdr',
+            'retries' => '3',
+            'delay' => '5',
+            'auth-scheme' => 'basic',
+            'cred' => 'nexvary:'.$secret,
+            'encode' => 'textxml',
+            'enable-cacert-check' => 'true',
+            'enable-ssl-verifyhost' => 'true',
+            'log-b-leg' => 'false',
+        ] as $name => $value) {
+            $param = $settings->appendChild($document->createElement('param'));
+            $param->setAttribute('name', $name);
+            $param->setAttribute('value', $value);
+        }
 
         $path = "{$this->confDir}/autoload_configs/xml_cdr.conf.xml";
-        File::put($path, $xml);
-        Log::info("FreeSWITCH CDR config written: {$path}");
+        abort_if(is_link(dirname($path)) || is_link($path), 409, 'The CDR configuration path is a symbolic link.');
+        $this->withConfigLock($path.'.lock', fn () => $this->replaceProtectedConfigFile($path, $document->saveXML()));
     }
 
     // ── IVR ───────────────────────────────────────────────────────────────────

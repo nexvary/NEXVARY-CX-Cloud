@@ -1,0 +1,68 @@
+<?php
+
+use App\Models\CallRecord;
+use App\Models\Domain;
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\Trunk;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+function cdrPost(string $xml, ?string $authorization = null, bool $encoded = false)
+{
+    $headers = ['CONTENT_TYPE' => $encoded ? 'application/x-www-form-urlencoded' : 'text/xml'];
+    if ($authorization !== null) {
+        $headers['HTTP_AUTHORIZATION'] = $authorization;
+    }
+
+    return test()->call('POST', route('webhooks.freeswitch.cdr'), $encoded ? ['cdr' => $xml] : [],
+        [], [], $headers, $encoded ? http_build_query(['cdr' => $xml]) : $xml);
+}
+
+it('requires configured Basic authentication before parsing CDRs', function () {
+    $credentials = 'Basic '.base64_encode('nexvary:local-test-cdr');
+    config(['nexvary.freeswitch.cdr_secret' => null]);
+    cdrPost('<cdr/>', $credentials)->assertServiceUnavailable();
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    cdrPost('<cdr/>')->assertUnauthorized();
+    cdrPost('<cdr/>', 'Basic invalid')->assertUnauthorized();
+    cdrPost('<cdr/>', 'Basic '.base64_encode('other:local-test-cdr'))->assertUnauthorized();
+    cdrPost('<cdr/>', $credentials)->assertBadRequest();
+});
+
+it('stores a scoped CDR once and accepts raw XML and encoded retries', function () {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $credentials = 'Basic '.base64_encode('nexvary:local-test-cdr');
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $domain = Domain::create(['tenant_id' => $tenant->id, 'name' => 'cdr-a.pbx.test', 'type' => 'sip', 'enabled' => true]);
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1001']);
+    Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '1001']);
+    $foreignTrunk = Trunk::create(['tenant_id' => $foreign->id, 'name' => 'Foreign lab trunk', 'sip_host' => 'registrar.example.test']);
+    $uuid = (string) Str::uuid();
+
+    $xml = <<<XML
+    <cdr>
+      <variables>
+        <uuid>{$uuid}</uuid><direction>outbound</direction><domain_name>{$domain->name}</domain_name>
+        <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944959</end_epoch>
+        <duration>7</duration><billsec>7</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+        <nexvary_gateway_id>{$foreignTrunk->id}</nexvary_gateway_id>
+      </variables>
+      <callflow><caller_profile><caller_id_name>Reception</caller_id_name><caller_id_number>1001</caller_id_number>
+        <destination_number>1002</destination_number></caller_profile></callflow>
+    </cdr>
+    XML;
+    cdrPost(str_replace('</variables>', "<nexvary_tenant_id>{$foreign->id}</nexvary_tenant_id></variables>", $xml), $credentials)
+        ->assertUnprocessable();
+    cdrPost(str_replace($domain->name, 'unknown.pbx.test', $xml), $credentials)->assertUnprocessable();
+    cdrPost($xml, $credentials)->assertOk();
+    cdrPost($xml, $credentials, encoded: true)->assertOk();
+    $record = CallRecord::forTenant($tenant->id)->sole();
+    expect($record->uuid)->toBe($uuid)->and($record->extension_id)->toBe($extension->id)
+        ->and($record->trunk_id)->toBeNull()->and($record->billable_seconds)->toBe(7)
+        ->and($record->destination_number)->toBe('1002');
+    expect(CallRecord::forTenant($foreign->id)->exists())->toBeFalse();
+});

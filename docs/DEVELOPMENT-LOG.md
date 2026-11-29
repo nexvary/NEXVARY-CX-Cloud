@@ -521,9 +521,15 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - The earlier hosted Ubuntu 24.04 job timed out against both Ubuntu archive servers over HTTP and continued after APT reported an incomplete index. APT now uses two retries and per-request timeouts. Repository refreshes fail on incomplete indexes. The disposable Ubuntu CI job bootstraps official Ubuntu archive access over HTTPS using its runner CA bundle and keeps signature and certificate checks.
 - The dependency-stage fixture now verifies both PHP extensions and checks both service responses before reporting success. ShellCheck and the isolated upgrade archive/recovery fixture passed. Local Ubuntu installed PHP 8.3 with PostgreSQL and Redis extensions, then the environment proxy returned HTTP 520 for the Ubuntu Updates index during the PostgreSQL repository refresh. That run remains incomplete. Native full install and recovery requirements remain Partial.
 
+- Stronger dependency assertions exposed a separate issue. `dpkg -l redis-server` can return success for an entry in package metadata while Redis is absent. The installer now checks the actual installed status and the presence of the Redis client before taking the reuse path.
+
 ## 2026-11-29 — Chromium screen captures
 
 - Recorded 36 real captures from `dfc137b` with synthetic data. Covered the dashboard and information pages in Arabic/English, Day/Night and desktop/mobile, plus administrative, PBX, live call, queue, ring group, IVR, CRM, billing, report and security pages in the English desktop Night theme. [Capture index](design/evidence/README.md).
 - The captures establish browser rendering and the named interactions. The fixture left the switch offline for the module capture. Android, native softphone and unlisted workflows require their own acceptance captures.
 
-- Stronger dependency assertions exposed a separate issue. `dpkg -l redis-server` can return success for an entry in package metadata while Redis is absent. The installer now checks the actual installed status and the presence of the Redis client before taking the reuse path.
+## 2026-11-29 — CX04 authenticated call detail ingestion
+
+- The CDR endpoint requires the configured FreeSWITCH Basic credentials, validates XML and the SIP domain, and scopes extension and trunk attribution to the tenant. Unique channel UUIDs make PostgreSQL inserts idempotent. The configuration writer uses FreeSWITCH's `cred` setting and enables CA and hostname verification for HTTPS.
+- An isolated FreeSWITCH 1.10.11 and SIPp call generated real XML records accepted over HTTPS with a lab CA. PostgreSQL showed answered call records in both synthetic tenants. Repeating the same authentic XML twice returned HTTP 200 and left the stored row count unchanged. The feature tests cover credentials, tenant mismatches, foreign gateways and raw and form-encoded duplicates.
+- CX04-008 remains Partial pending retention and the inbound/outbound record matrix on a standard deployment. The local harness also tracks its container SIPp processes so an interrupted test can release its ports before retrying.

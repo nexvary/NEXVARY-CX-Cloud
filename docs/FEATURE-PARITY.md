@@ -100,7 +100,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/CallQueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
-| CX04-008 | CDR | Partial | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `resources/js/pages/CallCenter/Records.tsx` | Static inventory [T], webhook ingestion and display | Verify authentic live ingestion, deduplication and retention. |
+| CX04-008 | CDR | Partial | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] authentic FreeSWITCH mod_xml_cdr HTTPS deliveries for two tenants, replay deduplication and PostgreSQL attribution | Verify configured retention, standard deployment activation and the full inbound/outbound call-record matrix. |
 | CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | Static inventory [T], recordings listing | Implement and verify consent-controlled capture. |
 | CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | Static inventory [T], recorded-call query | Verify access enforcement, retention and deletion. |
 | CX04-011 | Audio / video conferences | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -347,6 +347,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l19"></a>L19 | Isolated Docker, FreeSWITCH 1.10.11 and SIPp/PCMU. PostgreSQL regression includes scoped hold/resume denial. | CX03 hold/resume batch on draft PR #10 | [Harness](../scripts/qa-live-hold.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-and-resume) |
 | <a id="l20"></a>L20 | Isolated Docker, FreeSWITCH 1.10.11, PostgreSQL/Redis, SIPp INFO, cancellation and G.711/PCMU media | CX04 IVR and ringing batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh), [ringing harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-ivr-submenus-and-simultaneous-ringing) |
 | <a id="l21"></a>L21 | Local Chromium 156, Laravel and PostgreSQL, Arabic/English, Day/Night, 1440×900 and 390×844 | CX12 icons and information batch on draft PR #10 | [Browser tests](../scripts/qa-installation.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx12-icons-account-language-and-information-pages) |
+| <a id="l22"></a>L22 | Local real FreeSWITCH mod_xml_cdr over HTTPS with a lab CA, SIPp and PostgreSQL | CX04 CDR batch on draft PR #10 | [HTTP regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-authenticated-call-detail-ingestion) |
 
 [T]: #t
 [A7]: #a7
@@ -374,3 +375,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L19]: #l19
 [L20]: #l20
 [L21]: #l21
+[L22]: #l22
