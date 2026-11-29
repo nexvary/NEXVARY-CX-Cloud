@@ -17,6 +17,8 @@ on:
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-fifo-abandon-endpoint.xml'
+      - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
@@ -47,6 +49,8 @@ on:
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-fifo-abandon-endpoint.xml'
+      - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
@@ -1008,6 +1012,22 @@ jobs:
         with:
           name: live-fifo-results
           path: /tmp/nexvary-live-queue.log
+          retention-days: 14
+
+      - name: Test — Live FIFO abandonment while another tenant is bridged
+        id: live-fifo-abandonment
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-fifo-abandonment.sh 2>&1 | tee /tmp/nexvary-fifo-abandonment.log
+
+      - name: Upload FIFO abandonment evidence
+        if: ${{ !cancelled() && (steps.live-fifo-abandonment.outcome == 'success' || steps.live-fifo-abandonment.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-fifo-abandonment
+          path: /tmp/nexvary-fifo-abandonment.log
           retention-days: 14
 
       - name: Test — Live tenant IVR SIP INFO, RTP events and timeout

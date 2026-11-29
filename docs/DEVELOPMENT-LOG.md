@@ -600,3 +600,13 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The first SIPp member sent 180 Ringing and did not answer. FreeSWITCH cancelled its branch and connected the next member after 10.87 seconds. Without a second member, it used the group’s configured extension fallback after 10.88 seconds. The connected calls showed bidirectional PCMU packet growth on both legs.
 - The fixture also repeated ordered busy progression, simultaneous cancellation, other-tenant denial and preservation of the connected call when disabling future routing. CX04-002 remains Partial pending remaining fallback types and the native device workflow.
+
+## 2026-11-29 — CX04 SIP caller abandonment
+
+- A registered SIPp caller entered tenant A's FIFO and sent a BYE before timeout. The switch cleared the call and removed its FIFO entry. Tenant B's connected caller and agent stayed bridged with PCMU RTP deltas of 80/80 and 72/71 packets (received/sent). The dedicated harness passed independently and has a separate Docker CI artifact.
+- An exploratory rerun of the combined overflow fixture in the reused lab intermittently failed at SIP origination and an extension answer. The separate abandonment fixture passed with fresh registrations. The combined workflow and its original assertions are retained. CX04-003 remains Partial until application-managed assignment, distribution and restart recovery pass.
+
+## 2026-11-29 — Closure checkpoint
+
+- Full Laravel/PostgreSQL regression passed 286 tests and 1,964 assertions. The 226-row register has 34 Verified, 1 Implemented, 116 Partial, 71 Missing and 4 Blocked. The three closures are CX02-015, CX07-004 and CX08-006. Engineering verification is 15.04%, implementation coverage is 66.81%, and 41 more verified rows are needed to reach 75. Four new browser captures bring the total to 40.
+- Resume with CX03-014 using the media-direction trace, then CX03-005 ringing pickup with a tenant-scoped atomic claim and CX03-001 operator consultation/cancellation. For contact center, implement application-managed availability and offer assignment before testing agent strategies and queue recovery. CX04-001 still needs localized prompt audio and Android controls. The next installer run must exercise full native bootstrap, including FreeSWITCH, with an existing certificate. [Closure audit](engineering/CLOSURE-AUDIT.md) and [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10).

@@ -2,6 +2,8 @@
 
 Baseline `a83fc91` on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10). The baseline contains 226 requirements, with 25 Verified and 4 Blocked. The next checkpoint is 75 Verified. The complete per-requirement list, acceptance conditions, current status and evidence live in the [requirement register](../FEATURE-PARITY.md).
 
+The [closure audit](CLOSURE-AUDIT.md) ranks the 120 near-complete rows at the second-phase baseline and records their original criteria and remaining tests.
+
 The work queue prioritizes running dependencies and telephone media, then tenant authorization, core workflows and commercial functions. Use existing loopback and browser harnesses first. Each original row retains its existing acceptance conditions.
 
 | Order | Work | Primary candidates | Acceptance to run |
