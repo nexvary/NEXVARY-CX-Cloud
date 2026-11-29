@@ -265,6 +265,12 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Localization CI now loads the project dictionaries through the runtime and asserts English and Arabic lookup and direction. Installation and visual QA now runs for PRs targeting the foundation branch.
 - Local TypeScript, ESLint, Vite build and localization passed. Full npm audit reported zero vulnerabilities. Browser evidence and merge status are tracked in [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8).
 
+## 2026-11-29 — CX02 dialplan XML validation
+
+- The editor submits structured conditions and actions. In isolated Chromium and PostgreSQL, creation and editing both persisted the changed values and wrote them to disk.
+- Fixed malformed XML comments and escaped quotes and ampersands in condition and action attributes. Added a DOM regression that checks the literal values survive parsing. Local PHP 8.4/PostgreSQL 16 passed 206 tests and 1,147 assertions.
+- FreeSWITCH 1.10.11 loaded a generated rule through `reloadxml` and answered and ended an isolated loopback call through it. The lab loaded the rule in the default context. Tenant-specific end-to-end routing remains open. [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8) tracks application and Docker CI.
+
 ## 2026-11-29 — CX03/CX07 managed PBX reconciliation
 
 - Reconciled [PR #3](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/3) with the foundation and its separately reviewed CI fixes from PR #8. Preserved the responsive dashboard, organization settings and standalone call-control routes.

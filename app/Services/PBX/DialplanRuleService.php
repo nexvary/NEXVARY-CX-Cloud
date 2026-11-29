@@ -71,13 +71,12 @@ class DialplanRuleService
     public function render(DialplanRule $rule, string $domain): string
     {
         $id       = $rule->id;
-        $name     = htmlspecialchars($rule->name, ENT_XML1);
         $continue = $rule->continue ? 'true' : 'false';
         $ts       = now()->toDateTimeString();
         $conds    = $this->buildConditions($rule);
         return implode("\n", [
             '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
-            "<!-- NEXVARY CX Cloud -- Dialplan Rule: {$name} | Generated: {$ts} -->",
+            "<!-- NEXVARY CX Cloud Dialplan Rule {$id} | Generated: {$ts} -->",
             '<include>',
             "  <extension name=\"nexvary-rule-{$id}\" continue=\"{$continue}\">",
             $conds,
@@ -90,9 +89,9 @@ class DialplanRuleService
     {
         $out = '';
         foreach ($rule->conditions as $cond) {
-            $field = htmlspecialchars($cond['field']       ?? 'destination_number', ENT_XML1);
-            $expr  = htmlspecialchars($cond['expression']  ?? '.*',                 ENT_XML1);
-            $brk   = htmlspecialchars($cond['break']       ?? 'on-false',           ENT_XML1);
+            $field = $this->escapeXmlAttribute($cond['field'] ?? 'destination_number');
+            $expr  = $this->escapeXmlAttribute($cond['expression'] ?? '.*');
+            $brk   = $this->escapeXmlAttribute($cond['break'] ?? 'on-false');
             $out  .= "    <condition field=\"{$field}\" expression=\"{$expr}\" break=\"{$brk}\">\n";
             $out  .= $this->buildActions($rule->actions ?? []);
             $out  .= "    </condition>\n";
@@ -104,12 +103,17 @@ class DialplanRuleService
     {
         $out = '';
         foreach ($actions as $action) {
-            $app  = htmlspecialchars($action['application'] ?? '', ENT_XML1);
-            $data = htmlspecialchars($action['data']        ?? '', ENT_XML1);
+            $app  = $this->escapeXmlAttribute($action['application'] ?? '');
+            $data = $this->escapeXmlAttribute($action['data'] ?? '');
             $tag  = !empty($action['anti_action']) ? 'anti-action' : 'action';
             $out .= "      <{$tag} application=\"{$app}\" data=\"{$data}\"/>\n";
         }
         return $out;
+    }
+
+    private function escapeXmlAttribute(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
     }
 
     private function reloadDialplan(): void
