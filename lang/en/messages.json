@@ -418,5 +418,41 @@
     "amount": "Amount",
     "previous": "Previous",
     "next": "Next"
+  },
+  "mfa_replacement": {
+    "action": "Replace authenticator",
+    "help": "Confirm a code from the new authenticator to replace the previous one and issue new recovery codes.",
+    "qr_alt": "Authenticator setup QR code"
+  },
+  "mfa_settings": {
+    "title": "Two-factor authentication",
+    "subtitle": "Protect your account with an authenticator app.",
+    "enabled": "MFA is enabled",
+    "enabled_help": "Your account requires a verification code at every sign-in.",
+    "recovery": "Recovery codes",
+    "recovery_help": "Use a single-use recovery code to sign in if you lose access to your authenticator app.",
+    "view_codes": "View or regenerate recovery codes",
+    "disable": "Disable MFA",
+    "disable_help": "Enter your current password and a valid authentication code.",
+    "password": "Current password",
+    "code": "Authentication code",
+    "scan": "Scan the QR code",
+    "scan_help": "Scan this QR code with your authenticator app.",
+    "manual_key": "Manual entry key",
+    "show_key": "Show entry key",
+    "hide_key": "Hide entry key",
+    "confirm": "Confirm the code",
+    "confirm_help": "Enter the 6-digit code from your authenticator app.",
+    "activate": "Enable MFA",
+    "backup_help": "Use these if you lose access to your authenticator app.",
+    "store_codes": "Save these single-use codes now in a secure location, such as your password manager. They are displayed once.",
+    "copy": "Copy all codes",
+    "viewed": "Recovery codes have already been viewed.",
+    "request_new": "Regenerate below to get new codes.",
+    "regenerate": "Regenerate recovery codes",
+    "regenerate_help": "Issuing new recovery codes invalidates the current set. Enter your current password.",
+    "back": "Back to MFA settings",
+    "challenge_help": "Enter a 6-digit code from your authenticator app or a recovery code.",
+    "challenge_example": "000000 or XXXX-XXXX-XXXX"
   }
 }

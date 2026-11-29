@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**33 / 226 = 14.60%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**34 / 226 = 15.04%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 117 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 116 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 33 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 34 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -149,7 +149,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-001 | Tenants / domains | Partial | `app/Models/Tenant.php`, `tests/Feature/TenantIsolationTest.php` | [A9] PostgreSQL isolation tests | Verify full tenant/domain lifecycle and deployment boundaries. |
 | CX07-002 | Users / groups | Partial | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [A3] account administration tests | Implement group lifecycle and permission reconciliation. |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
-| CX07-004 | MFA / recovery | Partial | `tests/Feature/MfaSetupTest.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] enrollment and policy tests | Verify recovery rotation and lost-device workflows. |
+| CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
 | CX07-005 | Device management | Partial | `app/Http/Controllers/API/MobileController.php`, `routes/api.php` | [A9] token abilities and revocation endpoint | Verify fleet inventory and revocation on active devices. |
 | CX07-006 | System variables | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -355,6 +355,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l27"></a>L27 | Isolated Laravel, PostgreSQL, Sofia 1.10.11 and separate registered SIPp endpoints with PCMU | CX02 tenant dialplan batch on draft PR #10 | [Harness](../scripts/qa-live-dialplan.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-tenant-context-dialplan) |
 | <a id="l28"></a>L28 | Isolated FreeSWITCH 1.10.11, SIPp, RFC 4733 RTP events and PCMU; separate hold diagnostic with a packet capture | CX03/CX04 media batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-cx04-media-diagnostics-and-ivr) |
 | <a id="l29"></a>L29 | PHP 8.4, PostgreSQL 16 and Chromium with synthetic rated calls and two tenants | [`c1e64b7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c1e64b7f0bc53b141ba1d466b7f8ba09c9dca1e0) | [Rating/report tests](../tests/Feature/CallRatingTest.php) and [browser captures](design/evidence/README.md#rated-call-usage) |
+| <a id="l30"></a>L30 | Laravel, PostgreSQL and Chromium, synthetic recovery login, local TOTP and QR generation | CX07 recovery batch on draft PR #10 | [Feature tests](../tests/Feature/MfaSetupTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-mfa-recovery-and-authenticator-replacement) |
 
 [T]: #t
 [A7]: #a7
@@ -390,3 +391,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L27]: #l27
 [L28]: #l28
 [L29]: #l29
+[L30]: #l30

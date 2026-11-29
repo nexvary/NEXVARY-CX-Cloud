@@ -194,3 +194,86 @@ it('regenerating recovery codes requires the current password', function () {
     $user->refresh();
     expect(count($user->mfa_recovery_codes))->toBe(10);
 });
+
+it('recovers a login without the authenticator and retires the previous recovery codes on rotation', function () {
+    $secret = (new Google2FA)->generateSecretKey(32);
+    $firstCode = '1ABC-2345-6789';
+    $unusedCode = '2ABC-2345-6789';
+    $user = User::factory()->create([
+        'mfa_enabled' => true,
+        'mfa_secret' => Crypt::encryptString($secret),
+        'mfa_recovery_codes' => [Hash::make($firstCode), Hash::make($unusedCode)],
+        'password' => Hash::make('fixture-account-password!'),
+    ]);
+    $credentials = ['email' => $user->email, 'password' => 'fixture-account-password!'];
+
+    $this->post('/login', $credentials)->assertRedirect('/mfa');
+    $this->get('/dashboard')->assertRedirect('/mfa');
+    $this->post('/mfa', ['code' => $firstCode])->assertRedirect('/dashboard');
+    $this->get('/dashboard')->assertOk();
+
+    $this->post('/settings/mfa/recovery/regenerate', ['password' => $credentials['password']])
+        ->assertRedirect('/settings/mfa/recovery');
+    $replacement = session('mfa_new_recovery_codes')[0];
+    $this->get('/settings/mfa/recovery')->assertOk();
+    $this->get('/settings/mfa/recovery')->assertInertia(fn ($page) => $page->where('codes', []));
+    $this->post('/logout');
+
+    $this->post('/login', $credentials)->assertRedirect('/mfa');
+    $this->post('/mfa', ['code' => $firstCode])->assertSessionHasErrors('code');
+    $this->post('/mfa', ['code' => $unusedCode])->assertSessionHasErrors('code');
+    $this->post('/mfa', ['code' => $replacement])->assertRedirect('/dashboard');
+    $this->get('/dashboard')->assertOk();
+    expect($user->fresh()->mfa_recovery_codes)->toHaveCount(9);
+});
+
+it('replaces a lost authenticator after a recovery sign-in and invalidates the old recovery set', function () {
+    $totp = new Google2FA;
+    $originalSecret = $totp->generateSecretKey(32);
+    $recover = '1ABC-2345-6789';
+    $unused = '2ABC-2345-6789';
+    $user = User::factory()->create([
+        'mfa_enabled' => true,
+        'mfa_secret' => Crypt::encryptString($originalSecret),
+        'mfa_recovery_codes' => [Hash::make($recover), Hash::make($unused)],
+    ]);
+    $credentials = ['email' => $user->email, 'password' => 'password'];
+
+    $this->post('/login', $credentials)->assertRedirect('/mfa');
+    $this->post('/mfa', ['code' => $totp->getCurrentOtp($originalSecret)])->assertRedirect('/dashboard');
+    $this->get('/settings/mfa/enroll?replace=1')->assertForbidden();
+    $this->post('/settings/mfa/enroll', ['code' => $totp->getCurrentOtp($originalSecret)])->assertForbidden();
+    $this->post('/logout');
+
+    $this->post('/login', $credentials)->assertRedirect('/mfa');
+    $this->post('/mfa', ['code' => $recover])->assertRedirect('/dashboard');
+    $this->get('/settings/mfa/enroll?replace=1')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('replacing', true)
+            ->where('qr_data_uri', fn ($value) => str_starts_with($value, 'data:image/svg+xml;base64,')));
+    $newSecret = session('mfa_pending_secret');
+    expect($newSecret)->not->toBe($originalSecret);
+
+    $this->post('/settings/mfa/enroll', ['code' => $totp->getCurrentOtp($newSecret)])
+        ->assertRedirect('/settings/mfa/recovery')
+        ->assertSessionMissing('mfa_recovery_grant');
+    $this->get('/settings/mfa/enroll?replace=1')->assertForbidden();
+    expect(Crypt::decryptString($user->fresh()->mfa_secret))->toBe($newSecret);
+    $this->post('/logout');
+
+    $this->post('/login', $credentials)->assertRedirect('/mfa');
+    $this->post('/mfa', ['code' => $unused])->assertSessionHasErrors('code');
+    $this->post('/mfa', ['code' => $totp->getCurrentOtp($newSecret)])->assertRedirect('/dashboard');
+});
+
+it('expires the authenticator replacement grant after recovery sign-in', function () {
+    $code = '1ABC-2345-6789';
+    $user = User::factory()->create([
+        'mfa_enabled' => true,
+        'mfa_secret' => Crypt::encryptString((new Google2FA)->generateSecretKey(32)),
+        'mfa_recovery_codes' => [Hash::make($code)],
+    ]);
+    $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/mfa');
+    $this->post('/mfa', ['code' => $code])->assertRedirect('/dashboard');
+    $this->travel(10)->minutes();
+    $this->get('/settings/mfa/enroll?replace=1')->assertForbidden();
+});
