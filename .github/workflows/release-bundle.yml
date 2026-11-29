@@ -93,6 +93,8 @@ jobs:
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
           mkdir -p "${BUNDLE_DIR}/installer"
           cp -r installer/. "${BUNDLE_DIR}/installer/"
+          install -D -m 0644 docker/freeswitch/patches/local-audio-hold.patch \
+            "${BUNDLE_DIR}/installer/patches/local-audio-hold.patch"
           cp INSTALL-NEXVARY.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
 

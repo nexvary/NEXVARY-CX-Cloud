@@ -16,6 +16,9 @@ set -euo pipefail
 
 readonly NX_FS_VERSION_MIN='1.10'
 readonly NX_FS_BUILD_VERSION='v1.10.11'
+readonly NX_FS_SOURCE_REVISION='f24064f7c9c2b939226712d3f498c17931386589'
+readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182115afd1840b6928005'
+readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
 readonly NX_FS_INSTALL_PREFIX='/usr/local/freeswitch'
 readonly NX_FS_ESL_PORT=8021
 
@@ -99,6 +102,35 @@ _nx_install_freeswitch_signalwire_debian() {
 
 # ── Path 2: Source build (no token) ───────────────────────────────────────────
 
+nx_apply_freeswitch_hold_patch() {
+  local source_dir="$1" installer_dir patch digest media_digest
+  installer_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  patch="${installer_dir}/patches/local-audio-hold.patch"
+  if [[ ! -f "$patch" ]]; then
+    patch="${installer_dir}/../docker/freeswitch/patches/local-audio-hold.patch"
+  fi
+  if [[ ! -f "$patch" ]] || ! read -r digest _ < <(sha256sum "$patch") || [[ "$digest" != "$NX_FS_HOLD_PATCH_SHA256" ]]; then
+    nx_fatal "The pinned FreeSWITCH hold patch is missing or has an unexpected checksum."
+    return 1
+  fi
+  if [[ "$(git -C "$source_dir" rev-parse HEAD)" != "$NX_FS_SOURCE_REVISION" ]]; then
+    nx_fatal "The FreeSWITCH source checkout is outside the pinned hold patch revision."
+    return 1
+  fi
+
+  if git -C "$source_dir" diff --quiet HEAD --; then
+    git -C "$source_dir" apply --unidiff-zero "$patch" || return 1
+  fi
+  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != 'src/switch_core_media.c' ]] ||
+     ! read -r media_digest _ < <(sha256sum "$source_dir/src/switch_core_media.c") ||
+     [[ "$media_digest" != "$NX_FS_PATCHED_MEDIA_SHA256" ]]; then
+    nx_fatal "The FreeSWITCH checkout has changes outside the pinned hold patch."
+    return 1
+  fi
+
+  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold patch $digest"
+}
+
 nx_install_freeswitch_from_source() {
   nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
 
@@ -135,6 +167,8 @@ nx_install_freeswitch_from_source() {
   else
     nx_info "FreeSWITCH source already present at ${src_dir}"
   fi
+
+  nx_apply_freeswitch_hold_patch "$src_dir"
 
   pushd "${src_dir}" > /dev/null
 

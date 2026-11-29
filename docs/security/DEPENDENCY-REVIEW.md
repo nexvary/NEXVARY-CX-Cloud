@@ -16,3 +16,9 @@ The npm runtime set declares MIT, ISC and BSD-3-Clause terms. PHP includes Larav
 ## مراجعة الاعتماديات
 
 تتضمن ملفات CycloneDX حزم تشغيل الويب وجسر الإشارة وPHP وتراخيصها المعلنة. لم يُبلغ فحص npm وComposer عن ثغرات منشورة في الاعتماديات المفحوصة. أصول الأيقونات من Microsoft Fluent UI Color بترخيص MIT. يلزم جرد الحزم الأصلية في صورة التشغيل، واستكمال شجرة Android ومكتبات APK قبل اعتماد حزمة إصدار.
+
+### Native FreeSWITCH hold patch
+
+The source installer and Docker build use the [same local audio hold patch](../../docker/freeswitch/patches/local-audio-hold.patch) against FreeSWITCH v1.10.11, commit `f24064f7c9c2b939226712d3f498c17931386589`. Its SHA-256 is `ce4fad64ec47046d9da5602ac2d78fab9b174273665182115afd1840b6928005`. The native helper also checks the SHA-256 of the patched media source before building. The [release bundle workflow](../../.github/workflows/release-bundle.yml) packages the reviewed patch with the installer.
+
+The patched file retains the upstream MPL 1.1 notice. Keep the upstream license and corresponding modified source with any binary distribution. When upgrading FreeSWITCH, review upstream security updates, reassess the patch and update the pinned revision and hashes together. No native binary artifact was produced in the source-patch verification, so a binary SHA-256 and native RTP acceptance are pending. The SignalWire package path continues to install the vendor package.

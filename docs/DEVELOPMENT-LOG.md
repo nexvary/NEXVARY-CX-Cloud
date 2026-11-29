@@ -645,3 +645,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Blind and attended transfers now share a tenant-scoped Redis lock. The service checks the target and associated call legs under the lock before sending a switch command. A second PHP worker held the lock during a live SIPp test. Both competing requests were rejected and left the original and consultation legs available. After release, attended and blind transfer each completed with bidirectional RTP.
 - CX03-001 remains Partial. The next acceptance run needs the full operator consultation, cancellation and failure recovery workflow. The FIFO smoke suite also passed twice in sequence on the isolated stock lab, with the existing overflow and tenant assertions. The earlier intermittent failure did not reproduce, so its root cause remains open.
+
+## 2026-11-29 — Native FreeSWITCH patch provenance
+
+- The original source installer now applies the reviewed Docker hold patch before building, verifies its SHA-256 and source revision, and validates the resulting media source. The release bundle carries the canonical patch. Existing vendor packages and running FreeSWITCH installations retain their current update path.
+- The installer helper applied the patch twice idempotently to a checkout of the pinned source. It also accepted the packaged copy and rejected a modified copy. Native service and decoded RTP acceptance still require a complete isolated host installation. [Source and license record](security/DEPENDENCY-REVIEW.md#native-freeswitch-hold-patch)
