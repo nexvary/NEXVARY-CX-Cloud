@@ -1,12 +1,12 @@
 name: "NEXVARY CX — Release Bundle"
 
 # Produces a versioned installation bundle alongside every push that changes
-# installer scripts or the Android app, and on every pull-request to master.
+# installer scripts or the Android app, and alongside V1 packaging changes on PRs.
 #
 # Two jobs:
 #   bundle  — assembles the tarball, writes the pinned RELEASE file, computes
 #             SHA-256 checksums, and uploads the artifact.
-#   verify  — unpacks the uploaded artifact inside a Debian 13 container and
+#   verify  — checks the uploaded archive and unpacks it for a Debian 12 test that
 #             runs installer/tests/test-pinned-sha.sh to prove the installer
 #             will use the exact release SHA and that the version-mismatch
 #             guard fires correctly.  A passing tarball upload alone is NOT
@@ -22,7 +22,13 @@ on:
       - "UPDATE-NEXVARY.sh"
       - ".github/workflows/release-bundle.yml"
   pull_request:
-    branches: [master]
+    branches: [master, "feature/stage-1-foundation"]
+    paths:
+      - "installer/**"
+      - "INSTALL-NEXVARY.sh"
+      - "UPDATE-NEXVARY.sh"
+      - "docs/V1_*.md"
+      - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
 permissions:
@@ -97,6 +103,13 @@ jobs:
             "${BUNDLE_DIR}/installer/patches/local-audio-hold.patch"
           cp INSTALL-NEXVARY.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
+          mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security"
+          cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/FEATURE-PARITY.md \
+            docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md docs/DEVELOPMENT-LOG.md \
+            "${BUNDLE_DIR}/docs/"
+          cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
+          cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
+          cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
 
       - name: Write pinned RELEASE file
         # Authoritative source of the application revision this bundle installs.
@@ -123,9 +136,12 @@ jobs:
       - name: Compute SHA-256 checksums
         run: |
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
-          find "${BUNDLE_DIR}" -type f | sort | xargs sha256sum > "${BUNDLE_DIR}/SHA256SUMS"
+          (
+            cd "${BUNDLE_DIR}"
+            find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+            sha256sum --check --strict --quiet SHA256SUMS
+          )
           echo "Generated $(wc -l < "${BUNDLE_DIR}/SHA256SUMS") checksums"
-          cat "${BUNDLE_DIR}/SHA256SUMS"
 
       - name: Create tarball
         run: |
@@ -145,7 +161,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Upload bundle directory (for verify job)
+      - name: Upload unpacked bundle for inspection
         uses: actions/upload-artifact@v4
         with:
           name: nexvary-cx-bundle-unpacked-${{ steps.meta.outputs.short_sha }}
@@ -162,24 +178,35 @@ jobs:
   #   4. Version-mismatch guard: different SHA without --upgrade-from → fatal
   #   5. Version-mismatch guard: matching --upgrade-from → proceeds
   verify:
-    name: Verify pinned SHA and mismatch guard
+    name: Verify archive, checksums and pinned SHA
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: bundle
 
     steps:
-      - name: Download unpacked bundle artifact
+      - name: Download installer archive and checksum
         uses: actions/download-artifact@v4
         with:
-          name: nexvary-cx-bundle-unpacked-${{ needs.bundle.outputs.short_sha }}
-          path: bundle/
+          name: ${{ needs.bundle.outputs.artifact_name }}
+          path: download/
 
-      - name: Run SHA contract tests in Debian 13 container
+      - name: Verify and unpack the exact archive
+        env:
+          ARCHIVE: ${{ needs.bundle.outputs.bundle_dir }}.tar.gz
+        run: |
+          cd download
+          sha256sum --check --strict "${ARCHIVE}.sha256"
+          mkdir ../bundle
+          tar -xzf "$ARCHIVE" --strip-components=1 -C ../bundle
+          cd ../bundle
+          sha256sum --check --strict --quiet SHA256SUMS
+
+      - name: Run SHA contract tests in Debian 12 container
         run: |
           COMMIT_SHA="${{ needs.bundle.outputs.commit_sha }}"
           docker run --rm \
             -v "$PWD/bundle:/bundle:ro" \
-            debian:trixie \
+            debian:bookworm \
             bash /bundle/installer/tests/test-pinned-sha.sh /bundle "${COMMIT_SHA}"
 
       - name: Verify RELEASE SHA survives artifact round-trip

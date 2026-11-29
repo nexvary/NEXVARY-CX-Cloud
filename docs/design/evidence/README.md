@@ -75,3 +75,14 @@ Chromium checked that pickup starts disabled and that enabling it displays the l
 | ar | 390 × 844 | night | [PNG](ring-pickup-ar-390-night.png) |
 | en | 1440 × 900 | night | [PNG](ring-pickup-en-1440-night.png) |
 | en | 390 × 844 | day | [PNG](ring-pickup-en-390-day.png) |
+
+## IVR destinations for V1
+
+Chromium selected a ring group and a queue on the new IVR form on [`913defd`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/913defd5471cff9350f1ca9c17eb4483d6922d7b). The captures use synthetic data. The save and telephony paths have separate PostgreSQL and SIPp evidence.
+
+| Language | Viewport | Theme | Capture |
+| --- | --- | --- | --- |
+| ar | 1440 × 900 | day | [PNG](ivr-destinations-ar-1440-day.png) |
+| ar | 390 × 844 | night | [PNG](ivr-destinations-ar-390-night.png) |
+| en | 1440 × 900 | night | [PNG](ivr-destinations-en-1440-night.png) |
+| en | 390 × 844 | day | [PNG](ivr-destinations-en-390-day.png) |

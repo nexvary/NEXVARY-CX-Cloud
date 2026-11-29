@@ -1,0 +1,26 @@
+# NEXVARY CX Cloud 1.0 operator guide
+
+This guide accompanies the V1 acceptance package. Use the pinned installer revision on a disposable Debian 12 host and keep the acceptance record for that host. The [V1 release scope](V1_RELEASE_SCOPE.md) lists the acceptance gates and links to the measured evidence.
+
+## Install and verify
+
+1. Check the downloaded archive against its adjacent SHA-256 checksum. Extract the archive and enter its top-level directory.
+2. Run `sha256sum --check --strict SHA256SUMS`. Compare `installer/RELEASE` with the Git commit named on the acceptance package.
+3. Follow the package's top-level `INSTALL.md` for installation and upgrade arguments. Use a disposable host, lab SIP endpoints, and the intended TLS hostname.
+4. Complete the setup wizard and create the administrator. Check HTTPS and the PostgreSQL, Redis and FreeSWITCH status panels. Keep ESL and the data services private.
+5. Record the installed revision, OS, package hash, firewall policy, service status and results from the first call. Repeat the service and call checks after restart and reboot.
+
+## Provision and use the PBX
+
+1. Create two test workspaces. Give each administrator a tenant-scoped role. Create a caller and a destination extension in each.
+2. Configure the phone or SIP application with its extension number, SIP domain, and generated password. Set its registrar and transport to the configured test SIP profile. Keep passwords out of screenshots and reports.
+3. Register both phones in each workspace. Place an internal call and confirm ringing, answer, two-way audio, hold, resume and hangup. Repeat with the occupied and unanswered destination cases.
+4. Configure the synthetic SIP trunk and DID. Verify gateway status and place both inbound and outbound calls through authorized test destinations.
+5. Provision the greeting WAV on the managed switch and select its relative path in the IVR. Set a digit to each desired extension, ring group or queue. Test DTMF, an invalid digit and timeout. Re-save ring groups published before UUID routing support before using them as IVR destinations.
+6. Compare the calls with their CDRs and confirm that each workspace shows only its own records. Repeat media and control checks for both tenants.
+
+## Recovery and release checks
+
+Record results for database backup, protected configuration backup and restore to a disposable host before accepting the system. Verify the restored users, SIP credentials and routes by registering the phones and placing new calls. Preserve the database, encrypted credential material and tenant configuration together, and restrict backup access. Use the package's pinned upgrade procedure and verify the same acceptance cases after upgrade and failed-upgrade rollback.
+
+The current test build adds IVR destinations for ring groups and FIFO queues with measured two-way SIP audio. Its queue test uses a scripted dequeue. App-managed agent sign-in and allocation, the complete native installation and restore drill, and authorized carrier and Android device acceptance are open. [Development and test evidence](DEVELOPMENT-LOG.md) · [Known acceptance limits](ACCEPTANCE-BLOCKERS.md) · [Security review](security/THREAT-MODEL.md)

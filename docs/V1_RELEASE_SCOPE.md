@@ -18,7 +18,7 @@ Use one pinned commit and one clean, disposable Debian 12 host. Save the commit,
 
 ## Release and external gates
 
-The acceptance bundle must contain the install package and SHA-256 checksums, installation and upgrade instructions, administrator and user guides, SIP configuration guide, backup and restore guide, deployment checklist, security and test reports, real screenshots, release notes, known limitations and SBOMs. The [engineering evidence ledger](DEVELOPMENT-LOG.md) tracks available artifacts.
+The acceptance bundle must contain the install package and SHA-256 checksums, installation and upgrade instructions, administrator and user guides, SIP configuration guide, backup and restore guide, deployment checklist, security and test reports, real screenshots, release notes, known limitations and SBOMs. The current test bundle includes the [operator guide](V1_OPERATOR_GUIDE.md), existing installation and upgrade instructions, and the [engineering evidence ledger](DEVELOPMENT-LOG.md). Backup and recovery instructions still need the tested restore procedure and actual exercise results.
 
 Compatible SIP phones and software clients are the V1 acceptance endpoints. Android is an independent deliverable. Its softphone acceptance requires signed builds and appropriate devices to exercise registration, incoming and outgoing audio, hangup, mute, speaker, keypad, history and connection recovery. Public DNS/TLS, an authorized real carrier, and production approval remain independent gates. [Open acceptance dependencies](ACCEPTANCE-BLOCKERS.md) · [Android parity](WEB-ANDROID-PARITY.md)
 
