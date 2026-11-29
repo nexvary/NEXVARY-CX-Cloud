@@ -276,3 +276,5 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Reconciled [PR #5](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/5) with PR #3. The shared provider registry already comes from the foundation. The remaining change exposes the 25 documented entries and HTTPS documentation links in Integrations.
 - Browser QA checks both Arabic and English catalog views and counts all 25 links. Application and browser QA now run for pull requests into the managed branch. Carrier activation and interoperability require separate runtime evidence.
 - Local PHP 8.4/PostgreSQL 16 passed 219 tests and 1,369 assertions. TypeScript, ESLint, Vite build and localization passed. Browser results are tracked in PR #5.
+
+- [Initial Chromium run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205514501) found an overflow at 390 px caused by the non-wrapping Telnyx controls. The responsive layout now stacks and wraps those controls. Local Chromium against managed Laravel and PostgreSQL confirmed all 25 links without overflow at 390 and 1440 px in Arabic and English.

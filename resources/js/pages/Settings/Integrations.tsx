@@ -44,7 +44,7 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
         )}
 
         <div className="nx-card p-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-blue-500/10">
                 <Package className="w-5 h-5 text-blue-400" />
@@ -54,7 +54,7 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
                 <p className="text-sm text-nx-muted">Cloud communications — SMS, voice trunks</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {telnyx_configured ? (
                 <span className="flex items-center gap-1.5 text-sm text-green-400">
                   <CheckCircle className="w-4 h-4" /> Configured
