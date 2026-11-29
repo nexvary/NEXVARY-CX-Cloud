@@ -4,6 +4,7 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Services\PBX\ActiveCallService;
+use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,14 +20,17 @@ class ActiveCallController extends Controller
 
     public function hold(Request $request, string $uuid): JsonResponse
     {
-        $mohClass = $request->input('moh_class');
-        $ok = $this->calls->hold($uuid, $request->user()->tenant_id, $mohClass);
+        $data = $request->validate([
+            'moh_class' => ['nullable', 'string', 'regex:/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z/'],
+        ]);
+        $mohClass = $data['moh_class'] ?? null;
+        $ok = $this->calls->hold($uuid, $this->tenantId($request), $mohClass);
         return response()->json(['ok' => $ok], $ok ? 200 : 422);
     }
 
     public function resume(Request $request, string $uuid): JsonResponse
     {
-        $ok = $this->calls->resume($uuid, $request->user()->tenant_id);
+        $ok = $this->calls->resume($uuid, $this->tenantId($request));
         return response()->json(['ok' => $ok], $ok ? 200 : 422);
     }
 
@@ -34,11 +38,11 @@ class ActiveCallController extends Controller
     {
         $request->validate([
             'type'        => ['required', 'in:blind,attended'],
-            'destination' => ['required_if:type,blind', 'nullable', 'string'],
+            'destination' => ['required_if:type,blind', 'nullable', 'string', 'regex:' . FusionPbxConfigService::EXTENSION_NUMBER_PATTERN],
             'consult_uuid'=> ['required_if:type,attended', 'nullable', 'string', 'uuid'],
         ]);
 
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
 
         if ($request->input('type') === 'attended') {
             $ok = $this->calls->attendedTransfer($uuid, $request->input('consult_uuid'), $tenantId);
@@ -51,14 +55,14 @@ class ActiveCallController extends Controller
 
     public function park(Request $request, string $uuid): JsonResponse
     {
-        $slot = $this->calls->park($uuid, $request->user()->tenant_id);
+        $slot = $this->calls->park($uuid, $this->tenantId($request));
         $ok   = $slot !== '';
         return response()->json(['ok' => $ok, 'slot' => $slot ?: null], $ok ? 200 : 422);
     }
 
     public function listParked(Request $request): JsonResponse
     {
-        $parked = $this->calls->listParked($request->user()->tenant_id);
+        $parked = $this->calls->listParked($this->tenantId($request));
         return response()->json(['parked' => $parked]);
     }
 
@@ -67,7 +71,15 @@ class ActiveCallController extends Controller
         $request->validate([
             'retrieve_uuid' => ['required', 'string', 'uuid'],
         ]);
-        $ok = $this->calls->pickup($request->input('retrieve_uuid'), $slot, $request->user()->tenant_id);
+        $ok = $this->calls->pickup($request->input('retrieve_uuid'), $slot, $this->tenantId($request));
         return response()->json(['ok' => $ok], $ok ? 200 : 422);
+    }
+
+    private function tenantId(Request $request): string
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403, 'A tenant context is required.');
+
+        return $tenantId;
     }
 }

@@ -187,16 +187,25 @@ class ActiveCallService
      */
     public function pickup(string $retrieveUuid, string $slot, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($retrieveUuid, $tenantId)) {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !Str::isUuid($retrieveUuid) || !ctype_digit($slot) || !$this->fs->connect()) {
             return false;
         }
 
-        if (! $this->fs->connect()) {
-            return false;
-        }
+        $domain = $tenant->sipDomain();
 
         try {
-            return $this->fs->pickupParked($retrieveUuid, $slot);
+            if (!$this->callBelongsToDomain($retrieveUuid, $domain)) {
+                return false;
+            }
+
+            foreach ($this->parkedCallsForDomain($domain) as $call) {
+                if ($call['slot'] === $slot && $call['uuid'] !== $retrieveUuid) {
+                    return $this->fs->pickupParked($retrieveUuid, $slot);
+                }
+            }
+
+            return false;
         } finally {
             $this->fs->disconnect();
         }
@@ -208,19 +217,24 @@ class ActiveCallService
     public function listParked(string $tenantId): array
     {
         $tenant = Tenant::find($tenantId);
-        if (! $tenant) {
-            return [];
-        }
-
-        if (! $this->fs->connect()) {
+        if (!$tenant || !$this->fs->connect()) {
             return [];
         }
 
         try {
-            return $this->fs->listParkedCalls();
+            return $this->parkedCallsForDomain($tenant->sipDomain());
         } finally {
             $this->fs->disconnect();
         }
+    }
+
+    private function parkedCallsForDomain(string $domain): array
+    {
+        return array_values(array_filter($this->fs->listParkedCalls(), function ($call) use ($domain) {
+            $uuid = $call['uuid'] ?? null;
+
+            return is_string($uuid) && Str::isUuid($uuid) && $this->callBelongsToDomain($uuid, $domain);
+        }));
     }
 
     // ── MoH ──────────────────────────────────────────────────────────────────

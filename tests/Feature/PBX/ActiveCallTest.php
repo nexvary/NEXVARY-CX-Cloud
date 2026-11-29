@@ -157,3 +157,41 @@ it('requires an administrator and confirmed tenant ownership before ending a liv
     $this->deleteJson("/call-center/live/{$own}")->assertNotFound();
     $this->deleteJson("/call-center/live/{$own}")->assertOk()->assertExactJson(['ok' => true]);
 });
+
+it('scopes listed parking slots and checks both channels before pickup', function () {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $retriever = (string) \Illuminate\Support\Str::uuid();
+    $own = (string) \Illuminate\Support\Str::uuid();
+    $foreign = (string) \Illuminate\Support\Str::uuid();
+    $other = Tenant::factory()->create();
+
+    $this->fs->shouldReceive('listParkedCalls')->andReturn([
+        ['slot' => '101', 'uuid' => $own],
+        ['slot' => '102', 'uuid' => $foreign],
+    ]);
+    foreach ([$retriever, $own] as $uuid) {
+        $this->fs->shouldReceive('api')->with("uuid_getvar {$uuid} domain_name")->andReturn($this->tenant->sipDomain());
+    }
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$foreign} domain_name")->andReturn($other->sipDomain());
+    $this->fs->shouldReceive('pickupParked')->with($retriever, '102')->never();
+    $this->fs->shouldReceive('pickupParked')->with($retriever, '101')->once()->andReturn(true);
+
+    $this->actingAs($this->user)->getJson('/api/v1/calls/parking')->assertOk()
+        ->assertExactJson(['parked' => [['slot' => '101', 'uuid' => $own]]]);
+    $this->postJson('/api/v1/calls/parking/102/pickup', ['retrieve_uuid' => $retriever])->assertUnprocessable();
+    $this->postJson('/api/v1/calls/parking/101/pickup', ['retrieve_uuid' => $foreign])->assertUnprocessable();
+    $this->postJson('/api/v1/calls/parking/101/pickup', ['retrieve_uuid' => $retriever])->assertOk();
+});
+
+it('rejects invalid call-control inputs before opening an ESL session', function () {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $this->fs->shouldNotReceive('connect');
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+
+    $this->actingAs($this->user)->postJson('/api/v1/calls/invalid-id/hold')->assertNotFound();
+    $this->postJson("/api/v1/calls/{$uuid}/hold", ['moh_class' => ['default']])
+        ->assertUnprocessable()->assertJsonValidationErrors('moh_class');
+    $this->postJson("/api/v1/calls/{$uuid}/transfer", ['type' => 'blind', 'destination' => ''])
+        ->assertUnprocessable()->assertJsonValidationErrors('destination');
+    $this->postJson('/api/v1/calls/parking/invalid-slot/pickup', ['retrieve_uuid' => $uuid])->assertNotFound();
+});

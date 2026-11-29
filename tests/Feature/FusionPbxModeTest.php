@@ -73,11 +73,12 @@ it('blocks direct management requests before controllers can change the PBX', fu
     $this->delete('/call-center/live/test-call')->assertForbidden();
     $this->getJson('/api/v1/calls')->assertForbidden();
     $this->getJson('/api/v1/calls/parking')->assertForbidden();
-    $this->postJson('/api/v1/calls/test-call/hold')->assertForbidden();
-    $this->deleteJson('/api/v1/calls/test-call/hold')->assertForbidden();
-    $this->postJson('/api/v1/calls/test-call/transfer')->assertForbidden();
-    $this->postJson('/api/v1/calls/test-call/park')->assertForbidden();
-    $this->postJson('/api/v1/calls/parking/test-slot/pickup')->assertForbidden();
+    $uuid = (string) Str::uuid();
+    $this->postJson("/api/v1/calls/{$uuid}/hold")->assertForbidden();
+    $this->deleteJson("/api/v1/calls/{$uuid}/hold")->assertForbidden();
+    $this->postJson("/api/v1/calls/{$uuid}/transfer")->assertForbidden();
+    $this->postJson("/api/v1/calls/{$uuid}/park")->assertForbidden();
+    $this->postJson('/api/v1/calls/parking/101/pickup')->assertForbidden();
 });
 
 it('keeps tenant-scoped mobile PBX administration read only in managed mode', function () {

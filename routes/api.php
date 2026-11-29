@@ -24,12 +24,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // CX03 active-call control
     Route::prefix('v1/calls')->name('calls.')->middleware(RequireLocalPbx::class)->group(function () {
         Route::get('/', [ActiveCallController::class, 'index'])->name('index');
-        Route::post('/{uuid}/hold', [ActiveCallController::class, 'hold'])->name('hold');
-        Route::delete('/{uuid}/hold', [ActiveCallController::class, 'resume'])->name('resume');
-        Route::post('/{uuid}/transfer', [ActiveCallController::class, 'transfer'])->name('transfer');
-        Route::post('/{uuid}/park', [ActiveCallController::class, 'park'])->name('park');
+        Route::post('/{uuid}/hold', [ActiveCallController::class, 'hold'])->whereUuid('uuid')->name('hold');
+        Route::delete('/{uuid}/hold', [ActiveCallController::class, 'resume'])->whereUuid('uuid')->name('resume');
+        Route::post('/{uuid}/transfer', [ActiveCallController::class, 'transfer'])->whereUuid('uuid')->name('transfer');
+        Route::post('/{uuid}/park', [ActiveCallController::class, 'park'])->whereUuid('uuid')->name('park');
         Route::get('/parking', [ActiveCallController::class, 'listParked'])->name('parking');
-        Route::post('/parking/{slot}/pickup', [ActiveCallController::class, 'pickup'])->name('pickup');
+        Route::post('/parking/{slot}/pickup', [ActiveCallController::class, 'pickup'])->where('slot', '[0-9]{1,16}')->name('pickup');
     });
 });
 
