@@ -94,7 +94,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | [L28] RFC 4733 telephone event selected the configured extension; verify locale-specific prompt playback and native Android controls. |
-| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ring-group.sh` | [L17] ordered busy progression and [L20] simultaneous ring, SIP cancellation, bidirectional RTP and preserved winner dialog | Verify no-answer progression, all fallback types and the device workflow. |
+| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ring-group.sh` | [L17] ordered busy progression and [L20] simultaneous ring, SIP cancellation, bidirectional RTP and preserved winner dialog | [L31] no-answer progression and extension fallback passed. Verify remaining fallback destinations and the device workflow. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | Verify application-managed assignment and distribution, abandonment, and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
@@ -356,6 +356,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l28"></a>L28 | Isolated FreeSWITCH 1.10.11, SIPp, RFC 4733 RTP events and PCMU; separate hold diagnostic with a packet capture | CX03/CX04 media batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-cx04-media-diagnostics-and-ivr) |
 | <a id="l29"></a>L29 | PHP 8.4, PostgreSQL 16 and Chromium with synthetic rated calls and two tenants | [`c1e64b7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c1e64b7f0bc53b141ba1d466b7f8ba09c9dca1e0) | [Rating/report tests](../tests/Feature/CallRatingTest.php) and [browser captures](design/evidence/README.md#rated-call-usage) |
 | <a id="l30"></a>L30 | Laravel, PostgreSQL and Chromium, synthetic recovery login, local TOTP and QR generation | CX07 recovery batch on draft PR #10 | [Feature tests](../tests/Feature/MfaSetupTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-mfa-recovery-and-authenticator-replacement) |
+| <a id="l31"></a>L31 | FreeSWITCH and independent SIPp endpoints, ordered member timeout, CANCEL handling and fallback extension | CX04 ringing timeout batch on draft PR #10 | [Harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-missed-ring-progression) |
 
 [T]: #t
 [A7]: #a7
@@ -392,3 +393,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L28]: #l28
 [L29]: #l29
 [L30]: #l30
+[L31]: #l31

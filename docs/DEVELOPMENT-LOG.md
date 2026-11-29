@@ -595,3 +595,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Enrollment and replacement generate QR codes locally from the bundled encoder. Setup and one-time recovery responses use `Cache-Control: no-store`. The replacement flow and authenticator/recovery text support Arabic and English.
 - PostgreSQL HTTP tests covered admission through password and recovery code, denied replacement after ordinary TOTP login, grant expiration, retirement of old recovery codes and new-authenticator sign-in. Chromium exercised recovery login, local QR rendering, new authenticator confirmation and the recovery page in Arabic RTL and English LTR. The focused suite passed 12 tests and 101 assertions. TypeScript, ESLint and Vite passed with 424 matching localization keys.
 - CX07-004 moves to Verified. The register is 34 of 226 (15.04%). Hardware-backed release signing and active client lifetime/role acceptance remain independent requirements.
+
+## 2026-11-29 — CX04 missed-ring progression
+
+- The first SIPp member sent 180 Ringing and did not answer. FreeSWITCH cancelled its branch and connected the next member after 10.87 seconds. Without a second member, it used the group’s configured extension fallback after 10.88 seconds. The connected calls showed bidirectional PCMU packet growth on both legs.
+- The fixture also repeated ordered busy progression, simultaneous cancellation, other-tenant denial and preservation of the connected call when disabling future routing. CX04-002 remains Partial pending remaining fallback types and the native device workflow.

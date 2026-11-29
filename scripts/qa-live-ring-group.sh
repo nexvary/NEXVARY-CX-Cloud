@@ -80,3 +80,41 @@ verify_media "$caller" "$peer" 'Simultaneous winner bridge'
 wait "$winning_endpoint"
 wait "$simultaneous_caller_endpoint"
 echo 'SIPp observed CANCEL, 200, 487 and ACK on the losing ringing leg.'
+
+for operation in enable extension-fallback; do
+    group "$operation"
+    if [[ "$operation" == enable ]]; then
+        port=5175 media=6520
+    else
+        port=5178 media=6532
+    fi
+    endpoint a 1001 "$port" "$media" 440
+    caller_endpoint=${pids[-1]}
+    caller=$(originate a 1001); channels+=("$caller")
+    endpoint a 1002 "$((port+1))" "$((media+4))" 550 scripts/qa-ring-cancel-endpoint.xml
+    unanswered_endpoint=${pids[-1]}
+    endpoint a 1001 "$((port+2))" "$((media+8))" 660
+    answer_endpoint=${pids[-1]}
+    before=$(date +%s%3N)
+    [[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+    for _ in {1..100}; do
+        peer=$(fs "uuid_getvar $caller signal_bond")
+        if [[ "$peer" =~ ^[0-9a-f-]{36}$ && "$(fs "uuid_getvar $peer dialed_user")" == 1001 ]]; then break; fi
+        sleep .15
+    done
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+    channels+=("$peer")
+    [[ "$(fs "uuid_getvar $peer dialed_user")" == 1001 ]]
+    elapsed=$(( $(date +%s%3N) - before ))
+    ((elapsed >= 9000 && elapsed < 15000))
+    wait "$unanswered_endpoint"
+    if [[ "$operation" == enable ]]; then
+        echo "The ordered group advanced after member timeout ($elapsed ms)."
+    else
+        echo "The extension fallback answered after member timeout ($elapsed ms)."
+    fi
+    verify_media "$caller" "$peer" 'No-answer progression bridge'
+    [[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+    wait "$caller_endpoint"
+    wait "$answer_endpoint"
+done

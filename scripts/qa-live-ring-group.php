@@ -22,15 +22,20 @@ if ($operation === 'delete') {
     exit;
 }
 
-if (!in_array($operation, ['enable', 'disable', 'simultaneous'], true)) {
+if (!in_array($operation, ['enable', 'disable', 'simultaneous', 'extension-fallback'], true)) {
     throw new InvalidArgumentException('Invalid ring group fixture operation.');
 }
 
 $group->fill([
     'tenant_id' => $tenant->id, 'extension' => '5290', 'timeout' => 10,
     'strategy' => $operation === 'simultaneous' ? 'simultaneous' : 'ordered', 'enabled' => $operation !== 'disable',
+    'destination_type' => $operation === 'extension-fallback' ? 'extension' : null,
+    'destination' => $operation === 'extension-fallback' ? '1001' : null,
 ]);
 $group->save();
 $group->members()->delete();
-$group->members()->createMany([['number' => '1001', 'priority' => 1], ['number' => '1002', 'priority' => 0]]);
+$group->members()->create(['number' => '1002', 'priority' => 0]);
+if ($operation !== 'extension-fallback') {
+    $group->members()->create(['number' => '1001', 'priority' => 1]);
+}
 $service->provision($group);
