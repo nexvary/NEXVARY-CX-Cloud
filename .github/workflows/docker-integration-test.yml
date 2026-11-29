@@ -16,7 +16,9 @@ on:
       - 'android/**'
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
+      - 'scripts/qa-live-queue.*'
       - 'scripts/qa-parking-endpoint.xml'
+      - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:
@@ -32,7 +34,9 @@ on:
       - 'android/**'
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
+      - 'scripts/qa-live-queue.*'
       - 'scripts/qa-parking-endpoint.xml'
+      - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
   # Also run after a successful FreeSWITCH Docker build so a newly published
   # GHCR image is immediately verified against the full stack.
@@ -958,6 +962,22 @@ jobs:
         with:
           name: live-parking-results
           path: /tmp/nexvary-live-parking.log
+          retention-days: 14
+
+      - name: Test — Live FIFO queue routing and tenant isolation
+        id: live-queue
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-queue.sh 2>&1 | tee /tmp/nexvary-live-queue.log
+
+      - name: Upload live FIFO evidence
+        if: ${{ !cancelled() && (steps.live-queue.outcome == 'success' || steps.live-queue.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-fifo-results
+          path: /tmp/nexvary-live-queue.log
           retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────

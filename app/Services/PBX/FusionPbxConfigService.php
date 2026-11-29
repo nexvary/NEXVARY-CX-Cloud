@@ -15,6 +15,7 @@ use DOMXPath;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -849,6 +850,38 @@ XML;
         $path = "{$this->confDir}/autoload_configs/ivr.conf.d/nexvary-ivr-{$menuId}.xml";
         if (File::exists($path)) {
             File::delete($path);
+        }
+    }
+
+    public function reconcileQueueDialplan(string $domain, string $queueId, ?string $xml, Closure $reload): void
+    {
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($queueId), 422, 'Invalid queue identity.');
+        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-queue-dp-{$queueId}.xml";
+        abort_if(is_link(dirname($path)), 409, 'The queue dialplan directory is a symbolic link.');
+
+        $this->withConfigLock($path.'.lock', function () use ($path, $xml, $reload) {
+            abort_if(is_link($path), 409, 'The queue dialplan is a symbolic link.');
+            $previous = File::exists($path) ? File::get($path) : null;
+
+            $this->applyQueueDialplan($path, $xml);
+            try {
+                abort_unless($reload(), 503, 'FreeSWITCH did not accept the queue dialplan.');
+            } catch (\Throwable $failure) {
+                $this->applyQueueDialplan($path, $previous);
+                if (!$reload()) {
+                    Log::warning('FreeSWITCH did not acknowledge reloading the restored queue dialplan.');
+                }
+                throw $failure;
+            }
+        });
+    }
+
+    private function applyQueueDialplan(string $path, ?string $xml): void
+    {
+        if ($xml !== null) {
+            $this->replaceProtectedConfigFile($path, $xml);
+        } elseif (File::exists($path) && !File::delete($path)) {
+            throw new RuntimeException('Unable to remove the queue dialplan.');
         }
     }
 

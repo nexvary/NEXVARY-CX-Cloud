@@ -143,6 +143,57 @@ it('queue from another tenant is not resolvable via route model binding', functi
         ->assertNotFound();
 });
 
+it('targets only the configured queue destination in each tenant and unpublishes a disabled queue', function () {
+    [$tenantA, $userA] = pbxAdmin();
+    [$tenantB, $userB] = pbxAdmin();
+    $pbx = mockPbx();
+    $pbx->shouldReceive('reloadDialplan')->times(3)->andReturn(true);
+    $payload = ['name' => 'Support -- Tier 1', 'strategy' => 'ring-all', 'extension' => '+3290', 'timeout' => 60];
+
+    $this->actingAs($userA)->post('/pbx/queues', $payload)->assertRedirect('/pbx/queues');
+    $this->actingAs($userB)->post('/pbx/queues', $payload)->assertRedirect('/pbx/queues');
+
+    $queueA = CallQueue::forTenant($tenantA->id)->firstOrFail();
+    $queueB = CallQueue::forTenant($tenantB->id)->firstOrFail();
+    $root = rtrim(config('nexvary.freeswitch.conf_dir'), '/');
+    $domainA = $tenantA->sipDomain();
+    $path = fn (CallQueue $queue, Tenant $tenant) => "{$root}/dialplan/{$tenant->sipDomain()}/nexvary-queue-dp-{$queue->id}.xml";
+    $document = new DOMDocument();
+    expect($document->load($path($queueA, $tenantA)))->toBeTrue()
+        ->and($queueA->extension)->toBe('+3290');
+
+    $xpath = new DOMXPath($document);
+    $destination = $xpath->evaluate('string(//condition[@field="destination_number"]/@expression)');
+    $domain = $xpath->evaluate('string(//condition[@field="${domain_name}"]/@expression)');
+    expect(preg_match("~{$destination}~", '+3290'))->toBe(1)
+        ->and(preg_match("~{$destination}~", $queueA->id))->toBe(1)
+        ->and(preg_match("~{$destination}~", '3290'))->toBe(0)
+        ->and(preg_match("~{$destination}~", '1001'))->toBe(0)
+        ->and(preg_match("~{$domain}~", $domainA))->toBe(1)
+        ->and(preg_match("~{$domain}~", str_replace('.', 'X', $domainA)))->toBe(0)
+        ->and($xpath->evaluate('string(//action[@application="fifo"]/@data)'))->toBe("nexvary-q-{$queueA->id}@{$domainA} in undef local_stream://default");
+
+    $this->actingAs($userA)->patch("/pbx/queues/{$queueA->id}", $payload + ['enabled' => false])->assertRedirect('/pbx/queues');
+    expect(is_file($path($queueA, $tenantA)))->toBeFalse()
+        ->and(is_file($path($queueB, $tenantB)))->toBeTrue();
+});
+
+it('restores the previous queue XML and database values when FreeSWITCH rejects reload', function () {
+    [$tenant, $user] = pbxAdmin();
+    $pbx = mockPbx();
+    $pbx->shouldReceive('reloadDialplan')->times(3)->andReturn(true, false, true);
+    $payload = ['name' => 'Support', 'strategy' => 'ring-all', 'extension' => '3290'];
+    $this->actingAs($user)->post('/pbx/queues', $payload)->assertRedirect('/pbx/queues');
+    $queue = CallQueue::firstOrFail();
+    $root = rtrim(config('nexvary.freeswitch.conf_dir'), '/');
+    $path = "{$root}/dialplan/{$tenant->sipDomain()}/nexvary-queue-dp-{$queue->id}.xml";
+    $previousXml = file_get_contents($path);
+
+    $this->patch("/pbx/queues/{$queue->id}", array_replace($payload, ['extension' => '3291']))->assertServiceUnavailable();
+    expect($queue->refresh()->extension)->toBe('3290')
+        ->and(file_get_contents($path))->toBe($previousXml);
+});
+
 // ── IVR Menus ─────────────────────────────────────────────────────────────────
 
 it('admin can create an IVR menu', function () {

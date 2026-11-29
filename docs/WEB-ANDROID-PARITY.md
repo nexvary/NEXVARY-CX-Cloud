@@ -9,7 +9,7 @@ Evidence refers to the revisions in the [requirement register](FEATURE-PARITY.md
 | Extensions | Native status, enable/disable and rotation exercised against live FreeSWITCH. | Web-equivalent create, field edits and delete, protected recovery and deployment acceptance. |
 | Trunks and gateways | Native edit/enable/disable/reactivate/delete exercised against real Sofia. Native create route exists. | Draft creation on device, complete field/transport coverage and an authorized external provider. |
 | DIDs, inbound/outbound routes, SIP profiles and dialplan | No dedicated native workflow identified. | Shared routes and permissions followed by provisioning and rollback tests on device. |
-| IVR, ring groups, queues and agents | No dedicated native workflow identified. | Native edit, publish, validation and actual calls. |
+| IVR, ring groups, queues and agents | No dedicated native workflow identified. The server passed live FIFO entry, bridge, timeout and disable with two tenants. | Native edit, publish and validation plus real IVR, ring group and app-managed agent workflows. |
 | Active calls and call records | Read endpoints exist; full administrative workflow remains open. | Tenant-bound visibility, hangup, hold/transfer, filtering and recording permissions on device. |
 | Parking and pickup | Tenant-scoped v1 parking and retrieval passed live SIP and RTP acceptance. V1 call management requires `calls.manage` for bearer tokens. | Add authorized native controls and exercise them on a device. Directed and group pickup of ringing calls still require server acceptance. |
 | Recordings, voicemail and fax | Complete administrative workflow unavailable. | Authorized capture, playback, downloads and retention controls. |

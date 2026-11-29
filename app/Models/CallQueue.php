@@ -13,7 +13,7 @@ class CallQueue extends Model
     use HasFactory, HasUuids, BelongsToTenant;
 
     protected $fillable = [
-        'tenant_id', 'name', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
+        'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
         'announce_holdtime', 'enabled',
     ];
 

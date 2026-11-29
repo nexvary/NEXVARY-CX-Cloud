@@ -95,7 +95,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | --- | --- | --- | --- | --- | --- |
 | CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `tests/Feature/PBX/IvrProvisioningTest.php` | [A9] PHPUnit | Exercise prompts and DTMF in real calls. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `tests/Feature/PBX/RingGroupProvisioningTest.php` | [A8] PHPUnit with rendered bridge strings | Verify order and simultaneous ringing in real calls. |
-| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `docker/freeswitch/required-modules.txt` | Static inventory [T], FIFO XML and routing | Verify FIFO loads, then exercise live queue entry, overflow and abandonment. |
+| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] real two-tenant FIFO routing, SIPp agent bridge and RTP, timeout and disable | Verify app-managed agent assignment, distribution, explicit overflow, abandonment and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [A8] ring group regression | Verify each strategy with actual agents and calls. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
@@ -339,7 +339,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l11"></a>L11 | Native shell backup/restore fixture with actual temporary files and simulated migration and archive failures | [`9b33a37ab273768c23de0e315d5b0e43010457c7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9b33a37ab273768c23de0e315d5b0e43010457c7) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252092408) |
 | <a id="l12"></a>L12 | Local PHP/PostgreSQL HTTP regression and two tenant-tagged calls on isolated FreeSWITCH | [`27e9db76b1c1b38c59cdeca236a8100f8a72d437`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/27e9db76b1c1b38c59cdeca236a8100f8a72d437) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252136820) |
 | <a id="l13"></a>L13 | Local PHP/PostgreSQL call-control API regression with simulated ESL | [`a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252171515) |
-| <a id="l14"></a>L14 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built valet module and SIPp PCMU at both endpoints | CX03 parking batch on draft PR #10 | [Harness](../scripts/qa-live-parking.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-real-parking-and-retrieval) |
+| <a id="l14"></a>L14 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built valet module and SIPp PCMU at both endpoints | [`3c919b2499508bd11a21d95a543bd2969904b6b6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/3c919b2499508bd11a21d95a543bd2969904b6b6) | [Harness](../scripts/qa-live-parking.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252612659) |
+| <a id="l15"></a>L15 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built `mod_fifo` and SIPp PCMU endpoints | CX04 queue routing batch on draft PR #10 | [Harness](../scripts/qa-live-queue.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx04-exact-tenant-fifo-routing) |
 
 [T]: #t
 [A7]: #a7
@@ -360,3 +361,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L12]: #l12
 [L13]: #l13
 [L14]: #l14
+[L15]: #l15

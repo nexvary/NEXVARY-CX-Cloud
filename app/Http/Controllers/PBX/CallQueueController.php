@@ -4,17 +4,18 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallQueue;
-use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\QueueProvisioningService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CallQueueController extends Controller
 {
     public function __construct(
-        private readonly FreeSwitchService $pbx,
         private readonly QueueProvisioningService $provisioning,
     ) {}
 
@@ -32,15 +33,11 @@ class CallQueueController extends Controller
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validate([
-            'name'      => ['required', 'string', 'max:255', 'unique:call_queues,name'],
-            'strategy'  => ['required', 'string'],
-            'timeout'   => ['integer', 'min:30'],
-            'moh_sound' => ['nullable', 'string'],
-        ]);
-
-        $queue = CallQueue::create($validated);
-        $this->provisioning->provision($queue);
+        $validated = $this->validateQueue($request);
+        DB::transaction(function () use ($validated) {
+            $queue = CallQueue::create($validated);
+            $this->provisioning->provision($queue->refresh());
+        });
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_created'));
@@ -58,16 +55,12 @@ class CallQueueController extends Controller
 
     public function update(Request $request, CallQueue $queue): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validate([
-            'name'      => ['required', 'string', 'max:255'],
-            'strategy'  => ['required', 'string'],
-            'timeout'   => ['integer', 'min:30'],
-            'moh_sound' => ['nullable', 'string'],
-            'enabled'   => ['boolean'],
-        ]);
-
-        $queue->update($validated);
-        $this->provisioning->provision($queue->fresh());
+        $validated = $this->validateQueue($request, $queue);
+        DB::transaction(function () use ($queue, $validated) {
+            $queue = CallQueue::query()->lockForUpdate()->findOrFail($queue->id);
+            $queue->update($validated);
+            $this->provisioning->provision($queue);
+        });
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_updated'));
@@ -75,8 +68,11 @@ class CallQueueController extends Controller
 
     public function destroy(CallQueue $queue): \Illuminate\Http\RedirectResponse
     {
-        $this->provisioning->deprovision($queue);
-        $queue->delete();
+        DB::transaction(function () use ($queue) {
+            $queue = CallQueue::query()->lockForUpdate()->findOrFail($queue->id);
+            $this->provisioning->deprovision($queue);
+            $queue->delete();
+        });
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_deleted'));
@@ -85,5 +81,26 @@ class CallQueueController extends Controller
     public function agentStatus(Request $request, CallQueue $queue, string $agent): JsonResponse
     {
         return response()->json(['ok' => true]);
+    }
+
+    private function validateQueue(Request $request, ?CallQueue $queue = null): array
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403, 'Queue configuration requires a tenant context.');
+
+        $uniqueInTenant = function (string $column) use ($tenantId, $queue) {
+            $rule = Rule::unique('call_queues', $column)->where('tenant_id', $tenantId);
+
+            return $queue ? $rule->ignore($queue) : $rule;
+        };
+
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255', $uniqueInTenant('name')],
+            'extension' => ['nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueInTenant('extension')],
+            'strategy' => ['required', 'string', 'max:32'],
+            'timeout' => ['integer', 'between:30,3600'],
+            'moh_sound' => ['nullable', 'string', 'regex:'.QueueProvisioningService::MOH_PATTERN],
+            'enabled' => ['boolean'],
+        ]);
     }
 }
