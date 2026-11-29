@@ -252,3 +252,9 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Isolated the CI FreeSWITCH configuration directory, corrected ring-group member collection handling and IVR/dialplan error logging, fixed the call-agent administrator fixture, and removed the unsupported domain input from the organization form.
 - Local `npm run typecheck`, `npm run lint`, `npm run build`, and `node scripts/check-translations.js` passed. Lint reported six existing warnings. PostgreSQL and Docker confirmation is tracked on the draft pull request from `fix/foundation-app-ci`.
 - Merge status: pending draft review. Next: TEL-002 standalone prerequisites and recovery, and native Android acceptance in PR #7.
+
+## 2026-11-29 — Foundation frontend and CI (CX02)
+
+- Aligned application CI with the Node.js 22 runtime used by the Docker build and installation QA. Removed six explicit-any lint warnings from the PBX route, number translation, SIP profile and dialplan rule forms.
+- Dialplan create and edit now submit conditions and actions as nested Inertia form fields, matching Laravel's array validation. The form previously passed these values as request options.
+- Local TypeScript, ESLint (zero warnings), Vite production build and Arabic translation completeness passed. [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8) tracks PostgreSQL and Actions results. Live dialplan execution remains open.
