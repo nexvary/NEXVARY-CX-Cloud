@@ -46,3 +46,59 @@ it('posts a single precise charge for a finalized answered tenant call', functio
         ->and((string) $charge->amount)->toBe('0.002470')->and($charge->currency)->toBe('GBP');
     expect((bool) $call->fresh()->rated)->toBeTrue();
 });
+
+it('aggregates posted call usage by account, destination and currency for the selected tenant and dates', function () {
+    config(['nexvary.installed' => true]);
+
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $role = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    $admin = \App\Models\User::factory()->create(['tenant_id' => $tenant->id])->assignRole($role);
+    $agent = \App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+    $table = RateTable::create(['name' => 'Synthetic usage tariff', 'currency' => 'GBP', 'enabled' => true]);
+    DB::table('rates')->insert([
+        'id' => (string) Str::uuid(), 'rate_table_id' => $table->id, 'prefix' => '1202',
+        'rate_per_minute' => '0.012345', 'connection_fee' => '0.000001', 'billing_increment' => 6,
+    ]);
+
+    $makeAccount = fn ($tenantId, $name) => BillingAccount::create([
+        'tenant_id' => $tenantId, 'name' => $name, 'currency' => 'GBP',
+        'rate_table_id' => $table->id, 'enabled' => true,
+    ]);
+    $account = $makeAccount($tenant->id, 'Usage account');
+    $foreignAccount = $makeAccount($foreign->id, 'Other tenant');
+    $makeCall = fn (BillingAccount $account, $seconds) => CallRecord::create([
+        'uuid' => (string) Str::uuid(), 'tenant_id' => $account->tenant_id, 'billing_account_id' => $account->id,
+        'direction' => 'outbound', 'destination_number' => '+12025550100', 'caller_id_number' => '1001',
+        'started_at' => now()->subMinute(), 'ended_at' => now(), 'duration_seconds' => 45,
+        'billable_seconds' => $seconds,
+    ]);
+    $makeCall($account, 7);
+    $makeCall($account, 12);
+    $makeCall($account, 0);
+    $old = $makeCall($account, 12);
+    $makeCall($foreignAccount, 12);
+    $engine = app(RatingEngine::class);
+    expect($engine->rateUnratedCalls($account))->toBe(3)
+        ->and($engine->rateUnratedCalls($foreignAccount))->toBe(1);
+    $this->assertDatabaseCount('call_charges', 4);
+
+    config(['app.timezone' => 'UTC']);
+    $date = '2026-11-29';
+    DB::table('call_charges')->update(['rated_at' => "$date 23:59:59"]);
+    DB::table('call_charges')->where('call_record_id', $old->id)->update(['rated_at' => '2026-11-30 00:00:00']);
+    $url = "/billing/reports?from=$date&to=$date";
+    $this->actingAs($agent)->get($url)->assertForbidden();
+    $this->actingAs($admin)->get($url)->assertInertia(fn ($page) => $page
+        ->component('Billing/Reports')
+        ->where('period.from', $date)
+        ->has('usage.data', 1)
+        ->where('usage.data.0.account_id', $account->id)
+        ->where('usage.data.0.destination', '+12025550100')
+        ->where('usage.data.0.calls', 2)
+        ->where('usage.data.0.billable_seconds', 24)
+        ->where('usage.data.0.amount', '0.004940')
+        ->where('usage.data.0.currency', 'GBP'));
+    $this->get('/billing/reports?from=2026-11-28&to=2026-11-28')->assertInertia(fn ($page) => $page->has('usage.data', 0));
+    $this->get('/billing/reports?from=2026-11-30&to=2026-11-29')->assertSessionHasErrors('to');
+});

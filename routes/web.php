@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\MfaSetupController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Billing\BillingAccountController;
 use App\Http\Controllers\Billing\RateTableController;
+use App\Http\Controllers\Billing\UsageReportController;
 use App\Http\Controllers\CRM\ContactController;
 use App\Http\Controllers\CRM\TicketController;
 use App\Http\Controllers\Dashboard\DashboardController;
@@ -218,7 +219,7 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
         Route::resource('accounts', BillingAccountController::class);
         Route::resource('rates', RateTableController::class);
         Route::get('/invoices', fn() => inertia('Billing/Invoices'))->name('invoices');
-        Route::get('/reports',  fn() => inertia('Billing/Reports'))->name('reports');
+        Route::get('/reports',  UsageReportController::class)->name('reports');
     });
 
     // ── Server / Settings ─────────────────────────────────────────────────

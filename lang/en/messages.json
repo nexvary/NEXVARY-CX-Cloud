@@ -402,5 +402,21 @@
     "description": "Display name",
     "timeout": "Ring timeout (seconds)",
     "save": "Save"
+  },
+  "usage_report": {
+    "title": "Rated call usage",
+    "select_tenant": "Select a tenant to view rated call usage.",
+    "rated_from": "Rated from",
+    "rated_to": "Rated through",
+    "apply": "Apply",
+    "invalid_dates": "Enter a valid date range.",
+    "empty": "No rated calls in this period.",
+    "account": "Billing account",
+    "destination": "Destination",
+    "calls": "Calls",
+    "billable_seconds": "Billable seconds",
+    "amount": "Amount",
+    "previous": "Previous",
+    "next": "Next"
   }
 }
