@@ -77,7 +77,8 @@ endpoint() {
         return 1
     }
     sed "s|__TONE__|$test_dir/$frequency.ulaw|" scripts/qa-parking-endpoint.xml >"$test_dir/endpoint-$sip_port.xml"
-    "${client[@]}" sipp -i "$client_ip" -mi "$client_ip" -bind_local -sf "$test_dir/endpoint-$sip_port.xml" \
+    # Registered endpoints can receive Sofia's voicemail MWI NOTIFY before INVITE.
+    "${client[@]}" sipp -aa -i "$client_ip" -mi "$client_ip" -bind_local -sf "$test_dir/endpoint-$sip_port.xml" \
         -p "$sip_port" "${media_options[@]}" -m 1 -t u1 -timeout 155 -nostdin >"$test_dir/endpoint-$sip_port.log" 2>&1 &
     pids+=("$!")
     for _ in {1..30}; do
