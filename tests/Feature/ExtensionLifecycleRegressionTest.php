@@ -10,6 +10,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\Process\InputStream;
+use Symfony\Component\Process\Process;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
@@ -62,6 +64,48 @@ it('disables and re-enables with a replacement password without touching another
     expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))
         ->toContain('synthetic-new-password');
     expect($this->configWriter->snapshotExtensionConfig($this->extension, $otherDomain))->toBe($otherXml);
+});
+
+it('keeps extension state intact while another process holds the configuration lock', function () {
+    $oldXml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $oldHash = $this->extension->getRawOriginal('sip_password');
+    $input = new InputStream();
+    $holder = new Process([
+        PHP_BINARY,
+        '-r',
+        <<<'PHP'
+        $lock = fopen($argv[1], 'c');
+        if (!$lock || !flock($lock, LOCK_EX)) {
+            exit(1);
+        }
+        echo "locked\n";
+        fflush(STDOUT);
+        fgets(STDIN);
+        fclose($lock);
+        PHP,
+        "{$this->confDir}/directory/.nexvary-extension.lock",
+    ], input: $input, timeout: 20);
+    $holder->start();
+
+    try {
+        expect($holder->waitUntil(fn ($type, $output) => str_contains($output, 'locked')))->toBeTrue();
+
+        $this->actingAs($this->admin)->postJson($this->endpoint, ['enabled' => false])->assertStatus(503);
+        $extension = $this->extension->fresh();
+        expect($extension->enabled)->toBeTrue()
+            ->and($extension->getRawOriginal('sip_password'))->toBe($oldHash)
+            ->and($this->configWriter->snapshotExtensionConfig($extension, $this->domain))->toBe($oldXml)
+            ->and($this->configWriter->hasPendingExtensionOperation())->toBeFalse();
+    } finally {
+        $input->write("\n");
+        $input->close();
+        $holder->wait();
+    }
+
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    $this->fs->shouldReceive('revokeRegistrations')->once()->with('1001', $this->domain)->andReturn(true);
+    $this->postJson($this->endpoint, ['enabled' => false])->assertOk()->assertJson(['enabled' => false]);
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBeNull();
 });
 
 it('restores the original directory entry when disable reload fails', function () {

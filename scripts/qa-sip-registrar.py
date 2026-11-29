@@ -15,10 +15,12 @@ def md5(value: str) -> str:
 
 realm = "nexvary-ci"
 username = "nexvary-gateway"
-password = os.environ["QA_GATEWAY_PASSWORD"]
+original_password = os.environ["QA_GATEWAY_PASSWORD"]
+rotated_password = os.environ["QA_GATEWAY_ROTATED_PASSWORD"]
 directory = Path(os.environ["QA_GATEWAY_TEST_DIR"])
 nonce = secrets.token_hex(24)
-accepted = 0
+registrations = set()
+rejected = 0
 
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as registrar:
     registrar.bind(("127.0.0.1", 5097))
@@ -48,24 +50,37 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as registrar:
                 for key, quoted, plain in re.findall(r'(\w+)=(?:"([^"]*)"|([^,\s]+))', headers["authorization"])
             }
             uri = request.split()[1]
-            ha1 = md5(f"{username}:{realm}:{password}")
+            transaction = (headers["call-id"], headers["cseq"])
+            contact = headers.get("contact", "")
+            expiry = headers.get("expires", "3600")
+            unregistering = expiry == "0" or re.search(r"(?:^|;)expires=0(?:;|$)", contact) is not None
+            # Rotate after the second distinct successful registration, which tests reuse.
+            current = rotated_password if len(registrations) >= 2 else original_password
+            allowed_passwords = (current,)
+            if unregistering or transaction in registrations:
+                allowed_passwords = (original_password, rotated_password)
+
             ha2 = md5(f"REGISTER:{uri}")
-            expected = md5(f"{ha1}:{nonce}:{ha2}")
+            expected_responses = [
+                md5(f"{md5(f'{username}:{realm}:{password}')}:{nonce}:{ha2}")
+                for password in allowed_passwords
+            ]
             authenticated = (
                 fields.get("username") == username and fields.get("realm") == realm
                 and fields.get("nonce") == nonce and fields.get("uri") == uri
-                and hmac.compare_digest(fields.get("response", ""), expected)
+                and any(hmac.compare_digest(fields.get("response", ""), expected)
+                        for expected in expected_responses)
             )
             if authenticated:
                 status = "200 OK"
-                contact = headers.get("contact", "")
-                expiry = headers.get("expires", "3600")
                 extra = [f"Contact: {contact}", f"Expires: {expiry}"] if contact else []
-                if expiry != "0" and not re.search(r"(?:^|;)expires=0(?:;|$)", contact):
-                    accepted += 1
-                    (directory / "accepted").write_text(str(accepted))
+                if not unregistering:
+                    registrations.add(transaction)
+                    (directory / "accepted").write_text(str(len(registrations)))
             else:
                 status, extra = "403 Forbidden", []
+                rejected += 1
+                (directory / "rejected").write_text(str(rejected))
 
         destination = headers["to"]
         if ";tag=" not in destination:

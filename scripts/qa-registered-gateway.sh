@@ -2,9 +2,10 @@
 set -euo pipefail
 export QA_GATEWAY_TEST_DIR
 QA_GATEWAY_TEST_DIR="$(mktemp -d)"
-export QA_GATEWAY_PASSWORD
+export QA_GATEWAY_PASSWORD QA_GATEWAY_ROTATED_PASSWORD
 QA_GATEWAY_PASSWORD="$(openssl rand -hex 16)"
-printf '::add-mask::%s\n' "$QA_GATEWAY_PASSWORD"
+QA_GATEWAY_ROTATED_PASSWORD="$(openssl rand -hex 16)"
+printf '::add-mask::%s\n' "$QA_GATEWAY_PASSWORD" "$QA_GATEWAY_ROTATED_PASSWORD"
 python3 scripts/qa-sip-registrar.py &
 registrar=$!
 trap 'kill "$registrar" 2>/dev/null || true; rm -rf "$QA_GATEWAY_TEST_DIR"' EXIT
@@ -15,7 +16,7 @@ for attempt in {1..30}; do
 done
 test -f "$QA_GATEWAY_TEST_DIR/ready"
 
-docker compose --env-file deploy/.env exec -T -e QA_GATEWAY_PASSWORD app php <<'PHP'
+docker compose --env-file deploy/.env exec -T -e QA_GATEWAY_PASSWORD -e QA_GATEWAY_ROTATED_PASSWORD app php <<'PHP'
 <?php
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
@@ -33,30 +34,45 @@ $lifecycle = $app->make(App\Services\PBX\TrunkLifecycleService::class);
 $pbx = $app->make(App\Services\PBX\FreeSwitchService::class);
 $writer = $app->make(App\Services\PBX\FusionPbxConfigService::class);
 $name = "nexvary-{$trunk->id}";
-$awaitRegistration = function () use ($pbx, $name): void {
+$awaitState = function (string $expected) use ($pbx, $name): void {
     for ($i = 0; $i < 40; $i++) {
-        if (preg_match('/^State\s+REGED\s*$/m', $pbx->api("sofia status gateway {$name}") ?: '')) {
+        if (preg_match('/^State\s+(?:' . $expected . ')\s*$/m', $pbx->api("sofia status gateway {$name}") ?: '')) {
             return;
         }
         usleep(500000);
     }
-    throw new RuntimeException('Sofia did not reach REGED with the isolated registrar.');
+    throw new RuntimeException('Sofia did not reach the expected registration state.');
 };
 try {
     $lifecycle->update($trunk, ['enabled' => true], getenv('QA_GATEWAY_PASSWORD'));
-    $awaitRegistration();
+    $awaitState('REGED');
     if (!$lifecycle->update($trunk, ['enabled' => false], allowOfflineDisable: true)
         || $writer->snapshotTrunkConfig($trunk) !== null) {
         throw new RuntimeException('The registered gateway did not disable cleanly.');
     }
     $lifecycle->update($trunk, ['enabled' => true]);
-    $awaitRegistration();
+    $awaitState('REGED');
     echo "Sofia re-registered after activation with the saved credential.\n";
+
+    $lifecycle->update($trunk, ['enabled' => false], allowOfflineDisable: true);
+    $lifecycle->update($trunk, ['enabled' => true]);
+    $awaitState('FAIL_WAIT|FAILED|TIMEOUT');
+    echo "Sofia reported failed registration after the registrar rotated its credential.\n";
+
+    $replacement = getenv('QA_GATEWAY_ROTATED_PASSWORD');
+    $lifecycle->update($trunk, ['enabled' => true], $replacement);
+    $awaitState('REGED');
+    $stored = $trunk->fresh();
+    if ($stored->sip_secret !== $replacement || $stored->getRawOriginal('sip_secret') === $replacement) {
+        throw new RuntimeException('The gateway did not retain the encrypted replacement credential.');
+    }
+    echo "Sofia registered after applying the encrypted replacement credential.\n";
 } finally {
     $pbx->api("sofia profile external killgw {$name}");
     $writer->deleteTrunkConfig($trunk);
     $trunk->delete();
 }
 PHP
-test "$(cat "$QA_GATEWAY_TEST_DIR/accepted")" -ge 2
-echo 'PASS: the isolated registrar accepted two independently authenticated registrations.'
+test "$(cat "$QA_GATEWAY_TEST_DIR/accepted")" -ge 3
+test "$(cat "$QA_GATEWAY_TEST_DIR/rejected")" -ge 1
+echo 'PASS: credential reuse, rejected registration and recovery after credential rotation.'
