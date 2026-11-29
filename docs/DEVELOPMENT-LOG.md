@@ -508,3 +508,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - PostgreSQL regression verified the new route validation and the existing DB/XML rollback. In isolated FreeSWITCH 1.10.11, SIPp INFO digits 1 and 2 entered the submenu and bridged to extension 1002. RTP increased 82/82 and 76/76 (incoming/outgoing). Invalid digits, missing input, a foreign context and a disabled menu failed safely.
 - The ordered ringing fixture verified busy progression with RTP of 70/70 and 69/68. The simultaneous fixture verified SIP CANCEL, 200, 487 and ACK for the losing leg. The winning bridge kept RTP of 69/68 and 69/68 until BYE.
 - CX04-001, CX04-002 and CX04-005 remain Partial. Next tests cover RTP telephone events, localized greetings, no-answer/fallback, managed agent distribution and authorized Android controls. [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) remains unmerged.
+
+## 2026-11-29 — CX12 icons, account language and information pages
+
+- Bundled 16 original Microsoft Fluent UI System Icons — Color SVGs, pinned to 1.1.347 under MIT. Web dashboard cards and primary sidebar share the registry. The [bilingual icon design guide](design/ICON-DESIGN-SYSTEM.md) records asset provenance, accessibility and sizes.
+- The signed-in Arabic/English preference now saves to the account. Chromium verified that switching direction left the guide's search query intact. The About System guide has a labeled search and working keyboard disclosure. About Developer shows the correct application license designation, the verified company website link and separate component notices.
+- Local Chromium 156 connected to the running Laravel and PostgreSQL lab and passed English and Arabic at 1440×900 and 390×844, with captures in Day and Night. PHP passed a focused account preference and isolation test (19 assertions). TypeScript, ESLint, Vite and locale checks passed.
+- CX12-009 and CX12-010 move to Verified. The total is 28 of 226 (12.39%). Multicolor coverage on additional module screens and Android remains open. [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) remains unmerged.

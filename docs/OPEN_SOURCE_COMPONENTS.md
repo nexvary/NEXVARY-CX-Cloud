@@ -88,3 +88,7 @@ The Docker image is built separately and published to GHCR.
 ---
 
 *Last updated: 2026-11-23*
+
+## Microsoft Fluent UI System Icons — Color
+
+The web dashboard cards and sidebar bundle selected original SVGs from version 1.1.347. The upstream MIT license and attribution are vendored with the assets. See the [icon design system](design/ICON-DESIGN-SYSTEM.md).

@@ -350,6 +350,8 @@
     "step_complete_desc": "Your system is ready"
   },
   "common": {
+    "language": "Language",
+    "language_save_error": "Could not save the language. Try again.",
     "next": "Next",
     "back": "Back",
     "save": "Save",

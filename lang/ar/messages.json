@@ -350,6 +350,8 @@
     "step_complete_desc": "نظامك جاهز"
   },
   "common": {
+    "language": "اللغة",
+    "language_save_error": "تعذّر حفظ اللغة. حاول مرة أخرى.",
     "next": "التالي",
     "back": "السابق",
     "save": "حفظ",

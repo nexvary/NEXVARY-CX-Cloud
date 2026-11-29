@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**26 / 226 = 11.50%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**28 / 226 = 12.39%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
 | Partial | 122 | Some behavior exists and acceptance has uncovered or untested requirements. |
-| Implemented | 3 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 26 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
+| Verified | 28 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -259,15 +259,15 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX12-001 | Glossy deep black / metallic silver | Partial | `resources/js/layouts/AppLayout.tsx`, `resources/` | [Q8] browser screenshots | Verify coverage across all requested web and Android pages. |
-| CX12-002 | Meaningful multicolor icons | Partial | `resources/js/layouts/AppLayout.tsx`, `resources/js/pages/Dashboard/Index.tsx` | [Q8] labeled module colors observed | Verify multicolor semantic icons across modules and themes. |
+| CX12-002 | Meaningful multicolor icons | Partial | `resources/js/components/icons/`, `resources/js/layouts/AppLayout.tsx`, `resources/js/pages/Dashboard/Index.tsx` | [L21] original Fluent UI Color assets in dashboard cards and the primary web sidebar in both languages and themes | Extend the icon registry coverage to remaining modules and Android. |
 | CX12-003 | Neon green / red status accents | Partial | `resources/js/pages/Dashboard/Index.tsx` | [Q8] screenshots and status labels | Review state colors and redundant labels across modules. |
 | CX12-004 | Accessible contrast | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX12-005 | Responsive desktop / mobile | Partial | `resources/js/layouts/AppLayout.tsx`, `scripts/qa-installation.mjs` | [Q8] four setup/dashboard cases and [Q5] catalog at 390/1440 px | Extend responsive checks to remaining surfaces. |
-| CX12-006 | Bilingual Arabic / English RTL / LTR | Partial | `lang/`, `scripts/check-translations.js` | [A8] locale coverage and [Q8] Arabic/English screenshots | Verify all page strings and native RTL layouts. |
+| CX12-006 | Bilingual Arabic / English RTL / LTR | Partial | `lang/`, `scripts/check-translations.js`, `app/Http/Controllers/Settings/LocaleController.php` | [L21] locale persisted by account, bilingual views and no loss of the guide search while switching language | Verify all page strings and native RTL layouts. |
 | CX12-007 | Guided setup | Verified | `resources/js/pages/Install/Wizard.tsx`, `scripts/qa-installation.mjs` | [Q8] bilingual Chromium wizard with connection failure and retry | — |
 | CX12-008 | Contextual help | Partial | `resources/js/pages/Info/Help.tsx` | Static inventory [T], help surface | Verify practical bilingual task guidance. |
-| CX12-009 | About System page | Implemented | `resources/js/pages/Info/About.tsx`, `routes/web.php` | Static inventory [T], independent page | Verify accessible content and navigation in both themes. |
-| CX12-010 | About Developer page | Implemented | `resources/js/pages/Info/Developer.tsx`, `routes/web.php` | Static inventory [T], independent page | Verify identity, current attribution and accessibility. |
+| CX12-009 | About System page | Verified | `resources/js/pages/Info/About.tsx`, `scripts/qa-installation.mjs` | [L21] authenticated navigation, accessible search and keyboard disclosure tested in Chromium in both themes, languages and viewport classes | — |
+| CX12-010 | About Developer page | Verified | `resources/js/pages/Info/Developer.tsx`, `scripts/qa-installation.mjs` | [L21] authenticated navigation, Nexvary identity, website and license attribution tested in Chromium in both themes, languages and viewport classes | — |
 | CX12-011 | Contact Developer function | Partial | `resources/js/pages/Info/Developer.tsx` | Static inventory [T], developer surface | Provide working independent support transport and consent-controlled attachments. |
 | CX12-012 | Day / Night UI themes | Partial | `resources/js/layouts/AppLayout.tsx`, `scripts/qa-installation.mjs` | [Q8] localized theme switch and persistence across reload in Chromium | Verify Android equivalents and broad contrast. |
 | CX12-013 | Real operational data in dashboard | Partial | `resources/js/pages/Dashboard/Index.tsx`, `tests/Feature/DashboardTest.php` | [A9] dashboard tests with application data | Inventory and replace remaining simulated metrics. |
@@ -346,6 +346,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l18"></a>L18 | Local Docker, Laravel, PostgreSQL, Redis and real Sofia/SIPp transfer plus RTP on both endpoint legs | CX03 transfer batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-call-transfer) |
 | <a id="l19"></a>L19 | Isolated Docker, FreeSWITCH 1.10.11 and SIPp/PCMU. PostgreSQL regression includes scoped hold/resume denial. | CX03 hold/resume batch on draft PR #10 | [Harness](../scripts/qa-live-hold.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-and-resume) |
 | <a id="l20"></a>L20 | Isolated Docker, FreeSWITCH 1.10.11, PostgreSQL/Redis, SIPp INFO, cancellation and G.711/PCMU media | CX04 IVR and ringing batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh), [ringing harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-ivr-submenus-and-simultaneous-ringing) |
+| <a id="l21"></a>L21 | Local Chromium 156, Laravel and PostgreSQL, Arabic/English, Day/Night, 1440×900 and 390×844 | CX12 icons and information batch on draft PR #10 | [Browser tests](../scripts/qa-installation.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx12-icons-account-language-and-information-pages) |
 
 [T]: #t
 [A7]: #a7
@@ -372,3 +373,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L18]: #l18
 [L19]: #l19
 [L20]: #l20
+[L21]: #l21

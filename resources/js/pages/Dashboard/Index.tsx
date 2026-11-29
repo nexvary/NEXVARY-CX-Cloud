@@ -1,11 +1,11 @@
 import { Link } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import {
-    Headphones, Phone, MessageSquare, Users, CreditCard,
-    Video, Bot, Settings, Plus, ChevronRight,
+    Plus, ChevronRight,
     Server, Database, Radio, ArrowRight, ArrowLeft,
 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
+import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
 
 interface Trunk { id: string; name: string; host: string; enabled: boolean }
 interface Services { freeswitch: boolean; database: boolean; redis: boolean }
@@ -30,7 +30,7 @@ const useModules = () => {
             key: 'call_center',
             title: t('nav.call_center'),
             desc: t('dashboard.hub_call_center_desc'),
-            icon: Headphones,
+            icon: 'contactCenter',
             href: '/call-center/live',
             color: 'var(--nx-blue)',
             glow: 'var(--nx-glow-blue-e)',
@@ -40,7 +40,7 @@ const useModules = () => {
             key: 'pbx',
             title: t('nav.pbx'),
             desc: t('dashboard.hub_telephony_desc'),
-            icon: Phone,
+            icon: 'telephony',
             href: '/pbx/extensions',
             color: 'var(--nx-pink)',
             glow: 'var(--nx-glow-pink)',
@@ -50,7 +50,7 @@ const useModules = () => {
             key: 'sms',
             title: t('nav.sms'),
             desc: t('dashboard.hub_messages_desc'),
-            icon: MessageSquare,
+            icon: 'messages',
             href: '/sms',
             color: 'var(--nx-blue)',
             glow: 'var(--nx-glow-blue-e)',
@@ -60,7 +60,7 @@ const useModules = () => {
             key: 'crm',
             title: t('nav.crm'),
             desc: t('dashboard.hub_crm_desc'),
-            icon: Users,
+            icon: 'crm',
             href: '/crm/contacts',
             color: 'var(--nx-pink)',
             glow: 'var(--nx-glow-pink)',
@@ -70,7 +70,7 @@ const useModules = () => {
             key: 'billing',
             title: t('nav.billing'),
             desc: t('dashboard.hub_billing_desc'),
-            icon: CreditCard,
+            icon: 'billing',
             href: '/billing/accounts',
             color: 'var(--nx-green)',
             glow: 'var(--nx-glow-green)',
@@ -80,7 +80,7 @@ const useModules = () => {
             key: 'collaboration',
             title: t('nav.call_center') + ' — WebRTC',
             desc: t('dashboard.hub_collaboration_desc'),
-            icon: Video,
+            icon: 'video',
             href: '/call-center/live',
             color: '#8b5cf6',
             glow: '0 0 20px rgba(139,92,246,0.3)',
@@ -90,7 +90,7 @@ const useModules = () => {
             key: 'voice_ai',
             title: t('nav.voice_ai'),
             desc: t('dashboard.hub_voice_ai_desc'),
-            icon: Bot,
+            icon: 'voiceAi',
             href: '/voice-ai',
             color: 'var(--nx-pink)',
             glow: 'var(--nx-glow-pink)',
@@ -100,13 +100,13 @@ const useModules = () => {
             key: 'settings',
             title: t('nav.settings'),
             desc: t('dashboard.hub_system_desc'),
-            icon: Settings,
+            icon: 'settings',
             href: '/settings/server',
             color: 'var(--nx-blue)',
             glow: 'var(--nx-glow-blue-e)',
             muted: 'var(--nx-blue-muted)',
         },
-    ];
+    ] as const;
 };
 
 // ── Dot status indicator ──────────────────────────────────────────────────────
@@ -235,9 +235,9 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
 // ── Module Card ───────────────────────────────────────────────────────────────
 
 const ModuleCard: React.FC<{
-    title: string; desc: string; icon: React.ElementType;
+    title: string; desc: string; icon: ProductIconName;
     href: string; color: string; glow?: string; muted: string;
-}> = ({ title, desc, icon: Icon, href, color, muted }) => (
+}> = ({ title, desc, icon, href, color, muted }) => (
     <Link
         href={href}
         className="nx-card group relative overflow-hidden flex items-center gap-4 p-4 transition-all hover:scale-[1.02]"
@@ -261,7 +261,7 @@ const ModuleCard: React.FC<{
             className="relative z-10 shrink-0 w-11 h-11 rounded-xl flex items-center justify-center transition-all group-hover:scale-110"
             style={{ background: muted, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08)` }}
         >
-            <Icon className="w-5 h-5" style={{ color, filter: `drop-shadow(0 0 6px ${color})` }} />
+            <ProductIcon name={icon} />
         </div>
 
         {/* Text */}

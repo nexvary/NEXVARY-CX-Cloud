@@ -1,20 +1,23 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import axios from 'axios';
 import {
-  LayoutDashboard, Phone, Users, MessageSquare, Mail, Ticket,
-  CreditCard, BarChart3, Settings, Shield, Server, ChevronDown,
-  Bell, Search, LogOut, User, Mic, PhoneCall,
-  Menu, X, Radio, Voicemail, GitBranch, Layers, Building2,
-  Bot, FileText, Package, Hash, HelpCircle, Info, Code2, Smartphone,
+  Ticket, type LucideIcon,
+  ChevronDown,
+  Bell, Search, LogOut, User, PhoneCall,
+  Menu, X, Radio, Voicemail,
+  FileText, Package, Hash, HelpCircle, Info, Code2, Smartphone,
   Sun, Moon, ArrowLeftRight, ShieldOff, Clock, Music
 } from 'lucide-react';
+import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
 
 interface PageProps {
   auth: {
     user: { id?: string; name: string; email?: string; role?: string };
     roles?: string[];
   };
+  locale?: string;
   fusionPbx?: boolean;
   pbxStatus?: {
     connected: boolean;
@@ -36,7 +39,7 @@ interface PageProps {
 interface NavItem {
   label: string;
   href: string;
-  icon: React.ElementType;
+  icon: LucideIcon | ProductIconName;
   badge?: number;
   roles?: string[];
   children?: NavItem[];
@@ -76,109 +79,109 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }): N
     {
       label: t('nav.dashboard'),
       href: '/dashboard',
-      icon: LayoutDashboard,
+      icon: 'dashboard',
     },
     {
       label: t('nav.administration'),
       href: '/admin',
-      icon: Shield,
+      icon: 'security',
     },
     {
       label: t('nav.call_freeze'),
       href: '/admin/call-freeze',
-      icon: Phone,
+      icon: 'telephony',
     },
     {
       label: t('nav.pbx'),
       href: '#pbx',
-      icon: Phone,
+      icon: 'telephony',
       children: [
-        { label: t('nav.extensions'), href: '/pbx/extensions', icon: Phone },
-        { label: t('nav.trunks'), href: '/pbx/trunks', icon: Server },
+        { label: t('nav.extensions'), href: '/pbx/extensions', icon: 'telephony' },
+        { label: t('nav.trunks'), href: '/pbx/trunks', icon: 'gateway' },
         { label: t('nav.did_numbers'), href: '/pbx/dids', icon: Hash },
-        { label: t('nav.inbound_routes'), href: '/pbx/inbound-routes', icon: GitBranch },
-        { label: t('nav.outbound_routes'), href: '/pbx/outbound-routes', icon: GitBranch },
-        { label: t('nav.ivr'), href: '/pbx/ivr', icon: Layers },
-        { label: t('nav.call_queues'), href: '/pbx/queues', icon: Users },
+        { label: t('nav.inbound_routes'), href: '/pbx/inbound-routes', icon: 'routing' },
+        { label: t('nav.outbound_routes'), href: '/pbx/outbound-routes', icon: 'routing' },
+        { label: t('nav.ivr'), href: '/pbx/ivr', icon: 'routing' },
+        { label: t('nav.call_queues'), href: '/pbx/queues', icon: 'agents' },
         { label: t('nav.ring_groups'), href: '/pbx/ring-groups', icon: Radio },
         { label: t('nav.voicemail'), href: '/pbx/voicemail', icon: Voicemail },
-        { label: t('nav.sip_profiles'), href: '/pbx/sip-profiles', icon: Settings },
-        { label: t('nav.dialplan_rules'), href: '/pbx/dialplan-rules', icon: GitBranch },
+        { label: t('nav.sip_profiles'), href: '/pbx/sip-profiles', icon: 'settings' },
+        { label: t('nav.dialplan_rules'), href: '/pbx/dialplan-rules', icon: 'routing' },
         { label: t('nav.number_translations'), href: '/pbx/number-translations', icon: ArrowLeftRight },
         { label: t('nav.device_provisions'), href: '/pbx/device-provisions', icon: Smartphone },
         { label: t('nav.blacklist'), href: '/pbx/blacklist', icon: ShieldOff },
         { label: t('nav.business_hours'), href: '/pbx/business-hours', icon: Clock },
         { label: t('nav.moh'), href: '/pbx/moh', icon: Music },
         { label: t('nav.feature_codes'), href: '/pbx/feature-codes', icon: Hash },
-        { label: t('nav.agents'), href: '/pbx/agents', icon: Users },
+        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents' },
       ],
     },
     {
       label: t('nav.call_center'),
       href: '#callcenter',
-      icon: Mic,
+      icon: 'contactCenter',
       children: [
-        { label: t('nav.live_calls'), href: '/call-center/live', icon: PhoneCall },
+        { label: t('nav.live_calls'), href: '/call-center/live', icon: 'telephony' },
         { label: t('nav.call_records'), href: '/call-center/records', icon: FileText },
-        { label: t('nav.recordings'), href: '/call-center/recordings', icon: Mic },
-        { label: t('nav.agents'), href: '/call-center/agents', icon: Users },
+        { label: t('nav.recordings'), href: '/call-center/recordings', icon: 'recordings' },
+        { label: t('nav.agents'), href: '/call-center/agents', icon: 'agents' },
       ],
     },
     {
       label: t('nav.sms'),
       href: '/sms',
-      icon: MessageSquare,
+      icon: 'messages',
       badge: unread.sms,
     },
     {
       label: t('nav.email'),
       href: '/email',
-      icon: Mail,
+      icon: 'email',
       roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.crm'),
       href: '#crm',
-      icon: Building2,
+      icon: 'crm',
       children: [
-        { label: t('nav.contacts'), href: '/crm/contacts', icon: Users },
+        { label: t('nav.contacts'), href: '/crm/contacts', icon: 'agents' },
         { label: t('nav.tickets'), href: '/crm/tickets', icon: Ticket, badge: unread.tickets },
       ],
     },
     {
       label: t('nav.billing'),
       href: '#billing',
-      icon: CreditCard,
+      icon: 'billing',
       roles: ['superadmin', 'admin'],
       children: [
-        { label: t('nav.accounts'), href: '/billing/accounts', icon: CreditCard },
-        { label: t('nav.rate_tables'), href: '/billing/rates', icon: BarChart3 },
+        { label: t('nav.accounts'), href: '/billing/accounts', icon: 'billing' },
+        { label: t('nav.rate_tables'), href: '/billing/rates', icon: 'reports' },
         { label: t('nav.invoices'), href: '/billing/invoices', icon: FileText },
-        { label: t('nav.reports'), href: '/billing/reports', icon: BarChart3 },
+        { label: t('nav.reports'), href: '/billing/reports', icon: 'reports' },
       ],
     },
     {
       label: t('nav.voice_ai'),
       href: '/voice-ai',
-      icon: Bot,
+      icon: 'voiceAi',
       roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.reports'),
       href: '/reports',
-      icon: BarChart3,
+      icon: 'reports',
     },
     {
       label: t('nav.settings'),
       href: '#settings',
-      icon: Settings,
+      icon: 'settings',
       roles: ['superadmin', 'admin'],
       children: [
-        { label: t('nav.organization'), href: '/settings/organization', icon: Building2 },
-        { label: t('nav.users'), href: '/settings/users', icon: Users },
-        { label: t('nav.security'), href: '/settings/security', icon: Shield },
-        { label: t('nav.server'), href: '/settings/server', icon: Server },
-        { label: t('nav.mfa_setup'), href: '/settings/mfa/enroll', icon: Shield },
+        { label: t('nav.organization'), href: '/settings/organization', icon: 'crm' },
+        { label: t('nav.users'), href: '/settings/users', icon: 'agents' },
+        { label: t('nav.security'), href: '/settings/security', icon: 'security' },
+        { label: t('nav.server'), href: '/settings/server', icon: 'gateway' },
+        { label: t('nav.mfa_setup'), href: '/settings/mfa/enroll', icon: 'security' },
         { label: t('nav.mobile_pairing'), href: '/settings/devices/pair', icon: Smartphone },
         { label: t('nav.integrations'), href: '/settings/integrations', icon: Package },
         { label: t('nav.backup'), href: '/settings/backup', icon: FileText },
@@ -213,11 +216,13 @@ const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth 
     return (
       <div>
         <button
+          type="button"
+          aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
           className={`nx-nav-item w-full text-start ${expanded ? 'text-nx-primary' : ''}`}
           style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
         >
-          <Icon className="w-4 h-4 shrink-0" />
+          {typeof Icon === 'string' ? <ProductIcon name={Icon} size={20} /> : <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />}
           <span className="flex-1">{item.label}</span>
           <ChevronDown
             className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
@@ -237,10 +242,11 @@ const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth 
   return (
     <Link
       href={item.href}
+      aria-current={isActive ? 'page' : undefined}
       className={`nx-nav-item ${isActive ? 'active' : ''}`}
       style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
     >
-      <Icon className="w-4 h-4 shrink-0" />
+      {typeof Icon === 'string' ? <ProductIcon name={Icon} size={20} /> : <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />}
       <span className="flex-1">{item.label}</span>
       {item.badge && item.badge > 0 ? (
         <span className="nx-badge nx-badge-red text-xs px-1.5 py-0 min-w-[18px] text-center">
@@ -305,6 +311,27 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   );
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [theme, toggleTheme] = useTheme();
+  const [savingLocale, setSavingLocale] = useState(false);
+  const [localeError, setLocaleError] = useState(false);
+  const locale = rawProps.locale === 'ar' ? 'ar' : 'en';
+
+  useEffect(() => {
+    void i18n.changeLanguage(locale);
+  }, [i18n, locale]);
+
+  const saveLocale = async (value: string) => {
+    setSavingLocale(true);
+    setLocaleError(false);
+    try {
+      const { data } = await axios.patch<{ locale: 'ar' | 'en' }>('/settings/preferences/locale', { locale: value });
+      await i18n.changeLanguage(data.locale);
+      router.replaceProp('locale', data.locale);
+    } catch {
+      setLocaleError(true);
+    } finally {
+      setSavingLocale(false);
+    }
+  };
 
   // Set document direction from locale
   useEffect(() => {
@@ -316,12 +343,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const languages = [
     { code: 'ar', label: 'العربية' },
     { code: 'en', label: 'English' },
-    { code: 'tr', label: 'Türkçe' },
-    { code: 'es', label: 'Español' },
-    { code: 'fr', label: 'Français' },
-    { code: 'de', label: 'Deutsch' },
-    { code: 'fa', label: 'فارسی' },
-    { code: 'ur', label: 'اردو' },
   ];
 
   return (
@@ -397,13 +418,15 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
           <select
             className="nx-btn-ghost gap-1.5 text-sm text-xs bg-transparent border-0 cursor-pointer"
             value={i18n.language}
-            onChange={(e) => i18n.changeLanguage(e.target.value)}
+            disabled={savingLocale}
+            onChange={e => void saveLocale(e.target.value)}
             aria-label={t('common.language')}
           >
             {languages.map(lang => (
               <option key={lang.code} value={lang.code}>{lang.label}</option>
             ))}
           </select>
+          {localeError && <span role="alert" className="absolute end-0 top-full z-50 min-w-36 rounded-lg border border-nx-border bg-nx-card p-2 text-xs text-nx-primary">{t('common.language_save_error')}</span>}
         </div>
 
         {/* User Menu */}

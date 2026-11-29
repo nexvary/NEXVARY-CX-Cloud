@@ -35,6 +35,10 @@ const record = async (name, result = 'pass') => {
 };
 
 const checkDashboardCards = async () => {
+    const icons = page.getByTestId('dashboard-modules').locator('img[data-product-icon]');
+    await icons.last().waitFor();
+    assert.equal(await icons.count(), 8);
+    assert.ok(await icons.evaluateAll(images => images.every(image => image.complete && image.naturalWidth === 24 && image.alt === '')));
     const headings = page.getByTestId('dashboard-modules').getByRole('heading', { level: 2 });
     assert.equal(await headings.count(), 8, 'Dashboard module titles are missing');
     const clipped = await headings.evaluateAll(items => items.filter(heading => {
@@ -198,6 +202,56 @@ try {
         await catalog.getByRole('link', { name: label, exact: true }).waitFor();
     }
     await record('22-sip-provider-catalog');
+
+    const openInformation = async (slug) => {
+        if (view === 'mobile') {
+            const toggle = page.locator('button[aria-controls="app-navigation"]');
+            if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        }
+        const navigation = page.locator('#app-navigation');
+        const link = navigation.locator(`a[href="/info/${slug}"]`);
+        if (!await link.isVisible()) {
+            const group = navigation.locator('button[aria-expanded]').filter({
+                hasText: locale === 'ar' ? 'معلومات' : 'Info',
+            });
+            await group.click();
+        }
+        await link.click();
+        await page.waitForURL(`**/info/${slug}`);
+    };
+
+    await openInformation('about');
+    const searchGuide = page.getByRole('textbox', { name: locale === 'ar' ? 'ابحث في الدليل' : 'Search the guide' });
+    const systemQuestion = page.getByRole('button', {
+        name: locale === 'ar' ? 'ما متطلبات الخادم؟' : 'What are the server requirements?',
+    });
+    await searchGuide.fill(locale === 'ar' ? 'متطلبات الخادم' : 'server requirements');
+    await systemQuestion.focus();
+    await systemQuestion.press('Enter');
+    assert.equal(await systemQuestion.getAttribute('aria-expanded'), 'true');
+    await page.getByText(/Debian 13.*Ubuntu 24.04/).waitFor();
+    const language = page.locator('header select').filter({ has: page.locator('option[value="ar"]') });
+    const otherLocale = locale === 'ar' ? 'en' : 'ar';
+    const savePreference = (languageCode) => Promise.all([
+        page.waitForResponse(response => response.url().endsWith('/settings/preferences/locale') && response.ok()),
+        language.selectOption(languageCode),
+    ]);
+    await savePreference(otherLocale);
+    await page.locator(`html[lang="${otherLocale}"]`).waitFor();
+    assert.equal(await searchGuide.inputValue(), locale === 'ar' ? 'متطلبات الخادم' : 'server requirements');
+    await savePreference(locale);
+    await page.locator(`html[lang="${locale}"]`).waitFor();
+    await record('23-about-system-night');
+    await switchToDay.click();
+    await record('23-about-system-day');
+
+    await openInformation('developer');
+    await page.getByRole('heading', { name: locale === 'ar' ? 'حول المطور' : 'About the Developer' }).waitFor();
+    await page.getByText(locale === 'ar' ? 'ملكية خاصة' : 'Proprietary', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'nexvary.com', exact: true }).getAttribute('href'), 'https://nexvary.com');
+    await record('24-about-developer-day');
+    await switchToNight.click();
+    await record('24-about-developer-night');
 
     if (view === 'mobile') {
         const toggle = page.locator('button[aria-controls="app-navigation"]');
