@@ -1636,4 +1636,3 @@ Partial · Moderate Development · 3–8 days · After ranked candidates.
 - **Acceptance run** — Verify the named workflow with the appropriate authorized integration and assert authorization, failure behavior and state after recovery.
 - **Dependencies** — Provider catalog, lab gateway/Sofia, admin client and relevant persistence/services.
 - **External prerequisite** — None identified at baseline.
-
