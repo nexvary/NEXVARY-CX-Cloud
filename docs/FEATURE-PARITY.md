@@ -77,7 +77,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-002 | Hold / resume | Verified | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-hold.sh` | [L19] live SIPp re-INVITE/ACK, HELD state, unchanged bridge, bidirectional RTP after resume, teardown and foreign/ended denial | Hold music audio is tracked under CX03-014. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
 | CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
-| CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-parking.sh` | [L14] real parked-call retrieval and cross-tenant denial | Verify directed and group pickup of ringing calls and concurrent demand. |
+| CX03-005 | Pickup | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ringing-pickup.sh` | [L39] opted-in ringing group, authenticated membership, atomic contention, original SIP CANCEL, bidirectional RTP and stale rejection | Complete directed pickup of individual extensions and exercise cancellation and recovery outside the group bridge. |
 | CX03-006 | DND | Verified | `app/Services/PBX/ExtensionService.php`, `app/Services/PBX/FusionPbxConfigService.php`, `scripts/qa-live-dnd.sh` | [L35] registered live endpoint rejected new calls with USER_BUSY, preserved active media and the other tenant, then routed normally after clearing DND | Managed tenant extension routing. Handset feature codes are tracked separately. |
 | CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
 | CX03-008 | Blacklist | Partial | `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php` | [A9] PHPUnit | Confirm actual call rejection and allowed calls. |
@@ -364,6 +364,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l36"></a>L36 | Isolated FreeSWITCH Sofia with actual UDP and TCP SIP endpoints and PostgreSQL credential comparison | CX02 live gateway edit batch on draft PR #10 | [Harness](../scripts/qa-live-gateway-edits.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-live-gateway-edits) |
 | <a id="l37"></a>L37 | Live FreeSWITCH/SIPp and Chromium using synthetic tenants | [`4c057eb`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4c057eb7a8e699c583ab3c8c3c385f19b7f5998e) | [Harness](../scripts/qa-live-ring-group.sh) and [browser captures](design/evidence/README.md#ring-group-fallbacks) |
 | <a id="l38"></a>L38 | Isolated Redis shared by two PHP processes, live FreeSWITCH and registered SIPp endpoints | CX03 transfer contention batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-transfer-contention) |
+| <a id="l39"></a>L39 | Local PostgreSQL, FreeSWITCH Sofia and SIPp digest for two synthetic tenants | CX03 ringing group pickup on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-ringing-group-pickup) |
 
 [T]: #t
 [A7]: #a7
@@ -408,3 +409,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L36]: #l36
 [L37]: #l37
 [L38]: #l38
+[L39]: #l39

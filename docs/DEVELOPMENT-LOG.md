@@ -650,3 +650,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The original source installer now applies the reviewed Docker hold patch before building, verifies its SHA-256 and source revision, and validates the resulting media source. The release bundle carries the canonical patch. Existing vendor packages and running FreeSWITCH installations retain their current update path.
 - The installer helper applied the patch twice idempotently to a checkout of the pinned source. It also accepted the packaged copy and rejected a modified copy. Native service and decoded RTP acceptance still require a complete isolated host installation. [Source and license record](security/DEPENDENCY-REVIEW.md#native-freeswitch-hold-patch)
+
+## 2026-11-29 — CX03 ringing group pickup
+
+- Ring groups can opt in to pickup by their enabled tenant members. The switch matches the tenant realm and authenticated SIP username before allowing the feature code. FreeSWITCH keeps and consumes the pending pickup leg under its native pickup mutex. The bridge timeout bounds the pending leg's lifetime.
+- SIPp confirmed a real 180 Ringing branch before competing authenticated pickup INVITEs. Exactly one member answered. The other member was rejected, the original ringing dialog received CANCEL and the connected legs both sent and received RTP. A same-tenant nonmember, a second tenant and a stale request after teardown were rejected.
+- CX03-005 remains Partial pending directed extension pickup and its recovery cases. This group path uses the switch's native claim and no application worker. No restart-based recovery result is recorded.
+- The prior [Docker integration run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46273844226) passed the bounded hold tone measurement, ring groups, DND, transfer contention and non-secret gateway edits.

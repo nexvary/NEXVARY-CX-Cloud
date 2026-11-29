@@ -127,6 +127,7 @@ class RingGroupController extends Controller
             'destination' => $destinationRules,
             'destination_type' => ['nullable', 'in:voicemail,ivr,extension'],
             'enabled' => ['boolean'],
+            'pickup_enabled' => ['boolean'],
             'members' => ['nullable', 'array', 'list', 'max:50'],
             'members.*' => ['required', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, 'distinct'],
         ]);

@@ -8,7 +8,7 @@ interface Member { id?: string; number: string; timeout: number }
 interface RingGroup {
   id?: string; name: string; extension: string;
   strategy: string; timeout: number; destination_type?: string;
-  destination?: string; enabled: boolean; members: Member[];
+  destination?: string; enabled: boolean; pickup_enabled?: boolean; members: Member[];
 }
 interface FallbackOption { value: string; label: string }
 const fallbackTypes = ['extension', 'ivr', 'voicemail'] as const;
@@ -28,6 +28,7 @@ const RingGroupForm: React.FC<Props> = ({ ringGroup, fallbackOptions }) => {
     destination_type: ringGroup?.destination_type ?? (ringGroup?.destination ? 'extension' : ''),
     destination: ringGroup?.destination ?? '',
     enabled: ringGroup?.enabled ?? true,
+    pickup_enabled: ringGroup?.pickup_enabled ?? false,
     members: members.map(m => m.number),
   });
 
@@ -155,6 +156,19 @@ const RingGroupForm: React.FC<Props> = ({ ringGroup, fallbackOptions }) => {
             <input type="checkbox" id="enabled" checked={data.enabled}
                    onChange={e => setData('enabled', e.target.checked)} className="rounded" />
             <label htmlFor="enabled" className="text-sm" style={{ color: 'var(--nx-silver)' }}>{t('ring_group_form.enabled')}</label>
+          </div>
+
+          <div className="space-y-1">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={data.pickup_enabled}
+                     onChange={event => setData('pickup_enabled', event.target.checked)} />
+              {t('ring_group_form.pickup')}
+            </label>
+            {data.pickup_enabled && (
+              <p className="text-sm text-nx-muted">
+                {t('ring_group_form.pickup_help')} <bdi dir="ltr">*2{data.extension}</bdi>
+              </p>
+            )}
           </div>
 
           <div className="flex gap-3 pt-2">

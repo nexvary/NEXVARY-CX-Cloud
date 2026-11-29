@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=scripts/qa-sip-call-fixture.sh
+source scripts/qa-sip-call-fixture.sh
+
+group() {
+    run_app_fixture scripts/qa-live-ring-group.php "$@"
+}
+
+cleanup() {
+    cleanup_calls
+    group delete >/dev/null || true
+    group pickup-nonmember-delete >/dev/null || true
+}
+trap cleanup EXIT
+trap 'echo "Ringing pickup lab failed at line $LINENO" >&2; tail -n 18 -- "$test_dir"/pick-*.log >&2 || true' ERR
+
+pickup() {
+    local tenant=$1 number=$2 port=$3 media_port=$4 secret=$CI_SIP_PASS_A
+    local -a media_options=(-mp "$media_port")
+    if [[ "$tenant" == b ]]; then secret=$CI_SIP_PASS_B; fi
+    secret=${5:-$secret}
+    if [[ "$sipp_help" == *-min_rtp_port* ]]; then
+        media_options=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port+3))")
+    fi
+    local scenario="$test_dir/pick-$port.xml"
+    sed -e "s|__TONE__|$test_dir/660.ulaw|"         -e "s|__ANSWERED__|$test_dir/answered-$port|"         -e "s|__REJECTED__|$test_dir/rejected-$port|"         scripts/qa-ringing-pickup-uac.xml > "$scenario"
+    "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local         -key caller "$number" -key domain "ci-tenant-$tenant.pbx.test" -s '*25290'         -au "$number" -ap "$secret" -p "$port" "${media_options[@]}" -m 1 -t u1 -timeout 17 -nostdin         >"$test_dir/pick-$port.log" 2>&1 &
+    pids+=("$!")
+}
+
+group pickup
+nonmember_secret=$(openssl rand -hex 16)
+group pickup-nonmember-create "$nonmember_secret"
+endpoint a 1001 5230 6700 440
+caller_pid=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+endpoint a 1002 5231 6704 550 scripts/qa-ring-cancel-endpoint.xml
+callee_pid=${pids[-1]}
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+wait_var "$caller" current_application bridge
+ringing=''
+for _ in {1..30}; do
+    ringing=$(fs 'show channels as json' | jq -r --arg host "$client_ip:5231" '
+        .rows[] | select(.callstate == "RINGING" and (.name | endswith($host))) | .uuid')
+    [[ "$ringing" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .1
+done
+[[ "$ringing" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$ringing")
+
+pickup b 1001 5232 6708
+foreign_pid=${pids[-1]}
+wait "$foreign_pid"
+[[ -f "$test_dir/rejected-5232" ]]
+
+pickup a 5299 5236 6724 "$nonmember_secret"
+wait "${pids[-1]}"
+[[ -f "$test_dir/rejected-5236" ]]
+
+pickup a 1001 5233 6712
+first_pid=${pids[-1]}
+pickup a 1002 5234 6716
+second_pid=${pids[-1]}
+for _ in {1..45}; do
+    if [[ -f "$test_dir/answered-5233" && -f "$test_dir/rejected-5234" ||
+          -f "$test_dir/answered-5234" && -f "$test_dir/rejected-5233" ]]; then break; fi
+    sleep .1
+done
+if [[ -f "$test_dir/answered-5233" ]]; then
+    [[ ! -f "$test_dir/answered-5234" && -f "$test_dir/rejected-5234" ]]
+else
+    [[ -f "$test_dir/answered-5234" && -f "$test_dir/rejected-5233" ]]
+fi
+wait "$callee_pid"
+retriever=$(fs "uuid_getvar $caller signal_bond")
+[[ "$retriever" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$retriever")
+verify_media "$caller" "$retriever" 'Ringing pickup'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$first_pid"
+wait "$second_pid"
+wait "$caller_pid"
+
+pickup a 1001 5235 6720
+wait "${pids[-1]}"
+[[ -f "$test_dir/rejected-5235" ]]
+echo 'Exactly one member won the ringing call. SIPp confirmed cancellation, bidirectional media, and rejection of a nonmember, the other tenant, and stale requests.'

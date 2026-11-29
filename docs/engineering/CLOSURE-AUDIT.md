@@ -75,6 +75,10 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 | 63 · Reserve | [CX07-011 — Audit](#cx07-011) | Integration Completion | 2–5 days |
 | 64 · Reserve | [CX13-004 — Provider-specific capabilities documented](#cx13-004) | Integration Completion | 2–5 days |
 
+## Current closure candidates
+
+The historical ranking includes 44 primary candidates, seven of which now pass, leaving 37 open primary candidates. Keep the 20 reserve candidates available when a primary requirement depends on an unavailable host, release artifact, or external approval. Ringing group pickup has live evidence. Directed extension pickup and recovery still gate CX03-005. The native hold patch is packaged with the source installer and still awaits native media acceptance.
+
 ## Requirement inventory
 
 <a id="cx01-001"></a>

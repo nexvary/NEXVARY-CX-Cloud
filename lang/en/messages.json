@@ -484,6 +484,8 @@
     "update": "Update Ring Group",
     "create": "Create Ring Group",
     "cancel": "Cancel",
-    "back": "Back to ring groups"
+    "back": "Back to ring groups",
+    "pickup": "Allow members to pick up ringing calls",
+    "pickup_help": "Members can dial the pickup code"
   }
 }

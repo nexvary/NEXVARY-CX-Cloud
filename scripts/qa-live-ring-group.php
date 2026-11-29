@@ -15,6 +15,24 @@ $service = $app->make(App\Services\PBX\RingGroupProvisioningService::class);
 $menu = App\Models\IvrMenu::forTenant($tenant->id)->firstOrNew(['name' => 'Synthetic ringing fallback']);
 $ivr = $app->make(App\Services\PBX\IvrProvisioningService::class);
 
+if (in_array($operation, ['pickup-nonmember-create', 'pickup-nonmember-delete'], true)) {
+    auth()->setUser(new App\Models\User(['tenant_id' => $tenant->id]));
+    $extensions = $app->make(App\Services\PBX\ExtensionService::class);
+    $extension = App\Models\Extension::forTenant($tenant->id)
+        ->where('number', '5299')->where('description', 'Synthetic pickup nonmember')->first();
+    if ($operation === 'pickup-nonmember-delete') {
+        if ($extension) {
+            $extensions->delete($extension);
+        }
+    } else {
+        $extensions->create([
+            'number' => '5299', 'description' => 'Synthetic pickup nonmember',
+            'sip_password' => $argv[2],
+        ]);
+    }
+    exit;
+}
+
 if ($operation === 'delete') {
     if ($group->exists) {
         $service->deprovision($group);
@@ -28,7 +46,7 @@ if ($operation === 'delete') {
     exit;
 }
 
-if (!in_array($operation, ['enable', 'disable', 'simultaneous', 'extension-fallback', 'ivr-fallback', 'voicemail-fallback'], true)) {
+if (!in_array($operation, ['enable', 'disable', 'simultaneous', 'extension-fallback', 'ivr-fallback', 'voicemail-fallback', 'pickup'], true)) {
     throw new InvalidArgumentException('Invalid ring group fixture operation.');
 }
 
@@ -43,6 +61,7 @@ if ($operation === 'ivr-fallback') {
 $group->fill([
     'tenant_id' => $tenant->id, 'extension' => '5290', 'timeout' => 10,
     'strategy' => $operation === 'simultaneous' ? 'simultaneous' : 'ordered', 'enabled' => $operation !== 'disable',
+    'pickup_enabled' => $operation === 'pickup',
     'destination_type' => match ($operation) {
         'extension-fallback' => 'extension',
         'ivr-fallback' => 'ivr',

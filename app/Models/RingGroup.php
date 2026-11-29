@@ -15,11 +15,12 @@ class RingGroup extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'extension', 'strategy', 'timeout',
-        'destination', 'destination_type', 'enabled',
+        'destination', 'destination_type', 'enabled', 'pickup_enabled',
     ];
 
     protected $casts = [
         'enabled' => 'boolean',
+        'pickup_enabled' => 'boolean',
         'timeout' => 'integer',
     ];
 

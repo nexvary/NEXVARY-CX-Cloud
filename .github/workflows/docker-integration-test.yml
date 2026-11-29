@@ -22,6 +22,8 @@ on:
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-ringing-pickup.sh'
+      - 'scripts/qa-ringing-pickup-uac.xml'
       - 'scripts/qa-live-transfer.*'
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
@@ -59,6 +61,8 @@ on:
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-ringing-pickup.sh'
+      - 'scripts/qa-ringing-pickup-uac.xml'
       - 'scripts/qa-live-transfer.*'
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
@@ -1092,6 +1096,22 @@ jobs:
         with:
           name: live-ring-group-results
           path: /tmp/nexvary-live-ring-group.log
+          retention-days: 14
+
+      - name: Test — Authenticated live ringing-group pickup
+        id: live-ringing-pickup
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-ringing-pickup.sh 2>&1 | tee /tmp/nexvary-live-ringing-pickup.log
+
+      - name: Upload live ringing pickup evidence
+        if: ${{ !cancelled() && (steps.live-ringing-pickup.outcome == 'success' || steps.live-ringing-pickup.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ringing-pickup
+          path: /tmp/nexvary-live-ringing-pickup.log
           retention-days: 14
 
       - name: Test — Live blind and attended call transfer

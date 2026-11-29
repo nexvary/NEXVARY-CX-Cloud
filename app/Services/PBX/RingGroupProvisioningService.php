@@ -59,10 +59,20 @@ class RingGroupProvisioningService
         $this->appendAction($document, $condition, 'set', "ring_group_id={$group->id}");
         $members = $group->members()->pluck('number')
             ->filter(fn (string $number) => preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number));
+        $pickupMembers = $group->pickup_enabled
+            ? Extension::forTenant($group->tenant_id)->where('enabled', true)->whereNull('deleted_at')
+                ->whereIn('number', $members)->pluck('number')
+            : collect();
+
         if ($members->isNotEmpty()) {
             $timeout = max(1, (int) $group->timeout);
             $targets = $members->map(fn (string $number) => "[leg_timeout={$timeout}]user/{$number}@{$domain}");
-            $bridge = $targets->implode($group->strategy === 'simultaneous' ? ',' : '|');
+            $pickup = $pickupMembers->isEmpty() ? null : "[leg_timeout={$timeout}]pickup/nexvary-{$group->id}@{$domain}";
+            if ($group->strategy === 'simultaneous') {
+                $bridge = $pickup ? $targets->push($pickup)->implode(',') : $targets->implode(',');
+            } else {
+                $bridge = $targets->map(fn (string $target) => $pickup ? "{$target},{$pickup}" : $target)->implode('|');
+            }
             foreach ([
                 'hangup_after_bridge=true',
                 'continue_on_fail=true',
@@ -82,7 +92,32 @@ class RingGroupProvisioningService
             $this->appendAction($document, $condition, 'hangup', 'NO_USER_RESPONSE');
         }
 
+        if ($pickupMembers->isNotEmpty()) {
+            $this->appendPickupRoute($document, $include, $group, $domain, $pickupMembers->all());
+        }
+
         return $document->saveXML();
+    }
+
+    private function appendPickupRoute(\DOMDocument $document, \DOMElement $include, RingGroup $group, string $domain, array $members): void
+    {
+        $extension = $include->appendChild($document->createElement('extension'));
+        $extension->setAttribute('name', "nexvary-pickup-{$group->id}");
+
+        $pattern = implode('|', array_map(fn (string $number) => preg_quote($number, '~'), $members));
+        foreach ([
+            'destination_number' => '^\*2'.preg_quote($group->extension, '~').'$',
+            '${sip_auth_realm}' => '^'.preg_quote($domain, '~').'$',
+            '${sip_auth_username}' => '^(?:'.$pattern.')$',
+        ] as $field => $expression) {
+            $condition = $extension->appendChild($document->createElement('condition'));
+            $condition->setAttribute('field', $field);
+            $condition->setAttribute('expression', $expression);
+            $condition->setAttribute('break', 'on-false');
+        }
+
+        $this->appendAction($document, $condition, 'pickup', "nexvary-{$group->id}@{$domain}");
+        $this->appendAction($document, $condition, 'hangup', 'NO_USER_RESPONSE');
     }
 
     private function fallback(RingGroup $group): ?string

@@ -152,3 +152,30 @@ it('publishes only tenant mailboxes enabled for voicemail', function () {
         ->andReturnNull();
     $this->service->provision($group);
 });
+
+it('limits opt-in group pickup to authenticated tenant members', function () {
+    $foreign = Tenant::factory()->create();
+    foreach ([[$this->tenant, '1001', true], [$this->tenant, '1002', false], [$foreign, '1003', true]] as [$tenant, $number, $enabled]) {
+        App\Models\Extension::factory()->create([
+            'tenant_id' => $tenant->id, 'number' => $number, 'enabled' => $enabled,
+        ]);
+    }
+    $group = RingGroup::factory()->create([
+        'tenant_id' => $this->tenant->id, 'extension' => '5005', 'pickup_enabled' => true,
+    ]);
+    $group->members()->createMany([['number' => '1001'], ['number' => '1002'], ['number' => '1003']]);
+    $domain = $this->tenant->sipDomain();
+    $this->config->shouldReceive('reconcileRingGroupDialplan')->once()->withArgs(function ($scope, $id, $xml) use ($domain, $group) {
+        $document = new DOMDocument();
+        $document->loadXML($xml);
+        $xpath = new DOMXPath($document);
+        $route = '//extension[@name="nexvary-pickup-'.$group->id.'"]';
+        return $scope === $domain
+            && str_contains($xpath->evaluate('string(//action[@application="bridge"]/@data)'), "pickup/nexvary-{$group->id}@{$domain}")
+            && $xpath->evaluate('string('.$route.'/condition[@field="${sip_auth_username}"]/@expression)') === '^(?:1001)$'
+            && $xpath->evaluate('string('.$route.'/condition[@field="${sip_auth_realm}"]/@expression)') === '^'.preg_quote($domain, '~').'$'
+            && $xpath->evaluate('string('.$route.'//action[@application="pickup"]/@data)') === "nexvary-{$group->id}@{$domain}";
+    })->andReturnNull();
+
+    $this->service->provision($group);
+});
