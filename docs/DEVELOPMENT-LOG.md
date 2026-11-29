@@ -568,3 +568,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - The hosted Ubuntu workflow exercises the HTTPS stage with native Nginx under systemd. The full native installation with a preexisting certificate remains the acceptance criterion for CX01-008. Its status stays Implemented.
 
 - The first hosted Ubuntu run found that Nginx rejected an unqualified PHP-FPM Unix socket path. Both generated virtual hosts now use `unix:` for socket paths and keep TCP targets supported. The native fixture also checks a real PHP-FPM response over HTTPS.
+
+## 2026-11-29 — CX02 tenant-context dialplan
+
+- Publishing previously wrote a dialplan file even when the saved rule was disabled. The provisioner now removes the rule from the tenant context when disabled and reads the stored defaults before publishing a new rule.
+- FreeSWITCH 1.10.11 and SIPp exercised the same entry number `5293` in two tenant contexts using application-published XML. Tenant B could not route through A's rule. Once both rules were active, A reached `1002` and B reached `1001` in their own domains. The three connected checks observed packet increases on all four RTP directions. Disabling A left B's rule active, and deleting B removed its route.
+- The PostgreSQL dialplan regression passed 5 tests and 11 assertions, including the denied foreign edit and malformed pattern. CX02-015 moves to Verified, for 32 of 226 (14.16%).

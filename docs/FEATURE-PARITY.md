@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**31 / 226 = 13.72%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**32 / 226 = 14.16%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 119 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 118 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 31 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 32 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -57,7 +57,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX02-012 | NAT | Partial | `app/Services/PBX/SipProfileService.php` | Static inventory [T], profile settings | Exercise NAT traversal with independent endpoints. |
 | CX02-013 | TLS / SRTP | Partial | `app/Services/PBX/SipProfileService.php`, `app/Services/PBX/FusionPbxConfigService.php` | Static inventory [T], profile options | Verify SIP over TLS and actual SRTP with lab certificates. |
 | CX02-014 | Device provisioning | Partial | `app/Services/PBX/DeviceProvisionService.php`, `tests/Feature/DeviceProvisionTest.php` | [A9] token and XML tests | Enroll supported physical devices and test revocation. |
-| CX02-015 | Dialplan editor | Partial | `app/Services/PBX/DialplanRuleService.php`, `tests/Feature/DialplanRuleTest.php` | [A8] XML DOM regression, [L8] Chromium and FreeSWITCH loopback | Verify live tenant-context routing on integrated code. |
+| CX02-015 | Dialplan editor | Verified | `app/Services/PBX/DialplanRuleService.php`, `tests/Feature/DialplanRuleTest.php`, `scripts/qa-live-dialplan.sh` | [A8] XML regression, [L8] Chromium and loopback, [L27] same number sent to different destinations in two live tenant contexts with SIPp and RTP; disable and delete removed only the owning route | Broader multi-feature validation and provisioning rollback remain under CX02-016 and CX02-017. |
 | CX02-016 | Validation | Partial | `app/Services/PBX/ConfigValidationService.php`, `tests/Feature/DialplanRuleTest.php` | [A9] feature tests | Cover multi-feature interaction, safe application arguments and live rejection. |
 | CX02-017 | Configuration activation and rollback | Partial | `app/Services/PBX/ExtensionService.php`, `app/Services/PBX/TrunkLifecycleService.php` | [A9] PostgreSQL rollback and [D9] lab gateway operations | Extend rollback evidence across all provisioned resources. |
 | CX02-018 | SIP calls and bidirectional RTP | Verified | `.github/workflows/docker-integration-test.yml`, `compose.yaml` | [D9] real Sofia, SIPp, bidirectional RTP via echo and media counters | — |
@@ -352,6 +352,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l24"></a>L24 | Local Docker/Sofia 1.10.11, SIPp, real inbound and outbound CDRs, PostgreSQL HTTP regressions and Chromium | CX02/CX04 codec, retention and dashboard batch on draft PR #10 | [Development ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-cx04-codecs-retention-and-dashboard) |
 | <a id="l25"></a>L25 | Local FreeSWITCH 1.10.11 with its v1.10.11 FIFO module, PostgreSQL, Redis and SIPp/PCMU | CX04 queue overflow batch on draft PR #10 | [Harness](../scripts/qa-live-queue.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-timeout-overflow) |
 | <a id="l26"></a>L26 | Debian 12 disposable container, Nginx 1.22 and OpenSSL with a test CA trusted by curl | Certificate reuse batch on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx01-existing-tls-certificate-reuse) |
+| <a id="l27"></a>L27 | Isolated Laravel, PostgreSQL, Sofia 1.10.11 and separate registered SIPp endpoints with PCMU | CX02 tenant dialplan batch on draft PR #10 | [Harness](../scripts/qa-live-dialplan.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-tenant-context-dialplan) |
 
 [T]: #t
 [A7]: #a7
@@ -384,3 +385,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L24]: #l24
 [L25]: #l25
 [L26]: #l26
+[L27]: #l27

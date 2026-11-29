@@ -26,19 +26,18 @@ class DialplanRuleService
 
     public function create(array $data, string $domain): DialplanRule
     {
-        $rule = DialplanRule::create($data);
+        $rule = DialplanRule::create($data)->refresh();
         $this->write($rule, $domain);
         $this->reloadDialplan();
-        return $rule->fresh();
+        return $rule;
     }
 
     public function update(DialplanRule $rule, array $data, string $domain): DialplanRule
     {
-        $this->deleteFile($rule, $domain);
         $rule->update($data);
-        $this->write($rule->fresh(), $domain);
+        $this->write($rule->refresh(), $domain);
         $this->reloadDialplan();
-        return $rule->fresh();
+        return $rule;
     }
 
     public function delete(DialplanRule $rule, string $domain): void
@@ -50,6 +49,11 @@ class DialplanRuleService
 
     public function write(DialplanRule $rule, string $domain): void
     {
+        if (!$rule->enabled) {
+            $this->deleteFile($rule, $domain);
+            return;
+        }
+
         $dir = "{$this->confDir}/dialplan/{$domain}";
         if (!File::isDirectory($dir)) {
             File::makeDirectory($dir, 0770, true);
