@@ -364,3 +364,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Added an Android emulator scenario on the stacked gateway PR. It uses lab TLS, the actual single-use pairing endpoint, Laravel authorization, the native gateway screen and live FreeSWITCH. It checks tenant isolation, edits a loopback IP-auth gateway, activates, deactivates, reactivates and deletes it.
 - The existing Docker scenario independently verifies successful registration with an isolated Digest registrar. External carrier verification requires an authorized test account.
 - Enabled pull-request application CI for the TEL-002 base and included its latest Android build and Gradle setup. Shell syntax and diff checks passed. [PR #9](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/9) tracks the emulator result. Merge is pending.
+
+## 2026-11-29 — P0 auditable CX01–CX13 baseline
+
+- Reconciled the requirement register with the open pull request heads and their completed lab and application checks. Preserved the earlier rows and added explicit acceptance gaps from the approved scope. Historical observations remain accessible at the original revision.
+- Established the first auditable denominator of 226 requirements. The baseline is 22 Verified, 125 Partial, 4 Implemented, 71 Missing and 4 Blocked. Engineering verification is 9.73%. The previous register used mixed tables and duplicate milestone rows, which makes its percentage incomparable.
+- Added a separate web–Android coverage table. Each verification in the register uses its observed source revision and environment, including real SIPp/RTP and Android labs. Provider interoperability, native install recovery and production readiness remain open.
+- `node scripts/check-feature-parity.mjs` and `git diff --check` passed. Next phase integrates the open work on an isolated branch and tests the assembled tree.

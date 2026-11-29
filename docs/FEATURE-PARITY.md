@@ -1,348 +1,352 @@
-# NEXVARY CX Cloud — Feature Parity Matrix
+# NEXVARY CX Cloud feature parity
 
-Track each CX milestone individually. Status: **Verified** | **Partial** | **Missing** | **Blocked**
+This is the CX01–CX13 requirement register. Check the [previous matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/5083681d3aba66b9fce0bd72eb0e020e41ffee18/docs/FEATURE-PARITY.md) for historical observations and the [development log](DEVELOPMENT-LOG.md) for changes in order. A source can refer to a different branch from the main development line. Its exact revision is recorded below.
 
-Routes, static screens, mock data, disabled draft records and README claims do not establish Verified status.
-Update this file in the same commit as development work. Do not infer prior completion without evidence.
+## Engineering verification
 
----
+**22 / 226 = 9.73%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+
+| Status | Count | Meaning |
+| --- | ---: | --- |
+| Missing | 71 | No usable implementation identified. |
+| Partial | 125 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Implemented | 4 | The defined behavior appears implemented and still needs an acceptance run. |
+| Verified | 22 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Blocked | 4 | An identified external prerequisite prevents acceptance. |
+
+CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
 
 ## CX01 — Installation
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Reproducible Debian/Ubuntu installer | Partial | `INSTALL-NEXVARY.sh` exists; CI installer tests pass (SiteOS installer gate) |
-| Existing-install detection | Partial | `installer/lib/detect.sh`: `nx_detect_existing_install()` scans candidate dirs, reads .nexvary-version; `nx_check_upgrade_safety()` guards version mismatch. |
-| Safe upgrades | Partial | `nx_check_upgrade_safety()` prompts/guards on --upgrade-from; version mismatch check; full backup before migration. |
-| HTTPS domain access | Partial | Web wizard step checks domain |
-| Setup wizard | Partial | Laravel and Inertia wizard exercised by `scripts/qa-installation.sh` against PostgreSQL and Redis. See the development log for run evidence. |
-| Initial administrator creation | Partial | Wizard creates admin; CI-tested |
-| Database / Redis / ESL connectivity checks | Partial | Live PostgreSQL and Redis verified in the wizard. Authenticated ESL and local SIP verified in isolated QA. The rebuilt Docker stack also reached healthy FreeSWITCH. |
-| Certificate reuse | Partial | nx_configure_https_existing_cert() in installer/lib/nginx.sh; auto-detected on re-run; --reuse-cert flag. No test evidence. |
-| Rollback | Partial | `installer/lib/detect.sh`: `nx_backup_config_before_upgrade()` backs up .env + freeswitch-conf to /var/backups/nexvary/pre-upgrade-{ts}/; `nx_rollback_config()` restores them. `nexvary-install.sh` calls backup before Phase 4. |
-| Migration and recovery | Partial | nx_run_migrations() rolls back and surfaces backup path on failure. nx_recover_install() lists pre-upgrade backups at installer start. No OS-level recovery test. |
-| Clean install test | Partial | CI covers browser setup, sign-in and an application restart. Docker Compose startup is a separate gate. See the development log for run evidence. |
-| Failed-install recovery test | Partial | Browser QA passed recovery from rejected PostgreSQL credentials and Redis connection failure. OS-level failed-install rollback remains unverified. |
-
-**Next action:** Live upgrade test from a prior installed version; certificate reuse; OS-level failed-install rollback test.
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests | Run complete native installs on clean hosts. |
+| CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
+| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [I7] CI, dependency and PostgreSQL rerun checks | Run supported old-version upgrades with data preservation. |
+| CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [Q8] Chromium checks wizard setup on loopback | Verify real DNS, TLS renewal and hostname reachability. |
+| CX01-005 | Setup wizard | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium, PostgreSQL and Redis wizard runs in Arabic and English | — |
+| CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
+| CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
+| CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | Static inventory [T], existing certificate reuse path | Run a native installation with an existing certificate. |
+| CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | Static inventory [T], backup and config restore helpers | Induce a failed upgrade and restore DB and services. |
+| CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun passes | Exercise migration failure and recovery with persistent user data. |
+| CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
+| CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings | Induce OS and service installation failures. |
+| CX01-013 | Dependency validation and service package installation | Partial | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [I7] native dependency-stage coverage | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. |
+| CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [Q8] browser and local service restart, [D4] container restart | Run reboot and upgrade checks on native hosts. |
+| CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX01-016 | Backup before native upgrade | Implemented | `installer/lib/detect.sh` | Static inventory [T], upgrade backup function | Verify restoration of data and config after rollback. |
+| CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [I7] Ubuntu hosted filesystem and configured group permissions | Run full bootstrap and registration outside Docker. |
 
 ## CX02 — Core PBX
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Extensions | Partial | CRUD UI + backend; disabled records only; no live provisioning |
-| SIP credentials | Partial | Stored encrypted; not activated in FreeSWITCH |
-| Registration | Partial | Docker run 45905082801 reached healthy Sofia but sent REGISTER to loopback instead of the bound SIP address. Run 45906367631 confirmed transport recovery and exposed a 401 on the authenticated retry. CI now installs the tenant XML manifests required by stock FreeSWITCH. Run 45906906767 verified registration and wrong-password rejection. Run 45908854069 verified call setup and teardown and bidirectional RTP. Cross-tenant credential isolation still requires a passing Docker run on PR #1. |
-| Gateways / trunks | Partial | `PBX/Trunks` UI + backend; 25 provider presets (CX13); disabled records |
-| Provider presets (Telnyx + generic SIP) | Partial | 25 documented presets; not live-tested |
-| DIDs | Partial | `PBX/DIDs` UI; assignment not provisioned |
-| Inbound / outbound routing | Partial | `PBX/Routes` UI + backend; `Routes/Form.tsx` added |
-| Caller ID / privacy | Partial | `NumberTranslationService`: `privacy_enabled` sets `privacy=yes`, `sip_h_Privacy=id`, `effective_caller_id_number=anonymous`; `caller_id_override` sets specific caller ID. 4 Pest tests in `NumberTranslationTest`. |
-| Number translation | Partial | `NumberTranslationService` renders continue=true dialplan XML to `dialplan/{domain}/nexvary-translate-{id}.xml`. CRUD via `NumberTranslationController`. Direction: inbound/outbound/both. 4 Pest tests in `NumberTranslationTest`. |
-| Codecs | Partial | `SipProfile::defaultCodecs()` returns [PCMU, PCMA, G722, G729, opus]; stored per-profile as JSON; rendered in `inbound-codec-prefs` / `outbound-codec-prefs` params of sofia profile XML. |
-| SIP profiles | Partial | `SipProfileService` + `FusionPbxConfigService::writeSipProfileConfig()` write sofia profile XML to `sip_profiles/nexvary-{type}-{id}.xml`. `activate()` / `deactivate()` / `getStatus()` via ESL. `SipProfileController` CRUD. 4 Pest tests in `SipProfileLifecycleTest`. |
-| NAT | Partial | `SipProfile` model: `nat_enabled`, `ext_sip_ip`, `ext_rtp_ip`, `aggressive_nat_detection`. Rendered in sofia profile XML as `NDLB-force-rport` and `aggressive-nat-detection` params. |
-| TLS / SRTP | Partial | `SipProfile` model: `tls_enabled`, `tls_port`, `srtp_mode` (disabled/optional/mandatory). Sofia XML includes `tls`, `tls-sip-port`, `tls-cert-dir`, `tls-version`, `rtp-secure-media` params when configured. |
-| Device provisioning | Partial | `DeviceProvision` model (UUID, BelongsToTenant, hashed token, device_type). `DeviceProvisionService` renders vendor-specific XML (Yealink, Polycom, Grandstream, Cisco, Snom, generic). Unauthenticated GET /provision/{token} endpoint (rate-limited 20/min). Token regeneration. 5 Pest tests: create, 404 on unknown token, XML served, disabled record 404, cross-tenant deny. |
-| Dialplan editor | Partial | `DialplanRule` model (UUID, BelongsToTenant, conditions/actions JSON, priority, continue). `DialplanRuleService` renders continue=true/false FreeSWITCH dialplan XML to `dialplan/{domain}/nexvary-rule-{id}.xml`. CRUD via `DialplanRuleController`. ESL dialplan reload on change. 4 Pest tests: create, invalid regex, no actions, cross-tenant deny. |
-| Validation | Partial | `ConfigValidationService::validateSipProfile()`: port range, IP/hostname, codec allowlist, srtp_mode, rtp_timeout. `validateDialplanRule()`: condition field/regex, action application. `validateXml()`: DOMDocument well-formedness. Used by DialplanRuleController before writing. |
-| Configuration activation and rollback | **Partial** | `activate`: writes config → ESL reload (bool-checked) → enable; rolls back config file on ESL failure. `deactivate`: best-effort ESL killgw → removes config file → disables. Tenant isolation enforced via model binding (TenantScope) + explicit tenant_id check. 7 tests in TrunkLifecycleTest (REGED, ESL-down rollback, UNKNOWN status, killgw, ESL-down deactivate, cross-tenant 404). |
-
-**Next action:** Live FreeSWITCH integration test in Docker CI; add registered state polling for TRYING→REGED transitions.
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX02-001 | Extensions | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [A7] PHPUnit and [D7] Sofia and SIPp lifecycle checks | Complete native install, concurrent load and legacy migration acceptance. |
+| CX02-002 | SIP credentials | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionCommitFailureTest.php` | [A7] PostgreSQL and [D7] worker interruption recovery | Audit backups and verify credential recovery on native installations. |
+| CX02-003 | Registration | Verified | `.github/workflows/docker-integration-test.yml`, `app/Services/PBX/FreeSwitchService.php` | [D9] lab, valid and invalid SIPp registration and cross-tenant denial | — |
+| CX02-004 | Gateways / trunks | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] PostgreSQL and [D9] real Sofia lifecycle | Verify all registration transitions, transports and external carrier cases. |
+| CX02-005 | Provider presets (Telnyx + generic SIP) | Verified | `app/Data/SipProviderPresets.php`, `tests/Unit/SipProviderPresetsTest.php` | [A9] provider catalog checks and [Q5] catalog rendering | See CX13-025 for carrier acceptance. |
+| CX02-006 | DIDs | Partial | `app/Http/Controllers/PBX/DidController.php`, `tests/Feature/DidDialplanTest.php` | [A9] PHPUnit with simulated ESL | Route an authorized test DID on Sofia. |
+| CX02-007 | Inbound / outbound routing | Partial | `routes/web.php`, `tests/Feature/PbxFlowTest.php` | [A9] PHPUnit and [D9] dial pattern checks in lab | Exercise end-to-end tenant inbound and outbound rules. |
+| CX02-008 | Caller ID / privacy | Partial | `app/Services/PBX/NumberTranslationService.php`, `tests/Feature/NumberTranslationTest.php` | [A9] PHPUnit | Check caller ID and privacy with an authorized provider. |
+| CX02-009 | Number translation | Partial | `app/Services/PBX/NumberTranslationService.php`, `tests/Feature/NumberTranslationTest.php` | [A9] PHPUnit | Exercise live number rewriting and fallbacks. |
+| CX02-010 | Codecs | Partial | `app/Models/SipProfile.php`, `app/Services/PBX/SipProfileService.php` | [A9] SIP profile regression | Verify negotiated codecs and license constraints. |
+| CX02-011 | SIP profiles | Partial | `app/Services/PBX/SipProfileService.php`, `tests/Feature/SipProfileLifecycleTest.php` | [A9] PHPUnit with simulated ESL | Exercise provisioning and rollback against real Sofia. |
+| CX02-012 | NAT | Partial | `app/Services/PBX/SipProfileService.php` | Static inventory [T], profile settings | Exercise NAT traversal with independent endpoints. |
+| CX02-013 | TLS / SRTP | Partial | `app/Services/PBX/SipProfileService.php`, `app/Services/PBX/FusionPbxConfigService.php` | Static inventory [T], profile options | Verify SIP over TLS and actual SRTP with lab certificates. |
+| CX02-014 | Device provisioning | Partial | `app/Services/PBX/DeviceProvisionService.php`, `tests/Feature/DeviceProvisionTest.php` | [A9] token and XML tests | Enroll supported physical devices and test revocation. |
+| CX02-015 | Dialplan editor | Partial | `app/Services/PBX/DialplanRuleService.php`, `tests/Feature/DialplanRuleTest.php` | [A8] XML DOM regression, [L8] Chromium and FreeSWITCH loopback | Verify live tenant-context routing on integrated code. |
+| CX02-016 | Validation | Partial | `app/Services/PBX/ConfigValidationService.php`, `tests/Feature/DialplanRuleTest.php` | [A9] feature tests | Cover multi-feature interaction, safe application arguments and live rejection. |
+| CX02-017 | Configuration activation and rollback | Partial | `app/Services/PBX/ExtensionService.php`, `app/Services/PBX/TrunkLifecycleService.php` | [A9] PostgreSQL rollback and [D9] lab gateway operations | Extend rollback evidence across all provisioned resources. |
+| CX02-018 | SIP calls and bidirectional RTP | Verified | `.github/workflows/docker-integration-test.yml`, `compose.yaml` | [D9] real Sofia, SIPp, bidirectional RTP via echo and media counters | — |
+| CX02-019 | Extension registration revocation and rotated credentials | Verified | `app/Services/PBX/ExtensionService.php`, `tests/Unit/FreeSwitchRegistrationRevocationTest.php` | [D7] SIPp rejects obsolete credentials and preserves the other tenant's registration | Concurrency and native deployments remain CX02-001 scope. |
+| CX02-020 | Extension worker interruption and transactional recovery | Verified | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionCommitFailureTest.php` | [A7] PostgreSQL and [D7] worker termination with real Sofia | Native service restart acceptance remains CX02-001 scope. |
+| CX02-021 | Legacy extension ownership and reversible migration | Blocked | `app/Console/Commands/PBX/InventoryLegacyExtensions.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [A7] synthetic ownership and inventory regressions | Requires a permitted offline configuration copy and matching database. |
+| CX02-022 | Tenant SIP directory and dialplan manifests in Docker | Verified | `docker/freeswitch/docker-entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D7] fresh configuration with tenant registration and call isolation | — |
+| CX02-023 | Gateway non-secret edits preserving existing credentials | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] PHP rollback tests and [D9] observed Sofia config | Verify proxy, caller ID and transport changes on live paths. |
+| CX02-024 | Gateway reactivation with preserved Digest credentials | Verified | `scripts/qa-registered-gateway.sh`, `scripts/qa-sip-registrar.py` | [D9] two real Sofia registrations around a separate deactivate/reactivate cycle | Credential rotation and carrier behavior tracked separately. |
+| CX02-025 | Gateway credential rotation and rejected Digest credentials | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] regression and [D9] positive Digest acceptance | Explicitly reject incorrect Digest credential and exercise rotation on real Sofia. |
 
 ## CX03 — Call Features
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Transfer | Partial | `ActiveCallService::blindTransfer/attendedTransfer` via `uuid_transfer`/`uuid_bridge` ESL. `ActiveCallController` POST /{uuid}/transfer. 2 Pest tests. |
-| Hold / resume | Partial | `ActiveCallService::hold/resume` via `uuid_hold`/`uuid_hold off` ESL. MoH class applied on hold. `ActiveCallController` POST/DELETE /{uuid}/hold. 2 Pest tests. |
-| Call waiting | Partial | FreeSWITCH handles call-waiting by default; `uuid_hold` suspends active leg. No dedicated NEXVARY UI yet. |
-| Parking | Partial | `ActiveCallService::park` via `valet_park` ESL. `ActiveCallController` POST /{uuid}/park. Pest test: parks call, returns slot. |
-| Pickup | Partial | `ActiveCallService::pickup` via `valet_park {retrieveUuid} {slot}` ESL. `ActiveCallController` POST /parking/{slot}/pickup. |
-| DND | Partial | `ExtensionService::setDnd()` writes `dnd_enabled` flag. FreeSWITCH dialplan reads `${dnd_enabled}`. Pest test. |
-| Forwarding / Follow Me | Partial | `ExtensionService::setForward()` writes `forward_enabled`/`forward_destination`. Pest tests (enable, null to disable). |
-| Blacklist | Partial | CallBlacklist model + BlacklistService writes dialplan XML (CALL_REJECTED). Exact/prefix/regex patterns, inbound/outbound/both. 4 Pest tests. CRUD UI. |
-| Business hours / holidays | Partial | BusinessHours model (weekly schedule JSON, holidays, timezone). BusinessHoursService writes time-condition dialplan XML. 4 Pest tests. CRUD UI. |
-| Day / night mode | Partial | DayNightMode model with one-click toggle (day↔night). Destinations per mode. UI toggle on Business Hours page. |
-| Dial by name | Missing | — |
-| Hot desking | Missing | — |
-| Feature codes | Partial | Static display page of standard FreeSWITCH codes (*2 pickup, *3 DND, *4 forward, *52 voicemail, *68 park, *88 retrieve, **transfer, etc.). |
-| Music on hold | Partial | MohClass model (local files or stream URL, shuffle). MohService + renderConfig() for local_stream.conf. 3 Pest tests. Management UI. |
-| Announcements and audio management | Missing | — |
-
-**Next action:** Implement after CX02 live provisioning is established.
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Blind and attended transfer under live traffic. |
+| CX03-002 | Hold / resume | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify hold/resume and media continuity. |
+| CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
+| CX03-004 | Parking | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Exercise real parking and timeouts. |
+| CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify real pickup and cross-tenant denial. |
+| CX03-006 | DND | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHPUnit | Verify live routing while DND is active. |
+| CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
+| CX03-008 | Blacklist | Partial | `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php` | [A9] PHPUnit | Confirm actual call rejection and allowed calls. |
+| CX03-009 | Business hours / holidays | Partial | `app/Services/PBX/BusinessHoursService.php`, `tests/Feature/PBX/BusinessHoursTest.php` | [A9] PHPUnit | Verify actual routing across holidays and time zones. |
+| CX03-010 | Day / night mode | Partial | `app/Models/DayNightMode.php`, `tests/Feature/PBX/BusinessHoursTest.php` | [A9] PHPUnit | Verify live selected destinations. |
+| CX03-011 | Dial by name | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX03-012 | Hot desking | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX03-013 | Feature codes | Partial | `routes/web.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHP fixtures and code table | Dial supported codes in SIP sessions and verify tenant scope. |
+| CX03-014 | Music on hold | Partial | `app/Services/PBX/MohService.php`, `tests/Feature/PBX/MohTest.php` | [A9] PHPUnit | Verify actual audio on held calls. |
+| CX03-015 | Announcements and audio management | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX04 — Contact Center
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| IVR | Partial | `IvrProvisioningService` writes `autoload_configs/ivr.conf.d/nexvary-ivr-{id}.xml`. Wired into `IvrController` store/update/destroy. 2 Pest tests. |
-| Ring groups | Partial | `RingGroupProvisioningService` writes dialplan XML with bridge application (simultaneous/sequential). Wired into `RingGroupController`. 3 Pest tests. |
-| Queues | Partial | `QueueProvisioningService` writes `autoload_configs/fifo.conf.d/` XML + dialplan entry. Wired into `CallQueueController`. |
-| Agents | Partial | `CallAgent` model (tenant-scoped, extension FK, skill level, status). `CallAgentController` CRUD + status toggle. Agents/Index.tsx + Form.tsx. 4 Pest tests. |
-| Distribution strategies | Partial | `call_queues.strategy` column (existing). Ring group strategy (simultaneous/sequential/ordered) used by `RingGroupProvisioningService`. |
-| Operator panel / live calls | Partial | `CallCenter/Live.tsx` page exists; mock data only |
-| Authorized hangup | Missing | Not implemented |
-| CDR | Partial | `CallCenter/Records.tsx` page; no live data |
-| Consent-aware recording | Partial | `CallCenter/Recordings.tsx` page; no live recording |
-| Recording access and retention | Missing | Not implemented |
-| Audio / video conferences | Missing | Not implemented |
-| Voicemail | Partial | `PBX/Voicemail/Index.tsx`; no live delivery |
-| Voicemail-to-email | Missing | Not implemented |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `tests/Feature/PBX/IvrProvisioningTest.php` | [A9] PHPUnit | Exercise prompts and DTMF in real calls. |
+| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `tests/Feature/PBX/RingGroupProvisioningTest.php` | [A8] PHPUnit with rendered bridge strings | Verify order and simultaneous ringing in real calls. |
+| CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php` | Static inventory [T], FIFO XML and routing | Verify live queue entry, overflow and abandonment. |
+| CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
+| CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [A8] ring group regression | Verify each strategy with actual agents and calls. |
+| CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | Static inventory [T], live ESL source; [L3] managed count | Verify operator controls and tenant filtering with concurrent calls. |
+| CX04-007 | Authorized hangup | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] managed-mode denial regression | Verify tenant-specific authorization and real hangup. |
+| CX04-008 | CDR | Partial | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `resources/js/pages/CallCenter/Records.tsx` | Static inventory [T], webhook ingestion and display | Verify authentic live ingestion, deduplication and retention. |
+| CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | Static inventory [T], recordings listing | Implement and verify consent-controlled capture. |
+| CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | Static inventory [T], recorded-call query | Verify access enforcement, retention and deletion. |
+| CX04-011 | Audio / video conferences | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX04-012 | Voicemail | Partial | `resources/js/pages/PBX/Voicemail/Index.tsx`, `routes/web.php` | Static inventory [T], application surface | Record, play and delete voicemail in a tenant lab. |
+| CX04-013 | Voicemail-to-email | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX04-014 | Skills, availability and agent state | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A9] PHPUnit CRUD and role fixtures | Prove skills-based allocation and state transitions. |
+| CX04-015 | Authorized live monitoring | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX04-016 | Queue statistics and agent performance reports | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX04-017 | Service-level reports | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX05 — Fax
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Fax extensions | Missing | — |
-| PDF send / receive | Missing | — |
-| Inbox / outbox | Missing | — |
-| Delivery status and retry | Missing | — |
-| Fax-to-email | Missing | — |
-| T.38 and G.711 fallback | Missing | — |
-| Authorized downloads | Missing | — |
-| Interoperability tests | Missing | — |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX05-001 | Fax extensions | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-002 | PDF send / receive | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-003 | Inbox / outbox | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-004 | Delivery status and retry | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-005 | Fax-to-email | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-006 | T.38 and G.711 fallback | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-007 | Authorized downloads | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-008 | Interoperability tests | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX05-009 | Tenant-scoped storage and audit of fax documents | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX06 — Messaging and Email
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| SMS / MMS provider integration | Partial | `SMS/Index.tsx` page; Telnyx SMS service skeleton |
-| Inbound signature-verified webhooks | Missing | Not implemented |
-| Outbound messaging | Missing | Not implemented |
-| Conversations UI | Partial | `SMS/Index.tsx` stub |
-| Delivery status | Missing | Not implemented |
-| Consent and rate limits | Missing | Not implemented |
-| SMTP / IMAP integration | Missing | Service skeleton only |
-| Email management | Missing | Not implemented |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX06-001 | SMS / MMS provider integration | Partial | `app/Services/Telnyx/TelnyxService.php`, `tests/Feature/SmsIsolationTest.php` | [A9] PHP fixtures | Exercise authorised SMS and MMS adapters. |
+| CX06-002 | Inbound signature-verified webhooks | Partial | `app/Http/Controllers/SMS/SmsController.php`, `tests/Feature/SmsIsolationTest.php` | [A9] signed webhook and tenant regression tests | Verify current provider contract and incoming delivery. |
+| CX06-003 | Outbound messaging | Partial | `app/Http/Controllers/SMS/SmsController.php`, `tests/Feature/SmsIsolationTest.php` | [A9] synthetic provider calls | Verify authorized delivery and destination policy. |
+| CX06-004 | Conversations UI | Partial | `resources/js/pages/SMS/`, `app/Http/Controllers/SMS/SmsController.php` | [A9] HTTP isolation tests | Verify browser flows with a provider sandbox. |
+| CX06-005 | Delivery status | Partial | `app/Http/Controllers/SMS/SmsController.php` | Static inventory [T], delivery event handler | Verify final, duplicate and out-of-order provider events. |
+| CX06-006 | Consent and rate limits | Partial | `routes/web.php`, `app/Http/Controllers/SMS/SmsController.php` | Static inventory [T], partial route/provider controls | Add opt-out history and verify rate-limit enforcement. |
+| CX06-007 | SMTP / IMAP integration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX06-008 | Email management | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX06-009 | Provider adapters and retry handling | Partial | `app/Services/Telnyx/TelnyxService.php` | [A9] SMS fixtures | Implement retry policy, validate adapter switching and deduplication. |
+| CX06-010 | Webhook idempotency and replay protection | Partial | `app/Http/Controllers/SMS/SmsController.php`, `tests/Feature/SmsIsolationTest.php` | [A9] synthetic event fixtures | Verify replay window, concurrency and provider delivery. |
+| CX06-011 | Email attachments and tenant isolation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX06-012 | External messaging delivery | Blocked | `app/Services/Telnyx/TelnyxService.php` | [A9] synthetic provider coverage | Requires authorized sandbox or approved destinations. |
 
 ## CX07 — Administration
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Tenants / domains | Partial | Multi-tenant model; admin UI for tenants |
-| Users / groups | Partial | RBAC with admin/superadmin/agent; `Settings/` pages |
-| Granular RBAC / ACLs | Partial | Spatie roles; not all routes gate-tested |
-| MFA / recovery | Partial | 2FA with pragmarx/google2fa; recovery codes page exists |
-| Device management | Missing | — |
-| System variables | Missing | — |
-| FreeSWITCH modules | Missing | — |
-| Menu configuration | Missing | — |
-| Service health | Partial | Health endpoint; no dashboard |
-| Authorized service restart | Missing | — |
-| Audit | Partial | spatie/laravel-activitylog wired |
-| Logs | Missing | No log viewer |
-| Backup / restore | Partial | `Settings/Backup.tsx` stub |
-| Updates | Missing | — |
-| Monitoring / alerts | Missing | — |
-| Fraud controls / destination restrictions | Missing | `Admin/CallFreeze.tsx` exists; spending limits not implemented |
-| Emergency call freeze | Partial | `Admin/CallFreeze.tsx` page exists |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX07-001 | Tenants / domains | Partial | `app/Models/Tenant.php`, `tests/Feature/TenantIsolationTest.php` | [A9] PostgreSQL isolation tests | Verify full tenant/domain lifecycle and deployment boundaries. |
+| CX07-002 | Users / groups | Partial | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [A3] account administration tests | Implement group lifecycle and permission reconciliation. |
+| CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
+| CX07-004 | MFA / recovery | Partial | `tests/Feature/MfaSetupTest.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] enrollment and policy tests | Verify recovery rotation and lost-device workflows. |
+| CX07-005 | Device management | Partial | `app/Http/Controllers/API/MobileController.php`, `routes/api.php` | [A9] token abilities and revocation endpoint | Verify fleet inventory and revocation on active devices. |
+| CX07-006 | System variables | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX07-008 | Menu configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [Q8] ESL health and [L3] real read-only managed-mode probe | Verify alerting and degraded service across deployment modes. |
+| CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] standalone route and managed-mode rejection | Exercise a valid restart on a disposable native installation. |
+| CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
+| CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | Static inventory [T], UI placeholder and upgrade snapshot helper | Add encrypted scheduled backups and prove full data restoration. |
+| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-pinned-sha.sh` | [I7] pinned revision checks | Verify signed updates and recovery on a native system. |
+| CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
+| CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
+| CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
+| CX07-018 | Session expiry, rotation and privilege changes | Partial | `routes/web.php`, `routes/api.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] session and ability checks at enrollment | Verify expiration, revocation and downgrade on active clients. |
+| CX07-019 | Read-only externally managed PBX monitoring | Partial | `app/Services/PBX/FreeSwitchService.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] PHP denials and [L3] isolated live ESL count and write rejection | Verify independent pilot configuration and calls with Nexvary stopped. |
 
 ## CX08 — CRM and Billing
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Contacts | Partial | `CRM/Contacts/Index.tsx`; basic CRUD |
-| Tickets | Partial | `CRM/Tickets/Index.tsx`; basic CRUD |
-| Call / message linkage | Missing | — |
-| Rate tables | Partial | `Billing/Rates/Index.tsx`; no active rating |
-| Billing / balances / invoices | Partial | `Billing/Accounts` and `Billing/Invoices` pages; mock data |
-| Usage reports | Partial | `Billing/Reports.tsx`; mock data |
-| Reconciliation | Missing | — |
-| Configurable plans | Missing | — |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX08-001 | Contacts | Partial | `resources/js/pages/CRM/Contacts/`, `tests/Feature/CrmBillingTest.php` | [A9] CRUD and isolation tests | Implement and verify profiles, exports and call/message links. |
+| CX08-002 | Tickets | Partial | `resources/js/pages/CRM/Tickets/`, `tests/Feature/CrmBillingTest.php` | [A9] CRUD and isolation tests | Verify replies, assignment, transitions and client history. |
+| CX08-003 | Call / message linkage | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-004 | Rate tables | Partial | `app/Services/Billing/RatingEngine.php`, `tests/Unit/RatingEngineTest.php` | [A9] rating and decimal calculation tests | Verify applied tariffs against real CDRs and rounding policies. |
+| CX08-005 | Billing / balances / invoices | Partial | `resources/js/pages/Billing/Accounts/`, `resources/js/pages/Billing/Invoices.tsx` | [A9] billing HTTP and rating tests | Prove idempotent debits, audit, invoice generation and balances. |
+| CX08-006 | Usage reports | Partial | `resources/js/pages/Billing/Reports.tsx`, `app/Services/Billing/RatingEngine.php` | Static inventory [T], reporting screen and rating layer | Verify generated usage reports against rated records. |
+| CX08-007 | Reconciliation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-008 | Configurable plans | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-009 | Companies and customer profiles | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-010 | Ticket replies, assignment, priorities and status | Partial | `resources/js/pages/CRM/Tickets/`, `tests/Feature/CrmBillingTest.php` | [A9] ticket and tenant fixtures | Exercise each workflow with role and activity tracking. |
+| CX08-011 | CRM notes, tags and customer timeline | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-012 | CRM search, filters, export and import | Partial | `resources/js/pages/CRM/` | Static inventory [T], listing and filter surfaces | Verify authorized imports/exports and advanced filters. |
+| CX08-013 | CRM reports and communication history | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-014 | Prefix rating, increments and connection fees | Partial | `app/Services/Billing/RatingEngine.php`, `tests/Unit/RatingEngineTest.php` | [A9] deterministic rating fixtures | Exercise per-currency rounding, duplicate CDRs and concurrent posting. |
+| CX08-015 | Prepaid/postpaid credit limits and adjustments | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX08-016 | Commercial spending limits and billing fraud alerts | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX09 — WebRTC and Optional Voice AI
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Browser calling | Partial | WebRTC bridge exists (`rtc-bridge/`); no live call test |
-| Secure signaling / media | Partial | Node.js WebSocket bridge; TLS not verified |
-| Opt-in transcription / translation | Missing | AI service skeleton only |
-| Voice assistance and analytics | Missing | — |
-| Consent / retention controls | Missing | — |
-| Provider abstraction | Partial | Pluggable adapter pattern; not implemented |
-| Core PBX without AI | Partial | Architecture supports; not live-tested |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX09-001 | Browser calling | Partial | `rtc-bridge/src/index.js`, `resources/js/` | Static inventory [T], browser softphone and signaling components | Verify browser-to-SIP and SIP-to-browser two-way audio. |
+| CX09-002 | Secure signaling / media | Partial | `rtc-bridge/src/index.js`, `compose.yaml` | Static inventory [T], signaling and authorization surfaces | Verify tenant-bound authorization, expiry, TLS/DTLS and media encryption. |
+| CX09-003 | Opt-in transcription / translation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-004 | Voice assistance and analytics | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-005 | Consent / retention controls | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-006 | Provider abstraction | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-007 | Core PBX without AI | Verified | `compose.yaml`, `.github/workflows/docker-integration-test.yml` | [D9] SIPp registration, calls and bidirectional RTP in stack without AI | — |
+| CX09-008 | SDP, ICE, STUN, TURN, DTLS and SRTP | Partial | `rtc-bridge/src/index.js`, `resources/js/` | Static inventory [T], signaling and ICE configuration | Exercise end-to-end media with lab TURN and NAT. |
+| CX09-009 | Microphone permissions and audio device selection | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-010 | Browser incoming/outgoing, hold, mute, transfer and hangup | Partial | `resources/js/` | Static inventory [T], browser calling controls | Verify each operation with a real SIP endpoint. |
+| CX09-011 | Browser reconnection, registration and call quality metrics | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-012 | Optional AI speech output, summaries and agent assistance | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX09-013 | Optional AI isolation, secure credentials, cost and usage limits | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX10 — Android Full Administration
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Native Android app | Missing | No Android project in this repository |
-| Versioned mobile API | Missing | — |
-| All web admin functions via mobile | Missing | — |
-| Multi-server profiles | Missing | — |
-| QR pairing | Missing | — |
-| Secure manual connection | Missing | — |
-| Android Keystore token storage | Missing | — |
-| Arabic RTL / English LTR | Missing | — |
-| Notifications | Missing | — |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX10-001 | Native Android app | Verified | `android/app/build.gradle.kts`, `.github/workflows/android.yml` | [M9] Android debug APK built; unit tests and instrumentation passed | See CX10-026 for release signing and physical-device acceptance. |
+| CX10-002 | Versioned mobile API | Verified | `routes/api.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] mobile API scope tests and [D9] Android requests to real Laravel v1 endpoints | See CX10-003 for full endpoint parity. |
+| CX10-003 | All web admin functions via mobile | Partial | `routes/api.php`, `android/app/src/main/` | [D7] extensions and [D9] gateways in emulator lab | See [Web–Android parity table](WEB-ANDROID-PARITY.md) for remaining functions. |
+| CX10-004 | Multi-server profiles | Partial | `android/app/src/main/java/com/nexvary/cx/data/CredentialRepository.kt`, `android/app/src/main/` | Static inventory [T], app stores a server connection profile | Verify independent simultaneous profiles and switching. |
+| CX10-005 | QR pairing | Verified | `app/Http/Controllers/API/MobileController.php`, `android/app/src/androidTest/java/com/nexvary/cx/LivePbxFixture.kt` | [D9] live TLS exchange and rejection of a one-use token replay | — |
+| CX10-006 | Secure manual connection | Partial | `android/app/src/main/java/com/nexvary/cx/data/PairingClient.kt`, `android/app/src/main/res/xml/network_security_config.xml` | [M9] pairing tests and [D9] lab CA trust | Verify manual entry and rejection of invalid certificates on physical devices. |
+| CX10-007 | Android Keystore token storage | Partial | `android/app/src/main/java/com/nexvary/cx/data/CredentialStore.kt`, `android/app/src/main/res/xml/backup_rules.xml` | Static inventory [T], encrypted storage implementation | Verify keystore behavior, backup exclusion and failure recovery on device. |
+| CX10-008 | Arabic RTL / English LTR | Partial | `android/app/src/main/res/values/`, `android/app/src/main/res/values-ar/` | [M9] emulator lifecycle tests; both resource sets in tree | Capture Arabic RTL and English LTR on emulator and hardware. |
+| CX10-009 | Notifications | Partial | `android/app/src/main/java/com/nexvary/cx/sip/SipCallService.kt` | Static inventory [T], native SIP service | Verify incoming and administrative alerts in background and locked-device states. |
+| CX10-010 | Scoped token enforcement | Verified | `routes/api.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] PostgreSQL scope regressions and [D9] cross-tenant rejection on a live gateway | — |
+| CX10-011 | MFA for elevated mobile administration | Verified | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] password and TOTP enrollment and scope tests | — |
+| CX10-012 | Mobile revocation, expiration and role-change enforcement | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] token ability and replay regressions | Verify device-side expiration and role downgrade in live sessions. |
+| CX10-013 | Native server dashboard and health | Partial | `android/app/src/main/`, `android/app/src/test/java/com/nexvary/cx/ServerViewModelTest.kt` | [M9] emulator and test fixtures | Verify degraded dependencies and recovery against live deployments. |
+| CX10-014 | Native extension lifecycle against Laravel and FreeSWITCH | Verified | `android/app/src/androidTest/java/com/nexvary/cx/LiveExtensionTest.kt`, `scripts/qa-android-live-pbx.sh` | [D7] real TLS pairing, enable/disable and SIP credential checks | Full CRUD tracked under CX10-003. |
+| CX10-015 | Native gateway lifecycle against Laravel and Sofia | Verified | `android/app/src/androidTest/java/com/nexvary/cx/LiveGatewayTest.kt`, `scripts/qa-android-live-pbx.sh` | [D9] edit, activate, disable, reactivate and delete in lab | Full carrier and peripheral flows tracked under CX10-003. |
+| CX10-016 | Native DIDs, routes and SIP profiles | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX10-017 | Native IVR, ring groups, queues and agents | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX10-018 | Native active calls and call records | Partial | `app/Http/Controllers/API/MobileController.php`, `android/app/src/main/` | Static inventory [T], endpoints and app surfaces | Verify active control and filtered reports on device. |
+| CX10-019 | Native recording, voicemail, fax and messaging | Partial | `app/Http/Controllers/API/MobileController.php`, `android/app/src/main/` | Static inventory [T], SMS-related API surface | Verify native parity for all four domains. |
+| CX10-020 | Native CRM and billing | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX10-021 | Native provider and security settings | Partial | `routes/api.php`, `android/app/src/main/` | [D9] gateway management verified in TLS lab | Verify provider catalog, security and saved account workflows on device. |
+| CX10-022 | Native audit, backups, services and logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX10-023 | Native mobile capability discovery and role-aware navigation | Partial | `routes/api.php`, `android/app/src/main/` | [D9] scoped route and tenant control | Verify capability refresh and rejected or expired scopes in UI. |
+| CX10-024 | Native support and diagnostics with consent | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX10-025 | Native full Web–Android acceptance coverage | Partial | `android/app/src/androidTest/`, `scripts/qa-android-live-pbx.sh` | [D7] extension and [D9] gateway lab tests | Exercise the remaining functionality in the [Web–Android parity table](WEB-ANDROID-PARITY.md). |
+| CX10-026 | Signed release and physical-device acceptance | Blocked | `android/app/build.gradle.kts`, `.github/workflows/android.yml` | [M9] debug build and emulator evidence | Requires owner-controlled signing and a physical-device test pool. |
 
 ## CX11 — Visual PBX Builder
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Web graphical workflow editor | Missing | — |
-| Android workflow editor | Missing | — |
-| Reusable templates | Missing | — |
-| Trigger / condition / time rules | Missing | — |
-| IVR / queue / destination nodes | Missing | — |
-| Preview / simulation | Missing | — |
-| Schema validation / loop detection | Missing | — |
-| Revision history | Missing | — |
-| Safe publish and rollback | Missing | — |
-| Compile to PBX configuration | Missing | — |
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX11-001 | Web graphical workflow editor | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-002 | Android workflow editor | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-003 | Reusable templates | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-004 | Trigger / condition / time rules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-005 | IVR / queue / destination nodes | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-006 | Preview / simulation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-007 | Schema validation / loop detection | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-008 | Revision history | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-009 | Safe publish and rollback | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-010 | Compile to PBX configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-011 | Drag/drop nodes and connections | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-012 | Extension, gateway, voicemail and announcement nodes | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX11-013 | Draft lifecycle and tenant-safe publish review | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX12 — Product UX
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| Glossy deep black / metallic silver | Partial | Nexvary CSS design system; partial implementation |
-| Meaningful multicolor icons | Missing | lucide-react (monochrome); multicolor SVG icons not implemented |
-| Neon green / red status accents | Missing | Not verified |
-| Accessible contrast | Missing | Not audited |
-| Responsive desktop / mobile | Partial | Actual dashboard cards verified without clipped text at 390×844 and 1440×900, in Arabic and English. Broader screen coverage remains partial. |
-| Bilingual Arabic / English RTL / LTR | Partial | i18next; layout not fully RTL-verified |
-| Guided setup | Partial | Install wizard |
-| Contextual help | Partial | `Info/Help.tsx` stub |
-| About System page | Partial | `Info/About.tsx` page |
-| About Developer page | Partial | `Info/Developer.tsx` page |
-| Contact Developer function | Partial | `Info/Developer.tsx` page; form without working transport |
-| Day / Night UI themes | Partial | Browser scenarios passed the localized web toggle, card layout in both themes, and theme persistence after reload. Full contrast and Android theme parity remain unverified. |
-| Real operational data in dashboard | Missing | Mock data throughout |
-| Empty / loading / error states | Missing | Not consistently implemented |
-
-**Next action:** Verify theme contrast and replace monochrome icons with multicolor SVG or licensed assets.
-
----
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX12-001 | Glossy deep black / metallic silver | Partial | `resources/js/layouts/AppLayout.tsx`, `resources/` | [Q8] browser screenshots | Verify coverage across all requested web and Android pages. |
+| CX12-002 | Meaningful multicolor icons | Partial | `resources/js/layouts/AppLayout.tsx`, `resources/js/pages/Dashboard/Index.tsx` | [Q8] labeled module colors observed | Verify multicolor semantic icons across modules and themes. |
+| CX12-003 | Neon green / red status accents | Partial | `resources/js/pages/Dashboard/Index.tsx` | [Q8] screenshots and status labels | Review state colors and redundant labels across modules. |
+| CX12-004 | Accessible contrast | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX12-005 | Responsive desktop / mobile | Partial | `resources/js/layouts/AppLayout.tsx`, `scripts/qa-installation.mjs` | [Q8] four setup/dashboard cases and [Q5] catalog at 390/1440 px | Extend responsive checks to remaining surfaces. |
+| CX12-006 | Bilingual Arabic / English RTL / LTR | Partial | `lang/`, `scripts/check-translations.js` | [A8] locale coverage and [Q8] Arabic/English screenshots | Verify all page strings and native RTL layouts. |
+| CX12-007 | Guided setup | Verified | `resources/js/pages/Install/Wizard.tsx`, `scripts/qa-installation.mjs` | [Q8] bilingual Chromium wizard with connection failure and retry | — |
+| CX12-008 | Contextual help | Partial | `resources/js/pages/Info/Help.tsx` | Static inventory [T], help surface | Verify practical bilingual task guidance. |
+| CX12-009 | About System page | Implemented | `resources/js/pages/Info/About.tsx`, `routes/web.php` | Static inventory [T], independent page | Verify accessible content and navigation in both themes. |
+| CX12-010 | About Developer page | Implemented | `resources/js/pages/Info/Developer.tsx`, `routes/web.php` | Static inventory [T], independent page | Verify identity, current attribution and accessibility. |
+| CX12-011 | Contact Developer function | Partial | `resources/js/pages/Info/Developer.tsx` | Static inventory [T], developer surface | Provide working independent support transport and consent-controlled attachments. |
+| CX12-012 | Day / Night UI themes | Partial | `resources/js/layouts/AppLayout.tsx`, `scripts/qa-installation.mjs` | [Q8] localized theme switch and persistence across reload in Chromium | Verify Android equivalents and broad contrast. |
+| CX12-013 | Real operational data in dashboard | Partial | `resources/js/pages/Dashboard/Index.tsx`, `tests/Feature/DashboardTest.php` | [A9] dashboard tests with application data | Inventory and replace remaining simulated metrics. |
+| CX12-014 | Empty / loading / error states | Partial | `resources/js/layouts/AppLayout.tsx`, `android/app/src/main/` | [Q8] wizard failure and empty states; [D9] native state transitions | Verify consistent loading, empty and error states across modules. |
+| CX12-015 | Navigation order, roles, breadcrumbs and search | Partial | `resources/js/layouts/AppLayout.tsx`, `routes/web.php` | [Q8] administration/navigation visibly exercised | Verify agreed order, search, breadcrumbs and role visibility across web/mobile. |
+| CX12-016 | Keyboard navigation, focus and non-color cues | Partial | `resources/js/layouts/AppLayout.tsx`, `resources/js/pages/Install/Wizard.tsx` | [Q8] browser coverage for common forms | Complete keyboard, screen reader and contrast checks. |
+| CX12-017 | Confirmation and destructive action states | Partial | `resources/js/pages/PBX/`, `android/app/src/main/` | [D9] scoped native gateway confirmations | Verify destructive confirmation patterns throughout the product. |
+| CX12-018 | Independent branding and third-party acknowledgements | Partial | `README.md`, `docs/OPEN_SOURCE_COMPONENTS.md`, `resources/js/` | Static inventory [T], product and compatibility labels | Audit user-facing identity and current required notices together. |
 
 ## CX13 — Provider Ecosystem and Advanced Operations
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| 25 documented provider presets | **Verified** | All 25 presets in `SipProviderPresets.php`; `documented()` returns 25; tested in `SipProviderPresetsTest.php` |
-| Generic custom SIP | **Verified** | `generic` preset covers custom SIP, credential/IP, all transports |
-| Encrypted credentials | Partial | defuse/php-encryption used for SIP credentials; presets store no credentials |
-| Provider-specific capabilities documented | Partial | Each preset has `docs_url`, `instructions` EN/AR, `auth_modes`; not live-tested |
-| Gateway Center (health, reconnect, stats) | Missing | — |
-| Call Quality Analyzer | Missing | — |
-| SIP Diagnostic Center | Missing | — |
-| Fraud Protection Center | Partial | `Admin/CallFreeze.tsx`; full fraud controls missing |
-| Legacy PBX Migration Wizard | Missing | — |
-| Disaster Recovery Center | Partial | `Settings/Backup.tsx` stub |
-| SIP QR Provisioning | Missing | — |
-| Multi-Server Control Center | Missing | — |
-| Nexvary Update Center | Missing | — |
-| Nexvary Academy | Missing | — |
-| Web / mobile admin parity for CX13 | Missing | — |
+| ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
+| --- | --- | --- | --- | --- | --- |
+| CX13-001 | 25 documented provider presets | Verified | `app/Data/SipProviderPresets.php`, `tests/Unit/SipProviderPresetsTest.php` | [A9] verifies 25 documented entries; [Q5] renders all 25 links | — |
+| CX13-002 | Generic custom SIP | Partial | `app/Data/SipProviderPresets.php`, `app/Services/PBX/TrunkLifecycleService.php` | [D9] real IP-auth and Digest lab cases | Verify UDP, TCP and TLS interoperability and actual traffic. |
+| CX13-003 | Encrypted credentials | Partial | `app/Models/Trunk.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] encryption and serialization tests, [D9] credential continuity | Prove key rotation and recovery on native and managed installs. |
+| CX13-004 | Provider-specific capabilities documented | Partial | `app/Data/SipProviderPresets.php`, `tests/Unit/SipProviderPresetsTest.php` | [A9] catalog assertions | Independently check each current provider capability and documentation. |
+| CX13-005 | Gateway Center (health, reconnect, stats) | Partial | `app/Http/Controllers/PBX/TrunkController.php`, `android/app/src/main/java/com/nexvary/cx/ui/server/GatewaysScreen.kt` | [D9] real Sofia status and reconnect via lifecycle controls | Extend with call statistics, health and cost/quality comparison. |
+| CX13-006 | Call Quality Analyzer | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-007 | SIP Diagnostic Center | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-008 | Fraud Protection Center | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze policy tests | Add destination, call-count, spend limits and alert workflows. |
+| CX13-009 | Legacy PBX Migration Wizard | Partial | `app/Console/Commands/PBX/InventoryLegacyExtensions.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [A7] read-only synthetic legacy audit | Verify isolated real inventory, import, undo and operator confirmation. |
+| CX13-010 | Disaster Recovery Center | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | Static inventory [T], backup UI and upgrade snapshots | Implement encrypted retention schedules and recovery drill. |
+| CX13-011 | SIP QR Provisioning | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-012 | Multi-Server Control Center | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-013 | Nexvary Update Center | Partial | `UPDATE-NEXVARY.sh`, `.github/workflows/release-bundle.yml` | [I7] pinned installer checks | Add compatibility, signature validation, staged update and rollback evidence. |
+| CX13-014 | Nexvary Academy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-015 | Web / mobile admin parity for CX13 | Partial | `routes/api.php`, `android/app/src/main/` | [D9] gateway parity verified in lab | Extend remaining provider/admin functions on mobile. |
+| CX13-016 | Provider capability matrix and configurable templates | Partial | `app/Data/SipProviderPresets.php`, `tests/Unit/SipProviderPresetsTest.php` | [A9] catalog schema fixtures | Maintain a verified provider capability and template mapping. |
+| CX13-017 | Measured packet loss, jitter and latency | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-018 | Redacted SIP traces and tenant-restricted diagnostics | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-019 | Failover, least-cost/quality routing and loop prevention | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-020 | Concurrent limits and automated fraud notifications | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-021 | Migration dry run and conflict resolution | Partial | `app/Console/Commands/PBX/InventoryLegacyExtensions.php` | [A7] synthetic read-only inventory | Add dry-run import and conflict resolution before activation. |
+| CX13-022 | Encrypted scheduled backups and restore drills | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-023 | Signed staged updates and health-based rollback | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX13-024 | Bilingual knowledge and guided support workflows | Partial | `resources/js/pages/Info/Help.tsx` | Static inventory [T], help shell | Add Academy guides and verify completion paths. |
+| CX13-025 | External carrier verification | Blocked | `app/Data/SipProviderPresets.php`, `scripts/qa-registered-gateway.sh` | [Q5] documented presets and [D9] isolated registrar | Requires authorized test carrier account, DID and destination. |
 
----
+## Release gates
 
-## Independent Branding
+| Gate | Current basis | Remaining acceptance |
+| --- | --- | --- |
+| Security and supply chain | [A8] dependency and secret checks; [A3] managed authorization; [A9] tenant, token and configuration regression | Scope each threat and preserve evidence for further code review, identity, network and secret rotation controls. |
+| Load and high availability | No accepted benchmark or failover exercise in the audited revisions | Define workload, stability budgets, failure scenarios and recovery objectives; measure independently. |
+| Disaster recovery | Installer snapshots and [D4] restart persistence | Prove scheduled encrypted backup, restore, retention and recovery objectives. |
+| Licensing and compliance | `docs/OPEN_SOURCE_COMPONENTS.md` and package lockfiles | Check release licenses, notices, codec rights and required privacy/telecom review. |
+| Release candidate | [M9] debug APK and [Q8] browser evidence | Integrate the working branches, test the assembled tree, and collect reproducible release builds, visuals and independent acceptance. |
 
-| Item | Status | Evidence / Notes |
-|------|--------|-----------------|
-| NEXVARY CX Cloud branding in UI | **Verified** | No competitor PBX names in UI code or navigation |
-| README product table | **Verified** | Changed "FusionPBX-compatible XML" → "FreeSWITCH XML" |
-| Provider preset docs_url (branding) | **Verified** | FusionPBX-specific URLs removed from Telnyx and VoiceTel presets |
-| FusionPBX attribution preserved | **Verified** | `docs/OPEN_SOURCE_COMPONENTS.md` legal attribution unchanged |
-| Internal config service comments | Partial | `FusionPbxConfigService.php` retains technical reference comments; not user-facing |
+## Evidence index
 
----
-
-*Last updated: 2026-11-27 (CX03 active-call: hold/resume/transfer/park/pickup/DND/forwarding; CX04: IVR/ring-group/queue live provisioning, call agents) | Branch: feature/stage-1-foundation*
-
-## Phase 00 — focused engineering baseline (2026-11-28)
-
-Baseline application revision: `36cc726cc51dc16f106f032ac588f571c73bfe23` (PR #6 base). Existing CX tables remain historical evidence; this focused register does not yet migrate all requirements to the new schema.
-
-| ID | Phase | Planned behavior | Actual observed behavior | Status | Implementation paths | Acceptance test | Evidence type / revision | Gap / priority / next action |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CX02.001 / TEL-002 | 02 | Disable and re-enable extension with consistent PBX state | Disable deletes directory XML; enable without password sets DB flag but does not recreate XML | Partial | ExtensionController.php; ExtensionService.php | Disable then enable; verify XML, SIP registration, wrong password rejection and ESL failure handling | Static / baseline | P0: design secure credential recovery or require validated replacement password; shared web/mobile lifecycle |
-| CX02.002 / TEL-003 | 02 | Trunk edits reconcile all configuration fields | Controller writes XML only when password supplied during update | Partial | TrunkController.php | Change host/port/transport without changing password; verify applied XML and gateway state; rollback on failure | Static / baseline | P0: inspect config service and preserve credentials |
-| CX09.001 / TEL-001 | 03 | Standards-compliant browser SIP signaling | Bridge serializes JSON to upstream SIP WebSocket | Partial | rtc-bridge/src/index.js | Real browser-to-SIP and browser-to-browser calls, two-way media | Static / baseline | P0: select interoperable signaling path |
-| CX09.002 / SEC-001 | 03 | Tenant-bound short-lived RTC authorization | Shared token and unauthenticated ICE endpoint within bridge | Partial | rtc-bridge/src/index.js | Reject wrong tenant/extension, expired token and unauthorized ICE requests | Static / baseline | P1: inspect reverse proxy and token issuer |
-| CX02.003 / QA-001 | 02 | Live SIP and RTP regression gate | Historical matrix reports Docker runs 45906906767 and 45908854069; not independently revalidated in this batch | Partial | Docker integration workflow; existing CX02 registration row | Inspect run artifacts and rerun registration, bidirectional RTP and tenant isolation at current revision | Historical reported evidence / current unverified | P1: inspect existing PR #1 and workflows before adding duplicate tests |
-
-No runtime changes or live tests in this baseline batch. Remaining CX requirements retain existing statuses pending individual evidence reconciliation.
-
-### TEL-002 incremental update (2026-11-28)
-CX02.001 remains **Partial**. Commits 21c9ac9, 6057dd3, c8be2509, b1f20e0 add replacement credential validation, positive reloadxml acknowledgement, domain-scoped deletion and failed disabled-activation compensation. Static review only; no tests executed. Remaining: active credential snapshot rollback, disable failure handling, UI/mobile parity, legacy migration ownership verification, registration revocation and live SIP tests. Do not merge until these gaps and regressions are addressed.
-
-### CX02.001 / TEL-002 — shared lifecycle and regression coverage (2026-11-28)
-**Partial** (static implementation, regression execution pending). aea022c, 25cae16, eddae91: shared service activation with replacement password and transactional DB flag update, reject ordinary password edits on disabled extensions, disable compensation, mobile v1 endpoint requiring mobile.admin and admin role. 34284b7 adds four regression scenarios using temporary XML, database and mocked ESL: disable/re-enable, tenant file isolation, failed disable/enable compensation, disabled edit rejection and mobile authorization. Earlier Docker run 46181403346 succeeded on 235e2df; run 46183126248 on 34284b7 in progress at inspection, not evidence of passing new tests. Native Android UI, web lifecycle UI, registration revocation, concurrent writes, commit-failure reconciliation and live SIP lifecycle remain P0 gaps. PR #7 draft, not merged.
-
-### CX02.001 / TEL-002 — serialized lifecycle and targeted registration revocation (2026-11-28)
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| Source | Scope and environment | Checked revision | Evidence |
 | --- | --- | --- | --- |
-| Consistent extension create, edit, disable, enable and delete | Partial | `ExtensionService` locks the shared configuration volume through the DB transaction and re-reads the extension under a row lock. It restores XML and reloads on errors. Feature tests use isolated XML, SQLite and simulated ESL. | Verify PostgreSQL commit failures, concurrent workers and reconciliation after process termination. |
-| Revoke existing SIP registrations and reject obsolete credentials | Partial | `FreeSwitchService` sends the tenant-qualified user to each active Sofia profile. The Docker suite adds an acceptance scenario for existing contacts, equal extension numbers in two domains, and old/new credentials. [PR #7](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/7) | Confirm real SIP results at the current revision and verify tenant directory manifests and registration domain settings on a clean install. |
-| Restrict extension credentials and expose lifecycle controls | Partial | Extension XML uses mode 0640. Validation errors and serialized extension records omit credential and PIN values. The web edit screen supports enable, disable and rotation. The authorized mobile endpoint shares this service, and mobile registration status matches the tenant SIP realm. | Verify browser flows and native Android administration with explicit admin enrollment and UI. |
+| <a id="t"></a>T | Static inspection, Observed code/test inventory on the three relevant feature branches | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18); [`09bc68226d35277ba4d91241e8b4a4dcbea00dbe`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/09bc68226d35277ba4d91241e8b4a4dcbea00dbe); [`0cdbe076b8a8d6bcaaabbc3366670d4618a4b49d`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/0cdbe076b8a8d6bcaaabbc3366670d4618a4b49d) | Repository inspection |
+| <a id="a7"></a>A7 | CI, Laravel/PHP with PostgreSQL; ESL stubbed where applicable | [`db14e964f6df92b0a6d14c4cab42f40bb5fd7426`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/db14e964f6df92b0a6d14c4cab42f40bb5fd7426) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164872) |
+| <a id="d7"></a>D7 | Lab, Docker, real Sofia, SIPp and Android extension instrumentation | [`db14e964f6df92b0a6d14c4cab42f40bb5fd7426`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/db14e964f6df92b0a6d14c4cab42f40bb5fd7426) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164957) |
+| <a id="i7"></a>I7 | CI, Debian/Ubuntu stage checks and hosted Ubuntu profile-permission job | [`db14e964f6df92b0a6d14c4cab42f40bb5fd7426`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/db14e964f6df92b0a6d14c4cab42f40bb5fd7426) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164885) |
+| <a id="a8"></a>A8 | CI, Laravel/PHP with PostgreSQL, TypeScript and locale checks | [`09bc68226d35277ba4d91241e8b4a4dcbea00dbe`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/09bc68226d35277ba4d91241e8b4a4dcbea00dbe) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46206155785) |
+| <a id="q8"></a>Q8 | Lab, Chromium/PostgreSQL/Redis and isolated FreeSWITCH QA | [`09bc68226d35277ba4d91241e8b4a4dcbea00dbe`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/09bc68226d35277ba4d91241e8b4a4dcbea00dbe) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46206155763) |
+| <a id="l8"></a>L8 | Lab, Chromium/PostgreSQL and isolated FreeSWITCH 1.10.11 loopback | [`09bc68226d35277ba4d91241e8b4a4dcbea00dbe`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/09bc68226d35277ba4d91241e8b4a4dcbea00dbe) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8#issuecomment-7248140593) |
+| <a id="d4"></a>D4 | Lab, Compose health, storage recovery, real SIPp and RTP | [`7b3d4e55fbc56346191895c0295cb5c13ca74a0b`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/7b3d4e55fbc56346191895c0295cb5c13ca74a0b) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205140958) |
+| <a id="a3"></a>A3 | CI, Application/PostgreSQL suite including managed-mode denials | [`f484e557ecffe1d015f05e2f3e0420e10f579b4f`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/f484e557ecffe1d015f05e2f3e0420e10f579b4f) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205318205) |
+| <a id="l3"></a>L3 | Lab, Live read-only ESL count comparison and denied write | [`f484e557ecffe1d015f05e2f3e0420e10f579b4f`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/f484e557ecffe1d015f05e2f3e0420e10f579b4f) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/3#issuecomment-7248143943) |
+| <a id="q5"></a>Q5 | Lab, Chromium, Laravel and PostgreSQL catalog at two viewport widths | [`0cdbe076b8a8d6bcaaabbc3366670d4618a4b49d`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/0cdbe076b8a8d6bcaaabbc3366670d4618a4b49d) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205916260) |
+| <a id="a9"></a>A9 | CI, PHP/PostgreSQL, authorization and XML regression | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062130) |
+| <a id="d9"></a>D9 | Lab, Docker, Sofia, SIPp, Digest registrar and live Android gateway instrumentation | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062143) |
+| <a id="m9"></a>M9 | CI, Debug APK, unit and Android instrumentation on hosted emulator | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062154) |
 
-The live registration lifecycle and tenant isolation scenario succeeded in [Docker integration #168 on d8efa68](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46185063120). That scenario uses explicitly provisioned test manifests. A follow-up checks the observed FreeSWITCH directory state before acknowledging a write. PostgreSQL 17 regression suite for the follow-up passed with 222 tests. CX02.001 remains **Partial** pending current-revision CI, clean-install provisioning, native Android parity, and process-interruption recovery.
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| Preserve extension entries of ambiguous ownership | Partial | The lifecycle service checks the tenant realm and record marker. A legacy tenant file requires the product header and a credential matching the stored digest. Regression tests cover legacy rotation and conflict rejection with unchanged DB and XML. | Inventory legacy shared entries on an isolated migration copy before defining an adoption or removal procedure. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| Native Android extension lifecycle | Partial | The bilingual Extensions screen reads registration state and calls the same enable, disable and rotation service as web. Explicit web enrollment verifies password and TOTP, issues a one-use pairing QR and grants only the scoped management ability for one hour. PHP tests exercise the enrollment and authorization. Android CI builds the APK and exercises the UI in an emulator with a simulated API. | Verify native pairing and lifecycle against an isolated live FreeSWITCH server. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| Load tenant SIP directory and contexts on standalone Docker | Partial | Fresh Docker installs preserve the registration realm and require authenticated calls. The app publishes its tenant manifests atomically without replacing existing files. Laravel tests exercise generation and preservation. Docker CI checks the profiles, live registration and media. | Verify standalone Debian/Ubuntu installation and collect live evidence from the updated Docker run. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| Recover an interrupted extension mutation | Partial | The service stages an encrypted snapshot under the shared lock, commits a database operation ID, and reconciles from the scheduled task or next write. PostgreSQL tests cover rejection at commit. A local PHP worker was killed after XML replacement and recovered with real file/SQLite state and simulated ESL. | Verify process interruption with live FreeSWITCH, concurrent workers and an existing registration. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| TEL-002 native Android with a live PBX | Partial | Docker CI runs Android instrumentation against the live Laravel and FreeSWITCH stack over lab TLS. It exchanges a one-time scoped enrollment, drives the extension screen and checks the resulting credential with SIPp. | Collect run evidence on PR #7 and verify deployment enrollment on a physical device if required. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| TEL-002 inventory of shared legacy SIP files | Partial | A read-only command inventories an isolated copy, reports match or review status, and never prints credential material. A synthetic filesystem and SQLite test verified a unique match and preserved input files. | Run against the operator’s isolated migration copy and matching database. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| CX01/TEL-002 standalone tenant profiles and access | Partial | Fresh installer-managed deployments pass the actual configuration path to Laravel, require SIP authentication, retain tenant realms and share credential files through a dedicated group. Ubuntu CI exercises the installer helper and operating-system file permissions. | Run the complete clean installation and recovery drill on an isolated standalone host. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| CX02.002 / TEL-003 gateway settings without credential replacement | Partial | Gateway edits apply the selected host, port, transport, proxy and caller-ID setting. The existing credential is preserved in protected XML. The database and XML roll back when Sofia rejects an active edit. Tests cover successful edits and simulated failure. Docker CI exercises a real Sofia gateway using a loopback address. | Verify registered-provider behavior with an authorized test account and native Android gateway parity. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| TEL-003 deactivate and reactivate without replacing credentials | Partial | The shared gateway lifecycle adopts the existing credential into encrypted storage before removing live XML. Reactivation restores it. HTTP tests exercise the encrypted save and preserved credential. Docker CI exercises the explicit cycle on Sofia. | Collect run evidence on PR #9 and verify a registered external carrier with an authorized test account. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| TEL-003 Android gateway management | Partial | Native management supports drafts, edits, activation, deactivation, status and confirmed deletion. Gateway-only enrollment requires MFA and issues an expiring tenant-scoped token. PHP tests cover authorization and redaction, and Android CI runs lifecycle controls. | Collect the live Laravel/Sofia emulator evidence for the IP-auth lifecycle. Registered-carrier verification still requires an authorized test account. |
-
-| Requirement | Status | Implementation and evidence | Remaining acceptance |
-| --- | --- | --- | --- |
-| TEL-003 registered gateway recovery | Partial | Docker CI checks real Sofia registration before and after deactivation with an isolated Digest registrar and the same encrypted credential. | Collect CI evidence and verify an authorized third-party carrier account. |
+[T]: #t
+[A7]: #a7
+[D7]: #d7
+[I7]: #i7
+[A8]: #a8
+[Q8]: #q8
+[L8]: #l8
+[D4]: #d4
+[A3]: #a3
+[L3]: #l3
+[Q5]: #q5
+[A9]: #a9
+[D9]: #d9
+[M9]: #m9

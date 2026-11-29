@@ -1,0 +1,21 @@
+# Web and Android administration parity
+
+Evidence refers to the revisions in the [requirement register](FEATURE-PARITY.md). For each workflow, compare the native controls, mobile routes and web routes. Endpoint existence is tracked separately from device acceptance.
+
+| Web workflow | Android behavior and acceptance | Remaining work |
+| --- | --- | --- |
+| Login, pairing and elevated management | TLS QR exchange, one-use pairing and scoped extension/gateway roles exercised in the [TEL-002](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164957) and [TEL-003](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062143) labs. | Native manual connection, deployment certificate policy, device revocation, expiration and role changes. |
+| Server profiles, dashboard and health | Native server and credential views plus v1 status endpoint. | Independent simultaneous connections, switching, offline recovery and status fidelity. |
+| Extensions | Native status, enable/disable and rotation exercised against live FreeSWITCH. | Web-equivalent create, field edits and delete, protected recovery and deployment acceptance. |
+| Trunks and gateways | Native edit/enable/disable/reactivate/delete exercised against real Sofia. Native create route exists. | Draft creation on device, complete field/transport coverage and an authorized external provider. |
+| DIDs, inbound/outbound routes, SIP profiles and dialplan | No dedicated native workflow identified. | Shared routes and permissions followed by provisioning and rollback tests on device. |
+| IVR, ring groups, queues and agents | No dedicated native workflow identified. | Native edit, publish, validation and actual calls. |
+| Active calls and call records | Read endpoints exist; full administrative workflow remains open. | Tenant-bound visibility, hangup, hold/transfer, filtering and recording permissions on device. |
+| Recordings, voicemail and fax | Complete administrative workflow unavailable. | Authorized capture, playback, downloads and retention controls. |
+| SMS/MMS and email | SMS inbox/message API exists. | Native inbox and outbound workflows with applicable provider policies, and email administration. |
+| CRM and billing | No dedicated native workflows identified. | Customer/ticket and authorized billing administration with tenant checks. |
+| Provider catalog and diagnostics | Native gateway controls cover part of provider administration. | Presets, capability display, statistics, diagnostics and failover policies. |
+| Users, groups, audit, services, logs and disaster recovery | Device management routes exist. | Web–mobile authorization parity and audited step-up for sensitive workflows. |
+| Visual PBX Builder | Full web and native workflow remains open. | Shared schema, editor, simulation, revision, publishing and rollback acceptance. |
+| Localization, accessibility, themes and support | Arabic and English resources and native theme code exist. | Bilingual visual evidence, RTL, accessible controls, persisted theme and support delivery. |
+| Build and release | [Debug APK and emulator CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062154) passed. | Signed release and physical-device matrix under owner-controlled signing. |
