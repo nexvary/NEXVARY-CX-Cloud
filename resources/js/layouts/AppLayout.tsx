@@ -17,7 +17,6 @@ interface PageProps {
     user: { id?: string; name: string; email?: string; role?: string };
     roles?: string[];
   };
-  locale?: string;
   fusionPbx?: boolean;
   pbxStatus?: {
     connected: boolean;
@@ -313,12 +312,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const [theme, toggleTheme] = useTheme();
   const [savingLocale, setSavingLocale] = useState(false);
   const [localeError, setLocaleError] = useState(false);
-  const locale = rawProps.locale === 'ar' ? 'ar' : 'en';
-
-  useEffect(() => {
-    void i18n.changeLanguage(locale);
-  }, [i18n, locale]);
-
   const saveLocale = async (value: string) => {
     setSavingLocale(true);
     setLocaleError(false);

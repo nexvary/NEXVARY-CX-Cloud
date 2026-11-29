@@ -35,6 +35,7 @@ const record = async (name, result = 'pass') => {
 };
 
 const checkDashboardCards = async () => {
+    await page.getByRole('heading', { name: locale === 'ar' ? 'منصة الاتصالات المتكاملة' : 'Integrated Communications Platform', exact: true }).waitFor();
     const icons = page.getByTestId('dashboard-modules').locator('img[data-product-icon]');
     await icons.last().waitFor();
     assert.equal(await icons.count(), 8);

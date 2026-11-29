@@ -555,3 +555,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - The isolated Docker lab used the upstream v1.10.11 FIFO module and two SIPp tenants. The other tenant's bridge remained connected. After timeout, the waiting leg left its queue and the configured extension answered, with PCMU RTP deltas of 72/72 and 70/70 packets (incoming/outgoing).
 - Full PostgreSQL regression passed 282 tests and 1,853 assertions. Browser type, lint and build checks passed. The queue row remains Partial pending managed assignment, distribution, abandonment and recovery.
 - Resume on this branch with assigned agents and queue-state reconciliation, directed/group pickup, hold-music RTP and IVR RTP telephone events. The phase checkpoint is 31 of 226 Verified (13.72%), up by six. The remaining target is 44 additional verified requirements to reach 75. [Prioritized work](engineering/INTEGRATION-BACKLOG.md) and [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10).
+
+## 2026-11-29 — CX12 localized dashboard after login
+
+- Visual inspection of the earlier RTL evidence exposed English text inside the Arabic dashboard after an Inertia sign-in. Locale synchronization now runs at application navigation, before page-level subscriptions can miss the initial language change.
+- Chromium asserted the dashboard heading and call-center module title in both languages immediately after sign-in, then exercised both themes at desktop and mobile widths. The evidence index identifies the revised dashboard capture commit. TypeScript, ESLint and Vite passed. No requirement status changed.
