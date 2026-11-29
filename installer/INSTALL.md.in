@@ -87,6 +87,14 @@ sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com --upgrade-from=<installed-
 The installer will fail with a clear version-mismatch error if the installed
 SHA does not match what `--upgrade-from` specifies, or if the flag is omitted.
 
+An existing installation is backed up before package or configuration changes.
+The installer prints the private snapshot path under `/var/backups/nexvary`.
+If a migration fails, keep that snapshot and record the database migration state
+before attempting recovery. The configuration rollback helper in
+`installer/lib/detect.sh` restores the application and FreeSWITCH files from the
+specified snapshot. Keep a separate verified PostgreSQL backup for database
+recovery and validate both application and telephony services after restoring.
+
 ## Post-install verification
 
 After installation completes, open the printed HTTPS URL in a browser.

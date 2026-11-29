@@ -259,60 +259,64 @@ nx_check_upgrade_safety() {
   fi
 }
 
-nx_backup_config_before_upgrade() {
-  # Create a timestamped backup of key config files before an upgrade.
-  # Backup is written to /var/backups/nexvary/pre-upgrade-<timestamp>/.
-  local ts
-  ts="$(date +%Y%m%d-%H%M%S)"
-  local backup_dir="/var/backups/nexvary/pre-upgrade-${ts}"
-  mkdir -p "$backup_dir"
-
-  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
-
-  for f in '.env' 'storage/app/freeswitch-conf' 'storage/app/backups'; do
-    local src="${app_dir}/${f}"
-    if [[ -e "$src" ]]; then
-      cp -a "$src" "${backup_dir}/" 2>/dev/null || true
-    fi
+nx_copy_upgrade_configuration() {
+  local source_dir="$1" destination_dir="$2" relative source_path destination_path
+  for relative in '.env' 'storage/installation-settings' 'storage/app/freeswitch-conf' 'storage/app/backups'; do
+    source_path="${source_dir}/${relative}"
+    destination_path="${destination_dir}/${relative}"
+    [[ -e "$source_path" || -L "$source_path" ]] || continue
+    mkdir -p -- "$(dirname -- "$destination_path")" || return 1
+    cp -aT -- "$source_path" "$destination_path" || return 1
   done
+}
 
-  # Back up FreeSWITCH config dir if present
-  if [[ -d /etc/freeswitch ]]; then
-    tar -czf "${backup_dir}/freeswitch-conf.tar.gz" /etc/freeswitch 2>/dev/null || true
+nx_backup_config_before_upgrade() {
+  local backup_root="${1:-/var/backups/nexvary}"
+  local fs_config="${2:-/etc/freeswitch}"
+  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
+  local stage backup_dir
+
+  if [[ -L "$backup_root" ]] || ! (umask 077; mkdir -p -- "$backup_root") ||
+    [[ ! -O "$backup_root" ]] || ! chmod 0700 -- "$backup_root"; then
+    nx_error "Unable to secure the pre-upgrade backup directory."
+    return 1
   fi
 
-  nx_ok "Pre-upgrade backup written to: ${backup_dir}"
+  stage="$(mktemp -d -- "$backup_root/.pre-upgrade-$(date +%Y%m%d-%H%M%S).XXXXXX")" || return 1
+  backup_dir="${backup_root}/${stage##*/.}"
+  if ! nx_copy_upgrade_configuration "$app_dir" "$stage" ||
+    { [[ -d "$fs_config" ]] && ! tar -czf "${stage}/freeswitch-conf.tar.gz" -C / -- "${fs_config#/}"; } ||
+    ! mv -T -- "$stage" "$backup_dir"; then
+    rm -rf -- "$stage"
+    nx_error "Pre-upgrade configuration backup failed."
+    return 1
+  fi
+
+  nx_ok "Pre-upgrade configuration backup written to: ${backup_dir}" >&2
   printf '%s\n' "$backup_dir"
 }
 
 nx_rollback_config() {
-  # Restore the most recent pre-upgrade backup.
-  # Usage: nx_rollback_config [backup_dir]
   local backup_dir="${1:-}"
+  local backup_root="${2:-/var/backups/nexvary}"
+  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
 
-  if [[ -z "$backup_dir" ]]; then
-    # Find the most recent backup
-    backup_dir="$(find /var/backups/nexvary -maxdepth 1 -name 'pre-upgrade-*' -type d 2>/dev/null | sort | tail -1)"
+  if [[ -z "$backup_dir" && -d "$backup_root" ]]; then
+    backup_dir="$(find "$backup_root" -maxdepth 1 -name 'pre-upgrade-*' -type d | sort | tail -1)" || return 1
   fi
 
-  if [[ -z "$backup_dir" || ! -d "$backup_dir" ]]; then
-    nx_error "No backup directory found for rollback."
+  if [[ -z "$backup_dir" || ! -d "$backup_dir" || -L "$backup_dir" || ! -O "$backup_dir" ]]; then
+    nx_error "No trusted backup directory found for rollback."
     return 1
   fi
 
   nx_warn "Rolling back configuration from: ${backup_dir}"
-
-  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
-
-  if [[ -f "${backup_dir}/.env" ]]; then
-    cp "${backup_dir}/.env" "${app_dir}/.env"
-    nx_ok "Restored .env"
+  if ! nx_copy_upgrade_configuration "$backup_dir" "$app_dir" ||
+    { [[ -f "${backup_dir}/freeswitch-conf.tar.gz" ]] &&
+      ! tar -xzf "${backup_dir}/freeswitch-conf.tar.gz" -C /; }; then
+    nx_error "Configuration rollback failed. Review the backup and target before restarting services."
+    return 1
   fi
 
-  if [[ -f "${backup_dir}/freeswitch-conf.tar.gz" ]]; then
-    tar -xzf "${backup_dir}/freeswitch-conf.tar.gz" -C / 2>/dev/null || true
-    nx_ok "Restored FreeSWITCH config"
-  fi
-
-  nx_ok "Rollback complete. Review the application state before restarting services."
+  nx_ok "Configuration restored. Review database and service state before restarting."
 }

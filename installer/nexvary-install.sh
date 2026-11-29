@@ -115,6 +115,12 @@ if [[ "$NX_SUPPORTED" == 'partial' ]]; then
   fi
 fi
 
+if [[ "$NX_EXISTING_INSTALL" == 'yes' ]]; then
+  NX_PRE_UPGRADE_BACKUP="$(nx_backup_config_before_upgrade)" ||
+    nx_fatal "Aborting the upgrade before changing any packages or configuration."
+  export NX_PRE_UPGRADE_BACKUP
+fi
+
 # ── Phase 2: Dependencies ─────────────────────────────────────────────────────
 
 nx_section "Phase 2 — Installing Dependencies"
@@ -177,11 +183,6 @@ fi
 # ── Phase 4: Application Deployment ──────────────────────────────────────────
 
 nx_section "Phase 4 — Application Deployment"
-if [[ "$NX_EXISTING_INSTALL" == 'yes' ]]; then
-  NX_PRE_UPGRADE_BACKUP="$(nx_backup_config_before_upgrade)"
-  export NX_PRE_UPGRADE_BACKUP
-fi
-
 # app.sh already sourced above for nx_recover_install
 
 nx_deploy_app

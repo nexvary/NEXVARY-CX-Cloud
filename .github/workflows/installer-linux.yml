@@ -114,6 +114,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test on the hosted Ubuntu filesystem
         run: sudo bash installer/tests/test-standalone-pbx.sh
+      - name: Verify upgrade snapshot and migration failure recovery
+        run: bash installer/tests/test-upgrade-recovery.sh
 
   installer-script-lint:
     name: ShellCheck — installer scripts
@@ -143,7 +145,8 @@ jobs:
             installer/lib/nginx.sh \
             installer/lib/systemd.sh \
             installer/tests/test-pinned-sha.sh \
-            installer/tests/test-postgres-idempotency.sh
+            installer/tests/test-postgres-idempotency.sh \
+            installer/tests/test-upgrade-recovery.sh
 
   postgres-idempotency:
     name: PostgreSQL — idempotency (Debian 13)

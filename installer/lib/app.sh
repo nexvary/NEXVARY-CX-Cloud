@@ -472,10 +472,7 @@ nx_set_permissions() {
 nx_run_migrations() {
   nx_step "Running database migrations"
 
-  local backup_dir=""
-  if declare -f nx_backup_config_before_upgrade > /dev/null 2>&1; then
-    backup_dir="$(nx_backup_config_before_upgrade 2>/dev/null || true)"
-  fi
+  local backup_dir="${NX_PRE_UPGRADE_BACKUP:-}"
 
   nx_spinner_start "Running migrations..."
   local exit_code=0
@@ -486,7 +483,7 @@ nx_run_migrations() {
     nx_error "Database migration failed (exit ${exit_code})"
     if [[ -n "${backup_dir:-}" && -d "$backup_dir" ]]; then
       nx_warn "Pre-migration backup: ${backup_dir}"
-      nx_warn "Restore with: source ${INSTALLER_LIB}/detect.sh && nx_rollback_config \"${backup_dir}\""
+      nx_warn "Restore configuration from this snapshot after checking migration state."
     fi
     nx_fatal "Aborting: migration failed. Run with --upgrade-from=<sha> after fixing the issue."
   fi
@@ -495,8 +492,9 @@ nx_run_migrations() {
 }
 
 nx_recover_install() {
-  local backups
-  backups="$(find /var/backups/nexvary -maxdepth 1 -name 'pre-upgrade-*' -type d 2>/dev/null | sort -r | head -3)"
+  local backup_root="${1:-/var/backups/nexvary}" backups
+  [[ -d "$backup_root" ]] || return 0
+  backups="$(find "$backup_root" -maxdepth 1 -name 'pre-upgrade-*' -type d | sort -r | sed -n '1,3p')" || return 1
   [[ -z "$backups" ]] && return 0
   nx_warn "Found pre-upgrade backup(s) from a previous run:"
   while IFS= read -r d; do nx_warn "  ${d}"; done <<< "$backups"
