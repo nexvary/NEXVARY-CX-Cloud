@@ -95,3 +95,39 @@ verify_media "$caller" "$peer" 'Two-menu IVR call'
 wait "$nested_caller_endpoint"
 wait "$nested_answer_endpoint"
 echo 'SIP INFO digit 1 opened the submenu, and digit 2 reached the selected extension.'
+
+menu_id=$(menu enable)
+python3 scripts/qa-rtp-telephone-event.py "$test_dir/rtp-1.pcap" 1
+python3 scripts/qa-rtp-telephone-event.py "$test_dir/rtp-9.pcap" 9
+sed "s|__CAPTURE__|$test_dir/rtp-1.pcap|" scripts/qa-ivr-rtp-endpoint.xml >"$test_dir/ivr-rtp-correct.xml"
+sed "s|__CAPTURE__|$test_dir/rtp-9.pcap|" scripts/qa-ivr-rtp-endpoint.xml >"$test_dir/ivr-rtp-invalid.xml"
+endpoint a 1001 5170 6500 440 "$test_dir/ivr-rtp-correct.xml"
+rtp_caller_endpoint=${pids[-1]}
+endpoint a 1002 5171 6504 550
+rtp_answer_endpoint=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+wait_var "$caller" rtp_2833_recv_payload 101
+[[ "$(fs "uuid_transfer $caller $menu_id XML $domain")" == +OK ]]
+wait_var "$caller" current_application ivr
+for _ in {1..50}; do
+    peer=$(fs "uuid_getvar $caller signal_bond")
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .15
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ "$(fs "uuid_getvar $peer dialed_user")" == 1002 ]]
+verify_media "$caller" "$peer" 'RTP telephone event routed IVR call'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$rtp_caller_endpoint"
+wait "$rtp_answer_endpoint"
+
+endpoint a 1001 5172 6508 440 "$test_dir/ivr-rtp-invalid.xml"
+rtp_invalid_endpoint=${pids[-1]}
+invalid=$(originate a 1001); channels+=("$invalid")
+wait_var "$invalid" rtp_2833_recv_payload 101
+[[ "$(fs "uuid_transfer $invalid $menu_id XML $domain")" == +OK ]]
+wait_var "$invalid" current_application ivr
+wait_unbridged_disconnect "$invalid"
+wait "$rtp_invalid_endpoint"
+echo 'RTP telephone-event payload 101 routed digit 1. The digit 9 scenario disconnected without a bridge.'

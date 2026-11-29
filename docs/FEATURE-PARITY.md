@@ -27,7 +27,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-005 | Setup wizard | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium, PostgreSQL and Redis wizard runs in Arabic and English | — |
 | CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
-| CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | [T] existing reuse path, [L26] Debian 12 Nginx HTTPS stage with a preexisting certificate | Run a native installation with an existing certificate. |
+| CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | [T] existing reuse path, [L26] Debian 12 and native Ubuntu 24.04 Nginx HTTPS stage with a preexisting certificate | Run a native installation with an existing certificate. |
 | CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] app and FreeSWITCH file recovery plus failed archive handling | Induce a full failed upgrade and restore DB and services. |
 | CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot | Prove database and service recovery with persistent user data. |
 | CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
@@ -86,14 +86,14 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-011 | Dial by name | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX03-012 | Hot desking | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX03-013 | Feature codes | Partial | `routes/web.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHP fixtures and code table | Dial supported codes in SIP sessions and verify tenant scope. |
-| CX03-014 | Music on hold | Partial | `app/Services/PBX/MohService.php`, `tests/Feature/PBX/MohTest.php` | [L19] live FreeSWITCH opened the local music stream during hold, but the receiving endpoint got no RTP during the sampled held interval. | Verify actual audio on held calls. |
+| CX03-014 | Music on hold | Partial | `app/Services/PBX/MohService.php`, `tests/Feature/PBX/MohTest.php` | [L19] live FreeSWITCH opened the local music stream during hold, but the receiving endpoint got no RTP during the sampled held interval. | [L28] the held peer stayed locally recvonly following the SIP re-INVITE response. Verify actual audio on held calls. |
 | CX03-015 | Announcements and audio management | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX04 — Contact Center
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | Verify RTP telephone events, locale-specific prompt playback, and native Android controls. |
+| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | [L28] RFC 4733 telephone event selected the configured extension; verify locale-specific prompt playback and native Android controls. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ring-group.sh` | [L17] ordered busy progression and [L20] simultaneous ring, SIP cancellation, bidirectional RTP and preserved winner dialog | Verify no-answer progression, all fallback types and the device workflow. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | Verify application-managed assignment and distribution, abandonment, and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
@@ -351,8 +351,9 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l23"></a>L23 | Local PHP 8.4, PostgreSQL 16 and real FreeSWITCH CDR fixtures | CX08 rating batch on draft PR #10 | [Posting regression](../tests/Feature/CallRatingTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-precise-and-idempotent-call-rating) |
 | <a id="l24"></a>L24 | Local Docker/Sofia 1.10.11, SIPp, real inbound and outbound CDRs, PostgreSQL HTTP regressions and Chromium | CX02/CX04 codec, retention and dashboard batch on draft PR #10 | [Development ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-cx04-codecs-retention-and-dashboard) |
 | <a id="l25"></a>L25 | Local FreeSWITCH 1.10.11 with its v1.10.11 FIFO module, PostgreSQL, Redis and SIPp/PCMU | CX04 queue overflow batch on draft PR #10 | [Harness](../scripts/qa-live-queue.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-timeout-overflow) |
-| <a id="l26"></a>L26 | Debian 12 disposable container, Nginx 1.22 and OpenSSL with a test CA trusted by curl | Certificate reuse batch on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx01-existing-tls-certificate-reuse) |
+| <a id="l26"></a>L26 | Debian 12 Nginx 1.22 container and Ubuntu 24.04 native Nginx 1.24 with systemd and PHP-FPM, using an explicitly trusted test certificate | Certificate reuse batch on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh), [native test](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46251651734/job/141310992365) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx01-existing-tls-certificate-reuse) |
 | <a id="l27"></a>L27 | Isolated Laravel, PostgreSQL, Sofia 1.10.11 and separate registered SIPp endpoints with PCMU | CX02 tenant dialplan batch on draft PR #10 | [Harness](../scripts/qa-live-dialplan.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-tenant-context-dialplan) |
+| <a id="l28"></a>L28 | Isolated FreeSWITCH 1.10.11, SIPp, RFC 4733 RTP events and PCMU; separate hold diagnostic with a packet capture | CX03/CX04 media batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-cx04-media-diagnostics-and-ivr) |
 
 [T]: #t
 [A7]: #a7
@@ -386,3 +387,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L25]: #l25
 [L26]: #l26
 [L27]: #l27
+[L28]: #l28

@@ -24,6 +24,8 @@ on:
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ivr-rtp-endpoint.xml'
+      - 'scripts/qa-rtp-telephone-event.py'
       - 'scripts/qa-ivr-nested-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-ring-cancel-endpoint.xml'
@@ -52,6 +54,8 @@ on:
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ivr-rtp-endpoint.xml'
+      - 'scripts/qa-rtp-telephone-event.py'
       - 'scripts/qa-ivr-nested-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-ring-cancel-endpoint.xml'
@@ -460,9 +464,9 @@ jobs:
             || sudo apt-get install -y sipp 2>/dev/null \
             || {
               echo "INFO: Building sipp from source..."
-              sudo apt-get install -y build-essential cmake libssl-dev libncurses5-dev libgsl-dev
+              sudo apt-get install -y build-essential cmake libssl-dev libncurses5-dev libgsl-dev libpcap-dev
               git clone --depth=1 https://github.com/SIPp/sipp.git /tmp/sipp
-              cmake -S /tmp/sipp -B /tmp/sipp/build -DUSE_SSL=1 -DUSE_PCAP=0 -DUSE_GSL=1 \
+              cmake -S /tmp/sipp -B /tmp/sipp/build -DUSE_SSL=1 -DUSE_PCAP=1 -DUSE_GSL=1 \
                     -DCMAKE_BUILD_TYPE=Release
               make -C /tmp/sipp/build -j$(nproc)
               sudo install /tmp/sipp/build/sipp /usr/local/bin/sipp
@@ -1006,12 +1010,15 @@ jobs:
           path: /tmp/nexvary-live-queue.log
           retention-days: 14
 
-      - name: Test — Live tenant IVR DTMF and timeout
+      - name: Test — Live tenant IVR SIP INFO, RTP events and timeout
         id: live-ivr
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 3
         run: |
           set -o pipefail
+          sipp_binary="$(command -v sipp)"
+          sudo setcap cap_net_raw=ep "$sipp_binary"
+          trap 'sudo setcap -r "$sipp_binary"' EXIT
           bash scripts/qa-live-ivr.sh 2>&1 | tee /tmp/nexvary-live-ivr.log
 
       - name: Upload live IVR evidence
