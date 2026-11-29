@@ -57,7 +57,10 @@ allowed() {
     wait "$recipient_pid"
 }
 
+rule legacy
 rule outbound
+rule assert-replaced
+echo 'Re-saving the synthetic legacy blacklist replaced its old dialplan file.'
 blocked 1001 1002 5250
 allowed b 5251 6760
 allowed a 5258 6776 1002 1001
