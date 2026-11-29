@@ -9,8 +9,8 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 124 | Some behavior exists and acceptance has uncovered or untested requirements. |
-| Implemented | 4 | The defined behavior appears implemented and still needs an acceptance run. |
+| Partial | 125 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Implemented | 3 | The defined behavior appears implemented and still needs an acceptance run. |
 | Verified | 23 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
@@ -28,14 +28,14 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
 | CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | Static inventory [T], existing certificate reuse path | Run a native installation with an existing certificate. |
-| CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | Static inventory [T], backup and config restore helpers | Induce a failed upgrade and restore DB and services. |
-| CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun passes | Exercise migration failure and recovery with persistent user data. |
+| CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] app and FreeSWITCH file recovery plus failed archive handling | Induce a full failed upgrade and restore DB and services. |
+| CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot | Prove database and service recovery with persistent user data. |
 | CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
 | CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings | Induce OS and service installation failures. |
 | CX01-013 | Dependency validation and service package installation | Partial | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [I7] native dependency-stage coverage | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. |
 | CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [Q8] browser and local service restart, [D4] container restart | Run reboot and upgrade checks on native hosts. |
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX01-016 | Backup before native upgrade | Implemented | `installer/lib/detect.sh` | Static inventory [T], upgrade backup function | Verify restoration of data and config after rollback. |
+| CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private snapshots and rejection of an incomplete archive | Prove PostgreSQL backup and complete upgrade recovery on disposable hosts. |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
 | CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [I7] Ubuntu hosted filesystem and configured group permissions | Run full bootstrap and registration outside Docker. |
 
@@ -336,6 +336,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="d9"></a>D9 | Lab, Docker, Sofia, SIPp, Digest registrar and live Android gateway instrumentation | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062143) |
 | <a id="m9"></a>M9 | CI, Debug APK, unit and Android instrumentation on hosted emulator | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062154) |
 | <a id="l10"></a>L10 | Local PHP/PostgreSQL contention regression and isolated real Sofia/Digest credential rotation | [`c0cd3b06701552353230c357522d6ac0de55faa6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c0cd3b06701552353230c357522d6ac0de55faa6) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252042087) |
+| <a id="l11"></a>L11 | Native shell backup/restore fixture with actual temporary files and simulated migration and archive failures | [`9b33a37ab273768c23de0e315d5b0e43010457c7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9b33a37ab273768c23de0e315d5b0e43010457c7) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252092408) |
 
 [T]: #t
 [A7]: #a7
@@ -352,3 +353,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [D9]: #d9
 [M9]: #m9
 [L10]: #l10
+[L11]: #l11
