@@ -3,13 +3,21 @@ import { Head, useForm } from '@inertiajs/react';
 import { Save, Building2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
-const OrganizationSettings: React.FC = () => {
+interface OrgProps {
+  organization?: {
+    name?: string;
+    timezone?: string;
+    locale?: string;
+    country?: string;
+  };
+}
+
+const OrganizationSettings: React.FC<OrgProps> = ({ organization = {} }) => {
   const { data, setData, post, processing } = useForm({
-    name:    'My Organization',
-    domain:  '',
-    country: '',
-    locale:  'en',
-    timezone: 'UTC',
+    name:     organization.name     ?? '',
+    country:  organization.country  ?? '',
+    locale:   organization.locale   ?? 'en',
+    timezone: organization.timezone ?? 'UTC',
   });
 
   return (
@@ -32,25 +40,14 @@ const OrganizationSettings: React.FC = () => {
               <label className="nx-label">Organization Name *</label>
               <input className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} />
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="nx-label">Primary Domain</label>
-                <input
-                  className="nx-input"
-                  value={data.domain}
-                  onChange={e => setData('domain', e.target.value)}
-                  placeholder="pbx.yourdomain.com"
-                />
-              </div>
-              <div>
-                <label className="nx-label">Country</label>
-                <input
-                  className="nx-input"
-                  value={data.country}
-                  onChange={e => setData('country', e.target.value)}
-                  placeholder="US"
-                />
-              </div>
+            <div>
+              <label className="nx-label">Country</label>
+              <input
+                className="nx-input"
+                value={data.country}
+                onChange={e => setData('country', e.target.value)}
+                placeholder="US"
+              />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>

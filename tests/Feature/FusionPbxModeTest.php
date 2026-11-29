@@ -67,6 +67,13 @@ it('blocks direct management requests before controllers can change the PBX', fu
     $this->post('/admin/extensions/draft')->assertForbidden();
     $this->post('/admin/call-freeze/tenant')->assertForbidden();
     $this->delete('/call-center/live/test-call')->assertForbidden();
+    $this->getJson('/api/v1/calls')->assertForbidden();
+    $this->getJson('/api/v1/calls/parking')->assertForbidden();
+    $this->postJson('/api/v1/calls/test-call/hold')->assertForbidden();
+    $this->deleteJson('/api/v1/calls/test-call/hold')->assertForbidden();
+    $this->postJson('/api/v1/calls/test-call/transfer')->assertForbidden();
+    $this->postJson('/api/v1/calls/test-call/park')->assertForbidden();
+    $this->postJson('/api/v1/calls/parking/test-slot/pickup')->assertForbidden();
 });
 
 it('blocks direct XML writes, reload commands and restart commands', function () {

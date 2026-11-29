@@ -5,6 +5,9 @@
  * Exits with code 1 when missing keys are found.
  */
 
+import assert from 'node:assert/strict';
+import i18next from 'i18next';
+import { initReactI18next } from 'react-i18next';
 import { readFileSync, readdirSync, statSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -43,7 +46,9 @@ if (!existsSync(refFile)) {
   process.exit(1);
 }
 
-const refKeys = new Set(flattenKeys(loadJson(refFile)));
+const reference = loadJson(refFile);
+const resources = { en: { translation: reference } };
+const refKeys = new Set(flattenKeys(reference));
 let totalMissing = 0;
 
 for (const locale of locales) {
@@ -56,7 +61,9 @@ for (const locale of locales) {
     continue;
   }
 
-  const keys = new Set(flattenKeys(loadJson(file)));
+  const translation = loadJson(file);
+  resources[locale] = { translation };
+  const keys = new Set(flattenKeys(translation));
   const missing = [...refKeys].filter(k => !keys.has(k));
 
   if (missing.length > 0) {
@@ -74,3 +81,18 @@ if (totalMissing > 0) {
 }
 
 console.log('\nAll locales are complete.');
+
+const translator = i18next.createInstance();
+await translator.use(initReactI18next).init({
+  lng: 'en',
+  fallbackLng: 'en',
+  resources,
+  interpolation: { escapeValue: false },
+});
+
+assert.equal(translator.t('dashboard.title'), reference.dashboard.title);
+assert.equal(translator.dir(), 'ltr');
+await translator.changeLanguage('ar');
+assert.equal(translator.t('dashboard.title'), resources.ar.translation.dashboard.title);
+assert.equal(translator.dir(), 'rtl');
+console.log('English and Arabic translation lookup and text direction passed.');
