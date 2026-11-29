@@ -48,7 +48,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX01-018 | Standalone tenant profile and operating-system permissions | Partial | Run full bootstrap and registration outside Docker. | [I7](FEATURE-PARITY.md#i7) Ubuntu hosted filesystem and configured group permissions |
 | CX07-009 | Service health | Partial | Verify alerting and degraded service across deployment modes. | [Q8](FEATURE-PARITY.md#q8) ESL health and [L3](FEATURE-PARITY.md#l3) real read-only managed-mode probe |
 | CX07-010 | Authorized service restart | Partial | Exercise a valid restart on a disposable native installation. | [A3](FEATURE-PARITY.md#a3) standalone route and managed-mode rejection |
-| CX07-013 | Backup / restore | Partial | Add encrypted scheduled backups and prove full data restoration. | Static inventory [T](FEATURE-PARITY.md#t), UI placeholder and upgrade snapshot helper |
+| CX07-013 | Backup / restore | Partial | Rehearse full system restoration, including protected switch configuration and real calls after service restart. | [L47](FEATURE-PARITY.md#l47) PostgreSQL restored users, extensions, routes and decryptable gateway credentials. |
 | CX07-014 | Updates | Partial | Verify signed updates and recovery on a native system. | [I7](FEATURE-PARITY.md#i7) pinned revision checks |
 
 ### Workspace, permissions and security
