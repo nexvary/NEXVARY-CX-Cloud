@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**23 / 226 = 10.18%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**24 / 226 = 10.62%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 125 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 124 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 3 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 23 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 24 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -98,8 +98,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php` | Static inventory [T], FIFO XML and routing | Verify live queue entry, overflow and abandonment. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [A8] ring group regression | Verify each strategy with actual agents and calls. |
-| CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | Static inventory [T], live ESL source; [L3] managed count | Verify operator controls and tenant filtering with concurrent calls. |
-| CX04-007 | Authorized hangup | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] managed-mode denial regression | Verify tenant-specific authorization and real hangup. |
+| CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
+| CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
 | CX04-008 | CDR | Partial | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `resources/js/pages/CallCenter/Records.tsx` | Static inventory [T], webhook ingestion and display | Verify authentic live ingestion, deduplication and retention. |
 | CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | Static inventory [T], recordings listing | Implement and verify consent-controlled capture. |
 | CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | Static inventory [T], recorded-call query | Verify access enforcement, retention and deletion. |
@@ -337,6 +337,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="m9"></a>M9 | CI, Debug APK, unit and Android instrumentation on hosted emulator | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062154) |
 | <a id="l10"></a>L10 | Local PHP/PostgreSQL contention regression and isolated real Sofia/Digest credential rotation | [`c0cd3b06701552353230c357522d6ac0de55faa6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c0cd3b06701552353230c357522d6ac0de55faa6) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252042087) |
 | <a id="l11"></a>L11 | Native shell backup/restore fixture with actual temporary files and simulated migration and archive failures | [`9b33a37ab273768c23de0e315d5b0e43010457c7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9b33a37ab273768c23de0e315d5b0e43010457c7) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252092408) |
+| <a id="l12"></a>L12 | Local PHP/PostgreSQL HTTP regression and two tenant-tagged calls on isolated FreeSWITCH | [`27e9db76b1c1b38c59cdeca236a8100f8a72d437`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/27e9db76b1c1b38c59cdeca236a8100f8a72d437) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252136820) |
 
 [T]: #t
 [A7]: #a7
@@ -354,3 +355,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [M9]: #m9
 [L10]: #l10
 [L11]: #l11
+[L12]: #l12
