@@ -40,25 +40,14 @@ const OrganizationSettings: React.FC<OrgProps> = ({ organization = {} }) => {
               <label className="nx-label">Organization Name *</label>
               <input className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} />
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="nx-label">Primary Domain</label>
-                <input
-                  className="nx-input"
-                  value={data.domain}
-                  onChange={e => setData('domain', e.target.value)}
-                  placeholder="pbx.yourdomain.com"
-                />
-              </div>
-              <div>
-                <label className="nx-label">Country</label>
-                <input
-                  className="nx-input"
-                  value={data.country}
-                  onChange={e => setData('country', e.target.value)}
-                  placeholder="US"
-                />
-              </div>
+            <div>
+              <label className="nx-label">Country</label>
+              <input
+                className="nx-input"
+                value={data.country}
+                onChange={e => setData('country', e.target.value)}
+                placeholder="US"
+              />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
