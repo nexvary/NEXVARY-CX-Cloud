@@ -454,5 +454,36 @@
     "back": "Back to MFA settings",
     "challenge_help": "Enter a 6-digit code from your authenticator app or a recovery code.",
     "challenge_example": "000000 or XXXX-XXXX-XXXX"
+  },
+  "ring_fallback": {
+    "type": "No-answer fallback",
+    "none": "Hang up",
+    "extension": "Extension",
+    "ivr": "IVR menu",
+    "voicemail": "Voicemail",
+    "destination": "Fallback destination",
+    "select": "Select destination",
+    "unavailable": "Saved destination unavailable"
+  },
+  "ring_group_form": {
+    "new": "New Ring Group",
+    "edit": "Edit Ring Group",
+    "name": "Name",
+    "dial_number": "Extension",
+    "strategy": "Ring Strategy",
+    "simultaneous": "Simultaneous",
+    "sequential": "Sequential",
+    "ordered": "Ordered",
+    "timeout": "Group Timeout (seconds)",
+    "members": "Ring Members",
+    "add_member": "Add Member",
+    "remove_member": "Remove member",
+    "member_number": "Extension or +1234567890",
+    "no_members": "No members added yet.",
+    "enabled": "Enabled",
+    "update": "Update Ring Group",
+    "create": "Create Ring Group",
+    "cancel": "Cancel",
+    "back": "Back to ring groups"
   }
 }

@@ -74,7 +74,9 @@ class RingGroupProvisioningService
         }
 
         $destination = $this->fallback($group);
-        if ($destination !== null) {
+        if ($destination !== null && $group->destination_type === 'voicemail') {
+            $this->appendAction($document, $condition, 'voicemail', "default {$domain} {$destination}");
+        } elseif ($destination !== null) {
             $this->appendAction($document, $condition, 'transfer', "{$destination} XML {$domain}");
         } else {
             $this->appendAction($document, $condition, 'hangup', 'NO_USER_RESPONSE');
@@ -96,10 +98,17 @@ class RingGroupProvisioningService
                 ? $destination : null;
         }
 
-        return in_array($group->destination_type, [null, 'extension'], true)
-            && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $destination)
-            && Extension::forTenant($group->tenant_id)->where('number', $destination)->where('enabled', true)->exists()
-            ? $destination : null;
+        if (!in_array($group->destination_type, [null, 'extension', 'voicemail'], true)
+            || !preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $destination)) {
+            return null;
+        }
+
+        $target = Extension::forTenant($group->tenant_id)->whereNull('deleted_at')->where('number', $destination)->where('enabled', true);
+        if ($group->destination_type === 'voicemail') {
+            $target->where('voicemail_enabled', true);
+        }
+
+        return $target->exists() ? $destination : null;
     }
 
     private function appendAction(\DOMDocument $document, \DOMElement $condition, string $application, string $data): void

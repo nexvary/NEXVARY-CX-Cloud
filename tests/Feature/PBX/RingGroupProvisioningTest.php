@@ -93,3 +93,62 @@ it('cross-tenant admin cannot modify another tenant ring group', function () {
         ->delete(route('pbx.ring-groups.destroy', $rg))
         ->assertStatus(404);
 });
+
+it('offers only eligible tenant destinations and rejects foreign and disabled fallbacks', function () {
+    config(['nexvary.installed' => true]);
+    $this->user->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $foreign = Tenant::factory()->create();
+    $enabled = App\Models\Extension::factory()->create([
+        'tenant_id' => $this->tenant->id, 'number' => '1001', 'enabled' => true, 'voicemail_enabled' => true,
+    ]);
+    App\Models\Extension::factory()->create([
+        'tenant_id' => $this->tenant->id, 'number' => '1002', 'enabled' => true, 'voicemail_enabled' => false,
+    ]);
+    App\Models\Extension::factory()->create([
+        'tenant_id' => $foreign->id, 'number' => '1003', 'enabled' => true, 'voicemail_enabled' => true,
+    ]);
+    $removed = App\Models\Extension::factory()->create([
+        'tenant_id' => $this->tenant->id, 'number' => '1004', 'enabled' => true, 'voicemail_enabled' => true,
+    ]);
+    Illuminate\Support\Facades\DB::table('extensions')->where('id', $removed->id)->update(['deleted_at' => now()]);
+    $menu = App\Models\IvrMenu::factory()->create(['tenant_id' => $this->tenant->id, 'enabled' => true]);
+    $foreignMenu = App\Models\IvrMenu::factory()->create(['tenant_id' => $foreign->id, 'enabled' => true]);
+
+    $this->actingAs($this->user)->get('/pbx/ring-groups/create')->assertInertia(fn ($page) => $page
+        ->component('PBX/RingGroups/Form')
+        ->has('fallbackOptions.extension', 2)
+        ->has('fallbackOptions.voicemail', 1)->where('fallbackOptions.voicemail.0.value', $enabled->number)
+        ->has('fallbackOptions.ivr', 1)->where('fallbackOptions.ivr.0.value', $menu->id));
+
+    $payload = ['name' => 'Synthetic fallback', 'extension' => '5000', 'strategy' => 'ordered'];
+    foreach ([
+        ['ivr', $foreignMenu->id], ['voicemail', '1002'], ['extension', '1003'], ['voicemail', '1004'],
+    ] as [$type, $destination]) {
+        $this->postJson('/pbx/ring-groups', $payload + ['destination_type' => $type, 'destination' => $destination])
+            ->assertUnprocessable()->assertJsonValidationErrors('destination');
+    }
+});
+
+it('publishes only tenant mailboxes enabled for voicemail', function () {
+    $domain = $this->tenant->sipDomain();
+    $extension = App\Models\Extension::factory()->create([
+        'tenant_id' => $this->tenant->id, 'number' => '1002', 'enabled' => true, 'voicemail_enabled' => true,
+    ]);
+    $group = RingGroup::factory()->create([
+        'tenant_id' => $this->tenant->id, 'extension' => '5001',
+        'destination' => $extension->number, 'destination_type' => 'voicemail',
+    ]);
+
+    $this->config->shouldReceive('reconcileRingGroupDialplan')->once()
+        ->withArgs(fn ($actual, $id, $xml) => $actual === $domain
+            && str_contains($xml, 'application="voicemail" data="default '.$domain.' 1002"'))
+        ->andReturnNull();
+    $this->service->provision($group);
+
+    $extension->update(['voicemail_enabled' => false]);
+    $this->config->shouldReceive('reconcileRingGroupDialplan')->once()
+        ->withArgs(fn ($actual, $id, $xml) => !str_contains($xml, 'application="voicemail"')
+            && str_contains($xml, 'application="hangup" data="NO_USER_RESPONSE"'))
+        ->andReturnNull();
+    $this->service->provision($group);
+});

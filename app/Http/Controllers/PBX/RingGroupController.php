@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
+use App\Models\Extension;
+use App\Models\IvrMenu;
 use App\Models\RingGroup;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\RingGroupProvisioningService;
@@ -26,9 +28,11 @@ class RingGroupController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('PBX/RingGroups/Form');
+        return Inertia::render('PBX/RingGroups/Form', [
+            'fallbackOptions' => $this->fallbackOptions($request->user()->tenant_id),
+        ]);
     }
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
@@ -49,6 +53,7 @@ class RingGroupController extends Controller
     {
         return Inertia::render('PBX/RingGroups/Form', [
             'ringGroup' => $ringGroup->load('members'),
+            'fallbackOptions' => $this->fallbackOptions($ringGroup->tenant_id),
         ]);
     }
 
@@ -92,17 +97,57 @@ class RingGroupController extends Controller
             $uniqueExtension->ignore($group);
         }
 
+        $type = $request->exists('destination_type')
+            ? $request->input('destination_type')
+            : $group?->destination_type;
+        $destinationRules = [
+            'bail', Rule::requiredIf($request->filled('destination_type')), 'nullable', 'string', 'max:36',
+        ];
+        $number = $request->input('extension', $group?->extension);
+        if (is_string($number)) {
+            $destinationRules[] = Rule::notIn([$number]);
+        }
+        if ($type === 'ivr') {
+            $destinationRules[] = 'uuid';
+            $destinationRules[] = Rule::exists('ivr_menus', 'id')->where('tenant_id', $tenantId)->where('enabled', true);
+        } else {
+            $destinationRules[] = 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN;
+            $extension = Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed();
+            if ($type === 'voicemail') {
+                $extension->where('voicemail_enabled', true);
+            }
+            $destinationRules[] = $extension;
+        }
+
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'extension' => [$group ? 'sometimes' : 'required', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueExtension],
             'strategy' => ['required', 'in:simultaneous,sequential,ordered'],
             'timeout' => ['integer', 'between:10,300'],
-            'destination' => ['nullable', 'string', 'max:36'],
+            'destination' => $destinationRules,
             'destination_type' => ['nullable', 'in:voicemail,ivr,extension'],
             'enabled' => ['boolean'],
             'members' => ['nullable', 'array', 'list', 'max:50'],
             'members.*' => ['required', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, 'distinct'],
         ]);
+    }
+
+    private function fallbackOptions(?string $tenantId): array
+    {
+        if ($tenantId === null) {
+            return ['extension' => [], 'voicemail' => [], 'ivr' => []];
+        }
+
+        $extensions = Extension::forTenant($tenantId)->whereNull('deleted_at')->where('enabled', true)->orderBy('number')
+            ->get(['number', 'voicemail_enabled']);
+        $menus = IvrMenu::forTenant($tenantId)->where('enabled', true)->orderBy('name')->get(['id', 'name']);
+        $extensionOption = fn (Extension $extension) => ['value' => $extension->number, 'label' => $extension->number];
+
+        return [
+            'extension' => $extensions->map($extensionOption)->values(),
+            'voicemail' => $extensions->where('voicemail_enabled', true)->map($extensionOption)->values(),
+            'ivr' => $menus->map(fn (IvrMenu $menu) => ['value' => $menu->id, 'label' => $menu->name])->values(),
+        ];
     }
 
     private function saveMembers(RingGroup $group, array $numbers): void

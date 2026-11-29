@@ -118,3 +118,58 @@ for operation in enable extension-fallback; do
     wait "$caller_endpoint"
     wait "$answer_endpoint"
 done
+
+group ivr-fallback
+sed -e 's/__DIGIT__/1/' -e 's/milliseconds="1600"/milliseconds="13200"/' \
+    scripts/qa-ivr-endpoint.xml > "$test_dir/ringing-fallback-ivr.xml"
+endpoint a 1001 5197 6588 440 "$test_dir/ringing-fallback-ivr.xml"
+ivr_caller_endpoint=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+endpoint a 1002 5198 6592 550 scripts/qa-ring-cancel-endpoint.xml
+ivr_unanswered_endpoint=${pids[-1]}
+endpoint a 1001 5199 6596 660
+ivr_answer_endpoint=${pids[-1]}
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+for _ in {1..90}; do
+    application=$(fs "uuid_getvar $caller current_application")
+    [[ "$application" == ivr ]] && break
+    sleep .15
+done
+[[ "$application" == ivr ]]
+wait "$ivr_unanswered_endpoint"
+for _ in {1..80}; do
+    peer=$(fs "uuid_getvar $caller signal_bond")
+    if [[ "$peer" =~ ^[0-9a-f-]{36}$ && "$(fs "uuid_getvar $peer dialed_user")" == 1001 ]]; then break; fi
+    sleep .15
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ "$(fs "uuid_getvar $peer dialed_user")" == 1001 ]]
+verify_media "$caller" "$peer" 'Ring group fallback via tenant IVR'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$ivr_caller_endpoint"
+wait "$ivr_answer_endpoint"
+echo 'The unanswered member was cancelled, and the fallback IVR forwarded digit 1 to its tenant extension.'
+
+group voicemail-fallback
+endpoint a 1001 5206 6620 440
+voicemail_caller_endpoint=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+endpoint a 1002 5207 6624 550 scripts/qa-ring-reject-endpoint.xml
+voicemail_unanswered_endpoint=${pids[-1]}
+sound_dir=$(fs "global_getvar sounds_dir")
+[[ "$(fs "uuid_setvar $caller sound_prefix $sound_dir/en/us/callie")" == +OK* ]]
+[[ "$(fs "uuid_setvar $caller sound_prefix_enforced true")" == +OK* ]]
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+wait "$voicemail_unanswered_endpoint"
+wait_var "$caller" current_application voicemail
+wait_var "$caller" current_application_data 'default ci-tenant-a.pbx.test 1002'
+packets_before=$(rtp "$caller")
+sleep 5
+packets_after=$(rtp "$caller")
+read -r before_in before_out <<<"$packets_before"
+read -r after_in after_out <<<"$packets_after"
+((after_in > before_in && after_out > before_out))
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$voicemail_caller_endpoint"
+echo 'The busy member led to the configured tenant mailbox with bidirectional RTP.'
