@@ -13,7 +13,7 @@ class IvrMenu extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'description', 'greeting_tts', 'greeting_file',
-        'timeout', 'max_failures', 'enabled',
+        'timeout', 'timeout_ms', 'max_failures', 'max_retries', 'enabled',
     ];
 
     protected function casts(): array

@@ -66,6 +66,7 @@ cp "$register_scenario" "$test_dir/register-a.xml"
 
 endpoint() {
     local tenant=$1 number=$2 sip_port=$3 media_port=$4 frequency=$5 password=$CI_SIP_PASS_A
+    local scenario=${6:-scripts/qa-parking-endpoint.xml}
     local -a media_options=(-mp "$media_port")
     if [[ "$sipp_help" == *-min_rtp_port* ]]; then
         media_options=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port + 3))")
@@ -76,7 +77,7 @@ endpoint() {
         echo "SIP registration failed for lab tenant $tenant extension $number." >&2
         return 1
     }
-    sed "s|__TONE__|$test_dir/$frequency.ulaw|" scripts/qa-parking-endpoint.xml >"$test_dir/endpoint-$sip_port.xml"
+    sed "s|__TONE__|$test_dir/$frequency.ulaw|" "$scenario" >"$test_dir/endpoint-$sip_port.xml"
     # Registered endpoints can receive Sofia's voicemail MWI NOTIFY before INVITE.
     "${client[@]}" sipp -aa -i "$client_ip" -mi "$client_ip" -bind_local -sf "$test_dir/endpoint-$sip_port.xml" \
         -p "$sip_port" "${media_options[@]}" -m 1 -t u1 -timeout 155 -nostdin >"$test_dir/endpoint-$sip_port.log" 2>&1 &

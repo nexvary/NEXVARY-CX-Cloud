@@ -266,7 +266,7 @@ nx_prepare_managed_freeswitch() {
     fi
   done
 
-  for dir in directory dialplan dialplan/public sip_profiles/external; do
+  for dir in directory dialplan dialplan/public sip_profiles/external ivr_menus; do
     [[ ! -L "$conf/$dir" ]] || nx_fatal "Cannot use a symbolic link for a managed FreeSWITCH directory."
     mkdir -p "$conf/$dir"
     chgrp nexvary-pbx "$conf/$dir"

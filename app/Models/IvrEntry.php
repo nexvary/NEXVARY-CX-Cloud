@@ -11,7 +11,7 @@ class IvrEntry extends Model
     use HasFactory, HasUuids;
 
     protected $fillable = [
-        'ivr_menu_id', 'digit', 'description', 'destination_type', 'destination_id',
+        'ivr_menu_id', 'digit', 'action', 'param',
     ];
 
     public function menu(): \Illuminate\Database\Eloquent\Relations\BelongsTo

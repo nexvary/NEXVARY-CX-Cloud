@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# shellcheck source=scripts/qa-sip-call-fixture.sh
+source scripts/qa-sip-call-fixture.sh
+
+menu() {
+    run_app_fixture scripts/qa-live-ivr.php "$1"
+}
+
+cleanup() {
+    cleanup_calls
+    menu delete >/dev/null || true
+}
+trap cleanup EXIT
+trap 'echo "IVR lab failed at line $LINENO" >&2' ERR
+
+wait_unbridged_disconnect() {
+    for _ in {1..55}; do
+        if [[ "$(fs "uuid_exists $1")" == false ]]; then return 0; fi
+        if [[ "$(fs "uuid_getvar $1 signal_bond")" =~ ^[0-9a-f-]{36}$ ]]; then return 1; fi
+        sleep .2
+    done
+    return 1
+}
+
+menu_id=$(menu enable)
+domain=ci-tenant-a.pbx.test
+sed 's/__DIGIT__/1/' scripts/qa-ivr-endpoint.xml >"$test_dir/ivr-correct.xml"
+sed 's/__DIGIT__/9/' scripts/qa-ivr-endpoint.xml >"$test_dir/ivr-invalid.xml"
+
+endpoint a 1001 5113 6300 440 "$test_dir/ivr-correct.xml"
+endpoint a 1002 5114 6304 550
+caller=$(originate a 1001); channels+=("$caller")
+[[ "$(fs "uuid_transfer $caller $menu_id XML $domain")" == +OK ]]
+wait_var "$caller" current_application ivr
+peer=''
+for _ in {1..50}; do
+    peer=$(fs "uuid_getvar $caller signal_bond")
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .15
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ "$(fs "uuid_getvar $peer dialed_user")" == 1002 ]]
+verify_media "$caller" "$peer" 'DTMF-routed IVR call'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+echo 'SIPp sent SIP INFO digit 1. The selected extension in the tenant answered.'
+
+endpoint a 1001 5115 6308 440 "$test_dir/ivr-invalid.xml"
+invalid=$(originate a 1001); channels+=("$invalid")
+[[ "$(fs "uuid_transfer $invalid $menu_id XML $domain")" == +OK ]]
+wait_var "$invalid" current_application ivr
+wait_unbridged_disconnect "$invalid"
+echo 'The unconfigured digit reached the IVR and did not bridge a call.'
+
+endpoint a 1001 5116 6312 440
+silent=$(originate a 1001); channels+=("$silent")
+[[ "$(fs "uuid_transfer $silent $menu_id XML $domain")" == +OK ]]
+wait_var "$silent" current_application ivr
+wait_unbridged_disconnect "$silent"
+echo 'The IVR disconnected after its prompt timeouts.'
+
+endpoint b 1001 5117 6316 770
+foreign=$(originate b 1001); channels+=("$foreign")
+[[ "$(fs "uuid_transfer $foreign $menu_id XML $domain")" == +OK ]]
+wait_unbridged_disconnect "$foreign"
+
+menu disable >/dev/null
+endpoint a 1001 5118 6320 440
+disabled=$(originate a 1001); channels+=("$disabled")
+[[ "$(fs "uuid_transfer $disabled $menu_id XML $domain")" == +OK ]]
+wait_unbridged_disconnect "$disabled"
+for pid in "${pids[@]}"; do wait "$pid"; done
+echo 'Foreign tenant access and disabled menu entry were rejected. SIP dialogs closed cleanly.'

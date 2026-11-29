@@ -554,20 +554,16 @@ XML;
 
     // ── IVR ───────────────────────────────────────────────────────────────────
 
-    public function writeIvrMenu(array $menu): void
+    public function reconcileIvrDialplan(string $domain, string $menuId, ?array $menu, Closure $reload): void
     {
         PbxMode::requireLocalManagement();
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($menuId), 422, 'Invalid IVR identity.');
 
-        $dir  = "{$this->confDir}/autoload_configs";
-        $xml  = $this->renderIvrMenuXml($menu);
-        $path = "{$dir}/ivr.conf.d/nexvary-ivr-{$menu['id']}.xml";
-        $this->ensureDir(dirname($path));
-        try {
-            File::put($path, $xml);
-        } catch (\Throwable $e) {
-            Log::warning("FusionPbxConfigService: IVR write failed: {$e->getMessage()}");
-            throw $e;
-        }
+        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-ivr-{$menuId}.xml";
+        $this->reconcileLocalConfig($path, [
+            "{$this->confDir}/ivr_menus/nexvary-ivr-{$menuId}.xml" => $menu === null ? null : $this->renderIvrMenuXml($menuId, $menu),
+            $path => $menu === null ? null : $this->renderIvrDialplanXml($menuId, $domain),
+        ], $reload, 'IVR');
     }
 
     // ── Templates ─────────────────────────────────────────────────────────────
@@ -808,30 +804,30 @@ XML;
 XML;
     }
 
-    private function renderIvrMenuXml(array $menu): string
+    private function renderIvrMenuXml(string $menuId, array $menu): string
     {
-        $name       = htmlspecialchars("nexvary-ivr-{$menu['id']}", ENT_XML1);
-        $greeting   = htmlspecialchars($menu['greeting_file'] ?? 'ivr/ivr-enter_ext.wav', ENT_XML1);
-        $timeout    = $menu['timeout'] ?? 10000;
-        $maxRetries = $menu['max_retries'] ?? 3;
+        $greeting = htmlspecialchars($menu['greeting_file'], ENT_XML1 | ENT_QUOTES);
+        $sounds = '$${sounds_dir}/en/us/callie';
+        $timeout = $menu['timeout'];
+        $maxRetries = $menu['max_retries'];
 
         $entries = '';
         foreach ($menu['entries'] ?? [] as $entry) {
-            $digit  = htmlspecialchars($entry['digit'], ENT_XML1);
-            $action = htmlspecialchars($entry['action'], ENT_XML1);
-            $param  = htmlspecialchars($entry['param'] ?? '', ENT_XML1);
+            $digit = htmlspecialchars($entry['digit'], ENT_XML1 | ENT_QUOTES);
+            $action = htmlspecialchars($entry['action'], ENT_XML1 | ENT_QUOTES);
+            $param = htmlspecialchars($entry['param'], ENT_XML1 | ENT_QUOTES);
             $entries .= "    <entry action=\"{$action}\" digits=\"{$digit}\" param=\"{$param}\"/>\n";
         }
 
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- NEXVARY CX Cloud — IVR Menu {$menu['id']} | Generated: {$this->timestamp()} -->
 <include>
-  <menu name="{$name}"
-        greet-long="{$greeting}"
-        greet-short="{$greeting}"
-        invalid-sound="ivr/ivr-that_was_an_invalid_entry.wav"
-        exit-sound="voicemail/vm-goodbye.wav"
+  <menu name="nexvary-ivr-{$menuId}"
+        greet-long="{$sounds}/{$greeting}"
+        greet-short="{$sounds}/{$greeting}"
+        invalid-sound="{$sounds}/ivr/ivr-that_was_an_invalid_entry.wav"
+        exit-sound="{$sounds}/voicemail/vm-goodbye.wav"
+        digit-len="{$menu['digit_length']}"
         timeout="{$timeout}"
         max-failures="{$maxRetries}"
         max-timeouts="{$maxRetries}">
@@ -842,46 +838,67 @@ XML;
     }
 
 
-    /**
-     * Remove an IVR menu config file.
-     */
-    public function removeIvrMenu(string $menuId): void
+    private function renderIvrDialplanXml(string $menuId, string $domain): string
     {
-        $path = "{$this->confDir}/autoload_configs/ivr.conf.d/nexvary-ivr-{$menuId}.xml";
-        if (File::exists($path)) {
-            File::delete($path);
-        }
+        $domainMatch = preg_quote($domain, '~');
+        return <<<XML
+<include>
+  <extension name="nexvary-ivr-{$menuId}">
+    <condition field="\${domain_name}" expression="^{$domainMatch}$" break="on-false"/>
+    <condition field="destination_number" expression="^{$menuId}$">
+      <action application="answer"/>
+      <action application="ivr" data="nexvary-ivr-{$menuId}"/>
+      <action application="hangup" data="NORMAL_CLEARING"/>
+    </condition>
+  </extension>
+</include>
+XML;
     }
 
     public function reconcileQueueDialplan(string $domain, string $queueId, ?string $xml, Closure $reload): void
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($queueId), 422, 'Invalid queue identity.');
         $path = "{$this->confDir}/dialplan/{$domain}/nexvary-queue-dp-{$queueId}.xml";
-        abort_if(is_link(dirname($path)), 409, 'The queue dialplan directory is a symbolic link.');
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'queue dialplan');
+    }
 
-        $this->withConfigLock($path.'.lock', function () use ($path, $xml, $reload) {
-            abort_if(is_link($path), 409, 'The queue dialplan is a symbolic link.');
-            $previous = File::exists($path) ? File::get($path) : null;
+    private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature): void
+    {
+        abort_if(is_link(dirname($lockPath)), 409, 'The dialplan directory is a symbolic link.');
 
-            $this->applyQueueDialplan($path, $xml);
+        $this->withConfigLock($lockPath.'.lock', function () use ($files, $reload, $feature) {
+            $previous = [];
+            foreach ($files as $path => $xml) {
+                abort_if(is_link(dirname($path)) || is_link($path), 409, 'The PBX configuration path is a symbolic link.');
+                $previous[$path] = File::exists($path) ? File::get($path) : null;
+            }
+
+            $applied = [];
             try {
-                abort_unless($reload(), 503, 'FreeSWITCH did not accept the queue dialplan.');
-            } catch (\Throwable $failure) {
-                $this->applyQueueDialplan($path, $previous);
-                if (!$reload()) {
-                    Log::warning('FreeSWITCH did not acknowledge reloading the restored queue dialplan.');
+                foreach ($files as $path => $xml) {
+                    $this->applyLocalConfigFile($path, $xml);
+                    $applied[] = $path;
                 }
+                abort_unless($reload(), 503, "FreeSWITCH did not accept the {$feature} configuration.");
+            } catch (\Throwable $failure) {
+                foreach (array_reverse($applied) as $path) {
+                    $this->applyLocalConfigFile($path, $previous[$path]);
+                }
+                if ($applied !== [] && !$reload()) {
+                    Log::warning('FreeSWITCH did not acknowledge reloading restored PBX configuration.', ['feature' => $feature]);
+                }
+
                 throw $failure;
             }
         });
     }
 
-    private function applyQueueDialplan(string $path, ?string $xml): void
+    private function applyLocalConfigFile(string $path, ?string $xml): void
     {
         if ($xml !== null) {
             $this->replaceProtectedConfigFile($path, $xml);
         } elseif (File::exists($path) && !File::delete($path)) {
-            throw new RuntimeException('Unable to remove the queue dialplan.');
+            throw new RuntimeException('Unable to remove local PBX configuration.');
         }
     }
 

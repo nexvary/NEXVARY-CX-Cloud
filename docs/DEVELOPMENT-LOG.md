@@ -473,3 +473,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 ## 2026-11-29 — CX03/CX04 hosted SIPp readiness
 
 - [Hosted Docker run 46239711176](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46239711176) found that Sofia could send voicemail MWI NOTIFY just after registration, before the synthetic participant's INVITE. The endpoint now acknowledges incidental requests through SIPp's automatic response option. A local SIPp 3.7.2 UDP exchange returned 200 to NOTIFY and remained ready for INVITE. The application suite and standalone Android CI succeeded on the queue revision. Engineering verification remains 25 of 226 (11.06%).
+
+## 2026-11-29 — CX04 native FreeSWITCH IVR
+
+- Publish the IVR menu via FreeSWITCH's `ivr_menus/*.xml` loader and add its exact UUID route in the tenant context. The current form's timeout and retry fields persist. A digit can reach an enabled tenant extension or end a call. Disabling removes both files. Failed reloads restore both files and roll back the database update.
+- PHP 8.4 and PostgreSQL 16 passed 269 tests and 1,724 assertions. ShellCheck, the feature register and the disposable installer permission fixture passed. The owner-specific group can publish IVR XML and the FreeSWITCH user can read it. Other users were unable to read the test file.
+- The [live SIPp lab](../scripts/qa-live-ivr.sh) used the installed English audio prompts. SIP INFO digit 1 reached the selected extension, with RTP increases of 73/73 and 75/76 packets (incoming/outgoing). An invalid digit, no input, a foreign tenant and a disabled menu all ended without bridging. SIPp verified clean SIP teardown. The fixture runs in Docker CI on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10).
+- CX04-001 remains Partial for nested menus, RTP telephone events, localized prompts, browser digit editing and Android controls. Verified remains 25 of 226 (11.06%). Next work targets ring group dial strings and ordered attempts on live endpoints.

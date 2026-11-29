@@ -2,6 +2,7 @@
 
 use App\Models\CallQueue;
 use App\Models\CallRecord;
+use App\Models\Extension;
 use App\Models\IvrMenu;
 use App\Models\RingGroup;
 use App\Models\Tenant;
@@ -195,6 +196,60 @@ it('restores the previous queue XML and database values when FreeSWITCH rejects 
 });
 
 // ── IVR Menus ─────────────────────────────────────────────────────────────────
+
+it('publishes a native IVR and only permits digit targets belonging to its tenant', function () {
+    [$tenant, $user] = pbxAdmin();
+    $foreign = Tenant::factory()->create();
+    Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1002', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '1003', 'enabled' => true]);
+    $pbx = mockPbx();
+    $pbx->shouldReceive('reloadDialplan')->twice()->andReturn(true);
+    $payload = [
+        'name' => 'Support IVR', 'timeout_ms' => 2500, 'max_retries' => 2,
+        'entries' => [['digit' => '1', 'action' => 'transfer', 'param' => '1002'], ['digit' => '2', 'action' => 'hangup']],
+    ];
+
+    $this->actingAs($user)->postJson('/pbx/ivr', array_replace($payload, [
+        'entries' => [['digit' => '1', 'action' => 'transfer', 'param' => '1003']],
+    ]))->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $this->post('/pbx/ivr', $payload)->assertRedirect('/pbx/ivr');
+
+    $menu = IvrMenu::firstOrFail();
+    $domain = $tenant->sipDomain();
+    $root = rtrim(config('nexvary.freeswitch.conf_dir'), '/');
+    $menuPath = "{$root}/ivr_menus/nexvary-ivr-{$menu->id}.xml";
+    $dialplanPath = "{$root}/dialplan/{$domain}/nexvary-ivr-{$menu->id}.xml";
+    $document = new DOMDocument();
+    expect($document->load($menuPath))->toBeTrue()->and(is_file($dialplanPath))->toBeTrue();
+    $xpath = new DOMXPath($document);
+    expect($xpath->evaluate('string(//menu/@timeout)'))->toBe('2500')
+        ->and($xpath->evaluate('string(//entry[@digits="1"]/@param)'))->toBe("transfer 1002 XML {$domain}")
+        ->and($xpath->evaluate('string(//entry[@digits="2"]/@param)'))->toBe('hangup NORMAL_CLEARING');
+
+    $this->patch("/pbx/ivr/{$menu->id}", $payload + ['enabled' => false])->assertRedirect('/pbx/ivr');
+    expect(is_file($menuPath))->toBeFalse()->and(is_file($dialplanPath))->toBeFalse();
+});
+
+it('rolls back an IVR edit and both files when reloading FreeSWITCH fails', function () {
+    [$tenant, $user] = pbxAdmin();
+    $pbx = mockPbx();
+    $pbx->shouldReceive('reloadDialplan')->times(3)->andReturn(true, false, true);
+    $payload = ['name' => 'Rollback IVR', 'timeout_ms' => 3000, 'entries' => [['digit' => '2', 'action' => 'hangup']]];
+    $this->actingAs($user)->post('/pbx/ivr', $payload)->assertRedirect('/pbx/ivr');
+
+    $menu = IvrMenu::firstOrFail();
+    $directory = rtrim(config('nexvary.freeswitch.conf_dir'), '/');
+    $menuPath = "{$directory}/ivr_menus/nexvary-ivr-{$menu->id}.xml";
+    $dialplanPath = "{$directory}/dialplan/{$tenant->sipDomain()}/nexvary-ivr-{$menu->id}.xml";
+    $previousMenu = file_get_contents($menuPath);
+    $previousDialplan = file_get_contents($dialplanPath);
+
+    $this->patch("/pbx/ivr/{$menu->id}", array_replace($payload, ['enabled' => false, 'entries' => []]))->assertServiceUnavailable();
+    expect($menu->refresh()->enabled)->toBeTrue()
+        ->and($menu->entries()->pluck('digit')->all())->toBe(['2'])
+        ->and(file_get_contents($menuPath))->toBe($previousMenu)
+        ->and(file_get_contents($dialplanPath))->toBe($previousDialplan);
+});
 
 it('admin can create an IVR menu', function () {
     [, $user] = pbxAdmin();

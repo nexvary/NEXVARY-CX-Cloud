@@ -17,6 +17,8 @@ on:
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
@@ -35,6 +37,8 @@ on:
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
@@ -160,6 +164,8 @@ jobs:
             && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
               /usr/share/nexvary/freeswitch-required-modules.txt \
               | cmp -s docker/freeswitch/required-modules.txt - \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" /docker-entrypoint.sh \
+              | cmp -s docker/freeswitch/docker-entrypoint.sh - \
             && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
               /usr/share/nexvary/freeswitch-overrides/autoload_configs/event_socket.conf.xml \
               | cmp -s docker/freeswitch/conf/autoload_configs/event_socket.conf.xml -; then
@@ -978,6 +984,22 @@ jobs:
         with:
           name: live-fifo-results
           path: /tmp/nexvary-live-queue.log
+          retention-days: 14
+
+      - name: Test — Live tenant IVR DTMF and timeout
+        id: live-ivr
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-ivr.sh 2>&1 | tee /tmp/nexvary-live-ivr.log
+
+      - name: Upload live IVR evidence
+        if: ${{ !cancelled() && (steps.live-ivr.outcome == 'success' || steps.live-ivr.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ivr-results
+          path: /tmp/nexvary-live-ivr.log
           retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────

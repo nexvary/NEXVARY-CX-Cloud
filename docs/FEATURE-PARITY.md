@@ -93,7 +93,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `tests/Feature/PBX/IvrProvisioningTest.php` | [A9] PHPUnit | Exercise prompts and DTMF in real calls. |
+| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `tests/Feature/PbxFlowTest.php`, `scripts/qa-live-ivr.sh` | [L16] real prompt, SIP INFO DTMF, same-tenant extension, timeout, invalid digit and disabled/cross-tenant rejection | Verify nested menus, RTP telephone events, localized prompts and the digit editor. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `tests/Feature/PBX/RingGroupProvisioningTest.php` | [A8] PHPUnit with rendered bridge strings | Verify order and simultaneous ringing in real calls. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] real two-tenant FIFO routing, SIPp agent bridge and RTP, timeout and disable | Verify app-managed agent assignment, distribution, explicit overflow, abandonment and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
@@ -341,6 +341,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l13"></a>L13 | Local PHP/PostgreSQL call-control API regression with simulated ESL | [`a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252171515) |
 | <a id="l14"></a>L14 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built valet module and SIPp PCMU at both endpoints | [`3c919b2499508bd11a21d95a543bd2969904b6b6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/3c919b2499508bd11a21d95a543bd2969904b6b6) | [Harness](../scripts/qa-live-parking.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252612659) |
 | <a id="l15"></a>L15 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built `mod_fifo` and SIPp PCMU endpoints | [`a9ab33830b810c095235bc3e2e4d56d361f36231`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/a9ab33830b810c095235bc3e2e4d56d361f36231) | [Harness](../scripts/qa-live-queue.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252759191) |
+| <a id="l16"></a>L16 | Local Docker, Laravel, PostgreSQL, Redis, Sofia 1.10.11 and Ubuntu SIPp with SIP INFO and PCMU | CX04 IVR batch on draft PR #10 | [Harness](../scripts/qa-live-ivr.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx04-native-freeswitch-ivr) |
 
 [T]: #t
 [A7]: #a7
@@ -362,3 +363,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L13]: #l13
 [L14]: #l14
 [L15]: #l15
+[L16]: #l16

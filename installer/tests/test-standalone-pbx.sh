@@ -42,4 +42,7 @@ runuser -u freeswitch -- grep -Fxq fixture "$tmp/config/directory/tenant.xml"
 test "$(stat -c %G "$tmp/config/directory/tenant.xml")" = nexvary-pbx
 test "$(stat -c %a "$tmp/config/directory/tenant.xml")" = 640
 runuser -u nobody -- test ! -r "$tmp/config/directory/tenant.xml"
+runuser -u "$NX_APP_USER" -- sh -ec 'umask 027; printf fixture > "$1/ivr_menus/menu.xml"' sh "$tmp/config"
+runuser -u freeswitch -- grep -Fxq fixture "$tmp/config/ivr_menus/menu.xml"
+runuser -u nobody -- test ! -r "$tmp/config/ivr_menus/menu.xml"
 printf '%s\n' 'Standalone profile and credential-file permissions verified.'

@@ -16,8 +16,6 @@ beforeEach(function () {
     $this->tenant = Tenant::factory()->create();
     $this->user   = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $this->config = Mockery::mock(FusionPbxConfigService::class)->makePartial();
-    $this->config->shouldReceive('writeIvrMenu')->andReturn(null)->byDefault();
-    $this->config->shouldReceive('removeIvrMenu')->andReturn(null)->byDefault();
     $this->fs     = Mockery::mock(FreeSwitchService::class);
     $this->fs->shouldReceive('connect')->andReturn(false)->byDefault();
     $this->fs->shouldReceive('reloadDialplan')->andReturn(false)->byDefault();
@@ -25,16 +23,18 @@ beforeEach(function () {
 });
 
 it('writes IVR config on provision', function () {
-    $this->config->shouldReceive('writeIvrMenu')->once()->andReturn(null);
-
     $menu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->config->shouldReceive('reconcileIvrDialplan')
+        ->with($this->tenant->sipDomain(), $menu->id, Mockery::type('array'), Mockery::type(Closure::class))
+        ->once()->andReturn(null);
     $this->service->provision($menu);
 });
 
 it('removes IVR config on deprovision', function () {
-    $this->config->shouldReceive('removeIvrMenu')->once()->andReturn(null);
-
     $menu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->config->shouldReceive('reconcileIvrDialplan')
+        ->with($this->tenant->sipDomain(), $menu->id, null, Mockery::type(Closure::class))
+        ->once()->andReturn(null);
     $this->service->deprovision($menu);
 });
 

@@ -65,7 +65,7 @@ VARS
 # extension, dialplan and gateway files. FreeSWITCH (root) reads them.
 # Mode 2770 (setgid): owner=root, group=nexvary-pbx, other=none.
 # Setgid ensures new files inherit the group so app-written files are readable.
-for _dir in directory dialplan sip_profiles/external; do
+for _dir in directory dialplan sip_profiles/external ivr_menus; do
   mkdir -p "${FS_CONF}/${_dir}"
   chown -R root:nexvary-pbx "${FS_CONF}/${_dir}"
   find "${FS_CONF}/${_dir}" -type d -exec chmod 2770 {} \;
