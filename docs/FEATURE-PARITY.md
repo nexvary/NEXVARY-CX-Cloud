@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**22 / 226 = 9.73%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**23 / 226 = 10.18%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 125 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 124 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 4 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 22 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 23 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -43,7 +43,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX02-001 | Extensions | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [A7] PHPUnit and [D7] Sofia and SIPp lifecycle checks | Complete native install, concurrent load and legacy migration acceptance. |
+| CX02-001 | Extensions | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [A7] PHPUnit, [D7] Sofia and SIPp, and [L10] held configuration lock test | Complete native installs, sustained concurrent load and legacy migration acceptance. |
 | CX02-002 | SIP credentials | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionCommitFailureTest.php` | [A7] PostgreSQL and [D7] worker interruption recovery | Audit backups and verify credential recovery on native installations. |
 | CX02-003 | Registration | Verified | `.github/workflows/docker-integration-test.yml`, `app/Services/PBX/FreeSwitchService.php` | [D9] lab, valid and invalid SIPp registration and cross-tenant denial | — |
 | CX02-004 | Gateways / trunks | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] PostgreSQL and [D9] real Sofia lifecycle | Verify all registration transitions, transports and external carrier cases. |
@@ -67,7 +67,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX02-022 | Tenant SIP directory and dialplan manifests in Docker | Verified | `docker/freeswitch/docker-entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D7] fresh configuration with tenant registration and call isolation | — |
 | CX02-023 | Gateway non-secret edits preserving existing credentials | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] PHP rollback tests and [D9] observed Sofia config | Verify proxy, caller ID and transport changes on live paths. |
 | CX02-024 | Gateway reactivation with preserved Digest credentials | Verified | `scripts/qa-registered-gateway.sh`, `scripts/qa-sip-registrar.py` | [D9] two real Sofia registrations around a separate deactivate/reactivate cycle | Credential rotation and carrier behavior tracked separately. |
-| CX02-025 | Gateway credential rotation and rejected Digest credentials | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] regression and [D9] positive Digest acceptance | Explicitly reject incorrect Digest credential and exercise rotation on real Sofia. |
+| CX02-025 | Gateway credential rotation and rejected Digest credentials | Verified | `app/Services/PBX/TrunkLifecycleService.php`, `scripts/qa-registered-gateway.sh` | [L10] Sofia entered a failed state with the obsolete credential and registered after applying the encrypted replacement | See CX13-025 for external carrier verification. |
 
 ## CX03 — Call Features
 
@@ -335,6 +335,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="a9"></a>A9 | CI, PHP/PostgreSQL, authorization and XML regression | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062130) |
 | <a id="d9"></a>D9 | Lab, Docker, Sofia, SIPp, Digest registrar and live Android gateway instrumentation | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062143) |
 | <a id="m9"></a>M9 | CI, Debug APK, unit and Android instrumentation on hosted emulator | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062154) |
+| <a id="l10"></a>L10 | Local PHP/PostgreSQL contention regression and isolated real Sofia/Digest credential rotation | [`c0cd3b06701552353230c357522d6ac0de55faa6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c0cd3b06701552353230c357522d6ac0de55faa6) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252042087) |
 
 [T]: #t
 [A7]: #a7
@@ -350,3 +351,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [A9]: #a9
 [D9]: #d9
 [M9]: #m9
+[L10]: #l10

@@ -423,3 +423,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Preserved read-only managed PBX behavior for mobile extension/gateway routes and elevated pairing. Configuration locks, file replacement and recovery journal deletion cannot write in managed mode. The new regressions cover scoped mobile requests, elevation, on-disk changes and the retained cross-tenant call-agent check.
 - Local PostgreSQL 16 and PHP 8.4 regression passed 254 tests and 1,596 assertions. TypeScript, ESLint, Vite, all 347 Arabic translation keys, matrix and shell syntax checks passed. Docker and Android workflows on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) exercise both native telephony workflows on the integrated tree. The installer matrix includes the integration PR base.
 - The requirement count remains 226. Existing source evidence retains its original revisions while integrated acceptance runs. No change to the base branches.
+
+## 2026-11-29 — P2/P3 extension contention and SIP credential rotation
+
+- A separate PHP process holds the real extension file lock while a web mutation is attempted. The test verified a 503, unchanged DB/hash/XML, no unfinished journal, and successful retry on release. PostgreSQL and real filesystem locking were used with simulated ESL for this test.
+- A local Docker lab used Sofia, PostgreSQL and an isolated Digest registrar. It verified reuse before rotation, registration rejection with the obsolete credential, and successful registration after persisting the encrypted replacement. The CI scenario now exercises the same sequence.
+- Local full regression passed 255 tests and 1,607 assertions. [Evidence on PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252042087) names the code revision. Engineering verification rises from 22 to 23 of 226 (9.73% to 10.18%). Native upgrades, sustained load, migration inventory and authorized carrier acceptance remain open.
