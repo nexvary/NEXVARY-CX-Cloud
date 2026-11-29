@@ -687,3 +687,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Sanctum rejects existing bearer credentials for inactive accounts. Device inventory and revocation now require the account's current administrator role in addition to the device's issued ability.
 - Laravel/PostgreSQL HTTP tests used issued tokens to verify active access, expiration, suspension, downgrade, revocation, rejected cross-tenant revocation and continuing access for the other tenant. The targeted session, pairing and password-reset group passed 17 tests and 62 assertions. The full regression passed 298 tests and 2,062 assertions.
 - CX07-018 and CX10-012 remain Partial. Verify browser session rotation and expiry and run the denial and recovery paths on a connected Android client. The change adds no screens or locale strings.
+
+## 2026-11-29 — CX04 unresolved queue memberships
+
+- The read-only Artisan command `nexvary:pbx:report-unresolved-queue-memberships <tenant-uuid>` audits both historical layouts. It reports one JSON row per unresolved historical membership under a current queue owned by the requested tenant. Each row includes the historical ID, queue ID, and reason. Foreign endpoint and agent IDs are omitted.
+- PostgreSQL exercised the command on both layouts alongside migration, rollback and transactional retry. The four tests passed with 40 assertions, including ambiguous and missing agent links, a foreign owner and exclusion of another tenant's records. The historical rows remain available for operator review. CX04-004 remains Partial pending live state and allocation.

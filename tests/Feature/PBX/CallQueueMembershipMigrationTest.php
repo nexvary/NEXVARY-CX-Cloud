@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -83,6 +84,11 @@ it('upgrades legacy extension memberships without losing duplicates, unresolved 
             'priority' => $priority, 'status' => $status, 'created_at' => '2024-01-01 00:00:00', 'updated_at' => $updated,
         ]);
     }
+    $foreignQueue = CallQueue::create(['tenant_id' => $this->other->id, 'name' => 'Other', 'extension' => '6100']);
+    $foreignHistory = Str::uuid()->toString();
+    DB::table('queue_agents')->insert([
+        'id' => $foreignHistory, 'queue_id' => $foreignQueue->id, 'extension_id' => $extension->id,
+    ]);
     $historicalRows = DB::table('queue_agents')->orderBy('id')->get()->all();
 
     for ($attempt = 0; $attempt < 2; $attempt++) {
@@ -92,6 +98,13 @@ it('upgrades legacy extension memberships without losing duplicates, unresolved 
             ->and($membership->pivot->priority)->toBe(6)
             ->and($membership->pivot->status)->toBe('on_break')
             ->and((string) $membership->pivot->updated_at)->toBe('2024-02-02 00:00:00');
+        expect(Artisan::call('nexvary:pbx:report-unresolved-queue-memberships', ['tenant' => $this->tenant->id]))->toBe(0);
+        $output = Artisan::output();
+        $reasons = collect(explode("\n", trim($output)))
+            ->map(fn (string $row) => json_decode($row, true, flags: JSON_THROW_ON_ERROR)['reason'])
+            ->sort()->values()->all();
+        expect($reasons)->toBe(['ambiguous_agent', 'extension_owner_mismatch', 'missing_agent'])
+            ->and($output)->not->toContain($foreignHistory, $foreign->id);
         $this->membershipMigration->down();
         expect(Schema::hasTable('call_queue_memberships'))->toBeFalse()
             ->and(DB::table('queue_agents')->orderBy('id')->get()->all())->toEqual($historicalRows);
@@ -123,6 +136,10 @@ it('imports the alternate agent layout and fails closed on an unknown layout', f
         ->and($membership->pivot->priority)->toBe(11)
         ->and($membership->pivot->status)->toBe('logged_in')
         ->and(DB::table('queue_agents')->count())->toBe(2);
+    expect(Artisan::call('nexvary:pbx:report-unresolved-queue-memberships', ['tenant' => $this->tenant->id]))->toBe(0);
+    $reported = json_decode(trim(Artisan::output()), true, flags: JSON_THROW_ON_ERROR);
+    expect($reported['reason'])->toBe('agent_owner_mismatch')
+        ->and(array_keys($reported))->toBe(['historical_id', 'queue_id', 'reason']);
 
     $this->membershipMigration->down();
     Schema::rename('queue_agents', 'alternate_queue_agents');
