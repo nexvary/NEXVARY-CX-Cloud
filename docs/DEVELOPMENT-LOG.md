@@ -265,6 +265,12 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Localization CI now loads the project dictionaries through the runtime and asserts English and Arabic lookup and direction. Installation and visual QA now runs for PRs targeting the foundation branch.
 - Local TypeScript, ESLint, Vite build and localization passed. Full npm audit reported zero vulnerabilities. Browser evidence and merge status are tracked in [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8).
 
+## 2026-11-29 — CX01 Docker startup and persisted storage
+
+- Reconciled [PR #4](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/4) with the foundation branch. The foundation already validates the FreeSWITCH core library, required modules and the pulled image. This branch retains the runner firewall rules and recreates Laravel runtime directories when an older storage volume lacks them.
+- Added a Compose acceptance check that restarts the app with an initialized volume missing cache, sessions and views directories. The check requires healthy PHP-FPM, writable recreated directories and a preserved sentinel.
+- Local shell syntax and diff checks passed. [Docker integration](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46204582735) passed the ESL firewall step, application storage recovery, FreeSWITCH configuration persistence and bidirectional RTP on `8dbc0e3`. Included the separately reviewed PR #8 changes because the foundation baseline still failed application CI. Merge is pending.
+
 ## 2026-11-29 — CX02 dialplan XML validation
 
 - The editor submits structured conditions and actions. In isolated Chromium and PostgreSQL, creation and editing both persisted the changed values and wrote them to disk.
