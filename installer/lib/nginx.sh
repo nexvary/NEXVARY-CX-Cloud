@@ -32,13 +32,22 @@ nx_php_fpm_socket() {
   echo "127.0.0.1:9000"
 }
 
+nx_nginx_fastcgi_upstream() {
+  local socket
+  socket="$(nx_php_fpm_socket)"
+  case "$socket" in
+    /*) printf 'unix:%s\n' "$socket" ;;
+    *)  printf '%s\n' "$socket" ;;
+  esac
+}
+
 # ── Write Nginx site configuration ───────────────────────────────────────────
 
 nx_configure_nginx() {
   nx_step "Configuring Nginx reverse proxy"
 
   local domain="${NX_DOMAIN:-localhost}"
-  local fpm_socket; fpm_socket="$(nx_php_fpm_socket)"
+  local fpm_socket; fpm_socket="$(nx_nginx_fastcgi_upstream)"
   local conf_file="${NX_NGINX_CONF_DIR}/${NX_NGINX_SITE}.conf"
 
   # Remove any existing default site that conflicts
@@ -244,7 +253,7 @@ nx_configure_nginx_https() {
     nx_fatal "Existing certificate validation failed. Nginx and the certificate were left untouched."
   nx_ok "Certificate found: ${fullchain}"
 
-  local fpm_socket; fpm_socket="$(nx_php_fpm_socket)"
+  local fpm_socket; fpm_socket="$(nx_nginx_fastcgi_upstream)"
   local conf_file="${NX_NGINX_CONF_DIR}/${NX_NGINX_SITE}.conf"
 
   local site_link staged backup_dir output

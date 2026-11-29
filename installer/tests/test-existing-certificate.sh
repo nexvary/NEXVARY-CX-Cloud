@@ -56,6 +56,14 @@ body=$(curl -fsS --retry 3 --retry-connrefused --noproxy '*' --cacert "$archive/
   --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/index.html")
 [[ "$body" == "certificate reuse fixture" ]]
 
+if [[ ${NX_TLS_CONTAINER_TEST:-0} != 1 ]]; then
+  [[ "$(nx_nginx_fastcgi_upstream)" == unix:/* ]]
+  printf '%s\n' '<?php echo "PHP via existing TLS";' > "$NX_APP_DIR/public/index.php"
+  php_body=$(curl -fsS --noproxy '*' --cacert "$archive/fullchain1.pem" \
+    --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/")
+  [[ "$php_body" == 'PHP via existing TLS' ]]
+fi
+
 chmod 0644 "$archive/privkey1.pem"
 if (nx_configure_nginx_https); then nx_fatal 'An exposed private key was accepted.'; fi
 chmod 0600 "$archive/privkey1.pem"

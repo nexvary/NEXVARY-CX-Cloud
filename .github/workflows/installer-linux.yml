@@ -127,7 +127,8 @@ jobs:
       - name: Install Nginx and exercise the HTTPS stage
         run: |
           sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y nginx
+          sudo apt-get -o Acquire::Retries=3 install -y nginx php8.3-fpm
+          sudo systemctl start php8.3-fpm
           sudo bash installer/tests/test-existing-certificate.sh
 
   installer-script-lint:
