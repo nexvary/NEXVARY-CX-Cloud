@@ -64,3 +64,14 @@ Chromium verified the tenant's mailbox and IVR options and cleared the old desti
 | ar | 390 × 844 | night | [PNG](ring-fallback-ar-390-night.png) |
 | en | 1440 × 900 | night | [PNG](ring-fallback-en-1440-night.png) |
 | en | 390 × 844 | day | [PNG](ring-fallback-en-390-day.png) |
+
+## Ring-group pickup
+
+Chromium checked that pickup starts disabled and that enabling it displays the live dial code for the typed group number. These captures use an isolated application and synthetic data on [`d703e99`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/d703e99ca9c26234bf0cefec508fe0b0268cafea).
+
+| Language | Viewport | Theme | Capture |
+| --- | --- | --- | --- |
+| ar | 1440 × 900 | day | [PNG](ring-pickup-ar-1440-day.png) |
+| ar | 390 × 844 | night | [PNG](ring-pickup-ar-390-night.png) |
+| en | 1440 × 900 | night | [PNG](ring-pickup-en-1440-night.png) |
+| en | 390 × 844 | day | [PNG](ring-pickup-en-390-day.png) |
