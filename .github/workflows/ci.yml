@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master, develop, "feature/**"]
   pull_request:
-    branches: [main, master, develop, feature/stage-1-foundation, docs/engineering-charter]
+    branches: [main, master, develop, feature/stage-1-foundation, docs/engineering-charter, feature/fusionpbx-status]
   workflow_dispatch:
 
 concurrency:

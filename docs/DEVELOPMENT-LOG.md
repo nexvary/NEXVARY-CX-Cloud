@@ -270,3 +270,11 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Reconciled [PR #3](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/3) with the foundation and its separately reviewed CI fixes from PR #8. Preserved the responsive dashboard, organization settings and standalone call-control routes.
 - In managed mode, the newly inherited v1 active-call routes stop at the local-management guard. Verified administrators retain the dedicated read-only status. Added seven regression assertions for blocked list, hold, resume, transfer, park and pickup requests.
 - Local PHP 8.4 and PostgreSQL 16 passed 219 tests and 1,357 assertions. TypeScript, lint, production build and Arabic/English localization passed. Independent managed-server acceptance still requires measuring an active SIP call and bidirectional RTP, comparing the live counts, and repeating the call with Nexvary stopped.
+
+## 2026-11-29 — CX13 provider catalog on the managed branch
+
+- Reconciled [PR #5](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/5) with PR #3. The shared provider registry already comes from the foundation. The remaining change exposes the 25 documented entries and HTTPS documentation links in Integrations.
+- Browser QA checks both Arabic and English catalog views and counts all 25 links. Application and browser QA now run for pull requests into the managed branch. Carrier activation and interoperability require separate runtime evidence.
+- Local PHP 8.4/PostgreSQL 16 passed 219 tests and 1,369 assertions. TypeScript, ESLint, Vite build and localization passed. Browser results are tracked in PR #5.
+
+- [Initial Chromium run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205514501) found an overflow at 390 px caused by the non-wrapping Telnyx controls. The responsive layout now stacks and wraps those controls. Local Chromium against managed Laravel and PostgreSQL confirmed all 25 links without overflow at 390 and 1440 px in Arabic and English.

@@ -36,7 +36,7 @@ Update this file in the same commit as development work. Do not infer prior comp
 | SIP credentials | Partial | Stored encrypted; not activated in FreeSWITCH |
 | Registration | Partial | Docker run 45905082801 reached healthy Sofia but sent REGISTER to loopback instead of the bound SIP address. Run 45906367631 confirmed transport recovery and exposed a 401 on the authenticated retry. CI now installs the tenant XML manifests required by stock FreeSWITCH. Run 45906906767 verified registration and wrong-password rejection. Run 45908854069 verified call setup and teardown and bidirectional RTP. Cross-tenant credential isolation still requires a passing Docker run on PR #1. |
 | Gateways / trunks | Partial | `PBX/Trunks` UI + backend; 25 provider presets (CX13); disabled records |
-| Provider presets (Telnyx + generic SIP) | Partial | 25 documented presets; not live-tested |
+| Provider presets (Telnyx + generic SIP) | Partial | 25 documented presets surfaced in Integrations (PR #5). Carrier interoperability remains unverified. |
 | DIDs | Partial | `PBX/DIDs` UI; assignment not provisioned |
 | Inbound / outbound routing | Partial | `PBX/Routes` UI + backend; `Routes/Form.tsx` added |
 | Caller ID / privacy | Partial | `NumberTranslationService`: `privacy_enabled` sets `privacy=yes`, `sip_h_Privacy=id`, `effective_caller_id_number=anonymous`; `caller_id_override` sets specific caller ID. 4 Pest tests in `NumberTranslationTest`. |
