@@ -73,3 +73,25 @@ disabled=$(originate a 1001); channels+=("$disabled")
 wait_unbridged_disconnect "$disabled"
 for pid in "${pids[@]}"; do wait "$pid"; done
 echo 'Foreign tenant access and disabled menu entry were rejected. SIP dialogs closed cleanly.'
+
+menu_id=$(menu nested)
+endpoint a 1001 5144 6412 440 scripts/qa-ivr-nested-endpoint.xml
+nested_caller_endpoint=${pids[-1]}
+endpoint a 1002 5145 6416 550
+nested_answer_endpoint=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+[[ "$(fs "uuid_transfer $caller $menu_id XML $domain")" == +OK ]]
+wait_var "$caller" current_application ivr
+for _ in {1..55}; do
+    peer=$(fs "uuid_getvar $caller signal_bond")
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .15
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ "$(fs "uuid_getvar $peer dialed_user")" == 1002 ]]
+verify_media "$caller" "$peer" 'Two-menu IVR call'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$nested_caller_endpoint"
+wait "$nested_answer_endpoint"
+echo 'SIP INFO digit 1 opened the submenu, and digit 2 reached the selected extension.'

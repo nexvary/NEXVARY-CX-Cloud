@@ -3,12 +3,17 @@
 namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
+use App\Models\Extension;
+use App\Models\IvrEntry;
 use App\Models\IvrMenu;
+use App\Models\Tenant;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,17 +31,19 @@ class IvrController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('PBX/IVR/Form');
+        return $this->form($request);
     }
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
         $validated = $this->validateMenu($request);
-        DB::transaction(function () use ($validated) {
+        DB::transaction(function () use ($request, $validated) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($request->user()->tenant_id);
             $entries = Arr::pull($validated, 'entries', []);
             $menu = IvrMenu::create($validated);
+            $this->validateDestinations($entries, $tenant->id, $menu->id);
             $menu->entries()->createMany($entries);
             $this->provisioning->provision($menu->refresh());
         });
@@ -45,24 +52,45 @@ class IvrController extends Controller
                          ->with('success', __('messages.ivr_created'));
     }
 
-    public function show(IvrMenu $ivr): Response
+    public function show(Request $request, IvrMenu $ivr): Response
     {
-        return Inertia::render('PBX/IVR/Form', ['menu' => $ivr, 'readonly' => true]);
+        return $this->form($request, $ivr, true);
     }
 
-    public function edit(IvrMenu $ivr): Response
+    public function edit(Request $request, IvrMenu $ivr): Response
     {
-        return Inertia::render('PBX/IVR/Form', ['menu' => $ivr]);
+        return $this->form($request, $ivr);
+    }
+
+    private function form(Request $request, ?IvrMenu $menu = null, bool $readonly = false): Response
+    {
+        $tenantId = $menu?->tenant_id ?? $request->user()->tenant_id;
+        abort_if($tenantId === null, 403, 'IVR configuration requires a tenant context.');
+
+        return Inertia::render('PBX/IVR/Form', [
+            'menu' => $menu?->load('entries'),
+            'readonly' => $readonly,
+            'extensions' => Extension::forTenant($tenantId)->where('enabled', true)
+                ->orderBy('number')->get(['number', 'description']),
+            'menus' => IvrMenu::forTenant($tenantId)->where('enabled', true)
+                ->when($menu, fn ($query) => $query->whereKeyNot($menu->id))
+                ->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function update(Request $request, IvrMenu $ivr): \Illuminate\Http\RedirectResponse
     {
         $validated = $this->validateMenu($request, $ivr);
         DB::transaction(function () use ($ivr, $validated) {
+            Tenant::query()->lockForUpdate()->findOrFail($ivr->tenant_id);
             $menu = IvrMenu::query()->lockForUpdate()->findOrFail($ivr->id);
             $entries = Arr::pull($validated, 'entries');
+            if (!(bool) ($validated['enabled'] ?? true)) {
+                $this->requireNoReferences($menu);
+            }
             $menu->update($validated);
             if ($entries !== null) {
+                $this->validateDestinations($entries, $menu->tenant_id, $menu->id);
                 $menu->entries()->delete();
                 $menu->entries()->createMany($entries);
             }
@@ -76,7 +104,9 @@ class IvrController extends Controller
     public function destroy(IvrMenu $ivr): \Illuminate\Http\RedirectResponse
     {
         DB::transaction(function () use ($ivr) {
+            Tenant::query()->lockForUpdate()->findOrFail($ivr->tenant_id);
             $menu = IvrMenu::query()->lockForUpdate()->findOrFail($ivr->id);
+            $this->requireNoReferences($menu);
             $this->provisioning->deprovision($menu);
             $menu->delete();
         });
@@ -103,15 +133,11 @@ class IvrController extends Controller
             'max_failures' => ['integer', 'between:1,10'],
             'max_retries' => ['integer', 'between:1,10'],
             'enabled' => ['boolean'],
-            'entries' => ['sometimes', 'array', 'max:20'],
+            'entries' => ['sometimes', 'array', 'list', 'max:20'],
             'entries.*' => ['required', 'array:digit,action,param'],
             'entries.*.digit' => ['required', 'string', 'regex:/\A[0-9]{1,2}\z/', 'distinct'],
-            'entries.*.action' => ['required', 'in:transfer,hangup'],
-            'entries.*.param' => [
-                'exclude_unless:entries.*.action,transfer', 'required', 'string',
-                'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
-                Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true),
-            ],
+            'entries.*.action' => ['required', 'in:transfer,ivr,hangup'],
+            'entries.*.param' => ['exclude_if:entries.*.action,hangup', 'required', 'string', 'max:36'],
         ]);
 
         if (isset($validated['timeout'])) {
@@ -125,5 +151,56 @@ class IvrController extends Controller
         }
 
         return $validated;
+    }
+
+    private function validateDestinations(array $entries, string $tenantId, string $menuId): void
+    {
+        $routes = IvrEntry::query()->where('action', 'ivr')
+            ->whereHas('menu', fn ($query) => $query->forTenant($tenantId))
+            ->get(['ivr_menu_id', 'param'])->groupBy('ivr_menu_id');
+
+        foreach ($entries as $index => $entry) {
+            if ($entry['action'] === 'hangup') {
+                continue;
+            }
+
+            $key = "entries.{$index}.param";
+            $rules = $entry['action'] === 'ivr'
+                ? ['bail', 'uuid', Rule::exists('ivr_menus', 'id')->where('tenant_id', $tenantId)->where('enabled', true)]
+                : ['bail', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
+                    Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)];
+            Validator::make(['entries' => $entries], [$key => $rules])->validate();
+
+            if ($entry['action'] !== 'ivr') {
+                continue;
+            }
+
+            $pending = [$entry['param']];
+            $seen = [];
+            while ($pending !== []) {
+                $next = array_pop($pending);
+                if ($next === $menuId) {
+                    throw ValidationException::withMessages([$key => __('validation.ivr_menu_cycle')]);
+                }
+                if (!isset($seen[$next])) {
+                    $seen[$next] = true;
+                    foreach ($routes->get($next, []) as $route) {
+                        if (is_string($route->param)) {
+                            $pending[] = $route->param;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private function requireNoReferences(IvrMenu $menu): void
+    {
+        $referenced = IvrEntry::query()->where('action', 'ivr')->where('param', $menu->id)
+            ->whereHas('menu', fn ($query) => $query->forTenant($menu->tenant_id)->whereKeyNot($menu->id))
+            ->exists();
+        if ($referenced) {
+            throw ValidationException::withMessages(['enabled' => __('validation.ivr_menu_referenced')]);
+        }
     }
 }

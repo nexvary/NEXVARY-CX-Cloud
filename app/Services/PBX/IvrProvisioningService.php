@@ -6,6 +6,7 @@ use App\Models\Extension;
 use App\Models\IvrMenu;
 use App\Models\IvrEntry;
 use App\Models\Tenant;
+use Illuminate\Support\Str;
 
 /**
  * Publishes a native FreeSWITCH menu and its tenant dialplan entry.
@@ -63,6 +64,10 @@ class IvrProvisioningService
             'hangup' => 'hangup NORMAL_CLEARING',
             'transfer' => preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, (string) $entry->param)
                 && Extension::forTenant($tenantId)->where('number', $entry->param)->where('enabled', true)->exists()
+                ? "transfer {$entry->param} XML {$domain}"
+                : null,
+            'ivr' => Str::isUuid((string) $entry->param)
+                && IvrMenu::forTenant($tenantId)->whereKey($entry->param)->where('enabled', true)->exists()
                 ? "transfer {$entry->param} XML {$domain}"
                 : null,
             default => null,

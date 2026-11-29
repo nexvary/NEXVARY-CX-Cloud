@@ -46,3 +46,41 @@ it('cross-tenant admin cannot modify another tenant IVR', function () {
         ->delete(route('pbx.ivr.destroy', $menu))
         ->assertStatus(404);
 });
+
+it('publishes a tenant submenu and rejects cycles, foreign and disabled destinations', function () {
+    config(['nexvary.installed' => true]);
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin'));
+    $this->app->instance(IvrProvisioningService::class, $this->service);
+    $this->config->shouldReceive('reconcileIvrDialplan')->once()->withArgs(function ($domain, $id, $settings) {
+        return $domain === $this->tenant->sipDomain()
+            && $id === $this->parentMenu->id
+            && $settings['entries'] === [[
+                'digit' => '1', 'action' => 'menu-exec-app',
+                'param' => "transfer {$this->childMenu->id} XML {$domain}",
+            ]];
+    });
+    $this->parentMenu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id, 'enabled' => true]);
+    $this->childMenu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id, 'enabled' => true]);
+    $disabled = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id, 'enabled' => false]);
+    $foreign = IvrMenu::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'enabled' => true]);
+
+    $routeTo = fn (IvrMenu $destination) => [
+        'entries' => [['digit' => '1', 'action' => 'ivr', 'param' => $destination->id]],
+    ];
+    $patch = fn (IvrMenu $source, array $data) => $this->actingAs($this->user)
+        ->patchJson(route('pbx.ivr.update', $source), ['name' => $source->name] + $data);
+
+    $patch($this->parentMenu, $routeTo($this->childMenu))->assertRedirect('/pbx/ivr');
+    $patch($this->childMenu, $routeTo($this->parentMenu))->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch($this->parentMenu, $routeTo($this->parentMenu))->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch($this->parentMenu, ['entries' => [['digit' => '1', 'action' => 'ivr', 'param' => 'not-a-uuid']]])
+        ->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch($this->parentMenu, $routeTo($foreign))->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch($this->parentMenu, $routeTo($disabled))->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch($this->childMenu, ['enabled' => 0])->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->deleteJson(route('pbx.ivr.destroy', $this->childMenu))->assertUnprocessable()->assertJsonValidationErrors('enabled');
+
+    expect($this->parentMenu->entries()->sole()->param)->toBe($this->childMenu->id);
+    expect($this->childMenu->fresh()->enabled)->toBeTrue();
+    expect($this->childMenu->entries()->count())->toBe(0);
+});

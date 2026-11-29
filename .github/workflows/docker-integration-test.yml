@@ -23,7 +23,9 @@ on:
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ivr-nested-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
+      - 'scripts/qa-ring-cancel-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
@@ -48,7 +50,9 @@ on:
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ivr-nested-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
+      - 'scripts/qa-ring-cancel-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
@@ -1014,7 +1018,7 @@ jobs:
           path: /tmp/nexvary-live-ivr.log
           retention-days: 14
 
-      - name: Test — Live ordered ring group and tenant isolation
+      - name: Test — Live ordered and simultaneous ring groups
         id: live-ring-group
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 3

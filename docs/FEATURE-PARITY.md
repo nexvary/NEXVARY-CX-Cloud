@@ -93,11 +93,11 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `tests/Feature/PbxFlowTest.php`, `scripts/qa-live-ivr.sh` | [L16] real prompt, SIP INFO DTMF, same-tenant extension, timeout, invalid digit and disabled/cross-tenant rejection | Verify nested menus, RTP telephone events, localized prompts and the digit editor. |
-| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `tests/Feature/PBX/RingGroupProvisioningTest.php`, `scripts/qa-live-ring-group.sh` | [L17] live ordered busy-to-answer, RTP, tenant isolation and disable with an active call | Verify simultaneous ring/cancel, no-answer progression, all fallback types and the device workflow. |
+| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | Verify RTP telephone events, locale-specific prompt playback, and native Android controls. |
+| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ring-group.sh` | [L17] ordered busy progression and [L20] simultaneous ring, SIP cancellation, bidirectional RTP and preserved winner dialog | Verify no-answer progression, all fallback types and the device workflow. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] real two-tenant FIFO routing, SIPp agent bridge and RTP, timeout and disable | Verify app-managed agent assignment, distribution, explicit overflow, abandonment and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
-| CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] live ordered ring group and [L15] direct consumption by a FIFO fixture agent | Verify simultaneous ringing and app-managed agent distribution strategies. |
+| CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/CallQueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
 | CX04-008 | CDR | Partial | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `resources/js/pages/CallCenter/Records.tsx` | Static inventory [T], webhook ingestion and display | Verify authentic live ingestion, deduplication and retention. |
@@ -345,6 +345,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l17"></a>L17 | Local Docker, Laravel, PostgreSQL, Redis and a Sofia ordered call to SIPp with real RTP | [`62cfbc0ac2e9874832a14dca38254b75d373c03b`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/62cfbc0ac2e9874832a14dca38254b75d373c03b) | [Harness](../scripts/qa-live-ring-group.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252933658) |
 | <a id="l18"></a>L18 | Local Docker, Laravel, PostgreSQL, Redis and real Sofia/SIPp transfer plus RTP on both endpoint legs | CX03 transfer batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-call-transfer) |
 | <a id="l19"></a>L19 | Isolated Docker, FreeSWITCH 1.10.11 and SIPp/PCMU. PostgreSQL regression includes scoped hold/resume denial. | CX03 hold/resume batch on draft PR #10 | [Harness](../scripts/qa-live-hold.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-and-resume) |
+| <a id="l20"></a>L20 | Isolated Docker, FreeSWITCH 1.10.11, PostgreSQL/Redis, SIPp INFO, cancellation and G.711/PCMU media | CX04 IVR and ringing batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh), [ringing harness](../scripts/qa-live-ring-group.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-ivr-submenus-and-simultaneous-ringing) |
 
 [T]: #t
 [A7]: #a7
@@ -370,3 +371,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L17]: #l17
 [L18]: #l18
 [L19]: #l19
+[L20]: #l20

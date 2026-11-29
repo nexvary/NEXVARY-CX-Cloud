@@ -501,3 +501,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - PHP 8.4 with PostgreSQL 16 passed 273 tests and 1,737 assertions. The isolated Docker lab used FreeSWITCH 1.10.11, Redis and SIPp with three synthetic endpoints. It verified SIP hold and resume re-INVITEs/ACKs, persistent bridge, foreign and ended call rejection, repeated operations and BYE teardown. RTP deltas before hold were 71/69 and 69/70 and after resume 85/69 and 73/92 (incoming/outgoing).
 - CX03-002 moves to Verified, making the count 26 of 226 (11.50%). CX03-014 remains Partial. The switch opened the default music stream, yet a separate packet capture on the peer found zero RTP during a sampled two-second interval on hold. Reproduce with a normal inbound call and inspect the media path.
 - Resume with directed/group pickup, ring-group cancellation and queue-agent distribution, then IVR and provisioning. PR remains open and unmerged.
+
+## 2026-11-29 — CX04 IVR submenus and simultaneous ringing
+
+- Exposed an Arabic/English digit editor for extension, submenu and hangup routes. Serialized menu changes per tenant, rejected invalid, disabled and foreign destinations and routing cycles, and denied deleting or disabling a referenced submenu. Existing digit entries are preserved on an unrelated form edit.
+- PostgreSQL regression verified the new route validation and the existing DB/XML rollback. In isolated FreeSWITCH 1.10.11, SIPp INFO digits 1 and 2 entered the submenu and bridged to extension 1002. RTP increased 82/82 and 76/76 (incoming/outgoing). Invalid digits, missing input, a foreign context and a disabled menu failed safely.
+- The ordered ringing fixture verified busy progression with RTP of 70/70 and 69/68. The simultaneous fixture verified SIP CANCEL, 200, 487 and ACK for the losing leg. The winning bridge kept RTP of 69/68 and 69/68 until BYE.
+- CX04-001, CX04-002 and CX04-005 remain Partial. Next tests cover RTP telephone events, localized greetings, no-answer/fallback, managed agent distribution and authorized Android controls. [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) remains unmerged.

@@ -102,9 +102,13 @@ NEXVARY writes FreeSWITCH XML configuration under the configured `FREESWITCH_CON
 - Extensions: `directory/{sip-domain}/{extension}.xml`
 - Gateways: `sip_profiles/external/nexvary-trunk-{id}.xml`
 - Dialplan: `dialplan/{sip-domain}/` and `dialplan/public/`
-- IVR: `autoload_configs/ivr.conf.d/`
+- IVR: `ivr_menus/nexvary-ivr-{id}.xml` and `dialplan/{sip-domain}/nexvary-ivr-{id}.xml`
 
 Extension provisioning requests `reloadxml` over the private FreeSWITCH Event Socket and checks the expected account state with `user_exists`. Disable and delete require the account to be absent before flushing the tenant-qualified registration on each active Sofia profile. An unsuccessful check fails the operation and triggers XML compensation.
+
+The IVR web editor saves digit routes to an enabled extension, another enabled IVR in the same tenant, or call termination. Menu changes are serialized by the tenant row lock. The server rejects routing cycles and rejects deletion or disabling while another menu references the target. A rejected FreeSWITCH reload restores the previous menu and dialplan files.
+
+يتيح محرر الرد الآلي في الويب توجيه كل رقم إلى امتداد مفعّل أو قائمة مفعّلة للعميل نفسه أو إنهاء المكالمة. تُرتّب تعديلات القوائم بقفل سجل العميل. يرفض الخادم حلقات التوجيه وحذف أو تعطيل قائمة تشير إليها قائمة أخرى. إذا رفض FreeSWITCH إعادة التحميل، تُستعاد ملفات القائمة وخطة الاتصال السابقة.
 
 ESL must listen on a private interface and remain accessible only to authorized application components. The Compose deployment uses the restricted internal path described in its configuration.
 

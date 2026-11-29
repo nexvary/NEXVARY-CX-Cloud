@@ -1,81 +1,163 @@
-import React from 'react';
-import { Head, useForm, Link } from '@inertiajs/react';
-import { Save, ArrowLeft } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
+import { ArrowLeft, ArrowRight, Plus, Save, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
-interface IvrMenu { id?: string; name: string; greeting_tts?: string; timeout_ms: number; max_retries: number; enabled: boolean }
-interface Props { menu?: IvrMenu }
+type Entry = { digit: string; action: string; param: string | null };
+interface IvrMenu {
+  id: string;
+  name: string;
+  greeting_file: string | null;
+  timeout_ms: number;
+  max_retries: number;
+  enabled: boolean;
+  entries: Entry[];
+}
+interface Props {
+  menu?: IvrMenu | null;
+  readonly?: boolean;
+  extensions: { number: string; description: string | null }[];
+  menus: { id: string; name: string }[];
+}
 
-const IvrForm: React.FC<Props> = ({ menu }) => {
-  const isEdit = Boolean(menu?.id);
-  const { data, setData, post, patch, processing, errors } = useForm({
+export default function IvrForm({ menu, readonly = false, extensions, menus }: Props) {
+  const { t, i18n } = useTranslation();
+  const rtl = i18n.dir() === 'rtl';
+  const BackArrow = rtl ? ArrowRight : ArrowLeft;
+  const label = (key: string) => t(`ivr_editor.${key}`);
+  const title = label(readonly ? 'view' : menu ? 'edit' : 'new');
+  const { data, setData, transform, post, patch, processing, errors } = useForm({
     name: menu?.name ?? '',
-    greeting_tts: menu?.greeting_tts ?? '',
+    greeting_file: menu?.greeting_file ?? '',
     timeout_ms: menu?.timeout_ms ?? 10000,
     max_retries: menu?.max_retries ?? 3,
     enabled: menu?.enabled ?? true,
+    entries: (menu?.entries ?? []).map(({ digit, action, param }) => ({ digit, action, param })),
   });
+  const fieldError = (field: string) => {
+    const message = (errors as Record<string, string | undefined>)[field];
+    return message && <p role="alert" className="nx-error">{message}</p>;
+  };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isEdit) patch(`/pbx/ivr/${menu!.id}`);
+  const changeEntry = (index: number, entry: Entry) => {
+    setData('entries', data.entries.map((previous, current) => current === index ? entry : previous));
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (readonly) return;
+    transform(payload => {
+      // Preserve historical entries on unrelated edits, including entries from older clients.
+      if (!menu || JSON.stringify(payload.entries) !== JSON.stringify(menu.entries.map(({ digit, action, param }) => ({ digit, action, param })))) {
+        return payload;
+      }
+      const { entries: omittedEntries, ...settings } = payload;
+      void omittedEntries;
+      return settings;
+    });
+    if (menu) patch(`/pbx/ivr/${menu.id}`);
     else post('/pbx/ivr');
   };
 
   return (
-    <AppLayout title={isEdit ? 'Edit IVR Menu' : 'New IVR Menu'}>
-      <Head title={isEdit ? 'Edit IVR Menu' : 'New IVR Menu'} />
-      <div className="p-6 max-w-2xl space-y-6">
+    <AppLayout title={title}>
+      <Head title={title} />
+      <div className="p-4 sm:p-6 max-w-3xl space-y-6">
         <div className="flex items-center gap-3">
-          <Link href="/pbx/ivr" className="nx-btn-ghost p-1.5"><ArrowLeft className="w-4 h-4" /></Link>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
-            {isEdit ? 'Edit IVR Menu' : 'New IVR Menu'}
-          </h1>
+          <Link href="/pbx/ivr" className="nx-btn-ghost p-1.5" aria-label={t('nav.ivr')}>
+            <BackArrow className="w-4 h-4" aria-hidden="true" />
+          </Link>
+          <h1 className="text-xl font-bold text-nx-primary">{title}</h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
-          <div>
-            <label className="nx-label">Menu Name</label>
-            <input className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} required />
-            {errors.name && <p className="nx-error">{errors.name}</p>}
-          </div>
-
-          <div>
-            <label className="nx-label">Greeting (Text-to-Speech)</label>
-            <textarea className="nx-input min-h-[80px]" value={data.greeting_tts}
-                      onChange={e => setData('greeting_tts', e.target.value)}
-                      placeholder="Press 1 for Sales, Press 2 for Support..." />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
+        <form onSubmit={handleSubmit} className="nx-card p-4 sm:p-6 space-y-5">
+          <fieldset disabled={readonly} className="space-y-5">
             <div>
-              <label className="nx-label">Timeout (ms)</label>
-              <input type="number" className="nx-input" value={data.timeout_ms}
-                     onChange={e => setData('timeout_ms', parseInt(e.target.value))} min={1000} max={60000} />
+              <label className="nx-label" htmlFor="ivr-name">{label('name')}</label>
+              <input id="ivr-name" className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} required />
+              {fieldError('name')}
             </div>
             <div>
-              <label className="nx-label">Max Retries</label>
-              <input type="number" className="nx-input" value={data.max_retries}
-                     onChange={e => setData('max_retries', parseInt(e.target.value))} min={1} max={10} />
+              <label className="nx-label" htmlFor="ivr-greeting">{label('greeting')}</label>
+              <input id="ivr-greeting" className="nx-input" dir="ltr" placeholder="ivr/ivr-enter_ext.wav"
+                     value={data.greeting_file} onChange={e => setData('greeting_file', e.target.value)} />
+              {fieldError('greeting_file')}
             </div>
-          </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="nx-label" htmlFor="ivr-timeout">{label('timeout')}</label>
+                <input id="ivr-timeout" type="number" className="nx-input" value={data.timeout_ms}
+                       onChange={e => setData('timeout_ms', e.target.valueAsNumber)} min={1000} max={60000} required />
+                {fieldError('timeout_ms')}
+              </div>
+              <div>
+                <label className="nx-label" htmlFor="ivr-retries">{label('retries')}</label>
+                <input id="ivr-retries" type="number" className="nx-input" value={data.max_retries}
+                       onChange={e => setData('max_retries', e.target.valueAsNumber)} min={1} max={10} required />
+                {fieldError('max_retries')}
+              </div>
+            </div>
+            <div>
+              <label className="flex items-center gap-2 text-sm text-nx-primary">
+                <input type="checkbox" checked={data.enabled} onChange={e => setData('enabled', e.target.checked)} />
+                {t('management.enabled')}
+              </label>
+              {fieldError('enabled')}
+            </div>
 
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="enabled" checked={data.enabled}
-                   onChange={e => setData('enabled', e.target.checked)} className="rounded" />
-            <label htmlFor="enabled" className="text-sm" style={{ color: 'var(--nx-silver)' }}>Enabled</label>
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
-              <Save className="w-4 h-4" />{isEdit ? 'Update' : 'Create'} IVR Menu
-            </button>
-            <Link href="/pbx/ivr" className="nx-btn-ghost">Cancel</Link>
-          </div>
+            <section className="space-y-3" aria-labelledby="ivr-digit-routes">
+              <div className="flex flex-wrap gap-2 items-center justify-between">
+                <h2 id="ivr-digit-routes" className="font-semibold text-nx-primary">{label('routes')}</h2>
+                {!readonly && <button type="button" className="nx-btn-ghost gap-2" disabled={data.entries.length >= 20}
+                    onClick={() => setData('entries', [...data.entries, { digit: '', action: 'hangup', param: null }])}>
+                    <Plus className="w-4 h-4" aria-hidden="true" /> {label('add')}
+                </button>}
+              </div>
+              {fieldError('entries')}
+              {data.entries.length === 0 && <p className="text-sm text-nx-muted">{label('empty')}</p>}
+              {data.entries.map((entry, index) => {
+                const destinations = entry.action === 'ivr'
+                  ? menus.map(item => ({ value: item.id, label: item.name }))
+                  : extensions.map(item => ({ value: item.number, label: item.description ? `${item.number} — ${item.description}` : item.number }));
+                return (
+                  <div key={index} className="rounded-lg border border-nx-border p-3 grid sm:grid-cols-[5rem_1fr_1fr_auto] gap-3 items-start">
+                    <label className="nx-label">{label('digit')}
+                      <input className="nx-input" dir="ltr" inputMode="numeric" pattern="[0-9]{1,2}" maxLength={2}
+                             value={entry.digit} onChange={e => changeEntry(index, { ...entry, digit: e.target.value })} required />
+                      {fieldError(`entries.${index}.digit`)}
+                    </label>
+                    <label className="nx-label">{label('action')}
+                      <select className="nx-input" value={entry.action}
+                              onChange={e => changeEntry(index, { ...entry, action: e.target.value, param: null })}>
+                        {(['hangup', 'transfer', 'ivr'].map(action => <option key={action} value={action}>{label(action)}</option>))}
+                        {!['hangup', 'transfer', 'ivr'].includes(entry.action) && <option value={entry.action}>{entry.action}</option>}
+                      </select>
+                      {fieldError(`entries.${index}.action`)}
+                    </label>
+                    {['ivr', 'transfer'].includes(entry.action) && <label className="nx-label">{label('destination')}
+                      <select className="nx-input" value={entry.param ?? ''}
+                              onChange={e => changeEntry(index, { ...entry, param: e.target.value })} required>
+                        <option value="">{label('select')}</option>
+                        {entry.param && !destinations.some(destination => destination.value === entry.param) &&
+                          <option value={entry.param}>{label('unavailable')} ({entry.param})</option>}
+                        {destinations.map(destination => <option key={destination.value} value={destination.value}>{destination.label}</option>)}
+                      </select>
+                      {fieldError(`entries.${index}.param`)}
+                    </label>}
+                    {!readonly && <button className="nx-btn-ghost sm:col-start-4 sm:mt-5" type="button" aria-label={label('remove')}
+                        onClick={() => setData('entries', data.entries.filter((_, current) => current !== index))}>
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>}
+                  </div>
+                );
+              })}
+            </section>
+          </fieldset>
+          {!readonly && <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
+            <Save className="w-4 h-4" aria-hidden="true" /> {label('save')}
+          </button>}
         </form>
       </div>
     </AppLayout>
   );
-};
-
-export default IvrForm;
+}

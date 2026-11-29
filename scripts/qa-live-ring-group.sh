@@ -54,3 +54,29 @@ sleep 1
 [[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
 for pid in "${pids[@]}"; do wait "$pid"; done
 echo 'Disabling the route preserved the connected call. Foreign tenant access was rejected.'
+
+group simultaneous
+endpoint a 1001 5141 6400 440
+caller=$(originate a 1001); channels+=("$caller")
+simultaneous_caller_endpoint=${pids[-1]}
+endpoint a 1002 5142 6404 550 scripts/qa-ring-cancel-endpoint.xml
+cancelled_endpoint=${pids[-1]}
+# Delay the winner's 200 OK so the other branch enters ringing.
+sed '/<recv request="INVITE"\/>/a\  <pause milliseconds="1200"/>' scripts/qa-parking-endpoint.xml >"$test_dir/delayed-winner.xml"
+endpoint a 1001 5143 6408 660 "$test_dir/delayed-winner.xml"
+winning_endpoint=${pids[-1]}
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+for _ in {1..35}; do
+    peer=$(fs "uuid_getvar $caller signal_bond")
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .15
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ "$(fs "uuid_getvar $peer dialed_user")" == 1001 ]]
+wait "$cancelled_endpoint"
+verify_media "$caller" "$peer" 'Simultaneous winner bridge'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$winning_endpoint"
+wait "$simultaneous_caller_endpoint"
+echo 'SIPp observed CANCEL, 200, 487 and ACK on the losing ringing leg.'

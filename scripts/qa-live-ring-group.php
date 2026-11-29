@@ -22,13 +22,13 @@ if ($operation === 'delete') {
     exit;
 }
 
-if (!in_array($operation, ['enable', 'disable'], true)) {
+if (!in_array($operation, ['enable', 'disable', 'simultaneous'], true)) {
     throw new InvalidArgumentException('Invalid ring group fixture operation.');
 }
 
 $group->fill([
     'tenant_id' => $tenant->id, 'extension' => '5290', 'timeout' => 10,
-    'strategy' => 'ordered', 'enabled' => $operation === 'enable',
+    'strategy' => $operation === 'simultaneous' ? 'simultaneous' : 'ordered', 'enabled' => $operation !== 'disable',
 ]);
 $group->save();
 $group->members()->delete();
