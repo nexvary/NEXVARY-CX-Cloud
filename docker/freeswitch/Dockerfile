@@ -8,8 +8,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev libtiff-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth=1 https://github.com/freeswitch/spandsp.git /usr/src/spandsp \
+# FreeSWITCH 1.10.11 calls the six-argument SpanDSP 3.0.0 V.18 API.
+ARG SPANDSP_REF=0d2e6ac65e0e8f53d652665a743015a88bf048d4
+RUN git init /usr/src/spandsp \
     && cd /usr/src/spandsp \
+    && git fetch --depth=1 https://github.com/freeswitch/spandsp.git "${SPANDSP_REF}" \
+    && git checkout --detach FETCH_HEAD \
     && ./bootstrap.sh \
     && ./configure --prefix=/usr/local \
     && make -j$(nproc) \
@@ -92,6 +96,9 @@ RUN ./bootstrap.sh -j \
         --without-sctp \
         --enable-core-libedit-support \
         --disable-static \
+    && rm src/mod/modules.inc \
+    && make src/mod/modules.inc \
+    && test -s src/mod/modules.inc \
     && make -j$(nproc) \
     && make install \
     && make sounds-install moh-install
@@ -106,7 +113,7 @@ LABEL org.opencontainers.image.vendor="NEXVARY"
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl3 libcurl4 libpcre3 libsqlite3-0 \
     libpq5 \
-    libopus0 libvpx7 libspeex1 libspeexdsp1 \
+    libopus0 libvpx7 libspeex1 libspeexdsp1 libsndfile1 \
     libedit2 libncurses6 \
     libldns3 \
     liblua5.4-0 \
@@ -120,10 +127,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /usr/local/bin/freeswitch    /usr/local/bin/freeswitch
 COPY --from=builder /usr/local/bin/fs_cli        /usr/local/bin/fs_cli
 COPY --from=builder /usr/local/lib/freeswitch    /usr/local/lib/freeswitch
-COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
-
-# The executable links against the core library in the prefix lib directory.
 COPY --from=builder /usr/local/lib/libfreeswitch.so* /usr/local/lib/
+COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
 
 # spandsp3 runtime library (built from source, not in Debian)
 COPY --from=spandsp-builder /usr/local/lib/libspandsp* /usr/local/lib/
@@ -150,7 +155,12 @@ RUN mkdir -p \
         /var/lib/freeswitch/storage \
         /var/lib/freeswitch/db \
     && ldconfig \
-    && /usr/local/bin/freeswitch -version
+    && freeswitch -version \
+    && for module in mod_sofia mod_event_socket mod_dialplan_xml mod_spandsp; do \
+        path="/usr/local/lib/freeswitch/mod/${module}.so"; \
+        test -s "$path" || exit 1; \
+        if ldd "$path" | grep -q 'not found'; then ldd "$path"; exit 1; fi; \
+    done
 
 VOLUME ["/etc/freeswitch", "/var/log/freeswitch", "/var/lib/freeswitch/recordings"]
 

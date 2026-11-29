@@ -16,7 +16,7 @@ const browser = await chromium.launch(QA_CHROMIUM_PATH ? {
     args: ['--no-sandbox', '--no-zygote', '--single-process', '--disable-breakpad', '--disable-software-rasterizer'],
 } : {});
 
-const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+const page = await browser.newPage({ viewport, reducedMotion: 'reduce', colorScheme: 'dark' });
 page.setDefaultTimeout(15_000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -32,6 +32,17 @@ const record = async (name, result = 'pass') => {
         filename, name, process.env.RUNNER_OS ?? 'Debian local', `Chromium ${browser.version()}`,
         `${viewport.width}×${viewport.height}`, locale, QA_COMMIT ?? GITHUB_SHA ?? 'working tree', result,
     ].join('\t') + '\n');
+};
+
+const checkDashboardCards = async () => {
+    const headings = page.getByTestId('dashboard-modules').getByRole('heading', { level: 2 });
+    assert.equal(await headings.count(), 8, 'Dashboard module titles are missing');
+    const clipped = await headings.evaluateAll(items => items.filter(heading => {
+        const description = heading.nextElementSibling;
+        return heading.clientWidth === 0 || heading.scrollWidth > heading.clientWidth + 1
+            || !description || description.scrollWidth > description.clientWidth + 1;
+    }).map(heading => heading.textContent));
+    assert.deepEqual(clipped, [], 'Dashboard module text is clipped');
 };
 
 const submit = () => page.locator('form button[type=submit]').click();
@@ -132,10 +143,20 @@ try {
     await field('password', password);
     await submit();
     await page.waitForURL('**/dashboard');
+    const switchToDay = page.getByRole('button', { name: locale === 'ar' ? 'التبديل إلى المظهر النهاري' : 'Switch to day theme', exact: true });
+    const switchToNight = page.getByRole('button', { name: locale === 'ar' ? 'التبديل إلى المظهر الليلي' : 'Switch to night theme', exact: true });
+    await page.locator('html[data-nx-theme="night"]').waitFor();
+    await checkDashboardCards();
     await record('18-authenticated-dashboard');
+    await switchToDay.click();
+    await page.locator('html[data-nx-theme="day"]').waitFor();
     await page.reload();
-    await page.locator('h1').waitFor();
+    await page.locator('html[data-nx-theme="day"]').waitFor();
     assert.equal(path(), '/dashboard', 'Session was lost after reload');
+    await checkDashboardCards();
+    await record('18-authenticated-dashboard-day');
+    await switchToNight.click();
+    await page.locator('html[data-nx-theme="night"]').waitFor();
 
     if (view === 'mobile') {
         await page.locator('button[aria-controls="app-navigation"]').click();

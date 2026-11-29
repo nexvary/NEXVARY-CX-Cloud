@@ -20,6 +20,16 @@ use App\Http\Controllers\PBX\RingGroupController;
 use App\Http\Controllers\PBX\RouteController;
 use App\Http\Controllers\PBX\TrunkController;
 use App\Http\Controllers\PBX\VoicemailController;
+use App\Http\Controllers\PBX\SipProfileController;
+use App\Http\Controllers\PBX\NumberTranslationController;
+use App\Http\Controllers\PBX\DeviceProvisionController;
+use App\Http\Controllers\PBX\DialplanRuleController;
+use App\Http\Controllers\PBX\BlacklistController;
+use App\Http\Controllers\PBX\BusinessHoursController;
+use App\Http\Controllers\PBX\MohController;
+use App\Http\Controllers\PBX\CallAgentController;
+use App\Http\Controllers\PBX\FeatureCodeController;
+use App\Http\Controllers\Provision\ProvisionController;
 use App\Http\Controllers\Server\ServerController;
 use App\Http\Controllers\SMS\SmsController;
 use Illuminate\Support\Facades\Route;
@@ -84,9 +94,11 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
 
         // SIP Trunks
         Route::resource('trunks', TrunkController::class);
-        Route::post('trunks/{trunk}/reload', [TrunkController::class, 'reload'])->name('trunks.reload');
-        Route::get('trunks/{trunk}/health',  [TrunkController::class, 'health'])->name('trunks.health');
-        Route::get('trunks/presets/all',     [TrunkController::class, 'presets'])->name('trunks.presets');
+        Route::post('trunks/{trunk}/reload',     [TrunkController::class, 'reload'])->name('trunks.reload');
+        Route::post('trunks/{trunk}/activate',   [TrunkController::class, 'activate'])->name('trunks.activate');
+        Route::post('trunks/{trunk}/deactivate', [TrunkController::class, 'deactivate'])->name('trunks.deactivate');
+        Route::get('trunks/{trunk}/health',      [TrunkController::class, 'health'])->name('trunks.health');
+        Route::get('trunks/presets/all',         [TrunkController::class, 'presets'])->name('trunks.presets');
 
         // DIDs
         Route::resource('dids', DidController::class);
@@ -124,6 +136,44 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->name('voicemail.show');
         Route::delete('/voicemail/{box}/{msg}', [VoicemailController::class, 'destroy'])->name('voicemail.destroy');
+
+        // SIP Profiles
+        Route::resource('sip-profiles', SipProfileController::class)->parameters(['sip-profiles' => 'sipProfile']);
+        Route::post('sip-profiles/{sipProfile}/activate',   [SipProfileController::class, 'activate'])->name('sip_profiles.activate');
+        Route::post('sip-profiles/{sipProfile}/deactivate', [SipProfileController::class, 'deactivate'])->name('sip_profiles.deactivate');
+        Route::get('sip-profiles/{sipProfile}/status',      [SipProfileController::class, 'status'])->name('sip_profiles.status');
+
+        // Number Translations
+        Route::resource('number-translations', NumberTranslationController::class)->parameters(['number-translations' => 'numberTranslation']);
+
+        // Device Provisioning
+        Route::resource('device-provisions', DeviceProvisionController::class)->parameters(['device-provisions' => 'deviceProvision']);
+        Route::post('device-provisions/{deviceProvision}/regenerate-token', [DeviceProvisionController::class, 'regenerateToken'])->name('device-provisions.regenerate');
+
+        // Dialplan Rules
+        Route::resource('dialplan-rules', DialplanRuleController::class)->parameters(['dialplan-rules' => 'dialplanRule']);
+
+        // ── Blacklist ───────────────────────────────────────────────────────────
+        Route::resource('blacklist', BlacklistController::class)->parameters(['blacklist' => 'entry']);
+
+        // ── Business Hours & Day/Night ──────────────────────────────────────────
+        Route::resource('business-hours', BusinessHoursController::class)->parameters(['business-hours' => 'businessHour']);
+        Route::post('business-hours/day-night', [BusinessHoursController::class, 'storeDayNight'])->name('business-hours.store-day-night');
+        Route::post('business-hours/day-night/{dayNightMode}/toggle', [BusinessHoursController::class, 'toggleDayNight'])->name('business-hours.toggle-day-night');
+        Route::delete('business-hours/day-night/{dayNightMode}', [BusinessHoursController::class, 'destroyDayNight'])->name('business-hours.destroy-day-night');
+
+        // ── Music on Hold ───────────────────────────────────────────────────────
+        Route::get('moh', [MohController::class, 'index'])->name('moh.index');
+        Route::post('moh', [MohController::class, 'store'])->name('moh.store');
+        Route::patch('moh/{moh}', [MohController::class, 'update'])->name('moh.update');
+        Route::delete('moh/{moh}', [MohController::class, 'destroy'])->name('moh.destroy');
+
+        // ── Feature Codes ───────────────────────────────────────────────────────
+        Route::get('feature-codes', [FeatureCodeController::class, 'index'])->name('feature-codes.index');
+
+        // -- Call Agents
+        Route::resource('agents', CallAgentController::class);
+        Route::post('agents/{agent}/set-status', [CallAgentController::class, 'setStatus'])->name('agents.set-status');
     });
 
     // ── Call Center ───────────────────────────────────────────────────────
@@ -167,7 +217,17 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
     Route::prefix('settings')->name('settings.')->middleware('nexvary.admin')->group(function () {
         Route::get('/server', [ServerController::class, 'index'])->name('server');
         Route::post('/server/freeswitch/restart', [ServerController::class, 'restartFreeswitch'])->name('server.fs_restart');
-        Route::get('/organization', fn() => inertia('Settings/Organization'))->name('organization');
+        Route::get('/organization', function (Illuminate\Http\Request $req) {
+            $tenant = $req->user()?->tenant;
+            return inertia('Settings/Organization', [
+                'organization' => $tenant ? [
+                    'name'     => $tenant->name,
+                    'timezone' => $tenant->timezone ?? '',
+                    'locale'   => $tenant->locale ?? '',
+                    'country'  => $tenant->settings['country'] ?? '',
+                ] : [],
+            ]);
+        })->name('organization');
         Route::post('/organization', [ServerController::class, 'saveOrganization'])->name('organization.save');
         Route::get('/security',      fn() => inertia('Settings/Security'))->name('security');
         Route::get('/users',         fn() => inertia('Settings/Users'))->name('users');
@@ -201,6 +261,11 @@ Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSess
     });
 
 });
+
+// ── Device Provisioning (no auth, rate-limited) ─────────────────────────────
+Route::get('/provision/{token}', [ProvisionController::class, 'serve'])
+    ->middleware('throttle:20,1')
+    ->name('provision.serve');
 
 // ── Webhooks (no auth, signature-verified) ────────────────────────────────
 Route::prefix('webhooks')->name('webhooks.')->group(function () {
