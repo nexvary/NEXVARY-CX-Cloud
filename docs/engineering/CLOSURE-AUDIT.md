@@ -79,6 +79,25 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 
 The historical ranking includes 44 primary candidates, eight of which now pass, leaving 36 open primary candidates. Keep the 20 reserve candidates available when a primary requirement depends on an unavailable host, release artifact, or external approval. Ringing group pickup has live evidence. Directed extension pickup and recovery still gate CX03-005. The native hold patch is packaged with the source installer and still awaits native media acceptance.
 
+The current 187 entries outside Verified are distributed as follows. The [requirement register](../FEATURE-PARITY.md) is the per-ID record for implementation, evidence and acceptance. The detailed ranking below records the 120 near-complete candidates from the original audit.
+
+| Area | Verified | Implemented | Partial | Missing | Blocked | Open |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CX01 | 5 | 1 | 11 | 1 | 0 | 13 |
+| CX02 | 11 | 0 | 13 | 0 | 1 | 14 |
+| CX03 | 5 | 0 | 7 | 3 | 0 | 10 |
+| CX04 | 2 | 0 | 10 | 5 | 0 | 15 |
+| CX05 | 0 | 0 | 0 | 9 | 0 | 9 |
+| CX06 | 0 | 0 | 8 | 3 | 1 | 12 |
+| CX07 | 1 | 0 | 14 | 4 | 0 | 18 |
+| CX08 | 3 | 0 | 5 | 8 | 0 | 13 |
+| CX09 | 1 | 0 | 4 | 8 | 0 | 12 |
+| CX10 | 7 | 0 | 13 | 5 | 1 | 19 |
+| CX11 | 0 | 0 | 0 | 13 | 0 | 13 |
+| CX12 | 3 | 0 | 14 | 1 | 0 | 15 |
+| CX13 | 1 | 0 | 12 | 11 | 1 | 24 |
+| Total | 39 | 1 | 111 | 71 | 4 | 187 |
+
 ## Requirement inventory
 
 <a id="cx01-001"></a>

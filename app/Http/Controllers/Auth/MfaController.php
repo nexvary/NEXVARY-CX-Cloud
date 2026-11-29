@@ -56,7 +56,7 @@ class MfaController extends Controller
                 'expires_at' => now()->addMinutes(10)->timestamp,
             ]);
         }
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
 
         return redirect()->intended(route('dashboard'));
     }

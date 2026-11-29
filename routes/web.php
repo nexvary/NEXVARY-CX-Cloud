@@ -35,6 +35,7 @@ use App\Http\Controllers\Server\ServerController;
 use App\Http\Controllers\SMS\SmsController;
 use App\Http\Controllers\Settings\LocaleController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Middleware\AuthenticateBrowserSession;
 use App\Http\Middleware\RequireLocalPbx;
 use Illuminate\Support\Facades\Route;
 
@@ -54,8 +55,8 @@ Route::middleware(['installed'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
     // MFA
-    Route::get('/mfa',  [MfaController::class, 'show'])->middleware('auth')->name('mfa');
-    Route::post('/mfa', [MfaController::class, 'verify'])->middleware(['auth', 'throttle:6,1'])->name('mfa.verify');
+    Route::get('/mfa',  [MfaController::class, 'show'])->middleware(['auth', AuthenticateBrowserSession::class])->name('mfa');
+    Route::post('/mfa', [MfaController::class, 'verify'])->middleware(['auth', AuthenticateBrowserSession::class, 'throttle:6,1'])->name('mfa.verify');
 
     // Password reset
     Route::get('/forgot-password',         [PasswordResetController::class, 'showForgotForm'])->name('password.request');
@@ -65,7 +66,7 @@ Route::middleware(['installed'])->group(function () {
 });
 
 // ── Authenticated application ─────────────────────────────────────────────
-Route::middleware(['installed', 'auth', \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
+Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
 
     Route::patch('/settings/preferences/locale', [LocaleController::class, 'update'])->name('settings.locale');
 

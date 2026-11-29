@@ -33,7 +33,8 @@ class LoginController extends Controller
 
         $user = Auth::user();
 
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
+        $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
 
         if ($user->mfa_enabled) {
             $request->session()->put('mfa_pending', true);

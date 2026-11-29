@@ -163,7 +163,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
 | CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
-| CX07-018 | Session expiry, rotation and privilege changes | Partial | `routes/web.php`, `routes/api.php`, `tests/Feature/MobileSessionLifecycleTest.php` | [A9] enrollment checks, [L43] active bearer expiry, account suspension, role downgrade and device revocation | Verify browser session expiry and rotation and check the client recovery flow. |
+| CX07-018 | Session expiry, rotation and privilege changes | Partial | `routes/web.php`, `routes/api.php`, `tests/Feature/BrowserSessionLifecycleTest.php` | [L43] bearer expiry and revocation; [L45] real browser password reset, suspension, role downgrade, MFA completion, logout and Redis idle expiry | Verify factor replacement with concurrent browser sessions, TLS cookie configuration and Android recovery. |
 | CX07-019 | Read-only externally managed PBX monitoring | Partial | `app/Services/PBX/FreeSwitchService.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] PHP denials and [L3] isolated live ESL count and write rejection; PR #10 adds scoped mobile and filesystem denials | Verify independent pilot configuration and calls with Nexvary stopped. |
 
 ## CX08 — CRM and Billing
@@ -370,6 +370,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l42"></a>L42 | Isolated FreeSWITCH 1.10.11, PostgreSQL and authenticated SIPp with two tenants, SIP 603 and G.711 RTP | CX03 blacklist batch on draft PR #10 | [Harness](../scripts/qa-live-blacklist.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-blacklist-acceptance) |
 | <a id="l43"></a>L43 | Laravel HTTP kernel and PostgreSQL, real Sanctum bearer tokens and two tenants | CX07/CX10 bearer lifecycle on draft PR #10 | [Tests](../tests/Feature/MobileSessionLifecycleTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-and-cx10-bearer-session-lifecycle) |
 | <a id="l44"></a>L44 | FreeSWITCH 1.10.11 and SIPp, two real ringing group calls where the target answered or timed out | CX03 pickup termination cases on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-group-pickup-after-answer-and-timeout) |
+| <a id="l45"></a>L45 | Chromium, Laravel, PostgreSQL and Redis with isolated accounts and separate browser contexts | CX07 live browser session lifecycle on draft PR #10 | [Harness](../scripts/qa-web-sessions.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-browser-session-invalidation) |
 
 [T]: #t
 [A7]: #a7
@@ -420,3 +421,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L42]: #l42
 [L43]: #l43
 [L44]: #l44
+[L45]: #l45

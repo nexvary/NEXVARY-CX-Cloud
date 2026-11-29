@@ -702,3 +702,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 ## 2026-11-29 — CX03 legacy blacklist replay
 
 - `bash scripts/qa-live-blacklist.sh` created a synthetic historical entry with the legacy XML filename, re-saved the same record through the managed switch service, and confirmed the old file disappeared and the new file was present. The existing lab then verified five SIP 603 replies before answer and maintained two-way RTP for allowed calls in both tenants. Disable and delete restored the expected route. CX03-008 remains Verified.
+
+## 2026-11-29 — CX07 browser session invalidation
+
+- Browser logins bind the session to the current password. Password login and MFA completion destroy their preceding session IDs. Protected web routes revoke inactive sessions. The Laravel password-binding middleware applies to persisted web logins, so bearer and separately authenticated request contexts retain their own guard behavior.
+- `node scripts/qa-web-sessions.mjs` drove Chromium against isolated Laravel and PostgreSQL using both file and Redis-backed sessions. Role removal denied the administration route in an active session and retained normal dashboard access. A password reset blocked two concurrent contexts, and suspension blocked the session signed in with the replacement password. The pending MFA cookie and the pre-logout cookie were rejected after rotation. An idle pending session with a one-minute Redis lifetime returned to login after 66 seconds. The loopback cookie had HttpOnly and SameSite=Lax.
+- Run the browser harness on a loopback test server with `QA_SESSION_CONTAINER`, `QA_SESSION_APP_DIR` and `QA_SESSION_ENV_FILE` for the isolated `cx_visual` database. A Redis test instance with `SESSION_LIFETIME=1` and `QA_SESSION_IDLE_SECONDS=66` exercises expiry. The full PostgreSQL suite passed 300 tests and 2,083 assertions. [Threat model](security/THREAT-MODEL.md)
+- CX07-018 remains Partial for concurrent sessions during factor replacement, production TLS cookie acceptance and native recovery. The draft stays open. Verification is 39 of 226, with 187 entries outside Verified.
