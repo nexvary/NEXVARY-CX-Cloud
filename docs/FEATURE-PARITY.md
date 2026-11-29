@@ -76,8 +76,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Blind and attended transfer under live traffic. |
 | CX03-002 | Hold / resume | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify hold/resume and media continuity. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
-| CX03-004 | Parking | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Exercise real parking and timeouts. |
-| CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify real pickup and cross-tenant denial. |
+| CX03-004 | Parking | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL and [L13] scoped parked-call listings | Exercise real parking, timeout and slot reuse. |
+| CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L13] both channel ownership checks and same-tenant pickup with simulated ESL | Verify real pickup and slot reuse under concurrent traffic. |
 | CX03-006 | DND | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHPUnit | Verify live routing while DND is active. |
 | CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
 | CX03-008 | Blacklist | Partial | `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php` | [A9] PHPUnit | Confirm actual call rejection and allowed calls. |
@@ -338,6 +338,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l10"></a>L10 | Local PHP/PostgreSQL contention regression and isolated real Sofia/Digest credential rotation | [`c0cd3b06701552353230c357522d6ac0de55faa6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c0cd3b06701552353230c357522d6ac0de55faa6) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252042087) |
 | <a id="l11"></a>L11 | Native shell backup/restore fixture with actual temporary files and simulated migration and archive failures | [`9b33a37ab273768c23de0e315d5b0e43010457c7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9b33a37ab273768c23de0e315d5b0e43010457c7) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252092408) |
 | <a id="l12"></a>L12 | Local PHP/PostgreSQL HTTP regression and two tenant-tagged calls on isolated FreeSWITCH | [`27e9db76b1c1b38c59cdeca236a8100f8a72d437`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/27e9db76b1c1b38c59cdeca236a8100f8a72d437) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252136820) |
+| <a id="l13"></a>L13 | Local PHP/PostgreSQL call-control API regression with simulated ESL | [`a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252171515) |
 
 [T]: #t
 [A7]: #a7
@@ -356,3 +357,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L10]: #l10
 [L11]: #l11
 [L12]: #l12
+[L13]: #l13
