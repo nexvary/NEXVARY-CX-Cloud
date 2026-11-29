@@ -224,6 +224,8 @@
     "feature_codes": "Feature Codes"
   },
   "dashboard": {
+    "service_available": "Available",
+    "service_unavailable": "Unavailable",
     "title": "Dashboard",
     "subtitle": "Unified communications system overview",
     "active_calls": "Active Calls",

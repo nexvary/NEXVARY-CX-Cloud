@@ -51,6 +51,8 @@ cat > "${FS_CONF}/vars.xml" <<VARS
   <X-PRE-PROCESS cmd="set" data="local_ip_v4=\$\${local_ip_v4}"/>
   <X-PRE-PROCESS cmd="set" data="external_rtp_ip=auto-nat"/>
   <X-PRE-PROCESS cmd="set" data="external_sip_ip=auto-nat"/>
+  <X-PRE-PROCESS cmd="set" data="global_codec_prefs=OPUS,PCMU,PCMA"/>
+  <X-PRE-PROCESS cmd="set" data="outbound_codec_prefs=OPUS,PCMU,PCMA"/>
   <X-PRE-PROCESS cmd="set" data="internal_sip_port=5060"/>
   <X-PRE-PROCESS cmd="set" data="internal_tls_port=5061"/>
   <X-PRE-PROCESS cmd="set" data="external_sip_port=5080"/>

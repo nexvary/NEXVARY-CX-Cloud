@@ -49,16 +49,40 @@ it('keeps dashboard metrics available without exposing or querying live PBX data
         ->assertExactJson(['calls_1h' => 0]);
 });
 
-it('preserves the live dashboard metrics in the default mode', function () {
+it('limits live dashboard metrics to the current tenant and exports only safe switch status', function () {
     config(['nexvary.freeswitch.fusionpbx' => false]);
+    $tenant = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $ownUuid = (string) Str::uuid();
+    $foreignUuid = (string) Str::uuid();
     $service = $this->mock(FreeSwitchService::class);
-    $service->shouldReceive('getActiveCalls')->once()->andReturn([['uuid' => 'sample-call']]);
-    $service->shouldReceive('getStatus')->once()->andReturn(['connected' => true]);
+    $service->shouldReceive('connect')->twice()->andReturn(true);
+    $service->shouldReceive('disconnect')->times(4);
+    $service->shouldReceive('getActiveCalls')->twice()->andReturn([['uuid' => $ownUuid], ['uuid' => $foreignUuid]]);
+    $service->shouldReceive('api')->with("uuid_getvar {$ownUuid} domain_name")->twice()->andReturn($tenant->sipDomain());
+    $service->shouldReceive('api')->with("uuid_getvar {$foreignUuid} domain_name")->twice()->andReturn($other->sipDomain());
+    $service->shouldReceive('getStatus')->twice()->andReturn([
+        'connected' => true, 'version' => '1.10.11', 'raw' => 'private switch status', 'current_sessions' => 2,
+    ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->create(['tenant_id' => $tenant->id]))
         ->getJson('/dashboard/metrics')
         ->assertOk()
-        ->assertExactJson(['calls_1h' => 0, 'active_calls' => 1, 'pbx_status' => ['connected' => true]]);
+        ->assertExactJson(['calls_1h' => 0, 'active_calls' => 1, 'pbx_status' => ['connected' => true, 'version' => '1.10.11']]);
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->component('Dashboard/Index')->where('stats.active_calls', 1)->missing('pbx_health.raw'));
+});
+
+it('reports unknown active calls while the PBX is offline', function () {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $service = $this->mock(FreeSwitchService::class);
+    $service->shouldReceive('connect', 'getActiveCalls')->never();
+    $service->shouldReceive('disconnect')->once();
+    $service->shouldReceive('getStatus')->once()->andReturn(['connected' => false]);
+
+    $this->actingAs(User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]))
+        ->getJson('/dashboard/metrics')
+        ->assertOk()->assertJsonPath('active_calls', null);
 });
 
 it('blocks direct management requests before controllers can change the PBX', function () {

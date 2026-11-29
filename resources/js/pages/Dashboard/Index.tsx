@@ -14,7 +14,7 @@ interface Props {
     fusionPbx?: boolean;
     stats: {
         extensions: number; trunks: number; calls_today: number; open_tickets: number;
-        active_calls: number; available_trunks: number; unread_sms: number; today_call_minutes: number;
+        active_calls: number | null; available_trunks: number; unread_sms: number; today_call_minutes: number;
     };
     pbx_health: { connected: boolean; version?: string };
     trunks: Trunk[];
@@ -301,10 +301,11 @@ export default function Dashboard({ fusionPbx, stats, pbx_health, trunks = [], s
                         <span>
                             <span style={{ color: pbx_health.connected ? 'var(--nx-green)' : 'var(--nx-error)' }}>●</span>
                             {' '}FreeSWITCH{pbx_health.version ? ` ${pbx_health.version}` : ''}
+                            {' · '}{t(pbx_health.connected ? 'dashboard.service_available' : 'dashboard.service_unavailable')}
                         </span>
                         <span>
                             <span style={{ color: 'var(--nx-blue)' }}>●</span>
-                            {' '}{stats.active_calls} {t('dashboard.active_calls')}
+                            {' '}{t('dashboard.active_calls')} {stats.active_calls ?? t('dashboard.service_unavailable')}
                         </span>
                     </>}
                     <span>
@@ -321,7 +322,7 @@ export default function Dashboard({ fusionPbx, stats, pbx_health, trunks = [], s
             {/* Two-column body */}
             <div className="mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 xl:grid-cols-[260px_minmax(0,1fr)]">
                 {/* LEFT: SIP + Services panel */}
-                {!fusionPbx && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: true, redis: true }} />}
+                {!fusionPbx && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
 
                 {/* RIGHT: Module cards grid */}
                 <div data-testid="dashboard-modules" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

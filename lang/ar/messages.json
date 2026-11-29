@@ -224,6 +224,8 @@
     "feature_codes": "رموز الميزات"
   },
   "dashboard": {
+    "service_available": "متاح",
+    "service_unavailable": "غير متاح",
     "title": "لوحة التحكم",
     "subtitle": "نظرة عامة على نظام الاتصالات",
     "active_calls": "المكالمات النشطة",

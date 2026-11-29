@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**29 / 226 = 12.83%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**31 / 226 = 13.72%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 121 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 119 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 29 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 31 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -52,7 +52,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX02-007 | Inbound / outbound routing | Partial | `routes/web.php`, `tests/Feature/PbxFlowTest.php` | [A9] PHPUnit and [D9] dial pattern checks in lab | Exercise end-to-end tenant inbound and outbound rules. |
 | CX02-008 | Caller ID / privacy | Partial | `app/Services/PBX/NumberTranslationService.php`, `tests/Feature/NumberTranslationTest.php` | [A9] PHPUnit | Check caller ID and privacy with an authorized provider. |
 | CX02-009 | Number translation | Partial | `app/Services/PBX/NumberTranslationService.php`, `tests/Feature/NumberTranslationTest.php` | [A9] PHPUnit | Exercise live number rewriting and fallbacks. |
-| CX02-010 | Codecs | Partial | `app/Models/SipProfile.php`, `app/Services/PBX/SipProfileService.php` | [A9] SIP profile regression | Verify negotiated codecs and license constraints. |
+| CX02-010 | Codecs | Verified | `docker/freeswitch/docker-entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [L24] managed Sofia negotiated independent PCMU, PCMA and Opus SIP offers on the actual engine. Codec notices document the defaults. | Custom Sofia profile activation remains under CX02-011. |
 | CX02-011 | SIP profiles | Partial | `app/Services/PBX/SipProfileService.php`, `tests/Feature/SipProfileLifecycleTest.php` | [A9] PHPUnit with simulated ESL | Exercise provisioning and rollback against real Sofia. |
 | CX02-012 | NAT | Partial | `app/Services/PBX/SipProfileService.php` | Static inventory [T], profile settings | Exercise NAT traversal with independent endpoints. |
 | CX02-013 | TLS / SRTP | Partial | `app/Services/PBX/SipProfileService.php`, `app/Services/PBX/FusionPbxConfigService.php` | Static inventory [T], profile options | Verify SIP over TLS and actual SRTP with lab certificates. |
@@ -100,7 +100,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/CallQueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
-| CX04-008 | CDR | Partial | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] authentic FreeSWITCH mod_xml_cdr HTTPS deliveries for two tenants, replay deduplication and PostgreSQL attribution | Verify configured retention, standard deployment activation and the full inbound/outbound call-record matrix. |
+| CX04-008 | CDR | Verified | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `app/Console/Commands/PBX/PruneCallRecords.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] and [L24] authentic inbound and outbound CDRs over HTTPS, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression | Recording retention remains under CX04-010. |
 | CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | Static inventory [T], recordings listing | Implement and verify consent-controlled capture. |
 | CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | Static inventory [T], recorded-call query | Verify access enforcement, retention and deletion. |
 | CX04-011 | Audio / video conferences | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -270,7 +270,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX12-010 | About Developer page | Verified | `resources/js/pages/Info/Developer.tsx`, `scripts/qa-installation.mjs` | [L21] authenticated navigation, Nexvary identity, website and license attribution tested in Chromium in both themes, languages and viewport classes | — |
 | CX12-011 | Contact Developer function | Partial | `resources/js/pages/Info/Developer.tsx` | Static inventory [T], developer surface | Provide working independent support transport and consent-controlled attachments. |
 | CX12-012 | Day / Night UI themes | Partial | `resources/js/layouts/AppLayout.tsx`, `scripts/qa-installation.mjs` | [Q8] localized theme switch and persistence across reload in Chromium | Verify Android equivalents and broad contrast. |
-| CX12-013 | Real operational data in dashboard | Partial | `resources/js/pages/Dashboard/Index.tsx`, `tests/Feature/DashboardTest.php` | [A9] dashboard tests with application data | Inventory and replace remaining simulated metrics. |
+| CX12-013 | Real operational data in dashboard | Partial | `resources/js/pages/Dashboard/Index.tsx`, `tests/Feature/DashboardTest.php` | [A9] dashboard tests with application data and [L24] tenant-only live count, private status redaction and unavailable-state rendering | Inventory and replace remaining simulated metrics. |
 | CX12-014 | Empty / loading / error states | Partial | `resources/js/layouts/AppLayout.tsx`, `android/app/src/main/` | [Q8] wizard failure and empty states; [D9] native state transitions | Verify consistent loading, empty and error states across modules. |
 | CX12-015 | Navigation order, roles, breadcrumbs and search | Partial | `resources/js/layouts/AppLayout.tsx`, `routes/web.php` | [Q8] administration/navigation visibly exercised | Verify agreed order, search, breadcrumbs and role visibility across web/mobile. |
 | CX12-016 | Keyboard navigation, focus and non-color cues | Partial | `resources/js/layouts/AppLayout.tsx`, `resources/js/pages/Install/Wizard.tsx` | [Q8] browser coverage for common forms | Complete keyboard, screen reader and contrast checks. |
@@ -349,6 +349,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l21"></a>L21 | Local Chromium 156, Laravel and PostgreSQL, Arabic/English, Day/Night, 1440×900 and 390×844 | CX12 icons and information batch on draft PR #10 | [Browser tests](../scripts/qa-installation.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx12-icons-account-language-and-information-pages) |
 | <a id="l22"></a>L22 | Local real FreeSWITCH mod_xml_cdr over HTTPS with a lab CA, SIPp and PostgreSQL | CX04 CDR batch on draft PR #10 | [HTTP regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-authenticated-call-detail-ingestion) |
 | <a id="l23"></a>L23 | Local PHP 8.4, PostgreSQL 16 and real FreeSWITCH CDR fixtures | CX08 rating batch on draft PR #10 | [Posting regression](../tests/Feature/CallRatingTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-precise-and-idempotent-call-rating) |
+| <a id="l24"></a>L24 | Local Docker/Sofia 1.10.11, SIPp, real inbound and outbound CDRs, PostgreSQL HTTP regressions and Chromium | CX02/CX04 codec, retention and dashboard batch on draft PR #10 | [Development ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-cx04-codecs-retention-and-dashboard) |
 
 [T]: #t
 [A7]: #a7
@@ -378,3 +379,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L21]: #l21
 [L22]: #l22
 [L23]: #l23
+[L24]: #l24

@@ -8,9 +8,11 @@ use App\Models\Extension;
 use App\Models\SmsConversation;
 use App\Models\Ticket;
 use App\Models\Trunk;
+use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Inertia\Inertia;
@@ -18,12 +20,14 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __construct(private readonly FreeSwitchService $pbx) {}
+    public function __construct(
+        private readonly FreeSwitchService $pbx,
+        private readonly ActiveCallService $calls,
+    ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $pbxStatus = PbxMode::fusionPbx() ? ['connected' => false] : $this->pbx->getStatus();
-        $activeCalls = PbxMode::fusionPbx() ? 0 : count($this->pbx->getActiveCalls());
+        $pbx = PbxMode::fusionPbx() ? null : $this->pbxMetrics($request);
 
         $totalExtensions = Extension::count();
         $totalTrunks     = Trunk::count();
@@ -104,15 +108,12 @@ class DashboardController extends Controller
                 'trunks'                 => $totalTrunks,
                 'calls_today'            => $callsToday,
                 'open_tickets'           => $openTickets,
-                'active_calls'           => $activeCalls,
+                'active_calls'           => $pbx['active_calls'] ?? null,
                 'available_trunks'       => $enabledTrunks,
                 'unread_sms'             => $unreadSms,
                 'today_call_minutes'     => $minutesToday,
             ],
-            'pbx_health' => [
-                'connected' => $pbxStatus['connected'] ?? false,
-                'version'   => $pbxStatus['version'] ?? null,
-            ],
+            'pbx_health' => $pbx['pbx_status'] ?? ['connected' => false],
             'server' => [
                 'cpu_percent'  => $cpuPercent,
                 'ram_percent'  => $ramPercent,
@@ -121,10 +122,10 @@ class DashboardController extends Controller
             ],
             'call_volume_chart' => $callVolumeChart,
             'recent_calls'      => $recentCalls,
-            'security_alerts'   => 0,
+            'security_alerts'   => null,
             'trunks'            => $trunks,
             'services'          => [
-                'freeswitch' => $pbxStatus['connected'] ?? false,
+                'freeswitch' => $pbx['pbx_status']['connected'] ?? false,
                 'database'   => $dbHealthy,
                 'redis'      => $redisHealthy,
             ],
@@ -141,17 +142,36 @@ class DashboardController extends Controller
         try { return (string) Redis::connection()->ping() === 'PONG'; } catch (\Throwable) { return false; }
     }
 
-    public function metrics(): JsonResponse
+    public function metrics(Request $request): JsonResponse
     {
         $metrics = [
             'calls_1h' => CallRecord::where('started_at', '>=', now()->subHour())->count(),
         ];
 
         if (!PbxMode::fusionPbx()) {
-            $metrics['active_calls'] = count($this->pbx->getActiveCalls());
-            $metrics['pbx_status'] = $this->pbx->getStatus();
+            $metrics += $this->pbxMetrics($request);
         }
 
         return response()->json($metrics);
+    }
+
+    private function pbxMetrics(Request $request): array
+    {
+        try {
+            $status = $this->pbx->getStatus();
+        } finally {
+            $this->pbx->disconnect();
+        }
+
+        $tenantId = $request->user()->tenant_id;
+        $connected = (bool) ($status['connected'] ?? false);
+
+        return [
+            'active_calls' => $connected && $tenantId !== null ? count($this->calls->getCallsForTenant($tenantId)) : null,
+            'pbx_status' => [
+                'connected' => $connected,
+                'version' => $status['version'] ?? null,
+            ],
+        ];
     }
 }

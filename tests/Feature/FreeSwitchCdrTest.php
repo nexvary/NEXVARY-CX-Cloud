@@ -66,3 +66,28 @@ it('stores a scoped CDR once and accepts raw XML and encoded retries', function 
         ->and($record->destination_number)->toBe('1002');
     expect(CallRecord::forTenant($foreign->id)->exists())->toBeFalse();
 });
+
+it('prunes only expired unencumbered records for the selected tenant after explicit application', function () {
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $makeRecord = fn ($tenantId, array $overrides = []) => CallRecord::create($overrides + [
+        'tenant_id' => $tenantId, 'uuid' => (string) Str::uuid(), 'direction' => 'outbound',
+        'caller_id_number' => '1001', 'destination_number' => '1002',
+        'started_at' => now()->subDays(45), 'ended_at' => now()->subDays(45),
+    ]);
+    $expired = $makeRecord($tenant->id);
+    $recording = $makeRecord($tenant->id, ['recording_path' => '/recordings/synthetic.wav']);
+    $billed = $makeRecord($tenant->id, ['billing_account_id' => (string) Str::uuid()]);
+    $active = $makeRecord($tenant->id, ['ended_at' => null]);
+    $recent = $makeRecord($tenant->id, ['started_at' => now(), 'ended_at' => now()]);
+    $other = $makeRecord($foreign->id);
+
+    $args = ['tenant' => $tenant->id, '--days' => '30'];
+    $this->artisan('nexvary:pbx:prune-cdr', $args)->expectsOutput('1 call records qualify for retention cleanup.')->assertSuccessful();
+    expect($expired->fresh())->not->toBeNull();
+    $this->artisan('nexvary:pbx:prune-cdr', $args + ['--apply' => true])->expectsOutput('Pruned 1 expired call records.')->assertSuccessful();
+    expect($expired->fresh())->toBeNull();
+    foreach ([$recording, $billed, $active, $recent, $other] as $protected) {
+        expect($protected->fresh())->not->toBeNull();
+    }
+});

@@ -116,6 +116,8 @@ ESL must listen on a private interface and remain accessible only to authorized 
 
 An administrator can configure `mod_xml_cdr` to POST to `/webhooks/freeswitch/cdr` over HTTPS. Set `NEXVARY_CDR_SECRET` in the Laravel environment and the same secret in FreeSWITCH's `cred` parameter as `nexvary:<secret>`. The integration supports raw XML and legacy URL-encoded `cdr` form posts. Basic credentials are checked before parsing, and the configuration writer enables certificate-chain and hostname verification. On the receiving side, a SIP domain supplies the tenant. Any explicit tenant identifier must agree with it. PostgreSQL's unique channel UUID makes retried delivery idempotent.
 
+Use `php artisan nexvary:pbx:prune-cdr TENANT_UUID --days=30` to count completed, expired records eligible for removal. Add `--apply` to delete them. Records linked to billing or recordings require their corresponding retention workflow.
+
 يمكن للمسؤول إعداد `mod_xml_cdr` لإرسال سجلات المكالمات إلى `/webhooks/freeswitch/cdr` عبر HTTPS. استخدم القيمة نفسها في `NEXVARY_CDR_SECRET` وفي بيانات اعتماد FreeSWITCH باسم `nexvary`. يتحقق الخادم من بيانات الاعتماد قبل قراءة XML. يحدد نطاق SIP العميل وتُمنع السجلات المكرّرة بمفتاح UUID لقناة المكالمة.
 
 ## Security Architecture

@@ -92,3 +92,9 @@ The Docker image is built separately and published to GHCR.
 ## Microsoft Fluent UI System Icons — Color
 
 The web dashboard cards and sidebar bundle selected original SVGs from version 1.1.347. The upstream MIT license and attribution are vendored with the assets. See the [icon design system](design/ICON-DESIGN-SYSTEM.md).
+
+## Default audio codecs
+
+The managed Docker profile advertises Opus and G.711 PCMU/PCMA. The FreeSWITCH integration code follows the upstream MPL 1.1 notices. The libopus implementation uses the three-clause BSD license and published patent terms. Preserve its notices and conditions with distributed binaries. [Opus licensing](https://opus-codec.org/license/), [FreeSWITCH v1.10.11 Opus module](https://github.com/signalwire/freeswitch/tree/v1.10.11/src/mod/codecs/mod_opus).
+
+See the [runtime software bill of materials and dependency review](security/DEPENDENCY-REVIEW.md) for the web, bridge and PHP component inventories and direct Android declarations.

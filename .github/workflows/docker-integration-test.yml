@@ -398,16 +398,14 @@ jobs:
             docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/dialplan/${tenant}.xml"
           done
 
-          # Confirm the tenant realm. Pin codecs and suppress unsolicited voicemail
-          # NOTIFY on the disposable profile for the deterministic SIPp fixtures.
+          # Confirm tenant authentication and suppress unsolicited voicemail NOTIFY
+          # on the disposable profile for the deterministic SIPp fixtures.
           docker compose --env-file deploy/.env exec -T freeswitch bash -ec '
             profile=/etc/freeswitch/sip_profiles/internal.xml
             ! grep -Eq "^[[:space:]]*<param name=\"force-(register-domain|register-db-domain|subscription-domain)\"" "$profile" &&
               grep -Eq "^[[:space:]]*<param name=\"auth-calls\" value=\"true\"/>" "$profile"
           '
           docker compose --env-file deploy/.env exec -T freeswitch sed -i \
-            -e 's/<param name="inbound-codec-prefs"[^>]*>/<param name="inbound-codec-prefs" value="PCMU,PCMA"\/>/' \
-            -e 's/<param name="outbound-codec-prefs"[^>]*>/<param name="outbound-codec-prefs" value="PCMU,PCMA"\/>/' \
             -e '/<param name="send-message-query-on-register"/d' \
             -e '/<param name="auth-calls"/a\    <param name="send-message-query-on-register" value="false"/>' \
             /etc/freeswitch/sip_profiles/internal.xml
@@ -421,6 +419,10 @@ jobs:
             [[ "$attempt" != 30 ]] || exit 1
             sleep 2
           done
+          status=$(docker compose --env-file deploy/.env exec -T freeswitch \
+            fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" -x 'sofia status profile internal')
+          grep -Eq '^CODECS IN[[:space:]]+OPUS,PCMU,PCMA' <<< "$status"
+          grep -Eq '^CODECS OUT[[:space:]]+OPUS,PCMU,PCMA' <<< "$status"
 
           # Verify configs written to the shared volume
           docker compose --env-file deploy/.env exec -T freeswitch \
