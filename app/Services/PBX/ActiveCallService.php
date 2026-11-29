@@ -4,6 +4,7 @@ namespace App\Services\PBX;
 
 use App\Models\Extension;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -68,6 +69,18 @@ class ActiveCallService
     private function callBelongsToDomain(string $uuid, string $domain): bool
     {
         return trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name")) === $domain;
+    }
+
+    private function parkingChannelIsScoped(string $uuid, string $domain): bool
+    {
+        if (!$this->callBelongsToDomain($uuid, $domain)) {
+            return false;
+        }
+
+        // Transferring or rebridging this leg can also affect its current peer.
+        $partner = trim((string) $this->fs->api("uuid_getvar {$uuid} signal_bond"));
+
+        return $partner === '_undef_' || (Str::isUuid($partner) && $this->callBelongsToDomain($partner, $domain));
     }
 
     // ── Hold / Resume ─────────────────────────────────────────────────────────
@@ -167,19 +180,24 @@ class ActiveCallService
      */
     public function park(string $uuid, string $tenantId): string
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !Str::isUuid($uuid)) {
             return '';
         }
 
-        if (! $this->fs->connect()) {
-            return '';
-        }
+        return Cache::lock("pbx:parking:{$tenant->id}", 60)->get(function () use ($uuid, $tenant) {
+            if (!$this->fs->connect()) {
+                return '';
+            }
 
-        try {
-            return $this->fs->parkCall($uuid);
-        } finally {
-            $this->fs->disconnect();
-        }
+            try {
+                return $this->parkingChannelIsScoped($uuid, $tenant->sipDomain())
+                    ? $this->fs->parkCall($uuid, $tenant->id)
+                    : '';
+            } finally {
+                $this->fs->disconnect();
+            }
+        }) ?: '';
     }
 
     /**
@@ -188,27 +206,33 @@ class ActiveCallService
     public function pickup(string $retrieveUuid, string $slot, string $tenantId): bool
     {
         $tenant = Tenant::find($tenantId);
-        if (!$tenant || !Str::isUuid($retrieveUuid) || !ctype_digit($slot) || !$this->fs->connect()) {
+        if (!$tenant || !Str::isUuid($retrieveUuid) || !preg_match('/^7\d{2}$/D', $slot)) {
             return false;
         }
 
-        $domain = $tenant->sipDomain();
-
-        try {
-            if (!$this->callBelongsToDomain($retrieveUuid, $domain)) {
+        return Cache::lock("pbx:parking:{$tenant->id}", 60)->get(function () use ($retrieveUuid, $slot, $tenant) {
+            if (!$this->fs->connect()) {
                 return false;
             }
 
-            foreach ($this->parkedCallsForDomain($domain) as $call) {
-                if ($call['slot'] === $slot && $call['uuid'] !== $retrieveUuid) {
-                    return $this->fs->pickupParked($retrieveUuid, $slot);
+            try {
+                $domain = $tenant->sipDomain();
+                if (!$this->parkingChannelIsScoped($retrieveUuid, $domain)) {
+                    return false;
                 }
-            }
 
-            return false;
-        } finally {
-            $this->fs->disconnect();
-        }
+                $parked = array_column($this->parkedCallsForTenant($tenant), 'uuid', 'slot');
+                $parkedUuid = $parked[$slot] ?? null;
+                if ($parkedUuid !== null && !in_array($retrieveUuid, $parked, true)
+                    && $this->parkingChannelIsScoped($parkedUuid, $domain)) {
+                    return $this->fs->pickupParked($retrieveUuid, $parkedUuid, $tenant->id);
+                }
+
+                return false;
+            } finally {
+                $this->fs->disconnect();
+            }
+        });
     }
 
     /**
@@ -222,15 +246,17 @@ class ActiveCallService
         }
 
         try {
-            return $this->parkedCallsForDomain($tenant->sipDomain());
+            return $this->parkedCallsForTenant($tenant);
         } finally {
             $this->fs->disconnect();
         }
     }
 
-    private function parkedCallsForDomain(string $domain): array
+    private function parkedCallsForTenant(Tenant $tenant): array
     {
-        return array_values(array_filter($this->fs->listParkedCalls(), function ($call) use ($domain) {
+        $domain = $tenant->sipDomain();
+
+        return array_values(array_filter($this->fs->listParkedCalls($tenant->id), function ($call) use ($domain) {
             $uuid = $call['uuid'] ?? null;
 
             return is_string($uuid) && Str::isUuid($uuid) && $this->callBelongsToDomain($uuid, $domain);

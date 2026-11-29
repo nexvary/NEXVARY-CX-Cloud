@@ -21,6 +21,10 @@ beforeEach(function () {
         ->with(Mockery::pattern('/^uuid_getvar .+ domain_name$/'))
         ->andReturnUsing(fn() => $this->tenant->sipDomain())
         ->byDefault();
+    $this->fs->shouldReceive('api')
+        ->with(Mockery::pattern('/^uuid_getvar .+ signal_bond$/'))
+        ->andReturn('_undef_')
+        ->byDefault();
 
     $this->service = new ActiveCallService($this->fs);
 });
@@ -77,14 +81,24 @@ it('denies hold from a different tenant', function () {
 });
 
 it('parks a call and returns slot number', function () {
-    $uuid = 'test-uuid-park';
+    $uuid = (string) \Illuminate\Support\Str::uuid();
 
     $this->fs->shouldReceive('parkCall')
-        ->once()->with($uuid)
-        ->andReturn('101');
+        ->once()->with($uuid, $this->tenant->id)
+        ->andReturn('700');
 
     $slot = $this->service->park($uuid, $this->tenant->id);
-    expect($slot)->toBe('101');
+    expect($slot)->toBe('700');
+});
+
+it('does not park a leg whose currently bridged peer belongs to another tenant', function () {
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $partner = (string) \Illuminate\Support\Str::uuid();
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$uuid} signal_bond")->once()->andReturn($partner);
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$partner} domain_name")->once()->andReturn('other.pbx.test');
+    $this->fs->shouldNotReceive('parkCall');
+
+    expect($this->service->park($uuid, $this->tenant->id))->toBe('');
 });
 
 it('performed attended transfer bridges two legs', function () {
@@ -165,22 +179,37 @@ it('scopes listed parking slots and checks both channels before pickup', functio
     $foreign = (string) \Illuminate\Support\Str::uuid();
     $other = Tenant::factory()->create();
 
-    $this->fs->shouldReceive('listParkedCalls')->andReturn([
-        ['slot' => '101', 'uuid' => $own],
-        ['slot' => '102', 'uuid' => $foreign],
+    $this->fs->shouldReceive('listParkedCalls')->with($this->tenant->id)->andReturn([
+        ['slot' => '700', 'uuid' => $own],
+        ['slot' => '701', 'uuid' => $foreign],
     ]);
     foreach ([$retriever, $own] as $uuid) {
         $this->fs->shouldReceive('api')->with("uuid_getvar {$uuid} domain_name")->andReturn($this->tenant->sipDomain());
     }
     $this->fs->shouldReceive('api')->with("uuid_getvar {$foreign} domain_name")->andReturn($other->sipDomain());
-    $this->fs->shouldReceive('pickupParked')->with($retriever, '102')->never();
-    $this->fs->shouldReceive('pickupParked')->with($retriever, '101')->once()->andReturn(true);
+    $this->fs->shouldReceive('pickupParked')->with($retriever, $foreign, $this->tenant->id)->never();
+    $this->fs->shouldReceive('pickupParked')->with($retriever, $own, $this->tenant->id)->once()->andReturn(true);
 
     $this->actingAs($this->user)->getJson('/api/v1/calls/parking')->assertOk()
-        ->assertExactJson(['parked' => [['slot' => '101', 'uuid' => $own]]]);
-    $this->postJson('/api/v1/calls/parking/102/pickup', ['retrieve_uuid' => $retriever])->assertUnprocessable();
-    $this->postJson('/api/v1/calls/parking/101/pickup', ['retrieve_uuid' => $foreign])->assertUnprocessable();
-    $this->postJson('/api/v1/calls/parking/101/pickup', ['retrieve_uuid' => $retriever])->assertOk();
+        ->assertExactJson(['parked' => [['slot' => '700', 'uuid' => $own]]]);
+    $this->postJson('/api/v1/calls/parking/701/pickup', ['retrieve_uuid' => $retriever])->assertUnprocessable();
+    $this->postJson('/api/v1/calls/parking/700/pickup', ['retrieve_uuid' => $foreign])->assertUnprocessable();
+    $this->postJson('/api/v1/calls/parking/700/pickup', ['retrieve_uuid' => $own])->assertUnprocessable();
+    $this->postJson('/api/v1/calls/parking/700/pickup', ['retrieve_uuid' => $retriever])->assertOk();
+});
+
+it('serializes park and pickup for one tenant', function () {
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $lock = \Illuminate\Support\Facades\Cache::lock("pbx:parking:{$this->tenant->id}", 60);
+    expect($lock->get())->toBeTrue();
+    $this->fs->shouldNotReceive('connect');
+
+    try {
+        expect($this->service->park($uuid, $this->tenant->id))->toBe('')
+            ->and($this->service->pickup($uuid, '700', $this->tenant->id))->toBeFalse();
+    } finally {
+        $lock->release();
+    }
 });
 
 it('rejects invalid call-control inputs before opening an ESL session', function () {
@@ -194,4 +223,15 @@ it('rejects invalid call-control inputs before opening an ESL session', function
     $this->postJson("/api/v1/calls/{$uuid}/transfer", ['type' => 'blind', 'destination' => ''])
         ->assertUnprocessable()->assertJsonValidationErrors('destination');
     $this->postJson('/api/v1/calls/parking/invalid-slot/pickup', ['retrieve_uuid' => $uuid])->assertNotFound();
+});
+
+it('keeps an extension-only bearer out of parking even when the user has tenant access', function () {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $this->fs->shouldNotReceive('connect');
+    $token = $this->user->createToken('extension enrollment', ['mobile.extensions.manage'])->plainTextToken;
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+
+    $this->withToken($token)->getJson('/api/v1/calls/parking')->assertForbidden();
+    $this->postJson("/api/v1/calls/{$uuid}/park")->assertForbidden();
+    $this->postJson('/api/v1/calls/parking/700/pickup', ['retrieve_uuid' => $uuid])->assertForbidden();
 });

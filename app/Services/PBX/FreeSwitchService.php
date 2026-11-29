@@ -2,9 +2,11 @@
 
 namespace App\Services\PBX;
 
+use DOMDocument;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * FreeSWITCH ESL (Event Socket Library) integration service.
@@ -332,27 +334,73 @@ class FreeSwitchService
      * Park a call in the valet parking lot.
      * Returns the slot number or empty string on failure.
      */
-    public function parkCall(string $uuid, string $slot = ''): string
+    public function parkCall(string $uuid, string $tenantId): string
     {
-        $slotArg = $slot ? " {$slot}" : '';
-        $result = $this->api("valet_park {$uuid}{$slotArg}");
-        if ($result === false) {
+        if (!Str::isUuid($uuid) || !Str::isUuid($tenantId)) {
             return '';
         }
-        // valet_park returns "+OK <slot>" on success
-        if (preg_match('/\+OK\s+(\d+)/', (string) $result, $m)) {
-            return $m[1];
+
+        $parked = $this->readParkingLot($tenantId);
+        if ($parked === null) {
+            return '';
         }
+        foreach ($parked as $call) {
+            if ($call['uuid'] === $uuid) {
+                return $call['slot'];
+            }
+        }
+
+        $lot = "nexvary-{$tenantId}";
+        if (count($parked) >= 100 || trim((string) $this->api('module_exists mod_valet_parking')) !== 'true') {
+            return '';
+        }
+
+        $result = $this->api("uuid_transfer {$uuid} 'set:valet_parking_timeout=120,valet_park:{$lot} auto in 700 799' inline");
+        if (trim((string) $result) !== '+OK') {
+            return '';
+        }
+
+        // The transfer acknowledgement arrives before the dialplan application runs.
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            $slot = trim((string) $this->api("uuid_getvar {$uuid} valet_lot_extension"));
+            foreach ($this->listParkedCalls($tenantId) as $call) {
+                if ($call['uuid'] === $uuid && $call['slot'] === $slot) {
+                    return $slot;
+                }
+            }
+
+            usleep(100_000);
+        }
+
         return '';
     }
 
     /**
-     * Retrieve a parked call from a valet slot by transferring the retriever.
+     * Bridge the observed parked UUID so a reused slot cannot substitute a different call.
      */
-    public function pickupParked(string $retrieveUuid, string $slot): bool
+    public function pickupParked(string $retrieveUuid, string $parkedUuid, string $tenantId): bool
     {
-        $result = $this->api("valet_park {$retrieveUuid} {$slot}");
-        return $result !== false && str_contains((string) $result, '+OK');
+        if (!Str::isUuid($retrieveUuid) || !Str::isUuid($parkedUuid) || !Str::isUuid($tenantId) || $retrieveUuid === $parkedUuid) {
+            return false;
+        }
+
+        $result = $this->api("uuid_bridge {$parkedUuid} {$retrieveUuid}");
+        if (trim((string) $result) !== "+OK {$retrieveUuid}") {
+            return false;
+        }
+
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            $parked = $this->readParkingLot($tenantId);
+            if (trim((string) $this->api("uuid_getvar {$parkedUuid} signal_bond")) === $retrieveUuid
+                && trim((string) $this->api("uuid_getvar {$retrieveUuid} signal_bond")) === $parkedUuid
+                && $parked !== null && !in_array($parkedUuid, array_column($parked, 'uuid'), true)) {
+                return true;
+            }
+
+            usleep(100_000);
+        }
+
+        return false;
     }
 
     /**
@@ -376,19 +424,40 @@ class FreeSwitchService
     /**
      * List active parked calls from valet parking.
      */
-    public function listParkedCalls(): array
+    public function listParkedCalls(string $tenantId): array
     {
-        $result = $this->api('valet_park list');
-        if ($result === false) {
-            return [];
+        return $this->readParkingLot($tenantId) ?? [];
+    }
+
+    private function readParkingLot(string $tenantId): ?array
+    {
+        if (!Str::isUuid($tenantId)) {
+            return null;
         }
+
+        $lot = "nexvary-{$tenantId}";
+        $result = $this->api("valet_info {$lot}");
+        $document = new DOMDocument();
+        if ($result === false || trim($result) === ''
+            || !$document->loadXML($result, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+            || $document->doctype !== null || $document->documentElement?->tagName !== 'lots') {
+            return null;
+        }
+
         $parked = [];
-        foreach (explode("\n", (string) $result) as $line) {
-            $line = trim($line);
-            if (preg_match('/^Slot:\s*(\d+)\s+UUID:\s*([\w-]+)/i', $line, $m)) {
-                $parked[] = ['slot' => $m[1], 'uuid' => $m[2]];
+        foreach ($document->documentElement->getElementsByTagName('lot') as $entry) {
+            if ($entry->getAttribute('name') !== $lot) {
+                continue;
+            }
+            foreach ($entry->getElementsByTagName('extension') as $extension) {
+                $slot = trim($extension->textContent);
+                $uuid = $extension->getAttribute('uuid');
+                if (preg_match('/^7\d{2}$/D', $slot) && Str::isUuid($uuid)) {
+                    $parked[] = ['slot' => $slot, 'uuid' => $uuid];
+                }
             }
         }
+
         return $parked;
     }
 

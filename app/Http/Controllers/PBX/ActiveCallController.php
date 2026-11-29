@@ -7,6 +7,7 @@ use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class ActiveCallController extends Controller
 {
@@ -77,7 +78,10 @@ class ActiveCallController extends Controller
 
     private function tenantId(Request $request): string
     {
-        $tenantId = $request->user()->tenant_id;
+        $user = $request->user();
+        $token = $user->currentAccessToken();
+        abort_if($token instanceof PersonalAccessToken && !$token->can('calls.manage'), 403, 'Call management permission required.');
+        $tenantId = $user->tenant_id;
         abort_if($tenantId === null, 403, 'A tenant context is required.');
 
         return $tenantId;

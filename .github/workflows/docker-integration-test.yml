@@ -15,6 +15,8 @@ on:
       - 'deploy/**'
       - 'android/**'
       - 'scripts/qa-android-*.sh'
+      - 'scripts/qa-live-parking.*'
+      - 'scripts/qa-parking-endpoint.xml'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:
@@ -29,6 +31,8 @@ on:
       - 'deploy/**'
       - 'android/**'
       - 'scripts/qa-android-*.sh'
+      - 'scripts/qa-live-parking.*'
+      - 'scripts/qa-parking-endpoint.xml'
       - '.github/workflows/docker-integration-test.yml'
   # Also run after a successful FreeSWITCH Docker build so a newly published
   # GHCR image is immediately verified against the full stack.
@@ -939,6 +943,22 @@ jobs:
           wait "$uas_pid" || { cat /tmp/sipp_rtp_uas.log; exit 1; }
           trap - EXIT
           echo "PASS: Bidirectional RTP verified — FS→sipp: ${RTP_OUT} pkts, sipp→FS: ${RTP_IN} pkts (echoed)"
+
+      - name: Test — Live tenant parking, pickup and bidirectional audio
+        id: live-parking
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-parking.sh 2>&1 | tee /tmp/nexvary-live-parking.log
+
+      - name: Upload live parking evidence
+        if: ${{ !cancelled() && (steps.live-parking.outcome == 'success' || steps.live-parking.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-parking-results
+          path: /tmp/nexvary-live-parking.log
+          retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────
       # Tenant A and tenant B have DIFFERENT passwords (set in CiSipSetup).

@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**24 / 226 = 10.62%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**25 / 226 = 11.06%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 124 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 123 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 3 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 24 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 25 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -76,8 +76,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Blind and attended transfer under live traffic. |
 | CX03-002 | Hold / resume | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify hold/resume and media continuity. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
-| CX03-004 | Parking | Partial | `app/Services/PBX/ActiveCallService.php`, `docker/freeswitch/required-modules.txt`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL and [L13] scoped parked-call listings | Verify the new image, then exercise real parking, timeout and slot reuse. |
-| CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L13] both channel ownership checks and same-tenant pickup with simulated ESL | Verify real pickup and slot reuse under concurrent traffic. |
+| CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
+| CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-parking.sh` | [L14] real parked-call retrieval and cross-tenant denial | Verify directed and group pickup of ringing calls and concurrent demand. |
 | CX03-006 | DND | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHPUnit | Verify live routing while DND is active. |
 | CX03-007 | Forwarding / Follow Me | Partial | `app/Services/PBX/ExtensionService.php` | [A9] forwarding regression | Exercise live forwarding and implement ordered Follow Me. |
 | CX03-008 | Blacklist | Partial | `app/Services/PBX/BlacklistService.php`, `tests/Feature/PBX/BlacklistTest.php` | [A9] PHPUnit | Confirm actual call rejection and allowed calls. |
@@ -339,6 +339,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l11"></a>L11 | Native shell backup/restore fixture with actual temporary files and simulated migration and archive failures | [`9b33a37ab273768c23de0e315d5b0e43010457c7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9b33a37ab273768c23de0e315d5b0e43010457c7) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252092408) |
 | <a id="l12"></a>L12 | Local PHP/PostgreSQL HTTP regression and two tenant-tagged calls on isolated FreeSWITCH | [`27e9db76b1c1b38c59cdeca236a8100f8a72d437`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/27e9db76b1c1b38c59cdeca236a8100f8a72d437) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252136820) |
 | <a id="l13"></a>L13 | Local PHP/PostgreSQL call-control API regression with simulated ESL | [`a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/a6c4b5c68fbd32c0d5dd92172ed9ae33c81d1640) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252171515) |
+| <a id="l14"></a>L14 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built valet module and SIPp PCMU at both endpoints | CX03 parking batch on draft PR #10 | [Harness](../scripts/qa-live-parking.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-real-parking-and-retrieval) |
 
 [T]: #t
 [A7]: #a7
@@ -358,3 +359,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L11]: #l11
 [L12]: #l12
 [L13]: #l13
+[L14]: #l14
