@@ -163,7 +163,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
 | CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
-| CX07-018 | Session expiry, rotation and privilege changes | Partial | `routes/web.php`, `routes/api.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] session and ability checks at enrollment | Verify expiration, revocation and downgrade on active clients. |
+| CX07-018 | Session expiry, rotation and privilege changes | Partial | `routes/web.php`, `routes/api.php`, `tests/Feature/MobileSessionLifecycleTest.php` | [A9] enrollment checks, [L43] active bearer expiry, account suspension, role downgrade and device revocation | Verify browser session expiry and rotation and check the client recovery flow. |
 | CX07-019 | Read-only externally managed PBX monitoring | Partial | `app/Services/PBX/FreeSwitchService.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] PHP denials and [L3] isolated live ESL count and write rejection; PR #10 adds scoped mobile and filesystem denials | Verify independent pilot configuration and calls with Nexvary stopped. |
 
 ## CX08 — CRM and Billing
@@ -220,7 +220,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX10-009 | Notifications | Partial | `android/app/src/main/java/com/nexvary/cx/sip/SipCallService.kt` | Static inventory [T], native SIP service | Verify incoming and administrative alerts in background and locked-device states. |
 | CX10-010 | Scoped token enforcement | Verified | `routes/api.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] PostgreSQL scope regressions and [D9] cross-tenant rejection on a live gateway | — |
 | CX10-011 | MFA for elevated mobile administration | Verified | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] password and TOTP enrollment and scope tests | — |
-| CX10-012 | Mobile revocation, expiration and role-change enforcement | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] token ability and replay regressions | Verify device-side expiration and role downgrade in live sessions. |
+| CX10-012 | Mobile revocation, expiration and role-change enforcement | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileSessionLifecycleTest.php` | [A9] token ability and replay regressions, [L43] active bearer and current-role checks at the API | Verify expiration, revocation and downgrade on a running Android client. |
 | CX10-013 | Native server dashboard and health | Partial | `android/app/src/main/`, `android/app/src/test/java/com/nexvary/cx/ServerViewModelTest.kt` | [M9] emulator and test fixtures | Verify degraded dependencies and recovery against live deployments. |
 | CX10-014 | Native extension lifecycle against Laravel and FreeSWITCH | Verified | `android/app/src/androidTest/java/com/nexvary/cx/LiveExtensionTest.kt`, `scripts/qa-android-live-pbx.sh` | [D7] real TLS pairing, enable/disable and SIP credential checks | Full CRUD tracked under CX10-003. |
 | CX10-015 | Native gateway lifecycle against Laravel and Sofia | Verified | `android/app/src/androidTest/java/com/nexvary/cx/LiveGatewayTest.kt`, `scripts/qa-android-live-pbx.sh` | [D9] edit, activate, disable, reactivate and delete in lab | Full carrier and peripheral flows tracked under CX10-003. |
@@ -368,6 +368,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l40"></a>L40 | Isolated FreeSWITCH 1.10.11, Redis and registered SIPp endpoints with a separate ringing leg | CX03 answered consultation verification on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-attended-transfer-answer-check) |
 | <a id="l41"></a>L41 | PostgreSQL 16, both historical membership layouts, rollback, interrupted transaction, and database-enforced tenant boundaries | CX04 membership migration on draft PR #10 | [Tests](../tests/Feature/PBX/CallQueueMembershipMigrationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx04-queue-membership-reconciliation) |
 | <a id="l42"></a>L42 | Isolated FreeSWITCH 1.10.11, PostgreSQL and authenticated SIPp with two tenants, SIP 603 and G.711 RTP | CX03 blacklist batch on draft PR #10 | [Harness](../scripts/qa-live-blacklist.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-blacklist-acceptance) |
+| <a id="l43"></a>L43 | Laravel HTTP kernel and PostgreSQL, real Sanctum bearer tokens and two tenants | CX07/CX10 bearer lifecycle on draft PR #10 | [Tests](../tests/Feature/MobileSessionLifecycleTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-and-cx10-bearer-session-lifecycle) |
 
 [T]: #t
 [A7]: #a7
@@ -416,3 +417,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L40]: #l40
 [L41]: #l41
 [L42]: #l42
+[L43]: #l43

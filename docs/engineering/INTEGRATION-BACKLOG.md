@@ -31,3 +31,5 @@ The opted-in feature code `*2<group number>` now claims a ringing-group call thr
 The source installer verifies and applies the same hold patch as Docker. Its build dependencies still need to supply the required SpanDSP and Sofia-SIP versions and use the tested module manifest. Run the full installer on a disposable native system with an existing certificate, then measure decoded hold audio and tenant isolation.
 
 CX03-008 is Verified after the SIP 603 and allowed-media run. The current checkpoint is 39 of 226 Verified. Continue CX03-005 at switch call-state arbitration, where the real outbound SIP leg can still change state before a pending pickup wins.
+
+Bearer lifecycle checks now cover server-side expiry, suspension, downgrade and revocation. The next CX07-018 and CX10-012 work is browser-session rotation and expired or revoked token recovery in the native client.

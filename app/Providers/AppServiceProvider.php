@@ -18,7 +18,10 @@ use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\RingGroupProvisioningService;
 use App\Services\PBX\QueueProvisioningService;
 use App\Http\Controllers\Provision\ProvisionController;
+use App\Models\User;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -43,5 +46,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Installation::load();
+
+        Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $valid): bool {
+            return $valid && $token->tokenable instanceof User && $token->tokenable->active;
+        });
     }
 }

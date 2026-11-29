@@ -77,7 +77,7 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 
 ## Current closure candidates
 
-The historical ranking includes 44 primary candidates, seven of which now pass, leaving 37 open primary candidates. Keep the 20 reserve candidates available when a primary requirement depends on an unavailable host, release artifact, or external approval. Ringing group pickup has live evidence. Directed extension pickup and recovery still gate CX03-005. The native hold patch is packaged with the source installer and still awaits native media acceptance.
+The historical ranking includes 44 primary candidates, eight of which now pass, leaving 36 open primary candidates. Keep the 20 reserve candidates available when a primary requirement depends on an unavailable host, release artifact, or external approval. Ringing group pickup has live evidence. Directed extension pickup and recovery still gate CX03-005. The native hold patch is packaged with the source installer and still awaits native media acceptance.
 
 ## Requirement inventory
 

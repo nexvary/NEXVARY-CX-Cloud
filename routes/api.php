@@ -66,9 +66,9 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
 
     // Device management (requires mobile.admin ability)
     Route::get('/devices',           [MobileController::class, 'listDevices'])
-         ->middleware('mobile.token:mobile.admin')->name('devices');
+         ->middleware(['mobile.token:mobile.admin', 'nexvary.admin'])->name('devices');
     Route::delete('/devices/{tokenId}', [MobileController::class, 'revokeDevice'])
-         ->middleware('mobile.token:mobile.admin')->name('devices.revoke');
+         ->middleware(['mobile.token:mobile.admin', 'nexvary.admin'])->whereNumber('tokenId')->name('devices.revoke');
 });
 
 // ── Device pairing exchange ───────────────────────────────────────────────

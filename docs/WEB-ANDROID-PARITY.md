@@ -4,7 +4,7 @@ Evidence refers to the revisions in the [requirement register](FEATURE-PARITY.md
 
 | Web workflow | Android behavior and acceptance | Remaining work |
 | --- | --- | --- |
-| Login, pairing and elevated management | TLS QR exchange, one-use pairing and scoped extension/gateway roles exercised in the [TEL-002](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164957) and [TEL-003](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062143) labs. | Native manual connection, deployment certificate policy, device revocation, expiration and role changes. |
+| Login, pairing and elevated management | TLS QR exchange, one-use pairing and scoped extension/gateway roles exercised in the [TEL-002](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164957) and [TEL-003](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46205062143) labs. The server verifies bearer expiry, suspension, revocation and current roles. | Native manual connection, deployment certificate policy and device-side recovery after expiration, revocation or privilege changes. |
 | Server profiles, dashboard and health | Native server and credential views plus v1 status endpoint. | Independent simultaneous connections, switching, offline recovery and status fidelity. |
 | Extensions | Native status, enable/disable and rotation exercised against live FreeSWITCH. | Web-equivalent create, field edits and delete, protected recovery and deployment acceptance. |
 | Trunks and gateways | Native edit/enable/disable/reactivate/delete exercised against real Sofia. Native create route exists. | Draft creation on device, complete field/transport coverage and an authorized external provider. |
