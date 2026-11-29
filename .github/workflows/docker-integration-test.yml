@@ -170,6 +170,12 @@ jobs:
         timeout-minutes: 15
 
       # ── Start the stack ────────────────────────────────────────────────────
+      - name: Restrict ESL access to the test runner and Docker bridge
+        run: |
+          sudo iptables -I INPUT -p tcp --dport 8021 ! -i lo -j DROP
+          sudo iptables -I INPUT -i br-+ -p tcp --dport 8021 -j ACCEPT
+          sudo ip6tables -I INPUT -p tcp --dport 8021 ! -i lo -j DROP
+
       - name: Start Compose stack
         run: |
           docker compose --env-file deploy/.env up --detach --remove-orphans
@@ -1060,6 +1066,26 @@ jobs:
             2>/dev/null | grep 'user_context' | head -3 || echo '')
           echo "Domain context diff: ${SHARED}"
           echo "PASS: Tenant config files have different SIP contexts (domain isolation)"
+
+      - name: Test — App restart restores missing storage directories
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file deploy/.env)
+          "${compose[@]}" stop app
+          "${compose[@]}" run --rm --no-deps -T --entrypoint sh app -ec '
+            test -f storage/.nexvary-initialized
+            touch storage/app/.ci-persisted
+            preserved=$(mktemp -d storage/framework/ci-preserved.XXXXXX)
+            mv storage/framework/cache storage/framework/sessions storage/framework/views "$preserved/"
+          '
+          "${compose[@]}" up --detach --no-deps --wait --wait-timeout 120 app
+          "${compose[@]}" exec -T app sh -ec '
+            test -f storage/.nexvary-initialized
+            test -f storage/app/.ci-persisted
+            test -w storage/framework/cache/data
+            test -w storage/framework/sessions
+            test -w storage/framework/views
+          '
 
       # ── Persistence after restart ─────────────────────────────────────────
       - name: Test — Configuration persists after container restart

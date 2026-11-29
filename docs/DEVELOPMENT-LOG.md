@@ -245,3 +245,28 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Updated FEATURE-PARITY.md from Missing → Partial (no OS-level test yet).
 
 **Next task:** Verify CI on this commit. Then CX03 call features (transfer, hold, parking, DND, forwarding, feature codes, MoH).
+
+## 2026-11-28 — Foundation CI stabilization (CX02, CX04)
+
+- Baseline [application CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/45949701468) on `36cc726` reported 13 failing PHP tests and a type error in the organization form. The baseline TypeScript error also reproduced locally.
+- Isolated the CI FreeSWITCH configuration directory, corrected ring-group member collection handling and IVR/dialplan error logging, fixed the call-agent administrator fixture, and removed the unsupported domain input from the organization form.
+- Local `npm run typecheck`, `npm run lint`, `npm run build`, and `node scripts/check-translations.js` passed. Lint reported six existing warnings. PostgreSQL and Docker confirmation is tracked on the draft pull request from `fix/foundation-app-ci`.
+- Merge status: pending draft review. Next: TEL-002 standalone prerequisites and recovery, and native Android acceptance in PR #7.
+
+## 2026-11-29 — Foundation frontend and CI (CX02)
+
+- Aligned application CI with the Node.js 22 runtime used by the Docker build and installation QA. Removed six explicit-any lint warnings from the PBX route, number translation, SIP profile and dialplan rule forms.
+- Dialplan create and edit now submit conditions and actions as nested Inertia form fields, matching Laravel's array validation. The form previously passed these values as request options.
+- Local TypeScript, ESLint (zero warnings), Vite production build and Arabic translation completeness passed. [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8) tracks PostgreSQL and Actions results. Live dialplan execution remains open.
+
+## 2026-11-29 — CX12 translation dependency audit
+
+- Updated i18next to 26.7.2 to address [GHSA-6jcc-5g8w-32mx](https://github.com/advisories/GHSA-6jcc-5g8w-32mx). Kept the existing React adapter, which allows this version.
+- Localization CI now loads the project dictionaries through the runtime and asserts English and Arabic lookup and direction. Installation and visual QA now runs for PRs targeting the foundation branch.
+- Local TypeScript, ESLint, Vite build and localization passed. Full npm audit reported zero vulnerabilities. Browser evidence and merge status are tracked in [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8).
+
+## 2026-11-29 — CX01 Docker startup and persisted storage
+
+- Reconciled [PR #4](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/4) with the foundation branch. The foundation already validates the FreeSWITCH core library, required modules and the pulled image. This branch retains the runner firewall rules and recreates Laravel runtime directories when an older storage volume lacks them.
+- Added a Compose acceptance check that restarts the app with an initialized volume missing cache, sessions and views directories. The check requires healthy PHP-FPM, writable recreated directories and a preserved sentinel.
+- Local shell syntax and diff checks passed. [Docker integration](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46204582735) passed the ESL firewall step, application storage recovery, FreeSWITCH configuration persistence and bidirectional RTP on `8dbc0e3`. Included the separately reviewed PR #8 changes because the foundation baseline still failed application CI. Merge is pending.

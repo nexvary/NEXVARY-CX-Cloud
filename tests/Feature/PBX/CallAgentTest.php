@@ -5,13 +5,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
 use App\Models\CallAgent;
-use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    config(['nexvary.installed' => true]);
     $this->tenant = Tenant::factory()->create();
     $this->user   = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->user->assignRole(Role::findOrCreate('admin', 'web'));
 });
 
 it('admin can create a call agent', function () {
