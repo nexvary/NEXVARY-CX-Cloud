@@ -86,3 +86,16 @@ it('preserves read-only pairing and rejects web session token exchange', functio
     $deviceToken = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
     expect(\Laravel\Sanctum\PersonalAccessToken::findToken($deviceToken)->abilities)->toBe(['mobile']);
 });
+
+it('enrolls a gateway manager without granting extension or device administration', function () {
+    $response = $this->actingAs($this->admin)->postJson('/settings/devices/pair/trunks', [
+        'current_password' => 'synthetic-web-password',
+        'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $issued = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    $token = \Laravel\Sanctum\PersonalAccessToken::findToken($issued);
+    expect($token->abilities)->toBe(['mobile', 'mobile.trunks.manage']);
+});

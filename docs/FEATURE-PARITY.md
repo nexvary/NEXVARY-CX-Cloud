@@ -330,3 +330,19 @@ The live registration lifecycle and tenant isolation scenario succeeded in [Dock
 | Requirement | Status | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- | --- |
 | CX01/TEL-002 standalone tenant profiles and access | Partial | Fresh installer-managed deployments pass the actual configuration path to Laravel, require SIP authentication, retain tenant realms and share credential files through a dedicated group. Ubuntu CI exercises the installer helper and operating-system file permissions. | Run the complete clean installation and recovery drill on an isolated standalone host. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| CX02.002 / TEL-003 gateway settings without credential replacement | Partial | Gateway edits apply the selected host, port, transport, proxy and caller-ID setting. The existing credential is preserved in protected XML. The database and XML roll back when Sofia rejects an active edit. Tests cover successful edits and simulated failure. Docker CI exercises a real Sofia gateway using a loopback address. | Verify registered-provider behavior with an authorized test account and native Android gateway parity. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-003 deactivate and reactivate without replacing credentials | Partial | The shared gateway lifecycle adopts the existing credential into encrypted storage before removing live XML. Reactivation restores it. HTTP tests exercise the encrypted save and preserved credential. Docker CI exercises the explicit cycle on Sofia. | Collect run evidence on PR #9 and verify a registered external carrier with an authorized test account. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-003 Android gateway management | Partial | Native management supports drafts, edits, activation, deactivation, status and confirmed deletion. Gateway-only enrollment requires MFA and issues an expiring tenant-scoped token. PHP tests cover authorization and redaction, and Android CI runs lifecycle controls. | Collect the live Laravel/Sofia emulator evidence for the IP-auth lifecycle. Registered-carrier verification still requires an authorized test account. |
+
+| Requirement | Status | Implementation and evidence | Remaining acceptance |
+| --- | --- | --- | --- |
+| TEL-003 registered gateway recovery | Partial | Docker CI checks real Sofia registration before and after deactivation with an isolated Digest registrar and the same encrypted credential. | Collect CI evidence and verify an authorized third-party carrier account. |

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+scope="${1:-extensions}"
+case "$scope" in
+  extensions) test_class=LiveExtensionTest ;;
+  trunks) test_class=LiveGatewayTest ;;
+  *) printf 'Unexpected live Android test scope: %s\n' "$scope" >&2; exit 2 ;;
+esac
 source scripts/qa-android-emulator.sh
 
 compose=(docker compose --env-file deploy/.env)
@@ -26,7 +32,7 @@ docker run --rm -d --network host --name nexvary-android-tls \
 adb reverse tcp:8443 tcp:8443
 curl --silent --show-error --cacert "$tls_fixture/cert.pem" --retry 6 --retry-connrefused https://localhost:8443/api/mobile/v1/status >/dev/null
 
-bootstrap="$( "${compose[@]}" exec -T app php <<'PHP'
+bootstrap="$( "${compose[@]}" exec -T -e "NX_ANDROID_LIVE_SCOPE=$scope" app php <<'PHP'
 <?php
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
@@ -39,16 +45,37 @@ $actor = App\Models\User::create([
 ]);
 $actor->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
 auth()->setUser($actor);
-$oldPassword = bin2hex(random_bytes(16));
-$app->make(App\Services\PBX\ExtensionService::class)->create(['number' => '7766', 'sip_password' => $oldPassword]);
-$token = $actor->createToken('ci-device-pair', ['mobile.pair', 'mobile.pair.extensions'], now()->addMinutes(12));
-echo $token->plainTextToken, ' ', $oldPassword;
+$scope = getenv('NX_ANDROID_LIVE_SCOPE');
+$token = $actor->createToken('ci-device-pair', ['mobile.pair', "mobile.pair.{$scope}"], now()->addMinutes(12));
+if ($scope === 'extensions') {
+    $oldPassword = bin2hex(random_bytes(16));
+    $app->make(App\Services\PBX\ExtensionService::class)->create(['number' => '7766', 'sip_password' => $oldPassword]);
+    echo $token->plainTextToken, ' ', $oldPassword;
+
+    return;
+}
+
+$other = App\Models\Tenant::where('slug', 'ci-tenant-b')->firstOrFail();
+$settings = [
+    'auth_mode' => 'ip_acl', 'sip_host' => '127.0.0.1', 'sip_port' => 5098,
+    'transport' => 'udp', 'register' => false, 'enabled' => false,
+];
+App\Models\Trunk::create($settings + ['tenant_id' => $tenant->id, 'name' => 'Android lab gateway']);
+$foreign = App\Models\Trunk::create($settings + ['tenant_id' => $other->id, 'name' => 'Other tenant gateway']);
+echo $token->plainTextToken, ' ', $foreign->id;
 PHP
 )"
-read -r pairing old_password <<< "$bootstrap"
-test -n "$pairing" && test -n "$old_password"
-replacement="$(openssl rand -hex 16)"
-printf '::add-mask::%s\n' "$pairing" "$old_password" "$replacement"
+read -r pairing fixture_value <<< "$bootstrap"
+test -n "$pairing" && test -n "$fixture_value"
+printf '::add-mask::%s\n' "$pairing"
+if [[ "$scope" == extensions ]]; then
+  old_password="$fixture_value"
+  replacement="$(openssl rand -hex 16)"
+  printf '::add-mask::%s\n' "$old_password" "$replacement"
+  fixture_arg="-Pandroid.testInstrumentationRunnerArguments.pbxReplacement=$replacement"
+else
+  fixture_arg="-Pandroid.testInstrumentationRunnerArguments.pbxForeignGateway=$fixture_value"
+fi
 pairing_payload="$(printf '%s' "$pairing" | base64 -w0)"
 printf '::add-mask::%s\n' "$pairing_payload"
 certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)"
@@ -56,12 +83,17 @@ certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w
   cd android
   java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain \
     :app:connectedDebugAndroidTest --no-daemon \
-    -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.LiveExtensionTest \
+    "-Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.$test_class" \
     -Pandroid.testInstrumentationRunnerArguments.pbxUrl=https://localhost:8443/ \
     "-Pandroid.testInstrumentationRunnerArguments.pbxCertificate=$certificate" \
     "-Pandroid.testInstrumentationRunnerArguments.pbxPairingToken=$pairing_payload" \
-    "-Pandroid.testInstrumentationRunnerArguments.pbxReplacement=$replacement"
+    "$fixture_arg"
 )
+if [[ "$scope" == trunks ]]; then
+  echo "PASS: live Android gateway lifecycle and cross-tenant authorization"
+  exit 0
+fi
+
 for scenario in register_ext register_expect_403; do
   sed 's/ci-tenant-a\.pbx\.test/ci-android-device.pbx/g' "/tmp/$scenario.xml" > "$tls_fixture/$scenario.xml"
 done

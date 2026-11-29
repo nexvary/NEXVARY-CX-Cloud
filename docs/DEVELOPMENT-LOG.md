@@ -335,3 +335,32 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Bash syntax and diff checks passed. Installer CI checks the actual profile transform and Unix permissions on a hosted Ubuntu filesystem. A complete clean host installation and its recovery drill remain open.
 
 - The Ubuntu 24.04 dependency check repeatedly encountered an inconsistent third-party package index. The installer now uses Ubuntu's PHP 8.3 packages on 24.04 and preserves the existing package source on other supported platforms. The hosted standalone permissions test passed without Docker.
+
+## 2026-11-28 — CX02.002 / TEL-003 gateway edits
+
+- Gateway edits now regenerate the protected FreeSWITCH configuration when provisioning fields change. Existing credentials stay in the XML when the form leaves the password blank. Active edits require a targeted Sofia acknowledgement. An unsuccessful edit restores the prior XML and rolls back the database. Draft gateways do not register when FreeSWITCH reloads.
+- Regression tests use the real filesystem, SQLite and simulated ESL to verify credential preservation and compensation. Docker CI checks the running loopback gateway with no external provider.
+- Draft branch `feature/tel-003-trunk-edit-reconcile` builds on PR #7. Remaining acceptance includes credential continuity after a separate deactivate/reactivate cycle, registered-carrier behavior with an authorized test account, and Android gateway parity.
+
+## 2026-11-28 — TEL-003 trunk credential continuity
+
+- Draft gateways keep SIP credentials encrypted at rest. The shared lifecycle adopts known legacy XML before removing it on disable and restores its credential on activation. Active edits, activation and deactivation use the same lock and transaction. An offline explicit disable removes the file and reports that Sofia was unreachable.
+- Local SQLite regression passed 233 tests and 1,333 assertions, with one PostgreSQL-only test skipped. Docker acceptance exercises separate deactivate/reactivate operations on a live loopback gateway. Draft PR #9 remains open.
+
+## 2026-11-28 — TEL-003 scoped native gateway management
+
+- Added one-time MFA enrollment for gateway-only administration. The native screen uses the shared web gateway routes for listing, draft creation, editing, activation, deactivation, deletion and Sofia state. Gateway credentials are omitted from responses.
+- Local PHP tests cover isolated enrollment, out-of-scope denial, tenant isolation and encrypted credentials. Native lifecycle interaction is exercised by the Android emulator workflow. External carrier tests still require an authorized account.
+
+## 2026-11-28 — TEL-003 authenticated registration lab
+
+- Added an isolated loopback SIP registrar that requires a valid Digest response from real Sofia. The Docker test exercises two independent successful registrations around disabling and reactivating the gateway. It uses synthetic credentials and never contacts a carrier.
+- Fixture syntax passed. PR #9 tracks the live registration evidence. Third-party carrier verification remains blocked by the lack of an authorized external test account.
+
+- Gateway deletion now acquires the same lock and stops only the selected Sofia gateway. It restores the saved XML when removal is rejected and avoids restarting the external profile. Local SQLite regression passed 236 tests (1,348 assertions) with the PostgreSQL-only test skipped.
+
+## 2026-11-29 — TEL-003 native gateway acceptance
+
+- Added an Android emulator scenario on the stacked gateway PR. It uses lab TLS, the actual single-use pairing endpoint, Laravel authorization, the native gateway screen and live FreeSWITCH. It checks tenant isolation, edits a loopback IP-auth gateway, activates, deactivates, reactivates and deletes it.
+- The existing Docker scenario independently verifies successful registration with an isolated Digest registrar. External carrier verification requires an authorized test account.
+- Enabled pull-request application CI for the TEL-002 base and included its latest Android build and Gradle setup. Shell syntax and diff checks passed. [PR #9](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/9) tracks the emulator result. Merge is pending.

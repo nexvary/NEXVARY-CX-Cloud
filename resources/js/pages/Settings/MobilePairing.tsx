@@ -14,6 +14,8 @@ interface Props {
 export default function MobilePairing(standard: Props) {
     const { t } = useTranslation();
     const [elevated, setElevated] = useState<Props | null>(null);
+    const [scope, setScope] = useState('extensions');
+    const [issuedScope, setIssuedScope] = useState('extensions');
     const [password, setPassword] = useState('');
     const [code, setCode] = useState('');
     const [error, setError] = useState('');
@@ -37,10 +39,11 @@ export default function MobilePairing(standard: Props) {
         setError('');
         setElevated(null);
         try {
-            const { data } = await axios.post<Props>('/settings/devices/pair/extensions', {
+            const { data } = await axios.post<Props>(`/settings/devices/pair/${scope}`, {
                 current_password: password,
                 code,
             }, { headers: { Accept: 'application/json' } });
+            setIssuedScope(scope);
             setElevated(data);
         } catch (failure) {
             const response = axios.isAxiosError<{ message?: string }>(failure) ? failure.response : undefined;
@@ -83,7 +86,7 @@ export default function MobilePairing(standard: Props) {
                     className="rounded-2xl p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated && <strong>{t('mobile_pair_admin_active')}</strong>}
+                    {elevated && <strong>{t(issuedScope === 'trunks' ? 'mobile_pair_trunks_active' : 'mobile_pair_admin_active')}</strong>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -120,6 +123,13 @@ export default function MobilePairing(standard: Props) {
                 <form className="nx-card mt-5 p-4 space-y-3" onSubmit={createManagementPairing}>
                     <p className="text-sm text-nx-muted">{t('mobile_pair_admin_hint')}</p>
                     <label className="block">
+                        <span className="nx-label">{t('mobile_pair_scope')}</span>
+                        <select className="nx-input" value={scope} onChange={event => setScope(event.target.value)}>
+                            <option value="extensions">{t('mobile_pair_extensions')}</option>
+                            <option value="trunks">{t('mobile_pair_trunks')}</option>
+                        </select>
+                    </label>
+                    <label className="block">
                         <span className="nx-label">{t('mobile_pair_password')}</span>
                         <input className="nx-input" type="password" autoComplete="current-password"
                             value={password} onChange={event => setPassword(event.target.value)} required />
@@ -131,7 +141,7 @@ export default function MobilePairing(standard: Props) {
                     </label>
                     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
                     <button type="submit" disabled={pending} className="nx-btn-primary">
-                        {t('mobile_pair_admin')}
+                        {t(scope === 'trunks' ? 'mobile_pair_trunks_button' : 'mobile_pair_admin')}
                     </button>
                 </form>
 

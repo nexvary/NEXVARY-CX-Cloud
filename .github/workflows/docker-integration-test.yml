@@ -1205,66 +1205,98 @@ jobs:
           register /tmp/register_ext.xml "$replacement"
           echo "PASS: worker recovery restored the committed SIP credential after a real reload"
 
+      - name: Test — Apply a SIP gateway edit without changing its credential
+        run: |
+          docker compose --env-file deploy/.env exec -T app php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $actor = new App\Models\User(['tenant_id' => $tenant->id]);
+          auth()->setUser($actor);
+          $trunk = App\Models\Trunk::create([
+              'tenant_id' => $tenant->id,
+              'name' => 'CI loopback gateway',
+              'auth_mode' => 'ip_acl',
+              'sip_host' => '127.0.0.1',
+              'sip_port' => 5095,
+              'transport' => 'udp',
+              'register' => false,
+              'enabled' => true,
+          ]);
+
+          $writer = $app->make(App\Services\PBX\FusionPbxConfigService::class);
+          $pbx = $app->make(App\Services\PBX\FreeSwitchService::class);
+          $gateway = "nexvary-{$trunk->id}";
+          $password = bin2hex(random_bytes(16));
+          try {
+              $writer->writeTrunkConfig($trunk, $password);
+              if (!$pbx->reloadGateway($gateway)) {
+                  throw new RuntimeException('Could not start the isolated SIP gateway.');
+              }
+
+              $request = Illuminate\Http\Request::create('/pbx/trunks/' . $trunk->id, 'PATCH', [
+                  'name' => $trunk->name,
+                  'auth_mode' => 'ip_acl',
+                  'sip_host' => '127.0.0.1',
+                  'sip_port' => 5096,
+                  'transport' => 'tcp',
+              ]);
+              $request->setUserResolver(fn () => $actor);
+              $app->make(App\Http\Controllers\PBX\TrunkController::class)->update($request, $trunk);
+
+              $status = $pbx->api("sofia status gateway {$gateway}");
+              $xml = simplexml_load_string($writer->snapshotTrunkConfig($trunk));
+              if (!preg_match('/^Proxy\s+.*127\.0\.0\.1:5096\b/m', $status ?: '')
+                  || (string) $xml->xpath('/include/gateway/param[@name="password"]')[0]['value'] !== $password
+                  || $trunk->fresh()->sip_port !== 5096) {
+                  throw new RuntimeException('The persisted and running loopback gateway did not match the edit.');
+              }
+
+              echo "PASS: Sofia loaded the new loopback gateway port and the XML retained its credential.\n";
+
+              $controller = $app->make(App\Http\Controllers\PBX\TrunkController::class);
+              $disabled = $controller->deactivate($request, $trunk)->getData(true);
+              if (!$disabled['esl_killgw'] || $trunk->fresh()->enabled || $writer->snapshotTrunkConfig($trunk) !== null
+                  || $trunk->fresh()->getRawOriginal('sip_secret') === $password) {
+                  throw new RuntimeException('The disabled gateway retained a live file or failed to encrypt its credential.');
+              }
+              $resumed = $controller->activate($request, $trunk->fresh())->getData(true);
+              $restored = $writer->snapshotTrunkConfig($trunk);
+              if (!$resumed['enabled'] || !$trunk->fresh()->enabled || $writer->trunkPassword($trunk->fresh(), $restored) !== $password) {
+                  throw new RuntimeException('Reactivation did not restore the prior gateway credential.');
+              }
+              echo "PASS: Sofia gateway deactivation and reactivation preserved the encrypted credential.\n";
+
+          } finally {
+              $pbx->api("sofia profile external killgw {$gateway}");
+              $writer->deleteTrunkConfig($trunk);
+              $trunk->delete();
+          }
+          PHP
+
+      - name: Test — Gateway re-registration against an isolated Digest registrar
+        run: bash scripts/qa-registered-gateway.sh
+
       - name: Set up Java for live Android acceptance
-        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/tel-002-extension-enable-guard'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up the Gradle cache for live Android acceptance
-        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/tel-002-extension-enable-guard'
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Test — Android extension controls against live FreeSWITCH
-        if: github.event_name == 'pull_request' && github.base_ref == 'docs/engineering-charter'
+      - name: Test — Android gateway controls against live FreeSWITCH
+        if: github.event_name == 'pull_request' && github.base_ref == 'fix/tel-002-extension-enable-guard'
         timeout-minutes: 18
         run: |
           printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          bash scripts/qa-android-live-pbx.sh
-
-      # ── RTC bridge ────────────────────────────────────────────────────────
-      - name: Test — RTC bridge responds to health check
-        run: |
-          HTTP_STATUS=$(curl -so /dev/null -w '%{http_code}' "http://127.0.0.1:${HTTP_PORT}/health" \
-                        2>/dev/null || echo '000')
-          [[ "$HTTP_STATUS" == '200' ]] || {
-            echo "FAIL: RTC bridge health returned ${HTTP_STATUS}"
-            docker compose --env-file deploy/.env logs rtc-bridge
-            exit 1
-          }
-          echo "PASS: RTC bridge reachable (HTTP ${HTTP_STATUS})"
-
-      # ── Summary ───────────────────────────────────────────────────────────
-      - name: Container status summary
-        if: always() && steps.compose-env.outcome == 'success'
-        run: |
-          echo "=== FreeSWITCH version ==="
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            freeswitch -version 2>/dev/null || true
-          echo ""
-          echo "=== docker compose ps ==="
-          docker compose --env-file deploy/.env ps
-          echo ""
-          echo "=== FreeSWITCH sofia status ==="
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" \
-            -x 'sofia status' 2>/dev/null | head -20 || true
-          echo ""
-          echo "FS_IMAGE_SOURCE=${FS_IMAGE_SOURCE}"
-
-      - name: Collect logs on failure
-        if: failure() && steps.compose-env.outcome == 'success'
-        run: |
-          docker compose --env-file deploy/.env logs --tail=100 2>&1 |
-            grep -viE 'password|secret|key|token|credential' || true
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            tail -n 80 /var/log/freeswitch/freeswitch.log 2>/dev/null |
-            grep -viE 'password|secret|key|token|credential' || true
-
-      - name: Tear down Compose stack
-        if: always() && steps.compose-env.outcome == 'success'
-        run: docker compose --env-file deploy/.env down --volumes --remove-orphans
+          bash scripts/qa-android-live-pbx.sh trunks

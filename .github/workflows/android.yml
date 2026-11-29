@@ -9,7 +9,7 @@ on:
       - "routes/api.php"
       - ".github/workflows/android.yml"
   pull_request:
-    branches: ["master", "feature/stage-1-foundation", "docs/engineering-charter"]
+    branches: ["master", "feature/stage-1-foundation", "docs/engineering-charter", "fix/tel-002-extension-enable-guard"]
     paths:
       - "android/**"
       - "app/Http/Controllers/API/MobileController.php"
@@ -66,7 +66,7 @@ jobs:
         run: |
           source ../scripts/qa-android-emulator.sh
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest
 
       - name: Upload device test results
         if: always()

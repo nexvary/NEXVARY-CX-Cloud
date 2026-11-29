@@ -28,6 +28,7 @@ private enum class ScanMode { None, Camera, ManualPaste }
 fun ServerScreen(
     onBack: () -> Unit,
     onExtensions: () -> Unit,
+    onGateways: () -> Unit,
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -71,6 +72,9 @@ fun ServerScreen(
         if (credentials?.deviceToken != null) {
             OutlinedButton(onClick = onExtensions) {
                 Text(stringResource(R.string.extensions_title))
+            }
+            OutlinedButton(onClick = onGateways) {
+                Text(stringResource(R.string.gateways_title))
             }
             Spacer(Modifier.height(12.dp))
         }

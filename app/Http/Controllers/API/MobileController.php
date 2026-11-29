@@ -275,6 +275,16 @@ class MobileController extends Controller
 
     public function generateExtensionPairingToken(Request $request): JsonResponse
     {
+        return $this->generateManagementPairingToken($request, 'extensions');
+    }
+
+    public function generateTrunkPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, 'trunks');
+    }
+
+    private function generateManagementPairingToken(Request $request, string $scope): JsonResponse
+    {
         $user = $request->user();
         abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403, __('messages.mobile_pair_mfa_required'));
         abort_unless(parse_url(config('app.url'), PHP_URL_SCHEME) === 'https', 409, __('messages.mobile_pair_https_required'));
@@ -289,9 +299,9 @@ class MobileController extends Controller
         }
 
         $expiresAt = now()->addMinutes(5);
-        $token = DB::transaction(function () use ($request, $user, $expiresAt) {
-            $token = $user->createToken('pairing-extensions', ['mobile.pair', 'mobile.pair.extensions'], $expiresAt);
-            $this->auditExtensionPairing($request, 'mobile.extensions.pairing_issued');
+        $token = DB::transaction(function () use ($request, $user, $expiresAt, $scope) {
+            $token = $user->createToken("pairing-{$scope}", ['mobile.pair', "mobile.pair.{$scope}"], $expiresAt);
+            $this->auditManagementPairing($request, "mobile.{$scope}.pairing_issued");
 
             return $token;
         });
@@ -337,18 +347,20 @@ class MobileController extends Controller
 
         $user = $request->user();
         $pairing = $user->currentAccessToken();
-        $elevated = in_array('mobile.pair.extensions', $pairing->abilities, true);
+        $scope = collect(['extensions', 'trunks'])
+            ->first(fn (string $name) => in_array("mobile.pair.{$name}", $pairing->abilities, true));
+        $elevated = $scope !== null;
         if ($elevated) {
             abort_unless($user->mfa_enabled && $user->hasAnyRole(['superadmin', 'admin']), 403);
         }
 
         $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
-        $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $elevated, $expiresAt) {
+        $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {
             $consumed = $user->tokens()->whereKey($pairing->getKey())
                 ->where('expires_at', '>', now())->delete();
             abort_unless($consumed === 1, 401);
 
-            $abilities = $elevated ? ['mobile', 'mobile.extensions.manage'] : ['mobile'];
+            $abilities = $elevated ? ['mobile', "mobile.{$scope}.manage"] : ['mobile'];
 
             $deviceToken = $user->createToken(
                 'device-' . substr(md5($request->input('device_id')), 0, 8),
@@ -356,7 +368,7 @@ class MobileController extends Controller
                 $expiresAt,
             );
             if ($elevated) {
-                $this->auditExtensionPairing($request, 'mobile.extensions.device_enrolled');
+                $this->auditManagementPairing($request, "mobile.{$scope}.device_enrolled");
             }
 
             return $deviceToken;
@@ -370,7 +382,7 @@ class MobileController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
-    private function auditExtensionPairing(Request $request, string $action): void
+    private function auditManagementPairing(Request $request, string $action): void
     {
         DB::table('audit_logs')->insert([
             'id' => Str::uuid(),

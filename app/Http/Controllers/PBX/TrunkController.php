@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\TrunkLifecycleService;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,9 +17,12 @@ use Inertia\Response;
 
 class TrunkController extends Controller
 {
+    private const PASSWORD_RULES = ['nullable', 'string', 'max:1024', 'regex:/\A(?!.*\$\$\{)[^\p{Cc}]*\z/u'];
+
     public function __construct(
         private readonly FreeSwitchService $pbx,
         private readonly FusionPbxConfigService $config,
+        private readonly TrunkLifecycleService $lifecycle,
     ) {}
 
     public function index(): Response
@@ -27,6 +32,15 @@ class TrunkController extends Controller
         ]);
     }
 
+    public function mobileIndex(): JsonResponse
+    {
+        return response()->json(Trunk::query()->latest()->paginate(25, [
+            'id', 'name', 'enabled', 'auth_mode', 'sip_host', 'sip_port', 'transport',
+            'proxy', 'username', 'realm', 'caller_id_name', 'caller_id_number',
+            'caller_id_in_from', 'register',
+        ]));
+    }
+
     public function create(): Response
     {
         return Inertia::render('PBX/Trunks/Form', [
@@ -34,7 +48,7 @@ class TrunkController extends Controller
         ]);
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public function store(Request $request): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $tenantId = $request->user()->tenant_id;
 
@@ -58,6 +72,7 @@ class TrunkController extends Controller
             'caller_id_in_from' => ['boolean'],
             'register'          => ['boolean'],
             'preset_version'    => ['nullable', 'string', 'max:20'],
+            'sip_password'      => self::PASSWORD_RULES,
         ]);
 
         // SignalWire: derive sip_host from space_name
@@ -69,10 +84,17 @@ class TrunkController extends Controller
         // New gateways are saved disabled until explicitly activated (security default)
         $validated['enabled'] = false;
 
-        // Credentials are written to the FS config file, never stored in DB plaintext
-        $trunk = Trunk::create($validated);
-        $this->config->writeTrunkConfig($trunk, $request->input('sip_password', ''));
-        $this->pbx->reloadSipProfiles();
+        $password = $validated['sip_password'] ?? '';
+        unset($validated['sip_password']);
+        $trunk = new Trunk($validated);
+        if ($password !== '') {
+            $trunk->sip_secret = $password;
+        }
+        $trunk->saveOrFail();
+
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['id' => $trunk->id], 201);
+        }
 
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_created'));
@@ -94,7 +116,7 @@ class TrunkController extends Controller
         ]);
     }
 
-    public function update(Request $request, Trunk $trunk): \Illuminate\Http\RedirectResponse
+    public function update(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $tenantId = $request->user()->tenant_id;
 
@@ -114,25 +136,29 @@ class TrunkController extends Controller
             'caller_id_in_from' => ['boolean'],
             'register'          => ['boolean'],
             'enabled'           => ['boolean'],
+            'sip_password'      => self::PASSWORD_RULES,
         ]);
 
-        $trunk->update($validated);
+        $password = $validated['sip_password'] ?? '';
+        unset($validated['sip_password']);
 
-        if ($request->filled('sip_password')) {
-            $this->config->writeTrunkConfig($trunk->fresh(), $request->input('sip_password'));
+        $this->lifecycle->update($trunk, $validated, $password);
+
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['id' => $trunk->id], 200);
         }
-
-        $this->pbx->reloadSipProfiles();
 
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_updated'));
     }
 
-    public function destroy(Trunk $trunk): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        $this->config->deleteTrunk($trunk);
-        $trunk->delete();
-        $this->pbx->reloadSipProfiles();
+        $this->lifecycle->delete($trunk);
+
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['id' => $trunk->id], 200);
+        }
 
         return redirect()->route('pbx.trunks.index')
                          ->with('success', __('messages.trunk_deleted'));
@@ -146,9 +172,15 @@ class TrunkController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    public function health(Trunk $trunk): JsonResponse
+    public function health(Request $request, Trunk $trunk): JsonResponse
     {
+        if ($request->routeIs('mobile.trunks.*') && !$trunk->enabled) {
+            return response()->json(['status' => 'DISABLED']);
+        }
         $status = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}");
+        if ($request->routeIs('mobile.trunks.*')) {
+            return response()->json(['status' => $this->parseGatewayStatus($status ?: '')]);
+        }
 
         return response()->json(['raw' => $status]);
     }
@@ -157,7 +189,7 @@ class TrunkController extends Controller
      * Enable a gateway and register it with the SIP provider.
      *
      * Three-state model: configured (config file on disk) → enabled (DB flag) → registered (ESL state).
-     * Rollback: if FreeSWITCH is unreachable, the config file is removed and enabled stays false.
+     * A failed activation restores the prior configuration and saved state.
      */
     public function activate(Request $request, Trunk $trunk): JsonResponse
     {
@@ -167,27 +199,23 @@ class TrunkController extends Controller
             abort(403);
         }
 
-        // Write gateway XML to disk (configured state = true)
-        $this->config->writeTrunkConfig($trunk);
-
-        // Instruct FreeSWITCH to load the gateway; check ESL connectivity
-        $reloaded = $this->pbx->reloadGateway("nexvary-{$trunk->id}");
-
-        if (!$reloaded) {
-            // Rollback: remove the config file we just wrote so the system stays consistent
-            $this->config->deleteTrunkConfig($trunk);
+        try {
+            $this->lifecycle->update($trunk, ['enabled' => true], $request->validate([
+                'sip_password' => self::PASSWORD_RULES,
+            ])['sip_password'] ?? null, forceApply: true);
+        } catch (HttpException $e) {
+            if ($e->getStatusCode() !== 503) {
+                throw $e;
+            }
 
             return response()->json([
-                'ok'         => false,
-                'configured' => false,
-                'enabled'    => false,
-                'status'     => 'ESL_ERROR',
-                'message'    => 'FreeSWITCH ESL is unreachable. Configuration rolled back.',
+                'ok' => false,
+                'configured' => $this->config->snapshotTrunkConfig($trunk) !== null,
+                'enabled' => $trunk->fresh()->enabled,
+                'status' => 'ESL_ERROR',
+                'message' => 'FreeSWITCH did not apply the gateway. Configuration rolled back.',
             ], 503);
         }
-
-        // ESL accepted the command — mark the trunk enabled in the database
-        $trunk->update(['enabled' => true]);
 
         // Query live registration state; the gateway may still be TRYING at this point
         $raw    = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") ?: '';
@@ -198,8 +226,7 @@ class TrunkController extends Controller
             'configured' => true,
             'enabled'    => true,
             'status'     => $status,
-            'raw'        => $raw,
-        ]);
+        ] + ($request->routeIs('mobile.trunks.*') ? [] : ['raw' => $raw]));
     }
 
     /**
@@ -214,20 +241,14 @@ class TrunkController extends Controller
             abort(403);
         }
 
-        // Best-effort ESL kill (non-fatal if FreeSWITCH is unreachable)
-        $killed = $this->pbx->api("sofia profile external killgw nexvary-{$trunk->id}");
-
-        // Remove config file so the gateway cannot re-register on FreeSWITCH restart
-        $this->config->deleteTrunkConfig($trunk);
-
-        $trunk->update(['enabled' => false]);
+        $killed = $this->lifecycle->update($trunk, ['enabled' => false], allowOfflineDisable: true);
 
         return response()->json([
             'ok'         => true,
             'configured' => false,
             'enabled'    => false,
             'status'     => 'DISABLED',
-            'esl_killgw' => $killed !== false,
+            'esl_killgw' => $killed,
         ]);
     }
 
