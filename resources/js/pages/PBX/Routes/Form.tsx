@@ -51,7 +51,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly }) => {
     ? (readonly ? 'View Route' : 'Edit Route')
     : (isInbound ? 'New Inbound Route' : 'New Outbound Route');
 
-  const { data, setData, post, patch, processing, errors } = useForm<any>({
+  const { data, setData, post, patch, processing, errors } = useForm({
     name:             route?.name             ?? '',
     priority:         route?.priority         ?? 10,
     enabled:          route?.enabled          ?? true,

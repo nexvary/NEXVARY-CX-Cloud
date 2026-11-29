@@ -46,7 +46,7 @@ Update this file in the same commit as development work. Do not infer prior comp
 | NAT | Partial | `SipProfile` model: `nat_enabled`, `ext_sip_ip`, `ext_rtp_ip`, `aggressive_nat_detection`. Rendered in sofia profile XML as `NDLB-force-rport` and `aggressive-nat-detection` params. |
 | TLS / SRTP | Partial | `SipProfile` model: `tls_enabled`, `tls_port`, `srtp_mode` (disabled/optional/mandatory). Sofia XML includes `tls`, `tls-sip-port`, `tls-cert-dir`, `tls-version`, `rtp-secure-media` params when configured. |
 | Device provisioning | Partial | `DeviceProvision` model (UUID, BelongsToTenant, hashed token, device_type). `DeviceProvisionService` renders vendor-specific XML (Yealink, Polycom, Grandstream, Cisco, Snom, generic). Unauthenticated GET /provision/{token} endpoint (rate-limited 20/min). Token regeneration. 5 Pest tests: create, 404 on unknown token, XML served, disabled record 404, cross-tenant deny. |
-| Dialplan editor | Partial | `DialplanRule` model (UUID, BelongsToTenant, conditions/actions JSON, priority, continue). `DialplanRuleService` renders continue=true/false FreeSWITCH dialplan XML to `dialplan/{domain}/nexvary-rule-{id}.xml`. CRUD via `DialplanRuleController`. ESL dialplan reload on change. 4 Pest tests: create, invalid regex, no actions, cross-tenant deny. |
+| Dialplan editor | Partial | `DialplanRule` model (UUID, BelongsToTenant, conditions/actions JSON, priority, continue). `DialplanRuleService` renders continue=true/false FreeSWITCH dialplan XML to `dialplan/{domain}/nexvary-rule-{id}.xml`. CRUD via `DialplanRuleController`. ESL dialplan reload on change. 4 Pest tests: create, invalid regex, no actions, cross-tenant deny. The create/edit form submits nested conditions and actions through Inertia. Live activation still requires acceptance testing (PR #8). |
 | Validation | Partial | `ConfigValidationService::validateSipProfile()`: port range, IP/hostname, codec allowlist, srtp_mode, rtp_timeout. `validateDialplanRule()`: condition field/regex, action application. `validateXml()`: DOMDocument well-formedness. Used by DialplanRuleController before writing. |
 | Configuration activation and rollback | **Partial** | `activate`: writes config → ESL reload (bool-checked) → enable; rolls back config file on ESL failure. `deactivate`: best-effort ESL killgw → removes config file → disables. Tenant isolation enforced via model binding (TenantScope) + explicit tenant_id check. 7 tests in TrunkLifecycleTest (REGED, ESL-down rollback, UNKNOWN status, killgw, ESL-down deactivate, cross-tenant 404). |
 
@@ -83,9 +83,9 @@ Update this file in the same commit as development work. Do not infer prior comp
 | Item | Status | Evidence / Notes |
 |------|--------|-----------------|
 | IVR | Partial | `IvrProvisioningService` writes `autoload_configs/ivr.conf.d/nexvary-ivr-{id}.xml`. Wired into `IvrController` store/update/destroy. 2 Pest tests. |
-| Ring groups | Partial | `RingGroupProvisioningService` writes dialplan XML with bridge application (simultaneous/sequential). Wired into `RingGroupController`. 3 Pest tests. |
+| Ring groups | Partial | `RingGroupProvisioningService` writes dialplan XML with bridge application (simultaneous/sequential). Wired into `RingGroupController`. The Pest bridge test exercises two related members in the rendered dial string. Live call acceptance remains open. |
 | Queues | Partial | `QueueProvisioningService` writes `autoload_configs/fifo.conf.d/` XML + dialplan entry. Wired into `CallQueueController`. |
-| Agents | Partial | `CallAgent` model (tenant-scoped, extension FK, skill level, status). `CallAgentController` CRUD + status toggle. Agents/Index.tsx + Form.tsx. 4 Pest tests. |
+| Agents | Partial | `CallAgent` model (tenant-scoped, extension FK, skill level, status). `CallAgentController` CRUD + status toggle. Agents/Index.tsx + Form.tsx. Pest HTTP fixtures exercise the installed application using an administrator role. |
 | Distribution strategies | Partial | `call_queues.strategy` column (existing). Ring group strategy (simultaneous/sequential/ordered) used by `RingGroupProvisioningService`. |
 | Operator panel / live calls | Partial | `CallCenter/Live.tsx` page exists; mock data only |
 | Authorized hangup | Missing | Not implemented |
@@ -132,6 +132,7 @@ Update this file in the same commit as development work. Do not infer prior comp
 
 | Item | Status | Evidence / Notes |
 |------|--------|-----------------|
+| Managed PBX monitoring | Partial | Administrator-only read access to FreeSWITCH status and call count. Web and v1 call-control routes deny local actions in managed mode. PR #3 adds HTTP regression coverage. Independent managed-server SIP/RTP and service-stop verification remain open. |
 | Tenants / domains | Partial | Multi-tenant model; admin UI for tenants |
 | Users / groups | Partial | RBAC with admin/superadmin/agent; `Settings/` pages |
 | Granular RBAC / ACLs | Partial | Spatie roles; not all routes gate-tested |
@@ -223,7 +224,7 @@ Update this file in the same commit as development work. Do not infer prior comp
 | Neon green / red status accents | Missing | Not verified |
 | Accessible contrast | Missing | Not audited |
 | Responsive desktop / mobile | Partial | Actual dashboard cards verified without clipped text at 390×844 and 1440×900, in Arabic and English. Broader screen coverage remains partial. |
-| Bilingual Arabic / English RTL / LTR | Partial | i18next; layout not fully RTL-verified |
+| Bilingual Arabic / English RTL / LTR | Partial | i18next runtime checks English/Arabic lookup and LTR/RTL. Broader layout verification remains open (PR #8). |
 | Guided setup | Partial | Install wizard |
 | Contextual help | Partial | `Info/Help.tsx` stub |
 | About System page | Partial | `Info/About.tsx` page |

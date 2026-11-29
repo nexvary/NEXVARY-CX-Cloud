@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
 import { Save, ArrowLeft, GitBranch, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -14,35 +14,31 @@ interface Props { rule?: DialplanRule; }
 
 const DialplanRuleForm: React.FC<Props> = ({ rule }) => {
   const isEdit = Boolean(rule?.id);
-  const [conditions, setConditions] = useState<Condition[]>(
-    (rule?.conditions as Condition[] | undefined) ?? [{ field: 'destination_number', expression: '' }]
-  );
-  const [actions, setActions] = useState<Action[]>(
-    (rule?.actions as Action[] | undefined) ?? [{ application: 'bridge', data: '' }]
-  );
   const { data, setData, post, patch, processing, errors: formErrors } = useForm({
     name:     rule?.name ?? '',
     context:  rule?.context ?? 'default',
     priority: rule?.priority ?? 100,
     continue: rule?.continue ?? false,
     enabled:  rule?.enabled ?? true,
+    conditions: rule?.conditions ?? [{ field: 'destination_number', expression: '' }],
+    actions: rule?.actions ?? [{ application: 'bridge', data: '' }],
   });
+  const { conditions, actions } = data;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = { ...data, conditions: JSON.stringify(conditions), actions: JSON.stringify(actions) };
-    if (isEdit) patch(`/pbx/dialplan-rules/${rule!.id}`, payload as any);
-    else post('/pbx/dialplan-rules', payload as any);
+    if (rule?.id) patch(`/pbx/dialplan-rules/${rule.id}`);
+    else post('/pbx/dialplan-rules');
   };
 
-  const addCondition = () => setConditions([...conditions, { field: '', expression: '' }]);
-  const removeCondition = (i: number) => setConditions(conditions.filter((_, idx) => idx !== i));
+  const addCondition = () => setData('conditions', [...conditions, { field: '', expression: '' }]);
+  const removeCondition = (i: number) => setData('conditions', conditions.filter((_, idx) => idx !== i));
   const updateCondition = (i: number, key: keyof Condition, val: string) =>
-    setConditions(conditions.map((c, idx) => idx === i ? { ...c, [key]: val } : c));
-  const addAction = () => setActions([...actions, { application: '', data: '' }]);
-  const removeAction = (i: number) => setActions(actions.filter((_, idx) => idx !== i));
+    setData('conditions', conditions.map((c, idx) => idx === i ? { ...c, [key]: val } : c));
+  const addAction = () => setData('actions', [...actions, { application: '', data: '' }]);
+  const removeAction = (i: number) => setData('actions', actions.filter((_, idx) => idx !== i));
   const updateAction = (i: number, key: string, val: string | boolean) =>
-    setActions(actions.map((a, idx) => idx === i ? { ...a, [key]: val } : a));
+    setData('actions', actions.map((a, idx) => idx === i ? { ...a, [key]: val } : a));
 
   return (
     <AppLayout title={isEdit ? 'Edit Dialplan Rule' : 'New Dialplan Rule'}>

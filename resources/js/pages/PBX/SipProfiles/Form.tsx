@@ -68,7 +68,7 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
               </div>
               <div>
                 <label className="nx-label">Profile Type</label>
-                <select className="nx-input" value={data.type} onChange={e => setData('type', e.target.value as any)}>
+                <select className="nx-input" value={data.type} onChange={e => setData('type', e.target.value)}>
                   <option value="internal">Internal</option>
                   <option value="external">External</option>
                 </select>
@@ -152,7 +152,7 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
               )}
               <div>
                 <label className="nx-label">SRTP Mode</label>
-                <select className="nx-input" value={data.srtp_mode} onChange={e => setData('srtp_mode', e.target.value as any)}>
+                <select className="nx-input" value={data.srtp_mode} onChange={e => setData('srtp_mode', e.target.value)}>
                   <option value="disabled">Disabled</option>
                   <option value="optional">Optional</option>
                   <option value="mandatory">Mandatory</option>

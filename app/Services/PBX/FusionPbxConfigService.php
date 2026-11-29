@@ -281,8 +281,9 @@ XML;
         $this->ensureDir(dirname($path));
         try {
             File::put($path, $xml);
-        } catch (Throwable $e) {
-            IlluminateSupportFacadesLog::warning("FusionPbxConfigService: IVR write failed: {$e->getMessage()}");
+        } catch (\Throwable $e) {
+            Log::warning("FusionPbxConfigService: IVR write failed: {$e->getMessage()}");
+            throw $e;
         }
     }
 
@@ -591,8 +592,9 @@ XML;
         $this->ensureDir($dir);
         try {
             File::put("{$dir}/{$filename}", $xml);
-        } catch (Throwable $e) {
-            IlluminateSupportFacadesLog::warning("FusionPbxConfigService: dialplan write failed: {$e->getMessage()}");
+        } catch (\Throwable $e) {
+            Log::warning("FusionPbxConfigService: dialplan write failed: {$e->getMessage()}");
+            throw $e;
         }
     }
 
