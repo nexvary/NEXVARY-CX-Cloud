@@ -258,3 +258,9 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Aligned application CI with the Node.js 22 runtime used by the Docker build and installation QA. Removed six explicit-any lint warnings from the PBX route, number translation, SIP profile and dialplan rule forms.
 - Dialplan create and edit now submit conditions and actions as nested Inertia form fields, matching Laravel's array validation. The form previously passed these values as request options.
 - Local TypeScript, ESLint (zero warnings), Vite production build and Arabic translation completeness passed. [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8) tracks PostgreSQL and Actions results. Live dialplan execution remains open.
+
+## 2026-11-29 — CX12 translation dependency audit
+
+- Updated i18next to 26.7.2 to address [GHSA-6jcc-5g8w-32mx](https://github.com/advisories/GHSA-6jcc-5g8w-32mx). Kept the existing React adapter, which allows this version.
+- Localization CI now loads the project dictionaries through the runtime and asserts English and Arabic lookup and direction. Installation and visual QA now runs for PRs targeting the foundation branch.
+- Local TypeScript, ESLint, Vite build and localization passed. Full npm audit reported zero vulnerabilities. Browser evidence and merge status are tracked in [PR #8](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/8).

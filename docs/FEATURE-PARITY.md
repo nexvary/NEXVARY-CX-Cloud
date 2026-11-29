@@ -223,7 +223,7 @@ Update this file in the same commit as development work. Do not infer prior comp
 | Neon green / red status accents | Missing | Not verified |
 | Accessible contrast | Missing | Not audited |
 | Responsive desktop / mobile | Partial | Actual dashboard cards verified without clipped text at 390×844 and 1440×900, in Arabic and English. Broader screen coverage remains partial. |
-| Bilingual Arabic / English RTL / LTR | Partial | i18next; layout not fully RTL-verified |
+| Bilingual Arabic / English RTL / LTR | Partial | i18next runtime checks English/Arabic lookup and LTR/RTL. Broader layout verification remains open (PR #8). |
 | Guided setup | Partial | Install wizard |
 | Contextual help | Partial | `Info/Help.tsx` stub |
 | About System page | Partial | `Info/About.tsx` page |

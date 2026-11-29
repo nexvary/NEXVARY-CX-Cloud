@@ -3,7 +3,7 @@ on:
   push:
     branches: ['feature/stage-1-foundation']
   pull_request:
-    branches: [master]
+    branches: [master, feature/stage-1-foundation]
   workflow_dispatch:
 
 permissions:
