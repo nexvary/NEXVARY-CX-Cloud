@@ -655,6 +655,7 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Ring groups can opt in to pickup by their enabled tenant members. The switch matches the tenant realm and authenticated SIP username before allowing the feature code. FreeSWITCH keeps and consumes the pending pickup leg under its native pickup mutex. The bridge timeout bounds the pending leg's lifetime.
 - SIPp confirmed a real 180 Ringing branch before competing authenticated pickup INVITEs. Exactly one member answered. The other member was rejected, the original ringing dialog received CANCEL and the connected legs both sent and received RTP. A same-tenant nonmember, a second tenant and a stale request after teardown were rejected.
+- A separate call ended before pickup. SIPp completed the ringing dialog's CANCEL exchange, both observed SIP legs disappeared from FreeSWITCH, and an authenticated member's follow-up claim was rejected.
 - CX03-005 remains Partial pending directed extension pickup and its recovery cases. This group path uses the switch's native claim and no application worker. No restart-based recovery result is recorded.
 - The prior [Docker integration run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46273844226) passed the bounded hold tone measurement, ring groups, DND, transfer contention and non-secret gateway edits.
 
@@ -663,3 +664,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Transfer completion now requires FreeSWITCH to report both requested legs answered and observes the mutual bridge after the switch accepts the command.
 - With a third registered SIPp endpoint in RINGING, transfer completion was rejected and the original bridge retained RTP growth of 78/78 and 89/89 packets received/sent on its two legs. The same run confirmed blind and attended success, tenant isolation and contention against the Redis lock.
 - Laravel/PostgreSQL passed 291 tests and 2,013 assertions. The four pickup browser captures bring the evidence index to 48 PNGs, and all 453 locale keys are available in Arabic and English. The register remains at 38 Verified, 1 Implemented, 112 Partial, 71 Missing and 4 Blocked.
+
+## 2026-11-29 — Native build and queue schema follow-up
+
+- The pinned FreeSWITCH configure file requires SpanDSP 3.0 and Sofia-SIP 1.13.17 or newer. The native package list neither installs those versions nor builds the libraries. The Docker build already builds both libraries from source and applies an explicit module manifest. Reconcile the native build inputs with that recipe before attempting full native installation.
+- PostgreSQL 16 confirmed that the normal migration history creates `queue_agents` with `queue_id`, `extension_id`, `priority` and `status`. The later conditional migration leaves that shape in place, while the agent model queries `call_queue_id`, `call_agent_id` and `penalty`. The queue model points to users. Preserve the extension-based memberships and their status and priority when reconciling the relationships. This audit records no live state transition, skills assignment or distribution result.

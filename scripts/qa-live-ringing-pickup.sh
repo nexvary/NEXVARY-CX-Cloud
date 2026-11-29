@@ -24,9 +24,29 @@ pickup() {
         media_options=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port+3))")
     fi
     local scenario="$test_dir/pick-$port.xml"
-    sed -e "s|__TONE__|$test_dir/660.ulaw|"         -e "s|__ANSWERED__|$test_dir/answered-$port|"         -e "s|__REJECTED__|$test_dir/rejected-$port|"         scripts/qa-ringing-pickup-uac.xml > "$scenario"
-    "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local         -key caller "$number" -key domain "ci-tenant-$tenant.pbx.test" -s '*25290'         -au "$number" -ap "$secret" -p "$port" "${media_options[@]}" -m 1 -t u1 -timeout 17 -nostdin         >"$test_dir/pick-$port.log" 2>&1 &
+    sed -e "s|__TONE__|$test_dir/660.ulaw|" \
+        -e "s|__ANSWERED__|$test_dir/answered-$port|" \
+        -e "s|__REJECTED__|$test_dir/rejected-$port|" \
+        scripts/qa-ringing-pickup-uac.xml > "$scenario"
+    "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
+        -key caller "$number" -key domain "ci-tenant-$tenant.pbx.test" -s '*25290' \
+        -au "$number" -ap "$secret" -p "$port" "${media_options[@]}" -m 1 -t u1 -timeout 17 -nostdin \
+        >"$test_dir/pick-$port.log" 2>&1 &
     pids+=("$!")
+}
+
+wait_for_ring() {
+    local port=$1 ringing
+    for _ in {1..30}; do
+        ringing=$(fs 'show channels as json' | jq -r --arg host "$client_ip:$port" '
+            .rows[]? | select(.callstate == "RINGING" and (.name | endswith($host))) | .uuid')
+        if [[ "$ringing" =~ ^[0-9a-f-]{36}$ ]]; then
+            printf '%s\n' "$ringing"
+            return
+        fi
+        sleep .1
+    done
+    return 1
 }
 
 group pickup
@@ -39,14 +59,7 @@ endpoint a 1002 5231 6704 550 scripts/qa-ring-cancel-endpoint.xml
 callee_pid=${pids[-1]}
 [[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
 wait_var "$caller" current_application bridge
-ringing=''
-for _ in {1..30}; do
-    ringing=$(fs 'show channels as json' | jq -r --arg host "$client_ip:5231" '
-        .rows[] | select(.callstate == "RINGING" and (.name | endswith($host))) | .uuid')
-    [[ "$ringing" =~ ^[0-9a-f-]{36}$ ]] && break
-    sleep .1
-done
-[[ "$ringing" =~ ^[0-9a-f-]{36}$ ]]
+ringing=$(wait_for_ring 5231)
 channels+=("$ringing")
 
 pickup b 1001 5232 6708
@@ -86,3 +99,25 @@ pickup a 1001 5235 6720
 wait "${pids[-1]}"
 [[ -f "$test_dir/rejected-5235" ]]
 echo 'Exactly one member won the ringing call. SIPp confirmed cancellation, bidirectional media, and rejection of a nonmember, the other tenant, and stale requests.'
+
+endpoint a 1001 5237 6728 440
+caller_pid=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+endpoint a 1002 5238 6732 550 scripts/qa-ring-cancel-endpoint.xml
+callee_pid=${pids[-1]}
+[[ "$(fs "uuid_transfer $caller 5290 XML ci-tenant-a.pbx.test")" == +OK ]]
+ringing=$(wait_for_ring 5238)
+channels+=("$ringing")
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$caller_pid"
+wait "$callee_pid"
+for _ in {1..30}; do
+    if [[ "$(fs "uuid_exists $caller")" == false && "$(fs "uuid_exists $ringing")" == false ]]; then break; fi
+    sleep .1
+done
+[[ "$(fs "uuid_exists $caller")" == false ]]
+[[ "$(fs "uuid_exists $ringing")" == false ]]
+pickup a 1001 5239 6736
+wait "${pids[-1]}"
+[[ -f "$test_dir/rejected-5239" ]]
+echo 'Hanging up an unclaimed call cancelled the ringing SIP dialog, removed both observed legs, and rejected a subsequent claim.'
