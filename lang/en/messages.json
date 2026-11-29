@@ -1,4 +1,7 @@
 {
+  "live_call_hangup_confirm": "End this call?",
+  "live_call_hangup_failed": "Could not end the call. Refresh the list and try again.",
+  "live_call_hangup": "End call",
   "mobile_pair_scope": "Management access",
   "mobile_pair_extensions": "Extensions",
   "mobile_pair_trunks": "SIP gateways",

@@ -105,3 +105,55 @@ it('performed attended transfer bridges two legs', function () {
     $result = $this->service->attendedTransfer($orig, $consult, $this->tenant->id);
     expect($result)->toBeTrue();
 });
+
+it('filters live call details across web, API and the scoped mobile client', function () {
+    config(['nexvary.installed' => true]);
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $own = (string) \Illuminate\Support\Str::uuid();
+    $foreign = (string) \Illuminate\Support\Str::uuid();
+    $unassigned = (string) \Illuminate\Support\Str::uuid();
+    $other = Tenant::factory()->create();
+
+    $this->fs->shouldReceive('getActiveCalls')->andReturn([
+        ['uuid' => $own, 'caller_id_number' => '4101'],
+        ['uuid' => $foreign, 'caller_id_number' => '5101'],
+        ['uuid' => $unassigned, 'caller_id_number' => '6101'],
+    ]);
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$own} domain_name")->andReturn($this->tenant->sipDomain());
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$foreign} domain_name")->andReturn($other->sipDomain());
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$unassigned} domain_name")->andReturn(false);
+
+    $this->actingAs($this->user)->get('/call-center/live')
+        ->assertInertia(fn ($page) => $page->component('CallCenter/Live')
+            ->has('active_calls', 1)->where('active_calls.0.uuid', $own)->where('can_hangup', false));
+
+    $this->getJson('/api/calls/active')->assertOk()->assertJsonCount(1)->assertJsonPath('0.uuid', $own);
+    $this->getJson('/api/metrics/live')->assertOk()->assertJsonCount(1, 'active_calls')
+        ->assertJsonPath('active_calls.0.uuid', $own);
+
+    $token = $this->user->createToken('test mobile reads', ['mobile'])->plainTextToken;
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $this->withToken($token)->getJson('/api/mobile/v1/calls/active')->assertOk()
+        ->assertJsonPath('total', 1)->assertJsonPath('data.0.uuid', $own);
+});
+
+it('requires an administrator and confirmed tenant ownership before ending a live call', function () {
+    config(['nexvary.installed' => true]);
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $own = (string) \Illuminate\Support\Str::uuid();
+    $foreign = (string) \Illuminate\Support\Str::uuid();
+    $other = Tenant::factory()->create();
+
+    $this->actingAs($this->user)->deleteJson("/call-center/live/{$own}")->assertForbidden();
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$foreign} domain_name")->once()->andReturn($other->sipDomain());
+    $this->fs->shouldReceive('api')->with("uuid_kill {$foreign}")->never();
+    $this->deleteJson("/call-center/live/{$foreign}")->assertNotFound();
+    $this->deleteJson('/call-center/live/invalid-id')->assertNotFound();
+
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$own} domain_name")->twice()->andReturn($this->tenant->sipDomain());
+    $this->fs->shouldReceive('api')->with("uuid_kill {$own}")->twice()->andReturn('-ERR No such channel', '+OK');
+    $this->deleteJson("/call-center/live/{$own}")->assertNotFound();
+    $this->deleteJson("/call-center/live/{$own}")->assertOk()->assertExactJson(['ok' => true]);
+});

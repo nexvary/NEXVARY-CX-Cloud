@@ -10,6 +10,7 @@ use App\Models\SmsMessage;
 use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\Trunk;
+use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
 use App\Services\Telnyx\TelnyxService;
@@ -36,7 +37,7 @@ use PragmaRX\Google2FA\Google2FA;
  */
 class MobileController extends Controller
 {
-    public function __construct(private readonly FreeSwitchService $pbx) {}
+    public function __construct(private readonly FreeSwitchService $pbx, private readonly ActiveCallService $calls) {}
 
     // ── Server Status ─────────────────────────────────────────────────────────
 
@@ -116,9 +117,9 @@ class MobileController extends Controller
 
     // ── Active Calls ──────────────────────────────────────────────────────────
 
-    public function activeCalls(): JsonResponse
+    public function activeCalls(Request $request): JsonResponse
     {
-        $calls = $this->pbx->getActiveCalls();
+        $calls = $this->calls->getCallsForTenant($request->user()->tenant_id);
         return response()->json([
             'data'  => $calls,
             'total' => count($calls),

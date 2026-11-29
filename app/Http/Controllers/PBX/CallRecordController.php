@@ -4,7 +4,7 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallRecord;
-use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\ActiveCallService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,20 +14,21 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CallRecordController extends Controller
 {
-    public function __construct(private readonly FreeSwitchService $pbx) {}
+    public function __construct(private readonly ActiveCallService $calls) {}
 
-    public function live(): Response
+    public function live(Request $request): Response
     {
-        $activeCalls = $this->pbx->getActiveCalls();
+        $user = $request->user();
 
         return Inertia::render('CallCenter/Live', [
-            'active_calls' => $activeCalls,
+            'active_calls' => $this->calls->getCallsForTenant($user->tenant_id),
+            'can_hangup' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']),
         ]);
     }
 
-    public function hangup(string $uuid): JsonResponse
+    public function hangup(Request $request, string $uuid): JsonResponse
     {
-        $this->pbx->api("uuid_kill {$uuid}");
+        abort_unless($this->calls->hangup($uuid, $request->user()->tenant_id), 404);
 
         return response()->json(['ok' => true]);
     }

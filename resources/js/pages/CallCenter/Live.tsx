@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
+import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import { PhoneCall, PhoneOff, Clock, RefreshCw } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -14,9 +16,12 @@ interface ActiveCall {
 
 interface Props {
   active_calls: ActiveCall[];
+  can_hangup: boolean;
 }
 
-const LiveCalls: React.FC<Props> = ({ active_calls }) => {
+const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup }) => {
+  const { t } = useTranslation();
+  const [hangupError, setHangupError] = useState(false);
   const [calls, setCalls] = useState(active_calls);
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
@@ -31,13 +36,16 @@ const LiveCalls: React.FC<Props> = ({ active_calls }) => {
     return () => clearInterval(interval);
   }, []);
 
-  const handleHangup = (uuid: string) => {
-    if (!confirm('Terminate this call?')) return;
-    router.delete(`/call-center/live/${uuid}`, {
-      onSuccess: () => {
-        setCalls(prev => prev.filter(c => c.uuid !== uuid));
-      },
-    });
+  const handleHangup = async (uuid: string) => {
+    if (!confirm(t('live_call_hangup_confirm'))) return;
+    setHangupError(false);
+
+    try {
+      await axios.delete(`/call-center/live/${encodeURIComponent(uuid)}`);
+      setCalls(prev => prev.filter(call => call.uuid !== uuid));
+    } catch {
+      setHangupError(true);
+    }
   };
 
   return (
@@ -62,6 +70,7 @@ const LiveCalls: React.FC<Props> = ({ active_calls }) => {
       </div>
 
       <div className="p-6 nx-animate-in">
+        {hangupError && <p role="alert" className="nx-error mb-4">{t('live_call_hangup_failed')}</p>}
         {calls.length === 0 ? (
           <div className="nx-card p-16 text-center">
             <PhoneCall className="w-12 h-12 mx-auto mb-4 opacity-20" />
@@ -98,14 +107,16 @@ const LiveCalls: React.FC<Props> = ({ active_calls }) => {
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleHangup(call.uuid)}
-                  className="nx-btn-danger gap-1.5 text-xs py-1.5"
-                  title="Terminate call"
-                >
-                  <PhoneOff className="w-3.5 h-3.5" />
-                  Hangup
-                </button>
+                {can_hangup && (
+                  <button
+                    onClick={() => handleHangup(call.uuid)}
+                    className="nx-btn-danger gap-1.5 text-xs py-1.5"
+                    title={t('live_call_hangup')}
+                  >
+                    <PhoneOff className="w-3.5 h-3.5" />
+                    {t('live_call_hangup')}
+                  </button>
+                )}
               </div>
             ))}
           </div>

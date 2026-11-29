@@ -5,6 +5,7 @@ namespace App\Services\PBX;
 use App\Models\Extension;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Active-call control via FreeSWITCH ESL.
@@ -20,25 +21,53 @@ class ActiveCallService
     /**
      * List active calls belonging to a tenant (filtered by domain).
      */
-    public function getCallsForTenant(string $tenantId): array
+    public function getCallsForTenant(?string $tenantId): array
     {
-        $tenant = Tenant::find($tenantId);
-        if (! $tenant) {
+        $tenant = $tenantId === null ? null : Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
             return [];
         }
+
         $domain = $tenant->sipDomain();
 
-        if (! $this->fs->connect()) {
-            return [];
-        }
-
         try {
-            $calls = $this->fs->getActiveCalls();
+            return array_values(array_filter($this->fs->getActiveCalls(), function ($call) use ($domain) {
+                $uuid = $call['uuid'] ?? null;
+
+                return is_string($uuid) && Str::isUuid($uuid) && $this->callBelongsToDomain($uuid, $domain);
+            }));
         } finally {
             $this->fs->disconnect();
         }
+    }
 
-        return array_filter($calls, fn($c) => ($c['domain'] ?? '') === $domain);
+    public function hangup(string $uuid, ?string $tenantId): bool
+    {
+        if ($tenantId === null || !Str::isUuid($uuid)) {
+            return false;
+        }
+
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
+            return false;
+        }
+
+        try {
+            if (!$this->callBelongsToDomain($uuid, $tenant->sipDomain())) {
+                return false;
+            }
+
+            $response = $this->fs->api("uuid_kill {$uuid}");
+
+            return is_string($response) && str_starts_with(trim($response), '+OK');
+        } finally {
+            $this->fs->disconnect();
+        }
+    }
+
+    private function callBelongsToDomain(string $uuid, string $domain): bool
+    {
+        return trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name")) === $domain;
     }
 
     // ── Hold / Resume ─────────────────────────────────────────────────────────
@@ -234,17 +263,15 @@ class ActiveCallService
         }
 
         try {
-            $result = $this->fs->api("uuid_getvar {$uuid} domain_name");
-            $callDomain = trim((string) $result);
+            $belongsToTenant = $this->callBelongsToDomain($uuid, $domain);
         } finally {
             $this->fs->disconnect();
         }
 
-        if ($callDomain !== $domain) {
+        if (!$belongsToTenant) {
             Log::warning('ActiveCallService: cross-tenant call access denied', [
                 'uuid'          => $uuid,
-                'tenant_domain' => $domain,
-                'call_domain'   => $callDomain,
+                'tenant_id' => $tenantId,
             ]);
             return false;
         }

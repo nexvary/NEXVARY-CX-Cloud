@@ -1,4 +1,7 @@
 {
+  "live_call_hangup_confirm": "هل تريد إنهاء هذه المكالمة؟",
+  "live_call_hangup_failed": "تعذّر إنهاء المكالمة. حدّث القائمة وحاول مرة أخرى.",
+  "live_call_hangup": "إنهاء المكالمة",
   "mobile_pair_scope": "صلاحية الإدارة",
   "mobile_pair_extensions": "الامتدادات",
   "mobile_pair_trunks": "بوابات SIP",
