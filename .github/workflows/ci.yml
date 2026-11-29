@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master, develop, "feature/**"]
   pull_request:
-    branches: [main, master, develop]
+    branches: [main, master, develop, feature/stage-1-foundation, docs/engineering-charter]
   workflow_dispatch:
 
 concurrency:
@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -136,6 +136,7 @@ jobs:
           DB_PASSWORD: nexvary_test_pass
           REDIS_HOST: 127.0.0.1
           FREESWITCH_HOST: ""
+          FREESWITCH_CONF_DIR: ${{ runner.temp }}/nexvary-freeswitch-config
 
       - name: Upload test results
         if: always()
@@ -164,7 +165,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: npm audit
         run: npm audit --audit-level=high
@@ -217,7 +218,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install deps
