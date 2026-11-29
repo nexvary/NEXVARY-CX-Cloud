@@ -14,6 +14,10 @@ $tenant = App\Models\Tenant::where('slug', $tenantSlug)->firstOrFail();
 $menu = App\Models\IvrMenu::forTenant($tenant->id)->firstOrNew(['name' => 'Synthetic DTMF menu']);
 $child = App\Models\IvrMenu::forTenant($tenant->id)->firstOrNew(['name' => 'Synthetic DTMF submenu']);
 $service = $app->make(App\Services\PBX\IvrProvisioningService::class);
+$group = App\Models\RingGroup::forTenant($tenant->id)->firstOrNew(['name' => 'Synthetic IVR ring group']);
+$queue = App\Models\CallQueue::forTenant($tenant->id)->firstOrNew(['name' => 'Synthetic IVR queue']);
+$groups = $app->make(App\Services\PBX\RingGroupProvisioningService::class);
+$queues = $app->make(App\Services\PBX\QueueProvisioningService::class);
 if ($operation === 'delete') {
     if ($menu->exists) {
         $service->deprovision($menu);
@@ -23,10 +27,30 @@ if ($operation === 'delete') {
         $service->deprovision($child);
         $child->delete();
     }
+    if ($group->exists) {
+        $groups->deprovision($group);
+        $group->forceDelete();
+    }
+    if ($queue->exists) {
+        $queues->deprovision($queue);
+        $queue->delete();
+    }
     exit;
 }
-if (!in_array($operation, ['enable', 'disable', 'nested'], true)) {
+if (!in_array($operation, ['enable', 'disable', 'nested', 'contact-center'], true)) {
     throw new InvalidArgumentException('Invalid IVR fixture operation.');
+}
+
+if ($operation === 'contact-center') {
+    $group->fill(['tenant_id' => $tenant->id, 'extension' => '5297', 'strategy' => 'simultaneous', 'enabled' => true]);
+    $group->save();
+    $group->members()->delete();
+    $group->members()->create(['number' => '1002', 'priority' => 0]);
+    $groups->provision($group);
+
+    $queue->fill(['tenant_id' => $tenant->id, 'extension' => '5298', 'timeout' => 30, 'enabled' => true]);
+    $queue->save();
+    $queues->provision($queue);
 }
 
 if ($operation === 'nested') {
@@ -42,8 +66,16 @@ $menu->fill([
 ]);
 $menu->save();
 $menu->entries()->delete();
-$menu->entries()->create($operation === 'nested'
-    ? ['digit' => '1', 'action' => 'ivr', 'param' => $child->id]
-    : ['digit' => '1', 'action' => 'transfer', 'param' => '1002']);
+$menu->entries()->createMany(match ($operation) {
+    'nested' => [['digit' => '1', 'action' => 'ivr', 'param' => $child->id]],
+    'contact-center' => [
+        ['digit' => '1', 'action' => 'ring_group', 'param' => $group->id],
+        ['digit' => '2', 'action' => 'queue', 'param' => $queue->id],
+    ],
+    default => [['digit' => '1', 'action' => 'transfer', 'param' => '1002']],
+});
 $service->provision($menu);
 echo "$menu->id\n";
+if ($operation === 'contact-center') {
+    echo "nexvary-q-{$queue->id}@{$tenant->sipDomain()}\n";
+}

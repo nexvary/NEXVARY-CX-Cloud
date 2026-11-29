@@ -18,14 +18,19 @@ interface Props {
   readonly?: boolean;
   extensions: { number: string; description: string | null }[];
   menus: { id: string; name: string }[];
+  ringGroups: { id: string; name: string }[];
+  queues: { id: string; name: string }[];
 }
 
-export default function IvrForm({ menu, readonly = false, extensions, menus }: Props) {
+const actions = ['hangup', 'transfer', 'ivr', 'ring_group', 'queue'];
+
+export default function IvrForm({ menu, readonly = false, extensions, menus, ringGroups, queues }: Props) {
   const { t, i18n } = useTranslation();
   const rtl = i18n.dir() === 'rtl';
   const BackArrow = rtl ? ArrowRight : ArrowLeft;
   const label = (key: string) => t(`ivr_editor.${key}`);
   const title = label(readonly ? 'view' : menu ? 'edit' : 'new');
+  const namedDestinations: Partial<Record<string, Props['menus']>> = { ivr: menus, ring_group: ringGroups, queue: queues };
   const { data, setData, transform, post, patch, processing, errors } = useForm({
     name: menu?.name ?? '',
     greeting_file: menu?.greeting_file ?? '',
@@ -116,9 +121,9 @@ export default function IvrForm({ menu, readonly = false, extensions, menus }: P
               {fieldError('entries')}
               {data.entries.length === 0 && <p className="text-sm text-nx-muted">{label('empty')}</p>}
               {data.entries.map((entry, index) => {
-                const destinations = entry.action === 'ivr'
-                  ? menus.map(item => ({ value: item.id, label: item.name }))
-                  : extensions.map(item => ({ value: item.number, label: item.description ? `${item.number} — ${item.description}` : item.number }));
+                const destinations = entry.action === 'transfer'
+                  ? extensions.map(item => ({ value: item.number, label: item.description ? `${item.number} — ${item.description}` : item.number }))
+                  : (namedDestinations[entry.action] ?? []).map(item => ({ value: item.id, label: item.name }));
                 return (
                   <div key={index} className="rounded-lg border border-nx-border p-3 grid sm:grid-cols-[5rem_1fr_1fr_auto] gap-3 items-start">
                     <label className="nx-label">{label('digit')}
@@ -129,12 +134,12 @@ export default function IvrForm({ menu, readonly = false, extensions, menus }: P
                     <label className="nx-label">{label('action')}
                       <select className="nx-input" value={entry.action}
                               onChange={e => changeEntry(index, { ...entry, action: e.target.value, param: null })}>
-                        {(['hangup', 'transfer', 'ivr'].map(action => <option key={action} value={action}>{label(action)}</option>))}
-                        {!['hangup', 'transfer', 'ivr'].includes(entry.action) && <option value={entry.action}>{entry.action}</option>}
+                        {actions.map(action => <option key={action} value={action}>{label(action)}</option>)}
+                        {!actions.includes(entry.action) && <option value={entry.action}>{entry.action}</option>}
                       </select>
                       {fieldError(`entries.${index}.action`)}
                     </label>
-                    {['ivr', 'transfer'].includes(entry.action) && <label className="nx-label">{label('destination')}
+                    {entry.action !== 'hangup' && actions.includes(entry.action) && <label className="nx-label">{label('destination')}
                       <select className="nx-input" value={entry.param ?? ''}
                               onChange={e => changeEntry(index, { ...entry, param: e.target.value })} required>
                         <option value="">{label('select')}</option>

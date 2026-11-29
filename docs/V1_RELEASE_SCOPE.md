@@ -1,0 +1,167 @@
+# NEXVARY CX Cloud 1.0 release scope
+
+**Acceptance state:** Open. V1 has **75 required CX rows**. Their original matrix statuses are 22 Verified, 1 Implemented and 52 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row. It does not change the status or broader acceptance criteria of a CX row.
+
+**Primary installation target:** Debian 12 (Bookworm), one standalone native host. Bookworm is the base of the existing FreeSWITCH source image and passes the installer dependency checks. The Docker/SIPp workflow supplies reproducible lab evidence. Full native install and recovery on clean Debian 12 remain acceptance gates.
+
+## Single-system acceptance
+
+Use one pinned commit and one clean, disposable Debian 12 host. Save the commit, package checksum, OS version and redacted service logs with the result.
+
+| Gate | Required V1 outcome | Current evidence and remaining work |
+| --- | --- | --- |
+| Install and operate | Run the supported installer with HTTPS, PostgreSQL, Redis, FreeSWITCH, Nginx and application services. Complete setup, create the administrator, check service health, and repeat after reboot and a safe upgrade. | Component and Docker evidence exists. The full native run with reboot and upgrade is open. |
+| Create two isolated workspaces | Create two tenants, administrators, staff and extensions. Register SIP endpoints and verify server-side denial of cross-tenant reads, writes and call control. | Individual workspace and SIP tests exist. Pass the sequence on the native host. |
+| Complete calls and trunks | Exercise accepted and rejected registration, real internal calls, synthetic trunk inbound/outbound calls, busy and no answer, DTMF, hold/resume, blind and basic attended transfer. Measure two-way RTP per connected route and match its CDR. | SIPp covers real media, gateways and transfer primitives. Complete inbound/outbound trunk routing from the operator's configuration and attended transfer from its supported entry point. |
+| Route to staff | Configure an IVR greeting and digit routes for extension, ring group and queue. Test invalid input and timeout. Exercise simultaneous/sequential ringing, unavailable destinations and fallback. Add an agent in the app, log the agent in and out, and prove offers, waiting audio, overflow and teardown. | SIPp registered real endpoints and routed IVR digits to a ring group and FIFO, with two-way RTP on both paths. The queue test used a scripted dequeue. The managed login-to-offer path still requires live acceptance. |
+| Back up and recover | Take a protected backup of the database and required configuration. Restore to an isolated host. Verify users, SIP identities, routes, call control and new CDRs after restart. Exercise failed-upgrade rollback. | Existing snapshots cover parts of upgrade recovery. The end-to-end data and configuration restoration drill remains open. |
+
+## Release and external gates
+
+The acceptance bundle must contain the install package and SHA-256 checksums, installation and upgrade instructions, administrator and user guides, SIP configuration guide, backup and restore guide, deployment checklist, security and test reports, real screenshots, release notes, known limitations and SBOMs. The [engineering evidence ledger](DEVELOPMENT-LOG.md) tracks available artifacts.
+
+Compatible SIP phones and software clients are the V1 acceptance endpoints. Android is an independent deliverable. Its softphone acceptance requires signed builds and appropriate devices to exercise registration, incoming and outgoing audio, hangup, mute, speaker, keypad, history and connection recovery. Public DNS/TLS, an authorized real carrier, and production approval remain independent gates. [Open acceptance dependencies](ACCEPTANCE-BLOCKERS.md) · [Android parity](WEB-ANDROID-PARITY.md)
+
+## Required for V1
+
+The acceptance and remaining-work column carries forward the measured gate or the work needed to satisfy it. Where a whole-project criterion exceeds V1, the gate above identifies the V1 portion, such as basic FIFO distribution within a broader distribution-strategies row.
+
+### Installation, HTTPS and recovery
+
+| CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
+| --- | --- | --- | --- | --- |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | Run complete native installs on clean hosts. | [I7](FEATURE-PARITY.md#i7) CI, Debian 12/13 and Ubuntu 24.04 stage tests |
+| CX01-002 | Existing-install detection | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [I7](FEATURE-PARITY.md#i7) CI, detection checks on Debian 12/13 and Ubuntu 24.04 |
+| CX01-003 | Safe upgrades | Partial | Run supported old-version upgrades with data preservation. | [I7](FEATURE-PARITY.md#i7) CI, dependency and PostgreSQL rerun checks |
+| CX01-004 | HTTPS domain access | Partial | Verify real DNS, TLS renewal and hostname reachability. | [Q8](FEATURE-PARITY.md#q8) Chromium checks wizard setup on loopback |
+| CX01-005 | Setup wizard | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) Chromium, PostgreSQL and Redis wizard runs in Arabic and English |
+| CX01-006 | Initial administrator creation | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) Chromium creates the administrator, signs in and reopens the authenticated dashboard |
+| CX01-007 | Database / Redis / ESL connectivity checks | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs |
+| CX01-008 | Certificate reuse | Implemented | Run a native installation with an existing certificate. | [T](FEATURE-PARITY.md#t) existing reuse path, [L26](FEATURE-PARITY.md#l26) Debian 12 and native Ubuntu 24.04 Nginx HTTPS stage with a preexisting certificate |
+| CX01-009 | Rollback | Partial | Induce a full failed upgrade and restore DB and services. | [L11](FEATURE-PARITY.md#l11) app and FreeSWITCH file recovery plus failed archive handling |
+| CX01-010 | Migration and recovery | Partial | Prove database and service recovery with persistent user data. | [I7](FEATURE-PARITY.md#i7) PostgreSQL rerun and [L11](FEATURE-PARITY.md#l11) injected migration failure identifies the pre-upgrade snapshot |
+| CX01-011 | Clean install test | Partial | Run the full native installer outside Docker. | [Q8](FEATURE-PARITY.md#q8) browser and [D4](FEATURE-PARITY.md#d4) Docker fresh startup |
+| CX01-012 | Failed-install recovery test | Partial | Induce OS and service installation failures. | [Q8](FEATURE-PARITY.md#q8) browser recovers after rejected database and cache settings |
+| CX01-013 | Dependency validation and service package installation | Partial | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. | [I7](FEATURE-PARITY.md#i7) native dependency-stage coverage |
+| CX01-014 | Service health after reboot and upgrade | Partial | Run reboot and upgrade checks on native hosts. | [Q8](FEATURE-PARITY.md#q8) browser and local service restart, [D4](FEATURE-PARITY.md#d4) container restart |
+| CX01-016 | Backup before native upgrade | Partial | Prove PostgreSQL backup and complete upgrade recovery on disposable hosts. | [L11](FEATURE-PARITY.md#l11) private snapshots and rejection of an incomplete archive |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | Run full bootstrap and registration outside Docker. | [I7](FEATURE-PARITY.md#i7) Ubuntu hosted filesystem and configured group permissions |
+| CX07-009 | Service health | Partial | Verify alerting and degraded service across deployment modes. | [Q8](FEATURE-PARITY.md#q8) ESL health and [L3](FEATURE-PARITY.md#l3) real read-only managed-mode probe |
+| CX07-010 | Authorized service restart | Partial | Exercise a valid restart on a disposable native installation. | [A3](FEATURE-PARITY.md#a3) standalone route and managed-mode rejection |
+| CX07-013 | Backup / restore | Partial | Add encrypted scheduled backups and prove full data restoration. | Static inventory [T](FEATURE-PARITY.md#t), UI placeholder and upgrade snapshot helper |
+| CX07-014 | Updates | Partial | Verify signed updates and recovery on a native system. | [I7](FEATURE-PARITY.md#i7) pinned revision checks |
+
+### Workspace, permissions and security
+
+| CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
+| --- | --- | --- | --- | --- |
+| CX07-001 | Tenants / domains | Partial | Verify full tenant/domain lifecycle and deployment boundaries. | [A9](FEATURE-PARITY.md#a9) PostgreSQL isolation tests |
+| CX07-002 | Users / groups | Partial | Implement group lifecycle and permission reconciliation. | [A3](FEATURE-PARITY.md#a3) account administration tests |
+| CX07-003 | Granular RBAC / ACLs | Partial | Extend least-privilege ACL coverage to all administrative areas. | [A9](FEATURE-PARITY.md#a9) role, token ability and tenant tests |
+| CX07-004 | MFA / recovery | Verified | Active client role changes and device revocation are tracked independently. | [L30](FEATURE-PARITY.md#l30) PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied |
+| CX07-005 | Device management | Partial | Verify fleet inventory and revocation on active devices. | [A9](FEATURE-PARITY.md#a9) token abilities and revocation endpoint |
+| CX07-011 | Audit | Partial | Verify audit integrity, export and retention. | [A9](FEATURE-PARITY.md#a9) scoped enrollment audit and redaction coverage |
+| CX07-016 | Fraud controls / destination restrictions | Partial | Implement destination policy and concurrent/spending controls. | [A9](FEATURE-PARITY.md#a9) freeze authorization coverage |
+| CX07-018 | Session expiry, rotation and privilege changes | Partial | Verify factor replacement with concurrent browser sessions, TLS cookie configuration and Android recovery. | [L43](FEATURE-PARITY.md#l43) bearer expiry and revocation; [L45](FEATURE-PARITY.md#l45) real browser password reset, suspension, role downgrade, MFA completion, logout and Redis idle expiry |
+| CX13-003 | Encrypted credentials | Partial | Prove key rotation and recovery on native and managed installs. | [A9](FEATURE-PARITY.md#a9) encryption and serialization tests, [D9](FEATURE-PARITY.md#d9) credential continuity |
+| CX13-008 | Fraud Protection Center | Partial | Add destination, call-count, spend limits and alert workflows. | [A9](FEATURE-PARITY.md#a9) freeze policy tests |
+
+### PBX and SIP trunks
+
+| CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
+| --- | --- | --- | --- | --- |
+| CX02-001 | Extensions | Partial | Complete native installs, sustained concurrent load and legacy migration acceptance. | [A7](FEATURE-PARITY.md#a7) PHPUnit, [D7](FEATURE-PARITY.md#d7) Sofia and SIPp, and [L10](FEATURE-PARITY.md#l10) held configuration lock test |
+| CX02-002 | SIP credentials | Partial | Audit backups and verify credential recovery on native installations. | [A7](FEATURE-PARITY.md#a7) PostgreSQL and [D7](FEATURE-PARITY.md#d7) worker interruption recovery |
+| CX02-003 | Registration | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [D9](FEATURE-PARITY.md#d9) lab, valid and invalid SIPp registration and cross-tenant denial |
+| CX02-004 | Gateways / trunks | Partial | Verify all registration transitions, transports and external carrier cases. | [A9](FEATURE-PARITY.md#a9) PostgreSQL and [D9](FEATURE-PARITY.md#d9) real Sofia lifecycle |
+| CX02-006 | DIDs | Partial | Route an authorized test DID on Sofia. | [A9](FEATURE-PARITY.md#a9) PHPUnit with simulated ESL |
+| CX02-007 | Inbound / outbound routing | Partial | Exercise end-to-end tenant inbound and outbound rules. | [A9](FEATURE-PARITY.md#a9) PHPUnit and [D9](FEATURE-PARITY.md#d9) dial pattern checks in lab |
+| CX02-008 | Caller ID / privacy | Partial | Check caller ID and privacy with an authorized provider. | [A9](FEATURE-PARITY.md#a9) PHPUnit |
+| CX02-010 | Codecs | Verified | Custom Sofia profile activation remains under CX02-011. | [L24](FEATURE-PARITY.md#l24) managed Sofia negotiated independent PCMU, PCMA and Opus SIP offers on the actual engine. Codec notices document the defaults. |
+| CX02-011 | SIP profiles | Partial | Exercise provisioning and rollback against real Sofia. | [A9](FEATURE-PARITY.md#a9) PHPUnit with simulated ESL |
+| CX02-013 | TLS / SRTP | Partial | Verify SIP over TLS and actual SRTP with lab certificates. | Static inventory [T](FEATURE-PARITY.md#t), profile options |
+| CX02-015 | Dialplan editor | Verified | Broader multi-feature validation and provisioning rollback remain under CX02-016 and CX02-017. | [A8](FEATURE-PARITY.md#a8) XML regression, [L8](FEATURE-PARITY.md#l8) Chromium and loopback, [L27](FEATURE-PARITY.md#l27) same number sent to different destinations in two live tenant contexts with SIPp and RTP; disable and delete removed only the owning route |
+| CX02-016 | Validation | Partial | Cover multi-feature interaction, safe application arguments and live rejection. | [A9](FEATURE-PARITY.md#a9) feature tests |
+| CX02-017 | Configuration activation and rollback | Partial | Extend rollback evidence across all provisioned resources. | [A9](FEATURE-PARITY.md#a9) PostgreSQL rollback and [D9](FEATURE-PARITY.md#d9) lab gateway operations |
+| CX02-018 | SIP calls and bidirectional RTP | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [D9](FEATURE-PARITY.md#d9) real Sofia, SIPp, bidirectional RTP via echo and media counters |
+| CX02-019 | Extension registration revocation and rotated credentials | Verified | Concurrency and native deployments remain CX02-001 scope. | [D7](FEATURE-PARITY.md#d7) SIPp rejects obsolete credentials and preserves the other tenant's registration |
+| CX02-020 | Extension worker interruption and transactional recovery | Verified | Native service restart acceptance remains CX02-001 scope. | [A7](FEATURE-PARITY.md#a7) PostgreSQL and [D7](FEATURE-PARITY.md#d7) worker termination with real Sofia |
+| CX02-023 | Gateway non-secret edits preserving existing credentials | Verified | External carrier verification remains a separate acceptance requirement. | [D9](FEATURE-PARITY.md#d9) observed Sofia config; [L36](FEATURE-PARITY.md#l36) live INVITEs followed the edited proxy, caller identity and UDP-to-TCP transport while the encrypted credential remained unchanged |
+| CX02-024 | Gateway reactivation with preserved Digest credentials | Verified | Credential rotation and carrier behavior tracked separately. | [D9](FEATURE-PARITY.md#d9) two real Sofia registrations around a separate deactivate/reactivate cycle |
+| CX02-025 | Gateway credential rotation and rejected Digest credentials | Verified | See CX13-025 for external carrier verification. | [L10](FEATURE-PARITY.md#l10) Sofia entered a failed state with the obsolete credential and registered after applying the encrypted replacement |
+| CX13-002 | Generic custom SIP | Partial | Verify UDP, TCP and TLS interoperability and actual traffic. | [D9](FEATURE-PARITY.md#d9) real IP-auth and Digest lab cases |
+| CX13-005 | Gateway Center (health, reconnect, stats) | Partial | Extend with call statistics, health and cost/quality comparison. | [D9](FEATURE-PARITY.md#d9) real Sofia status and reconnect via lifecycle controls |
+
+### Call control, IVR, ring groups and queues
+
+| CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
+| --- | --- | --- | --- | --- |
+| CX03-001 | Transfer | Partial | Verify the complete operator consultation flow and destination-failure recovery. | [L18](FEATURE-PARITY.md#l18) live blind and attended transfer, [L38](FEATURE-PARITY.md#l38) Redis contention, [L40](FEATURE-PARITY.md#l40) rejected completion while the destination rings with original RTP preserved |
+| CX03-002 | Hold / resume | Verified | Hold music audio is tracked under CX03-014. | [L19](FEATURE-PARITY.md#l19) live SIPp re-INVITE/ACK, HELD state, unchanged bridge, bidirectional RTP after resume, teardown and foreign/ended denial |
+| CX03-006 | DND | Verified | Managed tenant extension routing. Handset feature codes are tracked separately. | [L35](FEATURE-PARITY.md#l35) registered live endpoint rejected new calls with USER_BUSY, preserved active media and the other tenant, then routed normally after clearing DND |
+| CX03-008 | Blacklist | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [L42](FEATURE-PARITY.md#l42) legacy XML replacement, authenticated SIP 603 before answer, and bidirectional RTP for allowed calls in both tenants |
+| CX03-014 | Music on hold | Verified | Accepted on the patched FreeSWITCH 1.10.11 Docker build. Native packages must incorporate the same source fix. | [L34](FEATURE-PARITY.md#l34) named 880 Hz stream decoded at the recipient through three holds, with two clean resumptions and isolated second tenant |
+| CX04-001 | IVR | Partial | Verify locale-specific prompt playback and native Android controls under the full CX scope. | [L16](FEATURE-PARITY.md#l16) tenant extension and failure cases, [L20](FEATURE-PARITY.md#l20) SIP INFO across menus, [L28](FEATURE-PARITY.md#l28) RFC 4733 and [L46](FEATURE-PARITY.md#l46) live ring-group and FIFO routes with two-way RTP |
+| CX04-002 | Ring groups | Partial | Complete the native Android workflow and its live acceptance. | [L20](FEATURE-PARITY.md#l20) simultaneous ring and SIP cancellation; [L31](FEATURE-PARITY.md#l31) no-answer progression and extension fallback; [L37](FEATURE-PARITY.md#l37) IVR and voicemail fallback, with tenant authorization |
+| CX04-003 | Queues | Partial | [L32] SIP caller abandonment passed. Verify application-managed assignment and distribution and restart recovery. | [L15](FEATURE-PARITY.md#l15) tenant-isolated FIFO and timeout, [L25](FEATURE-PARITY.md#l25) live timeout overflow to a tenant extension and caller removed from the queue |
+| CX04-004 | Agents | Partial | Verify real agent login, state and allocation. | [A8](FEATURE-PARITY.md#a8) administrator path, [A9](FEATURE-PARITY.md#a9) tenant-scope checks, and [L41](FEATURE-PARITY.md#l41) PostgreSQL migration, ownership and unresolved-membership reporting |
+| CX04-005 | Distribution strategies | Partial | Verify application-managed queue distribution, fairness and unavailable agents. | [L17](FEATURE-PARITY.md#l17) ordered and [L20](FEATURE-PARITY.md#l20) simultaneous FreeSWITCH member ringing |
+| CX04-006 | Operator panel / live calls | Partial | Verify full operator controls and scalability with sustained concurrent calls. | [L12](FEATURE-PARITY.md#l12) live call listing scoped to tenant; [L3](FEATURE-PARITY.md#l3) managed count |
+| CX04-007 | Authorized hangup | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [L12](FEATURE-PARITY.md#l12) role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback |
+| CX04-008 | CDR | Verified | Recording retention remains under CX04-010. | [L22](FEATURE-PARITY.md#l22) and [L24](FEATURE-PARITY.md#l24) authentic inbound and outbound CDRs over HTTPS, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression |
+| CX04-014 | Skills, availability and agent state | Partial | Prove skills-based allocation and state transitions. | [A9](FEATURE-PARITY.md#a9) PHPUnit CRUD and role fixtures |
+| CX09-007 | Core PBX without AI | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [D9](FEATURE-PARITY.md#d9) SIPp registration, calls and bidirectional RTP in stack without AI |
+
+### Operator and administrator experience
+
+| CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
+| --- | --- | --- | --- | --- |
+| CX12-005 | Responsive desktop / mobile | Partial | Extend responsive checks to remaining surfaces. | [Q8](FEATURE-PARITY.md#q8) four setup/dashboard cases and [Q5](FEATURE-PARITY.md#q5) catalog at 390/1440 px |
+| CX12-006 | Bilingual Arabic / English RTL / LTR | Partial | Verify all page strings and native RTL layouts. | [L21](FEATURE-PARITY.md#l21) locale persisted by account, bilingual views and no loss of the guide search while switching language |
+| CX12-007 | Guided setup | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) bilingual Chromium wizard with connection failure and retry |
+| CX12-013 | Real operational data in dashboard | Partial | Inventory and replace remaining simulated metrics. | [A9](FEATURE-PARITY.md#a9) dashboard tests with application data and [L24](FEATURE-PARITY.md#l24) tenant-only live count, private status redaction and unavailable-state rendering |
+| CX12-014 | Empty / loading / error states | Partial | Verify consistent loading, empty and error states across modules. | [Q8](FEATURE-PARITY.md#q8) wizard failure and empty states; [D9](FEATURE-PARITY.md#d9) native state transitions |
+| CX12-015 | Navigation order, roles, breadcrumbs and search | Partial | Verify agreed order, search, breadcrumbs and role visibility across web/mobile. | [Q8](FEATURE-PARITY.md#q8) administration/navigation visibly exercised |
+| CX12-016 | Keyboard navigation, focus and non-color cues | Partial | Complete keyboard, screen reader and contrast checks. | [Q8](FEATURE-PARITY.md#q8) browser coverage for common forms |
+| CX12-017 | Confirmation and destructive action states | Partial | Verify destructive confirmation patterns throughout the product. | [D9](FEATURE-PARITY.md#d9) scoped native gateway confirmations |
+| CX12-018 | Independent branding and third-party acknowledgements | Partial | Audit user-facing identity and current required notices together. | Static inventory [T](FEATURE-PARITY.md#t), product and compatibility labels |
+
+## Deferred from the standalone V1 gate
+
+The following IDs retain their current engineering status. Their original acceptance criteria, evidence and remaining work are in the [requirement register](FEATURE-PARITY.md). Work on a deferred area during V1 is limited to a defect or security correction that affects a required path. Independent gates above still apply to any component or integration advertised for release.
+
+| Area | Current status | Deferred IDs |
+| --- | --- | --- |
+| CX01 | Verified | CX01-017 |
+| CX01 | Missing | CX01-015 |
+| CX02 | Verified | CX02-005, CX02-022 |
+| CX02 | Partial | CX02-009, CX02-012, CX02-014 |
+| CX02 | Blocked | CX02-021 |
+| CX03 | Verified | CX03-004 |
+| CX03 | Partial | CX03-003, CX03-005, CX03-007, CX03-009, CX03-010, CX03-013 |
+| CX03 | Missing | CX03-011, CX03-012, CX03-015 |
+| CX04 | Partial | CX04-009, CX04-010, CX04-012 |
+| CX04 | Missing | CX04-011, CX04-013, CX04-015, CX04-016, CX04-017 |
+| CX05 | Missing | CX05-001, CX05-002, CX05-003, CX05-004, CX05-005, CX05-006, CX05-007, CX05-008, CX05-009 |
+| CX06 | Partial | CX06-001, CX06-002, CX06-003, CX06-004, CX06-005, CX06-006, CX06-009, CX06-010 |
+| CX06 | Missing | CX06-007, CX06-008, CX06-011 |
+| CX06 | Blocked | CX06-012 |
+| CX07 | Partial | CX07-015, CX07-017, CX07-019 |
+| CX07 | Missing | CX07-006, CX07-007, CX07-008, CX07-012 |
+| CX08 | Verified | CX08-004, CX08-006, CX08-014 |
+| CX08 | Partial | CX08-001, CX08-002, CX08-005, CX08-010, CX08-012 |
+| CX08 | Missing | CX08-003, CX08-007, CX08-008, CX08-009, CX08-011, CX08-013, CX08-015, CX08-016 |
+| CX09 | Partial | CX09-001, CX09-002, CX09-008, CX09-010 |
+| CX09 | Missing | CX09-003, CX09-004, CX09-005, CX09-006, CX09-009, CX09-011, CX09-012, CX09-013 |
+| CX10 | Verified | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 |
+| CX10 | Partial | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-018, CX10-019, CX10-021, CX10-023, CX10-025 |
+| CX10 | Missing | CX10-016, CX10-017, CX10-020, CX10-022, CX10-024 |
+| CX10 | Blocked | CX10-026 |
+| CX11 | Missing | CX11-001, CX11-002, CX11-003, CX11-004, CX11-005, CX11-006, CX11-007, CX11-008, CX11-009, CX11-010, CX11-011, CX11-012, CX11-013 |
+| CX12 | Verified | CX12-009, CX12-010 |
+| CX12 | Partial | CX12-001, CX12-002, CX12-003, CX12-008, CX12-011, CX12-012 |
+| CX12 | Missing | CX12-004 |
+| CX13 | Verified | CX13-001 |
+| CX13 | Partial | CX13-004, CX13-009, CX13-010, CX13-013, CX13-015, CX13-016, CX13-021, CX13-024 |
+| CX13 | Missing | CX13-006, CX13-007, CX13-011, CX13-012, CX13-014, CX13-017, CX13-018, CX13-019, CX13-020, CX13-022, CX13-023 |
+| CX13 | Blocked | CX13-025 |

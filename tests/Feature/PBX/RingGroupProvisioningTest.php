@@ -79,7 +79,7 @@ it('publishes an escaped ring destination and applies ordered member priorities'
             $document->loadXML($xml);
             $xpath = new DOMXPath($document);
             return $actualDomain === $domain
-                && $xpath->evaluate('string(//condition[@field="destination_number"]/@expression)') === '^\\+5004$'
+                && $xpath->evaluate('string(//condition[@field="destination_number"]/@expression)') === '^(?:\\+5004|'.preg_quote($id, '~').')$'
                 && $xpath->evaluate('string(//action[@application="bridge"]/@data)') === "[leg_timeout=12]user/1002@{$domain}|[leg_timeout=12]user/1001@{$domain}";
         })->andReturn(null);
     $this->service->provision($group);

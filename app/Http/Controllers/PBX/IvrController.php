@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
+use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Models\IvrEntry;
 use App\Models\IvrMenu;
+use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\FusionPbxConfigService;
@@ -75,6 +77,10 @@ class IvrController extends Controller
             'menus' => IvrMenu::forTenant($tenantId)->where('enabled', true)
                 ->when($menu, fn ($query) => $query->whereKeyNot($menu->id))
                 ->orderBy('name')->get(['id', 'name']),
+            'ringGroups' => RingGroup::forTenant($tenantId)->where('enabled', true)
+                ->orderBy('name')->get(['id', 'name']),
+            'queues' => CallQueue::forTenant($tenantId)->where('enabled', true)
+                ->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -136,7 +142,7 @@ class IvrController extends Controller
             'entries' => ['sometimes', 'array', 'list', 'max:20'],
             'entries.*' => ['required', 'array:digit,action,param'],
             'entries.*.digit' => ['required', 'string', 'regex:/\A[0-9]{1,2}\z/', 'distinct'],
-            'entries.*.action' => ['required', 'in:transfer,ivr,hangup'],
+            'entries.*.action' => ['required', 'in:transfer,ivr,ring_group,queue,hangup'],
             'entries.*.param' => ['exclude_if:entries.*.action,hangup', 'required', 'string', 'max:36'],
         ]);
 
@@ -165,10 +171,14 @@ class IvrController extends Controller
             }
 
             $key = "entries.{$index}.param";
-            $rules = $entry['action'] === 'ivr'
-                ? ['bail', 'uuid', Rule::exists('ivr_menus', 'id')->where('tenant_id', $tenantId)->where('enabled', true)]
-                : ['bail', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
-                    Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)];
+            $destination = match ($entry['action']) {
+                'ivr' => Rule::exists('ivr_menus', 'id'),
+                'ring_group' => Rule::exists('ring_groups', 'id')->withoutTrashed(),
+                'queue' => Rule::exists('call_queues', 'id'),
+                'transfer' => Rule::exists('extensions', 'number')->withoutTrashed(),
+            };
+            $rules = ['bail', $entry['action'] === 'transfer' ? 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN : 'uuid',
+                $destination->where('tenant_id', $tenantId)->where('enabled', true)];
             Validator::make(['entries' => $entries], [$key => $rules])->validate();
 
             if ($entry['action'] !== 'ivr') {

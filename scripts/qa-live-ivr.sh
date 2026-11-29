@@ -131,3 +131,50 @@ wait_var "$invalid" current_application ivr
 wait_unbridged_disconnect "$invalid"
 wait "$rtp_invalid_endpoint"
 echo 'RTP telephone-event payload 101 routed digit 1. The digit 9 scenario disconnected without a bridge.'
+
+mapfile -t contact_center < <(menu contact-center)
+[[ "${#contact_center[@]}" == 2 ]]
+menu_id=${contact_center[0]}
+fifo=${contact_center[1]}
+sed 's/__DIGIT__/2/' scripts/qa-ivr-endpoint.xml >"$test_dir/ivr-queue.xml"
+
+endpoint a 1001 5270 6840 440 "$test_dir/ivr-correct.xml"
+caller_endpoint=${pids[-1]}
+endpoint a 1002 5271 6844 550
+destination_endpoint=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+[[ "$(fs "uuid_transfer $caller $menu_id XML $domain")" == +OK ]]
+peer=''
+for _ in {1..50}; do
+    peer=$(fs "uuid_getvar $caller signal_bond")
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+    sleep .15
+done
+[[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+channels+=("$peer")
+[[ "$(fs "uuid_getvar $caller ring_group_id")" =~ ^[0-9a-f-]{36}$ ]]
+wait_var "$peer" dialed_user 1002
+verify_media "$caller" "$peer" 'IVR digit 1 to ring group'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$caller_endpoint"
+wait "$destination_endpoint"
+
+endpoint a 1001 5272 6848 440 "$test_dir/ivr-queue.xml"
+caller_endpoint=${pids[-1]}
+endpoint a 1002 5273 6852 660
+destination_endpoint=${pids[-1]}
+caller=$(originate a 1001); channels+=("$caller")
+agent=$(originate a 1002); channels+=("$agent")
+[[ "$(fs "uuid_transfer $caller $menu_id XML $domain")" == +OK ]]
+for _ in {1..50}; do
+    waiters=$(fs "fifo count $fifo" | cut -d: -f3)
+    [[ "$waiters" == 1 ]] && break
+    sleep .15
+done
+[[ "$waiters" == 1 ]]
+[[ "$(fs "uuid_transfer $agent 'fifo:$fifo out nowait' inline")" == +OK ]]
+wait_var "$caller" signal_bond "$agent"
+verify_media "$caller" "$agent" 'IVR digit 2 to FIFO and agent'
+[[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+wait "$caller_endpoint"
+wait "$destination_endpoint"

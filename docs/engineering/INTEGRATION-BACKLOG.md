@@ -1,5 +1,7 @@
 # Integration work queue
 
+The owner's standalone MVP scope and current acceptance gates are tracked in [V1 release scope](../V1_RELEASE_SCOPE.md). Use that scope for active release work. The ranking below preserves the long-term engineering register.
+
 Baseline `a83fc91` on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10). The baseline contains 226 requirements, with 25 Verified and 4 Blocked. The next checkpoint is 75 Verified. The complete per-requirement list, acceptance conditions, current status and evidence live in the [requirement register](../FEATURE-PARITY.md).
 
 The [closure audit](CLOSURE-AUDIT.md) ranks the 120 near-complete rows at the second-phase baseline and records their original criteria and remaining tests.

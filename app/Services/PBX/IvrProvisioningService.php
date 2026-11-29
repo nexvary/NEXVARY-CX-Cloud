@@ -2,9 +2,11 @@
 
 namespace App\Services\PBX;
 
+use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Models\IvrMenu;
 use App\Models\IvrEntry;
+use App\Models\RingGroup;
 use App\Models\Tenant;
 use Illuminate\Support\Str;
 
@@ -66,13 +68,26 @@ class IvrProvisioningService
                 && Extension::forTenant($tenantId)->where('number', $entry->param)->where('enabled', true)->exists()
                 ? "transfer {$entry->param} XML {$domain}"
                 : null,
-            'ivr' => Str::isUuid((string) $entry->param)
-                && IvrMenu::forTenant($tenantId)->whereKey($entry->param)->where('enabled', true)->exists()
-                ? "transfer {$entry->param} XML {$domain}"
-                : null,
+            'ivr', 'ring_group', 'queue' => $this->transferToNamedDestination($entry, $tenantId, $domain),
             default => null,
         };
 
         return $param === null ? null : ['digit' => $entry->digit, 'action' => 'menu-exec-app', 'param' => $param];
+    }
+
+    private function transferToNamedDestination(IvrEntry $entry, string $tenantId, string $domain): ?string
+    {
+        if (!Str::isUuid((string) $entry->param)) {
+            return null;
+        }
+
+        $model = match ($entry->action) {
+            'ivr' => IvrMenu::class,
+            'ring_group' => RingGroup::class,
+            'queue' => CallQueue::class,
+        };
+        $id = $model::forTenant($tenantId)->whereKey($entry->param)->where('enabled', true)->value('id');
+
+        return $id === null ? null : "transfer {$id} XML {$domain}";
     }
 }

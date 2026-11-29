@@ -15,6 +15,8 @@
     "hangup": "End call",
     "transfer": "Transfer to extension",
     "ivr": "Open another IVR menu",
+    "ring_group": "Ring a group",
+    "queue": "Join a call queue",
     "destination": "Destination",
     "select": "Select a destination",
     "unavailable": "Unavailable destination",

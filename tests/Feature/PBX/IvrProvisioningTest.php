@@ -5,6 +5,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
 use App\Models\IvrMenu;
+use App\Models\CallQueue;
+use App\Models\RingGroup;
 use App\Models\IvrEntry;
 use App\Models\Tenant;
 use App\Models\User;
@@ -21,6 +23,42 @@ beforeEach(function () {
     $this->fs->shouldReceive('reloadDialplan')->andReturn(false)->byDefault();
     $this->service = new IvrProvisioningService($this->config, $this->fs);
 });
+
+it('publishes ring group and queue choices only for eligible destinations in the current tenant', function (string $action, string $model) {
+    config(['nexvary.installed' => true]);
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin'));
+    $this->app->instance(IvrProvisioningService::class, $this->service);
+    $create = fn (Tenant $tenant, string $number, bool $enabled) => $model::create([
+        'tenant_id' => $tenant->id, 'name' => "Destination {$number}", 'extension' => $number, 'enabled' => $enabled,
+    ]);
+    $own = $create($this->tenant, '5401', true);
+    $disabled = $create($this->tenant, '5402', false);
+    $foreign = $create(Tenant::factory()->create(), '5401', true);
+    $menu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id, 'enabled' => true]);
+    $prop = $action === 'queue' ? 'queues' : 'ringGroups';
+    $this->actingAs($this->user)->get(route('pbx.ivr.edit', $menu))->assertInertia(
+        fn ($page) => $page->has($prop, 1)->where("{$prop}.0.id", $own->id)
+    );
+
+    $patch = fn (string $id) => $this->patchJson(route('pbx.ivr.update', $menu), [
+        'name' => $menu->name,
+        'entries' => [['digit' => '1', 'action' => $action, 'param' => $id]],
+    ]);
+    $patch($disabled->id)->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch($foreign->id)->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $patch('5401')->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+
+    $domain = $this->tenant->sipDomain();
+    $this->config->shouldReceive('reconcileIvrDialplan')->once()->withArgs(
+        fn ($site, $id, $settings) => $site === $domain && $id === $menu->id
+            && $settings['entries'] === [['digit' => '1', 'action' => 'menu-exec-app', 'param' => "transfer {$own->id} XML {$domain}"]]
+    );
+    $patch($own->id)->assertRedirect('/pbx/ivr');
+    expect($menu->entries()->sole()->param)->toBe($own->id);
+})->with([
+    'ring group' => ['ring_group', RingGroup::class],
+    'queue' => ['queue', CallQueue::class],
+]);
 
 it('writes IVR config on provision', function () {
     $menu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id]);

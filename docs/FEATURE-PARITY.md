@@ -93,7 +93,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | [L28] RFC 4733 telephone event selected the configured extension; verify locale-specific prompt playback and native Android controls. |
+| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across menus, [L28] RFC 4733 and [L46] live ring-group and FIFO routes with two-way RTP | Verify locale-specific prompt playback and native Android controls under the full CX scope. |
 | CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Http/Controllers/PBX/RingGroupController.php`, `scripts/qa-live-ring-group.sh` | [L20] simultaneous ring and SIP cancellation; [L31] no-answer progression and extension fallback; [L37] IVR and voicemail fallback, with tenant authorization | Complete the native Android workflow and its live acceptance. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | [L32] SIP caller abandonment passed. Verify application-managed assignment and distribution and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php`, `tests/Feature/PBX/CallQueueMembershipMigrationTest.php` | [A8] administrator path, [A9] tenant-scope checks, and [L41] PostgreSQL migration, ownership and unresolved-membership reporting | Verify real agent login, state and allocation. |
@@ -371,6 +371,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l43"></a>L43 | Laravel HTTP kernel and PostgreSQL, real Sanctum bearer tokens and two tenants | CX07/CX10 bearer lifecycle on draft PR #10 | [Tests](../tests/Feature/MobileSessionLifecycleTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-and-cx10-bearer-session-lifecycle) |
 | <a id="l44"></a>L44 | FreeSWITCH 1.10.11 and SIPp, two real ringing group calls where the target answered or timed out | CX03 pickup termination cases on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-group-pickup-after-answer-and-timeout) |
 | <a id="l45"></a>L45 | Chromium, Laravel, PostgreSQL and Redis with isolated accounts and separate browser contexts | CX07 live browser session lifecycle on draft PR #10 | [Harness](../scripts/qa-web-sessions.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-browser-session-invalidation) |
+| <a id="l46"></a>L46 | Laravel, PostgreSQL, FreeSWITCH 1.10.11 and SIPp in an isolated deployment, plus Chromium in Arabic and English | V1 IVR destination integration on draft PR #10 | [SIP/RTP harness](../scripts/qa-live-ivr.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--v1-core-scope-and-ivr-call-paths) |
 
 [T]: #t
 [A7]: #a7
@@ -422,3 +423,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L43]: #l43
 [L44]: #l44
 [L45]: #l45
+[L46]: #l46

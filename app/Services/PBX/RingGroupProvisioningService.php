@@ -54,7 +54,7 @@ class RingGroupProvisioningService
 
         $condition = $extension->appendChild($document->createElement('condition'));
         $condition->setAttribute('field', 'destination_number');
-        $condition->setAttribute('expression', '^'.preg_quote($group->extension, '~').'$');
+        $condition->setAttribute('expression', '^(?:'.preg_quote($group->extension, '~').'|'.preg_quote($group->id, '~').')$');
 
         $this->appendAction($document, $condition, 'set', "ring_group_id={$group->id}");
         $members = $group->members()->pluck('number')
