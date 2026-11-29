@@ -101,9 +101,9 @@ it('does not park a leg whose currently bridged peer belongs to another tenant',
     expect($this->service->park($uuid, $this->tenant->id))->toBe('');
 });
 
-it('performed attended transfer bridges two legs', function () {
-    $orig    = 'test-uuid-orig';
-    $consult = 'test-uuid-consult';
+it('bridges two tenant-owned legs for attended transfer', function () {
+    $orig    = (string) \Illuminate\Support\Str::uuid();
+    $consult = (string) \Illuminate\Support\Str::uuid();
 
     // Both legs verified as belonging to our tenant
     $this->fs->shouldReceive('api')
@@ -118,6 +118,17 @@ it('performed attended transfer bridges two legs', function () {
 
     $result = $this->service->attendedTransfer($orig, $consult, $this->tenant->id);
     expect($result)->toBeTrue();
+});
+
+it('denies attended transfer when an existing peer belongs to another tenant', function () {
+    $original = (string) \Illuminate\Support\Str::uuid();
+    $consult = (string) \Illuminate\Support\Str::uuid();
+    $foreign = (string) \Illuminate\Support\Str::uuid();
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$consult} signal_bond")->once()->andReturn($foreign);
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$foreign} domain_name")->once()->andReturn('foreign.pbx.test');
+    $this->fs->shouldNotReceive('attendedTransfer');
+
+    expect($this->service->attendedTransfer($original, $consult, $this->tenant->id))->toBeFalse();
 });
 
 it('filters live call details across web, API and the scoped mobile client', function () {

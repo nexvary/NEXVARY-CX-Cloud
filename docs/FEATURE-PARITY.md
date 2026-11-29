@@ -73,7 +73,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Blind and attended transfer under live traffic. |
+| CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-transfer.sh` | [L18] live blind and attended transfer services, bidirectional RTP and foreign leg rejection | Verify the complete operator consultation flow and simultaneous requests. |
 | CX03-002 | Hold / resume | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify hold/resume and media continuity. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
 | CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
@@ -342,7 +342,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l14"></a>L14 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built valet module and SIPp PCMU at both endpoints | [`3c919b2499508bd11a21d95a543bd2969904b6b6`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/3c919b2499508bd11a21d95a543bd2969904b6b6) | [Harness](../scripts/qa-live-parking.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252612659) |
 | <a id="l15"></a>L15 | Local isolated Laravel, PostgreSQL, Redis, Sofia v1.10.11 with source-built `mod_fifo` and SIPp PCMU endpoints | [`a9ab33830b810c095235bc3e2e4d56d361f36231`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/a9ab33830b810c095235bc3e2e4d56d361f36231) | [Harness](../scripts/qa-live-queue.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252759191) |
 | <a id="l16"></a>L16 | Local Docker, Laravel, PostgreSQL, Redis, Sofia 1.10.11 and Ubuntu SIPp with SIP INFO and PCMU | [`735d16516e57e71dcd984c7825ae3e0496d555f8`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/735d16516e57e71dcd984c7825ae3e0496d555f8) | [Harness](../scripts/qa-live-ivr.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252884737) |
-| <a id="l17"></a>L17 | Local Docker, Laravel, PostgreSQL, Redis and a Sofia ordered call to SIPp with real RTP | CX04 ring group batch on draft PR #10 | [Harness](../scripts/qa-live-ring-group.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx04-ordered-ring-groups) |
+| <a id="l17"></a>L17 | Local Docker, Laravel, PostgreSQL, Redis and a Sofia ordered call to SIPp with real RTP | [`62cfbc0ac2e9874832a14dca38254b75d373c03b`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/62cfbc0ac2e9874832a14dca38254b75d373c03b) | [Harness](../scripts/qa-live-ring-group.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252933658) |
+| <a id="l18"></a>L18 | Local Docker, Laravel, PostgreSQL, Redis and real Sofia/SIPp transfer plus RTP on both endpoint legs | CX03 transfer batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-call-transfer) |
 
 [T]: #t
 [A7]: #a7
@@ -366,3 +367,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L15]: #l15
 [L16]: #l16
 [L17]: #l17
+[L18]: #l18

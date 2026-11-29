@@ -71,7 +71,7 @@ class ActiveCallService
         return trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name")) === $domain;
     }
 
-    private function parkingChannelIsScoped(string $uuid, string $domain): bool
+    private function channelAndPeerBelongToDomain(string $uuid, string $domain): bool
     {
         if (!$this->callBelongsToDomain($uuid, $domain)) {
             return false;
@@ -154,19 +154,21 @@ class ActiveCallService
      */
     public function attendedTransfer(string $origUuid, string $consultUuid, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($origUuid, $tenantId)) {
-            return false;
-        }
-        if (! $this->verifyTenantOwnership($consultUuid, $tenantId)) {
+        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || $origUuid === $consultUuid) {
             return false;
         }
 
-        if (! $this->fs->connect()) {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
             return false;
         }
 
         try {
-            return $this->fs->attendedTransfer($origUuid, $consultUuid);
+            $domain = $tenant->sipDomain();
+
+            return $this->channelAndPeerBelongToDomain($origUuid, $domain)
+                && $this->channelAndPeerBelongToDomain($consultUuid, $domain)
+                && $this->fs->attendedTransfer($origUuid, $consultUuid);
         } finally {
             $this->fs->disconnect();
         }
@@ -191,7 +193,7 @@ class ActiveCallService
             }
 
             try {
-                return $this->parkingChannelIsScoped($uuid, $tenant->sipDomain())
+                return $this->channelAndPeerBelongToDomain($uuid, $tenant->sipDomain())
                     ? $this->fs->parkCall($uuid, $tenant->id)
                     : '';
             } finally {
@@ -217,14 +219,14 @@ class ActiveCallService
 
             try {
                 $domain = $tenant->sipDomain();
-                if (!$this->parkingChannelIsScoped($retrieveUuid, $domain)) {
+                if (!$this->channelAndPeerBelongToDomain($retrieveUuid, $domain)) {
                     return false;
                 }
 
                 $parked = array_column($this->parkedCallsForTenant($tenant), 'uuid', 'slot');
                 $parkedUuid = $parked[$slot] ?? null;
                 if ($parkedUuid !== null && !in_array($retrieveUuid, $parked, true)
-                    && $this->parkingChannelIsScoped($parkedUuid, $domain)) {
+                    && $this->channelAndPeerBelongToDomain($parkedUuid, $domain)) {
                     return $this->fs->pickupParked($retrieveUuid, $parkedUuid, $tenant->id);
                 }
 

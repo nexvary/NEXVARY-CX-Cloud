@@ -19,6 +19,7 @@ on:
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-transfer.*'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
@@ -41,6 +42,7 @@ on:
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-transfer.*'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
@@ -1022,6 +1024,22 @@ jobs:
         with:
           name: live-ring-group-results
           path: /tmp/nexvary-live-ring-group.log
+          retention-days: 14
+
+      - name: Test — Live blind and attended call transfer
+        id: live-transfer
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-transfer.sh 2>&1 | tee /tmp/nexvary-live-transfer.log
+
+      - name: Upload live transfer evidence
+        if: ${{ !cancelled() && (steps.live-transfer.outcome == 'success' || steps.live-transfer.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-transfer-results
+          path: /tmp/nexvary-live-transfer.log
           retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────

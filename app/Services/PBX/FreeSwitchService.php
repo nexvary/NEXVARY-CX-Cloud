@@ -467,13 +467,13 @@ class FreeSwitchService
      */
     public function attendedTransfer(string $origUuid, string $consultUuid): bool
     {
-        $result = $this->api("uuid_transfer {$origUuid} -bleg {$consultUuid} inline");
-        if ($result === false || !str_contains((string) $result, '+OK')) {
-            // Try the bridge approach
-            $result = $this->api("uuid_bridge {$origUuid} {$consultUuid}");
-            return $result !== false && str_contains((string) $result, '+OK');
+        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || $origUuid === $consultUuid) {
+            return false;
         }
-        return true;
+
+        $result = $this->api("uuid_bridge {$origUuid} {$consultUuid}");
+
+        return trim((string) $result) === "+OK {$consultUuid}";
     }
 
     // ── Health ────────────────────────────────────────────────────────────────
