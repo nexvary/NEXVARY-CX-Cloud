@@ -19,7 +19,7 @@ nx_step()           { echo ""; echo "STEP: $*"; }
 nx_section()        { echo ""; echo "═══ $* ═══"; }
 nx_spinner_start()  { echo "  ... $*"; }
 nx_spinner_stop()   { true; }
-nx_log_passthrough(){ cat > /dev/null; }
+nx_log_passthrough(){ if [[ "${NX_VERBOSE:-}" == 1 ]]; then cat; else cat > /dev/null; fi; }
 export -f nx_warn nx_error nx_fatal nx_ok nx_info nx_step nx_section
 export -f nx_spinner_start nx_spinner_stop nx_log_passthrough
 
@@ -35,20 +35,34 @@ case "$ADAPTER" in
   debian)
     source "${INSTALLER_LIB}/debian.sh"
 
+    if [[ "$NX_OS_ID" == ubuntu && "$NX_OS_VERSION" == 24.04 && -r /run/host-ca-certificates.crt ]]; then
+      # The disposable Ubuntu image lacks a CA bundle before the first APT install.
+      # Use the runner trust store to reach its official archives over HTTPS.
+      export CURL_CA_BUNDLE=/run/host-ca-certificates.crt
+      printf 'Acquire::https::CAInfo "/run/host-ca-certificates.crt";\n' > /etc/apt/apt.conf.d/99nexvary-ci-ca
+      sed -i -E 's@^URIs: http://(archive\.ubuntu\.com|security\.ubuntu\.com)/ubuntu/?$@URIs: https://\1/ubuntu/@' \
+        /etc/apt/sources.list.d/ubuntu.sources
+    fi
+
     echo "=== Installing PHP 8.3 ==="
     nx_install_php_debian
-    php -v && php -m | grep -q pdo_pgsql && echo "  ✓ pdo_pgsql extension loaded"
-    php -m | grep -q redis && echo "  ✓ redis extension loaded"
+    php -v
+    php -r 'exit(extension_loaded("pdo_pgsql") ? 0 : 1);'
+    echo "  ✓ pdo_pgsql extension loaded"
+    php -r 'exit(extension_loaded("redis") ? 0 : 1);'
+    echo "  ✓ redis extension loaded"
 
     echo "=== Installing PostgreSQL 16 ==="
     nx_install_postgresql_debian
     pg_lsclusters 2>/dev/null || true
     # Verify postgres started
-    pg_isready -h 127.0.0.1 -p 5432 && echo "  ✓ PostgreSQL accepting connections"
+    pg_isready -h 127.0.0.1 -p 5432
+    echo "  ✓ PostgreSQL accepting connections"
 
     echo "=== Installing Redis ==="
     nx_install_redis_debian
-    redis-cli ping | grep -q PONG && echo "  ✓ Redis responding to PING"
+    test "$(redis-cli ping)" = PONG
+    echo "  ✓ Redis responding to PING"
     ;;
 
   *)

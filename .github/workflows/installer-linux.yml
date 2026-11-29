@@ -102,6 +102,7 @@ jobs:
           docker run --rm \
             --privileged \
             -v "$PWD/installer:/installer:ro" \
+            -v /etc/ssl/certs/ca-certificates.crt:/run/host-ca-certificates.crt:ro \
             -e NX_VERBOSE=1 \
             "${{ matrix.image }}" \
             bash /installer/tests/test-deps.sh "${{ matrix.adapter }}"

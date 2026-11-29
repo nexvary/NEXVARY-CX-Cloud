@@ -6,12 +6,12 @@ set -euo pipefail
 # ── APT helpers ───────────────────────────────────────────────────────────────
 
 _apt() {
-  DEBIAN_FRONTEND=noninteractive apt-get -y -q "$@"
+  DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 "$@"
 }
 
 nx_apt_update() {
   nx_spinner_start "Updating package lists…"
-  _apt update 2>&1 | nx_log_passthrough || { nx_spinner_stop; nx_fatal "apt-get update failed"; }
+  _apt -o APT::Update::Error-Mode=any update 2>&1 | nx_log_passthrough || { nx_spinner_stop; nx_fatal "apt-get update failed"; }
   nx_spinner_stop
   nx_ok "Package lists updated"
 }
@@ -25,7 +25,7 @@ nx_add_sury_php() {
   fi
 
   nx_info "Refreshing package lists…"
-  _apt update -qq 2>&1 | nx_log_passthrough || true
+  nx_apt_update
 
   nx_info "Adding Sury PHP 8.3 repository…"
   _apt install -y ca-certificates apt-transport-https lsb-release gnupg curl
@@ -40,7 +40,7 @@ nx_add_sury_php() {
   printf 'deb [signed-by=%s] https://packages.sury.org/php/ %s main\n' \
     "$keyring" "$codename" > /etc/apt/sources.list.d/sury-php.list
 
-  _apt update 2>&1 | nx_log_passthrough
+  nx_apt_update
   nx_ok "Sury PHP repository added"
 }
 
@@ -88,7 +88,7 @@ nx_install_postgresql_debian() {
     printf 'deb [signed-by=%s] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
       "$keyring" "$codename" > /etc/apt/sources.list.d/pgdg.list
 
-    _apt update 2>&1 | nx_log_passthrough
+    nx_apt_update
   fi
 
   nx_spinner_start "Installing PostgreSQL 16…"
