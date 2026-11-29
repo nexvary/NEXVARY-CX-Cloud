@@ -358,3 +358,9 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Fixture syntax passed. PR #9 tracks the live registration evidence. Third-party carrier verification remains blocked by the lack of an authorized external test account.
 
 - Gateway deletion now acquires the same lock and stops only the selected Sofia gateway. It restores the saved XML when removal is rejected and avoids restarting the external profile. Local SQLite regression passed 236 tests (1,348 assertions) with the PostgreSQL-only test skipped.
+
+## 2026-11-29 — TEL-003 native gateway acceptance
+
+- Added an Android emulator scenario on the stacked gateway PR. It uses lab TLS, the actual single-use pairing endpoint, Laravel authorization, the native gateway screen and live FreeSWITCH. It checks tenant isolation, edits a loopback IP-auth gateway, activates, deactivates, reactivates and deletes it.
+- The existing Docker scenario independently verifies successful registration with an isolated Digest registrar. External carrier verification requires an authorized test account.
+- Enabled pull-request application CI for the TEL-002 base and included its latest Android build and Gradle setup. Shell syntax and diff checks passed. [PR #9](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/9) tracks the emulator result. Merge is pending.
