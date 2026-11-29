@@ -42,3 +42,14 @@ The eight Dashboard captures were refreshed on [`ec83ef0`](https://github.com/ne
 | Ring Groups | en | 1440 × 900 | night | [PNG](ring-groups-en-desktop-night.png) |
 | Security | en | 1440 × 900 | night | [PNG](security-en-desktop-night.png) |
 | Sip Trunks | en | 1440 × 900 | night | [PNG](sip-trunks-en-desktop-night.png) |
+
+## Rated call usage
+
+These four Chromium captures show the report from [`c1e64b7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c1e64b7f0bc53b141ba1d466b7f8ba09c9dca1e0) on isolated Laravel, PostgreSQL and Redis. The rating engine posted charges for synthetic calls. The browser checked two calls, 24 billable seconds and GBP 0.004940. Applying an earlier date range changed the report to the localized empty state. The historical Reports capture above remains available at its original revision.
+
+| Language | Viewport | Theme | Capture |
+| --- | --- | --- | --- |
+| ar | 1440 × 900 | day | [PNG](usage-rates-ar-1440-day.png) |
+| ar | 390 × 844 | night | [PNG](usage-rates-ar-390-night.png) |
+| en | 1440 × 900 | night | [PNG](usage-rates-en-1440-night.png) |
+| en | 390 × 844 | day | [PNG](usage-rates-en-390-day.png) |

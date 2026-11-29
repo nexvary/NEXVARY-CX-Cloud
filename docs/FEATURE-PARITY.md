@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**32 / 226 = 14.16%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**33 / 226 = 14.60%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 118 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 117 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 32 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 33 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -175,7 +175,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX08-003 | Call / message linkage | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX08-004 | Rate tables | Partial | `app/Services/Billing/RatingEngine.php`, `tests/Unit/RatingEngineTest.php` | [A9] rating and decimal calculation tests | Verify applied tariffs against real CDRs and rounding policies. |
 | CX08-005 | Billing / balances / invoices | Partial | `resources/js/pages/Billing/Accounts/`, `resources/js/pages/Billing/Invoices.tsx` | [A9] billing HTTP and rating tests | Prove idempotent debits, audit, invoice generation and balances. |
-| CX08-006 | Usage reports | Partial | `resources/js/pages/Billing/Reports.tsx`, `app/Services/Billing/RatingEngine.php` | Static inventory [T], reporting screen and rating layer | Verify generated usage reports against rated records. |
+| CX08-006 | Usage reports | Verified | `app/Http/Controllers/Billing/UsageReportController.php`, `resources/js/pages/Billing/Reports.tsx`, `tests/Feature/CallRatingTest.php` | [L29] report values reconciled to posted charges using PostgreSQL and real Chromium in both languages; tenant, date and role isolation checked | Balance and invoice generation remain under CX08-005. |
 | CX08-007 | Reconciliation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX08-008 | Configurable plans | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX08-009 | Companies and customer profiles | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -354,6 +354,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l26"></a>L26 | Debian 12 Nginx 1.22 container and Ubuntu 24.04 native Nginx 1.24 with systemd and PHP-FPM, using an explicitly trusted test certificate | Certificate reuse batch on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh), [native test](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46251651734/job/141310992365) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx01-existing-tls-certificate-reuse) |
 | <a id="l27"></a>L27 | Isolated Laravel, PostgreSQL, Sofia 1.10.11 and separate registered SIPp endpoints with PCMU | CX02 tenant dialplan batch on draft PR #10 | [Harness](../scripts/qa-live-dialplan.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-tenant-context-dialplan) |
 | <a id="l28"></a>L28 | Isolated FreeSWITCH 1.10.11, SIPp, RFC 4733 RTP events and PCMU; separate hold diagnostic with a packet capture | CX03/CX04 media batch on draft PR #10 | [IVR harness](../scripts/qa-live-ivr.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-cx04-media-diagnostics-and-ivr) |
+| <a id="l29"></a>L29 | PHP 8.4, PostgreSQL 16 and Chromium with synthetic rated calls and two tenants | [`c1e64b7`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c1e64b7f0bc53b141ba1d466b7f8ba09c9dca1e0) | [Rating/report tests](../tests/Feature/CallRatingTest.php) and [browser captures](design/evidence/README.md#rated-call-usage) |
 
 [T]: #t
 [A7]: #a7
@@ -388,3 +389,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L26]: #l26
 [L27]: #l27
 [L28]: #l28
+[L29]: #l29
