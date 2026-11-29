@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**25 / 226 = 11.06%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**26 / 226 = 11.50%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 123 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 122 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 3 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 25 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 26 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -74,7 +74,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX03-001 | Transfer | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-transfer.sh` | [L18] live blind and attended transfer services, bidirectional RTP and foreign leg rejection | Verify the complete operator consultation flow and simultaneous requests. |
-| CX03-002 | Hold / resume | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [A9] simulated ESL | Verify hold/resume and media continuity. |
+| CX03-002 | Hold / resume | Verified | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-hold.sh` | [L19] live SIPp re-INVITE/ACK, HELD state, unchanged bridge, bidirectional RTP after resume, teardown and foreign/ended denial | Hold music audio is tracked under CX03-014. |
 | CX03-003 | Call waiting | Partial | `docker/freeswitch/` | Static inventory [T], engine-level behavior | Verify active, waiting and resumed SIP calls. |
 | CX03-004 | Parking | Verified | `app/Services/PBX/ActiveCallService.php`, `app/Services/PBX/FreeSwitchService.php`, `scripts/qa-live-parking.sh` | [L14] live valet parking, two SIPp tenants, RTP before and after retrieval, timeout and reuse | — |
 | CX03-005 | Pickup | Partial | `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php`, `scripts/qa-live-parking.sh` | [L14] real parked-call retrieval and cross-tenant denial | Verify directed and group pickup of ringing calls and concurrent demand. |
@@ -86,7 +86,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX03-011 | Dial by name | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX03-012 | Hot desking | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX03-013 | Feature codes | Partial | `routes/web.php`, `tests/Feature/PBX/FeatureCodeExecutionTest.php` | [A9] PHP fixtures and code table | Dial supported codes in SIP sessions and verify tenant scope. |
-| CX03-014 | Music on hold | Partial | `app/Services/PBX/MohService.php`, `tests/Feature/PBX/MohTest.php` | [A9] PHPUnit | Verify actual audio on held calls. |
+| CX03-014 | Music on hold | Partial | `app/Services/PBX/MohService.php`, `tests/Feature/PBX/MohTest.php` | [L19] live FreeSWITCH opened the local music stream during hold, but the receiving endpoint got no RTP during the sampled held interval. | Verify actual audio on held calls. |
 | CX03-015 | Announcements and audio management | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 
 ## CX04 — Contact Center
@@ -344,6 +344,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l16"></a>L16 | Local Docker, Laravel, PostgreSQL, Redis, Sofia 1.10.11 and Ubuntu SIPp with SIP INFO and PCMU | [`735d16516e57e71dcd984c7825ae3e0496d555f8`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/735d16516e57e71dcd984c7825ae3e0496d555f8) | [Harness](../scripts/qa-live-ivr.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252884737) |
 | <a id="l17"></a>L17 | Local Docker, Laravel, PostgreSQL, Redis and a Sofia ordered call to SIPp with real RTP | [`62cfbc0ac2e9874832a14dca38254b75d373c03b`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/62cfbc0ac2e9874832a14dca38254b75d373c03b) | [Harness](../scripts/qa-live-ring-group.sh) and [PR report](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7252933658) |
 | <a id="l18"></a>L18 | Local Docker, Laravel, PostgreSQL, Redis and real Sofia/SIPp transfer plus RTP on both endpoint legs | CX03 transfer batch on draft PR #10 | [Harness](../scripts/qa-live-transfer.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-live-call-transfer) |
+| <a id="l19"></a>L19 | Isolated Docker, FreeSWITCH 1.10.11 and SIPp/PCMU. PostgreSQL regression includes scoped hold/resume denial. | CX03 hold/resume batch on draft PR #10 | [Harness](../scripts/qa-live-hold.sh) and [development entry](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-and-resume) |
 
 [T]: #t
 [A7]: #a7
@@ -368,3 +369,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L16]: #l16
 [L17]: #l17
 [L18]: #l18
+[L19]: #l19

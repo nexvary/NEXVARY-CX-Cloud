@@ -2,7 +2,6 @@
 
 namespace App\Services\PBX;
 
-use App\Models\Extension;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -87,36 +86,31 @@ class ActiveCallService
 
     public function hold(string $uuid, string $tenantId, ?string $mohClass = null): bool
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
+        if ($mohClass !== null && !preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z/', $mohClass)) {
             return false;
         }
 
-        if (! $this->fs->connect()) {
-            return false;
-        }
-
-        try {
-            if ($mohClass) {
-                $this->fs->setMoh($uuid, $mohClass);
-            }
-            return $this->fs->holdCall($uuid);
-        } finally {
-            $this->fs->disconnect();
-        }
+        return $this->controlHold($uuid, $tenantId, function () use ($uuid, $mohClass) {
+            return ($mohClass === null || $this->fs->setMoh($uuid, $mohClass))
+                && $this->fs->holdCall($uuid);
+        });
     }
 
     public function resume(string $uuid, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
-            return false;
-        }
+        return $this->controlHold($uuid, $tenantId, fn () => $this->fs->resumeCall($uuid));
+    }
 
-        if (! $this->fs->connect()) {
+    private function controlHold(string $uuid, string $tenantId, \Closure $operation): bool
+    {
+        $tenant = Str::isUuid($uuid) ? Tenant::find($tenantId) : null;
+        if (!$tenant || !$this->fs->connect()) {
             return false;
         }
 
         try {
-            return $this->fs->resumeCall($uuid);
+            return $this->channelAndPeerBelongToDomain($uuid, $tenant->sipDomain())
+                && $operation();
         } finally {
             $this->fs->disconnect();
         }

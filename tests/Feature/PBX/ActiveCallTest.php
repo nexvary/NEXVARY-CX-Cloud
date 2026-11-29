@@ -30,7 +30,7 @@ beforeEach(function () {
 });
 
 it('holds a call and applies MoH class', function () {
-    $uuid = 'test-uuid-hold';
+    $uuid = (string) \Illuminate\Support\Str::uuid();
 
     $this->fs->shouldReceive('setMoh')
         ->once()->with($uuid, 'default')
@@ -44,7 +44,7 @@ it('holds a call and applies MoH class', function () {
 });
 
 it('resumes a held call', function () {
-    $uuid = 'test-uuid-resume';
+    $uuid = (string) \Illuminate\Support\Str::uuid();
 
     $this->fs->shouldReceive('resumeCall')
         ->once()->with($uuid)
@@ -67,7 +67,7 @@ it('performs blind transfer', function () {
 
 it('denies hold from a different tenant', function () {
     $other = Tenant::factory()->create();
-    $uuid  = 'test-uuid-denied';
+    $uuid  = (string) \Illuminate\Support\Str::uuid();
 
     // ESL reports call belongs to other tenant
     $this->fs->shouldReceive('api')
@@ -78,6 +78,25 @@ it('denies hold from a different tenant', function () {
 
     $result = $this->service->hold($uuid, $this->tenant->id);
     expect($result)->toBeFalse();
+});
+
+it('cannot hold or resume a call whose bridged peer belongs to another tenant', function () {
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $partner = (string) \Illuminate\Support\Str::uuid();
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$uuid} signal_bond")->andReturn($partner);
+    $this->fs->shouldReceive('api')->with("uuid_getvar {$partner} domain_name")->andReturn('other.pbx.test');
+    $this->fs->shouldNotReceive('setMoh', 'holdCall', 'resumeCall');
+
+    expect($this->service->hold($uuid, $this->tenant->id, 'default'))->toBeFalse()
+        ->and($this->service->resume($uuid, $this->tenant->id))->toBeFalse();
+});
+
+it('does not place a call on hold if the selected music could not be configured', function () {
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $this->fs->shouldReceive('setMoh')->once()->with($uuid, 'default')->andReturn(false);
+    $this->fs->shouldNotReceive('holdCall');
+
+    expect($this->service->hold($uuid, $this->tenant->id, 'default'))->toBeFalse();
 });
 
 it('parks a call and returns slot number', function () {

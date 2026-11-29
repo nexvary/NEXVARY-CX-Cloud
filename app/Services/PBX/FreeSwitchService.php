@@ -235,13 +235,19 @@ class FreeSwitchService
     public function holdCall(string $uuid): bool
     {
         $result = $this->api("uuid_hold {$uuid}");
-        return $result !== false && str_contains((string) $result, '+OK');
+
+        // FreeSWITCH 1.10 can return +OK when the session disappeared before the command.
+        return is_string($result) && str_starts_with(trim($result), '+OK ')
+            && trim((string) $this->api("uuid_exists {$uuid}")) === 'true';
     }
 
     public function resumeCall(string $uuid): bool
     {
         $result = $this->api("uuid_hold off {$uuid}");
-        return $result !== false && str_contains((string) $result, '+OK');
+
+        // FreeSWITCH 1.10 can return +OK when the session disappeared before the command.
+        return is_string($result) && str_starts_with(trim($result), '+OK ')
+            && trim((string) $this->api("uuid_exists {$uuid}")) === 'true';
     }
 
     public function sendDtmf(string $uuid, string $digits): bool

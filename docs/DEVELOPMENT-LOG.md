@@ -493,3 +493,11 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Attended transfer now targets both validated channel UUIDs with `uuid_bridge` and requires acknowledgement for the requested leg. Both legs and their existing peers must belong to the tenant. A wrong UUID or foreign peer fails before mutation.
 - PostgreSQL 16 passed 271 tests and 1,729 assertions. Live Sofia and SIPp passed attended and blind transfer, with RTP packet deltas of 79/79 and 75/75 for attended and 67/67 and 66/67 for blind (incoming/outgoing). Foreign attended transfer was denied and left the other call active. The [reusable test](../scripts/qa-live-transfer.sh) runs on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10).
 - CX03-001 remains Partial for the full operator consultation flow and load. Verified remains 25 of 226 (11.06%). Next work targets hold/resume and both directed and group pickup, then simultaneous ringing and managed agent distribution.
+
+## 2026-11-29 — CX03 hold and resume
+
+- Based on `a83fc91` on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10). The audit counted 197 non-Verified, non-Blocked requirements. The phase target remains 50 additional Verified and 75 total.
+- Hold and resume check the selected UUID and its peer in the same tenant on the same ESL connection. A failed hold-music configuration stops the hold request. The switch wrapper confirms that the channel still exists after acknowledgement.
+- PHP 8.4 with PostgreSQL 16 passed 273 tests and 1,737 assertions. The isolated Docker lab used FreeSWITCH 1.10.11, Redis and SIPp with three synthetic endpoints. It verified SIP hold and resume re-INVITEs/ACKs, persistent bridge, foreign and ended call rejection, repeated operations and BYE teardown. RTP deltas before hold were 71/69 and 69/70 and after resume 85/69 and 73/92 (incoming/outgoing).
+- CX03-002 moves to Verified, making the count 26 of 226 (11.50%). CX03-014 remains Partial. The switch opened the default music stream, yet a separate packet capture on the peer found zero RTP during a sampled two-second interval on hold. Reproduce with a normal inbound call and inspect the media path.
+- Resume with directed/group pickup, ring-group cancellation and queue-agent distribution, then IVR and provisioning. PR remains open and unmerged.

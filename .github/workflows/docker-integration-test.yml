@@ -20,6 +20,8 @@ on:
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-live-transfer.*'
+      - 'scripts/qa-live-hold.*'
+      - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
@@ -43,6 +45,8 @@ on:
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-live-transfer.*'
+      - 'scripts/qa-live-hold.*'
+      - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
@@ -1040,6 +1044,22 @@ jobs:
         with:
           name: live-transfer-results
           path: /tmp/nexvary-live-transfer.log
+          retention-days: 14
+
+      - name: Test — Live hold and resume
+        id: live-hold
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-hold.sh 2>&1 | tee /tmp/nexvary-live-hold.log
+
+      - name: Upload live hold and resume evidence
+        if: ${{ !cancelled() && (steps.live-hold.outcome == 'success' || steps.live-hold.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-hold-results
+          path: /tmp/nexvary-live-hold.log
           retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────
