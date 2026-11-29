@@ -719,6 +719,11 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 ## 2026-11-29 — V1 acceptance package and CI
 
-- The acceptance archive bundles the pinned installer, the V1 scope, operator guide, test ledger, threat model, three SBOMs and the Indexed Chromium captures. Package CI verifies the outer SHA-256 file and the inner manifest from the extracted directory, then runs the pinned-SHA and mismatch-guard test on Debian 12. The manifest excludes itself. Native install, reboot and restore remain separate gates.
+- The acceptance archive bundles the pinned installer, the V1 scope, operator guide, test ledger, threat model, three SBOMs and the indexed Chromium captures. Package CI verifies the outer SHA-256 file and the inner manifest from the extracted directory, then runs the pinned-SHA and mismatch-guard test on Debian 12. The manifest excludes itself. Native install, reboot and restore remain separate gates.
 - The reference Docker integration run completed its SIP checks and failed during Android test dependency preparation on repeated Maven Central HTTP 429 responses for Hamcrest 1.3. Gradle uses the Google-hosted Maven Central mirror for that exact module version. The POM and JAR were byte-identical to Maven Central in a local comparison. Other dependency repositories and live Android tests remain in the workflow.
 - The full PostgreSQL regression passed 302 tests and 2,133 assertions. Four new Chromium screenshots bring the archive to 52. The V1 scope identifies 75 required rows from the 226-row register. No additional full-project requirement was marked Verified.
+
+## 2026-11-29 — V1 PostgreSQL recovery rehearsal
+
+- Migrated two disposable PostgreSQL databases for a source and an initially empty restore target. Seeded two synthetic tenants in the source with the same extension number, distinct users, encrypted SIP gateway credentials and tenant-scoped outbound routes. Created a private custom-format archive with `pg_dump`, verified its SHA-256 and file mode 0600, and restored it with `pg_restore --exit-on-error --single-transaction`.
+- Laravel then found both tenants' users and extension associations, checked their password hashes, decrypted the appropriate gateway credential with the retained application key, and resolved the original outbound route to that gateway. The guide records the tested database commands. Switch configuration, service recovery, native host reboot and an end-to-end call after restore remain open. CX07-013 remains Partial.

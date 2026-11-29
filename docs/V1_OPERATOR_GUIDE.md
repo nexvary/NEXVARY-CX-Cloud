@@ -23,4 +23,18 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 
 Record results for database backup, protected configuration backup and restore to a disposable host before accepting the system. Verify the restored users, SIP credentials and routes by registering the phones and placing new calls. Preserve the database, encrypted credential material and tenant configuration together, and restrict backup access. Use the package's pinned upgrade procedure and verify the same acceptance cases after upgrade and failed-upgrade rollback.
 
+The following database commands assume that PostgreSQL client authentication is configured, `NEXVARY_SOURCE_DB` names the database being backed up, and `NEXVARY_RESTORE_DB` names an empty database on a disposable PostgreSQL instance. Run them in a private backup directory. Keep the Laravel application key in separately protected storage so the restored app can decrypt its credentials.
+
+```bash
+umask 077
+pg_dump --format=custom --no-owner --no-privileges \
+  --dbname="${NEXVARY_SOURCE_DB:?Set the source database}" --file=nexvary-data.dump
+sha256sum nexvary-data.dump > nexvary-data.dump.sha256
+sha256sum --check --strict nexvary-data.dump.sha256
+pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
+  --dbname="${NEXVARY_RESTORE_DB:?Set the empty, isolated restore database}" nexvary-data.dump
+```
+
+The lab restored users, extension associations, encrypted gateway credentials and outbound routes for two synthetic tenants. A complete recovery drill also restores the protected switch and application configuration, restarts services and proves new calls.
+
 The current test build adds IVR destinations for ring groups and FIFO queues with measured two-way SIP audio. Its queue test uses a scripted dequeue. App-managed agent sign-in and allocation, the complete native installation and restore drill, and authorized carrier and Android device acceptance are open. [Development and test evidence](DEVELOPMENT-LOG.md) · [Known acceptance limits](ACCEPTANCE-BLOCKERS.md) · [Security review](security/THREAT-MODEL.md)

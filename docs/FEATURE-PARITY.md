@@ -158,7 +158,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] standalone route and managed-mode rejection | Exercise a valid restart on a disposable native installation. |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | Static inventory [T], UI placeholder and upgrade snapshot helper | Add encrypted scheduled backups and prove full data restoration. |
+| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; installer has a pre-upgrade configuration snapshot | Add protected scheduled backups and prove full configuration and service restoration. |
 | CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-pinned-sha.sh` | [I7] pinned revision checks | Verify signed updates and recovery on a native system. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
@@ -372,6 +372,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l44"></a>L44 | FreeSWITCH 1.10.11 and SIPp, two real ringing group calls where the target answered or timed out | CX03 pickup termination cases on draft PR #10 | [Harness](../scripts/qa-live-ringing-pickup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-group-pickup-after-answer-and-timeout) |
 | <a id="l45"></a>L45 | Chromium, Laravel, PostgreSQL and Redis with isolated accounts and separate browser contexts | CX07 live browser session lifecycle on draft PR #10 | [Harness](../scripts/qa-web-sessions.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-browser-session-invalidation) |
 | <a id="l46"></a>L46 | Laravel, PostgreSQL, FreeSWITCH 1.10.11 and SIPp in an isolated deployment, plus Chromium in Arabic and English | V1 IVR destination integration on draft PR #10 | [SIP/RTP harness](../scripts/qa-live-ivr.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--v1-core-scope-and-ivr-call-paths) |
+| <a id="l47"></a>L47 | Isolated PostgreSQL logical archive with restrictive permissions, checksum and separate database, then Laravel queries | V1 recovery rehearsal on draft PR #10 | [Operator guide](V1_OPERATOR_GUIDE.md#recovery-and-release-checks) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--v1-postgresql-recovery-rehearsal) |
 
 [T]: #t
 [A7]: #a7
@@ -424,3 +425,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L44]: #l44
 [L45]: #l45
 [L46]: #l46
+[L47]: #l47
