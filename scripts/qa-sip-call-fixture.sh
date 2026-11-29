@@ -72,7 +72,7 @@ endpoint() {
         media_options=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port + 3))")
     fi
     if [[ "$tenant" == b ]]; then password=$CI_SIP_PASS_B; fi
-    "${client[@]}" sipp "$SIP_TEST_IP:5060" -i "$client_ip" -bind_local -sf "$test_dir/register-$tenant.xml" \
+    "${client[@]}" sipp -aa "$SIP_TEST_IP:5060" -i "$client_ip" -bind_local -sf "$test_dir/register-$tenant.xml" \
         -s "$number" -ap "$password" -p "$sip_port" -m 1 -t u1 -timeout 10 -nostdin >"$test_dir/register-$sip_port.log" 2>&1 || {
         echo "SIP registration failed for lab tenant $tenant extension $number." >&2
         return 1
@@ -92,10 +92,14 @@ endpoint() {
 }
 
 originate() {
-    local tenant=$1 number=$2 domain output
+    local tenant=$1 number=$2 domain output cause
     domain="ci-tenant-$tenant.pbx.test"
     output=$(fs "originate {originate_timeout=5,absolute_codec_string=PCMU,domain_name=$domain,park_timeout=145}user/$number@$domain &park()")
-    [[ "$output" =~ ^\+OK[[:space:]]+([0-9a-f-]{36}) ]] || { echo "SIP call failed for lab tenant $tenant extension $number." >&2; return 1; }
+    if [[ ! "$output" =~ ^\+OK[[:space:]]+([0-9a-f-]{36}) ]]; then
+        cause=$(awk '/^-ERR [A-Z0-9_]+$/ { print $2; exit }' <<<"$output")
+        echo "SIP call failed for lab tenant $tenant extension $number (${cause:-unknown cause})." >&2
+        return 1
+    fi
     printf '%s\n' "${BASH_REMATCH[1]}"
 }
 

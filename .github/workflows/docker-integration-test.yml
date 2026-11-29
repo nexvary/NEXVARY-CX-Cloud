@@ -18,7 +18,9 @@ on:
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
@@ -38,7 +40,9 @@ on:
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ring-reject-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
@@ -384,8 +388,8 @@ jobs:
             docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/dialplan/${tenant}.xml"
           done
 
-          # Confirm the clean startup retained the tenant realm. Pin codecs only
-          # for the deterministic SIPp media fixture.
+          # Confirm the tenant realm. Pin codecs and suppress unsolicited voicemail
+          # NOTIFY on the disposable profile for the deterministic SIPp fixtures.
           docker compose --env-file deploy/.env exec -T freeswitch bash -ec '
             profile=/etc/freeswitch/sip_profiles/internal.xml
             ! grep -Eq "^[[:space:]]*<param name=\"force-(register-domain|register-db-domain|subscription-domain)\"" "$profile" &&
@@ -394,6 +398,8 @@ jobs:
           docker compose --env-file deploy/.env exec -T freeswitch sed -i \
             -e 's/<param name="inbound-codec-prefs"[^>]*>/<param name="inbound-codec-prefs" value="PCMU,PCMA"\/>/' \
             -e 's/<param name="outbound-codec-prefs"[^>]*>/<param name="outbound-codec-prefs" value="PCMU,PCMA"\/>/' \
+            -e '/<param name="send-message-query-on-register"/d' \
+            -e '/<param name="auth-calls"/a\    <param name="send-message-query-on-register" value="false"/>' \
             /etc/freeswitch/sip_profiles/internal.xml
           docker compose --env-file deploy/.env restart freeswitch
           for attempt in $(seq 1 30); do
@@ -1000,6 +1006,22 @@ jobs:
         with:
           name: live-ivr-results
           path: /tmp/nexvary-live-ivr.log
+          retention-days: 14
+
+      - name: Test — Live ordered ring group and tenant isolation
+        id: live-ring-group
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-ring-group.sh 2>&1 | tee /tmp/nexvary-live-ring-group.log
+
+      - name: Upload live ring group evidence
+        if: ${{ !cancelled() && (steps.live-ring-group.outcome == 'success' || steps.live-ring-group.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ring-group-results
+          path: /tmp/nexvary-live-ring-group.log
           retention-days: 14
 
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────

@@ -25,6 +25,6 @@ class RingGroup extends Model
 
     public function members(): HasMany
     {
-        return $this->hasMany(RingGroupMember::class);
+        return $this->hasMany(RingGroupMember::class)->orderBy('priority')->orderBy('created_at')->orderBy('id');
     }
 }

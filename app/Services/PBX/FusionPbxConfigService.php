@@ -862,6 +862,13 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'queue dialplan');
     }
 
+    public function reconcileRingGroupDialplan(string $domain, string $groupId, ?string $xml, Closure $reload): void
+    {
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($groupId), 422, 'Invalid ring group identity.');
+        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-rg-{$groupId}.xml";
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'ring group dialplan');
+    }
+
     private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature): void
     {
         abort_if(is_link(dirname($lockPath)), 409, 'The dialplan directory is a symbolic link.');
