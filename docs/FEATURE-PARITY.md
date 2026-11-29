@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**37 / 226 = 16.37%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**38 / 226 = 16.81%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 113 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 112 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 37 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 38 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -65,7 +65,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX02-020 | Extension worker interruption and transactional recovery | Verified | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionCommitFailureTest.php` | [A7] PostgreSQL and [D7] worker termination with real Sofia | Native service restart acceptance remains CX02-001 scope. |
 | CX02-021 | Legacy extension ownership and reversible migration | Blocked | `app/Console/Commands/PBX/InventoryLegacyExtensions.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [A7] synthetic ownership and inventory regressions | Requires a permitted offline configuration copy and matching database. |
 | CX02-022 | Tenant SIP directory and dialplan manifests in Docker | Verified | `docker/freeswitch/docker-entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D7] fresh configuration with tenant registration and call isolation | — |
-| CX02-023 | Gateway non-secret edits preserving existing credentials | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [A9] PHP rollback tests and [D9] observed Sofia config | Verify proxy, caller ID and transport changes on live paths. |
+| CX02-023 | Gateway non-secret edits preserving existing credentials | Verified | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php`, `scripts/qa-live-gateway-edits.sh` | [D9] observed Sofia config; [L36] live INVITEs followed the edited proxy, caller identity and UDP-to-TCP transport while the encrypted credential remained unchanged | External carrier verification remains a separate acceptance requirement. |
 | CX02-024 | Gateway reactivation with preserved Digest credentials | Verified | `scripts/qa-registered-gateway.sh`, `scripts/qa-sip-registrar.py` | [D9] two real Sofia registrations around a separate deactivate/reactivate cycle | Credential rotation and carrier behavior tracked separately. |
 | CX02-025 | Gateway credential rotation and rejected Digest credentials | Verified | `app/Services/PBX/TrunkLifecycleService.php`, `scripts/qa-registered-gateway.sh` | [L10] Sofia entered a failed state with the obsolete credential and registered after applying the encrypted replacement | See CX13-025 for external carrier verification. |
 
@@ -94,7 +94,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across two menus and bidirectional RTP, with HTTP rejection of cyclic and foreign menu routes | [L28] RFC 4733 telephone event selected the configured extension; verify locale-specific prompt playback and native Android controls. |
-| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `scripts/qa-live-ring-group.sh` | [L17] ordered busy progression and [L20] simultaneous ring, SIP cancellation, bidirectional RTP and preserved winner dialog | [L31] no-answer progression and extension fallback passed. Verify remaining fallback destinations and the device workflow. |
+| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Http/Controllers/PBX/RingGroupController.php`, `scripts/qa-live-ring-group.sh` | [L20] simultaneous ring and SIP cancellation; [L31] no-answer progression and extension fallback; [L37] IVR and voicemail fallback, with tenant authorization | Complete the native Android workflow and its live acceptance. |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | [L32] SIP caller abandonment passed. Verify application-managed assignment and distribution and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php` | [A8] administrator path and [A9] tenant-scope checks | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
@@ -361,6 +361,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l33"></a>L33 | Two separate Sofia/SIPp calls, authenticated XML CDR ingestion and production rating service on isolated PostgreSQL | CX08 tariff acceptance batch on draft PR #10 | [Harness](../scripts/qa-live-tariffs.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx08-live-cdr-tariff-acceptance) |
 | <a id="l34"></a>L34 | FreeSWITCH 1.10.11 rebuilt from the pinned source in an isolated Docker lab, SIPp and decoded received PCMU | CX03 local audio hold batch on draft PR #10 | [Harness](../scripts/qa-live-moh.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-audio-and-dnd) |
 | <a id="l35"></a>L35 | Isolated registered SIPp endpoints across two tenants with PostgreSQL and live Sofia | CX03 managed DND batch on draft PR #10 | [Harness](../scripts/qa-live-dnd.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx03-hold-audio-and-dnd) |
+| <a id="l36"></a>L36 | Isolated FreeSWITCH Sofia with actual UDP and TCP SIP endpoints and PostgreSQL credential comparison | CX02 live gateway edit batch on draft PR #10 | [Harness](../scripts/qa-live-gateway-edits.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx02-live-gateway-edits) |
+| <a id="l37"></a>L37 | Live FreeSWITCH/SIPp and Chromium using synthetic tenants | [`4c057eb`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4c057eb7a8e699c583ab3c8c3c385f19b7f5998e) | [Harness](../scripts/qa-live-ring-group.sh) and [browser captures](design/evidence/README.md#ring-group-fallbacks) |
 
 [T]: #t
 [A7]: #a7
@@ -402,3 +404,5 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L33]: #l33
 [L34]: #l34
 [L35]: #l35
+[L36]: #l36
+[L37]: #l37

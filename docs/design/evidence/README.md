@@ -53,3 +53,14 @@ These four Chromium captures show the report from [`c1e64b7`](https://github.com
 | ar | 390 × 844 | night | [PNG](usage-rates-ar-390-night.png) |
 | en | 1440 × 900 | night | [PNG](usage-rates-en-1440-night.png) |
 | en | 390 × 844 | day | [PNG](usage-rates-en-390-day.png) |
+
+## Ring-group fallbacks
+
+Chromium verified the tenant's mailbox and IVR options and cleared the old destination when the fallback type changed on [`4c057eb`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4c057eb7a8e699c583ab3c8c3c385f19b7f5998e). These captures use an isolated application and synthetic data.
+
+| Language | Viewport | Theme | Capture |
+| --- | --- | --- | --- |
+| ar | 1440 × 900 | day | [PNG](ring-fallback-ar-1440-day.png) |
+| ar | 390 × 844 | night | [PNG](ring-fallback-ar-390-night.png) |
+| en | 1440 × 900 | night | [PNG](ring-fallback-en-1440-night.png) |
+| en | 390 × 844 | day | [PNG](ring-fallback-en-390-day.png) |

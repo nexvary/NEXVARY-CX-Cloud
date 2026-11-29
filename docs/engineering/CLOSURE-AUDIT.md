@@ -18,7 +18,7 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 | 6 · Primary | [CX04-005 — Distribution strategies](#cx04-005) | Moderate Development | 3–8 days |
 | 7 · Primary | [CX04-003 — Queues](#cx04-003) | Moderate Development | 3–8 days |
 | 8 · Primary | [CX04-001 — IVR](#cx04-001) | Moderate Development | 3–8 days |
-| 9 · Primary | [CX04-002 — Ring groups](#cx04-002) | Integration Completion | 2–5 days |
+| 9 · Primary | [CX04-002 — Ring groups](#cx04-002) · Android acceptance remains | Integration Completion | 2–5 days |
 | 10 · Primary | [CX01-008 — Certificate reuse](#cx01-008) | Acceptance Only | 0.5–2 days |
 | 11 · Primary | [CX02-015 — Dialplan editor](#cx02-015) · Verified | Minor Fix | 1–3 days |
 | 12 · Primary | [CX03-008 — Blacklist](#cx03-008) | Minor Fix | 1–3 days |
@@ -37,7 +37,7 @@ Some IDs cited as partial in the request were Missing in the register at the ref
 | 25 · Primary | [CX13-003 — Encrypted credentials](#cx13-003) | Integration Completion | 2–5 days |
 | 26 · Primary | [CX02-016 — Validation](#cx02-016) | Integration Completion | 2–5 days |
 | 27 · Primary | [CX02-017 — Configuration activation and rollback](#cx02-017) | Integration Completion | 2–5 days |
-| 28 · Primary | [CX02-023 — Gateway non-secret edits preserving existing credentials](#cx02-023) | Acceptance Only | 0.5–2 days |
+| 28 · Primary | [CX02-023 — Gateway non-secret edits preserving existing credentials](#cx02-023) · Verified | Acceptance Only | 0.5–2 days |
 | 29 · Primary | [CX07-001 — Tenants / domains](#cx07-001) | Integration Completion | 2–5 days |
 | 30 · Primary | [CX08-004 — Rate tables](#cx08-004) · Verified | Acceptance Only | 0.5–2 days |
 | 31 · Primary | [CX08-006 — Usage reports](#cx08-006) · Verified | Moderate Development | 3–8 days |

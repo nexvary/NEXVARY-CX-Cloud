@@ -630,3 +630,13 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The first hosted Docker run matched the 880 Hz tone during all three holds, but its third 1.3-second sample included the playback start and matched 50 of 63 frames, just below the 80% gate. Both resumes detected zero 880 Hz frames. The probe now separately requires an audible start within 500 ms after the SIP hold response and then applies the same 80% content gate to the full 1.3-second sample. Resume still checks for any residual hold tone from the beginning of its capture.
 - The revised probe passed three holds and two resumptions on the rebuilt FreeSWITCH lab. The hosted source run is recorded under [Docker integration](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46261390941).
+
+## 2026-11-29 — CX04 ring-group fallbacks
+
+- The web form offers enabled extensions, IVR menus and enabled mailboxes belonging to the current tenant. HTTP validation rejected foreign IVR and extension targets, as well as disabled or removed mailboxes. FreeSWITCH used the tenant mailbox after a busy response and retained bidirectional RTP. The live IVR fallback accepted SIP INFO digit 1 after cancellation of the timed-out member and bridged the expected extension. Ordered, simultaneous, no-answer, cancellation and extension cases passed in the same run.
+- Chromium selected the voicemail and IVR destinations in Arabic RTL and English LTR on desktop and mobile in both themes. Four new captures bring the total to 44. The shared locale inventory has 451 keys. CX04-002 remains Partial pending the native Android workflow.
+
+## 2026-11-29 — CX02 live gateway edits
+
+- The isolated gateway sent a real UDP SIP INVITE to its original peer. A controller PATCH without a SIP password changed the outbound proxy, transport and caller-ID behavior. The inspection peer received the next INVITE via TCP on the new proxy port and observed the intended From user. The encrypted credential was byte-for-byte unchanged. Both peers returned SIP 486 to complete the synthetic call attempt.
+- CX02-023 moves to Verified. The register has 38 Verified (16.81%), 1 Implemented, 112 Partial, 71 Missing and 4 Blocked. Implementation coverage remains 66.81%. Another 37 verified requirements are needed to reach 75.

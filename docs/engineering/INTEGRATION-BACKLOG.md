@@ -21,3 +21,5 @@ Reserve candidates when a primary candidate depends on carrier access, a native 
 ## نقطة الاستئناف
 
 اجتازت موسيقى الانتظار قبول الصوت على FreeSWITCH 1.10.11 المبني لـDocker، واجتاز DND قبول توجيه المكالمات الفعلي. ابدأ بالتقاط مكالمة ترن باستخدام مطالبة ذرية ومجموعات مخوّلة، ثم اختبر إلغاء التحويل الاستشاري وحالات فشل الوجهة. واصل ربط حالة الوكلاء وتخصيص المكالمات بأحداث FreeSWITCH مع إثبات التعافي بعد إعادة التشغيل. يبقى التثبيت الأصلي الكامل بالشهادة المسبقة ضمن CX01-008.
+
+The web and FreeSWITCH ring-group flows now reach all three configured fallback types. Exercise the equivalent Android workflow before closing CX04-002. The current `queue_agents` table stores a queue-to-extension link while the later agent relation expects agent and queue IDs under different names. Verify both database layouts before reconciling assignment and wiring agent availability to switch events.

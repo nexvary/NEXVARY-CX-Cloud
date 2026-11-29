@@ -28,6 +28,8 @@ on:
       - 'scripts/qa-live-moh*'
       - 'scripts/qa-pcmu-tone.py'
       - 'scripts/qa-live-dnd.*'
+      - 'scripts/qa-live-gateway-edits.*'
+      - 'scripts/qa-gateway-transport.py'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ivr-rtp-endpoint.xml'
       - 'scripts/qa-rtp-telephone-event.py'
@@ -63,6 +65,8 @@ on:
       - 'scripts/qa-live-moh*'
       - 'scripts/qa-pcmu-tone.py'
       - 'scripts/qa-live-dnd.*'
+      - 'scripts/qa-live-gateway-edits.*'
+      - 'scripts/qa-gateway-transport.py'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ivr-rtp-endpoint.xml'
       - 'scripts/qa-rtp-telephone-event.py'
@@ -1516,6 +1520,10 @@ jobs:
               $trunk->delete();
           }
           PHP
+
+      - name: Test — Gateway calls after non-secret SIP edits
+        timeout-minutes: 2
+        run: bash scripts/qa-live-gateway-edits.sh
 
       - name: Test — Gateway re-registration against an isolated Digest registrar
         run: bash scripts/qa-registered-gateway.sh
