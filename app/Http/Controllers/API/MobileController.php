@@ -104,7 +104,7 @@ class MobileController extends Controller
     {
         $extensions = Extension::latest()->get(['id', 'tenant_id', 'number', 'description', 'enabled']);
         $domains = Tenant::whereKey($extensions->pluck('tenant_id')->filter()->unique()->values()->all())
-            ->get()->mapWithKeys(fn (Tenant $tenant) => [$tenant->id => strtolower($tenant->sipDomain())]);
+            ->get()->mapWithKeys(fn (Tenant $tenant) => [$tenant->id => $tenant->sipDomain()]);
         $registered = collect($this->pbx->getRegistrations())
             ->map(FreeSwitchService::registrationIdentity(...))->filter()->flip();
 
@@ -114,7 +114,8 @@ class MobileController extends Controller
             'description' => $e->description,
             'enabled'     => $e->enabled,
             'registered'  => $e->enabled && isset($domains[$e->tenant_id])
-                && $registered->has($e->number . '@' . $domains[$e->tenant_id]),
+                && $registered->has($e->number . '@' . strtolower($domains[$e->tenant_id]))
+                && $this->pbx->hasSofiaContact($e->number, $domains[$e->tenant_id]) === true,
         ]);
 
         $user = $request->user();

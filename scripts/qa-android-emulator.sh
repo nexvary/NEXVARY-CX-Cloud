@@ -27,12 +27,18 @@ trap 'kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true' EXIT
 
 android_wait_until_ready() {
   local deadline=$((SECONDS + 180))
+  local current_user
   while (( SECONDS < deadline )) && kill -0 "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null; do
     if [[ "$(timeout 5 adb -s "$ANDROID_SERIAL" get-state 2>/dev/null)" == device ]] &&
        [[ "$(timeout 5 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] &&
        timeout 5 adb -s "$ANDROID_SERIAL" shell cmd package list packages android 2>/dev/null |
          tr -d '\r' | grep -Fx 'package:android' >/dev/null; then
-      return 0
+      current_user="$(timeout 5 adb -s "$ANDROID_SERIAL" shell am get-current-user 2>/dev/null | tr -d '\r')" || current_user=''
+      if [[ "$current_user" =~ ^[0-9]+$ ]] &&
+         [[ "$(timeout 5 adb -s "$ANDROID_SERIAL" shell am get-started-user-state "$current_user" 2>/dev/null | tr -d '\r')" == RUNNING_UNLOCKED ]]; then
+        export ANDROID_TEST_USER="$current_user"
+        return 0
+      fi
     fi
     sleep 2
   done
@@ -45,6 +51,6 @@ android_wait_until_ready() {
 android_wait_until_ready
 android_sdk=$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')
 android_abi=$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')
-printf 'Android test device %s is ready (API %s, ABI %s).\n' "$ANDROID_SERIAL" "$android_sdk" "$android_abi"
+printf 'Android test device %s is ready (API %s, ABI %s, unlocked user %s).\n' "$ANDROID_SERIAL" "$android_sdk" "$android_abi" "$ANDROID_TEST_USER"
 [[ "$android_sdk" == 35 && "$android_abi" == x86_64 ]]
 adb -s "$ANDROID_SERIAL" shell input keyevent 82

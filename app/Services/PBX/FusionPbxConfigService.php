@@ -605,7 +605,7 @@ XML;
 
     public function reconcileInboundRoute(array $route, bool $enabled, Closure $reload): void
     {
-        abort_unless(Str::isUuid($route['id']) && preg_match(self::SIP_DOMAIN_PATTERN, $route['domain']), 422, 'Invalid inbound route identity.');
+        abort_unless(Str::isUuid($route['id']) && (!$enabled || preg_match(self::SIP_DOMAIN_PATTERN, $route['domain'] ?? '')), 422, 'Invalid inbound route identity.');
         $path = "{$this->confDir}/dialplan/public/nexvary-inbound-{$route['id']}.xml";
         $this->reconcileLocalConfig($path, [$path => $enabled ? $this->renderInboundRouteXml($route) : null], $reload, 'inbound route');
     }
@@ -792,8 +792,12 @@ XML;
 
     private function renderInboundRouteXml(array $route): string
     {
+        $target = $route['destination'] ?? '';
+        abort_unless(preg_match(self::EXTENSION_NUMBER_PATTERN, $target) || Str::isUuid($target), 422,
+            'Choose a single dialplan destination.');
         $did    = htmlspecialchars($route['did'] ?? '', ENT_XML1);
-        $dest   = htmlspecialchars($route['destination'] ?? '', ENT_XML1);
+        $prefix = ($route['accept_e164_prefix'] ?? false) ? '\\+?' : '';
+        $dest   = htmlspecialchars($target, ENT_XML1);
         $domain = htmlspecialchars($route['domain'] ?? 'default', ENT_XML1);
         $id     = $route['id'];
 
@@ -804,7 +808,7 @@ XML;
 <!-- NEXVARY CX Cloud — Inbound Route {$id} → {$domain} | Generated: {$this->timestamp()} -->
 <include>
   <extension name="nexvary-inbound-{$id}">
-    <condition field="destination_number" expression="^{$did}$">
+    <condition field="destination_number" expression="^{$prefix}{$did}$">
       <action application="set" data="domain_name={$domain}"/>
       <action application="set" data="tenant_domain={$domain}"/>
       <action application="transfer" data="{$dest} XML {$domain}"/>

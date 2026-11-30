@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\InboundNumberPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -282,9 +283,14 @@ class RouteController extends Controller
 
     private function reconcileInbound(InboundRoute $route, string $domain, bool $enabled): void
     {
+        $did = preg_replace('/\D/', '', $route->did ?? '');
+        if ($enabled && $did !== '') {
+            InboundNumberPolicy::assertAvailable($did, $route->id, 'did');
+        }
+
         $this->config->reconcileInboundRoute([
             'id'          => $route->id,
-            'did'         => preg_replace('/\D/', '', $route->did ?? ''),
+            'did'         => $did,
             'destination' => $route->destination,
             'domain'      => $domain,
         ], $enabled, $this->pbx->reloadDialplan(...));

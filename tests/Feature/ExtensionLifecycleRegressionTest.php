@@ -224,15 +224,28 @@ it('prevents invalid extension identifiers from entering configuration paths', f
 
 it('reports mobile registrations only for the exact enabled tenant SIP account', function () {
     $token = $this->admin->createToken('read-status-test', ['mobile'])->plainTextToken;
-    $this->fs->shouldReceive('getRegistrations')->twice()->andReturn(
+    $this->fs->shouldReceive('getRegistrations')->times(3)->andReturn(
         [['reg_user' => '1001', 'realm' => 'other.test']],
         [['reg_user' => '1001', 'realm' => $this->domain]]
     );
+    $this->fs->shouldReceive('hasSofiaContact')->twice()->with('1001', $this->domain)->andReturn(true, false);
 
     $this->withToken($token)->getJson('/api/mobile/v1/extensions')
         ->assertOk()->assertJsonPath('data.0.registered', false);
     $this->getJson('/api/mobile/v1/extensions')
         ->assertOk()->assertJsonPath('data.0.registered', true);
+    $this->getJson('/api/mobile/v1/extensions')
+        ->assertOk()->assertJsonPath('data.0.registered', false);
+});
+
+it('reports a revoked Sofia contact as unregistered even while the core snapshot is stale', function () {
+    $this->fs->shouldReceive('connect')->once()->andReturn(true);
+    $this->fs->shouldReceive('hasSofiaContact')->once()->with('1001', $this->domain)->andReturn(false);
+    $this->fs->shouldNotReceive('getRegistrations');
+    $this->fs->shouldReceive('disconnect')->once();
+
+    $this->actingAs($this->admin)->getJson('/pbx/extensions/'.$this->extension->id.'/status')
+        ->assertOk()->assertJson(['registered' => false, 'status' => 'not_registered']);
 });
 
 it('rolls back a new account when FreeSWITCH does not see it after reloading XML', function () {

@@ -378,10 +378,21 @@ class ExtensionService
             return ['registered' => false, 'status' => 'pbx_unavailable'];
         }
 
-        $registrations = $this->fs->getRegistrations();
-        $this->fs->disconnect();
-
         $domain = $this->resolveDomain($extension);
+        try {
+            $contact = $this->fs->hasSofiaContact($extension->number, $domain);
+            if ($contact !== true) {
+                return [
+                    'registered' => false,
+                    'status' => $contact === false ? 'not_registered' : 'pbx_unavailable',
+                    'domain' => $domain,
+                ];
+            }
+
+            $registrations = $this->fs->getRegistrations();
+        } finally {
+            $this->fs->disconnect();
+        }
 
         foreach ($registrations as $reg) {
             if (FreeSwitchService::registrationIdentity($reg) === $extension->number . '@' . strtolower($domain)) {
@@ -395,7 +406,7 @@ class ExtensionService
             }
         }
 
-        return ['registered' => false, 'status' => 'not_registered', 'domain' => $domain];
+        return ['registered' => true, 'domain' => $domain];
     }
 
     private function restoreAfterFailure(Extension $extension, string $domain, ?string $snapshot): bool

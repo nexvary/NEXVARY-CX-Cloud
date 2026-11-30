@@ -90,7 +90,7 @@ cp "$emulator_log" "$android_results/emulator.log"
 # DDMLib's emulator console discovery cannot filter it out before execution.
 adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/debug/app-debug.apk
 adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s "$ANDROID_SERIAL" shell am instrument -w -r \
+adb -s "$ANDROID_SERIAL" shell am instrument --user "$ANDROID_TEST_USER" -w -r \
   -e class "com.nexvary.cx.$test_class" \
   -e pbxUrl https://localhost:8443/ \
   -e pbxCertificate "$certificate" \
