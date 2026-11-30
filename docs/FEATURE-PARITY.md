@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**43 / 226 = 19.03%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**46 / 226 = 20.35%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 108 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 105 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 0 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 43 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 46 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -22,20 +22,20 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | --- | --- | --- | --- | --- | --- |
 | CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] Debian/Ubuntu stage tests, [L66] Debian 12.15 source build, systemd, authenticated ESL and libpq 19 runtime | Finish clean native application setup and repeat on the supported Ubuntu path. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
-| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L57] pin validation and installed marker boundary, [L60] staged checkout activation with preserved settings and media | Run supported old-version upgrades with data preservation. |
+| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] actual native upgrade from an installed earlier Git revision to a CI candidate retained login, settings and media | Run the supported published-version upgrade path. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [L68] private-domain HTTP redirect, trusted HTTPS and native wizard | Verify public DNS, TLS renewal and reachability. |
 | CX01-005 | Setup wizard | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium, PostgreSQL and Redis wizard runs in Arabic and English | — |
 | CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
 | CX01-008 | Certificate reuse | Verified | `installer/lib/nginx.sh` | [L68] full native installation retained the preexisting certificate fingerprint with a trusted TLS connection, [L26] repeated reuse fixture | — |
-| CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] configuration recovery, [L60] failed asset build leaves active source, configuration and media in place | Induce a full failed upgrade and restore DB and services. |
-| CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Prove database and service recovery with persistent user data. |
+| CX01-009 | Rollback | Verified | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] real failed native upgrade retained the earlier installed marker, followed by operator rollback and service checks | — |
+| CX01-010 | Migration and recovery | Verified | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [L56] PostgreSQL interruption fixture and [L70] restore from failed native migration, then successful migration and persistent owner login | — |
 | CX01-011 | Clean install test | Verified | `installer/nexvary-install.sh`, `app/Http/Controllers/Install/WizardController.php` | [L68] first application install from an empty installation path in a native Debian 12 VM, followed by wizard completion and owner login | — |
 | CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Induce OS and service installation failures. |
 | CX01-013 | Dependency validation and service package installation | Verified | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [L68] unattended Debian 12 installer with Nginx, PHP-FPM, PostgreSQL, Redis, FreeSWITCH, Node and the application systemd units, verified through the wizard | — |
 | CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [L64] PostgreSQL, Redis, Nginx and PHP-FPM restarted on an independent native Bookworm guest with restored fixture data. | Verify FreeSWITCH and application services after a native launch and upgrade. |
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private configuration snapshots, [L59] required local PostgreSQL archive, manifest and restore to a separate fixture database | Exercise backup and recovery during a real cross-revision native upgrade. |
+| CX01-016 | Backup before native upgrade | Verified | `installer/lib/detect.sh` | [L70] the real upgrade captured a checksummed PostgreSQL and switch/application snapshot before deployment, and the archive restored the prior database | — |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
 | CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [L60] Debian filesystem checks, [L65] source remains readable by PHP-FPM under a restrictive installer umask | Run full bootstrap and registration outside Docker. |
 
@@ -155,7 +155,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-008 | Menu configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [Q8] ESL health and [L3] real read-only managed-mode probe | Verify alerting and degraded service across deployment modes. |
-| CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] managed-mode rejection, [L58] installation-owner authorization and ESL acknowledgement checks | Exercise a valid restart on a disposable native installation. |
+| CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [L58] installation-owner authorization, [L71] native engine rejection of the old opcode and corrected restart request | Observe a complete authorized restart and resumed operation on the native installation. |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L64] independent encrypted PostgreSQL recovery, [L69] active HTTPS certificate links and private key archived and restored | Prove complete native recovery and calls after restart. |
@@ -395,6 +395,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l67"></a>L67 | Native Debian 12 application-only probe built Composer and Vite for two Git revisions and preserved sample data through replacement. The existing CI update archive was separately checked against its build digest and `installer/RELEASE` pin. | [`954f54a`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/954f54a60cdbe0812dc02f3e1799740b4324521e) | [Archive CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46429089006) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-freeswitch-runtime) |
 | <a id="l68"></a>L68 | Clean application install in a Debian 12.15 systemd VM with a preseeded certificate. The installed revision, services, database migrations, setup probes, trusted HTTPS and owner dashboard were exercised in one deployment. | [`9b86e99`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9b86e99996e63abdfab4474ba1bf0dd9e51a876f) | [Native install evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-application-setup) |
 | <a id="l69"></a>L69 | Debian 12 real-Nginx fixture preserved the active TLS symlinks and their protected archive targets, checked the restored fingerprint and rejected an unrelated key path. | V1 mission 1 on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-tls-recovery-material) |
+| <a id="l70"></a>L70 | Native cross-revision upgrade using the existing checked CI archive. PostgreSQL rejected an induced duplicate table; an operator verified the snapshot, restored the earlier checkout and database, and confirmed owner login. The corrected upgrade preserved the key, media and login. | [`954f54a`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/954f54a60cdbe0812dc02f3e1799740b4324521e) | [Native rollback evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-upgrade-and-rollback) |
+| <a id="l71"></a>L71 | Native FreeSWITCH 1.10.11 returned a usage error for `fsctl restart`. The corrected command follows the pinned switch's command syntax and passed 17 authorization and acknowledgement tests against PostgreSQL with simulated ESL. | V1 mission 1 on draft PR #10 | [Restart tests](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-restart-command) |
 
 [T]: #t
 [A7]: #a7
@@ -470,3 +472,5 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L67]: #l67
 [L68]: #l68
 [L69]: #l69
+[L70]: #l70
+[L71]: #l71

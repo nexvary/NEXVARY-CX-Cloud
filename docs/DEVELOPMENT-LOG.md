@@ -859,3 +859,12 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 ## 2026-11-30 — V1 mission 1 TLS recovery material
 
 - CX07-013. The native Nginx site used a certificate under `/etc/letsencrypt/live/`, which the backup had omitted. The exporter now records the active certificate and private-key paths plus their resolved archive targets. It rejects a target outside the supported certificate directories and keeps ACME account data outside the archive. The real-Nginx Debian 12 certificate fixture restored relative links, the original fingerprint and mode-0600 private key from its archive.
+
+## 2026-11-30 — V1 mission 1 native upgrade and rollback
+
+- CX01-003, CX01-009, CX01-010 and CX01-016. The existing verified CI archive for `954f54a60cdbe0812dc02f3e1799740b4324521e` upgraded the actual Debian 12 installation from `9b86e99996e63abdfab4474ba1bf0dd9e51a876f`. A deliberate duplicate `tenant_user_groups` table produced PostgreSQL SQLSTATE `42P07`. The failed migration left the earlier installed-revision marker in place and reported its pre-upgrade snapshot.
+- The operator verified the snapshot manifest, transactionally imported the database into a fresh database, stopped application writers, selected the restored database, restored the previous protected checkout and FreeSWITCH configuration, and restarted the services. The application key and sample media matched, and the original owner reached the authenticated dashboard. With the intentionally injected table removed, rerunning the same archive completed the migrations and recorded `954f54a`. The owner and media persisted. CX01-009, CX01-010 and CX01-016 are Verified. A supported published-version upgrade remains open.
+
+## 2026-11-30 — V1 mission 1 native restart command
+
+- CX07-010. The native engine issued its usage response for the legacy `fsctl restart` command. The authorized route now submits `fsctl shutdown restart` using the pinned FreeSWITCH command syntax and retains the ESL acknowledgement check. The Debian 12 PostgreSQL suite passed 17 tests and 244 assertions with simulated ESL. Observing the complete native restart remains open.

@@ -145,7 +145,7 @@ it('blocks direct XML writes, reload commands and restart commands', function ()
 
     $service = app(FreeSwitchService::class);
     expect($service->api('reloadxml'))->toBeFalse()
-        ->and($service->bgapi('fsctl restart'))->toBeFalse();
+        ->and($service->bgapi('fsctl shutdown restart'))->toBeFalse();
 });
 
 it('shows the live call count then refreshes it after hangup', function () {
@@ -199,7 +199,7 @@ it('denies a tenant administrator the standalone host-wide restart', function ()
 it('reports an acknowledged standalone restart request to the installation owner', function () {
     config(['nexvary.freeswitch.fusionpbx' => false]);
     $service = $this->mock(FreeSwitchService::class);
-    $service->shouldReceive('bgapi')->with('fsctl restart')->once()
+    $service->shouldReceive('bgapi')->with('fsctl shutdown restart')->once()
         ->andReturn("Content-Type: command/reply\nReply-Text: +OK Job-UUID: ".Str::uuid()."\n\n");
     $service->shouldReceive('disconnect')->once();
 
@@ -211,7 +211,7 @@ it('reports an acknowledged standalone restart request to the installation owner
 it('reports a missing or rejected restart acknowledgement as an error', function (string|false $reply) {
     config(['nexvary.freeswitch.fusionpbx' => false]);
     $service = $this->mock(FreeSwitchService::class);
-    $service->shouldReceive('bgapi')->with('fsctl restart')->once()->andReturn($reply);
+    $service->shouldReceive('bgapi')->with('fsctl shutdown restart')->once()->andReturn($reply);
     $service->shouldReceive('disconnect')->once();
 
     $this->actingAs(fusionPbxAdministrator())->post('/settings/server/freeswitch/restart')

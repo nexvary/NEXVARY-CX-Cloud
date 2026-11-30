@@ -170,7 +170,7 @@ class ServerController extends Controller
         abort_unless($request->user()->hasRole('superadmin'), 403);
 
         try {
-            $reply = $this->pbx->bgapi('fsctl restart');
+            $reply = $this->pbx->bgapi('fsctl shutdown restart');
         } finally {
             $this->pbx->disconnect();
         }
