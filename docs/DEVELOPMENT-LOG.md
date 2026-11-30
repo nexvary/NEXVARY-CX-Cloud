@@ -868,3 +868,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 ## 2026-11-30 — V1 mission 1 native restart command
 
 - CX07-010. The native engine issued its usage response for the legacy `fsctl restart` command. The authorized route now submits `fsctl shutdown restart` using the pinned FreeSWITCH command syntax and retains the ESL acknowledgement check. The Debian 12 PostgreSQL suite passed 17 tests and 244 assertions with simulated ESL. Observing the complete native restart remains open.
+
+## 2026-11-30 — V1 mission 1 PHP-FPM provisioning namespace
+
+- CX01-018. Native extension creation returned HTTP 500 with `EROFS` at the directory lock. Unix group access was correct, but the Debian PHP-FPM unit mounts `/usr` and `/etc` read-only through `ProtectSystem=full`. The installer now adds systemd write exceptions only for the same configuration paths it assigns to the dedicated PBX group. The encrypted backup includes the drop-in.
+- On the native guest, the exact service helper restarted PHP-FPM with the original `ProtectSystem=full` and the limited write paths. A mount-namespace probe created and removed a test file in the provisioned directory as `nexvary`, while the switch configuration root remained read-only. The standalone Unix permissions and staged upgrade fixture passed again. Native SIP registration remains a separate acceptance check.

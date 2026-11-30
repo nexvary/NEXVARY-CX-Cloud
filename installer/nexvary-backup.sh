@@ -62,6 +62,8 @@ for path in \
   /etc/redis/redis.conf /etc/redis.conf \
   /etc/nginx/conf.d/nexvary-cx.conf \
   /etc/php/8.3/fpm/pool.d/nexvary-cx.conf \
+  /etc/systemd/system/php8.3-fpm.service.d/90-nexvary-standalone-pbx.conf \
+  /etc/systemd/system/php-fpm.service.d/90-nexvary-standalone-pbx.conf \
   /etc/systemd/system/freeswitch.service \
   /etc/systemd/system/nexvary-queue.service \
   /etc/systemd/system/nexvary-scheduler.service \

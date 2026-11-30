@@ -137,6 +137,36 @@ NGINX
 
 # ── PHP-FPM pool configuration ────────────────────────────────────────────────
 
+nx_configure_php_fpm_pbx_paths() {
+  local service="$1" configuration dir
+  local dropin="/etc/systemd/system/${service}.d/90-nexvary-standalone-pbx.conf"
+  local -a writable=()
+
+  if ! grep -Fxq 'FREESWITCH_MANAGE_TENANT_XML=true' /etc/nexvary/freeswitch.conf 2>/dev/null; then
+    if [[ -f "$dropin" ]]; then
+      rm -- "$dropin"
+      systemctl daemon-reload
+    fi
+    return 0
+  fi
+
+  configuration=$(nx_upgrade_freeswitch_configuration)
+  [[ -f "$configuration/freeswitch.xml" && ! -L "$configuration" ]] ||
+    nx_fatal "The managed FreeSWITCH configuration path is invalid."
+  while IFS= read -r dir; do
+    [[ -d "$configuration/$dir" && ! -L "$configuration/$dir" ]] ||
+      nx_fatal "The managed FreeSWITCH directory $dir is missing or symbolic."
+    writable+=("$configuration/$dir")
+  done < <(nx_managed_pbx_directories)
+
+  # PHP-FPM packages may mount /usr and /etc read-only with ProtectSystem=full.
+  # Exempt only the paths already writable by the dedicated PBX group.
+  install -d -o root -g root -m 0755 "$(dirname -- "$dropin")"
+  printf '[Service]\nReadWritePaths=%s\n' "${writable[*]}" > "$dropin"
+  chmod 0644 "$dropin"
+  systemctl daemon-reload
+}
+
 nx_configure_php_fpm() {
   nx_step "Configuring PHP-FPM pool for NEXVARY"
 
@@ -186,10 +216,11 @@ FPM
   # unaffected.  The nexvary-cx pool uses its own socket and pool name.
 
   # Start/restart PHP-FPM
-  local fpm_svc; fpm_svc="$(systemctl list-units 'php*-fpm*' --no-legend 2>/dev/null | awk '{print $1}' | head -1)"
+  local fpm_svc; fpm_svc="$(systemctl list-units 'php*-fpm.service' --no-legend 2>/dev/null | awk '{print $1}' | head -1)"
   if [[ -n "$fpm_svc" ]]; then
-    systemctl enable "$fpm_svc" --now 2>/dev/null || true
-    systemctl restart "$fpm_svc" 2>/dev/null || true
+    nx_configure_php_fpm_pbx_paths "$fpm_svc"
+    systemctl enable "$fpm_svc" --now
+    systemctl restart "$fpm_svc"
   fi
 
   nx_ok "PHP-FPM pool 'nexvary-cx' configured"

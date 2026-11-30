@@ -14,6 +14,7 @@ useradd --system --user-group freeswitch
 useradd --system --user-group nx-pbx-fixture
 readonly NX_APP_USER=nx-pbx-fixture
 nx_fatal() { printf '%s\n' "$*" >&2; exit 1; }
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/detect.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/freeswitch.sh"
 
 mkdir -p "$tmp/config/sip_profiles"

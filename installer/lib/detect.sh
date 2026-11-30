@@ -289,6 +289,10 @@ nx_upgrade_freeswitch_configuration() {
   esac
 }
 
+nx_managed_pbx_directories() {
+  printf '%s\n' directory dialplan dialplan/public sip_profiles/external ivr_menus
+}
+
 nx_backup_nginx_tls_paths() {
   local nginx_config="$1" certificate resolved
   [[ -r "$nginx_config" ]] || return 0

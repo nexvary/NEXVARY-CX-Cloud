@@ -37,7 +37,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX01-016 | Backup before native upgrade | Verified | `installer/lib/detect.sh` | [L70] the real upgrade captured a checksummed PostgreSQL and switch/application snapshot before deployment, and the archive restored the prior database | — |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
-| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [L60] Debian filesystem checks, [L65] source remains readable by PHP-FPM under a restrictive installer umask | Run full bootstrap and registration outside Docker. |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/lib/nginx.sh`, `installer/tests/test-standalone-pbx.sh` | [L65] protected app source, [L72] native PHP-FPM can write provisioned switch paths with the switch configuration root read-only | Finish tenant registration outside Docker. |
 
 ## CX02 — Core PBX
 
@@ -397,6 +397,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l69"></a>L69 | Debian 12 real-Nginx fixture preserved the active TLS symlinks and their protected archive targets, checked the restored fingerprint and rejected an unrelated key path. | V1 mission 1 on draft PR #10 | [Fixture](../installer/tests/test-existing-certificate.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-tls-recovery-material) |
 | <a id="l70"></a>L70 | Native cross-revision upgrade using the existing checked CI archive. PostgreSQL rejected an induced duplicate table; an operator verified the snapshot, restored the earlier checkout and database, and confirmed owner login. The corrected upgrade preserved the key, media and login. | [`954f54a`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/954f54a60cdbe0812dc02f3e1799740b4324521e) | [Native rollback evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-upgrade-and-rollback) |
 | <a id="l71"></a>L71 | Native FreeSWITCH 1.10.11 returned a usage error for `fsctl restart`. The corrected command follows the pinned switch's command syntax and passed 17 authorization and acknowledgement tests against PostgreSQL with simulated ESL. | V1 mission 1 on draft PR #10 | [Restart tests](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-restart-command) |
+| <a id="l72"></a>L72 | Native extension provisioning initially returned HTTP 500 because PHP-FPM mounted the switch directory read-only. The service maintained `ProtectSystem=full`, mounted the existing PBX group paths writable, and let the runtime account create a file only in the intended directory. | V1 mission 1 on draft PR #10 | [Installer](../installer/lib/nginx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-php-fpm-provisioning-namespace) |
 
 [T]: #t
 [A7]: #a7
@@ -474,3 +475,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L69]: #l69
 [L70]: #l70
 [L71]: #l71
+[L72]: #l72

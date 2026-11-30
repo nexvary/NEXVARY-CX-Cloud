@@ -378,12 +378,12 @@ nx_prepare_managed_freeswitch() {
     fi
   done
 
-  for dir in directory dialplan dialplan/public sip_profiles/external ivr_menus; do
+  while IFS= read -r dir; do
     [[ ! -L "$conf/$dir" ]] || nx_fatal "Cannot use a symbolic link for a managed FreeSWITCH directory."
     mkdir -p "$conf/$dir"
     chgrp nexvary-pbx "$conf/$dir"
     chmod 2770 "$conf/$dir"
-  done
+  done < <(nx_managed_pbx_directories)
   sed -i \
     -e '/^[[:space:]]*<param name="force-register-domain"/d' \
     -e '/^[[:space:]]*<param name="force-register-db-domain"/d' \
