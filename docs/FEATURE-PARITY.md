@@ -43,7 +43,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX02-001 | Extensions | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [D7] worker recovery and [L84] native Debian lifecycle, rotation and observed Web/Mobile registration state | Complete sustained concurrent load and legacy migration acceptance. |
+| CX02-001 | Extensions | Partial | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionLifecycleRegressionTest.php` | [D7] worker recovery, [L84] native lifecycle and observed status, [L87] measured two-call native lab sample | Complete sustained concurrent load and legacy migration acceptance. |
 | CX02-002 | SIP credentials | Verified | `app/Services/PBX/ExtensionService.php`, `tests/Feature/ExtensionCommitFailureTest.php` | [L78] encrypted native recovery and retained registrations, [L84] non-secret edit preserved the credential and re-enable and rotation rejected obsolete credentials | — |
 | CX02-003 | Registration | Verified | `.github/workflows/docker-integration-test.yml`, `app/Services/PBX/FreeSwitchService.php` | [D9] lab, valid and invalid SIPp registration and cross-tenant denial | — |
 | CX02-004 | Gateways / trunks | Partial | `app/Services/PBX/TrunkLifecycleService.php`, `tests/Feature/TrunkLifecycleTest.php` | [D9] real Sofia lifecycle, [L84] native Digest registrar reuse, rejection and rotation plus UDP and TCP INVITEs to a local fixture | Verify SIP TLS transport and authorized external carrier cases. |
@@ -412,6 +412,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l84"></a>L84 | The restored native Debian switch exercised extension create, non-secret edit, registration, disable, re-enable, rotation and deletion. Web and Mobile agreed with the current Sofia contact. A local Digest registrar verified gateway password retention and recovery, and the switch sent expected UDP and TCP INVITEs. | V1 mission 2 on draft PR #10 | [Extension and gateway evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-native-core-pbx) |
 | <a id="l85"></a>L85 | A synthetic E.164 DID dialed into native Sofia, reached the owning tenant extension and carried two-way RTP. SIP Call-ID and FreeSWITCH UUID were matched to an inbound PostgreSQL CDR. Native Web rejected a foreign destination and normalized duplicate. | V1 mission 2 on draft PR #10 | [DID and CDR evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-native-core-pbx) |
 | <a id="l86"></a>L86 | A scoped owner bearer exercised organization create, rename, suspend, reactivate and decommission on the native switch. Tenant-admin access was denied. Android API 35 completed the organization controls and existing device scenarios. | [`7357705`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/7357705a6a8067e66486aace5a23adf611f5f73a) | [Android device run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46488323605) and [native lifecycle evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-native-core-pbx) |
+| <a id="l87"></a>L87 | The restored standalone QEMU guest ran two concurrent SIP calls with bidirectional RTP while recording setup time, rate, process CPU and RSS, and RTP jitter counters. The verified recovery volume booted again and both retained media hashes passed. | [`4b926dc`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4b926dca9662080b55d92de8bd0778cec157f979), native staged PHP paths | [Limited native measurements](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-limited-native-load) |
 
 [T]: #t
 [A7]: #a7
@@ -504,3 +505,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L84]: #l84
 [L85]: #l85
 [L86]: #l86
+[L87]: #l87

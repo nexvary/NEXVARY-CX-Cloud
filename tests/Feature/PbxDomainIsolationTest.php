@@ -283,21 +283,21 @@ it('1C: DID inbound route is written with tenant domain context', function () {
     [$tenant, $user] = makeIsolatedTenant('did.test.local');
     [$pbx, $config]  = mockExtServices();
 
-    $extId = (string) \Illuminate\Support\Str::uuid();
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1012', 'enabled' => true]);
 
-    $config->shouldReceive('writeInboundRoute')
+    $config->shouldReceive('reconcileInboundRoute')
         ->once()
-        ->withArgs(fn ($route) =>
+        ->withArgs(fn ($route, $enabled) =>
             $route['domain'] === 'did.test.local'
             && $route['did'] === '12125551234'
-            && $route['destination'] === $extId
-        );
+            && $route['destination'] === $extension->number && $enabled
+        )->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)->post('/pbx/dids', [
         'number'           => '+1 (212) 555-1234',
         'destination_type' => 'extension',
-        'destination_id'   => $extId,
+        'destination_id'   => $extension->id,
         'enabled'          => true,
     ])->assertRedirect('/pbx/dids');
 });
@@ -630,7 +630,8 @@ it('SEC: DID number is globally unique across tenants', function () {
     [$tenantB, $userB] = makeIsolatedTenant('b.did.sec.test');
     [$pbxA, $configA]  = mockExtServices();
 
-    $configA->shouldReceive('deleteInboundRoute')->once();
+    $configA->shouldReceive('reconcileInboundRoute')->once()->withArgs(fn ($route, $enabled) => !$enabled)
+        ->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
     $pbxA->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($userA)->post('/pbx/dids', [
