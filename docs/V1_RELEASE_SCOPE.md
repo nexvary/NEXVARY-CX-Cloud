@@ -1,6 +1,6 @@
 # NEXVARY CX Cloud 1.0 release scope
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 29 Verified and 46 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 31 Verified and 44 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
 
 **Primary installation target:** Debian 12 (Bookworm), one standalone native host. Bookworm is the base of the existing FreeSWITCH source image and passes the installer dependency checks. The Docker/SIPp workflow supplies reproducible lab evidence. Full native install and recovery on clean Debian 12 remain acceptance gates.
 
@@ -45,9 +45,9 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX01-013 | Dependency validation and service package installation | Verified | Run unattended install with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. | [L68](FEATURE-PARITY.md#l68) native dependencies, service units and setup checks on Debian 12 |
 | CX01-014 | Service health after reboot and upgrade | Partial | Run reboot and upgrade checks on native hosts. | [Q8](FEATURE-PARITY.md#q8) browser and local service restart, [D4](FEATURE-PARITY.md#d4) container restart |
 | CX01-016 | Backup before native upgrade | Verified | Capture a snapshot before a cross-revision upgrade and recover the earlier installation. | [L70](FEATURE-PARITY.md#l70) checksummed PostgreSQL and configuration snapshot used for native rollback |
-| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | Run full bootstrap and registration outside Docker. | [I7](FEATURE-PARITY.md#i7) Ubuntu hosted filesystem and configured group permissions |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Verified | Run full bootstrap and registration outside Docker. | [L72](FEATURE-PARITY.md#l72) protected native PHP-FPM paths, [L74](FEATURE-PARITY.md#l74) isolated SIP registration and calls |
 | CX07-009 | Service health | Partial | Verify alerting and degraded service across deployment modes. | [Q8](FEATURE-PARITY.md#q8) ESL health and [L3](FEATURE-PARITY.md#l3) real read-only managed-mode probe |
-| CX07-010 | Authorized service restart | Partial | Exercise a valid restart on a disposable native installation. | [A3](FEATURE-PARITY.md#a3) standalone route and managed-mode rejection |
+| CX07-010 | Authorized service restart | Verified | Exercise a valid restart on a disposable native installation. | [L75](FEATURE-PARITY.md#l75) owner-authenticated restart, runtime uptime reset and tenant-admin denials |
 | CX07-013 | Backup / restore | Partial | Rehearse full system restoration, including protected switch configuration and real calls after service restart. | [L47](FEATURE-PARITY.md#l47) PostgreSQL restored users, extensions, routes and decryptable gateway credentials. |
 | CX07-014 | Updates | Partial | Verify signed updates and recovery on a native system. | [I7](FEATURE-PARITY.md#i7) pinned revision checks |
 
@@ -55,7 +55,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 
 | CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
 | --- | --- | --- | --- | --- |
-| CX07-001 | Tenants / domains | Partial | Verify native SIP boundaries, suspension and decommissioning for populated tenants. | [L62](FEATURE-PARITY.md#l62) organization provisioning, rename and application isolation |
+| CX07-001 | Tenants / domains | Partial | Verify suspension and decommissioning for populated tenants. | [L62](FEATURE-PARITY.md#l62) provision and rename, [L74](FEATURE-PARITY.md#l74) native application and SIP boundaries |
 | CX07-002 | Users / groups | Verified | Exercise tenant membership, role changes and access to groups after restoration. | [L61](FEATURE-PARITY.md#l61) group lifecycle and role reconciliation, [L64](FEATURE-PARITY.md#l64) restored roles and tenant HTTP isolation |
 | CX07-003 | Granular RBAC / ACLs | Partial | Extend least-privilege ACL coverage to all administrative areas. | [A9](FEATURE-PARITY.md#a9) role, token ability and tenant tests |
 | CX07-004 | MFA / recovery | Verified | Active client role changes and device revocation are tracked independently. | [L30](FEATURE-PARITY.md#l30) PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied |

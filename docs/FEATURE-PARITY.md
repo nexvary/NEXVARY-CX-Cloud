@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**46 / 226 = 20.35%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**48 / 226 = 21.24%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 105 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 103 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 0 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 46 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 48 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -37,7 +37,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX01-016 | Backup before native upgrade | Verified | `installer/lib/detect.sh` | [L70] the real upgrade captured a checksummed PostgreSQL and switch/application snapshot before deployment, and the archive restored the prior database | — |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
-| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/lib/nginx.sh`, `installer/tests/test-standalone-pbx.sh` | [L72] protected PHP-FPM write exceptions, [L73] native switch retains its PBX configuration group | Finish tenant registration outside Docker. |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Verified | `installer/lib/freeswitch.sh`, `installer/lib/nginx.sh`, `installer/tests/test-standalone-pbx.sh` | [L72] scoped PHP-FPM writes, [L73] switch runtime group, and [L74] native registration, rejected foreign credentials and scoped calls | — |
 
 ## CX02 — Core PBX
 
@@ -146,7 +146,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX07-001 | Tenants / domains | Partial | `app/Http/Controllers/Settings/OrganizationController.php`, `tests/Feature/TenantIsolationTest.php` | [L62] owner can provision and rename organizations, and tenant administrators are scoped to their own organization | Verify native SIP boundaries, suspension and decommissioning for populated tenants. |
+| CX07-001 | Tenants / domains | Partial | `app/Http/Controllers/Settings/OrganizationController.php`, `tests/Feature/TenantIsolationTest.php` | [L62] provision and rename organizations, [L74] native account and extension isolation, including SIP credential rejection | Verify suspension and decommissioning for populated tenants. |
 | CX07-002 | Users / groups | Verified | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [L61] group lifecycle and role reconciliation, [L64] restored administrator and agent records enforced the same HTTP access and tenant boundary on a second Debian VM | — |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
 | CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
@@ -155,7 +155,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-008 | Menu configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [Q8] ESL health and [L3] real read-only managed-mode probe | Verify alerting and degraded service across deployment modes. |
-| CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [L58] installation-owner authorization, [L71] native engine rejection of the old opcode and corrected restart request | Observe a complete authorized restart and resumed operation on the native installation. |
+| CX07-010 | Authorized service restart | Verified | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [L75] both tenant administrators denied, owner received ESL acknowledgement and native switch uptime reset | — |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L64] independent encrypted PostgreSQL recovery, [L69] active HTTPS certificate links and private key archived and restored | Prove complete native recovery and calls after restart. |
@@ -399,6 +399,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l71"></a>L71 | Native FreeSWITCH 1.10.11 returned a usage error for `fsctl restart`. The corrected command follows the pinned switch's command syntax and passed 17 authorization and acknowledgement tests against PostgreSQL with simulated ESL. | V1 mission 1 on draft PR #10 | [Restart tests](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-restart-command) |
 | <a id="l72"></a>L72 | Native extension provisioning initially returned HTTP 500 because PHP-FPM mounted the switch directory read-only. The service maintained `ProtectSystem=full`, mounted the existing PBX group paths writable, and let the runtime account create a file only in the intended directory. | V1 mission 1 on draft PR #10 | [Installer](../installer/lib/nginx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-php-fpm-provisioning-namespace) |
 | <a id="l73"></a>L73 | Native FreeSWITCH initially lost its configured secondary group when dropping privileges. The migrated systemd unit started as the restricted switch user and retained `nexvary-pbx` in the live process. | V1 mission 1 on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-freeswitch-runtime-group) |
+| <a id="l74"></a>L74 | Native Debian 12 with two separate tenant logins, extension directories, SIPp registrations, a foreign Digest rejection and bidirectional RTP on two calls. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [SIP and tenant evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-tenant-calls-and-restart) |
+| <a id="l75"></a>L75 | The installation owner authenticated over HTTPS, received a genuine ESL acknowledgement, and saw FreeSWITCH resume with uptime reduced from 232 to 4 seconds. Tenant administrators received HTTP 403. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) | [Restart evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-tenant-calls-and-restart) |
 
 [T]: #t
 [A7]: #a7
@@ -478,3 +480,5 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L71]: #l71
 [L72]: #l72
 [L73]: #l73
+[L74]: #l74
+[L75]: #l75
