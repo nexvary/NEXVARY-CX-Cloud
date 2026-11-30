@@ -23,7 +23,7 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 
 The managed FreeSWITCH source installer enables authenticated CDR delivery when the installer configures HTTPS. FreeSWITCH verifies the application's hostname and certificate and uses the generated shared credential. For `--https=self`, keep the generated public certificate at the installed path so FreeSWITCH can verify the site's identity. Configure the host to resolve the HTTPS name to the intended site.
 
-Failed deliveries are written by FreeSWITCH to its private `log/cdr-failed` directory. Preserve the spool as call data and restrict access to authorized operators. Native outage recovery and replay are still acceptance checks.
+Failed deliveries are written by FreeSWITCH to its private `log/cdr-failed` directory. Preserve the spool as call data and restrict access to authorized operators. The SIPp lab verified outage spooling and two authenticated HTTPS submissions that produced one record after recovery. Repeat that check on the native acceptance host.
 
 ## Recovery and release checks
 

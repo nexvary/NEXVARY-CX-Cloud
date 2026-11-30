@@ -19,6 +19,8 @@ readonly NX_FS_BUILD_VERSION='v1.10.11'
 readonly NX_FS_SOURCE_REVISION='f24064f7c9c2b939226712d3f498c17931386589'
 readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182115afd1840b6928005'
 readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
+readonly NX_FS_PGSQL_PATCH_SHA256='474118a53b38ead60139a78dff39b22c9dbbf6ab6ebf89679f660d9494a276c0'
+readonly NX_FS_PATCHED_PGSQL_SHA256='a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e'
 readonly NX_FS_MODULE_MANIFEST_SHA256='e1298d8fc62ee74618c5a786d7334c85bb7136ba4bbff72c6013d9e0d0b35bdc'
 readonly NX_FS_SPANDSP_REVISION='0d2e6ac65e0e8f53d652665a743015a88bf048d4'
 readonly NX_FS_SPANDSP_SHA256='151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5'
@@ -108,8 +110,9 @@ _nx_install_freeswitch_signalwire_debian() {
 
 # ── Path 2: Source build (no token) ───────────────────────────────────────────
 
-nx_apply_freeswitch_hold_patch() {
-  local source_dir="$1" installer_dir patch digest media_digest
+nx_apply_freeswitch_patches() {
+  local source_dir="$1" installer_dir patch digest media_digest pgsql_digest
+  local pgsql=src/mod/databases/mod_pgsql/mod_pgsql.c
   installer_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   patch="${installer_dir}/patches/local-audio-hold.patch"
   if [[ ! -f "$patch" ]]; then
@@ -124,17 +127,28 @@ nx_apply_freeswitch_hold_patch() {
     return 1
   fi
 
-  if git -C "$source_dir" diff --quiet HEAD --; then
+  if git -C "$source_dir" diff --quiet HEAD -- src/switch_core_media.c; then
     git -C "$source_dir" apply --unidiff-zero "$patch" || return 1
   fi
-  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != 'src/switch_core_media.c' ]] ||
+  local pgsql_patch="$installer_dir/patches/freeswitch-pgsql-chunked-rows.patch"
+  if [[ ! -f "$pgsql_patch" ]] || ! read -r pgsql_digest _ < <(sha256sum "$pgsql_patch") ||
+     [[ "$pgsql_digest" != "$NX_FS_PGSQL_PATCH_SHA256" ]]; then
+    nx_fatal "The pinned FreeSWITCH PostgreSQL patch is missing or has an unexpected checksum."
+    return 1
+  fi
+  if git -C "$source_dir" diff --quiet HEAD -- "$pgsql"; then
+    git -C "$source_dir" apply "$pgsql_patch" || return 1
+  fi
+  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != "$pgsql"$'\n'src/switch_core_media.c ]] ||
      ! read -r media_digest _ < <(sha256sum "$source_dir/src/switch_core_media.c") ||
-     [[ "$media_digest" != "$NX_FS_PATCHED_MEDIA_SHA256" ]]; then
-    nx_fatal "The FreeSWITCH checkout has changes outside the pinned hold patch."
+     [[ "$media_digest" != "$NX_FS_PATCHED_MEDIA_SHA256" ]] ||
+     ! read -r pgsql_digest _ < <(sha256sum "$source_dir/$pgsql") ||
+     [[ "$pgsql_digest" != "$NX_FS_PATCHED_PGSQL_SHA256" ]]; then
+    nx_fatal "The FreeSWITCH checkout differs from the approved patched revision."
     return 1
   fi
 
-  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold patch $digest"
+  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold and PostgreSQL patches"
 }
 
 nx_stage_freeswitch_module_manifest() {
@@ -226,7 +240,7 @@ nx_install_freeswitch_from_source() {
     nx_info "FreeSWITCH source already present at ${src_dir}"
   fi
 
-  nx_apply_freeswitch_hold_patch "$src_dir"
+  nx_apply_freeswitch_patches "$src_dir"
   nx_stage_freeswitch_module_manifest "$src_dir"
 
   pushd "${src_dir}" > /dev/null
