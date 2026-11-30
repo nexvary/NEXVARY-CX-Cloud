@@ -29,6 +29,14 @@ Failed deliveries are written by FreeSWITCH to its private `log/cdr-failed` dire
 
 Record results for database backup, protected configuration backup and restore to a disposable host before accepting the system. Verify the restored users, SIP credentials and routes by registering the phones and placing new calls. Preserve the database, encrypted credential material and tenant configuration together, and restrict backup access. Use the package's pinned upgrade procedure and verify the same acceptance cases after upgrade and failed-upgrade rollback.
 
+The installer bundle includes an encrypted export for the standalone native layout. Pause provisioning changes while collecting the database and configuration. Run it with the recovery public key and an existing root-owned mode-0700 destination. Hold the corresponding private key on the recovery system.
+
+```bash
+sudo bash installer/nexvary-backup.sh /path/to/recovery-public-key.asc /path/to/private-backups
+```
+
+On the recovery system, verify the outer `SHA256SUMS` before decrypting. Extract the decrypted envelope into a private staging directory and verify its inner `SHA256SUMS`. Match the application commit, PostgreSQL version and switch configuration path in `RECOVERY` to the isolated restore target. The host configuration archive contains sensitive files. Inspect its inventory before applying the relevant files to that target. Public certificate renewal credentials remain with their certificate operator.
+
 The following database commands assume that PostgreSQL client authentication is configured, `NEXVARY_SOURCE_DB` names the database being backed up, and `NEXVARY_RESTORE_DB` names an empty database on a disposable PostgreSQL instance. Run them in a private backup directory. Keep the Laravel application key in separately protected storage so the restored app can decrypt its credentials.
 
 ```bash

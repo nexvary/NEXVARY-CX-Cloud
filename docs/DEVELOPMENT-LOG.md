@@ -781,3 +781,10 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The installer selects the managed source-layout switch configuration for pre-upgrade snapshots when that layout is recorded or is the only installed layout. New snapshots write a private SHA-256 manifest. Rollback checks it and reads the switch archive before applying any application files. Legacy snapshots without a manifest also undergo archive validation.
 - `bash installer/tests/test-upgrade-recovery.sh` confirmed valid replay, rejected a simulated archive creation failure, and refused corrupt new and legacy archives without changing the live fixture configuration. This stage does not exercise a database upgrade, a host restore, or a call after rollback. CX07-013 remains Partial.
+
+## 2026-11-30 — V1 encrypted recovery export
+
+- The standalone native bundle now includes an operator-run encrypted backup export. It captures a custom PostgreSQL dump, recovery version metadata and an allowlist of app, switch, media and service configuration. The private staging directory is cleaned up, and the final output uses the operator's OpenPGP public key and contains an external SHA-256 manifest. The decrypted envelope has a separate manifest.
+- An isolated PostgreSQL 16 fixture produced an archive encrypted to a disposable recovery key. Decryption and both SHA-256 checks passed. The host archive included the installed revision, app environment, source-layout switch configuration and a sound fixture. The database restored into a separate empty database with both synthetic tenant rows. Native host recovery, key custody acceptance, post-restore SIP and an actual upgrade and rollback remain open.
+- In a separate SIPp/FreeSWITCH lab check, the new CDR command rendered the XML used for authenticated delivery over trusted HTTPS. PostgreSQL returned the matching live hangup UUID, tenant and normal clearing. The protected CLI credential profile also passed a live ESL probe. The hosted native installer path and the delivery outage matrix remain open.
+- Full PostgreSQL regression passed 306 tests and 2,201 assertions.

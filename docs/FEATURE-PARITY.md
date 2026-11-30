@@ -158,7 +158,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] standalone route and managed-mode rejection | Exercise a valid restart on a disposable native installation. |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L53] native configuration snapshot and corruption detection | Add protected scheduled backups and prove full configuration and service restoration. |
+| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L53] native configuration snapshot and corruption detection; [L54] encrypted export, verified integrity and fixture database import | Prove complete native recovery and calls after restart. |
 | CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-pinned-sha.sh` | [I7] pinned revision checks | Verify signed updates and recovery on a native system. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
@@ -376,9 +376,10 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l48"></a>L48 | FreeSWITCH 1.10.11 source and managed module manifest, with checksum-pinned SpanDSP 3.0.0 and Sofia-SIP 1.13.19 built and linked in a Debian 12 build container | V1 native installer on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-debian-12-freeswitch-source-build) |
 | <a id="l49"></a>L49 | PostgreSQL HTTP suite with injected reload rejection and separate FreeSWITCH/SIPp inbound and outbound calls with two-way RTP | V1 route lifecycle on draft PR #10 | [Regression](../tests/Feature/PbxDomainIsolationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-dialplan-rule-state) |
 | <a id="l50"></a>L50 | Native guest Node.js and Composer succeeded and continued to FreeSWITCH build. Debian 12 fixture exercised physical file ownership and access decisions for the application paths | V1 installation on draft PR #10 | [Permissions regression](../installer/tests/test-standalone-pbx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-native-application-bootstrap) |
-| <a id="l51"></a>L51 | PostgreSQL tests for native CDR configuration permissions, HTTPS URL, hostname and CA verification, ingestion and deduplication | V1 source installer on draft PR #10 | [Regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-native-cdr-configuration) |
+| <a id="l51"></a>L51 | PostgreSQL tests for native CDR configuration and TLS settings, plus live FreeSWITCH/SIPp HTTPS delivery correlated to the call UUID | V1 source installer on draft PR #10 | [Regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-native-cdr-configuration) |
 | <a id="l52"></a>L52 | PostgreSQL HTTP and migration checks, plus Chromium in Arabic and English | V1 tenant queue assignment on draft PR #10 | [Assignment test](../tests/Feature/PBX/CallQueueAssignmentTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-queue-agent-assignment) |
 | <a id="l53"></a>L53 | Disposable installer fixture with SHA-256 manifest, successful config replay, and new and legacy archive corruption rejected before config changes | V1 upgrade configuration on draft PR #10 | [Regression](../installer/tests/test-upgrade-recovery.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-upgrade-snapshot-integrity) |
+| <a id="l54"></a>L54 | Encrypted OpenPGP export of disposable PostgreSQL and source-layout configuration and sound fixtures, external decryption, both manifests and restore to an empty database | V1 recovery on draft PR #10 | [Exporter](../installer/nexvary-backup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-encrypted-recovery-export) |
 
 [T]: #t
 [A7]: #a7
@@ -438,3 +439,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L51]: #l51
 [L52]: #l52
 [L53]: #l53
+[L54]: #l54

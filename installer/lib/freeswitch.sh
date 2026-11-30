@@ -608,12 +608,15 @@ nx_prepare_native_cdr() (
     response=$("${cli[@]}" -x "$action mod_xml_cdr") || response=''
   fi
   if ! grep -Eq '^[[:space:]]*<load module="mod_xml_cdr"/>' "$modules" ||
-      [[ "$response" != +OK* ]]; then
+      [[ "$response" != +OK* || "$response" == *-ERR* ]] ||
+      [[ "$("${cli[@]}" -x 'module_exists mod_xml_cdr')" != true ]]; then
     mv -f "$password_file/previous-cdr.xml" "$target"
     mv -f "$password_file/previous-modules.xml" "$modules"
     "${cli[@]}" -x 'reloadxml' >/dev/null 2>&1 || true
     if [[ "$loaded" == true ]]; then
       "${cli[@]}" -x 'reload mod_xml_cdr' >/dev/null 2>&1 || true
+    elif [[ "$("${cli[@]}" -x 'module_exists mod_xml_cdr')" == true ]]; then
+      "${cli[@]}" -x 'unload mod_xml_cdr' >/dev/null 2>&1 || true
     fi
     nx_fatal "FreeSWITCH did not activate authenticated HTTPS CDR delivery."
   fi
