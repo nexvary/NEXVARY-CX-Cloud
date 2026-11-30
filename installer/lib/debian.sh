@@ -80,8 +80,16 @@ nx_install_postgresql_debian() {
 
   if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
     local keyring='/usr/share/keyrings/postgresql-keyring.gpg'
-    curl -sSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o "$keyring"
-    chmod 644 "$keyring"
+    local pending_keyring
+    pending_keyring=$(mktemp "${keyring}.XXXXXX") || return 1
+    if ! curl --fail --silent --show-error --location --retry 2 --connect-timeout 10 \
+      https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --batch --yes --dearmor -o "$pending_keyring" \
+      || [[ ! -s "$pending_keyring" ]]; then
+      rm -f -- "$pending_keyring"
+      nx_fatal "Could not download and validate the PostgreSQL archive key. Recheck HTTPS connectivity before retrying."
+      return 1
+    fi
+    chmod 0644 "$pending_keyring" && mv -f -- "$pending_keyring" "$keyring" || return 1
 
     local codename
     codename="$(. /etc/os-release; echo "${VERSION_CODENAME:-$(lsb_release -cs)}")"

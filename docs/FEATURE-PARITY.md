@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] Debian/Ubuntu stage tests, [L66] native FreeSWITCH build with libpq 19 on Debian 12.15, and [L68] complete native application setup | Run a complete native installation on the supported Ubuntu path. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] stage tests, [L68] Debian 12 native setup, [L81] Ubuntu 24.04.5 native detection, PHP installation and PostgreSQL archive-key retry | Complete the native Ubuntu service, wizard, SIP and reboot acceptance. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] actual native upgrade from an installed earlier Git revision to a CI candidate retained login, settings and media | Run the supported published-version upgrade path. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [L68] private-domain HTTP redirect, trusted HTTPS and native wizard | Verify public DNS, TLS renewal and reachability. |
@@ -406,6 +406,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l78"></a>L78 | An independent Debian 12 guest verified and decrypted the encrypted export, restored the database in one transaction, loaded the original TLS identity and switch configuration, rebooted into all seven units, and handled two scoped SIP calls with bidirectional RTP. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Full native restore and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
 | <a id="l79"></a>L79 | Native Debian 12 PostgreSQL and Laravel rejected inactive tenant login, invalidated an idle browser session and bearer token after reactivation, and preserved the other tenant's mobile access. | V1 mission 2 on draft PR #10 | [Tenant access evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-tenant-access) |
 | <a id="l80"></a>L80 | Native Debian 12 OpenSSL verified a temporary publisher's detached signature and exact archive. The isolated updater fixture denied an unknown key, altered metadata, modified archive, incompatible release and lower or reused sequence. It admitted the same signed archive after the stub installer failed. | V1 mission 2 on draft PR #10 | [Signing evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-update-authenticity) |
+| <a id="l81"></a>L81 | An independent Ubuntu 24.04.5 QEMU boot ran the native installer, detected supported Noble and installed PHP 8.3. An interrupted PostgreSQL key download left an empty keyring. The fixed retry replaced it and refreshed the external package index. A disposable native Debian fixture exercised the same interrupted download and retry. | V1 mission 2 on draft PR #10 | [Native Ubuntu retry evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-ubuntu-archive-key-recovery) |
 
 [T]: #t
 [A7]: #a7
@@ -492,3 +493,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L78]: #l78
 [L79]: #l79
 [L80]: #l80
+[L81]: #l81
