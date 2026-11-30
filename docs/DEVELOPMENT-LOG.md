@@ -749,3 +749,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The documented `--https=self` option now generates a certificate with the development hostname in its SAN, installs the existing Nginx HTTPS template and keeps the certificate on rerun. Laravel caches its configuration after the HTTPS URL is written.
 - Before a newly installed standalone switch starts, the installer replaces the upstream shared SIP demo password and restricts access to the variables file. This applies only when the upstream default setting is present.
+
+- On the disposable Bookworm guest, installer logs were initially mode 0644 and the completion path would print the first-visit token into them. New logs are created in mode 0600, and the completion message points the administrator to the protected token file without reading its contents.

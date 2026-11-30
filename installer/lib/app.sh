@@ -311,9 +311,9 @@ EOF
   chmod 600 "$env_file"
   chown "${NX_APP_USER}:${NX_APP_USER}" "$env_file"
 
-  # Save setup token for display at end of installation
+  # Save the setup token for local retrieval by the administrator
   printf '%s' "$setup_token" > /etc/nexvary/setup_token
-  chmod 640 /etc/nexvary/setup_token
+  chmod 600 /etc/nexvary/setup_token
 
   nx_ok ".env generated (APP_KEY set, setup token saved to /etc/nexvary/setup_token)"
   nx_warn "Database and Redis passwords must be set before the browser wizard runs."

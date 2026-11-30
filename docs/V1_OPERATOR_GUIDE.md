@@ -7,7 +7,7 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 1. Check the downloaded archive against its adjacent SHA-256 checksum. Extract the archive and enter its top-level directory.
 2. Run `sha256sum --check --strict SHA256SUMS`. Compare `installer/RELEASE` with the Git commit named on the acceptance package.
 3. Follow the package's top-level `INSTALL.md` for installation and upgrade arguments. Use a disposable host, lab SIP endpoints, and the intended TLS hostname.
-4. Complete the setup wizard and create the administrator. Check HTTPS and the PostgreSQL, Redis and FreeSWITCH status panels. Keep ESL and the data services private.
+4. Retrieve the first-visit token on the host with `sudo cat /etc/nexvary/setup_token`. Enter it in the setup wizard and create the administrator. Check HTTPS and the PostgreSQL, Redis and FreeSWITCH status panels. Keep ESL and the data services private.
 5. Record the installed revision, OS, package hash, firewall policy, service status and results from the first call. Repeat the service and call checks after restart and reboot.
 
 ## Provision and use the PBX

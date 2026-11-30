@@ -23,7 +23,6 @@ set -euo pipefail
 
 INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALLER_LIB="${INSTALLER_DIR}/lib"
-INSTALLER_LOG="/var/log/nexvary-install-$(date +%Y%m%d-%H%M%S).log"
 NX_APP_DIR="${NX_APP_DIR:-/var/www/nexvary-cx}"
 NX_APP_USER="${NX_APP_USER:-nexvary}"
 
@@ -49,7 +48,6 @@ unset _RELEASE_FILE _FILE_SHA
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
-    --https=self)      export NX_HTTPS='selfsigned' ;;
     --https=*)         export NX_HTTPS="${arg#*=}" ;;
     --certbot-email=*) export NX_CERTBOT_EMAIL="${arg#*=}" ;;
     --sw-token=*)      export NX_SW_TOKEN="${arg#*=}" ;;
@@ -79,7 +77,8 @@ source "${INSTALLER_LIB}/detect.sh"
 
 nx_require_root
 
-# Redirect all output to log file as well
+# Keep verbose installer output private to the administrator.
+INSTALLER_LOG=$(mktemp "/var/log/nexvary-install-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
 exec > >(tee -a "$INSTALLER_LOG") 2>&1
 printf "NEXVARY CX Cloud installer — %s\n" "$(date -Iseconds)"
 
@@ -229,7 +228,7 @@ fi
 case "${NX_HTTPS:-}" in
   existing-cert) nx_configure_nginx_https ;;
   certbot)       nx_configure_nginx; nx_configure_https_certbot ;;
-  selfsigned)    nx_configure_https_selfsigned ;;
+  self|selfsigned) nx_configure_https_selfsigned ;;
   *)             nx_configure_nginx ;;
 esac
 nx_cache_app
