@@ -45,11 +45,21 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
+      - name: Record debug APK SHA-256
+        run: |
+          cd android/app/build/outputs/apk/debug
+          sha256sum -- *.apk > SHA256SUMS
+          while IFS= read -r checksum; do
+            printf '::notice title=Debug APK SHA-256::%s\n' "$checksum"
+          done < SHA256SUMS
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: nexvary-cx-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
 

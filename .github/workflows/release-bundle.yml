@@ -151,7 +151,7 @@ jobs:
           tar -czf "${BUNDLE_DIR}.tar.gz" "${BUNDLE_DIR}/"
           sha256sum "${BUNDLE_DIR}.tar.gz" > "${BUNDLE_DIR}.tar.gz.sha256"
           echo "Tarball: $(ls -lh "${BUNDLE_DIR}.tar.gz" | awk '{print $5, $9}')"
-          echo "Checksum: $(cat "${BUNDLE_DIR}.tar.gz.sha256")"
+          printf '::notice title=Release archive SHA-256::%s\n' "$(cat "${BUNDLE_DIR}.tar.gz.sha256")"
           printf '## Release archive SHA-256\n\n```text\n%s\n```\n' \
             "$(cat "${BUNDLE_DIR}.tar.gz.sha256")" >> "$GITHUB_STEP_SUMMARY"
 
