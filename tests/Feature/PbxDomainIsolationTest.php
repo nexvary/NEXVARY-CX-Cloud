@@ -333,12 +333,12 @@ it('1D: creates inbound route and writes FS config', function () {
         'enabled'   => true,
     ]);
 
-    $config->shouldReceive('writeInboundRoute')
+    $config->shouldReceive('reconcileInboundRoute')
         ->once()
-        ->withArgs(fn ($r) =>
+        ->withArgs(fn ($r, $enabled) => $enabled &&
             $r['domain'] === 'routes.test.local'
             && $r['destination'] === '1001'
-        );
+        )->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)->post('/pbx/inbound-routes', [
@@ -370,13 +370,13 @@ it('1D: creates outbound route scoped to tenant domain', function () {
         'enabled'   => true,
     ]);
 
-    $config->shouldReceive('writeOutboundRoute')
+    $config->shouldReceive('reconcileOutboundRoute')
         ->once()
-        ->withArgs(fn ($r) =>
+        ->withArgs(fn ($r, $enabled) => $enabled &&
             $r['domain'] === 'outbound.test.local'
             && $r['pattern'] === '^1[2-9]\d{9}$'
             && str_contains($r['gateway'], $trunk->id)
-        );
+        )->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)->post('/pbx/outbound-routes', [
@@ -436,9 +436,10 @@ it('1D: deletes inbound route and removes FS config', function () {
         'enabled'          => true,
     ]);
 
-    $config->shouldReceive('deleteInboundRoute')
+    $config->shouldReceive('reconcileInboundRoute')
         ->once()
-        ->withArgs(fn ($r) => $r['id'] === $route->id);
+        ->withArgs(fn ($r, $enabled) => !$enabled && $r['id'] === $route->id)
+        ->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)
@@ -452,7 +453,7 @@ it('1D: outbound route name must be unique within tenant', function () {
     [$tenant, $user] = makeIsolatedTenant('unique-route.test.local');
     [$pbx, $config]  = mockExtServices();
 
-    $config->shouldReceive('writeOutboundRoute')->once()->andReturn(true);
+    $config->shouldReceive('reconcileOutboundRoute')->once()->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)->post('/pbx/outbound-routes', [
@@ -484,6 +485,53 @@ it('1D: cross-tenant route access returns 404', function () {
         ->get("/pbx/outbound-routes/{$routeB->id}/edit")
         ->assertNotFound();
 });
+
+it('keeps the :dataset rule and its published file consistent when enabling and disabling it', function (string $direction) {
+    [$tenant, $user] = makeIsolatedTenant('route-state.test');
+    $root = sys_get_temp_dir().'/nexvary-route-'.\Illuminate\Support\Str::uuid();
+    config(['nexvary.freeswitch.conf_dir' => $root]);
+    $this->mock(FreeSwitchService::class)
+        ->shouldReceive('reloadDialplan')->times(5)->andReturn(true, true, false, true, true);
+
+    $url = "/pbx/{$direction}-routes";
+    $table = "{$direction}_routes";
+    $payload = ['name' => 'Lifecycle fixture', 'enabled' => false] + ($direction === 'inbound'
+        ? ['did' => '15555550123', 'destination_type' => 'extension', 'destination' => '1001']
+        : ['dial_pattern' => '15555550123']);
+
+    try {
+        $this->actingAs($user)->post($url, $payload)->assertRedirect($url);
+        $id = \Illuminate\Support\Facades\DB::table($table)->where('tenant_id', $tenant->id)->value('id');
+        $context = $direction === 'inbound' ? 'public' : 'route-state.test';
+        $path = "$root/dialplan/$context/nexvary-$direction-$id.xml";
+        expect(is_file($path))->toBeFalse();
+
+        $this->patch("$url/$id", array_replace($payload, ['enabled' => true]))->assertRedirect($url);
+        $activeXml = file_get_contents($path);
+        expect($activeXml)->toContain('15555550123');
+        if ($direction === 'outbound') {
+            $legacy = "$root/dialplan/default/nexvary-outbound-$id.xml";
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($legacy));
+            file_put_contents($legacy, $activeXml);
+        }
+
+        $this->patch("$url/$id", $payload)->assertServiceUnavailable();
+        expect(file_get_contents($path))->toBe($activeXml);
+        $this->assertDatabaseHas($table, ['id' => $id, 'enabled' => true]);
+        if (isset($legacy)) {
+            expect(file_get_contents($legacy))->toBe($activeXml);
+        }
+
+        $this->patch("$url/$id", $payload)->assertRedirect($url);
+        expect(is_file($path))->toBeFalse();
+        if (isset($legacy)) {
+            expect(is_file($legacy))->toBeFalse();
+        }
+        $this->assertDatabaseHas($table, ['id' => $id, 'enabled' => false]);
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+})->with(['inbound', 'outbound']);
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Security hardening — tenant-scoped trunk validation & routing fixes

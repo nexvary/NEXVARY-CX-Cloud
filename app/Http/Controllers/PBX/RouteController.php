@@ -9,8 +9,8 @@ use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -109,15 +109,10 @@ class RouteController extends Controller
             'enabled'          => ['boolean'],
         ]);
 
-        $route = InboundRoute::create($validated);
-
-        $this->config->writeInboundRoute([
-            'id'          => $route->id,
-            'did'         => preg_replace('/\D/', '', $route->did ?? ''),
-            'destination' => $route->destination,
-            'domain'      => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($validated, $domain) {
+            $route = InboundRoute::create($validated)->refresh();
+            $this->reconcileInbound($route, $domain, (bool) $route->enabled);
+        });
 
         return redirect()->route('pbx.inbound_routes.index')
                          ->with('success', __('messages.route_created'));
@@ -148,17 +143,10 @@ class RouteController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        $route = OutboundRoute::create($validated);
-
-        $gatewayName = $route->trunk_id ? "nexvary-{$route->trunk_id}" : '';
-        $this->config->writeOutboundRoute([
-            'id'      => $route->id,
-            'pattern' => $route->dial_pattern,
-            'gateway' => $gatewayName,
-            'prefix'  => $route->trunk_prefix ?? '',
-            'domain'  => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($validated, $domain) {
+            $route = OutboundRoute::create($validated)->refresh();
+            $this->reconcileOutbound($route, $domain, (bool) $route->enabled);
+        });
 
         return redirect()->route('pbx.outbound_routes.index')
                          ->with('success', __('messages.route_created'));
@@ -225,15 +213,11 @@ class RouteController extends Controller
             'enabled'          => ['boolean'],
         ]);
 
-        $route->update($validated);
-
-        $this->config->writeInboundRoute([
-            'id'          => $route->id,
-            'did'         => preg_replace('/\D/', '', $route->did ?? ''),
-            'destination' => $route->destination,
-            'domain'      => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($route, $validated, $domain) {
+            $route = InboundRoute::query()->lockForUpdate()->findOrFail($route->id);
+            $route->update($validated);
+            $this->reconcileInbound($route, $domain, (bool) $route->enabled);
+        });
 
         return redirect()->route('pbx.inbound_routes.index')
                          ->with('success', __('messages.route_updated'));
@@ -264,17 +248,11 @@ class RouteController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        $route->update($validated);
-
-        $gatewayName = $route->trunk_id ? "nexvary-{$route->trunk_id}" : '';
-        $this->config->writeOutboundRoute([
-            'id'      => $route->id,
-            'pattern' => $route->dial_pattern,
-            'gateway' => $gatewayName,
-            'prefix'  => $route->trunk_prefix ?? '',
-            'domain'  => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($route, $validated, $domain) {
+            $route = OutboundRoute::query()->lockForUpdate()->findOrFail($route->id);
+            $route->update($validated);
+            $this->reconcileOutbound($route, $domain, (bool) $route->enabled);
+        });
 
         return redirect()->route('pbx.outbound_routes.index')
                          ->with('success', __('messages.route_updated'));
@@ -288,22 +266,39 @@ class RouteController extends Controller
         $domain = $this->tenantDomain($request);
         $route  = $this->findRoute($request, $id);
 
-        if ($type === 'inbound') {
-            $this->config->deleteInboundRoute(['id' => $route->id]);
-            $redirectRoute = 'pbx.inbound_routes.index';
-        } else {
-            $this->config->deleteOutboundRoute([
-                'id'     => $route->id,
-                'domain' => $domain,
-            ]);
-            $redirectRoute = 'pbx.outbound_routes.index';
-        }
+        DB::transaction(function () use ($route, $domain) {
+            $route = $route->newQuery()->lockForUpdate()->findOrFail($route->id);
+            $route->delete();
+            if ($route instanceof InboundRoute) {
+                $this->reconcileInbound($route, $domain, false);
+            } else {
+                $this->reconcileOutbound($route, $domain, false);
+            }
+        });
 
-        $route->delete();
-        $this->pbx->reloadDialplan();
-
-        return redirect()->route($redirectRoute)
+        return redirect()->route("pbx.{$type}_routes.index")
                          ->with('success', __('messages.route_deleted'));
+    }
+
+    private function reconcileInbound(InboundRoute $route, string $domain, bool $enabled): void
+    {
+        $this->config->reconcileInboundRoute([
+            'id'          => $route->id,
+            'did'         => preg_replace('/\D/', '', $route->did ?? ''),
+            'destination' => $route->destination,
+            'domain'      => $domain,
+        ], $enabled, $this->pbx->reloadDialplan(...));
+    }
+
+    private function reconcileOutbound(OutboundRoute $route, string $domain, bool $enabled): void
+    {
+        $this->config->reconcileOutboundRoute([
+            'id'      => $route->id,
+            'pattern' => $route->dial_pattern,
+            'gateway' => $route->trunk_id ? "nexvary-{$route->trunk_id}" : '',
+            'prefix'  => $route->trunk_prefix ?? '',
+            'domain'  => $domain,
+        ], $enabled, $this->pbx->reloadDialplan(...));
     }
 
     // ── Route model binding ───────────────────────────────────────────────────

@@ -753,3 +753,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - On the disposable Bookworm guest, installer logs were initially mode 0644 and the completion path would print the first-visit token into them. New logs are created in mode 0600, and the completion message points the administrator to the protected token file without reading its contents.
 
 - The source-build runtime initially reported an invalid external SIP address after a public STUN lookup returned no address. The standalone preparation now substitutes FreeSWITCH's local address selection for the shipped STUN defaults, preserves explicitly configured addresses, and restricts the ESL password XML to the switch group. On the Bookworm builder, the patched binary accepted authenticated loopback ESL and reported Sofia, Event Socket, FIFO, Call Center and Local Stream active with the expected configuration. Native systemd acceptance remains open.
+
+## 2026-11-30 — V1 dialplan rule state
+
+- Creating a disabled inbound or outbound route no longer publishes an active dialplan rule. Saving an existing route as disabled removes the switch rule, including its legacy outbound copy. Route changes serialize on the tenant-owned database row and use the protected switch configuration reconciler.
+- The PostgreSQL HTTP suite and a disposable switch configuration directory exercised create, enable, rejected disable and successful retry in both directions. A rejected switch reload restored the prior files and rolled back the stored state. That suite uses an injected reload failure. End-to-end trunk calls, native CDR provisioning and the combined acceptance journey remain open. CX02-007 stays Partial.

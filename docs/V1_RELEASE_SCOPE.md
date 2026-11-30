@@ -75,7 +75,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX02-003 | Registration | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [D9](FEATURE-PARITY.md#d9) lab, valid and invalid SIPp registration and cross-tenant denial |
 | CX02-004 | Gateways / trunks | Partial | Verify all registration transitions, transports and external carrier cases. | [A9](FEATURE-PARITY.md#a9) PostgreSQL and [D9](FEATURE-PARITY.md#d9) real Sofia lifecycle |
 | CX02-006 | DIDs | Partial | Route an authorized test DID on Sofia. | [A9](FEATURE-PARITY.md#a9) PHPUnit with simulated ESL |
-| CX02-007 | Inbound / outbound routing | Partial | Exercise end-to-end tenant inbound and outbound rules. | [A9](FEATURE-PARITY.md#a9) PHPUnit and [D9](FEATURE-PARITY.md#d9) dial pattern checks in lab |
+| CX02-007 | Inbound / outbound routing | Partial | Exercise end-to-end tenant inbound and outbound rules. | [A9](FEATURE-PARITY.md#a9) PHPUnit and [D9](FEATURE-PARITY.md#d9) dial pattern checks in lab, [L49](FEATURE-PARITY.md#l49) disable and switch-reload recovery |
 | CX02-008 | Caller ID / privacy | Partial | Check caller ID and privacy with an authorized provider. | [A9](FEATURE-PARITY.md#a9) PHPUnit |
 | CX02-010 | Codecs | Verified | Custom Sofia profile activation remains under CX02-011. | [L24](FEATURE-PARITY.md#l24) managed Sofia negotiated independent PCMU, PCMA and Opus SIP offers on the actual engine. Codec notices document the defaults. |
 | CX02-011 | SIP profiles | Partial | Exercise provisioning and rollback against real Sofia. | [A9](FEATURE-PARITY.md#a9) PHPUnit with simulated ESL |

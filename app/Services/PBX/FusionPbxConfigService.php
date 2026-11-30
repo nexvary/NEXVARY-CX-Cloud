@@ -534,6 +534,26 @@ XML;
         }
     }
 
+    public function reconcileInboundRoute(array $route, bool $enabled, Closure $reload): void
+    {
+        abort_unless(Str::isUuid($route['id']) && preg_match(self::SIP_DOMAIN_PATTERN, $route['domain']), 422, 'Invalid inbound route identity.');
+        $path = "{$this->confDir}/dialplan/public/nexvary-inbound-{$route['id']}.xml";
+        $this->reconcileLocalConfig($path, [$path => $enabled ? $this->renderInboundRouteXml($route) : null], $reload, 'inbound route');
+    }
+
+    public function reconcileOutboundRoute(array $route, bool $enabled, Closure $reload): void
+    {
+        abort_unless(Str::isUuid($route['id']) && preg_match(self::SIP_DOMAIN_PATTERN, $route['domain']), 422, 'Invalid outbound route identity.');
+        $filename = "nexvary-outbound-{$route['id']}.xml";
+        $path = "{$this->confDir}/dialplan/{$route['domain']}/{$filename}";
+        $legacy = "{$this->confDir}/dialplan/default/{$filename}";
+        $files = [$path => $enabled ? $this->renderOutboundRouteXml($route) : null];
+        if ($legacy !== $path) {
+            $files[$legacy] = null;
+        }
+        $this->reconcileLocalConfig($path, $files, $reload, 'outbound route');
+    }
+
     // ── CDR webhook ──────────────────────────────────────────────────────────
 
     /**
