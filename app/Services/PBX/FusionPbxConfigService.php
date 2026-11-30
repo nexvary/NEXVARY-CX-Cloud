@@ -4,7 +4,6 @@ namespace App\Services\PBX;
 
 use App\Models\Extension;
 use App\Models\InboundRoute;
-use App\Models\OutboundRoute;
 use App\Models\Trunk;
 use App\Models\SipProfile;
 use Closure;
@@ -29,7 +28,7 @@ use RuntimeException;
  *   Inbound:     dialplan/public/nexvary-inbound-{id}.xml
  *                transfer target:  {dest} XML {sip_domain}
  *
- *   Outbound:    dialplan/{sip_domain}/nexvary-outbound-{id}.xml
+ *   Outbound:    dialplan/{sip_domain}/nexvary-outbound-routes.xml
  *
  *   Gateways:    sip_profiles/external/nexvary-trunk-{id}.xml
  *
@@ -610,17 +609,25 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $enabled ? $this->renderInboundRouteXml($route) : null], $reload, 'inbound route');
     }
 
-    public function reconcileOutboundRoute(array $route, bool $enabled, Closure $reload): void
+    public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload): void
     {
-        abort_unless(Str::isUuid($route['id']) && preg_match(self::SIP_DOMAIN_PATTERN, $route['domain']), 422, 'Invalid outbound route identity.');
-        $filename = "nexvary-outbound-{$route['id']}.xml";
-        $path = "{$this->confDir}/dialplan/{$route['domain']}/{$filename}";
-        $legacy = "{$this->confDir}/dialplan/default/{$filename}";
-        $files = [$path => $enabled ? $this->renderOutboundRouteXml($route) : null];
-        if ($legacy !== $path) {
-            $files[$legacy] = null;
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid outbound route domain.');
+        $directory = "{$this->confDir}/dialplan/{$domain}";
+        $path = "{$directory}/nexvary-outbound-routes.xml";
+        $extensions = [];
+        $hasFallback = count($routes) > 1;
+        foreach ($routes as $route) {
+            abort_unless(Str::isUuid($route['id']), 422, 'Invalid outbound route identity.');
+            $extensions[] = $this->renderOutboundExtension($route, $hasFallback);
         }
-        $this->reconcileLocalConfig($path, $files, $reload, 'outbound route');
+        $files = [$path => $extensions === [] ? null : $this->wrapOutboundExtensions(implode("\n", $extensions))];
+        foreach ($legacyIds as $id) {
+            abort_unless(Str::isUuid($id), 422, 'Invalid outbound route identity.');
+            $filename = "nexvary-outbound-{$id}.xml";
+            $files["{$directory}/{$filename}"] = null;
+            $files["{$this->confDir}/dialplan/default/{$filename}"] = null;
+        }
+        $this->reconcileLocalConfig($path, $files, $reload, 'outbound routes');
     }
 
     // ── CDR webhook ──────────────────────────────────────────────────────────
@@ -820,31 +827,50 @@ XML;
 
     private function renderOutboundRouteXml(array $route): string
     {
+        return $this->wrapOutboundExtensions($this->renderOutboundExtension($route));
+    }
+
+    private function wrapOutboundExtensions(string $extensions): string
+    {
+        return <<<XML
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<include>
+{$extensions}
+</include>
+XML;
+    }
+
+    private function renderOutboundExtension(array $route, bool $fallback = false): string
+    {
         $rawPattern = $route['pattern'] ?? '.*';
-        $pattern    = htmlspecialchars($rawPattern, ENT_XML1);
-        $gateway    = htmlspecialchars($route['gateway'] ?? '', ENT_XML1);
-        $prefix     = htmlspecialchars($route['prefix'] ?? '', ENT_XML1);
+        $pattern    = htmlspecialchars($rawPattern, ENT_XML1 | ENT_QUOTES);
+        $gateway    = htmlspecialchars($route['gateway'] ?? '', ENT_XML1 | ENT_QUOTES);
+        $prefix     = htmlspecialchars($route['prefix'] ?? '', ENT_XML1 | ENT_QUOTES);
         $id         = $route['id'];
-        $domain     = htmlspecialchars($route['domain'] ?? 'default', ENT_XML1);
 
         // An empty alternative reports declared groups even if the dial pattern
         // does not match an empty string. Only capturing groups define $1.
         $compiled = @preg_match('/(?:'.$rawPattern.')|/', '', $groups, PREG_UNMATCHED_AS_NULL);
         $dialTarget = $compiled === 1 && array_key_exists(1, $groups) ? '$1' : '${destination_number}';
 
-        // The outbound route lives in dialplan/{domain}/ so it is only reachable
-        // from extensions authenticated in the same domain context.
+        $continue = '';
+        $bridgePolicy = '';
+        if ($fallback) {
+            $continue = ' continue="true"';
+            $bridgePolicy = <<<XML
+      <action application="set" data="hangup_after_bridge=true"/>
+      <action application="set" data="continue_on_fail=INVALID_GATEWAY,GATEWAY_DOWN,NORMAL_TEMPORARY_FAILURE,NETWORK_OUT_OF_ORDER,DESTINATION_OUT_OF_ORDER,RECOVERY_ON_TIMER_EXPIRE"/>
+
+XML;
+        }
+
         return <<<XML
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- NEXVARY CX Cloud — Outbound Route {$id} @ {$domain} | Generated: {$this->timestamp()} -->
-<include>
-  <extension name="nexvary-outbound-{$id}">
+  <extension name="nexvary-outbound-{$id}"{$continue}>
     <condition field="destination_number" expression="^{$pattern}$">
       <action application="set" data="effective_caller_id_number=\${caller_id_number}"/>
-      <action application="bridge" data="sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
+{$bridgePolicy}      <action application="bridge" data="sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
     </condition>
   </extension>
-</include>
 XML;
     }
 

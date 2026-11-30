@@ -145,8 +145,9 @@ class RouteController extends Controller
         ]);
 
         DB::transaction(function () use ($validated, $domain) {
-            $route = OutboundRoute::create($validated)->refresh();
-            $this->reconcileOutbound($route, $domain, (bool) $route->enabled);
+            $this->lockOutboundDomain($domain);
+            $route = OutboundRoute::create($validated);
+            $this->reconcileOutbound($route, $domain);
         });
 
         return redirect()->route('pbx.outbound_routes.index')
@@ -250,9 +251,10 @@ class RouteController extends Controller
         ]);
 
         DB::transaction(function () use ($route, $validated, $domain) {
+            $this->lockOutboundDomain($domain);
             $route = OutboundRoute::query()->lockForUpdate()->findOrFail($route->id);
             $route->update($validated);
-            $this->reconcileOutbound($route, $domain, (bool) $route->enabled);
+            $this->reconcileOutbound($route, $domain);
         });
 
         return redirect()->route('pbx.outbound_routes.index')
@@ -268,12 +270,15 @@ class RouteController extends Controller
         $route  = $this->findRoute($request, $id);
 
         DB::transaction(function () use ($route, $domain) {
+            if ($route instanceof OutboundRoute) {
+                $this->lockOutboundDomain($domain);
+            }
             $route = $route->newQuery()->lockForUpdate()->findOrFail($route->id);
             $route->delete();
             if ($route instanceof InboundRoute) {
                 $this->reconcileInbound($route, $domain, false);
             } else {
-                $this->reconcileOutbound($route, $domain, false);
+                $this->reconcileOutbound($route, $domain);
             }
         });
 
@@ -296,15 +301,29 @@ class RouteController extends Controller
         ], $enabled, $this->pbx->reloadDialplan(...));
     }
 
-    private function reconcileOutbound(OutboundRoute $route, string $domain, bool $enabled): void
+    private function lockOutboundDomain(string $domain): void
     {
-        $this->config->reconcileOutboundRoute([
-            'id'      => $route->id,
-            'pattern' => $route->dial_pattern,
-            'gateway' => $route->trunk_id ? "nexvary-{$route->trunk_id}" : '',
-            'prefix'  => $route->trunk_prefix ?? '',
-            'domain'  => $domain,
-        ], $enabled, $this->pbx->reloadDialplan(...));
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['nexvary:outbound:'.$domain]);
+        }
+    }
+
+    private function reconcileOutbound(OutboundRoute $changed, string $domain): void
+    {
+        $tenantId = $changed->tenant_id;
+        $routes = OutboundRoute::forTenant($tenantId)
+            ->with(['trunk' => fn ($query) => $query->where('tenant_id', $tenantId)])
+            ->orderBy('priority')->orderBy('id')->get();
+        $legacyIds = $routes->modelKeys();
+        $legacyIds[] = $changed->id;
+        $enabled = $routes->where('enabled', true)->map(fn (OutboundRoute $route) => [
+            'id'       => $route->id,
+            'pattern'  => $route->dial_pattern,
+            'gateway'  => $route->trunk ? "nexvary-{$route->trunk->id}" : '',
+            'prefix'   => $route->trunk_prefix ?? '',
+        ])->values()->all();
+
+        $this->config->reconcileOutboundRoutes($domain, $enabled, array_unique($legacyIds), $this->pbx->reloadDialplan(...));
     }
 
     // ── Route model binding ───────────────────────────────────────────────────

@@ -370,13 +370,13 @@ it('1D: creates outbound route scoped to tenant domain', function () {
         'enabled'   => true,
     ]);
 
-    $config->shouldReceive('reconcileOutboundRoute')
+    $config->shouldReceive('reconcileOutboundRoutes')
         ->once()
-        ->withArgs(fn ($r, $enabled) => $enabled &&
-            $r['domain'] === 'outbound.test.local'
-            && $r['pattern'] === '^1[2-9]\d{9}$'
-            && str_contains($r['gateway'], $trunk->id)
-        )->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
+        ->withArgs(fn ($domain, $routes) => $domain === 'outbound.test.local'
+            && count($routes) === 1
+            && $routes[0]['pattern'] === '^1[2-9]\d{9}$'
+            && str_contains($routes[0]['gateway'], $trunk->id)
+        )->andReturnUsing(fn ($domain, $routes, $legacyIds, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)->post('/pbx/outbound-routes', [
@@ -453,7 +453,7 @@ it('1D: outbound route name must be unique within tenant', function () {
     [$tenant, $user] = makeIsolatedTenant('unique-route.test.local');
     [$pbx, $config]  = mockExtServices();
 
-    $config->shouldReceive('reconcileOutboundRoute')->once()->andReturnUsing(fn ($route, $enabled, $reload) => $reload());
+    $config->shouldReceive('reconcileOutboundRoutes')->once()->andReturnUsing(fn ($domain, $routes, $legacyIds, $reload) => $reload());
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
     $this->actingAs($user)->post('/pbx/outbound-routes', [
@@ -503,7 +503,9 @@ it('keeps the :dataset rule and its published file consistent when enabling and 
         $this->actingAs($user)->post($url, $payload)->assertRedirect($url);
         $id = \Illuminate\Support\Facades\DB::table($table)->where('tenant_id', $tenant->id)->value('id');
         $context = $direction === 'inbound' ? 'public' : 'route-state.test';
-        $path = "$root/dialplan/$context/nexvary-$direction-$id.xml";
+        $path = $direction === 'inbound'
+            ? "$root/dialplan/$context/nexvary-inbound-$id.xml"
+            : "$root/dialplan/$context/nexvary-outbound-routes.xml";
         expect(is_file($path))->toBeFalse();
 
         $this->patch("$url/$id", array_replace($payload, ['enabled' => true]))->assertRedirect($url);
@@ -532,6 +534,53 @@ it('keeps the :dataset rule and its published file consistent when enabling and 
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }
 })->with(['inbound', 'outbound']);
+
+it('publishes tenant outbound gateways in priority order and migrates only the owning legacy files', function () {
+    [$tenant, $user] = makeIsolatedTenant('fallback.test.local');
+    [$other] = makeIsolatedTenant('other-fallback.test.local');
+    $root = sys_get_temp_dir().'/nexvary-fallback-'.\Illuminate\Support\Str::uuid();
+    config(['nexvary.freeswitch.conf_dir' => $root]);
+    $this->mock(FreeSwitchService::class)->shouldReceive('reloadDialplan')->once()->andReturn(true);
+
+    $trunks = collect(['Primary', 'Secondary'])->map(fn ($name) => Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => $name, 'auth_mode' => 'ip_acl',
+        'sip_host' => '127.0.0.1', 'enabled' => true,
+    ]));
+    [$primary, $secondary] = $trunks->all();
+    $payload = ['dial_pattern' => '998([0-9]{3})', 'enabled' => true];
+    $existing = OutboundRoute::create($payload + [
+        'tenant_id' => $tenant->id, 'name' => 'Older secondary', 'trunk_id' => $secondary->id, 'priority' => 20,
+    ]);
+    $foreign = OutboundRoute::create($payload + ['tenant_id' => $other->id, 'name' => 'Foreign route', 'priority' => 1]);
+    $directory = "$root/dialplan/fallback.test.local";
+    $oldLocal = "$directory/nexvary-outbound-{$existing->id}.xml";
+    $oldDefault = "$root/dialplan/default/nexvary-outbound-{$existing->id}.xml";
+    $foreignDefault = "$root/dialplan/default/nexvary-outbound-{$foreign->id}.xml";
+
+    try {
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($oldDefault));
+        foreach ([$oldLocal, $oldDefault, $foreignDefault] as $legacy) {
+            file_put_contents($legacy, '<include/>');
+        }
+
+        $this->actingAs($user)->post('/pbx/outbound-routes', $payload + [
+            'name' => 'New primary', 'priority' => 10, 'trunk_id' => $primary->id,
+        ])->assertRedirect('/pbx/outbound-routes');
+
+        $xml = file_get_contents("$directory/nexvary-outbound-routes.xml");
+        $primaryBridge = 'sofia/gateway/nexvary-'.$primary->id.'/$1';
+        $secondaryBridge = 'sofia/gateway/nexvary-'.$secondary->id.'/$1';
+        expect($xml)->toContain($primaryBridge, $secondaryBridge, 'continue="true"', 'continue_on_fail=INVALID_GATEWAY')
+            ->not->toContain($foreign->id, 'USER_BUSY', 'CALL_REJECTED');
+        expect(strpos($xml, $primaryBridge))->toBeLessThan(strpos($xml, $secondaryBridge));
+        expect(is_file($oldLocal))->toBeFalse();
+        expect(is_file($oldDefault))->toBeFalse();
+        expect(file_get_contents($foreignDefault))->toBe('<include/>');
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Security hardening — tenant-scoped trunk validation & routing fixes
