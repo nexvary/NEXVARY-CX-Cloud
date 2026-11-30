@@ -30,9 +30,17 @@ cat > "$tmp/config/sip_profiles/internal.xml" <<'XML'
   </settings>
 </profile>
 XML
-printf '%s\n' '<X-PRE-PROCESS cmd="set" data="default_password=1234"/>' > "$tmp/config/vars.xml"
+cat > "$tmp/config/vars.xml" <<'XML'
+<X-PRE-PROCESS cmd="set" data="default_password=1234"/>
+<X-PRE-PROCESS cmd="stun-set" data="external_rtp_ip=stun:stun.freeswitch.org"/>
+<X-PRE-PROCESS cmd="stun-set" data="external_sip_ip=stun:stun.freeswitch.org"/>
+<X-PRE-PROCESS cmd="set" data="operator_setting=unchanged"/>
+XML
 nx_prepare_managed_freeswitch "$tmp/config"
 grep -Eq 'data="default_password=[0-9a-f]{48}"' "$tmp/config/vars.xml"
+grep -Fq 'cmd="set" data="external_rtp_ip=auto"' "$tmp/config/vars.xml"
+grep -Fq 'cmd="set" data="external_sip_ip=auto"' "$tmp/config/vars.xml"
+grep -Fq 'data="operator_setting=unchanged"' "$tmp/config/vars.xml"
 runuser -u freeswitch -- test -r "$tmp/config/vars.xml"
 runuser -u "$NX_APP_USER" -- test ! -r "$tmp/config/vars.xml"
 profile="$tmp/config/sip_profiles/internal.xml"

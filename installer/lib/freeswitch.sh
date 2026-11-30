@@ -387,6 +387,14 @@ nx_prepare_managed_freeswitch() {
     chmod 0640 "$conf/vars.xml"
     chgrp freeswitch "$conf/vars.xml"
   fi
+
+  # A standalone LAN installation must start even when the public STUN service
+  # is unavailable. Preserve any addresses explicitly set by the operator.
+  if [[ -f "$conf/vars.xml" ]]; then
+    sed -i -E \
+      's|cmd="stun-set" data="(external_(rtp\|sip)_ip)=stun:stun\.freeswitch\.org"|cmd="set" data="\1=auto"|' \
+      "$conf/vars.xml"
+  fi
 }
 
 # ── Configure ESL (loopback, strong password, root-only secrets) ──────────────
@@ -418,6 +426,8 @@ nx_configure_freeswitch_esl() {
     "$esl_conf" 2>/dev/null || true
   sed -i "s|<param name=\"password\" value=\"[^\"]*\"/>|<param name=\"password\" value=\"${esl_password}\"/>|" \
     "$esl_conf" 2>/dev/null || true
+  chgrp freeswitch "$esl_conf"
+  chmod 0640 "$esl_conf"
 
   # Write a root-only secrets file that app.sh reads into .env
   local secrets_dir='/etc/nexvary'

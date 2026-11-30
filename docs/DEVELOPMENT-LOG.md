@@ -751,3 +751,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - Before a newly installed standalone switch starts, the installer replaces the upstream shared SIP demo password and restricts access to the variables file. This applies only when the upstream default setting is present.
 
 - On the disposable Bookworm guest, installer logs were initially mode 0644 and the completion path would print the first-visit token into them. New logs are created in mode 0600, and the completion message points the administrator to the protected token file without reading its contents.
+
+- The source-build runtime initially reported an invalid external SIP address after a public STUN lookup returned no address. The standalone preparation now substitutes FreeSWITCH's local address selection for the shipped STUN defaults, preserves explicitly configured addresses, and restricts the ESL password XML to the switch group. On the Bookworm builder, the patched binary accepted authenticated loopback ESL and reported Sofia, Event Socket, FIFO, Call Center and Local Stream active with the expected configuration. Native systemd acceptance remains open.

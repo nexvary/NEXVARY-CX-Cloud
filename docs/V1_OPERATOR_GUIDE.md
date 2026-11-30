@@ -7,7 +7,7 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 1. Check the downloaded archive against its adjacent SHA-256 checksum. Extract the archive and enter its top-level directory.
 2. Run `sha256sum --check --strict SHA256SUMS`. Compare `installer/RELEASE` with the Git commit named on the acceptance package.
 3. Follow the package's top-level `INSTALL.md` for installation and upgrade arguments. Use a disposable host, lab SIP endpoints, and the intended TLS hostname.
-4. Retrieve the first-visit token on the host with `sudo cat /etc/nexvary/setup_token`. Enter it in the setup wizard and create the administrator. Check HTTPS and the PostgreSQL, Redis and FreeSWITCH status panels. Keep ESL and the data services private.
+4. Retrieve the first-visit token on the host with `sudo cat /etc/nexvary/setup_token`. Enter it in the setup wizard and create the administrator. Check HTTPS and the PostgreSQL, Redis and FreeSWITCH status panels. For a local lab, use `--https=self` with a hostname that resolves to the server, and trust the generated certificate on the lab clients. Keep ESL and the data services private.
 5. Record the installed revision, OS, package hash, firewall policy, service status and results from the first call. Repeat the service and call checks after restart and reboot.
 
 ## Provision and use the PBX
@@ -15,7 +15,7 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 1. Create two test workspaces. Give each administrator a tenant-scoped role. Create a caller and a destination extension in each.
 2. Configure the phone or SIP application with its extension number, SIP domain, and generated password. Set its registrar and transport to the configured test SIP profile. Keep passwords out of screenshots and reports.
 3. Register both phones in each workspace. Place an internal call and confirm ringing, answer, two-way audio, hold, resume and hangup. Repeat with the occupied and unanswered destination cases.
-4. Configure the synthetic SIP trunk and DID. Verify gateway status and place both inbound and outbound calls through authorized test destinations.
+4. Configure the synthetic SIP trunk and DID. Verify gateway status and place both inbound and outbound calls through authorized test destinations. For a switch behind NAT, configure the advertised SIP and RTP addresses for that network before testing external calls.
 5. Provision the greeting WAV on the managed switch and select its relative path in the IVR. Set a digit to each desired extension, ring group or queue. Test DTMF, an invalid digit and timeout. Saving the IVR refreshes referenced ring groups with their UUID routes while retaining their existing dialed numbers.
 6. Compare the calls with their CDRs and confirm that each workspace shows only its own records. Repeat media and control checks for both tenants.
 
