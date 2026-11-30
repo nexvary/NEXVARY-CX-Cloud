@@ -240,11 +240,12 @@ nx_validate_existing_certificate() {
 }
 
 nx_configure_nginx_https() {
-  nx_step "Configuring Nginx with existing Let's Encrypt certificate"
+  nx_step "Configuring Nginx for HTTPS"
 
   local domain="${NX_DOMAIN:-}"
   local cert_dir
   cert_dir=$(nx_existing_certificate_path) || nx_fatal "A valid HTTPS hostname is required."
+  cert_dir="${1:-$cert_dir}"
   local fullchain="${cert_dir}/fullchain.pem"
   local privkey="${cert_dir}/privkey.pem"
   [[ -f "$fullchain" && -f "$privkey" ]] ||
@@ -430,22 +431,29 @@ nx_configure_https_certbot() {
   fi
 }
 
-# ── Self-signed certificate for localhost ─────────────────────────────────────
+# ── Self-signed certificate for a development host ───────────────────────────
 
 nx_configure_https_selfsigned() {
-  if [[ "${NX_HTTPS:-}" != 'selfsigned' ]]; then return 0; fi
+  local domain="${NX_DOMAIN:-}"
+  nx_existing_certificate_path >/dev/null || nx_fatal "A valid HTTPS hostname is required."
+  local cert_root='/etc/ssl/nexvary'
+  local cert_dir="$cert_root/$domain" staged
 
-  nx_step "Generating self-signed TLS certificate (development only)"
-  local cert_dir='/etc/ssl/nexvary'
-  mkdir -p "$cert_dir"
+  if [[ ! -e "$cert_dir" ]]; then
+    nx_step "Generating self-signed TLS certificate (development only)"
+    install -d -m 0755 "$cert_root"
+    staged=$(mktemp -d "$cert_root/.cert.XXXXXX")
+    if ! openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+      -keyout "$staged/privkey.pem" -out "$staged/fullchain.pem" \
+      -subj "/O=NEXVARY/CN=$domain" -addext "subjectAltName=DNS:$domain" 2>/dev/null; then
+      rm -rf -- "$staged"
+      nx_fatal "Self-signed certificate generation failed."
+    fi
+    chmod 0600 "$staged/privkey.pem"
+    chmod 0755 "$staged"
+    mv -T "$staged" "$cert_dir"
+  fi
 
-  openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
-    -keyout "${cert_dir}/privkey.pem" \
-    -out    "${cert_dir}/fullchain.pem" \
-    -subj   "/C=XX/O=NEXVARY/CN=${NX_DOMAIN:-localhost}" \
-    2>/dev/null
-
-  chmod 600 "${cert_dir}/privkey.pem"
-  nx_warn "Self-signed certificate created. Browsers will show a security warning."
-  nx_ok "Self-signed TLS certificate generated"
+  nx_configure_nginx_https "$cert_dir"
+  nx_warn "Trust the self-signed certificate on clients connecting to this development host."
 }

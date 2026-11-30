@@ -347,7 +347,7 @@ EOF
 # Called only for a FreeSWITCH installation created by this installer.
 nx_prepare_managed_freeswitch() {
   local conf="$1" profile="${1}/sip_profiles/internal.xml"
-  local dir
+  local dir demo_password
   [[ -f "$profile" && ! -L "$profile" ]] || nx_fatal "The standalone internal SIP profile is missing."
   if ! getent group nexvary-pbx >/dev/null; then
     groupadd --system nexvary-pbx
@@ -378,6 +378,15 @@ nx_prepare_managed_freeswitch() {
     "$profile"
   grep -Eq '^[[:space:]]*<param name="auth-calls" value="true"/>' "$profile" ||
     nx_fatal "The standalone internal SIP profile must require authentication."
+
+  # The upstream sample users share this password. Replace the shipped value
+  # before the first listener starts so a fresh server accepts no known demo credentials.
+  if [[ -f "$conf/vars.xml" ]] && grep -Fq 'data="default_password=1234"' "$conf/vars.xml"; then
+    demo_password="$(openssl rand -hex 24)"
+    sed -i "s|data=\"default_password=1234\"|data=\"default_password=$demo_password\"|" "$conf/vars.xml"
+    chmod 0640 "$conf/vars.xml"
+    chgrp freeswitch "$conf/vars.xml"
+  fi
 }
 
 # ── Configure ESL (loopback, strong password, root-only secrets) ──────────────

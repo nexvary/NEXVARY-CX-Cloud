@@ -30,7 +30,11 @@ cat > "$tmp/config/sip_profiles/internal.xml" <<'XML'
   </settings>
 </profile>
 XML
+printf '%s\n' '<X-PRE-PROCESS cmd="set" data="default_password=1234"/>' > "$tmp/config/vars.xml"
 nx_prepare_managed_freeswitch "$tmp/config"
+grep -Eq 'data="default_password=[0-9a-f]{48}"' "$tmp/config/vars.xml"
+runuser -u freeswitch -- test -r "$tmp/config/vars.xml"
+runuser -u "$NX_APP_USER" -- test ! -r "$tmp/config/vars.xml"
 profile="$tmp/config/sip_profiles/internal.xml"
 grep -Fq 'name="auth-calls" value="true"' "$profile"
 grep -Fq 'name="sip-port" value="5060"' "$profile"

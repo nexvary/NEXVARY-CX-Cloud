@@ -744,3 +744,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - In a Debian 12 build container, both pinned libraries built and FreeSWITCH configured from a clean pinned checkout with the hold patch and the managed module manifest. This stage exercises compiler and linker setup. The clean-host installer, service startup and reboot are separate acceptance gates. CX01-001 remains Partial.
 
 - The first compiled install exposed upstream's FHS layout whenever a prefix is passed explicitly. The native installer now selects the layout used by its service, permissions, switch configuration and recovery paths.
+
+## 2026-11-30 — V1 HTTPS installation and standalone SIP defaults
+
+- The documented `--https=self` option now generates a certificate with the development hostname in its SAN, installs the existing Nginx HTTPS template and keeps the certificate on rerun. Laravel caches its configuration after the HTTPS URL is written.
+- Before a newly installed standalone switch starts, the installer replaces the upstream shared SIP demo password and restricts access to the variables file. This applies only when the upstream default setting is present.

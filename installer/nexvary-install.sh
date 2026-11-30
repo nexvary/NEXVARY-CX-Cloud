@@ -49,6 +49,7 @@ unset _RELEASE_FILE _FILE_SHA
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
+    --https=self)      export NX_HTTPS='selfsigned' ;;
     --https=*)         export NX_HTTPS="${arg#*=}" ;;
     --certbot-email=*) export NX_CERTBOT_EMAIL="${arg#*=}" ;;
     --sw-token=*)      export NX_SW_TOKEN="${arg#*=}" ;;
@@ -206,7 +207,6 @@ done
 unset _pg_wait
 
 nx_run_migrations
-nx_cache_app
 
 # ── Phase 5: Web Server ───────────────────────────────────────────────────────
 
@@ -229,9 +229,10 @@ fi
 case "${NX_HTTPS:-}" in
   existing-cert) nx_configure_nginx_https ;;
   certbot)       nx_configure_nginx; nx_configure_https_certbot ;;
-  selfsigned)    nx_configure_nginx; nx_configure_https_selfsigned ;;
+  selfsigned)    nx_configure_https_selfsigned ;;
   *)             nx_configure_nginx ;;
 esac
+nx_cache_app
 
 # ── Phase 6: systemd Services ─────────────────────────────────────────────────
 

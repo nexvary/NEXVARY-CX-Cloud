@@ -89,3 +89,21 @@ ln -s "../../archive/$NX_DOMAIN/privkey1.pem" "$cert_dir/privkey.pem"
 cmp -s "$config" "$fixture_dir/installed.conf"
 [[ "$(stat -Lc '%i %a %u' "$cert_dir/privkey.pem")" == "$before" ]]
 printf 'PASS: certificate validation, idempotent reuse, HTTPS redirect and verified TLS response.\n'
+
+nx_warn() { printf '%s\n' "$*"; }
+export NX_DOMAIN=selfsigned.pbx.test
+selfsigned_dir="/etc/ssl/nexvary/$NX_DOMAIN"
+[[ ! -e "$selfsigned_dir" ]] || nx_fatal 'An empty, disposable test host is required.'
+nx_configure_https_selfsigned
+fingerprint=$(openssl x509 -in "$selfsigned_dir/fullchain.pem" -noout -fingerprint -sha256)
+nx_configure_https_selfsigned
+[[ "$(openssl x509 -in "$selfsigned_dir/fullchain.pem" -noout -fingerprint -sha256)" == "$fingerprint" ]]
+grep -Fx "APP_URL=https://$NX_DOMAIN" "$NX_APP_DIR/.env"
+for _ in {1..20}; do
+  body=$(curl -fsS --max-time 2 --noproxy '*' --cacert "$selfsigned_dir/fullchain.pem" \
+    --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/index.html" 2>/dev/null || true)
+  [[ "$body" == 'certificate reuse fixture' ]] && break
+  sleep .25
+done
+[[ "$body" == 'certificate reuse fixture' ]] || nx_fatal 'The self-signed HTTPS site did not serve the test page.'
+printf 'PASS: generated certificate, verified HTTPS hostname and stable certificate on rerun.\n'
