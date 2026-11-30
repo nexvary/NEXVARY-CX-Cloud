@@ -830,3 +830,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - CX07-001. Organization settings now expose tenant creation and renaming to the installation owner. A tenant has a distinct generated SIP domain or an explicitly assigned domain. Renaming preserves SIP routing identifiers. Tenant administrators see their own organization profile and receive HTTP 403 on owner actions.
 - The Debian 12 VM and PostgreSQL 16 suite passed 45 tests and 451 assertions. It exercised two organizations, distinct domains, reserved and duplicate domain rejection, and unchanged SIP scope after rename. Native registration, and suspension and decommissioning of populated tenants, remain open.
+
+## 2026-11-30 — V1 mission 1 update archive integrity
+
+- CX07-014. The update wrapper requires a SHA-256 digest obtained from the trusted publisher or approved build record. It verifies a private copy and checks the internal manifest before running the included installer. The Debian 12 container fixture checked three pre-execution rejections and one accepted delegation. The caller-supplied digest verifies integrity; publisher signature and approved release provenance remain separate checks.
+- CX01-014 and CX07-013. Final native installer verification now checks PHP-FPM, the application queue and the scheduler timer. The encrypted export includes the Redis service configuration so a separate host can retain the protected endpoint settings. Native end-to-end checks remain open.

@@ -88,9 +88,12 @@ nx_verify_services() {
   local redis_svc; redis_svc="$(systemctl list-units 'redis*' --no-legend 2>/dev/null | awk '{print $1}' | head -1 || echo 'redis-server')"
   [[ -z "$pg_svc" ]]    && pg_svc='postgresql'
   [[ -z "$redis_svc" ]] && redis_svc='redis-server'
+  local php_svc='php8.3-fpm'
+  if [[ "${NX_PKG_MGR:-}" == dnf ]]; then php_svc='php-fpm'; fi
 
   # Essential services — installer cannot safely complete without them
-  for svc in nginx "$pg_svc" "$redis_svc"; do
+  local svc
+  for svc in nginx "$php_svc" "$pg_svc" "$redis_svc" nexvary-queue nexvary-scheduler.timer; do
     if systemctl is-active --quiet "$svc" 2>/dev/null; then
       nx_ok "$svc is active"
     else
@@ -99,20 +102,6 @@ nx_verify_services() {
     fi
   done
 
-  # Non-essential services — warn on failure (they may still be starting up)
-  local all_ok=true
-  for svc in nexvary-queue nexvary-scheduler.timer; do
-    if systemctl is-active --quiet "$svc" 2>/dev/null; then
-      nx_ok "$svc is active"
-    else
-      nx_warn "$svc is not active"
-      all_ok=false
-    fi
-  done
-
-  if [[ "$all_ok" == 'false' ]]; then
-    nx_warn "Some services are not active. Use 'systemctl status <service>' to investigate."
-  fi
 }
 
 # ── Print startup URL ─────────────────────────────────────────────────────────

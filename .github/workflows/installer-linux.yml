@@ -161,7 +161,11 @@ jobs:
             installer/tests/test-existing-certificate.sh \
             installer/tests/test-pinned-sha.sh \
             installer/tests/test-postgres-idempotency.sh \
-            installer/tests/test-upgrade-recovery.sh
+            installer/tests/test-upgrade-recovery.sh \
+            installer/tests/test-update-checksum.sh
+
+      - name: Reject unverified update archives
+        run: sudo bash installer/tests/test-update-checksum.sh
 
   postgres-idempotency:
     name: PostgreSQL — idempotency (Debian 13)

@@ -8,17 +8,19 @@
 # Usage:
 #   sudo bash UPDATE-NEXVARY.sh \
 #       --bundle=/path/to/nexvary-cx-*.tar.gz \
+#       --sha256=<digest-from-trusted-release-source> \
 #       --domain=your.domain.com \
 #       --upgrade-from=<currently-installed-sha>
 #
 # Find the currently installed SHA:
 #   cat /etc/nexvary/installed_revision
 #
-# Both --bundle and --upgrade-from are required to prevent accidental upgrades.
+# The digest must come from the trusted release source independently of the local archive.
 
 set -euo pipefail
 
 BUNDLE_PATH=''
+BUNDLE_SHA256=''
 DOMAIN_ARG=''
 UPGRADE_FROM=''
 EXTRA_ARGS=()
@@ -26,12 +28,13 @@ EXTRA_ARGS=()
 for _arg in "$@"; do
   case "$_arg" in
     --bundle=*)       BUNDLE_PATH="${_arg#*=}" ;;
+    --sha256=*)       BUNDLE_SHA256="${_arg#*=}" ;;
     --domain=*)       DOMAIN_ARG="$_arg" ;;
     --upgrade-from=*) UPGRADE_FROM="${_arg#*=}" ;;
-    --https=*|--certbot-email=*|--sw-token=*|--skip-freeswitch|--verbose|--yes)
+    --https=*|--certbot-email=*|--sw-token=*|--skip-freeswitch|--reuse-cert|--verbose|--yes)
       EXTRA_ARGS+=("$_arg") ;;
     --help|-h)
-      printf 'Usage: sudo bash UPDATE-NEXVARY.sh --bundle=<tarball> --domain=<fqdn> --upgrade-from=<sha>\n'
+      printf 'Usage: sudo bash UPDATE-NEXVARY.sh --bundle=<tarball> --sha256=<trusted SHA-256> --upgrade-from=<sha> --domain=<fqdn>\n'
       exit 0 ;;
     *)
       printf '[ERROR] Unknown option: %s\n' "$_arg" >&2
@@ -58,6 +61,11 @@ if [[ ! -f "$BUNDLE_PATH" ]]; then
   exit 1
 fi
 
+if [[ ! "$BUNDLE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
+  printf '[ERROR] --sha256=<64-character digest from the trusted release source> is required.\n' >&2
+  exit 1
+fi
+
 # ── Require --upgrade-from ────────────────────────────────────────────────────
 if [[ -z "$UPGRADE_FROM" ]]; then
   printf '[ERROR] --upgrade-from=<sha> is required.\n' >&2
@@ -67,6 +75,11 @@ if [[ -z "$UPGRADE_FROM" ]]; then
     printf '  Add: --upgrade-from=%s\n' "$_installed" >&2
   fi
   unset _installed
+  exit 1
+fi
+
+if [[ ! "$UPGRADE_FROM" =~ ^[a-f0-9]{40}$ ]]; then
+  printf '[ERROR] --upgrade-from must be the installed 40-character commit SHA.\n' >&2
   exit 1
 fi
 
@@ -93,18 +106,29 @@ if [[ -z "$DOMAIN_ARG" && -f /var/www/nexvary-cx/.env ]]; then
   unset _env_domain
 fi
 
-# ── Unpack bundle ─────────────────────────────────────────────────────────────
+# ── Verify and unpack the same private copy ─────────────────────────────────────
 WORK_DIR="$(mktemp -d /tmp/nexvary-update-XXXXXX)"
-trap 'rm -rf "$WORK_DIR"' EXIT
+trap 'rm -rf -- "$WORK_DIR"' EXIT
+cp -- "$BUNDLE_PATH" "$WORK_DIR/archive.tar.gz"
+actual_digest=$(sha256sum -- "$WORK_DIR/archive.tar.gz")
+if [[ "${actual_digest%% *}" != "${BUNDLE_SHA256,,}" ]]; then
+  printf '[ERROR] The bundle SHA-256 does not match the trusted digest. No installer was run.\n' >&2
+  exit 1
+fi
 
-LOG="/var/log/nexvary-install-$(date +%Y%m%d-%H%M%S).log"
-mkdir -p /var/log
+LOG=$(mktemp "/var/log/nexvary-update-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
 exec > >(tee -a "$LOG") 2>&1
 
-printf '[INFO] Unpacking bundle: %s\n' "$BUNDLE_PATH"
-tar -xzf "$BUNDLE_PATH" -C "$WORK_DIR" --strip-components=1
+printf '[INFO] Verified bundle SHA-256. Unpacking %s\n' "$BUNDLE_PATH"
+mkdir "$WORK_DIR/bundle"
+tar -xzf "$WORK_DIR/archive.tar.gz" -C "$WORK_DIR/bundle" --strip-components=1 --no-same-owner --no-same-permissions
 
-INSTALLER="${WORK_DIR}/INSTALL-NEXVARY.sh"
+if ! (cd "$WORK_DIR/bundle" && sha256sum --check --strict --quiet SHA256SUMS); then
+  printf '[ERROR] The verified bundle does not contain a valid file manifest.\n' >&2
+  exit 1
+fi
+
+INSTALLER="${WORK_DIR}/bundle/INSTALL-NEXVARY.sh"
 if [[ ! -f "$INSTALLER" ]]; then
   printf '[ERROR] Bundle does not contain INSTALL-NEXVARY.sh\n' >&2
   exit 1
@@ -120,4 +144,4 @@ fi
 
 # ── Delegate to bundle installer ──────────────────────────────────────────────
 printf '[INFO] Delegating to bundle installer\n'
-exec bash "$INSTALLER" "${INSTALLER_ARGS[@]}"
+bash "$INSTALLER" "${INSTALLER_ARGS[@]}"

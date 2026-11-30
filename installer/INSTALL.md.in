@@ -73,27 +73,29 @@ The installer will:
 
 ## Upgrading an existing installation
 
-Re-run the installer with the **new** bundle, passing the SHA that is currently
-installed as `--upgrade-from`:
+Use the updater from a trusted checkout. Obtain the new archive's SHA-256 from
+the release publisher or approved build record and pass the currently installed
+Git revision as `--upgrade-from`.
 
 ```bash
 # Find the currently installed SHA:
 cat /etc/nexvary/installed_revision
 
-# Then run the new bundle's installer:
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com --upgrade-from=<installed-sha>
+# Verify and run the update:
+sudo bash UPDATE-NEXVARY.sh --bundle=<new-bundle.tar.gz> --sha256=<trusted-digest> \
+  --domain=your.domain.com --upgrade-from=<installed-sha>
 ```
 
 The installer will fail with a clear version-mismatch error if the installed
 SHA does not match what `--upgrade-from` specifies, or if the flag is omitted.
 
-An existing installation is backed up before package or configuration changes.
+An existing installation with local PostgreSQL is backed up before package or configuration changes.
 The installer prints the private snapshot path under `/var/backups/nexvary`.
 If a migration fails, keep that snapshot and record the database migration state
 before attempting recovery. The configuration rollback helper in
 `installer/lib/detect.sh` restores the application and FreeSWITCH files from the
-specified snapshot. Keep a separate verified PostgreSQL backup for database
-recovery and validate both application and telephony services after restoring.
+specified snapshot. Verify its PostgreSQL archive and restore to an isolated
+database before changing the live deployment. Validate application and telephony services after restoring.
 
 ## Post-install verification
 

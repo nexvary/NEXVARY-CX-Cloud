@@ -31,7 +31,7 @@ switch_dir=$(nx_upgrade_freeswitch_configuration)
 revision=$(<"$revision_file")
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail 'The installed source revision is invalid.'
 case "$output/" in
-  "$app_dir/"*|"$switch_dir/"*|/etc/nexvary/*|/etc/ssl/nexvary/*|/usr/local/freeswitch/*|/usr/share/freeswitch/sounds/*|/var/lib/freeswitch/*)
+  "$app_dir/"*|"$switch_dir/"*|/etc/nexvary/*|/etc/ssl/nexvary/*|/etc/redis/*|/usr/local/freeswitch/*|/usr/share/freeswitch/sounds/*|/var/lib/freeswitch/*)
     fail 'The backup destination must be outside the files being backed up.'
     ;;
 esac
@@ -59,6 +59,7 @@ for path in \
   /usr/local/freeswitch/sounds /usr/share/freeswitch/sounds /etc/ssl/nexvary \
   /usr/local/freeswitch/recordings /usr/local/freeswitch/storage \
   /var/lib/freeswitch/recordings /var/lib/freeswitch/storage \
+  /etc/redis/redis.conf /etc/redis.conf \
   /etc/nginx/conf.d/nexvary-cx.conf \
   /etc/php/8.3/fpm/pool.d/nexvary-cx.conf \
   /etc/systemd/system/freeswitch.service \
