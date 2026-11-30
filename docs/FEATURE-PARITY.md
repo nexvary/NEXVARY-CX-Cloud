@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests. [L48] Pinned FreeSWITCH source configuration on Debian 12. | Run complete native installs on clean hosts. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests. [L48] Pinned FreeSWITCH source build and linked modules on Debian 12. | Run complete native installs on clean hosts. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [I7] CI, dependency and PostgreSQL rerun checks | Run supported old-version upgrades with data preservation. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [Q8] Chromium checks wizard setup on loopback | Verify real DNS, TLS renewal and hostname reachability. |
@@ -373,7 +373,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l45"></a>L45 | Chromium, Laravel, PostgreSQL and Redis with isolated accounts and separate browser contexts | CX07 live browser session lifecycle on draft PR #10 | [Harness](../scripts/qa-web-sessions.mjs) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--cx07-browser-session-invalidation) |
 | <a id="l46"></a>L46 | Laravel, PostgreSQL, FreeSWITCH 1.10.11 and SIPp, including activation of a legacy ring-group route through IVR save; Chromium in Arabic and English | V1 IVR destination integration on draft PR #10 | [SIP/RTP harness](../scripts/qa-live-ivr.sh) and [compatibility evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-ivr-upgrade-compatibility) |
 | <a id="l47"></a>L47 | Isolated PostgreSQL logical archive with restrictive permissions, checksum and separate database, then Laravel queries | V1 recovery rehearsal on draft PR #10 | [Operator guide](V1_OPERATOR_GUIDE.md#recovery-and-release-checks) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--v1-postgresql-recovery-rehearsal) |
-| <a id="l48"></a>L48 | FreeSWITCH 1.10.11 source and managed module manifest, with checksum-pinned SpanDSP 3.0.0 and Sofia-SIP 1.13.19 configured in a Debian 12 build container | V1 native installer on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-debian-12-freeswitch-source-build) |
+| <a id="l48"></a>L48 | FreeSWITCH 1.10.11 source and managed module manifest, with checksum-pinned SpanDSP 3.0.0 and Sofia-SIP 1.13.19 built and linked in a Debian 12 build container | V1 native installer on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-debian-12-freeswitch-source-build) |
 
 [T]: #t
 [A7]: #a7
@@ -427,3 +427,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L45]: #l45
 [L46]: #l46
 [L47]: #l47
+[L48]: #l48
