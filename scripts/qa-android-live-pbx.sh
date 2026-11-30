@@ -43,7 +43,8 @@ $slug = $scope === 'extensions' ? 'ci-android-device' : 'ci-android-gateway';
 $tenant = App\Models\Tenant::create(['name' => 'Android test', 'slug' => $slug, 'status' => 'active']);
 $actor = App\Models\User::create([
     'tenant_id' => $tenant->id, 'name' => 'Android test', 'email' => "{$slug}@example.invalid",
-    'password' => Illuminate\Support\Facades\Hash::make(bin2hex(random_bytes(24))), 'mfa_enabled' => true,
+    'password' => Illuminate\Support\Facades\Hash::make(bin2hex(random_bytes(24))),
+    'mfa_enabled' => true, 'active' => true,
 ]);
 $actor->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
 auth()->setUser($actor);
