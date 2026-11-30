@@ -146,7 +146,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX07-001 | Tenants / domains | Partial | `app/Http/Controllers/Settings/OrganizationController.php`, `tests/Feature/TenantIsolationTest.php` | [L62] provision and rename organizations, [L74] native account and extension isolation, including SIP credential rejection | Verify suspension and decommissioning for populated tenants. |
+| CX07-001 | Tenants / domains | Partial | `app/Http/Controllers/Settings/OrganizationController.php`, `tests/Feature/TenantIsolationTest.php` | [L62] provision and rename, [L74] native account and extension isolation, [L79] inactive tenant denial and stale session and token invalidation | Verify suspension, reactivation and decommissioning of populated tenants against the running switch. |
 | CX07-002 | Users / groups | Verified | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [L61] group lifecycle and role reconciliation, [L64] restored administrator and agent records enforced the same HTTP access and tenant boundary on a second Debian VM | — |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
 | CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
@@ -404,6 +404,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l76"></a>L76 | An isolated native HTTPS reconfiguration refused a missing certificate and preserved the active Nginx configuration. A valid retry returned HTTP 200. Authenticated application health reported FreeSWITCH connected, disconnected and connected through an actual stop and start. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Failure and monitoring evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-failure-and-monitoring) |
 | <a id="l77"></a>L77 | The native source host rebooted after upgrade and brought up PostgreSQL, Redis, Nginx, PHP-FPM, FreeSWITCH, the queue and scheduler timer. The HTTPS leaf certificate and both media checksums remained unchanged. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Native reboot evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
 | <a id="l78"></a>L78 | An independent Debian 12 guest verified and decrypted the encrypted export, restored the database in one transaction, loaded the original TLS identity and switch configuration, rebooted into all seven units, and handled two scoped SIP calls with bidirectional RTP. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Full native restore and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
+| <a id="l79"></a>L79 | Native Debian 12 PostgreSQL and Laravel rejected inactive tenant login, invalidated an idle browser session and bearer token after reactivation, and preserved the other tenant's mobile access. | V1 mission 2 on draft PR #10 | [Tenant access evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-tenant-access) |
 
 [T]: #t
 [A7]: #a7
@@ -488,3 +489,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L76]: #l76
 [L77]: #l77
 [L78]: #l78
+[L79]: #l79

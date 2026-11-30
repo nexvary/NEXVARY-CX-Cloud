@@ -29,6 +29,26 @@ it('accepts an active device token until expiry or account suspension', function
     $this->getJson('/api/mobile/v1/status')->assertUnauthorized();
 });
 
+it('rejects stale tenant tokens while a separate tenant retains mobile access', function () {
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $stale = $this->admin->createToken('old-device', ['mobile']);
+    $other = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $otherDevice = $other->createToken('other-device', ['mobile']);
+
+    $tenant->update(['status' => 'suspended']);
+    $tenant->increment('access_generation');
+    $this->withToken($stale->plainTextToken)->getJson('/api/mobile/v1/status')->assertUnauthorized();
+    auth()->forgetGuards();
+    $this->withToken($otherDevice->plainTextToken)->getJson('/api/user')->assertOk();
+
+    $tenant->update(['status' => 'active']);
+    auth()->forgetGuards();
+    $this->withToken($stale->plainTextToken)->getJson('/api/user')->assertUnauthorized();
+    $current = $this->admin->createToken('new-device', ['mobile']);
+    auth()->forgetGuards();
+    $this->withToken($current->plainTextToken)->getJson('/api/user')->assertOk();
+});
+
 it('enforces current role and device ownership for management and rejects the revoked client', function () {
     $admin = $this->admin->createToken('device-admin', ['mobile', 'mobile.admin'], now()->addHour());
     $device = $this->admin->createToken('device-current', ['mobile'], now()->addHour());

@@ -50,7 +50,13 @@ class AppServiceProvider extends ServiceProvider
         Installation::load();
 
         Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $valid): bool {
-            return $valid && $token->tokenable instanceof User && $token->tokenable->active;
+            if (!$valid || !$token->tokenable instanceof User) {
+                return false;
+            }
+
+            $generation = $token->tokenable->tenantAccessGeneration();
+
+            return $generation !== null && $generation === (int) $token->tenant_access_generation;
         });
     }
 }

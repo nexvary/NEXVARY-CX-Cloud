@@ -2,17 +2,21 @@
 
 namespace App\Models;
 
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\NewAccessToken;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, HasUuids, HasRoles, Notifiable;
+    use HasFactory, HasUuids, HasRoles, Notifiable;
+    use HasApiTokens { createToken as private issueSanctumToken; }
 
     protected $fillable = [
         'tenant_id', 'name', 'email', 'password', 'locale', 'timezone',
@@ -33,6 +37,33 @@ class User extends Authenticatable
             'active'             => 'boolean',
             'mfa_recovery_codes' => 'array',
         ];
+    }
+
+    public function tenantAccessGeneration(): ?int
+    {
+        if (!$this->active || $this->deleted_at !== null) {
+            return null;
+        }
+        if ($this->tenant_id === null) {
+            return 0;
+        }
+
+        $tenant = Tenant::query()->find($this->tenant_id, ['status', 'access_generation']);
+
+        return $tenant?->isActive() ? (int) $tenant->access_generation : null;
+    }
+
+    public function createToken(string $name, array $abilities = ['*'], ?DateTimeInterface $expiresAt = null): NewAccessToken
+    {
+        $generation = $this->tenantAccessGeneration();
+        abort_if($generation === null, 403);
+
+        return DB::transaction(function () use ($name, $abilities, $expiresAt, $generation) {
+            $token = $this->issueSanctumToken($name, $abilities, $expiresAt);
+            $token->accessToken->forceFill(['tenant_access_generation' => $generation])->saveOrFail();
+
+            return $token;
+        });
     }
 
     public function extension(): \Illuminate\Database\Eloquent\Relations\BelongsTo
