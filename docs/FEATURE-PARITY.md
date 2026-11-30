@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**39 / 226 = 17.26%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**40 / 226 = 17.70%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 111 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 110 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 1 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 39 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 40 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -33,7 +33,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
 | CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Induce OS and service installation failures. |
 | CX01-013 | Dependency validation and service package installation | Partial | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [I7] native dependency-stage coverage | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. |
-| CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [Q8] browser and local restart. Native installer now requires PHP-FPM, its queue and scheduler timer during final verification. | Run reboot and upgrade checks on native hosts. |
+| CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [L64] PostgreSQL, Redis, Nginx and PHP-FPM restarted on an independent native Bookworm guest with restored fixture data. | Verify FreeSWITCH and application services after a native launch and upgrade. |
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private configuration snapshots, [L59] required local PostgreSQL archive, manifest and restore to a separate fixture database | Exercise backup and recovery during a real cross-revision native upgrade. |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
@@ -147,7 +147,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX07-001 | Tenants / domains | Partial | `app/Http/Controllers/Settings/OrganizationController.php`, `tests/Feature/TenantIsolationTest.php` | [L62] owner can provision and rename organizations, and tenant administrators are scoped to their own organization | Verify native SIP boundaries, suspension and decommissioning for populated tenants. |
-| CX07-002 | Users / groups | Partial | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [L61] account and group lifecycle, role reconciliation and PostgreSQL tenant boundary | Repeat user and group access checks after an independent native restore. |
+| CX07-002 | Users / groups | Verified | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [L61] group lifecycle and role reconciliation, [L64] restored administrator and agent records enforced the same HTTP access and tenant boundary on a second Debian VM | — |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
 | CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
 | CX07-005 | Device management | Partial | `app/Http/Controllers/API/MobileController.php`, `routes/api.php` | [A9] token abilities and revocation endpoint | Verify fleet inventory and revocation on active devices. |
@@ -158,7 +158,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] managed-mode rejection, [L58] installation-owner authorization and ESL acknowledgement checks | Exercise a valid restart on a disposable native installation. |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L54] encrypted export fixture; [L59] locally configured PostgreSQL dump and import on Debian 12 | Prove complete native recovery and calls after restart. |
+| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L54] encrypted exporter fixture, [L64] encrypted databases transferred to a separate native Debian VM with preserved memberships and data after reboot | Prove complete native recovery and calls after restart. |
 | CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-update-checksum.sh` | [L57] exact Git revision preflight, [L63] trusted archive SHA-256 and internal manifest checked before execution | Verify signed publisher provenance and recovery with an actual native update. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
@@ -389,6 +389,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l61"></a>L61 | Laravel HTTP and PostgreSQL 16 on a Debian 12 VM. The owner created, modified and deleted tenant-scoped groups. A downgrade removed administrative access and invalidated mobile tokens. Cross-tenant assignment failed in both the request and the database. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/UserSettingsTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-tenant-user-groups) |
 | <a id="l62"></a>L62 | Laravel HTTP and PostgreSQL 16 on a Debian 12 VM. The owner provisioned two organizations with separate SIP domains, renamed one without changing its domain, and could not reuse a domain. Tenant administrators received only their organization. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/TenantIsolationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-tenant-provisioning) |
 | <a id="l63"></a>L63 | Debian 12 container fixture. The updater rejected missing and wrong trusted digests and a bad internal manifest before execution. A valid archive delegated and preserved the revision and certificate-reuse flags. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-update-checksum.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-update-archive-integrity) |
+| <a id="l64"></a>L64 | Two booted Debian 12.15 VMs. Encrypted PostgreSQL fixtures were checksummed and restored on the second VM. Both restored administrators received their own groups via the Laravel HTTP kernel; both agents were denied. Each account still saw only its own tenant's extension 1001. | [`4a8349e`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4a8349ed60e093d9ce57c903a71ef5b6db2eac80) | [Recovery evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-independent-database-recovery) |
 
 [T]: #t
 [A7]: #a7
@@ -458,3 +459,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L61]: #l61
 [L62]: #l62
 [L63]: #l63
+[L64]: #l64

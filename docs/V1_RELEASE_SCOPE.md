@@ -1,6 +1,6 @@
 # NEXVARY CX Cloud 1.0 release scope
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. Their original matrix statuses are 22 Verified, 1 Implemented and 52 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row. It does not change the status or broader acceptance criteria of a CX row.
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 23 Verified, 1 Implemented and 51 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
 
 **Primary installation target:** Debian 12 (Bookworm), one standalone native host. Bookworm is the base of the existing FreeSWITCH source image and passes the installer dependency checks. The Docker/SIPp workflow supplies reproducible lab evidence. Full native install and recovery on clean Debian 12 remain acceptance gates.
 
@@ -56,7 +56,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
 | --- | --- | --- | --- | --- |
 | CX07-001 | Tenants / domains | Partial | Verify native SIP boundaries, suspension and decommissioning for populated tenants. | [L62](FEATURE-PARITY.md#l62) organization provisioning, rename and application isolation |
-| CX07-002 | Users / groups | Partial | Repeat user and group access checks after an independent native restore. | [L61](FEATURE-PARITY.md#l61) group lifecycle and permission reconciliation in Laravel and PostgreSQL |
+| CX07-002 | Users / groups | Verified | Exercise tenant membership, role changes and access to groups after restoration. | [L61](FEATURE-PARITY.md#l61) group lifecycle and role reconciliation, [L64](FEATURE-PARITY.md#l64) restored roles and tenant HTTP isolation |
 | CX07-003 | Granular RBAC / ACLs | Partial | Extend least-privilege ACL coverage to all administrative areas. | [A9](FEATURE-PARITY.md#a9) role, token ability and tenant tests |
 | CX07-004 | MFA / recovery | Verified | Active client role changes and device revocation are tracked independently. | [L30](FEATURE-PARITY.md#l30) PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied |
 | CX07-005 | Device management | Partial | Verify fleet inventory and revocation on active devices. | [A9](FEATURE-PARITY.md#a9) token abilities and revocation endpoint |
