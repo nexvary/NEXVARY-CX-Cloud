@@ -316,6 +316,15 @@ EOF
   nx_warn "Database and Redis passwords must be set before the browser wizard runs."
 }
 
+# Existing installations retain the same credential across retries and upgrades.
+nx_ensure_cdr_secret() {
+  local env_file="${NX_APP_DIR}/.env"
+  if ! grep -Eq '^NEXVARY_CDR_SECRET=.+$' "$env_file"; then
+    sed -i '/^NEXVARY_CDR_SECRET=$/d' "$env_file"
+    printf '\nNEXVARY_CDR_SECRET=%s\n' "$(openssl rand -hex 32)" >> "$env_file"
+  fi
+}
+
 # ── Create PostgreSQL database and user ───────────────────────────────────────
 
 nx_configure_postgresql() {

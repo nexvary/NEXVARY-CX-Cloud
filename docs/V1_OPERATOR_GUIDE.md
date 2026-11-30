@@ -19,6 +19,12 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 5. Provision the greeting WAV on the managed switch and select its relative path in the IVR. Set a digit to each desired extension, ring group or queue. Test DTMF, an invalid digit and timeout. Saving the IVR refreshes referenced ring groups with their UUID routes while retaining their existing dialed numbers.
 6. Compare the calls with their CDRs and confirm that each workspace shows only its own records. Repeat media and control checks for both tenants.
 
+## Call detail records
+
+The managed FreeSWITCH source installer enables authenticated CDR delivery when the installer configures HTTPS. FreeSWITCH verifies the application's hostname and certificate and uses the generated shared credential. For `--https=self`, keep the generated public certificate at the installed path so FreeSWITCH can verify the site's identity. Configure the host to resolve the HTTPS name to the intended site.
+
+Failed deliveries are written by FreeSWITCH to its private `log/cdr-failed` directory. Preserve the spool as call data and restrict access to authorized operators. Native outage recovery and replay are still acceptance checks.
+
 ## Recovery and release checks
 
 Record results for database backup, protected configuration backup and restore to a disposable host before accepting the system. Verify the restored users, SIP credentials and routes by registering the phones and placing new calls. Preserve the database, encrypted credential material and tenant configuration together, and restrict backup access. Use the package's pinned upgrade procedure and verify the same acceptance cases after upgrade and failed-upgrade rollback.

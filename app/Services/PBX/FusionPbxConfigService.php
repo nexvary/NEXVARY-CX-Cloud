@@ -562,27 +562,40 @@ XML;
      * @param string $appUrl   The public base URL of the NEXVARY app (e.g. https://cx.example.com)
      * @param string $secret   The NEXVARY_CDR_SECRET value (never logged)
      */
-    public function writeCdrConfig(string $appUrl, string $secret): void
+    public function writeCdrConfig(string $appUrl, string $secret, ?string $caFile = null, ?string $errorDirectory = null): void
     {
         PbxMode::requireLocalManagement();
 
-        abort_unless(parse_url($appUrl, PHP_URL_SCHEME) === 'https' && $secret !== '', 422, 'CDR delivery requires HTTPS and a shared secret.');
+        $url = parse_url($appUrl);
+        abort_unless(is_array($url) && ($url['scheme'] ?? '') === 'https' && isset($url['host'])
+            && !isset($url['user']) && !isset($url['pass']) && !isset($url['query']) && !isset($url['fragment'])
+            && $secret !== '', 422, 'CDR delivery requires an HTTPS URL and a shared secret.');
+        abort_if($caFile !== null && (!str_starts_with($caFile, '/') || !is_readable($caFile) || !is_file($caFile)), 422, 'The CDR CA file is invalid.');
         $document = new \DOMDocument('1.0', 'UTF-8');
         $document->formatOutput = true;
+        $document->appendChild($document->createComment(' NEXVARY managed CDR delivery '));
         $configuration = $document->appendChild($document->createElement('configuration'));
         $configuration->setAttribute('name', 'xml_cdr.conf');
         $settings = $configuration->appendChild($document->createElement('settings'));
-        foreach ([
+        $parameters = [
             'url' => rtrim($appUrl, '/').'/webhooks/freeswitch/cdr',
             'retries' => '3',
             'delay' => '5',
+            'timeout' => '5',
             'auth-scheme' => 'basic',
             'cred' => 'nexvary:'.$secret,
             'encode' => 'textxml',
             'enable-cacert-check' => 'true',
             'enable-ssl-verifyhost' => 'true',
             'log-b-leg' => 'false',
-        ] as $name => $value) {
+        ];
+        if ($caFile !== null) {
+            $parameters['ssl-cacert-file'] = $caFile;
+        }
+        if ($errorDirectory !== null) {
+            $parameters['err-log-dir'] = $errorDirectory;
+        }
+        foreach ($parameters as $name => $value) {
             $param = $settings->appendChild($document->createElement('param'));
             $param->setAttribute('name', $name);
             $param->setAttribute('value', $value);

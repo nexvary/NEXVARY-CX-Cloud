@@ -100,7 +100,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
-| CX04-008 | CDR | Verified | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `app/Console/Commands/PBX/PruneCallRecords.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] and [L24] authentic inbound and outbound CDRs over HTTPS, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression | Recording retention remains under CX04-010. |
+| CX04-008 | CDR | Verified | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `app/Console/Commands/PBX/PruneCallRecords.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] and [L24] authentic inbound and outbound CDRs over HTTPS and [L51] native installer configuration rendering, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression | Recording retention remains under CX04-010. |
 | CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | Static inventory [T], recordings listing | Implement and verify consent-controlled capture. |
 | CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | Static inventory [T], recorded-call query | Verify access enforcement, retention and deletion. |
 | CX04-011 | Audio / video conferences | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -376,6 +376,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l48"></a>L48 | FreeSWITCH 1.10.11 source and managed module manifest, with checksum-pinned SpanDSP 3.0.0 and Sofia-SIP 1.13.19 built and linked in a Debian 12 build container | V1 native installer on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-debian-12-freeswitch-source-build) |
 | <a id="l49"></a>L49 | PostgreSQL HTTP suite with injected reload rejection and separate FreeSWITCH/SIPp inbound and outbound calls with two-way RTP | V1 route lifecycle on draft PR #10 | [Regression](../tests/Feature/PbxDomainIsolationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-dialplan-rule-state) |
 | <a id="l50"></a>L50 | Native guest Node.js and Composer succeeded and continued to FreeSWITCH build. Debian 12 fixture exercised physical file ownership and access decisions for the application paths | V1 installation on draft PR #10 | [Permissions regression](../installer/tests/test-standalone-pbx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-native-application-bootstrap) |
+| <a id="l51"></a>L51 | PostgreSQL tests for native CDR configuration permissions, HTTPS URL, hostname and CA verification, ingestion and deduplication | V1 source installer on draft PR #10 | [Regression](../tests/Feature/FreeSwitchCdrTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-native-cdr-configuration) |
 
 [T]: #t
 [A7]: #a7
@@ -432,3 +433,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L48]: #l48
 [L49]: #l49
 [L50]: #l50
+[L51]: #l51

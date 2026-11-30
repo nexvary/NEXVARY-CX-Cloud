@@ -543,3 +543,79 @@ nx_verify_freeswitch() {
     nx_fatal "mod_event_socket is not loaded (got: ${esl_ok}). ESL integration unavailable. Check: journalctl -xe -u freeswitch"
   fi
 }
+
+# Activate CDR on the managed, credential-free source installation. The module
+# writes delivery failures to the protected spool when Laravel is unavailable.
+nx_prepare_native_cdr() (
+  umask 077
+  local private_config=/etc/nexvary/freeswitch.conf
+  local conf_dir="${NX_FS_INSTALL_PREFIX}/conf/autoload_configs"
+  [[ -f "$private_config" && -f "${NX_FS_INSTALL_PREFIX}/mod/mod_xml_cdr.so" ]] || return 0
+  # shellcheck source=/dev/null
+  source "$private_config"
+  [[ "${FREESWITCH_MANAGE_TENANT_XML:-}" == true &&
+     "${FREESWITCH_CONF_DIR:-}" == "${NX_FS_INSTALL_PREFIX}/conf" ]] || return 0
+
+  local staged password_file spool_dir target modules response options=()
+  staged=$(mktemp -d)
+  trap 'rm -rf -- "$staged"' EXIT
+  chown "$NX_APP_USER:$NX_APP_USER" "$staged"
+  spool_dir="${NX_FS_INSTALL_PREFIX}/log/cdr-failed"
+  install -d -o freeswitch -g freeswitch -m 0700 "$spool_dir"
+  target="$conf_dir/xml_cdr.conf.xml"
+  modules="$conf_dir/modules.conf.xml"
+  [[ ! -L "$conf_dir" && ! -L "$target" && ! -L "$modules" ]] ||
+    nx_fatal "Managed CDR configuration must not use symbolic links."
+
+  case "${NX_HTTPS:-}" in
+    self|selfsigned) options+=(--ca-file="/etc/ssl/nexvary/${NX_DOMAIN}/fullchain.pem") ;;
+  esac
+  nx_ensure_cdr_secret
+  runuser -u "$NX_APP_USER" -- env FREESWITCH_CONF_DIR="$staged" APP_CONFIG_CACHE="$staged/config.php" \
+    php "${NX_APP_DIR}/artisan" nexvary:pbx:write-cdr-config --error-directory="$spool_dir" "${options[@]}" \
+    >/dev/null 2>&1 || nx_fatal "Could not generate protected FreeSWITCH CDR configuration."
+
+  # Point fs_cli at a mode-0600 profile so the password stays out of arguments.
+  password_file=$(mktemp -d "$conf_dir/.nexvary-cdr.XXXXXX")
+  trap 'rm -rf -- "$staged" "$password_file"' EXIT
+  printf '[default]\nhost => 127.0.0.1\nport => %s\npassword => %s\n' \
+    "$NX_FS_ESL_PORT" "$FREESWITCH_ESL_PASSWORD" > "$password_file/.fs_cli_conf"
+  local cli=(env "HOME=$password_file" fs_cli)
+  local loaded
+  loaded=$("${cli[@]}" -x 'module_exists mod_xml_cdr')
+  [[ "$loaded" == true || "$loaded" == false ]] ||
+    nx_fatal "FreeSWITCH did not report the CDR module state."
+  if cmp -s "$staged/autoload_configs/xml_cdr.conf.xml" "$target" &&
+      [[ "$loaded" == true ]] && grep -Eq '^[[:space:]]*<load module="mod_xml_cdr"/>' "$modules"; then
+    nx_ok "Authenticated HTTPS CDR delivery is configured"
+    return 0
+  fi
+
+  if [[ "$loaded" == true ]] && ! grep -Fq 'NEXVARY managed CDR delivery' "$target"; then
+    nx_fatal "An unmanaged FreeSWITCH CDR destination is already active."
+  fi
+  cp -p "$target" "$password_file/previous-cdr.xml"
+  cp -p "$modules" "$password_file/previous-modules.xml"
+  local new_config
+  new_config=$(mktemp "$conf_dir/.cdr-config.XXXXXX")
+  install -o root -g freeswitch -m 0640 "$staged/autoload_configs/xml_cdr.conf.xml" "$new_config"
+  mv -fT "$new_config" "$target"
+  sed -i -E 's|<!--[[:space:]]*<load module="mod_xml_cdr"/>[[:space:]]*-->|<load module="mod_xml_cdr"/>|' "$modules"
+  local action=load
+  [[ "$loaded" != true ]] || action=reload
+  response=$("${cli[@]}" -x 'reloadxml') || response=''
+  if [[ "$response" == +OK* ]]; then
+    response=$("${cli[@]}" -x "$action mod_xml_cdr") || response=''
+  fi
+  if ! grep -Eq '^[[:space:]]*<load module="mod_xml_cdr"/>' "$modules" ||
+      [[ "$response" != +OK* ]]; then
+    mv -f "$password_file/previous-cdr.xml" "$target"
+    mv -f "$password_file/previous-modules.xml" "$modules"
+    "${cli[@]}" -x 'reloadxml' >/dev/null 2>&1 || true
+    if [[ "$loaded" == true ]]; then
+      "${cli[@]}" -x 'reload mod_xml_cdr' >/dev/null 2>&1 || true
+    fi
+    nx_fatal "FreeSWITCH did not activate authenticated HTTPS CDR delivery."
+  fi
+  nx_ok "Authenticated HTTPS CDR delivery is configured"
+)

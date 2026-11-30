@@ -91,3 +91,45 @@ it('prunes only expired unencumbered records for the selected tenant after expli
         expect($protected->fresh())->not->toBeNull();
     }
 });
+
+it('renders a protected native CDR configuration with explicit TLS verification', function () {
+    $root = sys_get_temp_dir().'/nexvary-cdr-'.Str::uuid();
+    $fs = Illuminate\Support\Facades\File::class;
+    $fs::ensureDirectoryExists($root, 0700);
+    $ca = "$root/fixture-ca.pem";
+    file_put_contents($ca, 'fixture path for configuration rendering');
+    $path = "$root/autoload_configs/xml_cdr.conf.xml";
+
+    config([
+        'app.url' => 'https://native.pbx.test',
+        'nexvary.freeswitch.cdr_secret' => 'synthetic-configuration-test',
+        'nexvary.freeswitch.conf_dir' => $root,
+    ]);
+
+    try {
+        $this->artisan('nexvary:pbx:write-cdr-config', [
+            '--ca-file' => $ca,
+            '--error-directory' => "$root/spool",
+        ])->doesntExpectOutput('synthetic-configuration-test')->assertSuccessful();
+
+        $settings = [];
+        foreach (simplexml_load_file($path)->settings->param as $parameter) {
+            $settings[(string) $parameter['name']] = (string) $parameter['value'];
+        }
+        expect(fileperms($path) & 0777)->toBe(0640)
+            ->and($settings['url'])->toBe('https://native.pbx.test/webhooks/freeswitch/cdr')
+            ->and($settings['ssl-cacert-file'])->toBe($ca)
+            ->and($settings['enable-cacert-check'])->toBe('true')
+            ->and($settings['enable-ssl-verifyhost'])->toBe('true')
+            ->and($settings['err-log-dir'])->toBe("$root/spool")
+            ->and($settings['cred'])->toBe('nexvary:synthetic-configuration-test');
+
+        $original = file_get_contents($path);
+        config(['app.url' => 'http://native.pbx.test']);
+        expect(fn () => app(App\Services\PBX\FusionPbxConfigService::class)->writeCdrConfig(config('app.url'), 'fixture'))
+            ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+        expect(file_get_contents($path))->toBe($original);
+    } finally {
+        $fs::deleteDirectory($root);
+    }
+});

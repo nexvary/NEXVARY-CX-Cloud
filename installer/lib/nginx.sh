@@ -384,6 +384,7 @@ NGINX
     sed -i "s|^APP_URL=.*|APP_URL=https://${domain}|" "$env_file"
     nx_ok "APP_URL set to https://${domain}"
   fi
+  NX_HTTPS_ACTIVE=yes
 }
 
 # ── HTTPS via Certbot ─────────────────────────────────────────────────────────
@@ -421,11 +422,7 @@ nx_configure_https_certbot() {
   if certbot "${certbot_args[@]}" 2>&1 | nx_log_passthrough; then
     nx_ok "TLS certificate obtained for $domain"
 
-    # Update APP_URL in .env
-    local env_file="${NX_APP_DIR:-/var/www/nexvary-cx}/.env"
-    if [[ -f "$env_file" ]]; then
-      sed -i "s|^APP_URL=.*|APP_URL=https://${domain}|" "$env_file"
-    fi
+    nx_configure_nginx_https
   else
     nx_warn "Certbot failed. The app will continue on HTTP. Run certbot manually later."
   fi

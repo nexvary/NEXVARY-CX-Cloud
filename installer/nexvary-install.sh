@@ -231,6 +231,9 @@ case "${NX_HTTPS:-}" in
   self|selfsigned) nx_configure_https_selfsigned ;;
   *)             nx_configure_nginx ;;
 esac
+if [[ "${NX_HTTPS_ACTIVE:-}" == yes && "${NX_FS_SKIP:-}" != 1 ]]; then
+  nx_prepare_native_cdr
+fi
 nx_cache_app
 
 # ── Phase 6: systemd Services ─────────────────────────────────────────────────
