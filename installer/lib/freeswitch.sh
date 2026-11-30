@@ -238,7 +238,7 @@ nx_install_freeswitch_from_source() {
 
   nx_spinner_start "Configuring FreeSWITCH…"
   ./configure \
-    --prefix="${NX_FS_INSTALL_PREFIX}" \
+    --prefix="${NX_FS_INSTALL_PREFIX}" --disable-fhs \
     --with-openssl --with-pgsql --without-sctp --enable-core-libedit-support --disable-static \
     2>&1 | nx_log_passthrough
   nx_spinner_stop

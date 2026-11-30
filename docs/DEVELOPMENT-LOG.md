@@ -742,3 +742,5 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - The credential-free installer now uses Bookworm's PCRE1 development package. It verifies and builds SpanDSP 3.0.0 and Sofia-SIP 1.13.19 in a separate prefix and links FreeSWITCH to those installed libraries. The managed module set matches the Docker build, whose manifest is included and checked in the release bundle. The existing hold patch remains pinned and verified.
 - In a Debian 12 build container, both pinned libraries built and FreeSWITCH configured from a clean pinned checkout with the hold patch and the managed module manifest. This stage exercises compiler and linker setup. The clean-host installer, service startup and reboot are separate acceptance gates. CX01-001 remains Partial.
+
+- The first compiled install exposed upstream's FHS layout whenever a prefix is passed explicitly. The native installer now selects the layout used by its service, permissions, switch configuration and recovery paths.
