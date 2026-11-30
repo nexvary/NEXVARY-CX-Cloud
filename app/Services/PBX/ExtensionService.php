@@ -230,6 +230,8 @@ class ExtensionService
     {
         return $this->config->withExtensionLock(function () use ($extension, $operation, $deleting) {
             $this->reconcilePendingOperation();
+            $tenantId = $extension ? $extension->tenant_id : auth()->user()?->tenant_id;
+            abort_if($tenantId !== null && !Tenant::whereKey($tenantId)->where('status', 'active')->exists(), 403);
             $rollback = null;
             $apply = function (
                 Extension $target,

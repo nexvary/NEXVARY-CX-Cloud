@@ -4,6 +4,7 @@ use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
 use App\Http\Controllers\PBX\ExtensionController;
 use App\Http\Controllers\API\StatusController;
+use App\Http\Controllers\Settings\OrganizationController;
 use App\Http\Middleware\RequireLocalPbx;
 use Illuminate\Support\Facades\Route;
 
@@ -57,6 +58,13 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::post('/{trunk}/activate', [$controller, 'activate'])->name('activate');
         Route::post('/{trunk}/deactivate', [$controller, 'deactivate'])->name('deactivate');
     });
+    Route::prefix('organizations')->name('organizations.')
+        ->middleware(['mobile.token:mobile.organizations.manage', 'throttle:20,1'])->group(function () {
+            Route::get('/', [OrganizationController::class, 'mobileIndex'])->name('index');
+            Route::post('/', [OrganizationController::class, 'store'])->name('store');
+            Route::patch('/{tenant}', [OrganizationController::class, 'rename'])->whereUuid('tenant')->name('rename');
+            Route::post('/{tenant}/lifecycle', [OrganizationController::class, 'lifecycle'])->whereUuid('tenant')->name('lifecycle');
+        });
     Route::get('/calls/active', [MobileController::class, 'activeCalls'])->middleware(RequireLocalPbx::class)->name('calls.active');
     Route::get('/calls',        [MobileController::class, 'callHistory'])->name('calls');
 

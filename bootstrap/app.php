@@ -13,10 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        $schedule->command('nexvary:pbx:sample-health')->everyMinute();
         $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:recover-tenants')->everyMinute()->withoutOverlapping(5);
     })
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password']);
+        $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'current_password']);
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,

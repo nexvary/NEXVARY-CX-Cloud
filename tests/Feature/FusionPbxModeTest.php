@@ -245,6 +245,10 @@ it('lets paired devices check server status without touching ESL in FusionPBX mo
         ])
         ->assertJsonPath('pbx.active_calls', 0)
         ->assertJsonPath('pbx.registrations', 0);
+
+    $this->getJson('/api/mobile/v1/status?include=details')->assertOk()
+        ->assertJsonPath('capabilities.organization_management', false)
+        ->assertJsonPath('monitoring.mode', 'managed');
 });
 
 it('shows FusionPBX integration navigation only to administrators with a safe admin URL', function () {

@@ -233,6 +233,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('/organization', [ServerController::class, 'saveOrganization'])->name('organization.save');
         Route::post('/organization/tenants', [OrganizationController::class, 'store'])->name('organization.tenants.store');
         Route::patch('/organization/tenants/{tenant}', [OrganizationController::class, 'rename'])->whereUuid('tenant')->name('organization.tenants.rename');
+        Route::post('/organization/tenants/{tenant}/lifecycle', [OrganizationController::class, 'lifecycle'])
+            ->whereUuid('tenant')->middleware('throttle:20,1')->name('organization.tenants.lifecycle');
         Route::get('/security',      fn() => inertia('Settings/Security'))->name('security');
         Route::get('/users', [UserController::class, 'index'])->name('users');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
@@ -253,6 +255,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.extensions');
         Route::post('/devices/pair/trunks', [\App\Http\Controllers\API\MobileController::class, 'generateTrunkPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.trunks');
+        Route::post('/devices/pair/organizations', [\App\Http\Controllers\API\MobileController::class, 'generateOrganizationPairingToken'])
+             ->middleware('throttle:6,1')->name('devices.pair.organizations');
 
     });
 

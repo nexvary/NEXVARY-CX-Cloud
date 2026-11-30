@@ -70,13 +70,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run extension controls on an Android emulator
+      - name: Run PBX and organization controls on an Android emulator
         working-directory: android
         timeout-minutes: 15
         run: |
           source ../scripts/qa-android-emulator.sh
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest
 
       - name: Upload device test results
         if: always()

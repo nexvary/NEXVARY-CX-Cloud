@@ -21,14 +21,18 @@ class FreeSwitchService
         private readonly string $host,
         private readonly int $port,
         private readonly string $password,
+        private readonly float $connectTimeout = 5.0,
+        private readonly int $readTimeout = 10,
     ) {}
 
-    public static function make(): static
+    public static function make(float $connectTimeout = 5.0, int $readTimeout = 10): static
     {
         return new static(
             host: config('nexvary.freeswitch.host', '127.0.0.1'),
             port: (int) config('nexvary.freeswitch.esl_port', 8021),
             password: config('nexvary.freeswitch.esl_password', 'ClueCon'),
+            connectTimeout: $connectTimeout,
+            readTimeout: $readTimeout,
         );
     }
 
@@ -48,7 +52,7 @@ class FreeSwitchService
                 port: $this->port,
                 error_code: $errCode,
                 error_message: $errMsg,
-                timeout: 5.0
+                timeout: $this->connectTimeout
             );
 
             if (!$this->socket) {
@@ -60,7 +64,7 @@ class FreeSwitchService
                 return false;
             }
 
-            stream_set_timeout($this->socket, 10);
+            stream_set_timeout($this->socket, $this->readTimeout);
             $greeting = $this->readResponse();
             if (!str_contains($greeting, 'auth/request')) {
                 $this->disconnect();
@@ -278,6 +282,72 @@ class FreeSwitchService
         return match (trim($result)) {
             'true'  => true,
             'false' => false,
+            default => null,
+        };
+    }
+
+    public function tenantDialplanMatches(string $domain, bool $suspended): bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity('0', $domain)) {
+            return false;
+        }
+
+        $raw = $this->api("xml_locate dialplan context name {$domain}");
+        $xml = is_string($raw) ? simplexml_load_string(trim($raw), options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) : false;
+        if ($xml === false || $xml->getName() !== 'context' || (string) $xml['name'] !== $domain) {
+            return false;
+        }
+
+        $expected = $suspended ? 'nexvary-tenant-suspended' : 'nexvary-local-extension';
+        foreach ($xml->extension as $extension) {
+            if ((string) $extension['name'] === $expected) {
+                return !$suspended || count($xml->extension) === 1;
+            }
+        }
+
+        return false;
+    }
+
+    public function tenantRegistrationNumbers(string $domain): ?array
+    {
+        $raw = $this->api('show registrations as json');
+        $status = is_string($raw) ? json_decode(trim($raw), true) : null;
+        $rows = $status['rows'] ?? [];
+        if (!is_array($rows) || !isset($status['row_count']) || (int) $status['row_count'] !== count($rows)) {
+            return null;
+        }
+
+        $numbers = [];
+        foreach ($rows as $row) {
+            $identity = is_array($row) ? self::registrationIdentity($row) : null;
+            if ($identity === null) {
+                return null;
+            }
+
+            [$number, $realm] = explode('@', $identity, 2);
+            if ($realm === strtolower($domain)) {
+                $numbers[] = $number;
+            }
+        }
+
+        return array_values(array_unique($numbers));
+    }
+
+    public function hasSofiaContact(string $number, string $domain): ?bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return null;
+        }
+
+        $contact = $this->api("sofia_contact */{$number}@{$domain}");
+        if (!is_string($contact)) {
+            return null;
+        }
+        $contact = trim($contact);
+
+        return match (true) {
+            $contact === 'error/user_not_registered' => false,
+            str_starts_with($contact, 'sofia/') => true,
             default => null,
         };
     }

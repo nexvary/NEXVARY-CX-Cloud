@@ -9,6 +9,25 @@ data class ServerStatus(
     val services: ServicesInfo,
     val pbx: PbxInfo,
     @SerialName("checked_at") val checkedAt: String,
+    val capabilities: ServerCapabilities = ServerCapabilities(),
+    val monitoring: ServiceMonitoring? = null,
+)
+
+@Serializable
+data class ServiceMonitoring(val stale: Boolean, val services: Map<String, MonitoredService>)
+
+@Serializable
+data class MonitoredService(val up: Boolean, val alert: ServiceAlert? = null)
+
+@Serializable
+data class ServiceAlert(
+    @SerialName("opened_at") val openedAt: String,
+    @SerialName("recovered_at") val recoveredAt: String? = null,
+)
+
+@Serializable
+data class ServerCapabilities(
+    @SerialName("organization_management") val organizationManagement: Boolean = false,
 )
 
 @Serializable

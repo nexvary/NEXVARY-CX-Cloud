@@ -37,6 +37,11 @@ interface Props {
   canRestart: boolean;
   pbx: PbxStatus;
   metrics: Metrics;
+  monitoring: {
+    stale: boolean;
+    checked_at: string | null;
+    services: Record<string, { up: boolean; alert: { id: string; opened_at: string; recovered_at: string | null } | null }>;
+  };
 }
 
 const GaugeBar: React.FC<{ label: string; value: number; total?: string }> = ({ label, value, total }) => {
@@ -78,9 +83,11 @@ const StatusChip: React.FC<{ ok: boolean; label: string }> = ({ ok, label }) => 
   </div>
 );
 
-const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics }) => {
-  const { t } = useTranslation();
-  usePoll(5000, { only: ['pbx', 'metrics'] }, { autoStart: fusionPbx });
+const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, monitoring }) => {
+  const { t, i18n } = useTranslation();
+  const arabic = i18n.language.startsWith('ar');
+  const serviceNames: Record<string, string> = { postgresql: 'PostgreSQL', redis: 'Redis', freeswitch: 'FreeSWITCH ESL' };
+  usePoll(5000, { only: ['pbx', 'metrics', 'monitoring'] }, { autoStart: fusionPbx });
   const [restarting, setRestarting] = useState(false);
 
   const handleRestart = () => {
@@ -125,6 +132,18 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics }) 
             <StatusChip ok={metrics.postgresql} label="PostgreSQL" />
             <StatusChip ok={metrics.redis} label="Redis" />
             <StatusChip ok={metrics.freeswitch} label="FreeSWITCH ESL" />
+          </div>
+          <div className="mt-4 text-sm space-y-2" aria-live="polite">
+            {monitoring.stale && <p>{arabic ? 'قراءة المراقبة غير متاحة أو قديمة.' : 'The monitoring sample is unavailable or stale.'}</p>}
+            {Object.entries(monitoring.services).map(([key, service]) => {
+              if (!service.alert) return null;
+              const name = serviceNames[key] ?? key;
+              const recovered = service.alert.recovered_at;
+              return <p key={service.alert.id}>
+                {name} · {recovered ? (arabic ? 'عادت الخدمة' : 'Recovered') : (arabic ? 'انقطاع مرصود' : 'Outage detected')} ·{' '}
+                <time dateTime={recovered ?? service.alert.opened_at}>{new Date(recovered ?? service.alert.opened_at).toLocaleString()}</time>
+              </p>;
+            })}
           </div>
         </div>
 

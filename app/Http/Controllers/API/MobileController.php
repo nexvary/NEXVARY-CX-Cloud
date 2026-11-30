@@ -13,6 +13,7 @@ use App\Models\Trunk;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
+use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class MobileController extends Controller
 
     // ── Server Status ─────────────────────────────────────────────────────────
 
-    public function serverStatus(): JsonResponse
+    public function serverStatus(Request $request, PbxServiceMonitor $monitor): JsonResponse
     {
         $pbxHealth = PbxMode::fusionPbx() ? ['status' => 'managed'] : $this->pbx->healthCheck();
 
@@ -66,6 +67,13 @@ class MobileController extends Controller
         }
 
         $dbOk = DB::connection()->getDatabaseName() !== null;
+        $details = $request->query('include') === 'details' ? [
+            'capabilities' => [
+                'organization_management' => $request->user()->hasRole('superadmin')
+                    && $request->user()->tokenCan('mobile.organizations.manage'),
+            ],
+            'monitoring' => $monitor->latest(),
+        ] : [];
 
         return response()->json([
             'server' => [
@@ -86,6 +94,7 @@ class MobileController extends Controller
                 'registrations' => $pbxHealth['registrations'] ?? 0,
             ],
             'checked_at' => now()->toIso8601String(),
+            ...$details,
         ]);
     }
 
@@ -272,6 +281,7 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
+            'can_pair_organizations' => $user->hasRole('superadmin'),
         ])->toResponse($request)->header('Cache-Control', 'no-store');
     }
 
@@ -283,6 +293,13 @@ class MobileController extends Controller
     public function generateTrunkPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, 'trunks');
+    }
+
+    public function generateOrganizationPairingToken(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasRole('superadmin'), 403);
+
+        return $this->generateManagementPairingToken($request, 'organizations');
     }
 
     private function generateManagementPairingToken(Request $request, string $scope): JsonResponse
@@ -349,12 +366,13 @@ class MobileController extends Controller
 
         $user = $request->user();
         $pairing = $user->currentAccessToken();
-        $scope = collect(['extensions', 'trunks'])
+        $scope = collect(['extensions', 'trunks', 'organizations'])
             ->first(fn (string $name) => in_array("mobile.pair.{$name}", $pairing->abilities, true));
         $elevated = $scope !== null;
         if ($elevated) {
             abort_unless($user->mfa_enabled && $user->hasAnyRole(['superadmin', 'admin']), 403);
         }
+        abort_if($scope === 'organizations' && !$user->hasRole('superadmin'), 403);
 
         $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
         $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {

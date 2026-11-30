@@ -339,6 +339,73 @@ class FusionPbxConfigService
         $this->ensureDir("{$this->confDir}/directory/{$domain}");
         $this->ensureDomainDialplanDir($domain);
 
+        foreach ($this->tenantManifests($domain) as $path => $xml) {
+            $this->installTenantManifest($path, $xml);
+        }
+    }
+
+    public function setTenantManifestsSuspended(string $domain, bool $suspended): void
+    {
+        [$active, $inactive, $current] = $this->tenantManifestStates($domain);
+
+        // Fence the dialplan first when taking the tenant offline. Both changes are
+        // staged on disk before one reload. The per-tenant fragments stay in place.
+        $target = $suspended ? array_reverse($inactive, true) : $active;
+        foreach ($target as $path => $xml) {
+            if ($xml !== $current[$path]) {
+                $this->replaceProtectedConfigFile($path, $xml);
+            }
+        }
+    }
+
+    public function assertTenantManifestsManaged(string $domain): void
+    {
+        $this->tenantManifestStates($domain);
+    }
+
+    private function tenantManifestStates(string $domain): array
+    {
+        PbxMode::requireLocalManagement();
+        abort_unless(config('nexvary.freeswitch.manage_tenant_xml') && str_contains($domain, '.')
+            && self::validExtensionIdentity('0', $domain), 409, 'This SIP domain is not managed by the standalone installer.');
+
+        $active = $this->tenantManifests($domain);
+        $inactive = $this->tenantManifests($domain, true);
+        $current = [];
+        foreach ($active as $path => $xml) {
+            abort_if(is_link($path) || (file_exists($path) && !is_file($path)), 409,
+                'The SIP tenant manifest has an unexpected file type.');
+            $current[$path] = is_file($path) ? File::get($path) : null;
+            abort_unless(in_array($current[$path], [null, $xml, $inactive[$path]], true), 409,
+                'A manually maintained SIP tenant manifest requires operator review.');
+        }
+
+        return [$active, $inactive, $current];
+    }
+
+    private function tenantManifests(string $domain, bool $suspended = false): array
+    {
+        $directoryPath = "{$this->confDir}/directory/{$domain}.xml";
+        $dialplanPath = "{$this->confDir}/dialplan/{$domain}.xml";
+
+        if ($suspended) {
+            return [
+                $directoryPath => "<include>\n  <domain name=\"{$domain}\"><users/></domain>\n</include>\n",
+                $dialplanPath => <<<XML
+<include>
+  <context name="{$domain}">
+    <extension name="nexvary-tenant-suspended">
+      <condition field="destination_number" expression="^.*$">
+        <action application="hangup" data="CALL_REJECTED"/>
+      </condition>
+    </extension>
+  </context>
+</include>
+
+XML,
+            ];
+        }
+
         $directory = <<<'XML'
 <include>
   <domain name="%s">
@@ -365,8 +432,10 @@ XML;
 </include>
 
 XML;
-        $this->installTenantManifest("{$this->confDir}/directory/{$domain}.xml", sprintf($directory, $domain, $domain));
-        $this->installTenantManifest("{$this->confDir}/dialplan/{$domain}.xml", sprintf($dialplan, $domain, $domain, $domain));
+        return [
+            $directoryPath => sprintf($directory, $domain, $domain),
+            $dialplanPath => sprintf($dialplan, $domain, $domain, $domain),
+        ];
     }
 
     private function installTenantManifest(string $path, string $xml): void

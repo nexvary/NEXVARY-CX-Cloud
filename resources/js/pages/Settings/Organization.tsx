@@ -11,7 +11,8 @@ interface OrgProps {
     country?: string;
   } | null;
   canManageTenants: boolean;
-  tenants: { id: string; name: string; slug: string; sipDomain: string }[];
+  canChangeLifecycle: boolean;
+  tenants: { id: string; name: string; slug: string; sipDomain: string; status: string }[];
 }
 
 function RenameTenant({ tenant, arabic }: { tenant: OrgProps['tenants'][number]; arabic: boolean }) {
@@ -35,7 +36,52 @@ function RenameTenant({ tenant, arabic }: { tenant: OrgProps['tenants'][number];
   </form>;
 }
 
-const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenants, tenants }) => {
+function TenantLifecycle({ tenant, arabic, enabled }: { tenant: OrgProps['tenants'][number]; arabic: boolean; enabled: boolean }) {
+  const form = useForm({ confirmation: '', current_password: '' });
+  const status: Record<string, string> = arabic
+    ? { active: 'نشطة', suspending: 'جارٍ التعليق', suspended: 'معلّقة', reactivating: 'جارٍ التفعيل', decommissioned: 'خارج الخدمة' }
+    : { active: 'Active', suspending: 'Suspending', suspended: 'Suspended', reactivating: 'Reactivating', decommissioned: 'Decommissioned' };
+
+  function change(action: 'suspend' | 'reactivate' | 'decommission') {
+    if (action === 'suspend' && !window.confirm(arabic ? 'تعليق المؤسسة؟ ستستمر المكالمات المتصلة.' : 'Suspend this organization? Connected calls will continue.')) {
+      return;
+    }
+    form.transform(data => ({ ...data, action }));
+    form.post(`/settings/organization/tenants/${tenant.id}/lifecycle`, { onFinish: () => form.reset('current_password') });
+  }
+
+  return <div className="space-y-2">
+    <p className="text-sm" role="status">{status[tenant.status] ?? tenant.status}</p>
+    {enabled && tenant.status === 'active' && <button className="nx-btn-secondary" disabled={form.processing} onClick={() => change('suspend')}>
+      {arabic ? 'تعليق المؤسسة' : 'Suspend organization'}
+    </button>}
+    {enabled && tenant.status === 'suspended' && <>
+      <button className="nx-btn-secondary" disabled={form.processing} onClick={() => change('reactivate')}>
+        {arabic ? 'إعادة التفعيل' : 'Reactivate'}
+      </button>
+      <details>
+        <summary>{arabic ? 'إخراج المؤسسة من الخدمة' : 'Decommission organization'}</summary>
+        <form className="grid gap-2 mt-2" onSubmit={event => { event.preventDefault(); change('decommission'); }}>
+          <label className="grid gap-1">
+            <span>{arabic ? 'أدخل معرّف المؤسسة الظاهر أدناه للتأكيد. ستبقى بياناتها محفوظة.' : 'Confirm the organization identifier shown below. Its data will be retained.'}</span>
+            <code dir="ltr">{tenant.slug}</code>
+            <input className="nx-input" dir="ltr" value={form.data.confirmation} onChange={event => form.setData('confirmation', event.target.value)} required />
+          </label>
+          <label className="grid gap-1">
+            <span>{arabic ? 'كلمة المرور الحالية' : 'Current password'}</span>
+            <input className="nx-input" type="password" autoComplete="current-password" value={form.data.current_password} onChange={event => form.setData('current_password', event.target.value)} required />
+          </label>
+          <button type="submit" className="nx-btn-secondary" disabled={form.processing || form.data.confirmation !== tenant.slug}>
+            {arabic ? 'تأكيد الإخراج من الخدمة' : 'Confirm decommissioning'}
+          </button>
+        </form>
+      </details>
+    </>}
+    {Object.values(form.errors).map((error, index) => <p role="alert" key={index}>{error}</p>)}
+  </div>;
+}
+
+const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenants, canChangeLifecycle, tenants }) => {
   const arabic = usePage().props.locale === 'ar';
   const create = useForm({ name: '', slug: '', sip_domain: '' });
   const { data, setData, post, processing } = useForm({
@@ -120,7 +166,10 @@ const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenan
             {Object.entries(create.errors).map(([field, error]) => <p key={field} role="alert">{error}</p>)}
             <div><button type="submit" disabled={create.processing} className="nx-btn-primary">{arabic ? 'إنشاء مؤسسة' : 'Create organization'}</button></div>
           </form>
-          {tenants.map(tenant => <RenameTenant key={tenant.id} tenant={tenant} arabic={arabic} />)}
+          {tenants.map(tenant => <div key={tenant.id} className="space-y-3">
+            <RenameTenant tenant={tenant} arabic={arabic} />
+            <TenantLifecycle tenant={tenant} arabic={arabic} enabled={canChangeLifecycle} />
+          </div>)}
         </section>}
       </div>
     </AppLayout>

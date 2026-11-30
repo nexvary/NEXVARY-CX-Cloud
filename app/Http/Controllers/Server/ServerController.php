@@ -6,6 +6,7 @@ use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
+use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +21,7 @@ class ServerController extends Controller
 {
     public function __construct(private readonly FreeSwitchService $pbx) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, PbxServiceMonitor $monitor): Response
     {
         $fusionPbx = PbxMode::fusionPbx();
 
@@ -41,6 +42,7 @@ class ServerController extends Controller
             'canRestart' => !$fusionPbx && $request->user()->hasRole('superadmin'),
             'pbx'     => $pbxStatus,
             'metrics' => $metrics,
+            'monitoring' => $monitor->latest(),
         ]);
     }
 

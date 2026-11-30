@@ -17,6 +17,7 @@ use App\Services\PBX\MohService;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\RingGroupProvisioningService;
 use App\Services\PBX\QueueProvisioningService;
+use App\Services\PBX\PbxServiceMonitor;
 use App\Http\Controllers\Provision\ProvisionController;
 use App\Models\User;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(FreeSwitchService::class, fn() => FreeSwitchService::make());
+        $this->app->bind(PbxServiceMonitor::class, fn () => new PbxServiceMonitor(FreeSwitchService::make(2.0, 2)));
         $this->app->bind(FusionPbxConfigService::class, fn() => FusionPbxConfigService::make());
         $this->app->bind(SipProfileService::class, fn() => SipProfileService::make());
         $this->app->bind(NumberTranslationService::class, fn() => NumberTranslationService::make());

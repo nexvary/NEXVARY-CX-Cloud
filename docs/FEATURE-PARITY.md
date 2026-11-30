@@ -146,7 +146,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX07-001 | Tenants / domains | Partial | `app/Http/Controllers/Settings/OrganizationController.php`, `tests/Feature/TenantIsolationTest.php` | [L62] provision and rename, [L74] native account and extension isolation, [L79] inactive tenant denial and stale session and token invalidation | Verify suspension, reactivation and decommissioning of populated tenants against the running switch. |
+| CX07-001 | Tenants / domains | Partial | `app/Services/PBX/TenantLifecycleService.php`, `tests/Feature/TenantLifecycleTest.php` | [L79] inactive access denial and stale credential invalidation, [L82] native populated lifecycle and shared scoped Mobile API | Complete Android device-flow evidence for the new lifecycle controls and verify any separately managed domain layout through its operator. |
 | CX07-002 | Users / groups | Verified | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [L61] group lifecycle and role reconciliation, [L64] restored administrator and agent records enforced the same HTTP access and tenant boundary on a second Debian VM | — |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
 | CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
@@ -154,7 +154,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-006 | System variables | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-008 | Menu configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [L76] authenticated standalone health reflected an actual FreeSWITCH interruption and recovery, [L3] real read-only managed-mode probe | Verify alert delivery and degraded service in an independent managed PBX deployment. |
+| CX07-009 | Service health | Partial | `app/Services/PBX/PbxServiceMonitor.php`, `tests/Feature/PbxServiceMonitorTest.php` | [L76] actual standalone switch interruption, [L83] independent native switch in a read-only managed lab, bounded loss, deduplicated alert, recovery and continued RTP | Verify alert delivery and degraded service in an authorized external managed PBX deployment. |
 | CX07-010 | Authorized service restart | Verified | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [L75] both tenant administrators denied, owner received ESL acknowledgement and native switch uptime reset | — |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -407,6 +407,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l79"></a>L79 | Native Debian 12 PostgreSQL and Laravel rejected inactive tenant login, invalidated an idle browser session and bearer token after reactivation, and preserved the other tenant's mobile access. | V1 mission 2 on draft PR #10 | [Tenant access evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-tenant-access) |
 | <a id="l80"></a>L80 | Native Debian 12 OpenSSL verified a temporary publisher's detached signature and exact archive. The isolated updater fixture denied an unknown key, altered metadata, modified archive, incompatible release and lower or reused sequence. It admitted the same signed archive after the stub installer failed. | V1 mission 2 on draft PR #10 | [Signing evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-update-authenticity) |
 | <a id="l81"></a>L81 | An independent Ubuntu 24.04.5 QEMU boot ran the native installer, detected supported Noble and installed PHP 8.3. An interrupted PostgreSQL key download left an empty keyring. The fixed retry replaced it and refreshed the external package index. A disposable native Debian fixture exercised the same interrupted download and retry. | V1 mission 2 on draft PR #10 | [Native Ubuntu retry evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-ubuntu-archive-key-recovery) |
+| <a id="l82"></a>L82 | A populated native Debian tenant lost browser and SIP admission while its established call continued with RTP. A second tenant kept access and new calls. The first tenant reactivated with the same SIP credentials, then retired with users, groups, extension settings, audit and media retained. Shared Web and Mobile API transitions and recovery were exercised separately against PostgreSQL. | V1 mission 2 on draft PR #10 | [Lifecycle and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-tenant-switch-lifecycle) |
+| <a id="l83"></a>L83 | A Debian guest monitored a separate actual switch through a loopback-only tunnel. Interrupting only monitoring timed out, produced one alert across repeated samples and recorded recovery under the same ID. A live call on the switch kept RTP. Actual PostgreSQL and Redis interruptions also produced independent transitions. | V1 mission 2 on draft PR #10 | [Monitoring and RTP evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-read-only-monitoring) |
 
 [T]: #t
 [A7]: #a7
@@ -494,3 +496,5 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L79]: #l79
 [L80]: #l80
 [L81]: #l81
+[L82]: #l82
+[L83]: #l83
