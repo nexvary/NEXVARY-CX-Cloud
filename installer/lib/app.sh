@@ -64,7 +64,7 @@ _nx_resolve_target_sha() {
 #
 # On an existing installation, compare the previously installed SHA against the
 # target.  Refuse to proceed unless:
-#   a) Target and installed are identical (already up-to-date — no-op).
+#   a) Target and installed are identical (reinstallation of the same revision).
 #   b) The caller explicitly passes --upgrade-from=<installed-sha>, signalling
 #      that they understand the transition and accept it.
 #
@@ -92,7 +92,7 @@ nx_check_version_mismatch() {
   fi
 
   if [[ "$installed_sha" == "$target_ref" ]]; then
-    nx_ok "Already at target revision ${target_ref:0:12} — skipping source deploy"
+    nx_ok "Reinstalling the current revision ${target_ref:0:12}"
     return 0
   fi
 
@@ -126,73 +126,93 @@ MSG
 # ── Deploy application code ───────────────────────────────────────────────────
 
 nx_deploy_app() {
-  nx_step "Deploying NEXVARY CX Cloud application"
+  local target_ref="$1" staged
+  nx_step "Staging NEXVARY CX Cloud application"
 
-  local target_ref="$1"
-
-  if [[ -d "${NX_APP_DIR}/.git" ]]; then
-    _nx_update_app "$target_ref"
-  else
-    _nx_clone_app "$target_ref"
+  NX_APP_STAGE=$(mktemp -d -- "$(dirname -- "$NX_APP_DIR")/.nexvary-deploy.XXXXXX")
+  staged="$NX_APP_STAGE/app"
+  chmod 0711 -- "$NX_APP_STAGE"
+  if ! _nx_clone_app "$target_ref" "$staged" ||
+    ! _nx_verify_app_checkout "$target_ref" "$staged" ||
+    ! nx_composer_install "$staged" ||
+    ! nx_build_frontend "$staged"; then
+    rm -rf -- "$NX_APP_STAGE"
+    nx_fatal "Application staging failed. The existing checkout and runtime data were left untouched."
   fi
+  nx_set_permissions "$staged"
+  chmod 0700 -- "$NX_APP_STAGE"
 
-  if ! NX_DEPLOYED_COMMIT="$(git -c "safe.directory=$NX_APP_DIR" -C "$NX_APP_DIR" rev-parse --verify HEAD 2>/dev/null)"; then
-    nx_fatal "Could not verify the deployed Git revision."
+  if ! _nx_publish_staged_app "$staged"; then
+    nx_fatal "Could not activate the staged application. Inspect the protected deployment at $NX_APP_STAGE."
   fi
-  if [[ "$target_ref" =~ ^[0-9a-f]{40}$ && "$NX_DEPLOYED_COMMIT" != "$target_ref" ]]; then
-    nx_fatal "Deployed SHA ${NX_DEPLOYED_COMMIT} does not match expected ${target_ref}."
+  if [[ -d "$NX_APP_STAGE/previous" ]]; then
+    nx_info "Previous application files retained until final verification: $NX_APP_STAGE/previous"
   fi
-
   nx_ok "Application code deployed to $NX_APP_DIR"
 }
 
-# ── Clone (fresh install) ─────────────────────────────────────────────────────
-
 _nx_clone_app() {
-  local target_ref="$1"
+  local target_ref="$1" staged="$2"
   nx_info "Cloning from $NX_REPO_URL …"
-  nx_spinner_start "Downloading NEXVARY CX Cloud…"
-  mkdir -p "$NX_APP_DIR"
-
-  if [[ "${target_ref}" =~ ^[0-9a-f]{40}$ ]]; then
-    # Pin to exact commit: clone default branch (depth=1 to avoid full history),
-    # then fetch the exact object and checkout.
-    git clone --no-checkout --depth=1 "$NX_REPO_URL" "$NX_APP_DIR" --quiet \
-      2>&1 | nx_log_passthrough
-    git -C "$NX_APP_DIR" fetch --depth=1 origin "${target_ref}" --quiet \
-      2>&1 | nx_log_passthrough
-    git -C "$NX_APP_DIR" checkout FETCH_HEAD --quiet 2>&1 | nx_log_passthrough
+  if [[ "$target_ref" =~ ^[0-9a-f]{40}$ ]]; then
+    git init --quiet "$staged" 2>&1 | nx_log_passthrough || return 1
+    git -C "$staged" remote add origin "$NX_REPO_URL" || return 1
+    git -C "$staged" fetch --depth=1 origin "$target_ref" --quiet 2>&1 | nx_log_passthrough || return 1
+    git -C "$staged" checkout --detach FETCH_HEAD --quiet 2>&1 | nx_log_passthrough || return 1
   else
-    # Branch/tag ref — depth clone by name.
-    git clone --depth=1 --branch "${target_ref}" "$NX_REPO_URL" "$NX_APP_DIR" --quiet \
-      2>&1 | nx_log_passthrough
+    git clone --depth=1 --branch "$target_ref" "$NX_REPO_URL" "$staged" --quiet \
+      2>&1 | nx_log_passthrough || return 1
   fi
-
-  chown -R "${NX_APP_USER}:${NX_APP_USER}" "$NX_APP_DIR"
-  nx_spinner_stop
+  chown -R "${NX_APP_USER}:${NX_APP_USER}" "$staged"
 }
 
-# ── Update (existing install) ─────────────────────────────────────────────────
-
-_nx_update_app() {
-  local target_ref="$1"
-  nx_info "Updating installation to ${target_ref:0:12}…"
-  nx_spinner_start "Fetching code…"
-
-  if [[ "${target_ref}" =~ ^[0-9a-f]{40}$ ]]; then
-    # Fetch only the target object — avoids pulling unrelated history.
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" fetch --depth=1 origin "${target_ref}" --quiet \
-      2>&1 | nx_log_passthrough
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" checkout FETCH_HEAD --detach --quiet \
-      2>&1 | nx_log_passthrough
-  else
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" fetch origin --quiet 2>&1 | nx_log_passthrough
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" checkout "${target_ref}" --quiet 2>&1 | nx_log_passthrough
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" reset --hard "origin/${target_ref}" --quiet \
-      2>&1 | nx_log_passthrough
+_nx_verify_app_checkout() {
+  local target_ref="$1" staged="$2"
+  if ! NX_DEPLOYED_COMMIT="$(git -c "safe.directory=$staged" -C "$staged" rev-parse --verify HEAD 2>/dev/null)"; then
+    nx_error "Could not verify the staged Git revision."
+    return 1
   fi
+  if [[ "$target_ref" =~ ^[0-9a-f]{40}$ && "$NX_DEPLOYED_COMMIT" != "$target_ref" ]]; then
+    nx_error "Staged SHA ${NX_DEPLOYED_COMMIT} does not match expected ${target_ref}."
+    return 1
+  fi
+}
 
-  nx_spinner_stop
+_nx_publish_staged_app() {
+  local staged="$1" previous="$NX_APP_STAGE/previous" preserved_storage=no
+  if [[ -d "$NX_APP_DIR" ]]; then
+    if [[ -e "$NX_APP_DIR/.env" || -L "$NX_APP_DIR/.env" ]]; then
+      [[ -f "$NX_APP_DIR/.env" && ! -L "$NX_APP_DIR/.env" ]] || return 1
+      install -m 0640 -o root -g "$NX_APP_USER" -- "$NX_APP_DIR/.env" "$staged/.env" || return 1
+    fi
+    if [[ -L "$NX_APP_DIR/public/storage" && ! -e "$staged/public/storage" && ! -L "$staged/public/storage" ]]; then
+      cp -a -- "$NX_APP_DIR/public/storage" "$staged/public/storage" || return 1
+    fi
+    mv -T -- "$NX_APP_DIR" "$previous" || return 1
+    if [[ -e "$previous/storage" || -L "$previous/storage" ]]; then
+      if ! mv -T -- "$staged/storage" "$NX_APP_STAGE/empty-storage" ||
+        ! mv -T -- "$previous/storage" "$staged/storage"; then
+        mv -T -- "$previous" "$NX_APP_DIR"
+        return 1
+      fi
+      preserved_storage=yes
+    fi
+  fi
+  if ! mv -T -- "$staged" "$NX_APP_DIR"; then
+    if [[ "$preserved_storage" == yes ]]; then
+      mv -T -- "$staged/storage" "$previous/storage" || return 1
+    fi
+    if [[ -d "$previous" ]]; then
+      mv -T -- "$previous" "$NX_APP_DIR"
+    fi
+    return 1
+  fi
+}
+
+nx_finalize_app_deploy() {
+  if ! rm -rf -- "${NX_APP_STAGE:?No staged deployment}"; then
+    nx_warn "Could not remove the protected deployment workspace: $NX_APP_STAGE"
+  fi
 }
 
 # ── Record installed revision ─────────────────────────────────────────────────
@@ -214,12 +234,13 @@ nx_record_installed_sha() {
 # ── Install PHP dependencies ──────────────────────────────────────────────────
 
 nx_composer_install() {
+  local app_dir="$1"
   nx_step "Installing PHP dependencies (Composer)"
 
   nx_spinner_start "Running composer install…"
   sudo -u "$NX_APP_USER" composer install \
     --no-interaction --prefer-dist --optimize-autoloader --no-dev \
-    --working-dir="$NX_APP_DIR" --quiet 2>&1 | nx_log_passthrough
+    --working-dir="$app_dir" --quiet 2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop
   nx_ok "PHP dependencies installed"
 }
@@ -227,14 +248,17 @@ nx_composer_install() {
 # ── Build frontend assets ─────────────────────────────────────────────────────
 
 nx_build_frontend() {
+  local app_dir="$1"
   nx_step "Building frontend assets (Vite)"
 
   nx_spinner_start "Running npm ci…"
-  sudo -u "$NX_APP_USER" bash -c "cd '$NX_APP_DIR' && npm ci --quiet" 2>&1 | nx_log_passthrough
+  sudo -u "$NX_APP_USER" bash -c 'cd "$1" && npm ci --quiet' _ "$app_dir" \
+    2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop
 
   nx_spinner_start "Running npm run build…"
-  sudo -u "$NX_APP_USER" bash -c "cd '$NX_APP_DIR' && npm run build" 2>&1 | nx_log_passthrough
+  sudo -u "$NX_APP_USER" bash -c 'cd "$1" && npm run build' _ "$app_dir" \
+    2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop
 
   nx_ok "Frontend assets built"
@@ -453,34 +477,35 @@ nx_configure_redis() {
 # ── Storage permissions ───────────────────────────────────────────────────────
 
 nx_set_permissions() {
+  local app_dir="${1:-$NX_APP_DIR}"
   nx_step "Setting file permissions"
 
   # Protect source, dependencies and configuration before granting runtime access.
-  chown -R "root:${NX_APP_USER}" "${NX_APP_DIR}"
-  chmod -R o-rwx "${NX_APP_DIR}"
+  chown -R "root:${NX_APP_USER}" "${app_dir}"
+  chmod -R g-w,o-rwx "${app_dir}"
 
   mkdir -p \
-    "${NX_APP_DIR}/storage/app/public" \
-    "${NX_APP_DIR}/storage/framework/sessions" \
-    "${NX_APP_DIR}/storage/framework/views" \
-    "${NX_APP_DIR}/storage/framework/cache/data" \
-    "${NX_APP_DIR}/storage/logs" \
-    "${NX_APP_DIR}/bootstrap/cache"
+    "${app_dir}/storage/app/public" \
+    "${app_dir}/storage/framework/sessions" \
+    "${app_dir}/storage/framework/views" \
+    "${app_dir}/storage/framework/cache/data" \
+    "${app_dir}/storage/logs" \
+    "${app_dir}/bootstrap/cache"
 
   local dir
-  for dir in "${NX_APP_DIR}/storage" "${NX_APP_DIR}/bootstrap/cache"; do
+  for dir in "${app_dir}/storage" "${app_dir}/bootstrap/cache"; do
     chown -R "${NX_APP_USER}:${NX_APP_USER}" "$dir"
     chmod -R u+rwX,go-rwx "$dir"
   done
 
   # Nginx workers need to traverse the application directory and read public assets.
-  chmod o+x "${NX_APP_DIR}"
-  chmod -R o+rX "${NX_APP_DIR}/public"
+  chmod o+x "${app_dir}"
+  chmod -R o+rX "${app_dir}/public"
 
   # .env must be root:app_user 640
-  if [[ -f "${NX_APP_DIR}/.env" ]]; then
-    chown "root:${NX_APP_USER}" "${NX_APP_DIR}/.env"
-    chmod 640 "${NX_APP_DIR}/.env"
+  if [[ -f "${app_dir}/.env" ]]; then
+    chown "root:${NX_APP_USER}" "${app_dir}/.env"
+    chmod 640 "${app_dir}/.env"
   fi
 
   nx_ok "Permissions set"

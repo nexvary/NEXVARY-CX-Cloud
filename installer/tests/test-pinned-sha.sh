@@ -216,8 +216,8 @@ if (
     nx_info() { printf 'INFO %s\n' "$*"; }
     nx_ok() { :; }
     nx_step() { :; }
+    nx_error() { printf '%s\n' "$*" >&2; }
     nx_fatal() { printf '%s\n' "$*" >&2; exit 1; }
-    _nx_update_app() { printf '%s\n' "$1" > "$NX_APP_DIR/.git/fixture-head"; }
     git() {
         [[ "$*" == "-c safe.directory=$NX_APP_DIR -C $NX_APP_DIR rev-parse --verify HEAD" ]] || return 1
         cat "$NX_APP_DIR/.git/fixture-head"
@@ -237,7 +237,9 @@ if (
     resolved="$(_nx_resolve_target_sha)" || exit 1
     [[ "$resolved" == "$NX_RELEASE_COMMIT" ]] || exit 1
     nx_check_version_mismatch "$resolved" || exit 1
-    nx_deploy_app "$resolved" || exit 1
+    if (_nx_verify_app_checkout "$resolved" "$NX_APP_DIR"); then exit 1; fi
+    printf '%s\n' "$resolved" > "$NX_APP_DIR/.git/fixture-head"
+    _nx_verify_app_checkout "$resolved" "$NX_APP_DIR" || exit 1
     [[ "$(<"$NX_INSTALLED_REVISION_FILE")" == "$previous" ]] || exit 1
     nx_record_installed_sha || exit 1
     [[ "$(<"$NX_INSTALLED_REVISION_FILE")" == "$NX_RELEASE_COMMIT" ]]

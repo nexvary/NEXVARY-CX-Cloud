@@ -61,7 +61,7 @@ printf '%s\n' 'Standalone profile and credential-file permissions verified.'
 
 (
   # Use the same app permission function against the temporary document root.
-  source <(sed '/^readonly NX_APP_\(USER\|DIR\)=/d' "$(dirname "${BASH_SOURCE[0]}")/../lib/app.sh")
+  source <(sed -E '/^readonly (NX_APP_(USER|DIR)|NX_REPO_URL)=/d' "$(dirname "${BASH_SOURCE[0]}")/../lib/app.sh")
   NX_APP_DIR="$tmp/app"
   nx_ok() { :; }
   nx_step() { :; }
@@ -78,5 +78,46 @@ printf '%s\n' 'Standalone profile and credential-file permissions verified.'
     test ! -r "$1/private.php"
     test ! -r "$1/storage/logs/laravel.log"
   ' sh "$NX_APP_DIR"
+
+  NX_REPO_URL="$tmp/source"
+  nx_log_passthrough() { cat; }
+  nx_info() { :; }
+  nx_error() { printf '%s\n' "$*" >&2; }
+  nx_composer_install() { runuser -u "$NX_APP_USER" -- mkdir "$1/vendor"; }
+  nx_build_frontend() {
+    runuser -u "$NX_APP_USER" -- sh -ec 'mkdir -p "$1/public/build"; touch "$1/public/build/asset.js"' sh "$1"
+  }
+
+  git init -q "$NX_REPO_URL"
+  printf 'previous\n' > "$NX_REPO_URL/private.php"
+  git -C "$NX_REPO_URL" add private.php
+  git -C "$NX_REPO_URL" -c user.name=Fixture -c user.email=fixture@example.test commit -qm previous
+  previous=$(git -C "$NX_REPO_URL" rev-parse HEAD)
+  printf 'next\n' > "$NX_REPO_URL/private.php"
+  git -C "$NX_REPO_URL" -c user.name=Fixture -c user.email=fixture@example.test commit -qam next
+  next=$(git -C "$NX_REPO_URL" rev-parse HEAD)
+
+  nx_deploy_app "$previous"
+  nx_finalize_app_deploy
+  grep -Fxq previous "$NX_APP_DIR/private.php"
+  printf 'installation key\n' > "$NX_APP_DIR/.env"
+  printf 'runtime media\n' > "$NX_APP_DIR/storage/app/public/clip.wav"
+
+  if (nx_build_frontend() { return 71; }; nx_deploy_app "$next"); then
+    printf '%s\n' 'A failed build replaced the installed app.' >&2
+    exit 1
+  fi
+  grep -Fxq previous "$NX_APP_DIR/private.php"
+  grep -Fxq 'runtime media' "$NX_APP_DIR/storage/app/public/clip.wav"
+
+  nx_deploy_app "$next"
+  grep -Fxq previous "$NX_APP_STAGE/previous/private.php"
+  nx_finalize_app_deploy
+  grep -Fxq next "$NX_APP_DIR/private.php"
+  grep -Fxq 'installation key' "$NX_APP_DIR/.env"
+  grep -Fxq 'runtime media' "$NX_APP_DIR/storage/app/public/clip.wav"
+  runuser -u "$NX_APP_USER" -- test ! -w "$NX_APP_DIR/private.php"
+  test "$(stat -c %a "$NX_APP_DIR/.env")" = 640
 )
 printf '%s\n' 'Application runtime directories, public assets and configuration permissions verified.'
+printf '%s\n' 'Native staged deployment preserves data and rejects a failed build before activation.'

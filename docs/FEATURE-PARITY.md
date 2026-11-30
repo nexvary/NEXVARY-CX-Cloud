@@ -22,13 +22,13 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | --- | --- | --- | --- | --- | --- |
 | CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests. [L48] Pinned FreeSWITCH source build and linked modules on Debian 12, [L50] application path and permissions, [L55] native build with newer libpq headers. | Run complete native installs on clean hosts. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
-| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [I7] CI, dependency and PostgreSQL rerun checks. [L57] pin validation and installed marker boundary. | Run supported old-version upgrades with data preservation. |
+| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L57] pin validation and installed marker boundary, [L60] staged checkout activation with preserved settings and media | Run supported old-version upgrades with data preservation. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [Q8] Chromium checks wizard setup on loopback | Verify real DNS, TLS renewal and hostname reachability. |
 | CX01-005 | Setup wizard | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium, PostgreSQL and Redis wizard runs in Arabic and English | — |
 | CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
 | CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | [T] existing reuse path, [L26] Debian 12 and native Ubuntu 24.04 Nginx HTTPS stage with a preexisting certificate | Run a native installation with an existing certificate. |
-| CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] app and FreeSWITCH file recovery plus failed archive handling | Induce a full failed upgrade and restore DB and services. |
+| CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] configuration recovery, [L60] failed asset build leaves active source, configuration and media in place | Induce a full failed upgrade and restore DB and services. |
 | CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Prove database and service recovery with persistent user data. |
 | CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
 | CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Induce OS and service installation failures. |
@@ -37,7 +37,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private configuration snapshots, [L59] required local PostgreSQL archive, manifest and restore to a separate fixture database | Exercise backup and recovery during a real cross-revision native upgrade. |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
-| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [I7] Ubuntu hosted filesystem and configured group permissions | Run full bootstrap and registration outside Docker. |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [I7] Ubuntu hosted filesystem and configured group permissions, [L60] Debian filesystem regression for executable source and sensitive files | Run full bootstrap and registration outside Docker. |
 
 ## CX02 — Core PBX
 
@@ -385,6 +385,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l57"></a>L57 | Local pin and revision marker fixtures. Diagnostic output goes to stderr, revision mismatches are checked before packages, and the installed SHA is published only after the final verification stage. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-pinned-sha.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-update-preflight) |
 | <a id="l58"></a>L58 | Laravel and PostgreSQL integration suite on a Debian 12 VM, 41 tests and 377 assertions. A simulated ESL connection confirms the installation owner can request a restart and the tenant administrator cannot. Negative and malformed acknowledgements return an error. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-restart-authorization) |
 | <a id="l59"></a>L59 | Disposable Debian 12 VM and PostgreSQL 16.16. The backup helper resolved the app connection, created a mode-0600 archive, and the lab imported it into a separate database and read the marker. An external target was refused before creating an archive. Recovery fixture checks manifest coverage and failed snapshot cleanup. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-upgrade-recovery.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-database-recovery-snapshot) |
+| <a id="l60"></a>L60 | Debian 12 filesystem fixture in a container. Two actual Git commits switched through staging using simulated builds. An injected frontend build failure left the old source and data intact. The runtime account cannot modify protected source, and the public and private access checks passed. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-standalone-pbx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-protected-application-deployment) |
 
 [T]: #t
 [A7]: #a7
@@ -450,3 +451,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L57]: #l57
 [L58]: #l58
 [L59]: #l59
+[L60]: #l60

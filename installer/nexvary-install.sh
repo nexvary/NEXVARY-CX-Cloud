@@ -76,6 +76,9 @@ source "${INSTALLER_LIB}/ui.sh"
 source "${INSTALLER_LIB}/detect.sh"
 
 nx_require_root
+install -d -o root -g root -m 0750 /run/nexvary
+exec 9>>/run/nexvary/install.lock
+flock -n 9 || nx_fatal "Another NEXVARY installation is already running."
 
 # Keep verbose installer output private to the administrator.
 INSTALLER_LOG=$(mktemp "/var/log/nexvary-install-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
@@ -196,8 +199,6 @@ nx_section "Phase 4 — Application Deployment"
 # app.sh already sourced above for nx_recover_install
 
 nx_deploy_app "$target_ref"
-nx_composer_install
-nx_build_frontend
 nx_generate_env
 nx_configure_postgresql
 nx_configure_redis
@@ -266,6 +267,7 @@ if [[ "${NX_FS_SKIP:-}" != '1' ]]; then
 fi
 
 nx_record_installed_sha
+nx_finalize_app_deploy
 nx_print_setup_url
 
 nx_info "Full installation log: $INSTALLER_LOG"
