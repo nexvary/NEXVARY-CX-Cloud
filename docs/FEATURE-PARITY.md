@@ -147,7 +147,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX07-001 | Tenants / domains | Partial | `app/Models/Tenant.php`, `tests/Feature/TenantIsolationTest.php` | [A9] PostgreSQL isolation tests, [L58] repeated tenant isolation and guide checks on a Debian 12 VM | Verify full tenant/domain lifecycle and deployment boundaries. |
-| CX07-002 | Users / groups | Partial | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [A3] account administration tests | Implement group lifecycle and permission reconciliation. |
+| CX07-002 | Users / groups | Partial | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [L61] account and group lifecycle, role reconciliation and PostgreSQL tenant boundary | Repeat user and group access checks after an independent native restore. |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
 | CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
 | CX07-005 | Device management | Partial | `app/Http/Controllers/API/MobileController.php`, `routes/api.php` | [A9] token abilities and revocation endpoint | Verify fleet inventory and revocation on active devices. |
@@ -386,6 +386,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l58"></a>L58 | Laravel and PostgreSQL integration suite on a Debian 12 VM, 41 tests and 377 assertions. A simulated ESL connection confirms the installation owner can request a restart and the tenant administrator cannot. Negative and malformed acknowledgements return an error. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-restart-authorization) |
 | <a id="l59"></a>L59 | Disposable Debian 12 VM and PostgreSQL 16.16. The backup helper resolved the app connection, created a mode-0600 archive, and the lab imported it into a separate database and read the marker. An external target was refused before creating an archive. Recovery fixture checks manifest coverage and failed snapshot cleanup. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-upgrade-recovery.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-database-recovery-snapshot) |
 | <a id="l60"></a>L60 | Debian 12 filesystem fixture in a container. Two actual Git commits switched through staging using simulated builds. An injected frontend build failure left the old source and data intact. The runtime account cannot modify protected source, and the public and private access checks passed. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-standalone-pbx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-protected-application-deployment) |
+| <a id="l61"></a>L61 | Laravel HTTP and PostgreSQL 16 on a Debian 12 VM. The owner created, modified and deleted tenant-scoped groups. A downgrade removed administrative access and invalidated mobile tokens. Cross-tenant assignment failed in both the request and the database. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/UserSettingsTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-tenant-user-groups) |
 
 [T]: #t
 [A7]: #a7
@@ -452,3 +453,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L58]: #l58
 [L59]: #l59
 [L60]: #l60
+[L61]: #l61

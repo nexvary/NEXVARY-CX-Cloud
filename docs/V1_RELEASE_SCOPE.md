@@ -56,7 +56,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
 | --- | --- | --- | --- | --- |
 | CX07-001 | Tenants / domains | Partial | Verify full tenant/domain lifecycle and deployment boundaries. | [A9](FEATURE-PARITY.md#a9) PostgreSQL isolation tests |
-| CX07-002 | Users / groups | Partial | Implement group lifecycle and permission reconciliation. | [A3](FEATURE-PARITY.md#a3) account administration tests |
+| CX07-002 | Users / groups | Partial | Repeat user and group access checks after an independent native restore. | [L61](FEATURE-PARITY.md#l61) group lifecycle and permission reconciliation in Laravel and PostgreSQL |
 | CX07-003 | Granular RBAC / ACLs | Partial | Extend least-privilege ACL coverage to all administrative areas. | [A9](FEATURE-PARITY.md#a9) role, token ability and tenant tests |
 | CX07-004 | MFA / recovery | Verified | Active client role changes and device revocation are tracked independently. | [L30](FEATURE-PARITY.md#l30) PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied |
 | CX07-005 | Device management | Partial | Verify fleet inventory and revocation on active devices. | [A9](FEATURE-PARITY.md#a9) token abilities and revocation endpoint |

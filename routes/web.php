@@ -243,6 +243,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/security',      fn() => inertia('Settings/Security'))->name('security');
         Route::get('/users', [UserController::class, 'index'])->name('users');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::patch('/users/{user}/membership', [UserController::class, 'updateMembership'])->whereUuid('user')->name('users.membership');
+        Route::post('/users/groups', [UserController::class, 'storeGroup'])->name('users.groups.store');
+        Route::patch('/users/groups/{group}', [UserController::class, 'updateGroup'])->whereUuid('group')->name('users.groups.update');
+        Route::delete('/users/groups/{group}', [UserController::class, 'destroyGroup'])->whereUuid('group')->name('users.groups.destroy');
         Route::get('/integrations', [ServerController::class, 'integrations'])->name('integrations');
         Route::get('/backup',        fn() => inertia('Settings/Backup'))->name('backup');
         // Mobile device pairing — generates a one-time QR pairing token (web session auth)
