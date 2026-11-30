@@ -47,6 +47,17 @@ if ($operation === 'contact-center') {
     $group->members()->delete();
     $group->members()->create(['number' => '1002', 'priority' => 0]);
     $groups->provision($group);
+    $domain = $tenant->sipDomain();
+    $groupFile = "nexvary-rg-{$group->id}.xml";
+    $groupPath = config('nexvary.freeswitch.conf_dir')."/dialplan/{$domain}/{$groupFile}";
+    $fixture = new DOMDocument();
+    $fixture->load($groupPath);
+    $condition = (new DOMXPath($fixture))->query('//condition[@field="destination_number"]')->item(0);
+    $condition->setAttribute('expression', '^5297$');
+    $app->make(App\Services\PBX\FusionPbxConfigService::class)->writeDialplanFile($domain, $groupFile, $fixture->saveXML());
+    if (!$app->make(App\Services\PBX\FreeSwitchService::class)->reloadDialplan()) {
+        throw new RuntimeException('Could not activate the simulated legacy ring group.');
+    }
 
     $queue->fill(['tenant_id' => $tenant->id, 'extension' => '5298', 'timeout' => 30, 'enabled' => true]);
     $queue->save();

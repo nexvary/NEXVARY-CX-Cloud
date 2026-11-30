@@ -8,6 +8,8 @@ use App\Models\IvrMenu;
 use App\Models\IvrEntry;
 use App\Models\RingGroup;
 use App\Models\Tenant;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -20,6 +22,7 @@ class IvrProvisioningService
     public function __construct(
         private FusionPbxConfigService $config,
         private FreeSwitchService $fs,
+        private RingGroupProvisioningService $ringGroups,
     ) {}
 
     public function provision(IvrMenu $menu): void
@@ -33,9 +36,10 @@ class IvrProvisioningService
             return;
         }
 
-        $entries = $menu->entries()
-            ->orderBy('digit')
-            ->get()
+        $routes = $menu->entries()->orderBy('digit')->get();
+        $this->publishRingGroupDestinations($routes, $menu->tenant_id);
+
+        $entries = $routes
             ->map(fn (IvrEntry $entry) => $this->compileEntry($entry, $menu->tenant_id, $domain))
             ->filter()
             ->values();
@@ -47,6 +51,24 @@ class IvrProvisioningService
             'digit_length' => $entries->max(fn (array $entry) => strlen($entry['digit'])) ?? 1,
             'entries' => $entries->all(),
         ], $this->fs->reloadDialplan(...));
+    }
+
+    private function publishRingGroupDestinations(Collection $routes, string $tenantId): void
+    {
+        $ids = $routes->where('action', 'ring_group')->pluck('param')
+            ->filter(fn ($id) => is_string($id) && Str::isUuid($id))->unique()->values();
+        if ($ids->isEmpty()) {
+            return;
+        }
+
+        DB::transaction(function () use ($tenantId, $ids) {
+            $groups = RingGroup::forTenant($tenantId)->whereKey($ids->all())
+                ->where('enabled', true)->orderBy('id')->lockForUpdate()->get();
+            foreach ($groups as $group) {
+                // Existing dialplans may only match the group's extension.
+                $this->ringGroups->provision($group);
+            }
+        });
     }
 
     public function deprovision(IvrMenu $menu): void

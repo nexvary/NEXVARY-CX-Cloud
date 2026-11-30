@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\IvrProvisioningService;
+use App\Services\PBX\RingGroupProvisioningService;
 
 beforeEach(function () {
     $this->tenant = Tenant::factory()->create();
@@ -21,7 +22,7 @@ beforeEach(function () {
     $this->fs     = Mockery::mock(FreeSwitchService::class);
     $this->fs->shouldReceive('connect')->andReturn(false)->byDefault();
     $this->fs->shouldReceive('reloadDialplan')->andReturn(false)->byDefault();
-    $this->service = new IvrProvisioningService($this->config, $this->fs);
+    $this->service = new IvrProvisioningService($this->config, $this->fs, new RingGroupProvisioningService($this->config, $this->fs));
 });
 
 it('publishes ring group and queue choices only for eligible destinations in the current tenant', function (string $action, string $model) {
@@ -49,7 +50,12 @@ it('publishes ring group and queue choices only for eligible destinations in the
     $patch('5401')->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
 
     $domain = $this->tenant->sipDomain();
-    $this->config->shouldReceive('reconcileIvrDialplan')->once()->withArgs(
+    if ($action === 'ring_group') {
+        $this->config->shouldReceive('reconcileRingGroupDialplan')->once()->ordered()->withArgs(
+            fn ($site, $id, $xml) => $site === $domain && $id === $own->id && str_contains($xml, preg_quote($id, '~'))
+        );
+    }
+    $this->config->shouldReceive('reconcileIvrDialplan')->once()->ordered()->withArgs(
         fn ($site, $id, $settings) => $site === $domain && $id === $menu->id
             && $settings['entries'] === [['digit' => '1', 'action' => 'menu-exec-app', 'param' => "transfer {$own->id} XML {$domain}"]]
     );

@@ -16,7 +16,7 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 2. Configure the phone or SIP application with its extension number, SIP domain, and generated password. Set its registrar and transport to the configured test SIP profile. Keep passwords out of screenshots and reports.
 3. Register both phones in each workspace. Place an internal call and confirm ringing, answer, two-way audio, hold, resume and hangup. Repeat with the occupied and unanswered destination cases.
 4. Configure the synthetic SIP trunk and DID. Verify gateway status and place both inbound and outbound calls through authorized test destinations.
-5. Provision the greeting WAV on the managed switch and select its relative path in the IVR. Set a digit to each desired extension, ring group or queue. Test DTMF, an invalid digit and timeout. Re-save ring groups published before UUID routing support before using them as IVR destinations.
+5. Provision the greeting WAV on the managed switch and select its relative path in the IVR. Set a digit to each desired extension, ring group or queue. Test DTMF, an invalid digit and timeout. Saving the IVR refreshes referenced ring groups with their UUID routes while retaining their existing dialed numbers.
 6. Compare the calls with their CDRs and confirm that each workspace shows only its own records. Repeat media and control checks for both tenants.
 
 ## Recovery and release checks

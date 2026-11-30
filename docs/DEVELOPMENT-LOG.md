@@ -732,3 +732,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - On reference run 46296138203 the gateway instrumentation step failed during Gradle device discovery, after Android test APK preparation. The reported emulator-console error left one attached device and zero compatible devices. The downloaded job log was unavailable at review time, so the lower-level console failure is undetermined.
 - The live harness waits for the explicitly selected ADB emulator, package manager, API 35 and x86_64, then installs both prebuilt APKs and runs the existing gateway and extension instrumentation classes with AndroidJUnitRunner on that serial. It records the runner output and fails on a failed or zero-test result. Standalone Android retains its Gradle-connected test step.
+
+## 2026-11-30 — V1 IVR upgrade compatibility
+
+- Publishing an IVR now refreshes the enabled same-tenant ring groups it references under row locks before publishing the menu. Each group's existing extension still routes, and the same manifest supplies the UUID route. The operator keeps the same IVR save action.
+- The isolated fixture activated a synthetic legacy extension-only ring group, saved its IVR reference and reached the group by digit 1 without re-saving the group separately. SIPp measured 69/70 and 69/69 packets received/sent. Digit 2 still reached FIFO and exchanged RTP with a scripted dequeue. Targeted PostgreSQL tests passed 14 tests and 120 assertions.
