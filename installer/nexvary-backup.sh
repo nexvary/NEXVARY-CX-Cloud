@@ -65,6 +65,7 @@ for path in \
   /etc/systemd/system/php8.3-fpm.service.d/90-nexvary-standalone-pbx.conf \
   /etc/systemd/system/php-fpm.service.d/90-nexvary-standalone-pbx.conf \
   /etc/systemd/system/freeswitch.service \
+  /etc/systemd/system/freeswitch.service.d/90-nexvary-pbx-identity.conf \
   /etc/systemd/system/nexvary-queue.service \
   /etc/systemd/system/nexvary-scheduler.service \
   /etc/systemd/system/nexvary-scheduler.timer; do

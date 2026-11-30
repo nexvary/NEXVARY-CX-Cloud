@@ -36,6 +36,7 @@ nx_install_freeswitch_debian() {
   nx_step "Installing FreeSWITCH"
 
   if nx_freeswitch_running; then
+    nx_upgrade_source_freeswitch_identity
     nx_ok "FreeSWITCH is already installed and running"
     return
   fi
@@ -301,9 +302,12 @@ Wants=network.target
 
 [Service]
 Type=simple
+User=freeswitch
+Group=freeswitch
+SupplementaryGroups=nexvary-pbx
 ExecStartPre=+/bin/mkdir -p ${NX_FS_INSTALL_PREFIX}/run ${NX_FS_INSTALL_PREFIX}/log
 ExecStartPre=+/bin/chown -R freeswitch:freeswitch ${NX_FS_INSTALL_PREFIX}/run ${NX_FS_INSTALL_PREFIX}/log
-ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -u freeswitch -g freeswitch -nc -nonat -nf
+ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -nc -nonat -nf
 ExecReload=/bin/kill -HUP \$MAINPID
 ExecStop=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -stop
 Restart=on-failure
@@ -314,6 +318,33 @@ LimitNPROC=65535
 [Install]
 WantedBy=multi-user.target
 SERVICE
+}
+
+nx_upgrade_source_freeswitch_identity() {
+  local unit=/etc/systemd/system/freeswitch.service
+  local dropin="${unit}.d/90-nexvary-pbx-identity.conf" content
+  grep -Fxq "ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -u freeswitch -g freeswitch -nc -nonat -nf" "$unit" 2>/dev/null || return 0
+  grep -Fxq 'FREESWITCH_MANAGE_TENANT_XML=true' /etc/nexvary/freeswitch.conf 2>/dev/null || return 0
+
+  # Let systemd set the runtime identity. FreeSWITCH's own privilege drop clears
+  # supplementary groups and loses read access to the managed tenant directory.
+  content=$(cat <<SERVICE
+[Service]
+User=freeswitch
+Group=freeswitch
+SupplementaryGroups=nexvary-pbx
+ExecStart=
+ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -nc -nonat -nf
+SERVICE
+  )
+  if [[ -f "$dropin" && "$(<"$dropin")" == "$content" ]]; then return 0; fi
+
+  install -d -o root -g root -m 0755 "$(dirname -- "$dropin")"
+  printf '%s\n' "$content" > "$dropin"
+  chmod 0644 "$dropin"
+  systemctl daemon-reload
+  nx_info "Restarting the managed FreeSWITCH service with its PBX configuration group."
+  systemctl restart freeswitch
 }
 
 # ── CentOS Stream installation (token required) ───────────────────────────────
