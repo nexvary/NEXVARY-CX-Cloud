@@ -146,7 +146,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX07-001 | Tenants / domains | Partial | `app/Models/Tenant.php`, `tests/Feature/TenantIsolationTest.php` | [A9] PostgreSQL isolation tests | Verify full tenant/domain lifecycle and deployment boundaries. |
+| CX07-001 | Tenants / domains | Partial | `app/Models/Tenant.php`, `tests/Feature/TenantIsolationTest.php` | [A9] PostgreSQL isolation tests, [L58] repeated tenant isolation and guide checks on a Debian 12 VM | Verify full tenant/domain lifecycle and deployment boundaries. |
 | CX07-002 | Users / groups | Partial | `app/Http/Controllers/Settings/UserController.php`, `tests/Feature/UserSettingsTest.php` | [A3] account administration tests | Implement group lifecycle and permission reconciliation. |
 | CX07-003 | Granular RBAC / ACLs | Partial | `app/Http/Middleware/EnsureAdmin.php`, `tests/Feature/TenantIsolationTest.php` | [A9] role, token ability and tenant tests | Extend least-privilege ACL coverage to all administrative areas. |
 | CX07-004 | MFA / recovery | Verified | `app/Http/Controllers/Auth/MfaController.php`, `app/Http/Controllers/Auth/MfaSetupController.php`, `tests/Feature/MfaSetupTest.php` | [L30] PostgreSQL consumed recovery codes and rotated them; localized Chromium replaced the lost authenticator using a recovery sign-in and locally generated QR; expired grants and old codes were denied | Active client role changes and device revocation are tracked independently. |
@@ -155,7 +155,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-008 | Menu configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [Q8] ESL health and [L3] real read-only managed-mode probe | Verify alerting and degraded service across deployment modes. |
-| CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] standalone route and managed-mode rejection | Exercise a valid restart on a disposable native installation. |
+| CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] managed-mode rejection, [L58] installation-owner authorization and ESL acknowledgement checks | Exercise a valid restart on a disposable native installation. |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L53] native configuration snapshot and corruption detection; [L54] encrypted export, verified integrity and fixture database import | Prove complete native recovery and calls after restart. |
@@ -383,6 +383,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l55"></a>L55 | Debian 12 VM build failure isolated to PostgreSQL 19 client headers, followed by compilation and linkage of the pinned module after the patch | V1 native installer on draft PR #10 | [Patch](../installer/patches/freeswitch-pgsql-chunked-rows.patch) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-postgresql-client-header-compatibility) |
 | <a id="l56"></a>L56 | PostgreSQL 16 in a disposable Debian 12 container. The baseline failed with an existing role and missing database. The corrected installer authenticated after retry, preserved credentials and a data marker, and refused a database owned by another role. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-postgres-idempotency.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-postgresql-interruption-recovery) |
 | <a id="l57"></a>L57 | Local pin and revision marker fixtures. Diagnostic output goes to stderr, revision mismatches are checked before packages, and the installed SHA is published only after the final verification stage. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-pinned-sha.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-update-preflight) |
+| <a id="l58"></a>L58 | Laravel and PostgreSQL integration suite on a Debian 12 VM, 41 tests and 377 assertions. A simulated ESL connection confirms the installation owner can request a restart and the tenant administrator cannot. Negative and malformed acknowledgements return an error. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-restart-authorization) |
 
 [T]: #t
 [A7]: #a7
@@ -446,3 +447,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L55]: #l55
 [L56]: #l56
 [L57]: #l57
+[L58]: #l58

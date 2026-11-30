@@ -181,13 +181,42 @@ it('shows unavailable instead of zero when ESL cannot be reached', function () {
         ->where('pbx.active_calls', null));
 });
 
-it('preserves the existing restart path in the default mode', function () {
+it('denies a tenant administrator the standalone host-wide restart', function () {
     config(['nexvary.freeswitch.fusionpbx' => false]);
-    $this->mock(FreeSwitchService::class)->shouldReceive('bgapi')->with('fsctl restart')->once()->andReturn('+OK');
+    $tenantAdmin = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $tenantAdmin->assignRole(Role::findOrCreate('admin', 'web'));
+
+    $service = $this->mock(FreeSwitchService::class);
+    $service->shouldNotReceive('bgapi');
+    $service->shouldReceive('getStatus')->once()->andReturn(['connected' => false]);
+    $service->shouldReceive('disconnect')->once();
+
+    $this->actingAs($tenantAdmin)->get('/settings/server')->assertInertia(fn ($page) => $page
+        ->where('canRestart', false));
+    $this->post('/settings/server/freeswitch/restart')->assertForbidden();
+});
+
+it('reports an acknowledged standalone restart request to the installation owner', function () {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $service = $this->mock(FreeSwitchService::class);
+    $service->shouldReceive('bgapi')->with('fsctl restart')->once()
+        ->andReturn("Content-Type: command/reply\nReply-Text: +OK Job-UUID: ".Str::uuid()."\n\n");
+    $service->shouldReceive('disconnect')->once();
 
     $this->actingAs(fusionPbxAdministrator())->post('/settings/server/freeswitch/restart')
-        ->assertRedirect('/settings/server');
+        ->assertRedirect('/settings/server')
+        ->assertSessionHas('success', 'FreeSWITCH accepted the restart request.');
 });
+
+it('reports a missing or rejected restart acknowledgement as an error', function (string|false $reply) {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $service = $this->mock(FreeSwitchService::class);
+    $service->shouldReceive('bgapi')->with('fsctl restart')->once()->andReturn($reply);
+    $service->shouldReceive('disconnect')->once();
+
+    $this->actingAs(fusionPbxAdministrator())->post('/settings/server/freeswitch/restart')
+        ->assertRedirect('/settings/server')->assertSessionHas('error')->assertSessionMissing('success');
+})->with([false, "Reply-Text: -ERR command not accepted\n\n", "Reply-Text: +OK\n\n"]);
 
 it('lets paired devices check server status without touching ESL in FusionPBX mode', function () {
     $service = $this->mock(FreeSwitchService::class);

@@ -805,3 +805,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - CX01-003, CX01-009, CX01-014 and CX07-014. The pin resolver used the same stdout stream for its diagnostic message and target SHA. That output was consumed as a Git reference. The installer now validates the pin before packages, verifies the actual checkout, and records the installed revision atomically after the final checks.
 - The existing SHA contract fixture plus its revision-boundary case passed seven checks. A separate local checkout exercised the previous and candidate commits with Git. The tests are preflight evidence. Signed update provenance and rollback of an actual migrated database remain open. [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10).
+
+## 2026-11-30 — V1 mission 1 restart authorization
+
+- CX07-001 and CX07-010. Only the installation owner can request a host-wide FreeSWITCH restart from the server settings. The page hides the action from tenant administrators, and the controller returns HTTP 403 before contacting ESL for those accounts. Managed mode still blocks restart.
+- The controller reports acceptance only after the ESL reply includes a valid job UUID. The Laravel integration suite passed 41 tests and 377 assertions against PostgreSQL 16 on a Debian 12 VM. The restart cases use simulated ESL, including missing, rejected and malformed replies. TypeScript, targeted ESLint and both locale checks passed. A native FreeSWITCH restart and subsequent calls remain open.

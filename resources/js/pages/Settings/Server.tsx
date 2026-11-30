@@ -34,6 +34,7 @@ interface PbxStatus {
 
 interface Props {
   fusionPbx: boolean;
+  canRestart: boolean;
   pbx: PbxStatus;
   metrics: Metrics;
 }
@@ -77,7 +78,7 @@ const StatusChip: React.FC<{ ok: boolean; label: string }> = ({ ok, label }) => 
   </div>
 );
 
-const ServerHealth: React.FC<Props> = ({ fusionPbx, pbx, metrics }) => {
+const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics }) => {
   const { t } = useTranslation();
   usePoll(5000, { only: ['pbx', 'metrics'] }, { autoStart: fusionPbx });
   const [restarting, setRestarting] = useState(false);
@@ -204,7 +205,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, pbx, metrics }) => {
             </div>
             {fusionPbx ? (
               <p className="mt-4 pt-4 border-t border-nx text-sm text-nx-muted">{t('fusionpbx.managed')}</p>
-            ) : (
+            ) : canRestart ? (
               <div className="mt-4 pt-4 border-t border-nx">
                 <button
                   onClick={handleRestart}
@@ -215,7 +216,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, pbx, metrics }) => {
                   Restart FreeSWITCH
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
 

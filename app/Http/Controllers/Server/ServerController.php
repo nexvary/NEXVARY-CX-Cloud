@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Redis;
@@ -19,7 +20,7 @@ class ServerController extends Controller
 {
     public function __construct(private readonly FreeSwitchService $pbx) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $fusionPbx = PbxMode::fusionPbx();
 
@@ -37,6 +38,7 @@ class ServerController extends Controller
 
         return Inertia::render('Settings/Server', [
             'fusionPbx' => $fusionPbx,
+            'canRestart' => !$fusionPbx && $request->user()->hasRole('superadmin'),
             'pbx'     => $pbxStatus,
             'metrics' => $metrics,
         ]);
@@ -163,12 +165,26 @@ class ServerController extends Controller
         return $m ? array_map('intval', explode(' ', trim($m[1]))) : false;
     }
 
-    public function restartFreeswitch(): RedirectResponse
+    public function restartFreeswitch(Request $request): RedirectResponse
     {
-        $this->pbx->bgapi('fsctl restart');
+        abort_unless($request->user()->hasRole('superadmin'), 403);
 
-        return redirect()->route('settings.server')
-                         ->with('success', 'FreeSWITCH restart command sent.');
+        try {
+            $reply = $this->pbx->bgapi('fsctl restart');
+        } finally {
+            $this->pbx->disconnect();
+        }
+
+        $accepted = is_string($reply)
+            && preg_match('/^Reply-Text:[ \t]*\+OK Job-UUID:[ \t]*([0-9a-f-]+)[ \t]*\r?$/mi', $reply, $match)
+            && Str::isUuid($match[1]);
+
+        return redirect()->route('settings.server')->with(
+            $accepted ? 'success' : 'error',
+            $accepted
+                ? __('FreeSWITCH accepted the restart request.')
+                : __('FreeSWITCH did not acknowledge the restart request. Check service status before retrying.')
+        );
     }
 
     public function saveOrganization(Request $request): RedirectResponse
