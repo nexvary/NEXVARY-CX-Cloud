@@ -22,7 +22,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | --- | --- | --- | --- | --- | --- |
 | CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests. [L48] Pinned FreeSWITCH source build and linked modules on Debian 12, [L50] application path and permissions, [L55] native build with newer libpq headers. | Run complete native installs on clean hosts. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
-| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [I7] CI, dependency and PostgreSQL rerun checks | Run supported old-version upgrades with data preservation. |
+| CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [I7] CI, dependency and PostgreSQL rerun checks. [L57] pin validation and installed marker boundary. | Run supported old-version upgrades with data preservation. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [Q8] Chromium checks wizard setup on loopback | Verify real DNS, TLS renewal and hostname reachability. |
 | CX01-005 | Setup wizard | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium, PostgreSQL and Redis wizard runs in Arabic and English | — |
 | CX01-006 | Initial administrator creation | Verified | `app/Http/Controllers/Install/WizardController.php`, `scripts/qa-installation.mjs` | [Q8] Chromium creates the administrator, signs in and reopens the authenticated dashboard | — |
@@ -159,7 +159,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L53] native configuration snapshot and corruption detection; [L54] encrypted export, verified integrity and fixture database import | Prove complete native recovery and calls after restart. |
-| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-pinned-sha.sh` | [I7] pinned revision checks | Verify signed updates and recovery on a native system. |
+| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-pinned-sha.sh` | [I7] pinned revision checks and [L57] clean SHA output before package changes. | Verify signed updates and recovery on a native system. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
 | CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
@@ -382,6 +382,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l54"></a>L54 | Encrypted OpenPGP export of disposable PostgreSQL and source-layout configuration and sound fixtures, external decryption, both manifests and restore to an empty database | V1 recovery on draft PR #10 | [Exporter](../installer/nexvary-backup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-encrypted-recovery-export) |
 | <a id="l55"></a>L55 | Debian 12 VM build failure isolated to PostgreSQL 19 client headers, followed by compilation and linkage of the pinned module after the patch | V1 native installer on draft PR #10 | [Patch](../installer/patches/freeswitch-pgsql-chunked-rows.patch) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-postgresql-client-header-compatibility) |
 | <a id="l56"></a>L56 | PostgreSQL 16 in a disposable Debian 12 container. The baseline failed with an existing role and missing database. The corrected installer authenticated after retry, preserved credentials and a data marker, and refused a database owned by another role. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-postgres-idempotency.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-postgresql-interruption-recovery) |
+| <a id="l57"></a>L57 | Local pin and revision marker fixtures. Diagnostic output goes to stderr, revision mismatches are checked before packages, and the installed SHA is published only after the final verification stage. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-pinned-sha.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-update-preflight) |
 
 [T]: #t
 [A7]: #a7
@@ -444,3 +445,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L54]: #l54
 [L55]: #l55
 [L56]: #l56
+[L57]: #l57

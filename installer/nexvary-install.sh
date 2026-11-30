@@ -104,6 +104,10 @@ nx_detect_security
 nx_check_conflicts
 nx_detect_existing_install
 
+# Reject an unacknowledged revision change before touching packages or services.
+target_ref="$(_nx_resolve_target_sha)"
+nx_check_version_mismatch "$target_ref"
+
 if [[ "$NX_EXISTING_INSTALL" == 'yes' ]]; then
   nx_check_upgrade_safety
 fi
@@ -185,7 +189,7 @@ fi
 nx_section "Phase 4 — Application Deployment"
 # app.sh already sourced above for nx_recover_install
 
-nx_deploy_app
+nx_deploy_app "$target_ref"
 nx_composer_install
 nx_build_frontend
 nx_generate_env
@@ -255,6 +259,7 @@ if [[ "${NX_FS_SKIP:-}" != '1' ]]; then
   nx_verify_freeswitch
 fi
 
+nx_record_installed_sha
 nx_print_setup_url
 
 nx_info "Full installation log: $INSTALLER_LOG"

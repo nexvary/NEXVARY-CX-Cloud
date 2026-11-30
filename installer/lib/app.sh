@@ -7,7 +7,7 @@ readonly NX_APP_USER='nexvary'
 readonly NX_APP_DIR='/var/www/nexvary-cx'
 readonly NX_REPO_URL='https://github.com/nexvary/NEXVARY-CX-Cloud.git'
 
-# File written by the installer after every successful deploy to record
+# File written after the final installer checks to record
 # the exact commit SHA that is running on this host.
 readonly NX_INSTALLED_REVISION_FILE='/etc/nexvary/installed_revision'
 
@@ -45,7 +45,7 @@ _nx_resolve_target_sha() {
       nx_fatal "NX_RELEASE_COMMIT '${NX_RELEASE_COMMIT}' is not a valid 40-character hex SHA"
     fi
     commit_sha="${NX_RELEASE_COMMIT}"
-    nx_info "Bundle release commit: ${commit_sha}"
+    nx_info "Bundle release commit: ${commit_sha}" >&2
     printf '%s' "${commit_sha}"
     return
   fi
@@ -128,10 +128,7 @@ MSG
 nx_deploy_app() {
   nx_step "Deploying NEXVARY CX Cloud application"
 
-  local target_ref
-  target_ref="$(_nx_resolve_target_sha)"
-
-  nx_check_version_mismatch "$target_ref"
+  local target_ref="$1"
 
   if [[ -d "${NX_APP_DIR}/.git" ]]; then
     _nx_update_app "$target_ref"
@@ -139,8 +136,12 @@ nx_deploy_app() {
     _nx_clone_app "$target_ref"
   fi
 
-  # Record the exact SHA that is now installed.
-  _nx_record_installed_sha
+  if ! NX_DEPLOYED_COMMIT="$(git -c "safe.directory=$NX_APP_DIR" -C "$NX_APP_DIR" rev-parse --verify HEAD 2>/dev/null)"; then
+    nx_fatal "Could not verify the deployed Git revision."
+  fi
+  if [[ "$target_ref" =~ ^[0-9a-f]{40}$ && "$NX_DEPLOYED_COMMIT" != "$target_ref" ]]; then
+    nx_fatal "Deployed SHA ${NX_DEPLOYED_COMMIT} does not match expected ${target_ref}."
+  fi
 
   nx_ok "Application code deployed to $NX_APP_DIR"
 }
@@ -196,21 +197,18 @@ _nx_update_app() {
 
 # ── Record installed revision ─────────────────────────────────────────────────
 
-_nx_record_installed_sha() {
-  local actual_sha
-  if ! actual_sha="$(git -c "safe.directory=$NX_APP_DIR" -C "$NX_APP_DIR" rev-parse --verify HEAD 2>/dev/null)"; then
-    nx_fatal "Could not verify the installed Git revision."
+nx_record_installed_sha() {
+  local directory temporary
+  directory="$(dirname -- "$NX_INSTALLED_REVISION_FILE")"
+  mkdir -p -- "$directory"
+  temporary="$(mktemp -- "${NX_INSTALLED_REVISION_FILE}.XXXXXX")"
+  if ! printf '%s\n' "${NX_DEPLOYED_COMMIT:?Application was not deployed}" > "$temporary" ||
+     ! chmod 644 -- "$temporary" ||
+     ! mv -T -- "$temporary" "$NX_INSTALLED_REVISION_FILE"; then
+    rm -f -- "$temporary"
+    nx_fatal "Could not record the installed revision."
   fi
-
-  # Verify the installed SHA matches the target when a pinned commit was requested.
-  if [[ -n "${NX_RELEASE_COMMIT:-}" && "$actual_sha" != "${NX_RELEASE_COMMIT}" ]]; then
-    nx_fatal "Installed SHA ${actual_sha} does not match expected ${NX_RELEASE_COMMIT} — aborting"
-  fi
-
-  mkdir -p /etc/nexvary
-  printf '%s\n' "$actual_sha" > "${NX_INSTALLED_REVISION_FILE}"
-  chmod 644 "${NX_INSTALLED_REVISION_FILE}"
-  nx_ok "Installed revision recorded: ${actual_sha}"
+  nx_ok "Installed revision recorded: ${NX_DEPLOYED_COMMIT}"
 }
 
 # ── Install PHP dependencies ──────────────────────────────────────────────────
