@@ -16,13 +16,15 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        // The live instrumentation runner repeatedly received HTTP 429 for this legacy Espresso dependency.
+        // Keep the legacy Espresso dependency and its POM hierarchy on the same mirror.
         exclusiveContent {
             forRepository {
                 maven("https://maven-central.storage-download.googleapis.com/maven2")
             }
             filter {
                 includeVersion("org.hamcrest", "hamcrest-library", "1.3")
+                includeVersion("org.hamcrest", "hamcrest-core", "1.3")
+                includeVersion("org.hamcrest", "hamcrest-parent", "1.3")
             }
         }
         google()

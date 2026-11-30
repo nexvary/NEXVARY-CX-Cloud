@@ -51,7 +51,7 @@ $token = $actor->createToken('ci-device-pair', ['mobile.pair', "mobile.pair.{$sc
 if ($scope === 'extensions') {
     $oldPassword = bin2hex(random_bytes(16));
     $app->make(App\Services\PBX\ExtensionService::class)->create(['number' => '7766', 'sip_password' => $oldPassword]);
-    echo $token->plainTextToken, ' ', $oldPassword;
+    printf("\nNX_ANDROID_FIXTURE %s %s\n", $token->plainTextToken, $oldPassword);
 
     return;
 }
@@ -63,19 +63,27 @@ $settings = [
 ];
 App\Models\Trunk::create($settings + ['tenant_id' => $tenant->id, 'name' => 'Android lab gateway']);
 $foreign = App\Models\Trunk::create($settings + ['tenant_id' => $other->id, 'name' => 'Other tenant gateway']);
-echo $token->plainTextToken, ' ', $foreign->id;
+printf("\nNX_ANDROID_FIXTURE %s %s\n", $token->plainTextToken, $foreign->id);
 PHP
 )"
-read -r pairing fixture_value <<< "$bootstrap"
-test -n "$pairing" && test -n "$fixture_value"
+fixture_record="$(printf '%s\n' "$bootstrap" | tr -d '\r' | sed -n 's/^NX_ANDROID_FIXTURE //p')"
+if [[ ! "$fixture_record" =~ ^([0-9]+\|[[:alnum:]]+)[[:space:]]([[:xdigit:]-]+)$ ]]; then
+  echo 'The live Android fixture did not return a pairing token and scenario value.' >&2
+  exit 1
+fi
+pairing="${BASH_REMATCH[1]}"
+fixture_value="${BASH_REMATCH[2]}"
+unset bootstrap fixture_record
 printf '::add-mask::%s\n' "$pairing"
 if [[ "$scope" == extensions ]]; then
+  [[ "$fixture_value" =~ ^[[:xdigit:]]{32}$ ]]
   old_password="$fixture_value"
   replacement="$(openssl rand -hex 16)"
   printf '::add-mask::%s\n' "$old_password" "$replacement"
   fixture_key=pbxReplacement
   fixture_arg="$replacement"
 else
+  [[ "$fixture_value" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]
   fixture_key=pbxForeignGateway
   fixture_arg="$fixture_value"
 fi
