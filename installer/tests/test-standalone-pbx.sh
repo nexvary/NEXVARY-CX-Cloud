@@ -58,3 +58,25 @@ runuser -u "$NX_APP_USER" -- sh -ec 'umask 027; printf fixture > "$1/ivr_menus/m
 runuser -u freeswitch -- grep -Fxq fixture "$tmp/config/ivr_menus/menu.xml"
 runuser -u nobody -- test ! -r "$tmp/config/ivr_menus/menu.xml"
 printf '%s\n' 'Standalone profile and credential-file permissions verified.'
+
+(
+  # Use the same app permission function against the temporary document root.
+  source <(sed '/^readonly NX_APP_\(USER\|DIR\)=/d' "$(dirname "${BASH_SOURCE[0]}")/../lib/app.sh")
+  NX_APP_DIR="$tmp/app"
+  nx_ok() { :; }
+  nx_step() { :; }
+  mkdir -p "$NX_APP_DIR/public/build"
+  touch "$NX_APP_DIR/.env" "$NX_APP_DIR/public/build/asset.js" "$NX_APP_DIR/private.php"
+  nx_set_permissions
+  runuser -u "$NX_APP_USER" -- sh -ec '
+    touch "$1/bootstrap/cache/config.php" "$1/storage/logs/laravel.log"
+    test ! -w "$1/private.php"
+  ' sh "$NX_APP_DIR"
+  runuser -u nobody -- sh -ec '
+    test -r "$1/public/build/asset.js"
+    test ! -r "$1/.env"
+    test ! -r "$1/private.php"
+    test ! -r "$1/storage/logs/laravel.log"
+  ' sh "$NX_APP_DIR"
+)
+printf '%s\n' 'Application runtime directories, public assets and configuration permissions verified.'

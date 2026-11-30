@@ -20,7 +20,7 @@ nx_create_app_user() {
   fi
 
   nx_step "Creating application system user"
-  useradd --system --home-dir "$NX_APP_DIR" --create-home \
+  useradd --system --user-group --home-dir /var/lib/nexvary --create-home \
     --shell /sbin/nologin --comment 'NEXVARY CX Cloud' "$NX_APP_USER"
   nx_ok "User '$NX_APP_USER' created"
 }
@@ -198,11 +198,8 @@ _nx_update_app() {
 
 _nx_record_installed_sha() {
   local actual_sha
-  actual_sha="$(git -C "$NX_APP_DIR" rev-parse HEAD 2>/dev/null || echo '')"
-
-  if [[ -z "$actual_sha" ]]; then
-    nx_warn "Could not determine installed SHA — /etc/nexvary/installed_revision not written"
-    return
+  if ! actual_sha="$(git -c "safe.directory=$NX_APP_DIR" -C "$NX_APP_DIR" rev-parse --verify HEAD 2>/dev/null)"; then
+    nx_fatal "Could not verify the installed Git revision."
   fi
 
   # Verify the installed SHA matches the target when a pinned commit was requested.
@@ -432,31 +429,27 @@ nx_configure_redis() {
 nx_set_permissions() {
   nx_step "Setting file permissions"
 
-  # Storage and cache must be writable by the app user
-  local writable_dirs=(
-    "${NX_APP_DIR}/storage"
-    "${NX_APP_DIR}/bootstrap/cache"
-  )
+  # Protect source, dependencies and configuration before granting runtime access.
+  chown -R "root:${NX_APP_USER}" "${NX_APP_DIR}"
+  chmod -R o-rwx "${NX_APP_DIR}"
 
-  for dir in "${writable_dirs[@]}"; do
-    mkdir -p "$dir"
-    chown -R "${NX_APP_USER}:${NX_APP_USER}" "$dir"
-    chmod -R 755 "$dir"
-  done
-
-  # Framework subdirectories
   mkdir -p \
     "${NX_APP_DIR}/storage/app/public" \
     "${NX_APP_DIR}/storage/framework/sessions" \
     "${NX_APP_DIR}/storage/framework/views" \
     "${NX_APP_DIR}/storage/framework/cache/data" \
-    "${NX_APP_DIR}/storage/logs"
+    "${NX_APP_DIR}/storage/logs" \
+    "${NX_APP_DIR}/bootstrap/cache"
 
-  chown -R "${NX_APP_USER}:${NX_APP_USER}" "${NX_APP_DIR}/storage"
+  local dir
+  for dir in "${NX_APP_DIR}/storage" "${NX_APP_DIR}/bootstrap/cache"; do
+    chown -R "${NX_APP_USER}:${NX_APP_USER}" "$dir"
+    chmod -R u+rwX,go-rwx "$dir"
+  done
 
-  # Application files — owned by root, readable by app user
-  chown -R "root:${NX_APP_USER}" "${NX_APP_DIR}"
-  chmod -R o-rwx "${NX_APP_DIR}"
+  # Nginx workers need to traverse the application directory and read public assets.
+  chmod o+x "${NX_APP_DIR}"
+  chmod -R o+rX "${NX_APP_DIR}/public"
 
   # .env must be root:app_user 640
   if [[ -f "${NX_APP_DIR}/.env" ]]; then

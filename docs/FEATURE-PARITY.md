@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests. [L48] Pinned FreeSWITCH source build and linked modules on Debian 12. | Run complete native installs on clean hosts. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] CI, Debian 12/13 and Ubuntu 24.04 stage tests. [L48] Pinned FreeSWITCH source build and linked modules on Debian 12, [L50] application path and permissions. | Run complete native installs on clean hosts. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [I7] CI, dependency and PostgreSQL rerun checks | Run supported old-version upgrades with data preservation. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [Q8] Chromium checks wizard setup on loopback | Verify real DNS, TLS renewal and hostname reachability. |
@@ -375,6 +375,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l47"></a>L47 | Isolated PostgreSQL logical archive with restrictive permissions, checksum and separate database, then Laravel queries | V1 recovery rehearsal on draft PR #10 | [Operator guide](V1_OPERATOR_GUIDE.md#recovery-and-release-checks) and [ledger](DEVELOPMENT-LOG.md#2026-11-29--v1-postgresql-recovery-rehearsal) |
 | <a id="l48"></a>L48 | FreeSWITCH 1.10.11 source and managed module manifest, with checksum-pinned SpanDSP 3.0.0 and Sofia-SIP 1.13.19 built and linked in a Debian 12 build container | V1 native installer on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-debian-12-freeswitch-source-build) |
 | <a id="l49"></a>L49 | PostgreSQL HTTP suite with injected reload rejection and separate FreeSWITCH/SIPp inbound and outbound calls with two-way RTP | V1 route lifecycle on draft PR #10 | [Regression](../tests/Feature/PbxDomainIsolationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-dialplan-rule-state) |
+| <a id="l50"></a>L50 | Native guest Node.js and Composer succeeded and continued to FreeSWITCH build. Debian 12 fixture exercised physical file ownership and access decisions for the application paths | V1 installation on draft PR #10 | [Permissions regression](../installer/tests/test-standalone-pbx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-native-application-bootstrap) |
 
 [T]: #t
 [A7]: #a7
@@ -430,3 +431,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L47]: #l47
 [L48]: #l48
 [L49]: #l49
+[L50]: #l50
