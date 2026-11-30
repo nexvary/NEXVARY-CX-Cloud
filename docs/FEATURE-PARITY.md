@@ -37,7 +37,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private configuration snapshots, [L59] required local PostgreSQL archive, manifest and restore to a separate fixture database | Exercise backup and recovery during a real cross-revision native upgrade. |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
-| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [I7] Ubuntu hosted filesystem and configured group permissions, [L60] Debian filesystem regression for executable source and sensitive files | Run full bootstrap and registration outside Docker. |
+| CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [L60] Debian filesystem checks, [L65] source remains readable by PHP-FPM under a restrictive installer umask | Run full bootstrap and registration outside Docker. |
 
 ## CX02 — Core PBX
 
@@ -390,6 +390,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l62"></a>L62 | Laravel HTTP and PostgreSQL 16 on a Debian 12 VM. The owner provisioned two organizations with separate SIP domains, renamed one without changing its domain, and could not reuse a domain. Tenant administrators received only their organization. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/TenantIsolationTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-tenant-provisioning) |
 | <a id="l63"></a>L63 | Debian 12 container fixture. The updater rejected missing and wrong trusted digests and a bad internal manifest before execution. A valid archive delegated and preserved the revision and certificate-reuse flags. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-update-checksum.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-update-archive-integrity) |
 | <a id="l64"></a>L64 | Two booted Debian 12.15 VMs. Encrypted PostgreSQL fixtures were checksummed and restored on the second VM. Both restored administrators received their own groups via the Laravel HTTP kernel; both agents were denied. Each account still saw only its own tenant's extension 1001. | [`4a8349e`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4a8349ed60e093d9ce57c903a71ef5b6db2eac80) | [Recovery evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-independent-database-recovery) |
+| <a id="l65"></a>L65 | Debian 12 filesystem fixture. Under umask 077 the previous app permissions blocked the runtime account from reading deployed source. The hardened layout now allows group read and traversal, denies write access, and protects private files from other accounts. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-standalone-pbx.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-restrictive-umask) |
 
 [T]: #t
 [A7]: #a7
@@ -460,3 +461,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L62]: #l62
 [L63]: #l63
 [L64]: #l64
+[L65]: #l65

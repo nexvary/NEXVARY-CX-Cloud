@@ -97,6 +97,7 @@ printf '%s\n' 'Standalone profile and credential-file permissions verified.'
   git -C "$NX_REPO_URL" -c user.name=Fixture -c user.email=fixture@example.test commit -qam next
   next=$(git -C "$NX_REPO_URL" rev-parse HEAD)
 
+  umask 077
   nx_deploy_app "$previous"
   nx_finalize_app_deploy
   grep -Fxq previous "$NX_APP_DIR/private.php"
@@ -116,6 +117,7 @@ printf '%s\n' 'Standalone profile and credential-file permissions verified.'
   grep -Fxq next "$NX_APP_DIR/private.php"
   grep -Fxq 'installation key' "$NX_APP_DIR/.env"
   grep -Fxq 'runtime media' "$NX_APP_DIR/storage/app/public/clip.wav"
+  runuser -u "$NX_APP_USER" -- test -r "$NX_APP_DIR/private.php"
   runuser -u "$NX_APP_USER" -- test ! -w "$NX_APP_DIR/private.php"
   test "$(stat -c %a "$NX_APP_DIR/.env")" = 640
 )

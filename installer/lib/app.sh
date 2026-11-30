@@ -480,10 +480,6 @@ nx_set_permissions() {
   local app_dir="${1:-$NX_APP_DIR}"
   nx_step "Setting file permissions"
 
-  # Protect source, dependencies and configuration before granting runtime access.
-  chown -R "root:${NX_APP_USER}" "${app_dir}"
-  chmod -R g-w,o-rwx "${app_dir}"
-
   mkdir -p \
     "${app_dir}/storage/app/public" \
     "${app_dir}/storage/framework/sessions" \
@@ -491,6 +487,10 @@ nx_set_permissions() {
     "${app_dir}/storage/framework/cache/data" \
     "${app_dir}/storage/logs" \
     "${app_dir}/bootstrap/cache"
+
+  # Keep protected source readable by PHP-FPM regardless of the installer's umask.
+  chown -R "root:${NX_APP_USER}" "${app_dir}"
+  chmod -R g+rX,g-w,o-rwx "${app_dir}"
 
   local dir
   for dir in "${app_dir}/storage" "${app_dir}/bootstrap/cache"; do
