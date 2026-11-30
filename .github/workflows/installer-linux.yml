@@ -162,10 +162,14 @@ jobs:
             installer/tests/test-pinned-sha.sh \
             installer/tests/test-postgres-idempotency.sh \
             installer/tests/test-upgrade-recovery.sh \
-            installer/tests/test-update-checksum.sh
+            installer/tests/test-update-checksum.sh \
+            installer/tests/test-update-signature.sh
 
       - name: Reject unverified update archives
         run: sudo bash installer/tests/test-update-checksum.sh
+
+      - name: Signed update policy and downgrade protection
+        run: sudo bash installer/tests/test-update-signature.sh
 
   postgres-idempotency:
     name: PostgreSQL — idempotency (Debian 13)

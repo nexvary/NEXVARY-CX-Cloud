@@ -53,4 +53,15 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
 
 The standalone Debian 12 recovery drill prepared a second host with compatible packages and the pinned application and switch binaries. After checking the outer and inner manifests, it restored the database into an empty database owned by the application role. It then restored the protected host files, re-established the application and switch service accounts and shared PBX group, and regenerated the Laravel caches. After `nginx -t` and `systemctl daemon-reload`, the operator started the restored services and rebooted the guest. The restored HTTPS certificate fingerprint and both media checksums matched. Both tenant administrators retained scoped access, and two SIP calls carried RTP in both directions after reboot. [Recovery and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery)
 
+### Signed update policy
+
+The operator installs the approved PEM public key as `/etc/nexvary/update-publisher.pem`, owned by root with write access limited to root. Obtain and verify the public key fingerprint through the separately authorized publisher channel. The publisher supplies a detached OpenSSL SHA-256 signature over an ordered six-line manifest. The lines use `schema=nexvary-update-v1`, `publisher_key_sha256` (the SHA-256 of the public key's DER representation), `sequence`, `from_revision`, `target_revision` and `archive_sha256`, in that order. The revision values are the exact Git SHAs and the sequence increases across signed releases. The archive includes a matching `installer/RELEASE` and a `SHA256SUMS` file.
+
+```bash
+sudo bash UPDATE-NEXVARY.sh --bundle=update.tar.gz --manifest=release.manifest \
+  --signature=release.sig --upgrade-from="$INSTALLED_REVISION" --reuse-cert
+```
+
+With the key installed, the updater requires the detached signature and records the highest admitted release sequence under `/etc/nexvary`. An interrupted or failed attempt can retry the same signed archive after recovery. A lower sequence or another archive reusing the same sequence is rejected. Keep the sequence file through recovery and authorized key rotations. Verify any replacement public key out of band and keep the publisher sequence increasing across rotation. Production keys remain in the approved signing system. The current verification evidence uses temporary lab keys.
+
 The current test build adds IVR destinations for ring groups and FIFO queues with measured two-way SIP audio. Its queue test uses a scripted dequeue. App-managed agent sign-in and allocation, native call-to-CDR correlation, and authorized carrier and Android device acceptance are open. [Development and test evidence](DEVELOPMENT-LOG.md) · [Known acceptance limits](ACCEPTANCE-BLOCKERS.md) · [Security review](security/THREAT-MODEL.md)

@@ -159,7 +159,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-013 | Backup / restore | Verified | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L78] checksummed encrypted export and independent Debian 12 restore of PostgreSQL, configuration, application and TLS keys, media and services, followed by reboot, isolation checks and two real SIP calls | — |
-| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-update-checksum.sh` | [L63] digest preflight and rejection fixtures, [L67] exact CI source pin and verified artifact digest, [L70] native update, rollback and successful retry | Verify approved publisher signature on a supported release. |
+| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-update-signature.sh` | [L67] exact CI source pin and digest, [L70] native update and rollback, [L80] detached signature, publisher identity, compatibility, tamper and downgrade checks with temporary keys | Verify approved publisher signature on a supported release. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
 | CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
@@ -405,6 +405,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l77"></a>L77 | The native source host rebooted after upgrade and brought up PostgreSQL, Redis, Nginx, PHP-FPM, FreeSWITCH, the queue and scheduler timer. The HTTPS leaf certificate and both media checksums remained unchanged. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Native reboot evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
 | <a id="l78"></a>L78 | An independent Debian 12 guest verified and decrypted the encrypted export, restored the database in one transaction, loaded the original TLS identity and switch configuration, rebooted into all seven units, and handled two scoped SIP calls with bidirectional RTP. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Full native restore and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
 | <a id="l79"></a>L79 | Native Debian 12 PostgreSQL and Laravel rejected inactive tenant login, invalidated an idle browser session and bearer token after reactivation, and preserved the other tenant's mobile access. | V1 mission 2 on draft PR #10 | [Tenant access evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-tenant-access) |
+| <a id="l80"></a>L80 | Native Debian 12 OpenSSL verified a temporary publisher's detached signature and exact archive. The isolated updater fixture denied an unknown key, altered metadata, modified archive, incompatible release and lower or reused sequence. It admitted the same signed archive after the stub installer failed. | V1 mission 2 on draft PR #10 | [Signing evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-update-authenticity) |
 
 [T]: #t
 [A7]: #a7
@@ -490,3 +491,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L77]: #l77
 [L78]: #l78
 [L79]: #l79
+[L80]: #l80
