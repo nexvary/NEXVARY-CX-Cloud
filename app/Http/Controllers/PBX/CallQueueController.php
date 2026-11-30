@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
+use App\Models\CallAgent;
 use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\QueueProvisioningService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -35,8 +37,9 @@ class CallQueueController extends Controller
     {
         $validated = $this->validateQueue($request);
         DB::transaction(function () use ($validated) {
-            $queue = CallQueue::create($validated);
-            $this->provisioning->provision($queue->refresh());
+            $queue = CallQueue::create(Arr::except($validated, 'agent_ids'))->refresh();
+            $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? []);
+            $this->provisioning->provision($queue);
         });
 
         return redirect()->route('pbx.queues.index')
@@ -61,6 +64,8 @@ class CallQueueController extends Controller
         return Inertia::render('PBX/Queues/Form', [
             'queue' => $queue,
             'readonly' => $readonly,
+            'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled']),
+            'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('number')->get(['number', 'description']),
         ]);
@@ -71,7 +76,10 @@ class CallQueueController extends Controller
         $validated = $this->validateQueue($request, $queue);
         DB::transaction(function () use ($queue, $validated) {
             $queue = CallQueue::query()->lockForUpdate()->findOrFail($queue->id);
-            $queue->update($validated);
+            $queue->update(Arr::except($validated, 'agent_ids'));
+            if (array_key_exists('agent_ids', $validated)) {
+                $this->syncAgentAssignments($queue, $validated['agent_ids']);
+            }
             $this->provisioning->provision($queue);
         });
 
@@ -89,6 +97,21 @@ class CallQueueController extends Controller
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_deleted'));
+    }
+
+    private function syncAgentAssignments(CallQueue $queue, array $agentIds): void
+    {
+        $agentIds = array_map(strtolower(...), $agentIds);
+        $agents = $queue->agents();
+        $assigned = $agents->pluck('call_agents.id')->all();
+        $removed = array_diff($assigned, $agentIds);
+        if ($removed !== []) {
+            $agents->detach($removed);
+        }
+        $added = array_diff($agentIds, $assigned);
+        if ($added !== []) {
+            $agents->attach($added, ['tenant_id' => $queue->tenant_id]);
+        }
     }
 
     private function validateQueue(Request $request, ?CallQueue $queue = null): array
@@ -113,6 +136,9 @@ class CallQueueController extends Controller
             ],
             'moh_sound' => ['nullable', 'string', 'regex:'.QueueProvisioningService::MOH_PATTERN],
             'enabled' => ['boolean'],
+            'agent_ids' => ['sometimes', 'array', 'list', 'max:100'],
+            'agent_ids.*' => ['required', 'uuid', 'distinct:ignore_case',
+                Rule::exists('call_agents', 'id')->where('tenant_id', $tenantId)],
         ]);
     }
 }

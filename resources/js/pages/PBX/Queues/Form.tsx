@@ -5,9 +5,15 @@ import { Save, ArrowLeft } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null }
-interface Props { queue?: CallQueue | null; readonly?: boolean; overflowExtensions: { number: string; description: string | null }[] }
+interface Props {
+  queue?: CallQueue | null;
+  readonly?: boolean;
+  overflowExtensions: { number: string; description: string | null }[];
+  agents: { id: string; name: string; enabled: boolean }[];
+  assignedAgentIds: string[];
+}
 
-const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions }) => {
+const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, assignedAgentIds }) => {
   const { t } = useTranslation();
   const isEdit = Boolean(queue?.id);
   const { data, setData, post, patch, processing, errors } = useForm({
@@ -17,6 +23,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
     timeout: queue?.timeout ?? 60,
     enabled: queue?.enabled ?? true,
     overflow_extension: queue?.overflow_extension ?? '',
+    agent_ids: assignedAgentIds,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -83,6 +90,26 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             </select>
             {errors.overflow_extension && <p role="alert" className="nx-error">{errors.overflow_extension}</p>}
           </div>
+
+          <fieldset className="space-y-2">
+            <legend className="nx-label">{t('management.queue_agents')}</legend>
+            {agents.length === 0 && <p className="text-sm text-nx-muted">{t('management.queue_agents_empty')}</p>}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {agents.map(agent => (
+                <label key={agent.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={data.agent_ids.includes(agent.id)} onChange={event => {
+                    const selected = event.target.checked
+                      ? [...data.agent_ids, agent.id]
+                      : data.agent_ids.filter(id => id !== agent.id);
+                    setData('agent_ids', selected);
+                  }} />
+                  <span>{agent.name}{!agent.enabled && ` · ${t('management.queue_agent_disabled')}`}</span>
+                </label>
+              ))}
+            </div>
+            {Object.entries(errors).filter(([key]) => key === 'agent_ids' || key.startsWith('agent_ids.'))
+              .map(([key, error]) => <p key={key} role="alert" className="nx-error">{error}</p>)}
+          </fieldset>
 
           <div className="flex items-center gap-2">
             <input type="checkbox" id="enabled" checked={data.enabled}
