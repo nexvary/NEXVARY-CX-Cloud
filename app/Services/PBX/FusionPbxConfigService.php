@@ -827,11 +827,10 @@ XML;
         $id         = $route['id'];
         $domain     = htmlspecialchars($route['domain'] ?? 'default', ENT_XML1);
 
-        // If the dial pattern contains a capture group, FreeSWITCH will set $1
-        // to the matched portion (e.g. the number after stripping a prefix).
-        // If there is no capture group, $1 is undefined — use ${destination_number}
-        // so the full dialed number is passed to the gateway instead of nothing.
-        $dialTarget = str_contains($rawPattern, '(') ? '\$1' : '\${destination_number}';
+        // An empty alternative reports declared groups even if the dial pattern
+        // does not match an empty string. Only capturing groups define $1.
+        $compiled = @preg_match('/(?:'.$rawPattern.')|/', '', $groups, PREG_UNMATCHED_AS_NULL);
+        $dialTarget = $compiled === 1 && array_key_exists(1, $groups) ? '$1' : '${destination_number}';
 
         // The outbound route lives in dialplan/{domain}/ so it is only reachable
         // from extensions authenticated in the same domain context.

@@ -580,21 +580,20 @@ it('SEC: cannot reference another tenant\'s trunk in an outbound route', functio
     ])->assertSessionHasErrors('trunk_id');
 });
 
-it('SEC: outbound route with no capture group uses destination_number not $1', function () {
-    // Pattern '.*' has no capture group: bridge must use ${destination_number}
+it('SEC: outbound route with no capture group passes the dialed number', function (string $pattern) {
     $service = app(\App\Services\PBX\FusionPbxConfigService::class);
     $method  = (new \ReflectionClass($service))->getMethod('renderOutboundRouteXml');
     $method->setAccessible(true);
     $xml = $method->invoke($service, [
         'id'      => 'test-uuid',
-        'pattern' => '.*',
+        'pattern' => $pattern,
         'gateway' => 'nexvary-gw1',
         'prefix'  => '',
         'domain'  => 'acme.test',
     ]);
-    expect($xml)->toContain('${destination_number}')
+    expect($xml)->toContain('sofia/gateway/nexvary-gw1/${destination_number}"')
                 ->not->toContain('$1');
-});
+})->with(['.*', '^(?:998)[0-9]{3}$']);
 
 it('SEC: outbound route with capture group uses $1', function () {
     // Pattern '^9(\d+)$' captures digits after prefix 9: bridge must use $1
@@ -608,7 +607,7 @@ it('SEC: outbound route with capture group uses $1', function () {
         'prefix'  => '',
         'domain'  => 'acme.test',
     ]);
-    expect($xml)->toContain('$1');
+    expect($xml)->toContain('sofia/gateway/nexvary-gw1/$1"');
 });
 
 it('SEC: invalid dial pattern is rejected on create', function () {
