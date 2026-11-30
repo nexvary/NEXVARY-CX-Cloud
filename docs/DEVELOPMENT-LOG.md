@@ -727,3 +727,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Migrated a disposable PostgreSQL source and created a separate empty restore target. Seeded two synthetic tenants in the source with the same extension number, distinct users, encrypted SIP gateway credentials and tenant-scoped outbound routes. Created a private custom-format archive with `pg_dump`, verified its SHA-256 and file mode 0600, and restored it with `pg_restore --exit-on-error --single-transaction`.
 - Laravel then found both tenants' users and extension associations, checked their password hashes, decrypted the appropriate gateway credential with the retained application key, and resolved the original outbound route to that gateway. The guide records the tested database commands. Switch configuration, service recovery, native host reboot and an end-to-end call after restore remain open. CX07-013 remains Partial.
+
+## 2026-11-30 — V1 live Android emulator discovery
+
+- On reference run 46296138203 the gateway instrumentation step failed during Gradle device discovery, after Android test APK preparation. The reported emulator-console error left one attached device and zero compatible devices. The downloaded job log was unavailable at review time, so the lower-level console failure is undetermined.
+- The live harness waits for the explicitly selected ADB emulator, package manager, API 35 and x86_64, then installs both prebuilt APKs and runs the existing gateway and extension instrumentation classes with AndroidJUnitRunner on that serial. It records the runner output and fails on a failed or zero-test result. Standalone Android retains its Gradle-connected test step.

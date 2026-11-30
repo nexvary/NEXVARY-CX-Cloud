@@ -29,7 +29,7 @@ server {
 CONF
 docker run --rm -d --network host --name nexvary-android-tls \
   -v "$tls_fixture:/fixture:ro" -v "$tls_fixture/proxy.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine >/dev/null
-adb reverse tcp:8443 tcp:8443
+adb -s "$ANDROID_SERIAL" reverse tcp:8443 tcp:8443
 curl --silent --show-error --cacert "$tls_fixture/cert.pem" --retry 6 --retry-connrefused https://localhost:8443/api/mobile/v1/status >/dev/null
 
 bootstrap="$( "${compose[@]}" exec -T -e "NX_ANDROID_LIVE_SCOPE=$scope" app php <<'PHP'
@@ -73,23 +73,39 @@ if [[ "$scope" == extensions ]]; then
   old_password="$fixture_value"
   replacement="$(openssl rand -hex 16)"
   printf '::add-mask::%s\n' "$old_password" "$replacement"
-  fixture_arg="-Pandroid.testInstrumentationRunnerArguments.pbxReplacement=$replacement"
+  fixture_key=pbxReplacement
+  fixture_arg="$replacement"
 else
-  fixture_arg="-Pandroid.testInstrumentationRunnerArguments.pbxForeignGateway=$fixture_value"
+  fixture_key=pbxForeignGateway
+  fixture_arg="$fixture_value"
 fi
 pairing_payload="$(printf '%s' "$pairing" | base64 -w0)"
 printf '::add-mask::%s\n' "$pairing_payload"
 certificate="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)"
-(
-  cd android
-  java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain \
-    :app:connectedDebugAndroidTest --no-daemon \
-    "-Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.$test_class" \
-    -Pandroid.testInstrumentationRunnerArguments.pbxUrl=https://localhost:8443/ \
-    "-Pandroid.testInstrumentationRunnerArguments.pbxCertificate=$certificate" \
-    "-Pandroid.testInstrumentationRunnerArguments.pbxPairingToken=$pairing_payload" \
-    "$fixture_arg"
-)
+android_results="android/app/build/outputs/androidTest-results/live-$scope"
+mkdir -p "$android_results"
+cp "$emulator_log" "$android_results/emulator.log"
+
+# CI has already assembled these APKs. Target the verified device directly so
+# DDMLib's emulator console discovery cannot filter it out before execution.
+adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s "$ANDROID_SERIAL" shell am instrument -w -r \
+  -e class "com.nexvary.cx.$test_class" \
+  -e pbxUrl https://localhost:8443/ \
+  -e pbxCertificate "$certificate" \
+  -e pbxPairingToken "$pairing_payload" \
+  -e "$fixture_key" "$fixture_arg" \
+  com.nexvary.cx.test/androidx.test.runner.AndroidJUnitRunner \
+  | tr -d '\r' | tee "$android_results/instrumentation.txt"
+
+# am can return zero even when the runner fails or executes no tests.
+if ! grep -Eq '^INSTRUMENTATION_CODE: -1$' "$android_results/instrumentation.txt" ||
+   ! grep -Eq '^OK \([1-9][0-9]* tests?\)$' "$android_results/instrumentation.txt" ||
+   grep -Eq '^(FAILURES!!!|INSTRUMENTATION_FAILED:|INSTRUMENTATION_ABORTED:)' "$android_results/instrumentation.txt"; then
+  echo 'The Android instrumentation runner did not report a successful nonempty suite.' >&2
+  exit 1
+fi
 if [[ "$scope" == trunks ]]; then
   echo "PASS: live Android gateway lifecycle and cross-tenant authorization"
   exit 0

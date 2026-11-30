@@ -17,9 +17,34 @@ mkdir -p "$ANDROID_AVD_HOME"
   --device pixel_2 --path "$ANDROID_AVD_HOME/nexvary-ci.avd" <<< no
 export PATH="$sdk_root/platform-tools:$sdk_root/emulator:$PATH"
 emulator -list-avds | grep -Fx nexvary-ci
-emulator -avd nexvary-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect &
+export ANDROID_SERIAL=emulator-5554
+emulator_log="$ANDROID_USER_HOME/emulator.log"
+adb start-server
+emulator -avd nexvary-ci -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+  >"$emulator_log" 2>&1 &
 ANDROID_TEST_EMULATOR_PID=$!
 trap 'kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true' EXIT
-timeout 180 adb wait-for-device
-timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
-adb shell input keyevent 82
+
+android_wait_until_ready() {
+  local deadline=$((SECONDS + 180))
+  while (( SECONDS < deadline )) && kill -0 "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null; do
+    if [[ "$(timeout 5 adb -s "$ANDROID_SERIAL" get-state 2>/dev/null)" == device ]] &&
+       [[ "$(timeout 5 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] &&
+       timeout 5 adb -s "$ANDROID_SERIAL" shell cmd package list packages android 2>/dev/null |
+         tr -d '\r' | grep -Fx 'package:android' >/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+
+  adb devices -l >&2
+  tail -n 80 "$emulator_log" >&2
+  return 1
+}
+
+android_wait_until_ready
+android_sdk=$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')
+android_abi=$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')
+printf 'Android test device %s is ready (API %s, ABI %s).\n' "$ANDROID_SERIAL" "$android_sdk" "$android_abi"
+[[ "$android_sdk" == 35 && "$android_abi" == x86_64 ]]
+adb -s "$ANDROID_SERIAL" shell input keyevent 82
