@@ -776,3 +776,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Queue administrators can assign and remove agents from their own tenant in the existing queue form. New memberships start logged out. The save preserves status and priority for retained assignments and leaves both historical membership layouts untouched. Queue changes and assignment changes share the existing transaction.
 - PostgreSQL HTTP and migration checks passed 5 tests and 66 assertions, including cross-tenant rejection and case-normalized UUID re-submission. Chromium verified the translated controls, tenant-filtered choices, keyboard and pointer interaction in Arabic on mobile and English on desktop. TypeScript, Vite and all 458 translation keys passed. Live offers, agent state changes in FreeSWITCH, CDR correlation and restart remain open. CX04-003 and CX04-004 remain Partial.
+
+## 2026-11-30 — V1 upgrade snapshot integrity
+
+- The installer selects the managed source-layout switch configuration for pre-upgrade snapshots when that layout is recorded or is the only installed layout. New snapshots write a private SHA-256 manifest. Rollback checks it and reads the switch archive before applying any application files. Legacy snapshots without a manifest also undergo archive validation.
+- `bash installer/tests/test-upgrade-recovery.sh` confirmed valid replay, rejected a simulated archive creation failure, and refused corrupt new and legacy archives without changing the live fixture configuration. This stage does not exercise a database upgrade, a host restore, or a call after rollback. CX07-013 remains Partial.

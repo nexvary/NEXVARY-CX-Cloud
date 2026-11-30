@@ -270,9 +270,28 @@ nx_copy_upgrade_configuration() {
   done
 }
 
+nx_upgrade_freeswitch_configuration() {
+  local configured=''
+  if [[ -r /etc/nexvary/freeswitch.conf ]]; then
+    configured=$(sed -n 's/^FREESWITCH_CONF_DIR=//p' /etc/nexvary/freeswitch.conf | head -n 1)
+  fi
+  case "$configured" in
+    /etc/freeswitch|/usr/local/freeswitch/conf)
+      printf '%s\n' "$configured"
+      ;;
+    *)
+      if [[ -d /usr/local/freeswitch/conf && ! -d /etc/freeswitch ]]; then
+        printf '%s\n' /usr/local/freeswitch/conf
+      else
+        printf '%s\n' /etc/freeswitch
+      fi
+      ;;
+  esac
+}
+
 nx_backup_config_before_upgrade() {
   local backup_root="${1:-/var/backups/nexvary}"
-  local fs_config="${2:-/etc/freeswitch}"
+  local fs_config="${2:-$(nx_upgrade_freeswitch_configuration)}"
   local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
   local stage backup_dir
 
@@ -286,6 +305,8 @@ nx_backup_config_before_upgrade() {
   backup_dir="${backup_root}/${stage##*/.}"
   if ! nx_copy_upgrade_configuration "$app_dir" "$stage" ||
     { [[ -d "$fs_config" ]] && ! tar -czf "${stage}/freeswitch-conf.tar.gz" -C / -- "${fs_config#/}"; } ||
+    ! (cd "$stage" && find . -type f ! -path './SHA256SUMS' -print0 | sort -z |
+       xargs -0 -r sha256sum > SHA256SUMS) ||
     ! mv -T -- "$stage" "$backup_dir"; then
     rm -rf -- "$stage"
     nx_error "Pre-upgrade configuration backup failed."
@@ -307,6 +328,17 @@ nx_rollback_config() {
 
   if [[ -z "$backup_dir" || ! -d "$backup_dir" || -L "$backup_dir" || ! -O "$backup_dir" ]]; then
     nx_error "No trusted backup directory found for rollback."
+    return 1
+  fi
+
+  if [[ -s "$backup_dir/SHA256SUMS" ]] &&
+      ! (cd "$backup_dir" && sha256sum --check --strict --quiet SHA256SUMS); then
+    nx_error "The pre-upgrade snapshot failed checksum verification."
+    return 1
+  fi
+  if [[ -f "$backup_dir/freeswitch-conf.tar.gz" ]] &&
+      ! tar -tzf "$backup_dir/freeswitch-conf.tar.gz" >/dev/null; then
+    nx_error "The FreeSWITCH archive could not be verified. Configuration was left untouched."
     return 1
   fi
 

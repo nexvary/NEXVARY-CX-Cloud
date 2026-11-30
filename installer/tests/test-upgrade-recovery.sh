@@ -34,6 +34,8 @@ snapshot="$(nx_backup_config_before_upgrade "$backup_root" "$fs_config")"
 test -d "$snapshot"
 test "$(stat -c %a "$backup_root" "$snapshot" | sort -u)" = 700
 grep -Fxq original-settings "$snapshot/storage/installation-settings"
+(cd "$snapshot" && sha256sum --check --strict --quiet SHA256SUMS)
+grep -Fq ./freeswitch-conf.tar.gz "$snapshot/SHA256SUMS"
 
 # A failed archive leaves neither a completed snapshot nor a partial directory.
 if (tar() { return 71; }; nx_backup_config_before_upgrade "$backup_root" "$fs_config"); then
@@ -62,9 +64,18 @@ grep -Fxq original-settings "$NX_EXISTING_APP_DIR/storage/installation-settings"
 grep -Fxq original-generated "$NX_EXISTING_APP_DIR/storage/app/freeswitch-conf/tenant.xml"
 grep -Fxq original-switch "$fs_config/profile.xml"
 
+printf 'unrestored current configuration\n' > "$NX_EXISTING_APP_DIR/.env"
 printf 'invalid archive\n' > "$snapshot/freeswitch-conf.tar.gz"
 if nx_rollback_config "$snapshot"; then
     printf '%s\n' 'A failed extraction was reported as a successful rollback.' >&2
     exit 1
 fi
+grep -Fxq 'unrestored current configuration' "$NX_EXISTING_APP_DIR/.env"
+# Legacy snapshots also undergo archive validation before applying configuration.
+rm "$snapshot/SHA256SUMS"
+if nx_rollback_config "$snapshot"; then
+    printf '%s\n' 'An invalid legacy archive was accepted.' >&2
+    exit 1
+fi
+grep -Fxq 'unrestored current configuration' "$NX_EXISTING_APP_DIR/.env"
 printf '%s\n' 'Installer recovery fixtures passed.'
