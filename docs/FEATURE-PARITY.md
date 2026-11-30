@@ -29,9 +29,9 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | `app/Services/Install/Installation.php`, `scripts/qa-installation.sh`, `scripts/qa-freeswitch.sh` | [Q8] PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs | — |
 | CX01-008 | Certificate reuse | Implemented | `installer/lib/nginx.sh` | [T] existing reuse path, [L26] Debian 12 and native Ubuntu 24.04 Nginx HTTPS stage with a preexisting certificate | Run a native installation with an existing certificate. |
 | CX01-009 | Rollback | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L11] app and FreeSWITCH file recovery plus failed archive handling | Induce a full failed upgrade and restore DB and services. |
-| CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot | Prove database and service recovery with persistent user data. |
+| CX01-010 | Migration and recovery | Partial | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [I7] PostgreSQL rerun and [L11] injected migration failure identifies the pre-upgrade snapshot. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Prove database and service recovery with persistent user data. |
 | CX01-011 | Clean install test | Partial | `scripts/qa-installation.sh`, `compose.yaml`, `installer/nexvary-install.sh` | [Q8] browser and [D4] Docker fresh startup | Run the full native installer outside Docker. |
-| CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings | Induce OS and service installation failures. |
+| CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Induce OS and service installation failures. |
 | CX01-013 | Dependency validation and service package installation | Partial | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [I7] native dependency-stage coverage | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. |
 | CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [Q8] browser and local service restart, [D4] container restart | Run reboot and upgrade checks on native hosts. |
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -381,6 +381,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l53"></a>L53 | Disposable installer fixture with SHA-256 manifest, successful config replay, and new and legacy archive corruption rejected before config changes | V1 upgrade configuration on draft PR #10 | [Regression](../installer/tests/test-upgrade-recovery.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-upgrade-snapshot-integrity) |
 | <a id="l54"></a>L54 | Encrypted OpenPGP export of disposable PostgreSQL and source-layout configuration and sound fixtures, external decryption, both manifests and restore to an empty database | V1 recovery on draft PR #10 | [Exporter](../installer/nexvary-backup.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-encrypted-recovery-export) |
 | <a id="l55"></a>L55 | Debian 12 VM build failure isolated to PostgreSQL 19 client headers, followed by compilation and linkage of the pinned module after the patch | V1 native installer on draft PR #10 | [Patch](../installer/patches/freeswitch-pgsql-chunked-rows.patch) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-postgresql-client-header-compatibility) |
+| <a id="l56"></a>L56 | PostgreSQL 16 in a disposable Debian 12 container. The baseline failed with an existing role and missing database. The corrected installer authenticated after retry, preserved credentials and a data marker, and refused a database owned by another role. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-postgres-idempotency.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-postgresql-interruption-recovery) |
 
 [T]: #t
 [A7]: #a7
@@ -442,3 +443,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L53]: #l53
 [L54]: #l54
 [L55]: #l55
+[L56]: #l56

@@ -335,15 +335,32 @@ nx_configure_postgresql() {
   local creds_file='/etc/nexvary/database.conf'
   local db_pass=''
 
-  if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${db_user}'" | grep -q 1; then
-    # ── Fresh install: generate a new password, create role and database ─────
-    # db_pass is intentionally empty here and only set after the check so the
-    # random value is never generated for a path that does not use it.
+  local role_exists database_owner
+  if ! role_exists=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
+       "SELECT 1 FROM pg_roles WHERE rolname='${db_user}'") ||
+     ! database_owner=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
+       "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='${db_name}'"); then
+    nx_fatal "Could not inspect the PostgreSQL role and database."
+  fi
+  if [[ -n "$database_owner" && "$database_owner" != "$db_user" ]]; then
+    nx_fatal "PostgreSQL database '$db_name' belongs to another role. Resolve ownership before installation."
+  fi
+
+  if [[ -z "$role_exists" ]]; then
     db_pass="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
-    sudo -u postgres psql -c "CREATE USER ${db_user} WITH PASSWORD '${db_pass}';"
-    sudo -u postgres psql -c "CREATE DATABASE ${db_name} OWNER ${db_user} ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0;"
-    nx_ok "PostgreSQL user '$db_user' and database '$db_name' created"
-  else
+    sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres \
+      -c "CREATE USER ${db_user} WITH PASSWORD '${db_pass}';"
+    nx_ok "PostgreSQL user '$db_user' created"
+  fi
+
+  # Creation can be interrupted after the role is committed.
+  if [[ -z "$database_owner" ]]; then
+    sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres \
+      -c "CREATE DATABASE ${db_name} OWNER ${db_user} ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0;"
+    nx_ok "PostgreSQL database '$db_name' created"
+  fi
+
+  if [[ -n "$role_exists" ]]; then
     # ── Existing role: recover or rotate credentials ──────────────────────────
     # db_pass starts empty.  Generating a random value here (before checking
     # the credentials file) was the original bug: if the file was missing,
@@ -376,7 +393,9 @@ nx_configure_postgresql() {
       nx_info "PostgreSQL password rotated for existing role '${db_user}'"
     fi
 
-    nx_ok "PostgreSQL database '$db_name' already exists"
+    if [[ -n "$database_owner" ]]; then
+      nx_ok "PostgreSQL database '$db_name' already exists"
+    fi
   fi
 
   # Update .env with the confirmed credentials.
