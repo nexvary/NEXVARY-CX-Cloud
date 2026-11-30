@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**48 / 226 = 21.24%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**51 / 226 = 22.57%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 103 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 100 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 0 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 48 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 51 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] Debian/Ubuntu stage tests, [L66] Debian 12.15 source build, systemd, authenticated ESL and libpq 19 runtime | Finish clean native application setup and repeat on the supported Ubuntu path. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] Debian/Ubuntu stage tests, [L66] native FreeSWITCH build with libpq 19 on Debian 12.15, and [L68] complete native application setup | Run a complete native installation on the supported Ubuntu path. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] actual native upgrade from an installed earlier Git revision to a CI candidate retained login, settings and media | Run the supported published-version upgrade path. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [L68] private-domain HTTP redirect, trusted HTTPS and native wizard | Verify public DNS, TLS renewal and reachability. |
@@ -31,9 +31,9 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-009 | Rollback | Verified | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] real failed native upgrade retained the earlier installed marker, followed by operator rollback and service checks | — |
 | CX01-010 | Migration and recovery | Verified | `installer/lib/app.sh`, `installer/tests/test-postgres-idempotency.sh` | [L56] PostgreSQL interruption fixture and [L70] restore from failed native migration, then successful migration and persistent owner login | — |
 | CX01-011 | Clean install test | Verified | `installer/nexvary-install.sh`, `app/Http/Controllers/Install/WizardController.php` | [L68] first application install from an empty installation path in a native Debian 12 VM, followed by wizard completion and owner login | — |
-| CX01-012 | Failed-install recovery test | Partial | `scripts/qa-installation.mjs`, `installer/lib/app.sh` | [Q8] browser recovers after rejected database and cache settings. [L56] PostgreSQL 16 disposable fixture for retry after role creation and foreign-owner rejection. | Induce OS and service installation failures. |
+| CX01-012 | Failed-install recovery test | Verified | `scripts/qa-installation.mjs`, `installer/lib/app.sh`, `installer/lib/nginx.sh` | [L68] first native installation resumed after a real Composer-stage failure, [L76] native Nginx activation rejected a missing certificate, preserved the valid configuration and served HTTPS after retry | — |
 | CX01-013 | Dependency validation and service package installation | Verified | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [L68] unattended Debian 12 installer with Nginx, PHP-FPM, PostgreSQL, Redis, FreeSWITCH, Node and the application systemd units, verified through the wizard | — |
-| CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [L64] PostgreSQL, Redis, Nginx and PHP-FPM restarted on an independent native Bookworm guest with restored fixture data. | Verify FreeSWITCH and application services after a native launch and upgrade. |
+| CX01-014 | Service health after reboot and upgrade | Verified | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [L70] native cross-revision upgrade, [L77] changed source-host boot ID with all seven service units and HTTPS restored, [L78] separate full reboot of the recovery host | — |
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX01-016 | Backup before native upgrade | Verified | `installer/lib/detect.sh` | [L70] the real upgrade captured a checksummed PostgreSQL and switch/application snapshot before deployment, and the archive restored the prior database | — |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
@@ -154,12 +154,12 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-006 | System variables | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-007 | FreeSWITCH modules | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX07-008 | Menu configuration | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [Q8] ESL health and [L3] real read-only managed-mode probe | Verify alerting and degraded service across deployment modes. |
+| CX07-009 | Service health | Partial | `app/Http/Controllers/Server/ServerController.php`, `scripts/qa-freeswitch.sh` | [L76] authenticated standalone health reflected an actual FreeSWITCH interruption and recovery, [L3] real read-only managed-mode probe | Verify alert delivery and degraded service in an independent managed PBX deployment. |
 | CX07-010 | Authorized service restart | Verified | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [L75] both tenant administrators denied, owner received ESL acknowledgement and native switch uptime reset | — |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L64] independent encrypted PostgreSQL recovery, [L69] active HTTPS certificate links and private key archived and restored | Prove complete native recovery and calls after restart. |
-| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-update-checksum.sh` | [L63] digest preflight and rejection fixtures, [L67] existing PR CI archive matches published digest and exact source pin | Verify signed publisher provenance and recovery with an actual native update. |
+| CX07-013 | Backup / restore | Verified | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L78] checksummed encrypted export and independent Debian 12 restore of PostgreSQL, configuration, application and TLS keys, media and services, followed by reboot, isolation checks and two real SIP calls | — |
+| CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-update-checksum.sh` | [L63] digest preflight and rejection fixtures, [L67] exact CI source pin and verified artifact digest, [L70] native update, rollback and successful retry | Verify approved publisher signature on a supported release. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
 | CX07-017 | Emergency call freeze | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] step-up authorization tests | Prove active-call and gateway freeze behavior on live Sofia. |
@@ -401,6 +401,9 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l73"></a>L73 | Native FreeSWITCH initially lost its configured secondary group when dropping privileges. The migrated systemd unit started as the restricted switch user and retained `nexvary-pbx` in the live process. | V1 mission 1 on draft PR #10 | [Installer](../installer/lib/freeswitch.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-freeswitch-runtime-group) |
 | <a id="l74"></a>L74 | Native Debian 12 with two separate tenant logins, extension directories, SIPp registrations, a foreign Digest rejection and bidirectional RTP on two calls. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [SIP and tenant evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-tenant-calls-and-restart) |
 | <a id="l75"></a>L75 | The installation owner authenticated over HTTPS, received a genuine ESL acknowledgement, and saw FreeSWITCH resume with uptime reduced from 232 to 4 seconds. Tenant administrators received HTTP 403. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) | [Restart evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-tenant-calls-and-restart) |
+| <a id="l76"></a>L76 | An isolated native HTTPS reconfiguration refused a missing certificate and preserved the active Nginx configuration. A valid retry returned HTTP 200. Authenticated application health reported FreeSWITCH connected, disconnected and connected through an actual stop and start. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Failure and monitoring evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-failure-and-monitoring) |
+| <a id="l77"></a>L77 | The native source host rebooted after upgrade and brought up PostgreSQL, Redis, Nginx, PHP-FPM, FreeSWITCH, the queue and scheduler timer. The HTTPS leaf certificate and both media checksums remained unchanged. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Native reboot evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
+| <a id="l78"></a>L78 | An independent Debian 12 guest verified and decrypted the encrypted export, restored the database in one transaction, loaded the original TLS identity and switch configuration, rebooted into all seven units, and handled two scoped SIP calls with bidirectional RTP. | [`633f54c`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/633f54c8f8ace9b717f953c6ac56edac26ef4ae1) with [L72] and [L73] service changes | [Full native restore and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery) |
 
 [T]: #t
 [A7]: #a7
@@ -482,3 +485,6 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L73]: #l73
 [L74]: #l74
 [L75]: #l75
+[L76]: #l76
+[L77]: #l77
+[L78]: #l78
