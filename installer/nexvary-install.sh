@@ -120,8 +120,14 @@ if [[ "$NX_SUPPORTED" == 'partial' ]]; then
 fi
 
 if [[ "$NX_EXISTING_INSTALL" == 'yes' ]]; then
-  NX_PRE_UPGRADE_BACKUP="$(nx_backup_config_before_upgrade)" ||
+  _backup_database=no
+  if [[ -s "$NX_INSTALLED_REVISION_FILE" || -f "$NX_EXISTING_APP_DIR/storage/installation-settings" ||
+    -f "$NX_EXISTING_APP_DIR/storage/installed" ]]; then
+    _backup_database=yes
+  fi
+  NX_PRE_UPGRADE_BACKUP="$(nx_backup_config_before_upgrade /var/backups/nexvary "$(nx_upgrade_freeswitch_configuration)" "$_backup_database")" ||
     nx_fatal "Aborting the upgrade before changing any packages or configuration."
+  unset _backup_database
   export NX_PRE_UPGRADE_BACKUP
 fi
 

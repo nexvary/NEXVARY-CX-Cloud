@@ -503,6 +503,9 @@ nx_run_migrations() {
     if [[ -n "${backup_dir:-}" && -d "$backup_dir" ]]; then
       nx_warn "Pre-migration backup: ${backup_dir}"
       nx_warn "Restore configuration from this snapshot after checking migration state."
+      if [[ -s "${backup_dir}/database.dump" ]]; then
+        nx_warn "Verify SHA256SUMS and restore database.dump into an isolated database before changing the live database."
+      fi
     fi
     nx_fatal "Aborting: migration failed. Run with --upgrade-from=<sha> after fixing the issue."
   fi

@@ -810,3 +810,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - CX07-001 and CX07-010. Only the installation owner can request a host-wide FreeSWITCH restart from the server settings. The page hides the action from tenant administrators, and the controller returns HTTP 403 before contacting ESL for those accounts. Managed mode still blocks restart.
 - The controller reports acceptance only after the ESL reply includes a valid job UUID. The Laravel integration suite passed 41 tests and 377 assertions against PostgreSQL 16 on a Debian 12 VM. The restart cases use simulated ESL, including missing, rejected and malformed replies. TypeScript, targeted ESLint and both locale checks passed. A native FreeSWITCH restart and subsequent calls remain open.
+
+## 2026-11-30 — V1 mission 1 database recovery snapshot
+
+- CX01-016 and CX07-013. The pre-upgrade snapshot for a completed installation now includes a verified PostgreSQL archive. The export resolves the effective application connection, including settings loaded from the setup wizard, before selecting a local database. The standalone exporter uses the same logic and collects configured media locations for both native FreeSWITCH layouts.
+- The recovery fixture passed archive manifest, missing or interrupted backup, and corrupt archive checks. On the Debian 12.15 VM, PostgreSQL 16.16 supplied a mode-0600 dump from the configured local database. Import into a separate database preserved the test row. An unsupported external target produced no archive. A cross-revision upgrade and recovery to a separate host remain separate acceptance gates.

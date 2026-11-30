@@ -37,6 +37,25 @@ grep -Fxq original-settings "$snapshot/storage/installation-settings"
 (cd "$snapshot" && sha256sum --check --strict --quiet SHA256SUMS)
 grep -Fq ./freeswitch-conf.tar.gz "$snapshot/SHA256SUMS"
 
+# A completed installation includes the database and version in the manifest.
+nx_dump_native_postgresql() {
+    [[ "$1" == "$NX_EXISTING_APP_DIR" ]] || return 1
+    printf 'fixture dump\n' > "$3"
+    printf '160016\n'
+}
+database_snapshot="$(nx_backup_config_before_upgrade "$backup_root" "$fs_config" yes)"
+test "$(<"$database_snapshot/postgres-server-version")" = 160016
+grep -Fq './database.dump' "$database_snapshot/SHA256SUMS"
+(cd "$database_snapshot" && sha256sum --check --strict --quiet SHA256SUMS)
+rm -r -- "$database_snapshot"
+
+if (nx_dump_native_postgresql() { printf 'incomplete' > "$3"; return 72; };
+    nx_backup_config_before_upgrade "$backup_root" "$fs_config" yes); then
+    printf '%s\n' 'A failed database backup was reported as a successful snapshot.' >&2
+    exit 1
+fi
+test "$(find "$backup_root" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = "${snapshot##*/}"
+
 # A failed archive leaves neither a completed snapshot nor a partial directory.
 if (tar() { return 71; }; nx_backup_config_before_upgrade "$backup_root" "$fs_config"); then
     printf '%s\n' 'An archive failure was reported as a successful backup.' >&2

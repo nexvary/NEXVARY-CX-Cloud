@@ -35,7 +35,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX01-013 | Dependency validation and service package installation | Partial | `installer/lib/debian.sh`, `installer/tests/test-deps.sh` | [I7] native dependency-stage coverage | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. |
 | CX01-014 | Service health after reboot and upgrade | Partial | `installer/lib/systemd.sh`, `scripts/qa-installation.sh` | [Q8] browser and local service restart, [D4] container restart | Run reboot and upgrade checks on native hosts. |
 | CX01-015 | Uninstall with explicit preservation policy | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private snapshots and rejection of an incomplete archive | Prove PostgreSQL backup and complete upgrade recovery on disposable hosts. |
+| CX01-016 | Backup before native upgrade | Partial | `installer/lib/detect.sh` | [L11] private configuration snapshots, [L59] required local PostgreSQL archive, manifest and restore to a separate fixture database | Exercise backup and recovery during a real cross-revision native upgrade. |
 | CX01-017 | Docker runtime storage and configuration persistence | Verified | `docker/app/entrypoint.sh`, `.github/workflows/docker-integration-test.yml` | [D4] live startup, missing runtime directory recovery, and configuration after restart | — |
 | CX01-018 | Standalone tenant profile and operating-system permissions | Partial | `installer/lib/freeswitch.sh`, `installer/tests/test-standalone-pbx.sh` | [I7] Ubuntu hosted filesystem and configured group permissions | Run full bootstrap and registration outside Docker. |
 
@@ -158,7 +158,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX07-010 | Authorized service restart | Partial | `app/Http/Controllers/Server/ServerController.php`, `tests/Feature/FusionPbxModeTest.php` | [A3] managed-mode rejection, [L58] installation-owner authorization and ESL acknowledgement checks | Exercise a valid restart on a disposable native installation. |
 | CX07-011 | Audit | Partial | `app/Http/Controllers/API/MobileController.php`, `tests/Feature/MobileExtensionPairingTest.php` | [A9] scoped enrollment audit and redaction coverage | Verify audit integrity, export and retention. |
 | CX07-012 | Logs | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L53] native configuration snapshot and corruption detection; [L54] encrypted export, verified integrity and fixture database import | Prove complete native recovery and calls after restart. |
+| CX07-013 | Backup / restore | Partial | `resources/js/pages/Settings/Backup.tsx`, `installer/nexvary-backup.sh`, `installer/lib/detect.sh` | [L47] verified logical PostgreSQL restore of two tenants, credentials and routes; [L54] encrypted export fixture; [L59] locally configured PostgreSQL dump and import on Debian 12 | Prove complete native recovery and calls after restart. |
 | CX07-014 | Updates | Partial | `UPDATE-NEXVARY.sh`, `installer/tests/test-pinned-sha.sh` | [I7] pinned revision checks and [L57] clean SHA output before package changes. | Verify signed updates and recovery on a native system. |
 | CX07-015 | Monitoring / alerts | Partial | `app/Http/Controllers/API/MobileController.php`, `app/Http/Controllers/Server/ServerController.php` | [L3] managed ESL monitoring probe | Exercise configured alerts and incident recovery. |
 | CX07-016 | Fraud controls / destination restrictions | Partial | `app/Services/PBX/CallFreezeService.php`, `tests/Feature/CallFreezeMfaTest.php` | [A9] freeze authorization coverage | Implement destination policy and concurrent/spending controls. |
@@ -384,6 +384,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l56"></a>L56 | PostgreSQL 16 in a disposable Debian 12 container. The baseline failed with an existing role and missing database. The corrected installer authenticated after retry, preserved credentials and a data marker, and refused a database owned by another role. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-postgres-idempotency.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-postgresql-interruption-recovery) |
 | <a id="l57"></a>L57 | Local pin and revision marker fixtures. Diagnostic output goes to stderr, revision mismatches are checked before packages, and the installed SHA is published only after the final verification stage. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-pinned-sha.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-update-preflight) |
 | <a id="l58"></a>L58 | Laravel and PostgreSQL integration suite on a Debian 12 VM, 41 tests and 377 assertions. A simulated ESL connection confirms the installation owner can request a restart and the tenant administrator cannot. Negative and malformed acknowledgements return an error. | V1 mission 1 on draft PR #10 | [Regression](../tests/Feature/FusionPbxModeTest.php) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-restart-authorization) |
+| <a id="l59"></a>L59 | Disposable Debian 12 VM and PostgreSQL 16.16. The backup helper resolved the app connection, created a mode-0600 archive, and the lab imported it into a separate database and read the marker. An external target was refused before creating an archive. Recovery fixture checks manifest coverage and failed snapshot cleanup. | V1 mission 1 on draft PR #10 | [Regression](../installer/tests/test-upgrade-recovery.sh) and [ledger](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-database-recovery-snapshot) |
 
 [T]: #t
 [A7]: #a7
@@ -448,3 +449,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L56]: #l56
 [L57]: #l57
 [L58]: #l58
+[L59]: #l59

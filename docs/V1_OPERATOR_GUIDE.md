@@ -31,6 +31,8 @@ Record results for database backup, protected configuration backup and restore t
 
 The installer bundle includes an encrypted export for the standalone native layout. Pause provisioning changes while collecting the database and configuration. Run it with the recovery public key and an existing root-owned mode-0700 destination. Hold the corresponding private key on the recovery system.
 
+The native export and pre-upgrade snapshot resolve the PostgreSQL connection used by the application. They require a local PostgreSQL database that the system `postgres` user can read through its Unix socket. Coordinate a separate recovery procedure with the database operator for an external connection.
+
 ```bash
 sudo bash installer/nexvary-backup.sh /path/to/recovery-public-key.asc /path/to/private-backups
 ```

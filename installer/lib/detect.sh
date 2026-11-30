@@ -289,9 +289,49 @@ nx_upgrade_freeswitch_configuration() {
   esac
 }
 
+nx_dump_native_postgresql() {
+  local app_dir="$1" app_user="$2" destination="$3" target port database
+  # Laravel may override .env with the encrypted settings saved by the wizard.
+  # Resolve the active connection as the application user without printing its credentials.
+  if ! target=$(sudo -u "$app_user" env NX_POSTGRES_APP_DIR="$app_dir" php 2>/dev/null <<'PHP'
+<?php
+if (!chdir(getenv('NX_POSTGRES_APP_DIR'))) {
+    exit(1);
+}
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$config = $app->make('db')->connection()->getConfig();
+if (($config['driver'] ?? null) !== 'pgsql'
+    || !in_array($config['host'] ?? null, ['127.0.0.1', 'localhost', '::1', '/var/run/postgresql'], true)) {
+    exit(1);
+}
+$port = filter_var($config['port'] ?? 5432, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+$database = $config['database'] ?? '';
+if ($port === false || !is_string($database) || !preg_match('/^[a-zA-Z0-9_.-]{1,63}$/D', $database)) {
+    exit(1);
+}
+echo "$port $database\n";
+PHP
+  ) || [[ ! "$target" =~ ^([0-9]{1,5})\ ([a-zA-Z0-9_.-]{1,63})$ ]]; then
+    nx_error "Could not identify the application's local PostgreSQL database. Use the database operator's backup procedure for externally managed PostgreSQL."
+    return 1
+  fi
+  port="${BASH_REMATCH[1]}"
+  database="${BASH_REMATCH[2]}"
+  local connection=(--no-password --host=/var/run/postgresql --port="$port" --username=postgres --dbname="$database")
+  if ! (umask 077; runuser -u postgres -- pg_dump "${connection[@]}" --format=custom --no-owner --no-privileges > "$destination") ||
+    ! pg_restore --list "$destination" >/dev/null; then
+    nx_error "Could not create and validate the PostgreSQL archive."
+    return 1
+  fi
+  runuser -u postgres -- psql "${connection[@]}" --no-psqlrc -Atq -c 'show server_version_num'
+}
+
 nx_backup_config_before_upgrade() {
   local backup_root="${1:-/var/backups/nexvary}"
   local fs_config="${2:-$(nx_upgrade_freeswitch_configuration)}"
+  local database_required="${3:-no}"
   local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
   local stage backup_dir
 
@@ -304,16 +344,18 @@ nx_backup_config_before_upgrade() {
   stage="$(mktemp -d -- "$backup_root/.pre-upgrade-$(date +%Y%m%d-%H%M%S).XXXXXX")" || return 1
   backup_dir="${backup_root}/${stage##*/.}"
   if ! nx_copy_upgrade_configuration "$app_dir" "$stage" ||
+    { [[ "$database_required" == yes ]] &&
+      ! nx_dump_native_postgresql "$app_dir" "${NX_APP_USER:-nexvary}" "${stage}/database.dump" > "${stage}/postgres-server-version"; } ||
     { [[ -d "$fs_config" ]] && ! tar -czf "${stage}/freeswitch-conf.tar.gz" -C / -- "${fs_config#/}"; } ||
     ! (cd "$stage" && find . -type f ! -path './SHA256SUMS' -print0 | sort -z |
        xargs -0 -r sha256sum > SHA256SUMS) ||
     ! mv -T -- "$stage" "$backup_dir"; then
     rm -rf -- "$stage"
-    nx_error "Pre-upgrade configuration backup failed."
+    nx_error "Pre-upgrade backup failed."
     return 1
   fi
 
-  nx_ok "Pre-upgrade configuration backup written to: ${backup_dir}" >&2
+  nx_ok "Pre-upgrade backup written to: ${backup_dir}" >&2
   printf '%s\n' "$backup_dir"
 }
 

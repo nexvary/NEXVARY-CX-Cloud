@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
+nx_error() { printf '%s\n' "$*" >&2; }
 
 if [[ $# -ne 2 || "${1:-}" == --help ]]; then
   printf 'Usage: sudo bash installer/nexvary-backup.sh <recovery-public-key> <private-output-directory>\n'
@@ -30,7 +31,7 @@ switch_dir=$(nx_upgrade_freeswitch_configuration)
 revision=$(<"$revision_file")
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail 'The installed source revision is invalid.'
 case "$output/" in
-  "$app_dir/"*|"$switch_dir/"*|/etc/nexvary/*|/etc/ssl/nexvary/*|/usr/local/freeswitch/sounds/*|/usr/share/freeswitch/sounds/*)
+  "$app_dir/"*|"$switch_dir/"*|/etc/nexvary/*|/etc/ssl/nexvary/*|/usr/local/freeswitch/*|/usr/share/freeswitch/sounds/*|/var/lib/freeswitch/*)
     fail 'The backup destination must be outside the files being backed up.'
     ;;
 esac
@@ -41,9 +42,7 @@ plain="$stage/private"
 publish="$stage/publish"
 mkdir -m 0700 "$plain" "$publish" "$stage/gnupg"
 
-runuser -u postgres -- pg_dump --format=custom --no-owner --no-privileges --dbname=nexvary_cx > "$plain/database.dump"
-pg_restore --list "$plain/database.dump" >/dev/null
-postgres_version=$(runuser -u postgres -- psql --no-psqlrc -Atq --dbname=nexvary_cx -c 'show server_version_num')
+postgres_version=$(nx_dump_native_postgresql "$app_dir" nexvary "$plain/database.dump")
 printf 'format=1\nsource_commit=%s\npostgres_server_version=%s\nswitch_config=%s\ncreated_at=%s\n' \
   "$revision" "$postgres_version" "$switch_dir" "$(date -u +%FT%TZ)" > "$plain/RECOVERY"
 
@@ -56,7 +55,10 @@ for path in \
   "$app_dir/storage/installation-settings" \
   "$app_dir/storage/app/freeswitch-conf" \
   "$app_dir/storage/app/public" \
+  "$app_dir/storage/app/private" \
   /usr/local/freeswitch/sounds /usr/share/freeswitch/sounds /etc/ssl/nexvary \
+  /usr/local/freeswitch/recordings /usr/local/freeswitch/storage \
+  /var/lib/freeswitch/recordings /var/lib/freeswitch/storage \
   /etc/nginx/conf.d/nexvary-cx.conf \
   /etc/php/8.3/fpm/pool.d/nexvary-cx.conf \
   /etc/systemd/system/freeswitch.service \
