@@ -101,6 +101,8 @@ jobs:
           cp -r installer/. "${BUNDLE_DIR}/installer/"
           install -D -m 0644 docker/freeswitch/patches/local-audio-hold.patch \
             "${BUNDLE_DIR}/installer/patches/local-audio-hold.patch"
+          install -D -m 0644 docker/freeswitch/modules.conf \
+            "${BUNDLE_DIR}/installer/patches/freeswitch-modules.conf"
           cp INSTALL-NEXVARY.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
           mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security"
@@ -150,6 +152,8 @@ jobs:
           sha256sum "${BUNDLE_DIR}.tar.gz" > "${BUNDLE_DIR}.tar.gz.sha256"
           echo "Tarball: $(ls -lh "${BUNDLE_DIR}.tar.gz" | awk '{print $5, $9}')"
           echo "Checksum: $(cat "${BUNDLE_DIR}.tar.gz.sha256")"
+          printf '## Release archive SHA-256\n\n```text\n%s\n```\n' \
+            "$(cat "${BUNDLE_DIR}.tar.gz.sha256")" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v4

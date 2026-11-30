@@ -19,7 +19,13 @@ readonly NX_FS_BUILD_VERSION='v1.10.11'
 readonly NX_FS_SOURCE_REVISION='f24064f7c9c2b939226712d3f498c17931386589'
 readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182115afd1840b6928005'
 readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
+readonly NX_FS_MODULE_MANIFEST_SHA256='e1298d8fc62ee74618c5a786d7334c85bb7136ba4bbff72c6013d9e0d0b35bdc'
+readonly NX_FS_SPANDSP_REVISION='0d2e6ac65e0e8f53d652665a743015a88bf048d4'
+readonly NX_FS_SPANDSP_SHA256='151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5'
+readonly NX_FS_SOFIA_REVISION='6dce59d35535e6dd3945c7b0f76dbf1ba884202d'
+readonly NX_FS_SOFIA_SHA256='0683c6a08750bd89780d8679c504b67b4c54de2e03beb62ae32c8c985562eeab'
 readonly NX_FS_INSTALL_PREFIX='/usr/local/freeswitch'
+readonly NX_FS_DEPENDENCY_PREFIX='/usr/local/freeswitch-dependencies'
 readonly NX_FS_ESL_PORT=8021
 
 # ── Entry point: Debian/Ubuntu ─────────────────────────────────────────────────
@@ -131,23 +137,75 @@ nx_apply_freeswitch_hold_patch() {
   nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold patch $digest"
 }
 
+nx_stage_freeswitch_module_manifest() {
+  local source_dir="$1" installer_dir manifest digest
+  installer_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  manifest="${installer_dir}/patches/freeswitch-modules.conf"
+  if [[ ! -f "$manifest" ]]; then
+    manifest="${installer_dir}/../docker/freeswitch/modules.conf"
+  fi
+  if [[ ! -f "$manifest" ]] || ! read -r digest _ < <(sha256sum "$manifest") ||
+     [[ "$digest" != "$NX_FS_MODULE_MANIFEST_SHA256" ]]; then
+    nx_fatal "The FreeSWITCH module manifest is missing or has an unexpected checksum."
+    return 1
+  fi
+  install -m 0644 "$manifest" "$source_dir/modules.conf"
+}
+
+# A separate prefix keeps the pinned libraries out of the distribution loader paths.
+nx_build_freeswitch_dependency() {
+  local package="$1" revision="$2" digest="$3" build_root="$4" prefix="$5" jobs="$6"
+  local archive="$build_root/$package.tgz" source="$build_root/$package"
+  local -a bootstrap=(./bootstrap.sh)
+  if [[ "$package" == sofia-sip ]]; then
+    bootstrap=(sh autogen.sh)
+  fi
+
+  if [[ ! -f "$archive" ]]; then
+    curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+      "https://codeload.github.com/freeswitch/$package/tar.gz/$revision" -o "$archive" || return 1
+  fi
+  printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict --quiet || return 1
+  mkdir "$source" || return 1
+  tar -xzf "$archive" -C "$source" --strip-components=1 || return 1
+  (
+    cd "$source" &&
+      "${bootstrap[@]}" &&
+      ./configure --prefix="$prefix" --disable-static &&
+      make -j"$jobs" &&
+      make install
+  )
+}
+
+nx_prepare_freeswitch_source_dependencies() (
+  local prefix="$1" jobs="$2" build_root
+  build_root="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$build_root"' EXIT
+  nx_build_freeswitch_dependency spandsp "$NX_FS_SPANDSP_REVISION" "$NX_FS_SPANDSP_SHA256" "$build_root" "$prefix" "$jobs" &&
+    nx_build_freeswitch_dependency sofia-sip "$NX_FS_SOFIA_REVISION" "$NX_FS_SOFIA_SHA256" "$build_root" "$prefix" "$jobs"
+)
+
 nx_install_freeswitch_from_source() {
   nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
 
-  # Build dependencies — Debian 12 (Bookworm) and 13 (Trixie)
-  # libncurses-dev replaces libncurses5-dev (renamed in Bookworm+)
-  # libpcre2-dev replaces libpcre3-dev (deprecated)
-  # libtool-bin provides libtoolize separately from libtool on Debian 12+
+  # The pinned FreeSWITCH version uses PCRE1. Debian 12 provides libpcre3-dev.
   nx_spinner_start "Installing FreeSWITCH build dependencies…"
-  DEBIAN_FRONTEND=noninteractive apt-get -y -q --no-install-recommends install \
-    build-essential pkg-config libtool-bin autoconf automake cmake git-core \
-    uuid-dev zlib1g-dev libjpeg-dev libsqlite3-dev libssl-dev libpcre2-dev \
+  DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -y -q --no-install-recommends install \
+    build-essential pkg-config libtool-bin autoconf automake cmake git curl ca-certificates gettext \
+    uuid-dev zlib1g-dev libjpeg-dev libsqlite3-dev libssl-dev libpcre3-dev libglib2.0-dev \
     libopus-dev libedit-dev libncurses-dev libyaml-dev libxml2-dev \
     libcurl4-openssl-dev libexpat1-dev libtiff-dev \
     libspeex-dev libspeexdsp-dev libsndfile1-dev libasound2-dev \
-    python3-dev liblua5.4-dev libpq-dev \
+    python3-dev liblua5.4-dev libpq-dev libvpx-dev libldns-dev nasm yasm \
     2>&1 | nx_log_passthrough
   nx_spinner_stop
+
+  local jobs=4
+  nx_step "Building pinned SpanDSP and Sofia-SIP libraries"
+  nx_prepare_freeswitch_source_dependencies "$NX_FS_DEPENDENCY_PREFIX" "$jobs" 2>&1 | nx_log_passthrough
+  local PKG_CONFIG_PATH="$NX_FS_DEPENDENCY_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  local LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-rpath,$NX_FS_DEPENDENCY_PREFIX/lib"
+  export PKG_CONFIG_PATH LDFLAGS
 
   # Dedicated system user (non-root, no login)
   if ! id freeswitch &>/dev/null; then
@@ -169,28 +227,32 @@ nx_install_freeswitch_from_source() {
   fi
 
   nx_apply_freeswitch_hold_patch "$src_dir"
+  nx_stage_freeswitch_module_manifest "$src_dir"
 
   pushd "${src_dir}" > /dev/null
 
   nx_spinner_start "Bootstrapping FreeSWITCH…"
+  touch src/mod/modules.inc
   ./bootstrap.sh -j 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   nx_spinner_start "Configuring FreeSWITCH…"
   ./configure \
     --prefix="${NX_FS_INSTALL_PREFIX}" \
-    --enable-core-pgsql-support \
-    --disable-dependency-tracking \
+    --with-openssl --with-pgsql --without-sctp --enable-core-libedit-support --disable-static \
     2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   nx_spinner_start "Compiling FreeSWITCH (this takes ~15–25 minutes)…"
-  make -j"$(nproc)" 2>&1 | nx_log_passthrough
+  rm src/mod/modules.inc
+  make src/mod/modules.inc 2>&1 | nx_log_passthrough
+  test -s src/mod/modules.inc
+  make -j"$jobs" 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   nx_spinner_start "Installing FreeSWITCH to ${NX_FS_INSTALL_PREFIX}…"
   make install 2>&1 | nx_log_passthrough
-  make cd-sounds-install cd-moh-install 2>&1 | nx_log_passthrough
+  make sounds-install moh-install 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   popd > /dev/null
@@ -203,6 +265,8 @@ nx_install_freeswitch_from_source() {
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/fs_cli"     /usr/local/bin/fs_cli     2>/dev/null || true
 
   nx_prepare_managed_freeswitch "${NX_FS_INSTALL_PREFIX}/conf"
+  sed -i 's|<!--<load module="mod_callcenter"/>-->|<load module="mod_callcenter"/>|' \
+    "${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/modules.conf.xml"
   _nx_write_freeswitch_systemd_unit
   nx_configure_freeswitch_esl "${NX_FS_INSTALL_PREFIX}/conf" true
 

@@ -737,3 +737,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - Publishing an IVR now refreshes the enabled same-tenant ring groups it references under row locks before publishing the menu. Each group's existing extension still routes, and the same manifest supplies the UUID route. The operator keeps the same IVR save action.
 - The isolated fixture activated a synthetic legacy extension-only ring group, saved its IVR reference and reached the group by digit 1 without re-saving the group separately. SIPp measured 69/70 and 69/69 packets received/sent. Digit 2 still reached FIFO and exchanged RTP with a scripted dequeue. Targeted PostgreSQL tests passed 14 tests and 120 assertions.
+
+## 2026-11-30 — V1 Debian 12 FreeSWITCH source build
+
+- The credential-free installer now uses Bookworm's PCRE1 development package. It verifies and builds SpanDSP 3.0.0 and Sofia-SIP 1.13.19 in a separate prefix and links FreeSWITCH to those installed libraries. The managed module set matches the Docker build, whose manifest is included and checked in the release bundle. The existing hold patch remains pinned and verified.
+- In a Debian 12 build container, both pinned libraries built and FreeSWITCH configured from a clean pinned checkout with the hold patch and the managed module manifest. This stage exercises compiler and linker setup. The clean-host installer, service startup and reboot are separate acceptance gates. CX01-001 remains Partial.
