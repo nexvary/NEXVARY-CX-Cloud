@@ -34,6 +34,7 @@ use App\Http\Controllers\Provision\ProvisionController;
 use App\Http\Controllers\Server\ServerController;
 use App\Http\Controllers\SMS\SmsController;
 use App\Http\Controllers\Settings\LocaleController;
+use App\Http\Controllers\Settings\OrganizationController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Middleware\AuthenticateBrowserSession;
 use App\Http\Middleware\RequireLocalPbx;
@@ -228,18 +229,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::prefix('settings')->name('settings.')->middleware('nexvary.admin')->group(function () {
         Route::get('/server', [ServerController::class, 'index'])->name('server');
         Route::post('/server/freeswitch/restart', [ServerController::class, 'restartFreeswitch'])->middleware(RequireLocalPbx::class)->name('server.fs_restart');
-        Route::get('/organization', function (Illuminate\Http\Request $req) {
-            $tenant = $req->user()?->tenant;
-            return inertia('Settings/Organization', [
-                'organization' => $tenant ? [
-                    'name'     => $tenant->name,
-                    'timezone' => $tenant->timezone ?? '',
-                    'locale'   => $tenant->locale ?? '',
-                    'country'  => $tenant->settings['country'] ?? '',
-                ] : [],
-            ]);
-        })->name('organization');
+        Route::get('/organization', [OrganizationController::class, 'index'])->name('organization');
         Route::post('/organization', [ServerController::class, 'saveOrganization'])->name('organization.save');
+        Route::post('/organization/tenants', [OrganizationController::class, 'store'])->name('organization.tenants.store');
+        Route::patch('/organization/tenants/{tenant}', [OrganizationController::class, 'rename'])->whereUuid('tenant')->name('organization.tenants.rename');
         Route::get('/security',      fn() => inertia('Settings/Security'))->name('security');
         Route::get('/users', [UserController::class, 'index'])->name('users');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');

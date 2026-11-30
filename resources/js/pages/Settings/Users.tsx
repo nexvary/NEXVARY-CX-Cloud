@@ -133,9 +133,9 @@ export default function UsersSettings({ users, canCreate, fusionPbx, tenants, gr
         {fusionPbx ? <p className="text-sm text-nx-muted">
           {label('حسابات SIP تُدار من FusionPBX عبر الحسابات ← الامتدادات.', 'Manage SIP accounts in FusionPBX under Accounts → Extensions.')}
         </p> : <Link href="/pbx/extensions" className="text-sm text-nx-muted underline">{label('إدارة امتدادات SIP', 'Manage SIP extensions')}</Link>}
-        {canCreate && tenants.length === 0 && <p className="text-sm text-nx-muted">
-          {label('أضف مؤسسة نشطة من صفحة الإدارة قبل إنشاء مستخدم.', 'Add an active organization in Administration before creating users.')}
-        </p>}
+        {canCreate && tenants.length === 0 && <Link href="/settings/organization" className="text-sm text-nx-muted underline">
+          {label('إنشاء مؤسسة لإضافة مستخدمين', 'Create an organization to add users')}
+        </Link>}
         {creating && (
           <form className="nx-card p-4 grid gap-3 sm:grid-cols-2" onSubmit={event => {
             event.preventDefault();

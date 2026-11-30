@@ -825,3 +825,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 
 - CX07-001 and CX07-002. The installation owner can maintain one group membership per tenant user. Each named group grants one of the two existing organization roles, administrator or agent. Tenant administrators can read their own organization members and groups, and the tenant constraint is checked in both the application and PostgreSQL. Legacy accounts retain their direct role until membership changes.
 - A group role change updates affected members and revokes their active mobile tokens when their role changes. A group with members must be emptied before deletion. The Debian 12 and PostgreSQL 16 integration suite passed 43 tests and 419 assertions, including equal group names across tenants and denial of cross-tenant membership. Independent restore remains open.
+
+## 2026-11-30 — V1 mission 1 tenant provisioning
+
+- CX07-001. Organization settings now expose tenant creation and renaming to the installation owner. A tenant has a distinct generated SIP domain or an explicitly assigned domain. Renaming preserves SIP routing identifiers. Tenant administrators see their own organization profile and receive HTTP 403 on owner actions.
+- The Debian 12 VM and PostgreSQL 16 suite passed 45 tests and 451 assertions. It exercised two organizations, distinct domains, reserved and duplicate domain rejection, and unchanged SIP scope after rename. Native registration, and suspension and decommissioning of populated tenants, remain open.
