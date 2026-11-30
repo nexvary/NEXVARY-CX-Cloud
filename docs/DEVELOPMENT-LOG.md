@@ -845,3 +845,8 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 ## 2026-11-30 — V1 mission 1 restrictive umask
 
 - CX01-018. Under umask `077` the installed code retained owner-only read and traversal. PHP-FPM runs under the application account after source ownership changes to root. The installer now explicitly gives the runtime group read and traversal and removes its write access. The affected Debian 12 fixture failed on the previous implementation and passed after the change.
+
+## 2026-11-30 — V1 mission 1 native FreeSWITCH runtime
+
+- CX01-001 and CX01-013. Boot `9da76478-ec27-406a-b612-2c538f7740f2` ran Debian 12.15 in QEMU. Its existing installer built FreeSWITCH 1.10.11 from `f24064f7c9c2b939226712d3f498c17931386589` with both pinned patches. Native PostgreSQL 16.16 used the PGDG libpq 19.0 client packages. At 13:47 UTC, systemd started FreeSWITCH, authenticated ESL reported ready, and `module_exists` returned `true` for `mod_sofia`, `mod_event_socket` and `mod_pgsql`. The installed PostgreSQL module linked to `/lib/x86_64-linux-gnu/libpq.so.5`.
+- CX01-003 and CX07-014. The Debian 12 application-only probe used actual Composer and Vite for `9b86e99` and `4a8349e`, while retaining a sample configuration file, media and runtime read-only source permissions. GitHub Actions artifact `15384651279` matched the workflow ZIP digest and the independent tar SHA-256 reported by job `141883709402`. The archive pinned `954f54a60cdbe0812dc02f3e1799740b4324521e`. Full provisioned application, native rollback and restored SIP remain separate checks. [Bundle validation run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46429089006).
