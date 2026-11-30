@@ -4,6 +4,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$root/lib/nginx.sh"
+source "$root/lib/detect.sh"
 nx_step() { printf '%s\n' "$*"; }
 nx_ok() { printf '%s\n' "$*"; }
 nx_error() { printf '%s\n' "$*" >&2; }
@@ -63,6 +64,16 @@ body=$(curl -fsS --retry 3 --retry-connrefused --noproxy '*' --cacert "$archive/
   --resolve "$NX_DOMAIN:443:127.0.0.1" "https://$NX_DOMAIN/index.html")
 [[ "$body" == "certificate reuse fixture" ]]
 
+tls_assets=$(nx_backup_nginx_tls_paths "$config")
+mapfile -t tls_paths <<< "$tls_assets"
+[[ "${#tls_paths[@]}" == 4 ]]
+mkdir "$fixture_dir/restored"
+tar -C / -cf "$fixture_dir/tls.tar" -- "${tls_paths[@]#/}"
+tar -C "$fixture_dir/restored" -xf "$fixture_dir/tls.tar"
+[[ "$(openssl x509 -in "$fixture_dir/restored$cert_dir/fullchain.pem" -noout -fingerprint -sha256)" == "$fingerprint" ]]
+[[ "$(stat -Lc '%a' "$fixture_dir/restored$cert_dir/privkey.pem")" == 600 ]]
+printf 'PASS: recovery archive retained the active TLS links and protected key targets.\n'
+
 if [[ ${NX_TLS_CONTAINER_TEST:-0} != 1 ]]; then
   [[ "$(nx_nginx_fastcgi_upstream)" == unix:/* ]]
   printf '%s\n' '<?php echo "PHP via existing TLS";' > "$NX_APP_DIR/public/index.php"
@@ -78,6 +89,7 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$fixture_dir/
 chmod 0600 "$fixture_dir/wrong-key.pem"
 ln -sfn "$fixture_dir/wrong-key.pem" "$cert_dir/privkey.pem"
 if (nx_configure_nginx_https); then nx_fatal 'A mismatched private key was accepted.'; fi
+if nx_backup_nginx_tls_paths "$config" >/dev/null; then nx_fatal 'A TLS target outside the supported paths was backed up.'; fi
 ln -sfn "../../archive/$NX_DOMAIN/privkey1.pem" "$cert_dir/privkey.pem"
 if nx_validate_existing_certificate other.pbx.test "$cert_dir/fullchain.pem" "$cert_dir/privkey.pem"; then
   nx_fatal 'A certificate for a different hostname was accepted.'

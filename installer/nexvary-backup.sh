@@ -31,7 +31,7 @@ switch_dir=$(nx_upgrade_freeswitch_configuration)
 revision=$(<"$revision_file")
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail 'The installed source revision is invalid.'
 case "$output/" in
-  "$app_dir/"*|"$switch_dir/"*|/etc/nexvary/*|/etc/ssl/nexvary/*|/etc/redis/*|/usr/local/freeswitch/*|/usr/share/freeswitch/sounds/*|/var/lib/freeswitch/*)
+  "$app_dir/"*|"$switch_dir/"*|/etc/nexvary/*|/etc/ssl/nexvary/*|/etc/letsencrypt/*|/etc/redis/*|/usr/local/freeswitch/*|/usr/share/freeswitch/sounds/*|/var/lib/freeswitch/*)
     fail 'The backup destination must be outside the files being backed up.'
     ;;
 esac
@@ -70,6 +70,12 @@ for path in \
     paths+=("${path#/}")
   fi
 done
+tls_paths=$(nx_backup_nginx_tls_paths /etc/nginx/conf.d/nexvary-cx.conf) ||
+  fail 'The active Nginx certificate or private key could not be protected in the recovery archive.'
+while IFS= read -r path; do
+  [[ -n "$path" ]] || continue
+  paths+=("${path#/}")
+done <<< "$tls_paths"
 
 tar -C / -czf "$plain/host-config.tar.gz" -- "${paths[@]}"
 tar -tzf "$plain/host-config.tar.gz" >/dev/null

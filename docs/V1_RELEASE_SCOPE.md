@@ -1,6 +1,6 @@
 # NEXVARY CX Cloud 1.0 release scope
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 23 Verified, 1 Implemented and 51 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 26 Verified and 49 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
 
 **Primary installation target:** Debian 12 (Bookworm), one standalone native host. Bookworm is the base of the existing FreeSWITCH source image and passes the installer dependency checks. The Docker/SIPp workflow supplies reproducible lab evidence. Full native install and recovery on clean Debian 12 remain acceptance gates.
 
@@ -33,16 +33,16 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX01-001 | Reproducible Debian/Ubuntu installer | Partial | Run complete native installs on clean hosts. | [I7](FEATURE-PARITY.md#i7) Debian 12/13 and Ubuntu 24.04 stage tests, [L48](FEATURE-PARITY.md#l48) pinned FreeSWITCH source build and linked modules on Debian 12 |
 | CX01-002 | Existing-install detection | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [I7](FEATURE-PARITY.md#i7) CI, detection checks on Debian 12/13 and Ubuntu 24.04 |
 | CX01-003 | Safe upgrades | Partial | Run supported old-version upgrades with data preservation. | [I7](FEATURE-PARITY.md#i7) CI, dependency and PostgreSQL rerun checks |
-| CX01-004 | HTTPS domain access | Partial | Verify real DNS, TLS renewal and hostname reachability. | [Q8](FEATURE-PARITY.md#q8) Chromium checks wizard setup on loopback |
+| CX01-004 | HTTPS domain access | Partial | Verify public DNS, TLS renewal and reachability. | [L68](FEATURE-PARITY.md#l68) native trusted HTTPS and an HTTP redirect on a private test domain |
 | CX01-005 | Setup wizard | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) Chromium, PostgreSQL and Redis wizard runs in Arabic and English |
 | CX01-006 | Initial administrator creation | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) Chromium creates the administrator, signs in and reopens the authenticated dashboard |
 | CX01-007 | Database / Redis / ESL connectivity checks | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) PostgreSQL, Redis and isolated authenticated FreeSWITCH ESL probes in separate jobs |
-| CX01-008 | Certificate reuse | Implemented | Run a native installation with an existing certificate. | [T](FEATURE-PARITY.md#t) existing reuse path, [L26](FEATURE-PARITY.md#l26) Debian 12 and native Ubuntu 24.04 Nginx HTTPS stage with a preexisting certificate |
+| CX01-008 | Certificate reuse | Verified | Verify HTTPS with a preexisting certificate through native installation. | [L68](FEATURE-PARITY.md#l68) trusted connection and unchanged certificate fingerprint |
 | CX01-009 | Rollback | Partial | Induce a full failed upgrade and restore DB and services. | [L11](FEATURE-PARITY.md#l11) app and FreeSWITCH file recovery plus failed archive handling |
 | CX01-010 | Migration and recovery | Partial | Prove database and service recovery with persistent user data. | [I7](FEATURE-PARITY.md#i7) PostgreSQL rerun and [L11](FEATURE-PARITY.md#l11) injected migration failure identifies the pre-upgrade snapshot |
-| CX01-011 | Clean install test | Partial | Run the full native installer outside Docker. | [Q8](FEATURE-PARITY.md#q8) browser and [D4](FEATURE-PARITY.md#d4) Docker fresh startup |
+| CX01-011 | Clean install test | Verified | Run the full native installer outside Docker, finish the wizard and sign in. | [L68](FEATURE-PARITY.md#l68) new installation and setup on a Debian 12.15 VM |
 | CX01-012 | Failed-install recovery test | Partial | Induce OS and service installation failures. | [Q8](FEATURE-PARITY.md#q8) browser recovers after rejected database and cache settings |
-| CX01-013 | Dependency validation and service package installation | Partial | Run unattended full installs with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. | [I7](FEATURE-PARITY.md#i7) native dependency-stage coverage |
+| CX01-013 | Dependency validation and service package installation | Verified | Run unattended install with Nginx, PHP, PostgreSQL, Redis, FreeSWITCH, Node and systemd. | [L68](FEATURE-PARITY.md#l68) native dependencies, service units and setup checks on Debian 12 |
 | CX01-014 | Service health after reboot and upgrade | Partial | Run reboot and upgrade checks on native hosts. | [Q8](FEATURE-PARITY.md#q8) browser and local service restart, [D4](FEATURE-PARITY.md#d4) container restart |
 | CX01-016 | Backup before native upgrade | Partial | Prove PostgreSQL backup and complete upgrade recovery on disposable hosts. | [L11](FEATURE-PARITY.md#l11) private snapshots and rejection of an incomplete archive |
 | CX01-018 | Standalone tenant profile and operating-system permissions | Partial | Run full bootstrap and registration outside Docker. | [I7](FEATURE-PARITY.md#i7) Ubuntu hosted filesystem and configured group permissions |

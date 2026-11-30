@@ -289,6 +289,29 @@ nx_upgrade_freeswitch_configuration() {
   esac
 }
 
+nx_backup_nginx_tls_paths() {
+  local nginx_config="$1" certificate resolved
+  [[ -r "$nginx_config" ]] || return 0
+
+  while IFS= read -r certificate; do
+    case "$certificate" in
+      /etc/letsencrypt/live/*|/etc/ssl/nexvary/*) ;;
+      *) return 1 ;;
+    esac
+    [[ "$(realpath -ms -- "$certificate")" == "$certificate" && -f "$certificate" && -r "$certificate" ]] || return 1
+    resolved=$(realpath -e -- "$certificate") || return 1
+    case "$resolved" in
+      /etc/letsencrypt/live/*|/etc/letsencrypt/archive/*|/etc/ssl/nexvary/*) ;;
+      *) return 1 ;;
+    esac
+
+    printf '%s\n' "$certificate"
+    if [[ "$resolved" != "$certificate" ]]; then
+      printf '%s\n' "$resolved"
+    fi
+  done < <(awk '$1 == "ssl_certificate" || $1 == "ssl_certificate_key" { sub(/;$/, "", $2); print $2 }' "$nginx_config")
+}
+
 nx_dump_native_postgresql() {
   local app_dir="$1" app_user="$2" destination="$3" target port database
   # Laravel may override .env with the encrypted settings saved by the wizard.

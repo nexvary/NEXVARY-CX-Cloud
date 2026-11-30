@@ -37,7 +37,7 @@ The native export and pre-upgrade snapshot resolve the PostgreSQL connection use
 sudo bash installer/nexvary-backup.sh /path/to/recovery-public-key.asc /path/to/private-backups
 ```
 
-On the recovery system, verify the outer `SHA256SUMS` before decrypting. Extract the decrypted envelope into a private staging directory and verify its inner `SHA256SUMS`. Match the application commit, PostgreSQL version and switch configuration path in `RECOVERY` to the isolated restore target. The host configuration archive contains sensitive files. Inspect its inventory before applying the relevant files to that target. Public certificate renewal credentials remain with their certificate operator.
+On the recovery system, verify the outer `SHA256SUMS` before decrypting. Extract the decrypted envelope into a private staging directory and verify its inner `SHA256SUMS`. Match the application commit, PostgreSQL version and switch configuration path in `RECOVERY` to the isolated restore target. The host configuration archive contains sensitive files, including the certificate and key used by the native Nginx site. Inspect its inventory before applying the relevant files to that target. Public certificate renewal credentials remain with their certificate operator.
 
 The following database commands assume that PostgreSQL client authentication is configured, `NEXVARY_SOURCE_DB` names the database being backed up, and `NEXVARY_RESTORE_DB` names an empty database on a disposable PostgreSQL instance. Run them in a private backup directory. Keep the Laravel application key in separately protected storage so the restored app can decrypt its credentials.
 
