@@ -61,3 +61,20 @@ it('setForward with null disables forwarding', function () {
     expect($ext->forward_enabled)->toBeFalse();
     expect($ext->forward_destination)->toBeNull();
 });
+
+it('accepts ordered local Follow Me and rejects cross-tenant or cyclic routing', function () {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->actingAs($this->user);
+    $factory = Extension::factory()->state(['tenant_id' => $this->tenant->id, 'enabled' => true]);
+    $source = $factory->create(['number' => '1001']);
+    $first = $factory->create(['number' => '1002']);
+    $factory->create(['number' => '1003']);
+    Extension::factory()->create(['number' => '1004', 'tenant_id' => Tenant::factory()->create()->id, 'enabled' => true]);
+
+    expect($this->service->setForward($source, null, ['1003', '1002'])->follow_me_destinations)
+        ->toBe(['1003', '1002']);
+    expect(fn () => $this->service->setForward($source, '1004'))
+        ->toThrow(Illuminate\Validation\ValidationException::class);
+    expect(fn () => $this->service->setForward($first, '1001'))
+        ->toThrow(Illuminate\Validation\ValidationException::class);
+});

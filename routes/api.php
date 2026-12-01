@@ -46,6 +46,8 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     Route::get('/extensions',   [MobileController::class, 'extensions'])->middleware(RequireLocalPbx::class)->name('extensions');
     Route::post('/extensions/{extension}/enabled', [ExtensionController::class, 'setEnabled'])
          ->middleware([RequireLocalPbx::class, 'mobile.token:mobile.extensions.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1'])->name('extensions.enabled');
+    Route::post('/extensions/{extension}/forward', [ExtensionController::class, 'setForward'])
+         ->middleware([RequireLocalPbx::class, 'mobile.token:mobile.extensions.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1'])->name('extensions.forward');
     Route::prefix('trunks')->name('trunks.')->middleware([
         RequireLocalPbx::class, 'mobile.token:mobile.trunks.manage,mobile.admin', 'nexvary.admin', 'throttle:30,1',
     ])->group(function () {

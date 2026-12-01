@@ -252,21 +252,24 @@ class FusionPbxConfigService
             $variable->setAttribute('value', $value);
         }
 
-        if (isset($variables['do_not_disturb'])) {
+        if (array_intersect(array_keys($variables), ['do_not_disturb', 'call_forward_all', 'nexvary_follow_me']) !== []) {
             $params = $xpath->query('/include/user/params')->item(0);
             if (!$params instanceof DOMElement) {
                 throw new RuntimeException('Extension configuration has no parameters section.');
             }
             $dialString = $xpath->query('param[@name="dial-string"]', $params)->item(0);
-            if ($variables['do_not_disturb'] === 'true') {
-                abort_if($dialString && $dialString->getAttribute('value') !== self::DND_DIAL_STRING, 409,
-                    'The extension has a custom dial string. Its DND routing must be managed separately.');
+            $managed = $dialString && ($dialString->getAttribute('nexvary-managed') === 'true'
+                || $dialString->getAttribute('value') === self::DND_DIAL_STRING);
+            $desired = $this->extensionDialString($extension, $domain);
+            if ($desired !== null) {
+                abort_if($dialString && !$managed, 409, 'The extension has an operator-defined dial string.');
                 if (!$dialString) {
                     $dialString = $params->appendChild($document->createElement('param'));
                     $dialString->setAttribute('name', 'dial-string');
-                    $dialString->setAttribute('value', self::DND_DIAL_STRING);
                 }
-            } elseif ($dialString?->getAttribute('value') === self::DND_DIAL_STRING) {
+                $dialString->setAttribute('nexvary-managed', 'true');
+                $dialString->setAttribute('value', $desired);
+            } elseif ($managed) {
                 $params->removeChild($dialString);
             }
         }
@@ -279,6 +282,24 @@ class FusionPbxConfigService
         return preg_match(self::EXTENSION_NUMBER_PATTERN, $number) === 1
             && strlen($domain) <= 253
             && preg_match(self::SIP_DOMAIN_PATTERN, $domain) === 1;
+    }
+
+    private function extensionDialString(Extension $extension, string $domain): ?string
+    {
+        if ($extension->dnd_enabled) {
+            return self::DND_DIAL_STRING;
+        }
+        if (!config('nexvary.freeswitch.manage_tenant_xml')) {
+            return null;
+        }
+        $targets = $extension->forward_enabled ? [$extension->forward_destination] : ($extension->follow_me_destinations ?? []);
+        $targets = array_filter($targets, fn ($target) => is_string($target) && $target !== $extension->number
+            && self::validExtensionIdentity($target, $domain));
+        if ($targets === []) {
+            return null;
+        }
+
+        return implode('|', array_map(fn ($target) => "user/{$target}@{$domain}", $targets));
     }
 
     private function extensionPath(Extension $extension, string $domain): string
@@ -723,8 +744,9 @@ XML;
         $dom     = htmlspecialchars($domain, ENT_XML1);
         $vmPin   = htmlspecialchars((string) $extension->voicemail_pin, ENT_XML1);
         $dnd     = $extension->dnd_enabled ? 'true' : 'false';
-        $dndParam = $extension->dnd_enabled
-            ? sprintf("\n      <param name=\"dial-string\" value=\"%s\"/>", self::DND_DIAL_STRING)
+        $dialString = $this->extensionDialString($extension, $domain);
+        $dialParam = $dialString !== null
+            ? sprintf("\n      <param name=\"dial-string\" nexvary-managed=\"true\" value=\"%s\"/>", $dialString)
             : '';
         $fwd     = htmlspecialchars($extension->forward_destination ?? '', ENT_XML1 | ENT_QUOTES | ENT_DISALLOWED);
         $fwdEnabled = $extension->forward_enabled ? 'true' : 'false';
@@ -739,7 +761,7 @@ XML;
   <user id="{$number}">
     <params>
       <param name="password" value="{$password}"/>
-      <param name="vm-password" value="{$vmPin}"/>{$dndParam}
+      <param name="vm-password" value="{$vmPin}"/>{$dialParam}
     </params>
     <variables>
       <variable name="toll_allow" value="domestic,international,local"/>

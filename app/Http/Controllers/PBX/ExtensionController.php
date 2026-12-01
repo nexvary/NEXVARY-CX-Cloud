@@ -61,7 +61,10 @@ class ExtensionController extends Controller
 
     public function edit(Extension $extension): Response
     {
-        return Inertia::render('PBX/Extensions/Form', compact('extension'));
+        return Inertia::render('PBX/Extensions/Form', [
+            'extension' => $extension,
+            'routingSupported' => (bool) config('nexvary.freeswitch.manage_tenant_xml'),
+        ]);
     }
 
     public function update(Request $request, Extension $extension): \Illuminate\Http\RedirectResponse
@@ -108,15 +111,22 @@ class ExtensionController extends Controller
 
     public function setForward(Request $request, Extension $extension): JsonResponse
     {
-        $request->validate([
-            'number'  => ['nullable', 'string', 'regex:/\A\+?[0-9]{1,20}\z/'],
+        $validated = $request->validate([
+            'number'  => ['nullable', 'required_if:enabled,true', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN],
             'enabled' => ['boolean'],
+            'follow_me' => ['sometimes', 'array', 'list', 'max:10'],
+            'follow_me.*' => ['required', 'string', 'distinct', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN],
         ]);
 
         $destination = $request->boolean('enabled') ? $request->input('number') : null;
-        $this->extensions->setForward($extension, $destination);
+        $updated = $this->extensions->setForward($extension, $destination, $validated['follow_me'] ?? null);
 
-        return response()->json(['ok' => true]);
+        return response()->json([
+            'ok' => true,
+            'enabled' => $updated->forward_enabled,
+            'number' => $updated->forward_destination,
+            'follow_me' => $updated->follow_me_destinations ?? [],
+        ]);
     }
 
     public function status(Extension $extension): JsonResponse

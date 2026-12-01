@@ -100,6 +100,9 @@ class ExtensionService
             $password = $data['sip_password'] ?? null;
             unset($data['sip_password'], $data['enabled']);
             $current->fill($data);
+            if (array_intersect(array_keys($data), ['forward_enabled', 'forward_destination', 'follow_me_destinations']) !== []) {
+                $this->validateRoutingDestinations($current);
+            }
 
             if ($password !== null && $password !== '') {
                 if (!$current->enabled) {
@@ -170,12 +173,55 @@ class ExtensionService
         $this->update($extension, ['dnd_enabled' => $enabled]);
     }
 
-    public function setForward(Extension $extension, ?string $destination): void
+    public function setForward(Extension $extension, ?string $destination, ?array $followMe = null): Extension
     {
-        $this->update($extension, [
+        $settings = [
             'forward_enabled' => $destination !== null,
             'forward_destination' => $destination,
-        ]);
+        ];
+        if ($followMe !== null) {
+            $settings['follow_me_destinations'] = $followMe;
+        }
+
+        return $this->update($extension, $settings);
+    }
+
+    private function validateRoutingDestinations(Extension $extension): void
+    {
+        if (!config('nexvary.freeswitch.manage_tenant_xml')) {
+            if ($extension->follow_me_destinations) {
+                throw ValidationException::withMessages(['follow_me' => 'Follow Me requires standalone tenant provisioning.']);
+            }
+
+            return;
+        }
+        $targets = array_filter(array_merge([$extension->forward_destination], $extension->follow_me_destinations ?? []));
+        if ($targets === []) {
+            return;
+        }
+        if (!$extension->tenant_id || in_array($extension->number, $targets, true)) {
+            throw ValidationException::withMessages(['number' => 'Select other extensions owned by this tenant.']);
+        }
+        $routes = Extension::forTenant($extension->tenant_id)->whereNull('deleted_at')
+            ->get(['number', 'enabled', 'forward_enabled', 'forward_destination', 'follow_me_destinations'])->keyBy('number');
+        if (array_filter($targets, fn ($number) => !$routes->get($number)?->enabled) !== []) {
+            throw ValidationException::withMessages(['number' => 'Select active extensions from this tenant.']);
+        }
+        $seen = [];
+        while ($targets !== []) {
+            $number = array_pop($targets);
+            if ($number === $extension->number) {
+                throw ValidationException::withMessages(['number' => 'These destinations would route a call back to this extension.']);
+            }
+            $next = $routes->get($number);
+            if (isset($seen[$number]) || !$next) {
+                continue;
+            }
+            $seen[$number] = true;
+            $targets = array_merge($targets, $next->forward_enabled && $next->forward_destination
+                ? [$next->forward_destination]
+                : ($next->follow_me_destinations ?? []));
+        }
     }
 
     private function writeCredential(Extension $extension, string $password, Closure $apply, bool $revoke): void
@@ -208,6 +254,9 @@ class ExtensionService
         if ($extension->isDirty(['forward_destination', 'forward_enabled'])) {
             $variables['call_forward_all'] = $extension->forward_destination ?? '';
             $variables['call_forward_all_enabled'] = $extension->forward_enabled ? 'true' : 'false';
+        }
+        if ($extension->isDirty('follow_me_destinations')) {
+            $variables['nexvary_follow_me'] = implode(',', $extension->follow_me_destinations ?? []);
         }
 
         if ($variables !== []) {

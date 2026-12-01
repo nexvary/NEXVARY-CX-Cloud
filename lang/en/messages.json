@@ -393,6 +393,12 @@
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
   "extensions": {
+    "forward_calls": "Forward all calls",
+    "forward_destination": "Destination extension",
+    "follow_me": "Follow Me extensions in ring order, separated by commas",
+    "save_routing": "Save call routing",
+    "routing_saved": "Call routing saved.",
+    "routing_error": "Call routing could not be saved.",
     "enable": "Enable",
     "disable": "Disable",
     "enabled": "Enabled",

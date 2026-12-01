@@ -11,6 +11,61 @@ interface Extension {
   description: string | null;
   call_timeout: number;
   enabled: boolean;
+  forward_enabled: boolean;
+  forward_destination: string | null;
+  follow_me_destinations: string[] | null;
+}
+
+function ExtensionRouting({ extension }: { extension: Extension }) {
+  const { t } = useTranslation();
+  const [forward, setForward] = useState(extension.forward_enabled);
+  const [destination, setDestination] = useState(extension.forward_destination ?? '');
+  const [followMe, setFollowMe] = useState(extension.follow_me_destinations?.join(', ') ?? '');
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  async function submitRouting(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setFailed(false);
+    setMessage('');
+    try {
+      await axios.post(`/pbx/extensions/${extension.id}/forward`, {
+        enabled: forward, number: forward ? destination : null,
+        follow_me: followMe.split(',').map(number => number.trim()).filter(Boolean),
+      });
+      setMessage(t('extensions.routing_saved'));
+    } catch (failure) {
+      setFailed(true);
+      setMessage(axios.isAxiosError(failure) ? failure.response?.data?.message ?? t('extensions.routing_error') : t('extensions.routing_error'));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submitRouting} className="nx-card space-y-4 p-6">
+      <label className="nx-label flex items-center gap-2">
+        <input type="checkbox" checked={forward} onChange={event => setForward(event.target.checked)} />
+        {t('extensions.forward_calls')}
+      </label>
+      {forward && (
+        <label className="nx-label">
+          {t('extensions.forward_destination')}
+          <input className="nx-input font-mono" value={destination} maxLength={20} required
+            onChange={event => setDestination(event.target.value)} />
+        </label>
+      )}
+      <label className="nx-label">
+        {t('extensions.follow_me')}
+        <input className="nx-input font-mono" value={followMe} placeholder="1002, 1003"
+          onChange={event => setFollowMe(event.target.value)} />
+      </label>
+      {message && <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-red-400' : 'text-sm text-nx-secondary'}>{message}</p>}
+      <button type="submit" disabled={pending} className="nx-btn-secondary">{t('extensions.save_routing')}</button>
+    </form>
+  );
 }
 
 function ExtensionLifecycle({ extension }: { extension: Extension }) {
@@ -69,7 +124,7 @@ function ExtensionLifecycle({ extension }: { extension: Extension }) {
   );
 }
 
-export default function ExtensionForm({ extension }: { extension?: Extension }) {
+export default function ExtensionForm({ extension, routingSupported }: { extension?: Extension; routingSupported?: boolean }) {
   const { t } = useTranslation();
   const title = extension ? t('extensions.edit', { number: extension.number }) : t('extensions.create');
   const { data, setData, post, patch, processing, errors, reset } = useForm({
@@ -140,6 +195,7 @@ export default function ExtensionForm({ extension }: { extension?: Extension }) 
           </button>
         </form>
         {extension && <ExtensionLifecycle key={String(extension.enabled)} extension={extension} />}
+        {extension && routingSupported && <ExtensionRouting extension={extension} />}
       </div>
     </AppLayout>
   );
