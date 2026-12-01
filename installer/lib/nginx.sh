@@ -153,6 +153,9 @@ nx_configure_php_fpm_pbx_paths() {
   configuration=$(nx_upgrade_freeswitch_configuration)
   [[ -f "$configuration/freeswitch.xml" && ! -L "$configuration" ]] ||
     nx_fatal "The managed FreeSWITCH configuration path is invalid."
+  if [[ "$configuration" == /usr/local/freeswitch/conf ]]; then
+    nx_allow_pbx_group_traversal /usr/local/freeswitch
+  fi
   while IFS= read -r dir; do
     [[ -d "$configuration/$dir" && ! -L "$configuration/$dir" ]] ||
       nx_fatal "The managed FreeSWITCH directory $dir is missing or symbolic."

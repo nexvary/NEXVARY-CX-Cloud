@@ -424,14 +424,10 @@ nx_prepare_managed_freeswitch() {
   usermod -a -G nexvary-pbx freeswitch
   usermod -a -G nexvary-pbx "$NX_APP_USER"
 
-  for dir in "$conf" "$conf/sip_profiles"; do
-    if ! runuser -u "$NX_APP_USER" -- test -x "$dir"; then
-      if ! command -v setfacl >/dev/null; then
-        DEBIAN_FRONTEND=noninteractive apt-get -y -q install acl
-      fi
-      setfacl -m g:nexvary-pbx:--x "$dir"
-    fi
-  done
+  if [[ "$conf" == "$NX_FS_INSTALL_PREFIX/conf" ]]; then
+    nx_allow_pbx_group_traversal "$NX_FS_INSTALL_PREFIX"
+  fi
+  nx_allow_pbx_group_traversal "$conf" "$conf/sip_profiles"
 
   while IFS= read -r dir; do
     [[ ! -L "$conf/$dir" ]] || nx_fatal "Cannot use a symbolic link for a managed FreeSWITCH directory."

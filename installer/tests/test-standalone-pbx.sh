@@ -62,6 +62,13 @@ cat > "$tmp/config/vars.xml" <<'XML'
 <X-PRE-PROCESS cmd="set" data="operator_setting=unchanged"/>
 XML
 nx_prepare_managed_freeswitch "$tmp/config"
+install -d -o freeswitch -g freeswitch -m 0700 "$tmp/restricted-prefix"
+install -o freeswitch -g freeswitch -m 0600 /dev/null "$tmp/restricted-prefix/private.cfg"
+nx_allow_pbx_group_traversal "$tmp/restricted-prefix"
+runuser -u "$NX_APP_USER" -- test -x "$tmp/restricted-prefix"
+runuser -u "$NX_APP_USER" -- test ! -r "$tmp/restricted-prefix"
+runuser -u "$NX_APP_USER" -- test ! -r "$tmp/restricted-prefix/private.cfg"
+runuser -u nobody -- test ! -x "$tmp/restricted-prefix"
 grep -Eq 'data="default_password=[0-9a-f]{48}"' "$tmp/config/vars.xml"
 grep -Fq 'cmd="set" data="external_rtp_ip=auto"' "$tmp/config/vars.xml"
 grep -Fq 'cmd="set" data="external_sip_ip=auto"' "$tmp/config/vars.xml"

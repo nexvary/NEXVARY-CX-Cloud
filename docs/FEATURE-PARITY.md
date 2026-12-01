@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] stage tests, [L68] Debian 12 native setup, [L81] Ubuntu archive-key retry, [L95] native Ubuntu built and started pinned FreeSWITCH after an interruption | Complete native Ubuntu deployment, wizard, SIP, reinstall and reboot acceptance. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] stage tests, [L68] Debian 12 native setup, [L81] Ubuntu archive-key retry, [L95] native Ubuntu FreeSWITCH, application deployment and wizard | Complete native Ubuntu SIP, same-version reinstall and reboot acceptance. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] native upgrade between installed Git revisions, [L90] no prior release or tag in the project repository | Run the supported published-version upgrade path or obtain the owner's first-release decision. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [L68] private-domain trusted HTTPS and redirect, [L91] isolated ACME HTTP-01 issuance and renewal | Verify public DNS, publicly trusted issuance and renewal, and external HTTPS reachability. |

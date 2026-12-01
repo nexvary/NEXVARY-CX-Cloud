@@ -293,6 +293,21 @@ nx_managed_pbx_directories() {
   printf '%s\n' directory dialplan dialplan/public sip_profiles/external ivr_menus
 }
 
+nx_allow_pbx_group_traversal() {
+  local directory
+  for directory in "$@"; do
+    if runuser -u "${NX_APP_USER:-nexvary}" -- test -x "$directory"; then
+      continue
+    fi
+    [[ -d "$directory" && ! -L "$directory" ]] ||
+      nx_fatal "The managed FreeSWITCH ancestor $directory is missing or symbolic."
+    if ! command -v setfacl >/dev/null; then
+      DEBIAN_FRONTEND=noninteractive apt-get -y -q install acl
+    fi
+    setfacl -m g:nexvary-pbx:--x "$directory"
+  done
+}
+
 nx_backup_nginx_tls_paths() {
   local nginx_config="$1" certificate resolved
   [[ -r "$nginx_config" ]] || return 0
