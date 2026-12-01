@@ -4,7 +4,7 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 Current execution reference: [2026-12-01 source review](engineering/SOURCE-AUDIT-2026-12-01.md) and [active module queue](engineering/INTEGRATION-BACKLOG.md). The documentation audit corrects evidence/remaining-work wording without promoting any requirement. Counts describe the register, not a fresh independent acceptance of every Verified row.
 
-**Open cross-cutting release blocker:** the [APP_KEY incident](security/APP-KEY-INCIDENT-2026-12-01.md) was discovered after the source audit. Repository fixes and diagnostic tooling are tracked separately from deployed-key verification and exposure remediation. No requirement is promoted by this incident response; existing scoped feature evidence does not establish production security.
+**Open cross-cutting release blocker:** [APP_KEY incident](security/APP-KEY-INCIDENT-2026-12-01.md). Integration-branch repository controls passed. Staging effective keys, retained artifacts, other branch inputs and exact alert correlation remain open. Requirement states below retain their scoped acceptance evidence.
 
 ## Engineering verification
 
