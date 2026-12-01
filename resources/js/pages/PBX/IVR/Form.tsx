@@ -8,6 +8,9 @@ interface IvrMenu {
   id: string;
   name: string;
   greeting_file: string | null;
+  prompt_locale: 'ar' | 'en';
+  invalid_file: string | null;
+  exit_file: string | null;
   timeout_ms: number;
   max_retries: number;
   enabled: boolean;
@@ -34,6 +37,9 @@ export default function IvrForm({ menu, readonly = false, extensions, menus, rin
   const { data, setData, transform, post, patch, processing, errors } = useForm({
     name: menu?.name ?? '',
     greeting_file: menu?.greeting_file ?? '',
+    prompt_locale: menu?.prompt_locale ?? 'en',
+    invalid_file: menu?.invalid_file ?? '',
+    exit_file: menu?.exit_file ?? '',
     timeout_ms: menu?.timeout_ms ?? 10000,
     max_retries: menu?.max_retries ?? 3,
     enabled: menu?.enabled ?? true,
@@ -83,10 +89,33 @@ export default function IvrForm({ menu, readonly = false, extensions, menus, rin
               {fieldError('name')}
             </div>
             <div>
+              <label className="nx-label" htmlFor="ivr-prompt-locale">{label('prompt_locale')}</label>
+              <select id="ivr-prompt-locale" className="nx-input" value={data.prompt_locale}
+                      onChange={e => setData('prompt_locale', e.target.value === 'ar' ? 'ar' : 'en')}>
+                <option value="en">{label('english')}</option>
+                <option value="ar">{label('arabic')}</option>
+              </select>
+              {fieldError('prompt_locale')}
+            </div>
+            <div>
               <label className="nx-label" htmlFor="ivr-greeting">{label('greeting')}</label>
-              <input id="ivr-greeting" className="nx-input" dir="ltr" placeholder="ivr/ivr-enter_ext.wav"
+              <input id="ivr-greeting" className="nx-input" dir="ltr" required={data.prompt_locale === 'ar'} placeholder="ivr/ivr-enter_ext.wav"
                      value={data.greeting_file} onChange={e => setData('greeting_file', e.target.value)} />
               {fieldError('greeting_file')}
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="nx-label" htmlFor="ivr-invalid">{label('invalid_prompt')}</label>
+                <input id="ivr-invalid" className="nx-input" dir="ltr" value={data.invalid_file}
+                       onChange={e => setData('invalid_file', e.target.value)} />
+                {fieldError('invalid_file')}
+              </div>
+              <div>
+                <label className="nx-label" htmlFor="ivr-exit">{label('exit_prompt')}</label>
+                <input id="ivr-exit" className="nx-input" dir="ltr" value={data.exit_file}
+                       onChange={e => setData('exit_file', e.target.value)} />
+                {fieldError('exit_file')}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>

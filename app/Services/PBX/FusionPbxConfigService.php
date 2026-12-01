@@ -1033,7 +1033,14 @@ XML;
     private function renderIvrMenuXml(string $menuId, array $menu): string
     {
         $greeting = htmlspecialchars($menu['greeting_file'], ENT_XML1 | ENT_QUOTES);
-        $sounds = '$${sounds_dir}/en/us/callie';
+        $arabic = ($menu['prompt_locale'] ?? 'en') === 'ar';
+        $sounds = $arabic ? '$${sounds_dir}/ar/sa/nexvary' : '$${sounds_dir}/en/us/callie';
+        $invalid = isset($menu['invalid_file'])
+            ? $sounds.'/'.htmlspecialchars($menu['invalid_file'], ENT_XML1 | ENT_QUOTES)
+            : ($arabic ? 'silence_stream://250' : $sounds.'/ivr/ivr-that_was_an_invalid_entry.wav');
+        $exit = isset($menu['exit_file'])
+            ? $sounds.'/'.htmlspecialchars($menu['exit_file'], ENT_XML1 | ENT_QUOTES)
+            : ($arabic ? 'silence_stream://250' : $sounds.'/voicemail/vm-goodbye.wav');
         $timeout = $menu['timeout'];
         $maxRetries = $menu['max_retries'];
 
@@ -1051,8 +1058,8 @@ XML;
   <menu name="nexvary-ivr-{$menuId}"
         greet-long="{$sounds}/{$greeting}"
         greet-short="{$sounds}/{$greeting}"
-        invalid-sound="{$sounds}/ivr/ivr-that_was_an_invalid_entry.wav"
-        exit-sound="{$sounds}/voicemail/vm-goodbye.wav"
+        invalid-sound="{$invalid}"
+        exit-sound="{$exit}"
         digit-len="{$menu['digit_length']}"
         timeout="{$timeout}"
         max-failures="{$maxRetries}"

@@ -134,6 +134,9 @@ class IvrController extends Controller
             'name' => ['required', 'string', 'max:255', $uniqueName],
             'greeting_tts' => ['nullable', 'string'],
             'greeting_file' => ['nullable', 'string', 'max:255', 'regex:'.IvrProvisioningService::PROMPT_PATTERN],
+            'prompt_locale' => ['sometimes', 'in:ar,en'],
+            'invalid_file' => ['nullable', 'string', 'max:255', 'regex:'.IvrProvisioningService::PROMPT_PATTERN],
+            'exit_file' => ['nullable', 'string', 'max:255', 'regex:'.IvrProvisioningService::PROMPT_PATTERN],
             'timeout' => ['integer', 'between:1,60'],
             'timeout_ms' => ['integer', 'between:1000,60000'],
             'max_failures' => ['integer', 'between:1,10'],
@@ -145,6 +148,12 @@ class IvrController extends Controller
             'entries.*.action' => ['required', 'in:transfer,ivr,ring_group,queue,hangup'],
             'entries.*.param' => ['exclude_if:entries.*.action,hangup', 'required', 'string', 'max:36'],
         ]);
+
+        $locale = $validated['prompt_locale'] ?? $menu?->prompt_locale ?? 'en';
+        $greeting = array_key_exists('greeting_file', $validated) ? $validated['greeting_file'] : $menu?->greeting_file;
+        if ($locale === 'ar' && !$greeting) {
+            throw ValidationException::withMessages(['greeting_file' => __('validation.ivr_arabic_greeting_required')]);
+        }
 
         if (isset($validated['timeout'])) {
             $validated['timeout_ms'] = $validated['timeout'] * 1000;

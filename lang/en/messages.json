@@ -1,5 +1,10 @@
 {
   "ivr_editor": {
+    "prompt_locale": "Prompt language",
+    "english": "English",
+    "arabic": "Arabic",
+    "invalid_prompt": "Invalid entry prompt file",
+    "exit_prompt": "Exit prompt file",
     "view": "IVR menu",
     "edit": "Edit IVR menu",
     "new": "New IVR menu",

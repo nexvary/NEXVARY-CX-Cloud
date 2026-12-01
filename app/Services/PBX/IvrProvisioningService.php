@@ -46,6 +46,9 @@ class IvrProvisioningService
 
         $this->config->reconcileIvrDialplan($domain, $menu->id, [
             'greeting_file' => preg_match(self::PROMPT_PATTERN, (string) $menu->greeting_file) ? $menu->greeting_file : 'ivr/ivr-enter_ext.wav',
+            'prompt_locale' => $menu->prompt_locale ?? 'en',
+            'invalid_file' => preg_match(self::PROMPT_PATTERN, (string) $menu->invalid_file) ? $menu->invalid_file : null,
+            'exit_file' => preg_match(self::PROMPT_PATTERN, (string) $menu->exit_file) ? $menu->exit_file : null,
             'timeout' => $menu->timeout === null ? (int) $menu->timeout_ms : $menu->timeout * 1000,
             'max_retries' => $menu->max_failures ?? (int) $menu->max_retries,
             'digit_length' => $entries->max(fn (array $entry) => strlen($entry['digit'])) ?? 1,

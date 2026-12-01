@@ -13,6 +13,7 @@ class IvrMenu extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'description', 'greeting_tts', 'greeting_file',
+        'prompt_locale', 'invalid_file', 'exit_file',
         'timeout', 'timeout_ms', 'max_failures', 'max_retries', 'enabled',
     ];
 

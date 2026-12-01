@@ -128,3 +128,27 @@ it('publishes a tenant submenu and rejects cycles, foreign and disabled destinat
     expect($this->childMenu->fresh()->enabled)->toBeTrue();
     expect($this->childMenu->entries()->count())->toBe(0);
 });
+
+it('accepts Arabic prompt paths and keeps the tenant routing scope', function () {
+    config(['nexvary.installed' => true]);
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin'));
+    $this->app->instance(IvrProvisioningService::class, $this->service);
+    $menu = IvrMenu::factory()->create(['tenant_id' => $this->tenant->id, 'greeting_file' => null, 'enabled' => true]);
+    $route = route('pbx.ivr.update', $menu);
+    $settings = ['name' => $menu->name, 'prompt_locale' => 'ar'];
+
+    $this->actingAs($this->user)->patchJson($route, $settings)
+        ->assertUnprocessable()->assertJsonValidationErrors('greeting_file');
+    $this->patchJson($route, $settings + ['greeting_file' => '../outside.wav'])
+        ->assertUnprocessable()->assertJsonValidationErrors('greeting_file');
+
+    $this->config->shouldReceive('reconcileIvrDialplan')->once()->withArgs(
+        fn ($domain, $id, $params) => $domain === $this->tenant->sipDomain() && $id === $menu->id
+            && $params['prompt_locale'] === 'ar' && $params['greeting_file'] === 'ivr/welcome.wav'
+            && $params['invalid_file'] === 'ivr/invalid.wav' && $params['exit_file'] === 'ivr/goodbye.wav'
+    );
+    $this->patchJson($route, $settings + [
+        'greeting_file' => 'ivr/welcome.wav', 'invalid_file' => 'ivr/invalid.wav', 'exit_file' => 'ivr/goodbye.wav',
+    ])->assertRedirect('/pbx/ivr');
+    expect($menu->fresh()->prompt_locale)->toBe('ar');
+});
