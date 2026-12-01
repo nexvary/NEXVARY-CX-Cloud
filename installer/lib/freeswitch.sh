@@ -414,6 +414,23 @@ EOF
 }
 
 # Called only for a FreeSWITCH installation created by this installer.
+nx_prepare_managed_sofia_profiles() {
+  local conf="$1" directory="$1/sip_profiles/nexvary"
+  local loader="$1/sip_profiles/90-nexvary-managed-profiles.xml" staged
+
+  [[ ! -L "$conf/sip_profiles" && ! -L "$directory" && ! -L "$loader" ]] ||
+    nx_fatal "Managed Sofia profile paths must not be symbolic links."
+  install -d -o root -g nexvary-pbx -m 2770 "$directory"
+  staged=$(mktemp "$conf/sip_profiles/.nexvary-sofia.XXXXXX")
+  printf '%s\n' '<include>' '  <X-PRE-PROCESS cmd="include" data="nexvary/*.xml"/>' '</include>' > "$staged"
+  if [[ -e "$loader" ]] && ! cmp -s "$loader" "$staged"; then
+    rm -f -- "$staged"
+    nx_fatal "An operator-defined Sofia profile loader already exists at $loader."
+  fi
+  chmod 0644 "$staged"
+  mv -fT -- "$staged" "$loader"
+}
+
 nx_prepare_managed_freeswitch() {
   local conf="$1" profile="${1}/sip_profiles/internal.xml"
   local dir demo_password
@@ -435,6 +452,7 @@ nx_prepare_managed_freeswitch() {
     chgrp nexvary-pbx "$conf/$dir"
     chmod 2770 "$conf/$dir"
   done < <(nx_managed_pbx_directories)
+  nx_prepare_managed_sofia_profiles "$conf"
   sed -i \
     -e '/^[[:space:]]*<param name="force-register-domain"/d' \
     -e '/^[[:space:]]*<param name="force-register-db-domain"/d' \

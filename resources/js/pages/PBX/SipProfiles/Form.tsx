@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/AppLayout';
 
 interface SipProfile {
   id?: string; name?: string; type?: string; sip_port?: number; sip_ip?: string;
-  rtp_ip?: string; ext_sip_ip?: string; nat_enabled?: boolean;
+  rtp_ip?: string; ext_sip_ip?: string; ext_rtp_ip?: string; nat_enabled?: boolean;
   aggressive_nat_detection?: boolean; rtp_timeout?: number; rtp_hold_timeout?: number;
   codecs?: string[]; tls_enabled?: boolean; tls_port?: number; srtp_mode?: string;
   apply_inbound_acl?: string;
@@ -17,19 +17,20 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
   const { data, setData, post, patch, processing, errors } = useForm({
     name: profile?.name ?? '',
     type: profile?.type ?? 'internal',
-    sip_port: profile?.sip_port ?? 5060,
-    sip_ip: profile?.sip_ip ?? 'auto',
-    rtp_ip: profile?.rtp_ip ?? 'auto',
+    sip_port: profile?.sip_port ?? null,
+    sip_ip: profile?.sip_ip === 'auto' ? '' : profile?.sip_ip ?? '',
+    rtp_ip: profile?.rtp_ip === 'auto' ? '' : profile?.rtp_ip ?? '',
     ext_sip_ip: profile?.ext_sip_ip ?? '',
+    ext_rtp_ip: profile?.ext_rtp_ip ?? '',
     nat_enabled: profile?.nat_enabled ?? false,
     aggressive_nat_detection: profile?.aggressive_nat_detection ?? false,
     rtp_timeout: profile?.rtp_timeout ?? 300,
     rtp_hold_timeout: profile?.rtp_hold_timeout ?? 1800,
     codecs: profile?.codecs ?? defaultCodecs,
     tls_enabled: profile?.tls_enabled ?? false,
-    tls_port: profile?.tls_port ?? 5061,
+    tls_port: profile?.tls_port ?? null,
     srtp_mode: profile?.srtp_mode ?? 'disabled',
-    apply_inbound_acl: profile?.apply_inbound_acl ?? '',
+    apply_inbound_acl: null,
   });
 
   const submit = (e: React.FormEvent) => {
@@ -80,8 +81,8 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
               </div>
               <div>
                 <label className="nx-label">SIP Port</label>
-                <input type="number" className="nx-input" value={data.sip_port as number}
-                  onChange={e => setData('sip_port', parseInt(e.target.value))} />
+                <input type="number" min="1024" max="65535" className="nx-input" value={data.sip_port ?? ''}
+                  onChange={e => setData('sip_port', e.target.value ? e.target.valueAsNumber : null)} />
               </div>
               <div>
                 <label className="nx-label">RTP IP</label>
@@ -92,6 +93,11 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
                 <label className="nx-label">External SIP IP</label>
                 <input className="nx-input font-mono" value={data.ext_sip_ip}
                   onChange={e => setData('ext_sip_ip', e.target.value)} placeholder="optional" />
+              </div>
+              <div>
+                <label className="nx-label">External RTP IP</label>
+                <input className="nx-input font-mono" value={data.ext_rtp_ip}
+                  onChange={e => setData('ext_rtp_ip', e.target.value)} placeholder="optional" />
               </div>
             </div>
           </div>
@@ -146,8 +152,8 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
               {data.tls_enabled && (
                 <div>
                   <label className="nx-label">TLS Port</label>
-                  <input type="number" className="nx-input" value={data.tls_port as number}
-                    onChange={e => setData('tls_port', parseInt(e.target.value))} />
+                  <input type="number" min="1024" max="65535" className="nx-input" value={data.tls_port ?? ''}
+                    onChange={e => setData('tls_port', e.target.value ? e.target.valueAsNumber : null)} />
                 </div>
               )}
               <div>
@@ -158,13 +164,11 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
                   <option value="mandatory">Mandatory</option>
                 </select>
               </div>
-              <div>
-                <label className="nx-label">Inbound ACL</label>
-                <input className="nx-input font-mono" value={data.apply_inbound_acl}
-                  onChange={e => setData('apply_inbound_acl', e.target.value)} placeholder="optional ACL name" />
-              </div>
             </div>
           </div>
+          {Object.entries(errors).map(([field, error]) => field !== 'name' && (
+            <p key={field} role="alert" className="text-sm text-red-400">{error}</p>
+          ))}
           <div className="flex gap-3">
             <button type="submit" disabled={processing} className="nx-btn-primary">
               <Save className="w-4 h-4" /> {processing ? 'Saving...' : 'Save Profile'}

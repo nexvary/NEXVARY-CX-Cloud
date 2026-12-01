@@ -343,6 +343,22 @@ class FusionPbxConfigService
         }
     }
 
+    public function ensureSipProfileTenantRouting(string $domain): void
+    {
+        $this->withExtensionLock(function () use ($domain) {
+            [$active, $inactive, $current] = $this->tenantManifestStates($domain);
+            foreach ($active as $path => $xml) {
+                abort_if($current[$path] === $inactive[$path], 409, 'SIP routing for this tenant is suspended.');
+            }
+            $this->ensureTenantManifests($domain);
+            foreach ($active as $path => $xml) {
+                if ($current[$path] !== null && $current[$path] !== $xml) {
+                    $this->replaceProtectedConfigFile($path, $xml);
+                }
+            }
+        });
+    }
+
     public function setTenantManifestsSuspended(string $domain, bool $suspended): void
     {
         [$active, $inactive, $current] = $this->tenantManifestStates($domain);
@@ -375,7 +391,8 @@ class FusionPbxConfigService
             abort_if(is_link($path) || (file_exists($path) && !is_file($path)), 409,
                 'The SIP tenant manifest has an unexpected file type.');
             $current[$path] = is_file($path) ? File::get($path) : null;
-            abort_unless(in_array($current[$path], [null, $xml, $inactive[$path]], true), 409,
+            $legacy = str_replace('sofia_contact(*/', 'sofia_contact(internal/', $xml);
+            abort_unless(in_array($current[$path], [null, $xml, $inactive[$path], $legacy], true), 409,
                 'A manually maintained SIP tenant manifest requires operator review.');
         }
 
@@ -409,7 +426,7 @@ XML,
 <include>
   <domain name="%s">
     <params>
-      <param name="dial-string" value="${sofia_contact(internal/${dialed_user}@${dialed_domain})}"/>
+      <param name="dial-string" value="${sofia_contact(*/${dialed_user}@${dialed_domain})}"/>
     </params>
     <users>
       <X-PRE-PROCESS cmd="include" data="%s/*.xml"/>
@@ -877,86 +894,118 @@ XML;
 
     // ── SIP Profiles ─────────────────────────────────────────────────────────
 
-    public function writeSipProfileConfig(SipProfile $profile): void
+    public function withSipProfileLock(Closure $operation): mixed
     {
-        $dir  = "{$this->confDir}/sip_profiles";
-        $this->ensureDir($dir);
-        $xml  = $this->renderSipProfileXml($profile);
-        $name = "nexvary-{$profile->type}-{$profile->id}";
-        $path = "{$dir}/{$name}.xml";
-        File::put($path, $xml);
-        Log::info("FreeSWITCH SIP profile written: {$path}");
+        $directory = "{$this->confDir}/sip_profiles/nexvary";
+        abort_unless(is_dir($directory) && !is_link($directory), 503, 'The managed Sofia directory is unavailable.');
+
+        // SIP listeners share the host's ports across all tenants.
+        return $this->withConfigLock("{$directory}/.profiles.lock", $operation);
     }
 
-    public function deleteSipProfileConfig(SipProfile $profile): void
+    public function sipProfileName(SipProfile $profile): string
     {
-        $name = "nexvary-{$profile->type}-{$profile->id}";
-        $path = "{$this->confDir}/sip_profiles/{$name}.xml";
-        if (File::exists($path)) {
-            File::delete($path);
-            Log::info("FreeSWITCH SIP profile removed: {$path}");
+        abort_unless(preg_match('/\A[0-9a-f-]{36}\z/D', $profile->id)
+            && in_array($profile->type, ['internal', 'external'], true), 409, 'Invalid Sofia profile identity.');
+
+        return "nexvary-{$profile->type}-{$profile->id}";
+    }
+
+    public function snapshotSipProfile(SipProfile $profile): ?string
+    {
+        $path = $this->sipProfilePath($profile);
+        if (!file_exists($path)) {
+            return null;
         }
+        abort_unless(is_file($path), 409, 'Invalid managed Sofia configuration file.');
+        $xml = File::get($path);
+        $document = new DOMDocument();
+        abort_unless($xml !== '' && $document->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+            && $document->doctype === null && $document->documentElement?->tagName === 'include'
+            && $document->getElementsByTagName('profile')->length === 1
+            && $document->getElementsByTagName('profile')->item(0)->getAttribute('name') === $this->sipProfileName($profile),
+            409, 'The managed Sofia file does not match the profile.');
+
+        return $xml;
     }
 
-    private function renderSipProfileXml(SipProfile $profile): string
+    public function restoreSipProfile(SipProfile $profile, ?string $xml): void
     {
-        $id      = $profile->id;
-        $type    = htmlspecialchars($profile->type, ENT_XML1);
-        $name    = "nexvary-{$type}-{$id}";
-        $ts      = $this->timestamp();
-        $port    = $profile->sip_port ?? ($profile->type === 'internal' ? 5060 : 5080);
-        $sipIp   = htmlspecialchars($profile->sip_ip   ?? 'auto', ENT_XML1);
-        $rtpIp   = htmlspecialchars($profile->rtp_ip   ?? 'auto', ENT_XML1);
-        $extSip  = htmlspecialchars($profile->ext_sip_ip ?? $sipIp, ENT_XML1);
-        $extRtp  = htmlspecialchars($profile->ext_rtp_ip ?? $rtpIp, ENT_XML1);
-        $rtpTo   = $profile->rtp_timeout      ?? 300;
-        $rtpHold = $profile->rtp_hold_timeout ?? 1800;
-        $acl     = htmlspecialchars($profile->apply_inbound_acl ?? '', ENT_XML1);
+        $path = $this->sipProfilePath($profile);
+        $this->applyLocalConfigFile($path, $xml);
+    }
 
-        // Codec prefs
-        $codecs     = $profile->codecs ?? SipProfile::defaultCodecs();
-        $codecPrefs = htmlspecialchars(implode(',', $codecs), ENT_XML1);
+    private function sipProfilePath(SipProfile $profile): string
+    {
+        $directory = "{$this->confDir}/sip_profiles/nexvary";
+        $path = $directory.'/'.$this->sipProfileName($profile).'.xml';
+        abort_if(is_link($directory) || is_link($path), 409, 'A managed Sofia path is a symbolic link.');
 
-        // NAT
-        $natEnabled = $profile->nat_enabled            ? 'true' : 'false';
-        $aggNat     = $profile->aggressive_nat_detection ? 'true' : 'false';
+        return $path;
+    }
 
-        // TLS
-        $tlsEnabled = $profile->tls_enabled ? 'true' : 'false';
-        $tlsPort    = $profile->tls_port    ?? ($port + 1);
-        $srtpMode   = htmlspecialchars($profile->srtp_mode ?? 'disabled', ENT_XML1);
+    public function renderSipProfileXml(SipProfile $profile, string $domain): string
+    {
+        $bind = $profile->sip_ip ?? '$${local_ip_v4}';
+        $rtp = $profile->rtp_ip ?? $bind;
+        $codecPrefs = implode(',', $profile->codecs ?: SipProfile::defaultCodecs());
+        $parameters = [
+            'sip-port' => $profile->sip_port,
+            'sip-ip' => $bind,
+            'rtp-ip' => $rtp,
+            'dialplan' => 'XML',
+            'context' => $domain,
+            'challenge-realm' => $domain,
+            'force-register-domain' => $domain,
+            'force-register-db-domain' => $domain,
+            'force-subscription-domain' => $domain,
+            'auth-calls' => 'true',
+            'inbound-reg-force-matching-username' => 'true',
+            'accept-blind-reg' => 'false',
+            'accept-blind-auth' => 'false',
+            'aggressive-nat-detection' => $profile->aggressive_nat_detection ? 'true' : 'false',
+            'rtp-timeout-sec' => $profile->rtp_timeout,
+            'rtp-hold-timeout-sec' => $profile->rtp_hold_timeout,
+            'inbound-codec-prefs' => $codecPrefs,
+            'outbound-codec-prefs' => $codecPrefs,
+            'require-secure-rtp' => $profile->srtp_mode === 'mandatory' ? 'true' : 'false',
+        ];
+        if ($profile->nat_enabled) {
+            $parameters['NDLB-force-rport'] = 'true';
+        }
+        if ($profile->ext_sip_ip !== null) {
+            $parameters['ext-sip-ip'] = $profile->ext_sip_ip;
+        }
+        if ($profile->ext_rtp_ip !== null) {
+            $parameters['ext-rtp-ip'] = $profile->ext_rtp_ip;
+        }
+        if ($profile->tls_enabled) {
+            $parameters += [
+                'tls' => 'true',
+                'tls-only' => $profile->srtp_mode === 'mandatory' ? 'true' : 'false',
+                'tls-sip-port' => $profile->tls_port ?? ($profile->sip_port + 1),
+                'tls-cert-dir' => '$${certs_dir}',
+                'tls-version' => 'tlsv1.2,tlsv1.3',
+            ];
+        }
 
-        $acl_line     = $acl     ? "
-    <param name=\"apply-inbound-acl\" value=\"{$acl}\"/>"     : '';
-        $tls_block    = $profile->tls_enabled ? "
-    <param name=\"tls\" value=\"true\"/>
-    <param name=\"tls-sip-port\" value=\"{$tlsPort}\"/>
-    <param name=\"tls-cert-dir\" value=\"/etc/freeswitch/tls\"/>
-    <param name=\"tls-version\" value=\"tlsv1.2,tlsv1.3\"/>" : '';
-        $srtp_line    = $srtpMode !== 'disabled' ? "
-    <param name=\"rtp-secure-media\" value=\"{$srtpMode}\"/>" : '';
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $document->formatOutput = true;
+        $include = $document->appendChild($document->createElement('include'));
+        $element = $include->appendChild($document->createElement('profile'));
+        $element->setAttribute('name', $this->sipProfileName($profile));
+        $settings = $element->appendChild($document->createElement('settings'));
+        foreach ($parameters as $key => $value) {
+            $param = $settings->appendChild($document->createElement('param'));
+            $param->setAttribute('name', $key);
+            $param->setAttribute('value', (string) $value);
+        }
+        $xml = $document->saveXML();
+        $verified = new DOMDocument();
+        abort_unless($xml !== false && $verified->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
+            422, 'The generated Sofia configuration is invalid.');
 
-        return <<<XML
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- NEXVARY CX Cloud — SIP Profile: {$name} | Generated: {$ts} -->
-<include>
-  <profile name="{$name}">
-    <settings>
-      <param name="sip-port" value="{$port}"/>
-      <param name="sip-ip" value="{$sipIp}"/>
-      <param name="rtp-ip" value="{$rtpIp}"/>
-      <param name="ext-sip-ip" value="{$extSip}"/>
-      <param name="ext-rtp-ip" value="{$extRtp}"/>
-      <param name="aggressive-nat-detection" value="{$aggNat}"/>
-      <param name="NDLB-force-rport" value="{$natEnabled}"/>
-      <param name="rtp-timeout-sec" value="{$rtpTo}"/>
-      <param name="rtp-hold-timeout-sec" value="{$rtpHold}"/>
-      <param name="inbound-codec-prefs" value="{$codecPrefs}"/>
-      <param name="outbound-codec-prefs" value="{$codecPrefs}"/>{$acl_line}{$tls_block}{$srtp_line}
-    </settings>
-  </profile>
-</include>
-XML;
+        return $xml;
     }
 
     private function renderIvrMenuXml(string $menuId, array $menu): string

@@ -73,6 +73,20 @@ for _dir in directory dialplan sip_profiles/external ivr_menus; do
   find "${FS_CONF}/${_dir}" -type d -exec chmod 2770 {} \;
 done
 
+if [[ "${FREESWITCH_MANAGE_TENANT_XML:-false}" == 'true' ]]; then
+  profile_dir="${FS_CONF}/sip_profiles/nexvary"
+  profile_loader="${FS_CONF}/sip_profiles/90-nexvary-managed-profiles.xml"
+  [[ ! -L "${FS_CONF}/sip_profiles" && ! -L "$profile_dir" && ! -L "$profile_loader" ]]
+  install -d -o root -g nexvary-pbx -m 2770 "$profile_dir"
+  profile_include='<include><X-PRE-PROCESS cmd="include" data="nexvary/*.xml"/></include>'
+  if [[ -e "$profile_loader" ]] && ! grep -Fxq "$profile_include" "$profile_loader"; then
+    printf '[FS-INIT] An operator-defined Sofia profile loader already exists.\n' >&2
+    exit 1
+  fi
+  printf '%s\n' "$profile_include" > "$profile_loader"
+  chmod 0644 "$profile_loader"
+fi
+
 # ── Ensure required directories exist ─────────────────────────────────────────
 mkdir -p "${FS_LOG}" "${FS_DATA}/recordings" "${FS_DATA}/storage" "${FS_DATA}/db"
 

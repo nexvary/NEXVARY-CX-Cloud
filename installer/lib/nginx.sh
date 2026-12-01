@@ -156,11 +156,13 @@ nx_configure_php_fpm_pbx_paths() {
   if [[ "$configuration" == /usr/local/freeswitch/conf ]]; then
     nx_allow_pbx_group_traversal /usr/local/freeswitch
   fi
+  nx_prepare_managed_sofia_profiles "$configuration"
   while IFS= read -r dir; do
     [[ -d "$configuration/$dir" && ! -L "$configuration/$dir" ]] ||
       nx_fatal "The managed FreeSWITCH directory $dir is missing or symbolic."
     writable+=("$configuration/$dir")
   done < <(nx_managed_pbx_directories)
+  writable+=("$configuration/sip_profiles/nexvary")
 
   # PHP-FPM packages may mount /usr and /etc read-only with ProtectSystem=full.
   # Exempt only the paths already writable by the dedicated PBX group.

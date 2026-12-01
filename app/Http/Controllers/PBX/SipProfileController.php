@@ -54,12 +54,7 @@ class SipProfileController extends Controller
     public function update(Request $request, SipProfile $sipProfile): \Illuminate\Http\RedirectResponse
     {
         $validated = $this->validateProfile($request);
-        $sipProfile->update($validated);
-
-        // Re-write the config file if the profile is active
-        if ($sipProfile->enabled) {
-            $this->profiles->write($sipProfile->fresh());
-        }
+        $this->profiles->update($sipProfile, $validated);
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_updated'));
@@ -67,8 +62,7 @@ class SipProfileController extends Controller
 
     public function destroy(SipProfile $sipProfile): \Illuminate\Http\RedirectResponse
     {
-        $this->profiles->deactivate($sipProfile);
-        $sipProfile->delete();
+        $this->profiles->delete($sipProfile);
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_deleted'));
