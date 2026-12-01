@@ -17,10 +17,11 @@ The [full register](../FEATURE-PARITY.md) has 226 stable requirements. The [V1 r
 
 ## Gate 0 — exposed trust boundaries, one fix at a time
 
-These are findings, not completed fixes. Start at **G0.1**. If newer code already fixes one, verify that exact behavior and move on.
+These are findings with separately recorded fix/evidence states. The subsequent [APP_KEY incident](../security/APP-KEY-INCIDENT-2026-12-01.md) takes priority: start at **G0.0**. If newer code already fixes one, verify that exact behavior and move on.
 
 | Order | Scope and source-review finding | Exit evidence |
 | --- | --- | --- |
+| G0.0 | APP_KEY incident — cross-cutting release blocker | No committed test key; fresh per-process test key and isolated configuration; dedicated tracked-tree guard and Docker context/image checks pass on the changed revision. Match deployed current/previous fingerprints and assess existing images/caches; where a key was used, complete approved data-preserving remediation. Public history and other affected branches remain explicit until handled. Missing deployment evidence blocks incident closure/release, not independent engineering after repository containment. |
 | G0.1 | F02: freeze ownership — CX07-003/016/017, CX13-008 | Tenant A cannot create/lift tenant B's freeze; foreign/null IDs and non-admin actors denied; owner policy explicit; own-tenant success and audit preserved. Actual switch blocking is a separate G0.6 gate. |
 | G0.2 | F01: tickets — CX08-002/010, CX07-003 | Data-preserving schema/model alignment; scoped list/binding/contact/assignee/replies/transitions; populated two-tenant HTTP tests. Complete or truthfully disable broken exposed entry points until their workflow exists. |
 | G0.3 | F03: RTC containment — CX09-001/002/008 | Malformed frames contained; no unauthenticated reusable TURN disclosure; no shared credential authorizes arbitrary tenant/extension; origin/limits/expiry enforced or incomplete public routes safely disabled. Ordinary SIP remains usable. Full WebRTC is M13. |
@@ -77,4 +78,4 @@ Report CX IDs; desired versus observed behavior; source paths; tests actually ex
 
 A route, mock HTTP 200, compile or screenshot does not close a requirement. Native parity needs native controls, API authorization and device evidence; a browser link remains a browser link. Promote only the behavior actually accepted without deleting broader criteria; otherwise preserve Partial.
 
-**Next task: G0.1 — tenant-safe freeze authorization.** Inspect the latest branch diff, add a failing two-tenant test, fix the shared policy/service boundary and prove allowed/denied paths. Do not implement another module concurrently.
+**Next task: G0.0 — APP_KEY containment and deployment fingerprint verification.** Verify the incident change on its exact revision, preserve key material outside logs/Git, and record unresolved deployed environments and affected branches. Once repository containment passes, continue G0.1 while any unavailable runtime evidence remains an explicit release blocker. G0.1 requires a failing two-tenant test and allowed/denied freeze ownership paths. Do not implement unrelated modules concurrently.

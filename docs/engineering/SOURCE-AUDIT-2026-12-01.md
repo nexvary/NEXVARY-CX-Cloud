@@ -153,6 +153,10 @@ Documentation validation also found seven broken relative README links, includin
 
 The repository's default branch is `feature/stage-1-foundation`, not the active integration branch. Open PRs at review were #1, #3–#10; only #3, #7, #9 and #10 were Draft. Do not bulk-merge, close or change their state on the basis of this inventory. Branch/PR state must be fetched again at the next session.
 
+## Post-review correction — APP_KEY incident
+
+The initial targeted review omitted two committed historical PHPUnit application-key literals and did not establish that the existing verified-only secret scan could detect them. This was a gap in the review, not evidence of an incident-free repository. The subsequent [incident investigation](../security/APP-KEY-INCIDENT-2026-12-01.md) records the two values by fingerprints only, complete fetched-history coverage, runtime uncertainty, and the Docker build-context exposure path. G0.0 in the active queue supersedes the former first task. Removing source fixtures and passing CI do not establish that deployed keys were never reused or that exposed ciphertext is safe.
+
 ## Next handoff
 
-Use [AGENTS.md](../../AGENTS.md) and the [ordered closure queue](INTEGRATION-BACKLOG.md). One primary module may be in implementation at a time. Start with F02 authorization, then F01, then the remaining exposed trust boundaries; the queue specifies each bounded exit. An external blocker holds its exact gate, not all independent engineering work. Preserve the 226 IDs and 75-row release subset, record evidence type and exact commit, and never raise Verified counts for documentation edits or test names alone.
+Use [AGENTS.md](../../AGENTS.md) and the [ordered closure queue](INTEGRATION-BACKLOG.md). One primary module may be in implementation at a time. Start with G0.0 incident containment, then F02 authorization, F01 and the remaining exposed trust boundaries; the queue specifies each bounded exit. An external blocker holds its exact gate, not all independent engineering work. Preserve the 226 IDs and 75-row release subset, record evidence type and exact commit, and never raise Verified counts for documentation edits or test names alone.

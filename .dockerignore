@@ -1,0 +1,23 @@
+# Build from source only. Runtime secrets are injected/mounted after the build.
+.git
+**/.env
+**/.env.*
+!.env.example
+!.env.docker.example
+**/node_modules
+**/vendor
+storage
+bootstrap/cache
+public/build
+public/hot
+public/storage
+coverage
+.phpunit.cache
+.phpunit.result.cache
+visual-evidence
+**/*.pem
+**/*.key
+**/*.crt
+**/secrets.json
+**/db-password.txt
+**/install-token.txt

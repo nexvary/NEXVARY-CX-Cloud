@@ -8,6 +8,8 @@ on:
       - 'compose.dev.yaml'
       - 'composer.json'
       - 'composer.lock'
+      - '.dockerignore'
+      - 'scripts/qa-docker-context.sh'
       - 'docker/**'
       - 'rtc-bridge/**'
       - 'app/**'
@@ -50,6 +52,8 @@ on:
       - 'compose.dev.yaml'
       - 'composer.json'
       - 'composer.lock'
+      - '.dockerignore'
+      - 'scripts/qa-docker-context.sh'
       - 'docker/**'
       - 'rtc-bridge/**'
       - 'app/**'
@@ -145,6 +149,7 @@ jobs:
           set -euo pipefail
 
           APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::${APP_KEY}"
           DB_PASSWORD="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
           REDIS_PASSWORD="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
           FS_ESL_PASSWORD="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
@@ -234,6 +239,22 @@ jobs:
         run: |
           docker compose --env-file deploy/.env build --pull app rtc-bridge
         timeout-minutes: 15
+
+      - name: Verify application image contains no runtime key files
+        run: |
+          set -euo pipefail
+          APP_IMAGE="$(docker compose --env-file deploy/.env config --images app)"
+          [[ -n "$APP_IMAGE" && "$APP_IMAGE" != *$'\n'* ]]
+          docker run --rm --pull=never --network none --read-only --entrypoint sh "$APP_IMAGE" -ec '
+            root=/var/www/nexvary-cx
+            for path in .env deploy/.env storage/installation-settings bootstrap/cache/config.php .git; do
+              test ! -e "$root/$path" && test ! -L "$root/$path"
+            done
+            for path in artisan bootstrap/app.php config/app.php public/build/manifest.json; do
+              test -f "$root/$path"
+            done
+            echo "PASS: unmounted application image has no runtime environment or cached key files."
+          '
 
       # ── Start the stack ────────────────────────────────────────────────────
       - name: Restrict ESL access to the test runner and Docker bridge

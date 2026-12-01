@@ -10,7 +10,7 @@ This section gives the current execution order without removing the mandatory CX
 
 ### Read these references in order
 
-1. This charter, then [current source findings](docs/engineering/SOURCE-AUDIT-2026-12-01.md) and [active module closure queue](docs/engineering/INTEGRATION-BACKLOG.md).
+1. This charter, the urgent [APP_KEY incident](docs/security/APP-KEY-INCIDENT-2026-12-01.md), then [current source findings](docs/engineering/SOURCE-AUDIT-2026-12-01.md) and [active module closure queue](docs/engineering/INTEGRATION-BACKLOG.md).
 2. Relevant stable rows in [FEATURE-PARITY](docs/FEATURE-PARITY.md), the [V1 release subset](docs/V1_RELEASE_SCOPE.md), [native parity](docs/WEB-ANDROID-PARITY.md) and [external gates](docs/ACCEPTANCE-BLOCKERS.md).
 3. Latest relevant entries in [DEVELOPMENT-LOG](docs/DEVELOPMENT-LOG.md), then the actual route, authorization, model/schema, shared service, UI and tests for the selected module.
 
@@ -18,7 +18,8 @@ Current code and scoped executed evidence determine behavior. The active queue g
 
 ### Start and continue
 
-- **Next primary task: G0.1 in the active queue — tenant-safe emergency-freeze authorization.** Add a failing two-tenant regression, correct the shared ownership boundary and verify allowed/denied paths before side effects. Freeze enforcement on actual calls is a separate acceptance gate.
+- **Next primary task: G0.0 — contain and verify the APP_KEY incident.** Two historical PHPUnit key literals were missed by the preceding review. Follow the incident record: remove committed fixtures, generate process-local test keys, isolate test configuration caches, run the tracked-tree key guard, exclude runtime secrets from Docker contexts, and verify the exact changed revision in CI. Match deployed current/previous-key fingerprints through the read-only checker; never publish key values or rotate an installation blindly. Repository containment does not prove runtime remediation or erase public history.
+- After G0.0 repository gates pass and any unavailable deployment evidence is recorded as an explicit release blocker, continue **G0.1 — tenant-safe emergency-freeze authorization**. Add a failing two-tenant regression, enforce the shared ownership boundary and verify allowed/denied paths before side effects. Actual call blocking remains G0.6. Do not describe the incident as closed without its deployment and exposure evidence.
 - Then close the other exposed boundaries: ticket tenancy/schema, RTC authorization/input/TURN containment, safe schedule XML, tariff/mobile scope authorization and the webhook middleware/event contract. Reachable security defects remain blockers even in product modules outside V1.
 - After that, finish dependency-ready near-complete work: installer entry/report truth, truthful gateway reload, forwarding variants, two-endpoint NAT/TLS/SRTP, session/device lifecycle, native ring groups/IVR and SIP-profile recovery. Follow the queue for subsequent contact-center, recordings, messaging, CRM, billing, builder, fax/email, operations and optional AI modules.
 - Keep **one primary module under implementation**. Read-only reviews and independent evidence gathering may run concurrently, with one writer per changed file. For each module define stable IDs, observable outcome, remaining code, negative cases, applicable native operations, evidence and exit criteria before edits. Do not start unrelated feature work while an unblocked acceptance contract is unfinished.
