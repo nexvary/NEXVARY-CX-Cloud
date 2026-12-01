@@ -192,6 +192,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/records/export', [CallRecordController::class, 'export'])->name('records.export');
         Route::get('/records',   [CallRecordController::class, 'index'])->name('records');
         Route::get('/recordings',[CallRecordController::class, 'recordings'])->name('recordings');
+        Route::get('/recordings/{record}/media', [CallRecordController::class, 'recordingMedia'])
+            ->middleware('nexvary.admin')->whereUuid('record')->name('recordings.media');
     });
 
     Route::redirect('/reports', '/call-center/records')->name('reports');

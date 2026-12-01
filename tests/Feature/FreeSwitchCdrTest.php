@@ -133,3 +133,48 @@ it('renders a protected native CDR configuration with explicit TLS verification'
         $fs::deleteDirectory($root);
     }
 });
+
+it('serves WAV media only to the owning tenant administrator and rejects a linked file', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $ownAdmin = App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+    $otherAdmin = App\Models\User::factory()->create(['tenant_id' => $foreign->id]);
+    $staff = App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+    $role = Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    $ownAdmin->assignRole($role);
+    $otherAdmin->assignRole($role);
+    $uuid = (string) Str::uuid();
+    $root = sys_get_temp_dir().'/nexvary-recordings-'.Str::uuid();
+    $path = "{$root}/{$tenant->id}/{$uuid}.wav";
+    $files = Illuminate\Support\Facades\File::class;
+    $files::ensureDirectoryExists(dirname($path), 0700);
+    file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+    config(['nexvary.freeswitch.recordings_dir' => $root]);
+    $record = CallRecord::create([
+        'tenant_id' => $tenant->id, 'uuid' => $uuid, 'recording_path' => $path, 'direction' => 'outbound',
+        'caller_id_number' => '1001', 'destination_number' => '1002', 'started_at' => now(), 'ended_at' => now(),
+    ]);
+    $url = route('call_center.recordings.media', $record->id);
+
+    try {
+        $this->actingAs($staff)->get($url)->assertForbidden();
+        $this->actingAs($otherAdmin)->get($url)->assertNotFound();
+        $this->actingAs($ownAdmin)->get($url)->assertOk()
+            ->assertHeader('Content-Type', 'audio/wav')
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->get($url.'?download=1')->assertDownload("{$uuid}.wav");
+        expect($record->toArray())->not->toHaveKey('recording_path');
+
+        $elsewhere = "{$root}/outside.wav";
+        rename($path, $elsewhere);
+        symlink($elsewhere, $path);
+        $this->get($url)->assertNotFound();
+        unlink($path);
+
+        file_put_contents($path, 'mislabelled');
+        $this->get($url)->assertNotFound();
+    } finally {
+        $files::deleteDirectory($root);
+    }
+});

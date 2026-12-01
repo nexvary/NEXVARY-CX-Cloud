@@ -19,6 +19,9 @@ return [
         'conf_dir'     => env('FREESWITCH_CONF_DIR', '/etc/freeswitch'),
         'manage_tenant_xml' => env('FREESWITCH_MANAGE_TENANT_XML', false),
         'log_dir'      => env('FREESWITCH_LOG_DIR', '/var/log/freeswitch'),
+        'recordings_dir' => env('FREESWITCH_RECORDINGS_DIR',
+            env('FREESWITCH_CONF_DIR') === '/usr/local/freeswitch/conf'
+                ? '/usr/local/freeswitch/recordings' : '/var/lib/freeswitch/recordings'),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),
     ],

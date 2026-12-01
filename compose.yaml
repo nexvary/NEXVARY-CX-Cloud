@@ -78,6 +78,7 @@ services:
       - app_cache:/var/www/nexvary-cx/bootstrap/cache
       # Populate the shared public assets volume; nginx reads from it
       - app_public:/var/www/nexvary-cx-public
+      - fs_recordings:/var/lib/freeswitch/recordings:ro
       # YAML merge (<<:) does not merge sequence values — the anchor's volumes:
       # list is completely replaced by the service's own list, so fs_conf must
       # be declared here explicitly or FusionPbxConfigService cannot write configs.

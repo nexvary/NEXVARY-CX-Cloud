@@ -101,8 +101,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX04-006 | Operator panel / live calls | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Live.tsx` | [L12] live call listing scoped to tenant; [L3] managed count | Verify full operator controls and scalability with sustained concurrent calls. |
 | CX04-007 | Authorized hangup | Verified | `app/Http/Controllers/PBX/CallRecordController.php`, `app/Services/PBX/ActiveCallService.php`, `tests/Feature/PBX/ActiveCallTest.php` | [L12] role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback | — |
 | CX04-008 | CDR | Verified | `app/Http/Controllers/Webhooks/FreeSwitchCdrController.php`, `app/Console/Commands/PBX/PruneCallRecords.php`, `tests/Feature/FreeSwitchCdrTest.php` | [L22] and [L24] authentic inbound and outbound CDRs over HTTPS and [L51] native installer configuration rendering, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression | Recording retention remains under CX04-010. |
-| CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | [L93] native recordings metadata scoped to the owning tenant | Implement and verify consent-controlled capture and authorized media retrieval. |
-| CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | Static inventory [T], recorded-call query | Verify access enforcement, retention and deletion. |
+| CX04-009 | Consent-aware recording | Partial | `app/Http/Controllers/PBX/CallRecordController.php`, `resources/js/pages/CallCenter/Recordings.tsx` | [L93] scoped metadata, [L101] application served the actual FreeSWITCH WAV to the owning administrator with RTP evidence | Implement and verify production consent policies before starting capture. |
+| CX04-010 | Recording access and retention | Partial | `app/Http/Controllers/PBX/CallRecordController.php` | [L101] tenant-authorized playback and download, staff denial, foreign tenant denial and symlink checks | Define and verify retention and controlled deletion. |
 | CX04-011 | Audio / video conferences | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX04-012 | Voicemail | Partial | `resources/js/pages/PBX/Voicemail/Index.tsx`, `routes/web.php` | Static inventory [T], application surface | Record, play and delete voicemail in a tenant lab. |
 | CX04-013 | Voicemail-to-email | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -426,6 +426,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l98"></a>L98 | Native Ubuntu and FreeSWITCH proved verified TLS 1.2, mandatory SRTP on an app-managed listener and two-way audio through an isolated source-NAT router. A generic provision was downloaded over HTTPS and used for SIP registration. Foreign assignment, stale links and disabled links were rejected. | [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Secure media and device tests](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-secure-media-and-device-provisioning) |
 | <a id="l99"></a>L99 | Native Ubuntu performed tenant-scoped forwarding and ordered Follow Me through FreeSWITCH. Each call reached the authorized endpoint and carried two-way RTP. PostgreSQL stored a matching CDR for each. | [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Forward and Follow Me](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-native-call-forwarding) |
 | <a id="l100"></a>L100 | Native Ubuntu created English and Arabic IVR menus over HTTPS. SIPp sent an allowed digit on each call. The decoded PCMU waveforms matched the selected speech clips, and both calls produced tenant CDRs. | [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Native bilingual IVR](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-native-bilingual-ivr) |
+| <a id="l101"></a>L101 | Native Ubuntu recorded a synthetic SIP call on FreeSWITCH. Authenticated HTTPS returned the same WAV and supported byte ranges. A tenant staff account and a foreign administrator could not retrieve the file. | [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Native recording access](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-native-recording-access) |
 
 [T]: #t
 [A7]: #a7
@@ -532,3 +533,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L98]: #l98
 [L99]: #l99
 [L100]: #l100
+[L101]: #l101

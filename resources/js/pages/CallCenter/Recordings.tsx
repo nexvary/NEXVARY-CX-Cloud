@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
 import { Mic, Play, Download } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -8,11 +8,11 @@ interface Recording {
   caller_id_number: string;
   destination_number: string;
   duration_seconds: number;
-  recording_path: string;
   started_at: string;
 }
 
 interface Props {
+  can_access_media: boolean;
   records: {
     data: Recording[];
     current_page: number;
@@ -27,7 +27,9 @@ const fmtDuration = (s: number) => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records }) => {
+const RecordingsPage: React.FC<Props> = ({ records, can_access_media }) => {
+  const [playing, setPlaying] = useState<string | null>(null);
+
   return (
     <AppLayout title="Call Recordings">
       <Head title="Call Recordings" />
@@ -67,18 +69,20 @@ const RecordingsPage: React.FC<Props> = ({ records }) => {
                   <td className="text-nx-secondary">{fmtDuration(r.duration_seconds)}</td>
                   <td className="text-xs text-nx-muted">{r.started_at}</td>
                   <td>
-                    <div className="flex items-center justify-end gap-2 pe-2">
-                      <button className="nx-btn-ghost p-1.5" title="Play recording">
-                        <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
-                      </button>
-                      <a
-                        href={`/recordings/${r.id}/download`}
-                        className="nx-btn-ghost p-1.5"
-                        title="Download"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
+                    {can_access_media && (
+                      <div className="flex items-center justify-end gap-2 pe-2">
+                        {playing === r.id
+                          ? <audio controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label="Call recording" />
+                          : (
+                            <button className="nx-btn-ghost p-1.5" title="Play recording" onClick={() => setPlaying(r.id)}>
+                              <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
+                            </button>
+                          )}
+                        <a href={`/call-center/recordings/${r.id}/media?download=1`} className="nx-btn-ghost p-1.5" title="Download">
+                          <Download className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

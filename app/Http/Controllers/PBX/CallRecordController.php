@@ -10,6 +10,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CallRecordController extends Controller
@@ -96,6 +99,36 @@ class CallRecordController extends Controller
 
         return Inertia::render('CallCenter/Recordings', [
             'records' => $records,
+            'can_access_media' => $request->user()->tenant_id !== null && $request->user()->hasAnyRole(['admin', 'superadmin']),
         ]);
+    }
+
+    public function recordingMedia(Request $request, string $record): BinaryFileResponse
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_unless($tenantId !== null && Str::isUuid($tenantId), 404);
+        $call = CallRecord::forTenant($tenantId)->findOrFail($record);
+        abort_unless(Str::isUuid($call->uuid), 404);
+
+        $root = rtrim(config('nexvary.freeswitch.recordings_dir'), '/');
+        $file = "{$root}/{$tenantId}/{$call->uuid}.wav";
+        abort_unless($root !== '' && $call->recording_path === $file
+            && realpath($file) === $file && is_file($file) && is_readable($file), 404);
+
+        $header = file_get_contents($file, length: 12);
+        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
+
+        $response = response()->file($file, [
+            'Content-Type' => 'audio/wav',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+        $response->setPrivate();
+        $response->setContentDisposition(
+            $request->boolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
+            "{$call->uuid}.wav"
+        );
+
+        return $response;
     }
 }
