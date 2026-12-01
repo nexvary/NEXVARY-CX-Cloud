@@ -52,3 +52,7 @@ storage/setup-*
 **/.secrets
 storage/installed
 storage/installation.lock
+**/*.log
+**/*.sql.bak
+**/service-account.json
+storage/.nexvary-initialized
