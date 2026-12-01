@@ -163,6 +163,13 @@ jobs:
           REVERB_APP_SECRET="$(openssl rand -hex 32)"
           INSTALL_SECRET="$(openssl rand -hex 32)"
 
+          for credential in "$APP_KEY" "${APP_KEY#base64:}" "$DB_PASSWORD" "$REDIS_PASSWORD" \
+            "$FS_ESL_PASSWORD" "$CI_SIP_PASS_A" "$CI_SIP_PASS_B" "$RTC_BRIDGE_TOKEN" \
+            "$REVERB_APP_KEY" "$REVERB_APP_SECRET" "$INSTALL_SECRET"; do
+            printf '::add-mask::%s\n' "$credential"
+          done
+
+          umask 077
           mkdir -p deploy
 
           # APP_ENV=ci is added explicitly — .env.docker.example has APP_ENV=production
@@ -193,10 +200,7 @@ jobs:
           }
           echo "deploy/.env written (APP_ENV=ci confirmed)"
 
-          # Export secrets needed in later steps — mask all credentials immediately
-          echo "::add-mask::${FS_ESL_PASSWORD}"
-          echo "::add-mask::${CI_SIP_PASS_A}"
-          echo "::add-mask::${CI_SIP_PASS_B}"
+          # Export the already masked secrets needed in later steps.
           echo "FS_ESL_PASSWORD=${FS_ESL_PASSWORD}" >> "$GITHUB_ENV"
           echo "CI_SIP_PASS_A=${CI_SIP_PASS_A}" >> "$GITHUB_ENV"
           echo "CI_SIP_PASS_B=${CI_SIP_PASS_B}" >> "$GITHUB_ENV"

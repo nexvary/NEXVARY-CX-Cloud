@@ -160,9 +160,19 @@ services:
       context: rtc-bridge
       dockerfile: Dockerfile
     image: nexvary-cx-rtc-bridge:${APP_VERSION:-latest}
-    env_file: deploy/.env
     environment:
       RTC_BIND_ADDRESS: "0.0.0.0"
+      RTC_BRIDGE_PORT: "${RTC_BRIDGE_PORT:-3000}"
+      RTC_BRIDGE_TOKEN: "${RTC_BRIDGE_TOKEN:-}"
+      RTC_TLS: "${RTC_TLS:-}"
+      RTC_TLS_CERT: "${RTC_TLS_CERT:-/etc/nexvary-cx/rtc/cert.pem}"
+      RTC_TLS_KEY: "${RTC_TLS_KEY:-/etc/nexvary-cx/rtc/key.pem}"
+      FREESWITCH_WS_PORT: "${FREESWITCH_WS_PORT:-5066}"
+      FREESWITCH_WSS_PORT: "${FREESWITCH_WSS_PORT:-7443}"
+      STUN_SERVER: "${STUN_SERVER:-stun:stun.l.google.com:19302}"
+      TURN_SERVER: "${TURN_SERVER:-}"
+      TURN_USER: "${TURN_USER:-}"
+      TURN_CREDENTIAL: "${TURN_CREDENTIAL:-}"
       # FreeSWITCH is on the host network; reach it via host.docker.internal
       FREESWITCH_HOST: "host.docker.internal"
     networks:
@@ -180,7 +190,6 @@ services:
   # ── PostgreSQL 16 ───────────────────────────────────────────────────────────
   postgres:
     image: postgres:16-bookworm
-    env_file: deploy/.env
     environment:
       POSTGRES_DB:       "${DB_DATABASE:-nexvary_cx}"
       POSTGRES_USER:     "${DB_USERNAME:-nexvary_cx}"
@@ -203,18 +212,20 @@ services:
   # ── Redis 7 ─────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-bookworm
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}",
-              "--bind", "0.0.0.0", "--loglevel", "warning"]
-    env_file: deploy/.env
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+    command:
+      - sh
+      - -ec
+      - 'exec /usr/local/bin/docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD" --bind 0.0.0.0 --loglevel warning'
     volumes:
       - redis_data:/data
     # No host port: app services use Docker DNS (REDIS_HOST=redis).
-    # Redis binds to 127.0.0.1 inside the container (container loopback only).
     networks:
       - nexvary-net
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
       interval: 10s
       timeout: 3s
       start_period: 10s
@@ -229,8 +240,9 @@ services:
     # No build: section — this image must come from GHCR.
     # To build locally for development: docker compose -f compose.yaml -f compose.dev.yaml build freeswitch
     network_mode: host
-    env_file: deploy/.env
     environment:
+      DOMAIN: "${DOMAIN:-}"
+      FREESWITCH_ESL_PASSWORD: "${FREESWITCH_ESL_PASSWORD:-}"
       FREESWITCH_CONF_DIR: "/etc/freeswitch"
       FREESWITCH_LOG_DIR:  "/var/log/freeswitch"
     volumes:
@@ -243,7 +255,7 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL",
-             "fs_cli -H 127.0.0.1 -P 8021 -p \"${FREESWITCH_ESL_PASSWORD:-}\" -x 'status' 2>/dev/null | grep -q 'UP' || exit 1"]
+             "fs_cli -H 127.0.0.1 -P 8021 -p \"$$FREESWITCH_ESL_PASSWORD\" -x 'status' 2>/dev/null | grep -q 'UP' || exit 1"]
       interval: 30s
       timeout: 10s
       start_period: 120s

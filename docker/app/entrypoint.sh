@@ -10,7 +10,14 @@ DB_HOST="${DB_HOST:-postgres}"
 DB_PORT="${DB_PORT:-5432}"
 printf '[APP] Waiting for PostgreSQL at %s:%s...\n' "$DB_HOST" "$DB_PORT"
 for i in $(seq 1 30); do
-  if php -r "new PDO('pgsql:host=${DB_HOST};port=${DB_PORT};dbname=${DB_DATABASE:-nexvary_cx}','${DB_USERNAME:-nexvary_cx}','${DB_PASSWORD:-}');" 2>/dev/null; then
+  if php -r '
+    $host = getenv("DB_HOST") ?: "postgres";
+    $port = getenv("DB_PORT") ?: "5432";
+    $database = getenv("DB_DATABASE") ?: "nexvary_cx";
+    $user = getenv("DB_USERNAME") ?: "nexvary_cx";
+    $password = (string) getenv("DB_PASSWORD");
+    new PDO("pgsql:host={$host};port={$port};dbname={$database}", $user, $password);
+  ' 2>/dev/null; then
     printf '[APP] PostgreSQL ready\n'
     break
   fi
