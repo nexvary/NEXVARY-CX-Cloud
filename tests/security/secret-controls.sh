@@ -60,14 +60,18 @@ if [[ "${1:-}" == --docker ]]; then
   for relative in . rtc-bridge docker/freeswitch; do
     mkdir -p "$temporary/context"/{src,conf,deploy,backups}
     cp "$root/$relative/.dockerignore" "$temporary/context/"
-    touch "$temporary/context"/{package.json,package-lock.json,modules.conf,.env.example}
+    touch "$temporary/context"/{package.json,package-lock.json,modules.conf,.env.example,src/index.js,conf/expected.xml}
     touch "$temporary/context"/{.env.production,.envrc,deploy/.env,backups/database.dump,src/id_rsa,conf/private.pem}
     printf 'FROM scratch\nCOPY . /\n' |
-      docker build --file - --output "type=local,dest=$temporary/output" "$temporary/context" >"$temporary/docker.log" 2>&1
-    test -f "$temporary/output/package.json" || test -f "$temporary/output/modules.conf"
+      docker build --file - --output "type=local,dest=$temporary/output" "$temporary/context"
+    case "$relative" in
+      .) test -f "$temporary/output/.env.example" ;;
+      rtc-bridge) test -f "$temporary/output/src/index.js" ;;
+      docker/freeswitch) test -f "$temporary/output/conf/expected.xml" ;;
+    esac
     for path in .env.production .envrc deploy/.env backups/database.dump src/id_rsa conf/private.pem; do
       if [[ -e "$temporary/output/$path" ]]; then
-        echo 'A sensitive fixture entered the Docker build context.' >&2
+        printf 'Sensitive test fixture %s entered build context %s.\n' "$path" "$relative" >&2
         exit 1
       fi
     done
