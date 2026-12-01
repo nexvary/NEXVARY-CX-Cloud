@@ -102,7 +102,10 @@ class MobileController extends Controller
 
     public function extensions(Request $request): JsonResponse
     {
-        $extensions = Extension::latest()->get(['id', 'tenant_id', 'number', 'description', 'enabled']);
+        $extensions = Extension::latest()->get([
+            'id', 'tenant_id', 'number', 'description', 'enabled',
+            'forward_enabled', 'forward_destination', 'follow_me_destinations',
+        ]);
         $domains = Tenant::whereKey($extensions->pluck('tenant_id')->filter()->unique()->values()->all())
             ->get()->mapWithKeys(fn (Tenant $tenant) => [$tenant->id => $tenant->sipDomain()]);
         $registered = collect($this->pbx->getRegistrations())
@@ -113,6 +116,9 @@ class MobileController extends Controller
             'number'      => $e->number,
             'description' => $e->description,
             'enabled'     => $e->enabled,
+            'forward_enabled' => $e->forward_enabled,
+            'forward_destination' => $e->forward_destination,
+            'follow_me_destinations' => $e->follow_me_destinations ?? [],
             'registered'  => $e->enabled && isset($domains[$e->tenant_id])
                 && $registered->has($e->number . '@' . strtolower($domains[$e->tenant_id]))
                 && $this->pbx->hasSofiaContact($e->number, $domains[$e->tenant_id]) === true,
@@ -122,7 +128,12 @@ class MobileController extends Controller
         $canManage = $user->hasAnyRole(['superadmin', 'admin'])
             && ($user->tokenCan('mobile.extensions.manage') || $user->tokenCan('mobile.admin'));
 
-        return response()->json(['data' => $result, 'total' => $result->count(), 'can_manage' => $canManage]);
+        return response()->json([
+            'data' => $result,
+            'total' => $result->count(),
+            'can_manage' => $canManage,
+            'can_manage_routing' => $canManage && config('nexvary.freeswitch.manage_tenant_xml'),
+        ]);
     }
 
     // ── Active Calls ──────────────────────────────────────────────────────────

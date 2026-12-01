@@ -87,4 +87,11 @@
     <string name="monitoring_stale">The monitoring sample is unavailable or stale.</string>
     <string name="monitoring_outage">%1$s outage detected at %2$s</string>
     <string name="monitoring_recovery">%1$s recovered at %2$s</string>
+    <string name="extensions_routing">Call routing</string>
+    <string name="extensions_forward_all">Forward all calls</string>
+    <string name="extensions_forward_destination">Destination extension</string>
+    <string name="extensions_follow_me">Follow Me (comma separated)</string>
+    <string name="extensions_routing_save">Save routing</string>
+    <string name="extensions_routing_rejected">The server rejected the selected extensions.</string>
+    <string name="extensions_forwarding_to">Forwarding to %1$s</string>
 </resources>

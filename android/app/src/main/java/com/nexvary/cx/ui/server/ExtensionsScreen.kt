@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.lifecycle.ViewModel
 import com.nexvary.cx.R
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.model.ExtensionChange
+import com.nexvary.cx.data.model.ExtensionRouting
 import com.nexvary.cx.data.model.ExtensionsResponse
 import com.nexvary.cx.data.model.MobileExtension
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -48,6 +50,11 @@ class ExtensionsViewModel @Inject constructor(private val api: MobileApiService)
 
     suspend fun change(extension: MobileExtension, enabled: Boolean, password: String?) {
         val response = api.updateExtension(extension.id, ExtensionChange(enabled, password))
+        if (!response.isSuccessful) throw HttpException(response)
+    }
+
+    suspend fun route(extension: MobileExtension, routing: ExtensionRouting) {
+        val response = api.updateExtensionRouting(extension.id, routing)
         if (!response.isSuccessful) throw HttpException(response)
     }
 }
@@ -69,6 +76,7 @@ private fun errorLabel(status: Int): Int = when (status) {
 fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltViewModel()) {
     var result by remember { mutableStateOf<ExtensionsResponse?>(null) }
     var pending by remember { mutableStateOf<PendingExtensionChange?>(null) }
+    var routing by remember { mutableStateOf<MobileExtension?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(true) }
     var refresh by remember { mutableStateOf(0) }
@@ -119,6 +127,7 @@ fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltVi
                             Row {
                                 val toggleLabel = if (extension.enabled) R.string.extensions_disable else R.string.extensions_enable
                                 TextButton(
+                                    modifier = Modifier.testTag("extension-state-" + extension.number),
                                     enabled = !busy,
                                     onClick = { pending = PendingExtensionChange(extension, !extension.enabled, toggleLabel) },
                                 ) { Text(stringResource(toggleLabel)) }
@@ -129,6 +138,16 @@ fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltVi
                                     ) { Text(stringResource(R.string.extensions_rotate)) }
                                 }
                             }
+                        }
+                        if (response.canManageRouting) {
+                            if (extension.forwardEnabled && extension.forwardDestination != null) {
+                                Text(stringResource(R.string.extensions_forwarding_to, extension.forwardDestination))
+                            }
+                            TextButton(
+                                modifier = Modifier.testTag("extension-routing-" + extension.number),
+                                enabled = !busy,
+                                onClick = { routing = extension },
+                            ) { Text(stringResource(R.string.extensions_routing)) }
                         }
                         HorizontalDivider()
                     }
@@ -184,4 +203,77 @@ fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltVi
             },
         )
     }
+
+    routing?.let { extension ->
+        RoutingDialog(extension, onDismiss = { routing = null }) { change ->
+            routing = null
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    viewModel.route(extension, change)
+                    refresh++
+                } catch (failure: HttpException) {
+                    error = if (failure.code() == 422) R.string.extensions_routing_rejected else errorLabel(failure.code())
+                } catch (_: IOException) {
+                    error = R.string.extensions_failed
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutingDialog(extension: MobileExtension, onDismiss: () -> Unit, onSave: (ExtensionRouting) -> Unit) {
+    var forward by remember(extension) { mutableStateOf(extension.forwardEnabled) }
+    var number by remember(extension) { mutableStateOf(extension.forwardDestination.orEmpty()) }
+    var followMe by remember(extension) { mutableStateOf(extension.followMeDestinations.joinToString(", ")) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.extensions_routing) + " " + extension.number) },
+        text = {
+            Column {
+                Row {
+                    Checkbox(
+                        modifier = Modifier.testTag("extension-forward-enable"),
+                        checked = forward,
+                        onCheckedChange = { forward = it },
+                    )
+                    Text(stringResource(R.string.extensions_forward_all), modifier = Modifier.padding(top = 12.dp))
+                }
+                if (forward) {
+                    OutlinedTextField(
+                        modifier = Modifier.testTag("extension-forward-destination"),
+                        value = number,
+                        onValueChange = { number = it },
+                        label = { Text(stringResource(R.string.extensions_forward_destination)) },
+                        singleLine = true,
+                    )
+                }
+                OutlinedTextField(
+                    modifier = Modifier.testTag("extension-follow-me"),
+                    value = followMe,
+                    onValueChange = { followMe = it },
+                    label = { Text(stringResource(R.string.extensions_follow_me)) },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                modifier = Modifier.testTag("extension-routing-save"),
+                enabled = !forward || number.isNotBlank(),
+                onClick = {
+                    val targets = followMe.split(',').map(String::trim).filter(String::isNotEmpty)
+                    onSave(ExtensionRouting(forward, number.trim().takeIf { forward }, targets))
+                },
+            ) { Text(stringResource(R.string.extensions_routing_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.extensions_cancel)) }
+        },
+    )
 }

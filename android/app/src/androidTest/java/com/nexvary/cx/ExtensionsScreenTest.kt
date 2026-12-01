@@ -70,6 +70,9 @@ class ExtensionsScreenTest {
 
         override suspend fun serverStatus() = error("Not used in extension screen tests")
 
+        override suspend fun updateExtensionRouting(id: String, change: com.nexvary.cx.data.model.ExtensionRouting) =
+            error("Not used in extension lifecycle tests")
+
         override suspend fun exchangePairingToken(request: PairExchangeRequest) =
             error("Not used in extension screen tests")
     }

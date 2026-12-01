@@ -99,3 +99,26 @@ it('enrolls a gateway manager without granting extension or device administratio
     $token = \Laravel\Sanctum\PersonalAccessToken::findToken($issued);
     expect($token->abilities)->toBe(['mobile', 'mobile.trunks.manage']);
 });
+
+it('applies the same tenant and permission checks to mobile routing changes', function () {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $source = App\Models\Extension::factory()->create(['tenant_id' => $this->admin->tenant_id, 'number' => '1101']);
+    $foreign = App\Models\Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $route = fn ($extension) => '/api/mobile/v1/extensions/'.$extension->id.'/forward';
+    $readOnly = $this->admin->createToken('readonly', ['mobile'], now()->addHour());
+    $manager = $this->admin->createToken('routing-manager', ['mobile', 'mobile.extensions.manage'], now()->addHour());
+    $data = ['enabled' => true, 'number' => '1102', 'follow_me' => ['1103']];
+
+    $this->withToken($readOnly->plainTextToken)->postJson($route($source), $data)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($manager->plainTextToken)->postJson($route($foreign), $data)->assertNotFound();
+    auth()->forgetGuards();
+
+    $shared = Mockery::mock(App\Services\PBX\ExtensionService::class);
+    $shared->shouldReceive('setForward')->once()
+        ->with(Mockery::on(fn ($model) => $source->is($model)), '1102', ['1103'])
+        ->andReturn($source->fill(['forward_enabled' => true, 'forward_destination' => '1102', 'follow_me_destinations' => ['1103']]));
+    $this->app->instance(App\Services\PBX\ExtensionService::class, $shared);
+    $this->withToken($manager->plainTextToken)->postJson($route($source), $data)->assertOk()
+        ->assertJsonPath('number', '1102')->assertJsonPath('follow_me', ['1103']);
+});

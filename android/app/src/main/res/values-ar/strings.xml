@@ -81,4 +81,11 @@
     <string name="monitoring_stale">قراءة المراقبة غير متاحة أو قديمة.</string>
     <string name="monitoring_outage">رُصد انقطاع %1$s في %2$s</string>
     <string name="monitoring_recovery">عادت خدمة %1$s في %2$s</string>
+    <string name="extensions_routing">توجيه المكالمات</string>
+    <string name="extensions_forward_all">تحويل كل المكالمات</string>
+    <string name="extensions_forward_destination">امتداد الوجهة</string>
+    <string name="extensions_follow_me">تتبّع المكالمات (مفصولة بفواصل)</string>
+    <string name="extensions_routing_save">حفظ التوجيه</string>
+    <string name="extensions_routing_rejected">رفض الخادم الامتدادات المحددة.</string>
+    <string name="extensions_forwarding_to">التحويل إلى %1$s</string>
 </resources>

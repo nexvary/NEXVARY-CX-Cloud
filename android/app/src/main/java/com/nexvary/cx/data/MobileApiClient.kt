@@ -1,6 +1,7 @@
 package com.nexvary.cx.data
 
 import com.nexvary.cx.data.model.ExtensionChange
+import com.nexvary.cx.data.model.ExtensionRouting
 import com.nexvary.cx.data.model.ExtensionsResponse
 import com.nexvary.cx.data.model.OrganizationCreate
 import com.nexvary.cx.data.model.OrganizationLifecycle
@@ -24,6 +25,9 @@ interface MobileApiService {
 
     @POST("api/mobile/v1/extensions/{id}/enabled")
     suspend fun updateExtension(@Path("id") id: String, @Body change: ExtensionChange): retrofit2.Response<Unit>
+
+    @POST("api/mobile/v1/extensions/{id}/forward")
+    suspend fun updateExtensionRouting(@Path("id") id: String, @Body change: ExtensionRouting): retrofit2.Response<Unit>
 
     @POST("api/mobile/v1/pair/exchange")
     suspend fun exchangePairingToken(@Body request: PairExchangeRequest): PairExchangeResponse

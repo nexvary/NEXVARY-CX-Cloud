@@ -80,6 +80,11 @@ class FakeMobileApiService(
         change: com.nexvary.cx.data.model.ExtensionChange,
     ) = error("Not used in server status tests")
 
+    override suspend fun updateExtensionRouting(
+        id: String,
+        change: com.nexvary.cx.data.model.ExtensionRouting,
+    ) = error("Not used in server status tests")
+
     override suspend fun serverStatus(): ServerStatus {
         exception?.let { throw it }
         return ServerStatus(

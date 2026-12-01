@@ -11,7 +11,16 @@ source scripts/qa-android-emulator.sh
 
 compose=(docker compose --env-file deploy/.env)
 tls_fixture="$(mktemp -d "$RUNNER_TEMP/nexvary-android-tls.XXXXXX")"
-trap 'docker rm -f nexvary-android-tls >/dev/null 2>&1 || true; kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true; wait "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true; rm -rf "$tls_fixture"' EXIT
+cleanup_live_android() {
+  if declare -F cleanup_calls >/dev/null; then
+    cleanup_calls
+  fi
+  docker rm -f nexvary-android-tls >/dev/null 2>&1 || true
+  kill "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true
+  wait "$ANDROID_TEST_EMULATOR_PID" 2>/dev/null || true
+  rm -rf "$tls_fixture"
+}
+trap cleanup_live_android EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' \
   -keyout "$tls_fixture/key.pem" -out "$tls_fixture/cert.pem" 2>/dev/null
 cat > "$tls_fixture/proxy.conf" <<CONF
@@ -52,6 +61,7 @@ $token = $actor->createToken('ci-device-pair', ['mobile.pair', "mobile.pair.{$sc
 if ($scope === 'extensions') {
     $oldPassword = bin2hex(random_bytes(16));
     $app->make(App\Services\PBX\ExtensionService::class)->create(['number' => '7766', 'sip_password' => $oldPassword]);
+    $app->make(App\Services\PBX\ExtensionService::class)->create(['number' => '7767', 'sip_password' => $oldPassword]);
     printf("\nNX_ANDROID_FIXTURE %s %s\n", $token->plainTextToken, $oldPassword);
 
     return;
@@ -125,4 +135,23 @@ for scenario in register_ext register_expect_403; do
 done
 sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local -sf "$tls_fixture/register_expect_403.xml" -s 7766 -ap "$old_password" -m 1 -t u1 -timeout 15 >/dev/null
 sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local -sf "$tls_fixture/register_ext.xml" -s 7766 -ap "$replacement" -m 1 -t u1 -timeout 15 >/dev/null
-echo "PASS: live Android pairing, extension controls and replacement SIP credential"
+
+CI_SIP_PASS_A="$old_password"
+QA_SIP_REGISTER_SCENARIO="$tls_fixture/register_ext.xml"
+source scripts/qa-sip-call-fixture.sh
+endpoint a 7767 5337 6920 550
+domain=ci-android-device.pbx
+result=$(fs "originate {originate_timeout=6,absolute_codec_string=PCMU,domain_name=$domain}user/7766@$domain &echo()")
+[[ "$result" =~ ^\+OK[[:space:]]+([0-9a-f-]{36}) ]]
+call_uuid=${BASH_REMATCH[1]}
+channels+=("$call_uuid")
+[[ $(fs "uuid_getvar $call_uuid channel_name") == *"/7767@"* ]]
+read -r before_in before_out <<< "$(rtp "$call_uuid")"
+sleep 1
+read -r after_in after_out <<< "$(rtp "$call_uuid")"
+(( after_in > before_in && after_out > before_out ))
+printf 'Android-configured forward UUID %s reached 7767 with RTP %d/%d.\n' \
+  "$call_uuid" "$((after_in-before_in))" "$((after_out-before_out))"
+[[ $(fs "uuid_kill $call_uuid NORMAL_CLEARING") == +OK* ]]
+wait "${pids[-1]}"
+echo "PASS: live Android pairing, extension controls, replacement SIP credential and forward with bidirectional RTP"
