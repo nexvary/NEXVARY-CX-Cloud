@@ -2,6 +2,10 @@
 !Dockerfile
 !docker-entrypoint.sh
 !modules.conf
+!required-modules.txt
+!patches/
+patches/**
+!patches/local-audio-hold.patch
 !conf/
 conf/**
 !conf/**/*.xml
