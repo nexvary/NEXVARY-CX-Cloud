@@ -3,8 +3,13 @@
 namespace App\Services\PBX;
 
 use App\Models\CallFreeze;
+use App\Models\Scopes\TenantScope;
+use App\Models\Tenant;
 use App\Models\Trunk;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Checks and manages the Emergency Communications Freeze state.
@@ -61,72 +66,95 @@ class CallFreezeService
         return $this->isTenantFrozen($tenantId) || $this->isGatewayFrozen($trunkId);
     }
 
-    public function activeFreezes(?string $tenantId = null): \Illuminate\Database\Eloquent\Collection
+    public function managedTenants(User $actor): Builder
     {
-        return CallFreeze::active()
-            ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
-            ->with(['tenant', 'trunk', 'activatedByUser'])
-            ->latest('activated_at')
-            ->get();
+        $tenantId = $this->administrationTenantId($actor);
+
+        return Tenant::query()->when($tenantId !== null, fn (Builder $query) => $query->whereKey($tenantId));
+    }
+
+    public function managedGateways(User $actor): Builder
+    {
+        $tenantId = $this->administrationTenantId($actor);
+
+        return Trunk::withoutGlobalScope(TenantScope::class)->whereNotNull('tenant_id')
+            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId));
+    }
+
+    public function managedFreezes(User $actor): Builder
+    {
+        return CallFreeze::forAdministration($this->administrationTenantId($actor));
+    }
+
+    private function administrationTenantId(User $actor): ?string
+    {
+        abort_unless($actor->hasAnyRole(['superadmin', 'admin']), 403);
+        abort_if($actor->tenant_id === null && ! $actor->hasRole('superadmin'), 403);
+
+        return $actor->tenant_id;
     }
 
     // ── Activate ──────────────────────────────────────────────────────────────
 
-    public function activateTenantFreeze(string $tenantId, string $activatedBy, string $reason): CallFreeze
+    public function activateTenantFreeze(User $actor, string $tenantId, string $reason): CallFreeze
     {
         PbxMode::requireLocalManagement();
+        $tenant = $this->managedTenants($actor)->findOrFail($tenantId);
 
         $freeze = CallFreeze::create([
             'scope'        => 'tenant',
-            'tenant_id'    => $tenantId,
+            'tenant_id'    => $tenant->id,
             'trunk_id'     => null,
             'reason'       => $reason,
-            'activated_by' => $activatedBy,
+            'activated_by' => $actor->id,
             'activated_at' => now(),
             'active'       => true,
         ]);
 
-        $this->flushCache('tenant', $tenantId);
-        $this->writeFsDialplanCondition($tenantId, null);
+        $this->flushCache('tenant', $tenant->id);
+        $this->writeFsDialplanCondition($tenant->id, null);
 
         return $freeze;
     }
 
-    public function activateGatewayFreeze(string $trunkId, string $activatedBy, string $reason): CallFreeze
+    public function activateGatewayFreeze(User $actor, string $trunkId, string $reason): CallFreeze
     {
         PbxMode::requireLocalManagement();
 
-        $trunk = Trunk::findOrFail($trunkId);
+        $trunk = $this->managedGateways($actor)->findOrFail($trunkId);
 
         $freeze = CallFreeze::create([
             'scope'        => 'gateway',
             'tenant_id'    => $trunk->tenant_id,
-            'trunk_id'     => $trunkId,
+            'trunk_id'     => $trunk->id,
             'reason'       => $reason,
-            'activated_by' => $activatedBy,
+            'activated_by' => $actor->id,
             'activated_at' => now(),
             'active'       => true,
         ]);
 
-        $this->flushCache('gateway', $trunkId);
-        $this->writeFsDialplanCondition(null, $trunkId);
+        $this->flushCache('gateway', $trunk->id);
+        $this->writeFsDialplanCondition(null, $trunk->id);
 
         return $freeze;
     }
 
     // ── Deactivate ────────────────────────────────────────────────────────────
 
-    public function deactivate(string $freezeId, string $deactivatedBy): CallFreeze
+    public function deactivate(User $actor, string $freezeId): CallFreeze
     {
         PbxMode::requireLocalManagement();
 
-        $freeze = CallFreeze::active()->findOrFail($freezeId);
+        $freeze = DB::transaction(function () use ($actor, $freezeId) {
+            $freeze = $this->managedFreezes($actor)->actionable()->lockForUpdate()->findOrFail($freezeId);
+            $freeze->update([
+                'active'         => false,
+                'deactivated_by' => $actor->id,
+                'deactivated_at' => now(),
+            ]);
 
-        $freeze->update([
-            'active'          => false,
-            'deactivated_by'  => $deactivatedBy,
-            'deactivated_at'  => now(),
-        ]);
+            return $freeze;
+        });
 
         if ($freeze->scope === 'tenant') {
             $this->flushCache('tenant', $freeze->tenant_id);
@@ -136,7 +164,7 @@ class CallFreezeService
             $this->removeFsDialplanCondition(null, $freeze->trunk_id);
         }
 
-        return $freeze->fresh();
+        return $freeze;
     }
 
     // ── Cache ─────────────────────────────────────────────────────────────────

@@ -78,7 +78,6 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::middleware('nexvary.admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Admin\GuideController::class, 'index'])->name('index');
-        Route::get('/{module}', [\App\Http\Controllers\Admin\GuideController::class, 'show'])->name('show');
         Route::post('/contacts', [\App\Http\Controllers\Admin\GuideController::class, 'storeContact'])->name('contacts.store');
         Route::post('/select-tenant', [\App\Http\Controllers\Admin\GuideController::class, 'selectTenant'])->name('select_tenant');
         Route::post('/{module}/draft', [\App\Http\Controllers\Admin\ConfigurationController::class, 'store'])->name('draft.store');
@@ -87,7 +86,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/call-freeze',                           [CallFreezeController::class, 'index'])->name('call_freeze');
         Route::post('/call-freeze/tenant',                   [CallFreezeController::class, 'activateTenant'])->middleware(RequireLocalPbx::class)->name('call_freeze.tenant');
         Route::post('/call-freeze/gateway',                  [CallFreezeController::class, 'activateGateway'])->middleware(RequireLocalPbx::class)->name('call_freeze.gateway');
-        Route::post('/call-freeze/{freeze}/deactivate',      [CallFreezeController::class, 'deactivate'])->middleware(RequireLocalPbx::class)->name('call_freeze.deactivate');
+        Route::post('/call-freeze/{freeze}/deactivate',      [CallFreezeController::class, 'deactivate'])->whereUuid('freeze')->middleware(RequireLocalPbx::class)->name('call_freeze.deactivate');
+
+        Route::get('/{module}', [\App\Http\Controllers\Admin\GuideController::class, 'show'])->name('show');
     });
 
     // ── PBX ───────────────────────────────────────────────────────────────
