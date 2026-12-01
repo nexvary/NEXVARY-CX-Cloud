@@ -41,6 +41,7 @@ it('POST /forgot-password rejects an invalid email format', function () {
 // ── Reset password ────────────────────────────────────────────────────────────
 
 it('valid reset token changes the password and redirects to login', function () {
+    $newPassword = 'Reset!'.bin2hex(random_bytes(8));
     Notification::fake();
     $user = User::factory()->create(['email' => 'bob@example.test']);
 
@@ -49,29 +50,31 @@ it('valid reset token changes the password and redirects to login', function () 
     $this->post('/reset-password', [
             'token'                 => $token,
             'email'                 => 'bob@example.test',
-            'password'              => 'NewStrongPass1',
-            'password_confirmation' => 'NewStrongPass1',
+            'password'              => $newPassword,
+            'password_confirmation' => $newPassword,
         ])
         ->assertRedirect('/login');
 
     // Password was updated
     $user->refresh();
-    expect(Hash::check('NewStrongPass1', $user->password))->toBeTrue();
+    expect(Hash::check($newPassword, $user->password))->toBeTrue();
 });
 
 it('invalid reset token returns an error', function () {
+    $newPassword = 'Reset!'.bin2hex(random_bytes(8));
     $user = User::factory()->create(['email' => 'carol@example.test']);
 
     $this->post('/reset-password', [
             'token'                 => 'this-is-not-a-valid-token',
             'email'                 => 'carol@example.test',
-            'password'              => 'NewStrongPass1',
-            'password_confirmation' => 'NewStrongPass1',
+            'password'              => $newPassword,
+            'password_confirmation' => $newPassword,
         ])
         ->assertSessionHasErrors('email');
 });
 
 it('reset token is single-use — a second attempt with the same token fails', function () {
+    $newPassword = 'Reset!'.bin2hex(random_bytes(8));
     Notification::fake();
     $user = User::factory()->create(['email' => 'dave@example.test']);
     $token = Password::createToken($user);
@@ -88,8 +91,8 @@ it('reset token is single-use — a second attempt with the same token fails', f
     $this->post('/reset-password', [
         'token'                 => $token,
         'email'                 => 'dave@example.test',
-        'password'              => 'SecondNewPass1',
-        'password_confirmation' => 'SecondNewPass1',
+        'password'              => $newPassword,
+        'password_confirmation' => $newPassword,
     ])->assertSessionHasErrors('email');
 });
 
@@ -120,6 +123,7 @@ it('password confirmation mismatch fails', function () {
 });
 
 it('reset regenerates remember_token to invalidate remember-me sessions', function () {
+    $newPassword = 'Reset!'.bin2hex(random_bytes(8));
     Notification::fake();
     $user = User::factory()->create(['email' => 'grace@example.test']);
     $originalRemember = $user->remember_token;
@@ -128,8 +132,8 @@ it('reset regenerates remember_token to invalidate remember-me sessions', functi
     $this->post('/reset-password', [
         'token'                 => $token,
         'email'                 => 'grace@example.test',
-        'password'              => 'NewStrongPass1',
-        'password_confirmation' => 'NewStrongPass1',
+        'password'              => $newPassword,
+        'password_confirmation' => $newPassword,
     ]);
 
     $user->refresh();

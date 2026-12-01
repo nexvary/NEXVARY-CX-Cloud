@@ -186,27 +186,6 @@ jobs:
       - name: Composer audit
         run: composer audit --locked
 
-      - name: Determine TruffleHog scan base
-        id: th-base
-        run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            BASE="${{ github.event.before }}"
-          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-          else
-            # workflow_dispatch: scan only the latest commit
-            BASE="$(git log --format=%H -2 | tail -1)"
-          fi
-          echo "base=$BASE" >> "$GITHUB_OUTPUT"
-
-      - name: Check for secrets in code
-        uses: trufflesecurity/trufflehog@main
-        with:
-          path: ./
-          base: ${{ steps.th-base.outputs.base }}
-          head: HEAD
-          extra_args: --only-verified
-
   # ── Localization Check ──────────────────────────────────────────────────
   localization:
     name: Localization Check

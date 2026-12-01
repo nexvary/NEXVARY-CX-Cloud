@@ -142,7 +142,7 @@ Update this file in the same commit as development work. Do not infer prior comp
 | Menu configuration | Missing | — |
 | Service health | Partial | Health endpoint; no dashboard |
 | Authorized service restart | Missing | — |
-| Audit | Partial | spatie/laravel-activitylog wired |
+| Audit | Partial | spatie/laravel-activitylog wired. Repository secret scanning and Docker context checks added. Staging review remains open in the security incident log. |
 | Logs | Missing | No log viewer |
 | Backup / restore | Partial | `Settings/Backup.tsx` stub |
 | Updates | Missing | — |

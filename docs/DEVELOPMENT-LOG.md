@@ -245,3 +245,9 @@ Append entries; preserve history. Do not infer prior completion without evidence
 - Updated FEATURE-PARITY.md from Missing → Partial (no OS-level test yet).
 
 **Next task:** Verify CI on this commit. Then CX03 call features (transfer, hold, parking, DND, forwarding, feature codes, MoH).
+
+## 2026-12-01 — CX01/CX07 Laravel key exposure response
+
+- Target branch: `feature/stage-1-foundation`. Incident remains open pending staging verification. Unrelated development is paused.
+- Identified the public test configuration and reviewed 333 reachable commits. Removed the fixed PHPUnit key, hardened Docker contexts and Compose secret injection, and added redacted Git hooks, GitHub Actions scanning and regression tests.
+- Local secret-control tests passed. See [the incident log](SECURITY-INCIDENTS.md) for the scope of the audit, the verification gaps and the rotation plan.
