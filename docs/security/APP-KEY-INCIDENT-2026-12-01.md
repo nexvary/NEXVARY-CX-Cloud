@@ -8,7 +8,7 @@ The owner supplied a GitGuardian alert identifying a Laravel application key in 
 
 These are confirmed source findings. They are **not evidence of a successful intrusion**, unauthorized decryption, or production use of either value. Deployment use remains unverified. The exact GitGuardian occurrence has not yet been correlated with its detector record, file, commit, and fingerprint. The email's reported push time does not establish the first source introduction or the first public exposure time.
 
-Repository containment is implemented in `a13c344c884ca488b0a887150d4683b074e9b371`; its Cloud CI run passed. The actual application-image build gate and deployed-environment checks remain separate. This document does not claim that the alert is closed or that deployed keys have been rotated. No live deployment was accessed or changed during this investigation.
+Repository containment is implemented in `a13c344c884ca488b0a887150d4683b074e9b371`; its Cloud CI run passed. The corrected application-image gate passed on `014a0f3`; the full stack/media run and deployed-environment checks remain separate. This document does not claim that the alert is closed or that deployed keys have been rotated. No live deployment was accessed or changed during this investigation.
 
 ## Evidence baseline and coverage
 
@@ -114,7 +114,7 @@ The following changes form the local containment batch. Their presence or design
 | PHPUnit bootstrap | Replace the committed key with a fresh cryptographically random 32-byte key per test process. Require testing mode; synchronize the test environment and key across PHP environment stores; clear inherited previous keys; isolate the configuration-cache path so a deployed cache cannot restore an installation key. | Local implementation completed, including synchronized APP_ENV and a random absent APP_CONFIG_CACHE path; hosted PHP passed on `a13c344` in Cloud CI 46751213580 |
 | Encryption regression coverage | Verify effective application-key identity using boolean assertions, key length, independent process fingerprints, empty previous keys, an encryption round trip, and rejection outside testing. Assertions must not print key values when they fail. | Passed on `a13c344` in Cloud CI 46751213580 |
 | Current-tree guard | `scripts/check-app-key-literals.py` rejects application-key literals across the current tracked source tree. `scripts/tests/test_app_key_literals.py` covers the guard's intended detections, and CI invokes both. | Implementation owner reports 15 local Python tests passed; hosted CI pending |
-| Docker context | Root `.dockerignore` excludes environment files, Git history, runtime data/caches, and private key material while retaining the two environment templates. The Dockerfile recreates required runtime directories and builds assets/dependencies in their designated stages. | Static compatibility reviewed; real context matcher passed on `a13c344`; full application-image probe pending |
+| Docker context | Root `.dockerignore` excludes environment files, Git history, runtime data/caches, and private key material while retaining the two environment templates. The Dockerfile recreates required runtime directories and builds assets/dependencies in their designated stages. | Static compatibility reviewed; real context matcher passed on `a13c344`; application-image build/probe passed on `014a0f3`; full stack/media result remains separate |
 | Docker CI probes | `scripts/qa-docker-context.sh` and its CI step check that runtime-secret probe files are excluded from the application context. | Implementation owner reports local shell syntax and ignore-rule fixture checks passed; actual hosted Docker verification pending |
 | Installed-application diagnostic | `scripts/check-installed-app-key.php` reads effective configuration and reports metadata for the current key and every previous-key slot, comparing decoded material against both known fingerprints. | Passed on `a13c344` in Cloud CI 46751213580; no deployment execution performed |
 
@@ -130,7 +130,7 @@ The current-tree guard is a prevention control for new source changes. It does n
 | Exact literal/decoded-byte comparison over reachable Git blobs | Completed; matches confined to historical PHPUnit configuration |
 | Local Python and shell checks for the remediation batch | Implementation owner reports 15 Python tests, `bash -n`, `git diff --check`, and local ignore-rule fixture checks passed; these are not PHP execution or Docker build evidence |
 | Hosted PHPUnit suite and diagnostic regression tests | Passed on `a13c344`: 348 tests / 2,572 assertions, including 13 diagnostic and 3 bootstrap cases |
-| Hosted Docker context probes and affected build checks | Context matcher passed on `a13c344`: 25 excluded / 13 retained; full application-image probe pending |
+| Hosted Docker context probes and affected build checks | Context matcher passed on `a13c344`: 25 excluded / 13 retained; application-image build/probe passed on `014a0f3`; full stack/media result remains separate |
 | Effective configuration of each deployed application/replica | Unverified; not accessed |
 | Existing workers, image layers, build caches, and distributed artifacts | Unverified; not inspected |
 | Exact GitGuardian occurrence correlation and disposition | Pending; alert remains open |
@@ -156,6 +156,17 @@ The staged current-tree guard additionally passed across **596 tracked files** b
 Docker Integration `46751824123` on `55e51fb` completed the application/RTC build successfully, then failed the new image-inspection step before recording a path-check result. The initial selector assumed `docker compose config --images app` returned one line, although the command can include dependency service images. That run does not prove that runtime files were found in the image and does not pass the image gate.
 
 The follow-up selects only `services.app.image` from Compose JSON without resolving service env-file contents into that output, resolves its local immutable image ID, and reports only the specific checked path on failure. The app build/image check now precedes the independent, potentially lengthy FreeSWITCH build so this containment check is resolved first. A new run must pass the corrected step before image acceptance is recorded; stack/media regression remains a separate result.
+
+## Accepted image boundary and current handoff — 014a0f3
+
+The corrected image probe passed on exact source/workflow commit `014a0f36793822690080c03b133461237a6bf09a`, tree `cf7f97b62d2a02f3f32747b9a72a1e53f2768357`:
+
+- [Cloud CI 46753654212](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46753654212) completed successfully on that SHA.
+- [Docker Integration job 143023221764 in run 46753653907](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46753653907/job/143023221764) passed `Build app and rtc-bridge images` and `Verify application image contains no runtime key files` at 21:54:57 UTC on 2026-12-01. The latter inspects the local immutable app image without Compose environment injection, mounts, networking or application startup: the five known runtime-secret/history paths are absent and the four required application/asset paths are present.
+- At that observation the rest of Docker Integration was still running, starting the independent FreeSWITCH acquisition/build. This receipt accepts only the two named steps. It does not claim the full media/native regression passed or inspect existing customer images.
+- The preceding failed run `46751824123` remains failed. Its selector assumption was corrected, not ignored or reclassified as success. Current-tree containment and the image boundary are implemented and verified; live-key matching, other affected active branches, old artifacts and exact alert disposition remain open release gates.
+
+The final handoff documentation commit may follow this tested revision. Report its documentation SHA separately from the source/workflow SHA actually tested. The updated Arabic execution prompt starts from these remaining gates and then G0.1, preserving the complete sequential module scope and the explicit release blocker.
 
 ## Read-only verification in a deployed environment
 
