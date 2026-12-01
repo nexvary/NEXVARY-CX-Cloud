@@ -2,7 +2,8 @@ name: Docker — Integration Tests
 
 on:
   push:
-    branches: [feature/stage-1-foundation, main]
+    # Exercise the exact integration source even while PR mergeability is pending.
+    branches: [feature/stage-1-foundation, feature/cx-engineering-integration, main]
     paths:
       - 'compose.yaml'
       - 'compose.dev.yaml'

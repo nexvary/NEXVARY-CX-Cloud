@@ -8,7 +8,7 @@ The owner supplied a GitGuardian alert identifying a Laravel application key in 
 
 These are confirmed source findings. They are **not evidence of a successful intrusion**, unauthorized decryption, or production use of either value. Deployment use remains unverified. The exact GitGuardian occurrence has not yet been correlated with its detector record, file, commit, and fingerprint. The email's reported push time does not establish the first source introduction or the first public exposure time.
 
-The remediation batch is under preparation and verification. This document does not claim that the alert is closed, that deployed keys have been rotated, or that PHPUnit or Docker validation has passed. No live deployment was accessed or changed during this history review.
+Repository containment is implemented in `a13c344c884ca488b0a887150d4683b074e9b371`; its Cloud CI run passed. The actual application-image build gate and deployed-environment checks remain separate. This document does not claim that the alert is closed or that deployed keys have been rotated. No live deployment was accessed or changed during this investigation.
 
 ## Evidence baseline and coverage
 
@@ -111,12 +111,12 @@ The following changes form the local containment batch. Their presence or design
 
 | Area | Change and intended result | Verification status in this document |
 | --- | --- | --- |
-| PHPUnit bootstrap | Replace the committed key with a fresh cryptographically random 32-byte key per test process. Require testing mode; synchronize the test environment and key across PHP environment stores; clear inherited previous keys; isolate the configuration-cache path so a deployed cache cannot restore an installation key. | Local implementation completed, including synchronized APP_ENV and a random absent APP_CONFIG_CACHE path; hosted PHP execution pending |
-| Encryption regression coverage | Verify effective application-key identity using boolean assertions, key length, independent process fingerprints, empty previous keys, an encryption round trip, and rejection outside testing. Assertions must not print key values when they fail. | Hosted PHP execution pending |
+| PHPUnit bootstrap | Replace the committed key with a fresh cryptographically random 32-byte key per test process. Require testing mode; synchronize the test environment and key across PHP environment stores; clear inherited previous keys; isolate the configuration-cache path so a deployed cache cannot restore an installation key. | Local implementation completed, including synchronized APP_ENV and a random absent APP_CONFIG_CACHE path; hosted PHP passed on `a13c344` in Cloud CI 46751213580 |
+| Encryption regression coverage | Verify effective application-key identity using boolean assertions, key length, independent process fingerprints, empty previous keys, an encryption round trip, and rejection outside testing. Assertions must not print key values when they fail. | Passed on `a13c344` in Cloud CI 46751213580 |
 | Current-tree guard | `scripts/check-app-key-literals.py` rejects application-key literals across the current tracked source tree. `scripts/tests/test_app_key_literals.py` covers the guard's intended detections, and CI invokes both. | Implementation owner reports 15 local Python tests passed; hosted CI pending |
-| Docker context | Root `.dockerignore` excludes environment files, Git history, runtime data/caches, and private key material while retaining the two environment templates. The Dockerfile recreates required runtime directories and builds assets/dependencies in their designated stages. | Static compatibility reviewed; executed Docker verification pending |
+| Docker context | Root `.dockerignore` excludes environment files, Git history, runtime data/caches, and private key material while retaining the two environment templates. The Dockerfile recreates required runtime directories and builds assets/dependencies in their designated stages. | Static compatibility reviewed; real context matcher passed on `a13c344`; full application-image probe pending |
 | Docker CI probes | `scripts/qa-docker-context.sh` and its CI step check that runtime-secret probe files are excluded from the application context. | Implementation owner reports local shell syntax and ignore-rule fixture checks passed; actual hosted Docker verification pending |
-| Installed-application diagnostic | `scripts/check-installed-app-key.php` reads effective configuration and reports metadata for the current key and every previous-key slot, comparing decoded material against both known fingerprints. | Hosted PHP execution pending; no deployment execution performed |
+| Installed-application diagnostic | `scripts/check-installed-app-key.php` reads effective configuration and reports metadata for the current key and every previous-key slot, comparing decoded material against both known fingerprints. | Passed on `a13c344` in Cloud CI 46751213580; no deployment execution performed |
 
 The preceding source audit missed both historical literals. Its existing TruffleHog workflow used `--only-verified`, which did not establish APP_KEY coverage or absence of an exposed key. The remediation adds the dedicated offline APP_KEY check; the generic scanner separately reports verified findings and verification errors with `--results=verified,unknown --fail-on-scan-errors`. This is not a claim that every unverified secret format is covered.
 
@@ -129,8 +129,8 @@ The current-tree guard is a prevention control for new source changes. It does n
 | Historical repository scan and branch inventory at the recorded baseline | Completed; scope and limitations recorded above |
 | Exact literal/decoded-byte comparison over reachable Git blobs | Completed; matches confined to historical PHPUnit configuration |
 | Local Python and shell checks for the remediation batch | Implementation owner reports 15 Python tests, `bash -n`, `git diff --check`, and local ignore-rule fixture checks passed; these are not PHP execution or Docker build evidence |
-| Hosted PHPUnit suite and diagnostic regression tests | Pending |
-| Hosted Docker context probes and affected build checks | Pending |
+| Hosted PHPUnit suite and diagnostic regression tests | Passed on `a13c344`: 348 tests / 2,572 assertions, including 13 diagnostic and 3 bootstrap cases |
+| Hosted Docker context probes and affected build checks | Context matcher passed on `a13c344`: 25 excluded / 13 retained; full application-image probe pending |
 | Effective configuration of each deployed application/replica | Unverified; not accessed |
 | Existing workers, image layers, build caches, and distributed artifacts | Unverified; not inspected |
 | Exact GitGuardian occurrence correlation and disposition | Pending; alert remains open |
@@ -138,6 +138,16 @@ The current-tree guard is a prevention control for new source changes. It does n
 Record the actual tested source SHA, CI run, command, and result when these checks execute. A passing unrelated workflow does not close any of the pending gates.
 
 The staged current-tree guard additionally passed across **596 tracked files** before publication. This check does not re-scan Git history or deployments.
+
+## Hosted containment evidence — a13c344
+
+[Cloud CI run 46751213580](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46751213580) completed successfully on exact source commit `a13c344c884ca488b0a887150d4683b074e9b371`, source tree `4169a8d6ff091fc836a1ad7193bf0a3b00e1f44e`. This was a push checkout, not inferred evidence from a different PR merge revision.
+
+- Security Audit job `143014536825` passed all 15 Python guard regressions and the current-tree scan over 596 tracked files. The same detector was also checked locally against the two original historical PHPUnit blobs and found both with fingerprint-only diagnostics.
+- Docker BuildKit exercised the actual ignore matcher: all 25 excluded synthetic paths were absent and all 13 required source/template paths remained. This is executed context evidence, not yet evidence for the complete application image or an existing deployment.
+- Frontend, backend, localization, installer and the aggregate CI gate passed. Backend job `143014536662` passed **348 tests / 2,572 assertions** (42.30 seconds), including all 13 diagnostic and 3 test-bootstrap cases. Both separate-process CLI tests passed: cached-key precedence and safe handling of malformed environment files.
+- GitHub reported PR mergeability as `dirty` and did not create PR-triggered workflows. A read-only local merge of base `36cc726cc51dc16f106f032ac588f571c73bfe23` and this head returned success with the exact source tree. No merge or history rewrite was attempted. The follow-up workflow change enables the existing Docker Integration gate on pushes to the active integration branch while preserving its PR gate, so application-image verification does not depend on that pending PR state.
+- Actual application-image build/probe, existing artifacts, deployed current/previous keys and alert correlation remain pending. No production incident closure follows from the successful CI run.
 
 ## Read-only verification in a deployed environment
 
