@@ -33,4 +33,12 @@ Local PHP passed 355 tests and 2,841 assertions. The four ticket cases account f
 | CX08-002 | Tenant-scoped list, form, detail, assignment, replies, transitions and archive | Native operation and broader CRM workflows |
 | CX08-010 | Tenant-scoped references and reply history | Link calls and messages to customer and ticket history |
 
-Continue with G0.3 RTC containment. Full browser calling remains M13.
+The [ticket changes](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/d944cc382f83066ccfc62dc77120c5612936a60b) passed [push Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46769896853) and the dedicated secret scan. The [FreeSWITCH image build](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46769905797) also passed at this revision.
+
+## G0.3 Browser RTC containment
+
+The legacy public WebSocket and ICE routes return HTTP 503. The bridge accepts no protocol upgrades, serves only availability health and receives no shared signaling token or TURN settings through Compose. The proposed future provider evaluation remains in the product notes.
+
+The Node test passed, including direct upgrade denial. Nginx syntax and its two HTTP denials passed in an isolated container. The built RTC image started as its service user, passed its health check and returned an empty 503 for ICE with synthetic legacy environment entries present.
+
+CX09-001, CX09-002 and CX09-008 retain their broader acceptance requirements. Full browser calling, scoped session authorization, protected TURN and live media remain M13. Continue with G0.4 schedule validation and XML.

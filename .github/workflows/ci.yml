@@ -34,6 +34,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Test RTC endpoint containment
+        run: npm --prefix rtc-bridge test
+
       - name: Build
         run: npm run build
         env:

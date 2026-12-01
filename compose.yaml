@@ -2,14 +2,14 @@
 # Single-command deployment: sudo bash deploy/docker-install.sh --domain=your.domain.com
 #
 # Service topology:
-#   nginx         → app (PHP-FPM tcp:9000), rtc-bridge (ws:3000)  [bridge network]
+#   nginx         → app (PHP-FPM tcp:9000), rtc-bridge health  [bridge network]
 #   app / queue / scheduler  → postgres, redis              [bridge network]
-#   app / rtc-bridge         → freeswitch ESL/WS via host.docker.internal
+#   app                      → freeswitch ESL via host.docker.internal
 #   freeswitch               → host network (SIP/RTP require host networking)
 #
 # FreeSWITCH uses network_mode: host so it binds directly to the server's
 # network interfaces for SIP (5060) and RTP (16384-16484).  All other services
-# use the nexvary-net bridge.  The app and rtc-bridge containers reach
+# use the nexvary-net bridge.  The app containers reach
 # FreeSWITCH via host.docker.internal (resolved to the Docker bridge gateway).
 #
 # FreeSWITCH image is built by GitHub Actions and pulled from GHCR.
@@ -154,7 +154,7 @@ services:
       start_period: 30s
       retries: 3
 
-  # ── WebRTC signaling bridge ─────────────────────────────────────────────────
+  # ── RTC availability and health ─────────────────────────────────────────────────
   rtc-bridge:
     build:
       context: rtc-bridge
@@ -163,22 +163,11 @@ services:
     environment:
       RTC_BIND_ADDRESS: "0.0.0.0"
       RTC_BRIDGE_PORT: "${RTC_BRIDGE_PORT:-3000}"
-      RTC_BRIDGE_TOKEN: "${RTC_BRIDGE_TOKEN:-}"
       RTC_TLS: "${RTC_TLS:-}"
       RTC_TLS_CERT: "${RTC_TLS_CERT:-/etc/nexvary-cx/rtc/cert.pem}"
       RTC_TLS_KEY: "${RTC_TLS_KEY:-/etc/nexvary-cx/rtc/key.pem}"
-      FREESWITCH_WS_PORT: "${FREESWITCH_WS_PORT:-5066}"
-      FREESWITCH_WSS_PORT: "${FREESWITCH_WSS_PORT:-7443}"
-      STUN_SERVER: "${STUN_SERVER:-stun:stun.l.google.com:19302}"
-      TURN_SERVER: "${TURN_SERVER:-}"
-      TURN_USER: "${TURN_USER:-}"
-      TURN_CREDENTIAL: "${TURN_CREDENTIAL:-}"
-      # FreeSWITCH is on the host network; reach it via host.docker.internal
-      FREESWITCH_HOST: "host.docker.internal"
     networks:
       - nexvary-net
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "/app/healthcheck.mjs"]
