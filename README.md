@@ -4,7 +4,7 @@
 **Self-Hosted Unified Communications Platform**
 
 [![CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml/badge.svg)](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
+![Declared project license](https://img.shields.io/badge/license-Proprietary-red.svg)
 [![PHP](https://img.shields.io/badge/PHP-8.3+-blue.svg)](https://php.net)
 [![Node.js](https://img.shields.io/badge/Node.js-20+-green.svg)](https://nodejs.org)
 
@@ -17,6 +17,10 @@ NEXVARY CX Cloud is a professional, self-hosted unified communications platform 
 ---
 
 ## Quick Install
+
+**Development status:** use the [current source review](docs/engineering/SOURCE-AUDIT-2026-12-01.md), [module closure queue](docs/engineering/INTEGRATION-BACKLOG.md) and [V1 acceptance scope](docs/V1_RELEASE_SCOPE.md) for actual verified behavior and release gates. The repository is under development. Platform/stage labels below describe architecture, not complete production qualification.
+
+The alternate bootstrap wrapper's advertised `nexvary install` command has a confirmed argument-parser defect at the reviewed revision. Use the documented versioned installer procedure in [the operator guide](docs/V1_OPERATOR_GUIDE.md); bootstrap closure remains in the active queue. Do not run privileged install commands on a production host as part of source review.
 
 ```bash
 curl -fsSL https://install.nexvary.com | sudo bash
@@ -48,7 +52,7 @@ For an existing FusionPBX-managed switch, see the [FusionPBX integration and lab
 | PBX Config | FreeSWITCH XML | ✅ Stage 1 |
 | Database | PostgreSQL 16 | ✅ Stage 1 |
 | Cache / Queue | Redis | ✅ Stage 1 |
-| WebRTC Bridge | Node.js WebSocket | ✅ Stage 1 |
+| WebRTC Bridge | Node.js WebSocket | Partial; signaling/client and authorization gates remain open |
 | SIP Provider | Telnyx / Generic SIP | 🔄 Stage 4 |
 | SMS Center | Telnyx SMS | 🔄 Stage 5 |
 | Email Server | Postfix / Dovecot | 🔄 Stage 5 |
@@ -133,12 +137,14 @@ nexvary-cx-cloud/
 ## Documentation
 
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — System design
-- [INSTALLATION.md](docs/INSTALLATION.md) — Detailed installation guide
-- [SECURITY.md](docs/SECURITY.md) — Security hardening
-- [PBX-ADMINISTRATION.md](docs/PBX-ADMINISTRATION.md) — PBX management
-- [TELNYX-INTEGRATION.md](docs/TELNYX-INTEGRATION.md) — Telnyx setup
-- [WEBRTC.md](docs/WEBRTC.md) — WebRTC configuration
-- [CRM-BILLING.md](docs/CRM-BILLING.md) — CRM and billing
+- [Operator guide](docs/V1_OPERATOR_GUIDE.md) — Supported installation, PBX and recovery procedures
+- [Threat model](docs/security/THREAT-MODEL.md) — Security boundaries and acceptance
+- [Feature register](docs/FEATURE-PARITY.md) — Current telephony, messaging, CRM and billing evidence
+- [Source review](docs/engineering/SOURCE-AUDIT-2026-12-01.md) — Concrete open implementation and authorization gaps
+- [Module closure queue](docs/engineering/INTEGRATION-BACKLOG.md) — Ordered continuation for Codex and Work
+- [Third-party notices](docs/OPEN_SOURCE_COMPONENTS.md) — Component references and release-review inputs
+
+The package manifest declares a proprietary project license; a top-level `LICENSE` file is not present in the reviewed source. Owner-approved release licensing text remains a release task.
 
 ---
 

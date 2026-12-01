@@ -1,5 +1,7 @@
 # Closure audit
 
+**Historical inventory.** Its 120-row baseline, effort estimates and ordering are not the current execution queue. Use the [2026-12-01 source findings](SOURCE-AUDIT-2026-12-01.md) and [active module queue](INTEGRATION-BACKLOG.md) first. Several former acceptance-only candidates require missing code, while other listed tasks have since passed scoped acceptance. The original record below is retained for traceability.
+
 The baseline has 226 requirements, including 1 Implemented and 119 Partial.
 The inventory below records those 120 rows from [the reference commit](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/f584ae5be45b097d7b6f1cd6b2ecfb7a578828c3/docs/FEATURE-PARITY.md).
 The current engineering status is tracked in the [requirement register](../FEATURE-PARITY.md).

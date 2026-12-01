@@ -4,11 +4,47 @@ Owner: Nexvary Inc. | https://nexvary.com
 Repository: nexvary/NEXVARY-CX-Cloud
 Goal: a production-grade self-hosted unified communications platform with comprehensive enterprise PBX functionality, plus full native Android administration, visual telephony workflows, CRM, billing and optional Voice AI. All requirements below are mandatory product roadmap scope, not claims of existing implementation.
 
+## Active Codex / Work handoff — 2026-12-01
+
+This section gives the current execution order without removing the mandatory CX01–CX13 scope below. The source audit examined application commit `4ecbf4089dbd54274a3c13bde1c0133d8720c0c8` on `feature/cx-engineering-integration`, draft PR #10. At that time the default branch was `feature/stage-1-foundation`. Fetch current branch/PR state before work; do not reset newer changes to the audit commit. Preserve uncommitted user work and existing PR states.
+
+### Read these references in order
+
+1. This charter, then [current source findings](docs/engineering/SOURCE-AUDIT-2026-12-01.md) and [active module closure queue](docs/engineering/INTEGRATION-BACKLOG.md).
+2. Relevant stable rows in [FEATURE-PARITY](docs/FEATURE-PARITY.md), the [V1 release subset](docs/V1_RELEASE_SCOPE.md), [native parity](docs/WEB-ANDROID-PARITY.md) and [external gates](docs/ACCEPTANCE-BLOCKERS.md).
+3. Latest relevant entries in [DEVELOPMENT-LOG](docs/DEVELOPMENT-LOG.md), then the actual route, authorization, model/schema, shared service, UI and tests for the selected module.
+
+Current code and scoped executed evidence determine behavior. The active queue governs sequencing; the matrix governs per-requirement status; the ledger preserves history. `CLOSURE-AUDIT.md`, older PR text and earlier chat summaries are historical references and cannot override newer code/evidence. Resolve discrepancies explicitly rather than copying an old completion label.
+
+### Start and continue
+
+- **Next primary task: G0.1 in the active queue — tenant-safe emergency-freeze authorization.** Add a failing two-tenant regression, correct the shared ownership boundary and verify allowed/denied paths before side effects. Freeze enforcement on actual calls is a separate acceptance gate.
+- Then close the other exposed boundaries: ticket tenancy/schema, RTC authorization/input/TURN containment, safe schedule XML, tariff/mobile scope authorization and the webhook middleware/event contract. Reachable security defects remain blockers even in product modules outside V1.
+- After that, finish dependency-ready near-complete work: installer entry/report truth, truthful gateway reload, forwarding variants, two-endpoint NAT/TLS/SRTP, session/device lifecycle, native ring groups/IVR and SIP-profile recovery. Follow the queue for subsequent contact-center, recordings, messaging, CRM, billing, builder, fax/email, operations and optional AI modules.
+- Keep **one primary module under implementation**. Read-only reviews and independent evidence gathering may run concurrently, with one writer per changed file. For each module define stable IDs, observable outcome, remaining code, negative cases, applicable native operations, evidence and exit criteria before edits. Do not start unrelated feature work while an unblocked acceptance contract is unfinished.
+- If an external prerequisite blocks one gate, finish authorized preparation, name the exact dependency, retain its status and continue the next independent module. Do not repeatedly rerun unchanged tests or stop all engineering for missing carrier/DNS/device/signing access.
+
+### Evidence and completion rules
+
+At the audit baseline the full register contained **55 Verified / 96 Partial / 71 Missing / 4 Blocked = 226**, with zero Implemented. V1 contained **38 Verified / 37 Partial = 75**. Recompute from rows when reporting; these are not hardcoded future targets. The 75 V1 rows are a release subset, not a goal of 75 Verified and not permission to drop broader requirements.
+
+Use the existing states: Missing = absence established; Partial = implementation or acceptance incomplete; Implemented = defined behavior appears complete but required acceptance not yet executed; Verified = the row's applicable acceptance passes at a recorded revision; Blocked = a named prerequisite prevents the relevant work/verification. Unknown behavior is unverified, not automatically Missing. Keep stable `CXnn-nnn` IDs and the denominator; do not split/delete requirements to inflate progress.
+
+Label static inspection, simulated fixtures, live isolated engines, provider/physical-device evidence and unverified work separately. Record the actual test checkout SHA and tree; compare a PR merge tree to the source head before calling results exact-head evidence. The audited PR jobs used a merge commit with the same tree as the source head; this must be rechecked for later work. Green CI, dependency audits, generated compatibility reports, mock 200s and screenshots do not prove uncovered authorization or workflows.
+
+Preserve solved work: TEL-002 extension lifecycle, TEL-003 credential-preserving gateway edits, live FreeSWITCH CI, bounded rating math, private recording access and native recovery. Rerun affected regressions on change. Do not call FIFO fixture dequeue application-managed agents, browser portal links native parity, echo audio a two-endpoint secure call, or a partial page a completed module.
+
+Each applicable module must advance shared backend/API, actual web workflow and native Android controls with authorization parity, Arabic/English and theme/error states. If a broad row still has a missing native or live requirement, record the accepted sub-operation and leave the row Partial. Preserve the explicit independent Android release gate and the V1 scope; no silent redefinition of either.
+
+### Persist each milestone for the next account
+
+Update affected matrix evidence/remaining work, native parity when relevant, the active queue's next task and an append-only ledger entry in the same tested batch. Record commands actually run, outcomes, limitations, commit/PR and one precise next step. Commit and push authorized work; keep PR #10 Draft and unmerged without applicable later owner authorization. Never force-push, change repository visibility/default branch, publish a release, use paid providers or modify production based on this audit alone. Do not add secrets, personal call data or invented test results to the handoff.
+
 ## Baseline and architecture
 Read README.md and relevant existing architecture, installation, security, PBX, Telnyx, WebRTC and CRM/billing documentation. Reference FreeSWITCH official documentation and applicable SIP standards. Preserve working Laravel/React/TypeScript/PostgreSQL/Redis/FreeSWITCH architecture and existing Android code; use Kotlin/Compose for new native components where compatible. Do not copy third-party code without license review. Support standalone operation and explicitly documented legacy PBX coexistence/migration modes; never overwrite an existing PBX configuration silently.
 
 ## Required feature matrix
-Track every item below individually in docs/FEATURE-PARITY.md as Verified, Partial, Missing or Blocked, with commit, test evidence, limitations and next action. Routes, static screens, mock data, disabled draft records and README claims do not establish completion.
+Track every item below individually in docs/FEATURE-PARITY.md as Verified, Implemented, Partial, Missing or Blocked using the definitions above, with commit, test evidence, limitations and next action. Routes, static screens, mock data, disabled draft records and README claims do not establish completion.
 
 - CX01 Installation: reproducible Debian/Ubuntu installer, existing-install detection, safe upgrades, HTTPS domain access, setup wizard, initial administrator, database/Redis/ESL connectivity, certificate reuse, rollback, migration and recovery. Test clean install and failed-install recovery.
 - CX02 Core PBX: extensions, SIP credentials, registration, gateways/trunks, provider presets (Telnyx and generic SIP), DIDs, inbound/outbound routing, caller ID/privacy subject to carrier rules, number translation, codecs, SIP profiles, NAT, TLS/SRTP, device provisioning, dialplan editor, validation, actual configuration activation and rollback.
@@ -83,21 +119,21 @@ Android API/UI parity and visual workflow builder must progress alongside each r
 ### Telephony Orchestrator
 Implement a shared, tenant-aware service layer for web and mobile. Separate desired configuration from observed FreeSWITCH state. Track revision, operation ID, actor, tenant, timestamps, applied revision and errors. Validate and authorize; compile allowlisted XML safely; stage and atomically replace files where supported; apply targeted reloads; inspect actual ESL responses and observed state; commit verified status or record failure and perform compensating rollback. Do not claim database/filesystem/FreeSWITCH changes are one ACID transaction. Use idempotency, per-resource locking, retry bounds, reconciliation after restart and audit trails. Preserve existing credentials securely; never expose plaintext secrets. Distinguish configured, enabled, registered and healthy; IP-auth trunks may not register. Avoid interrupting active calls unnecessarily.
 
-### Initial audit hypotheses (verify against current HEAD before fixing)
+### Historical audit hypotheses (current disposition below)
 | ID | Priority | Evidence location | Required verification / correction |
 | --- | --- | --- | --- |
 | TEL-001 | P0 | rtc-bridge/src/index.js | JSON forwarded to SIP WebSocket is inconsistent with RFC 7118; choose one valid SIP/WSS or Verto design and prove real calls |
-| TEL-002 | P0 | app/Http/Controllers/PBX/ExtensionController.php | Disable removes configuration; re-enable without new password may leave DB and PBX inconsistent; test full lifecycle |
-| TEL-003 | P0 | app/Http/Controllers/PBX/TrunkController.php | Non-password edits may not regenerate XML; verify service behavior, credentials, activation and rollback |
+| TEL-002 | Historical P0 | app/Http/Controllers/PBX/ExtensionController.php | Original disable/re-enable defect addressed by lifecycle, compensation and live/Android tests at the 2026-12-01 baseline. Preserve and rerun affected regression; do not reopen without new evidence. |
+| TEL-003 | Historical P0 | app/Http/Controllers/PBX/TrunkController.php | Original non-secret edit defect addressed by shared lifecycle, credential retention, real registrar/call and Android evidence. Remaining carrier/field coverage and truthful reload are separate. |
 | SEC-001 | P1 | rtc-bridge/src/index.js | Verify token identity/tenant/extension binding, expiry, origin checks, connection limits and protection of ICE configuration; use short-lived TURN credentials |
-| QA-001 | P1 | .github/workflows/ci.yml | Reviewed CI lacks live FreeSWITCH service; inspect other workflows and add isolated live telecom tests if absent |
-| GOV-001 | P1 | repository visibility and LICENSE | Public visibility with proprietary licensing requires owner review; do not change visibility without approval |
+| QA-001 | Historical P1 | .github/workflows/docker-integration-test.yml | The original missing-live-CI hypothesis is superseded by real FreeSWITCH/SIPp/RTP and Android jobs. Maintain the existing harness and verify current checkout/results. |
+| GOV-001 | Governance | repository visibility and LICENSE | Retain the current Public visibility; do not reopen visibility as a routine engineering blocker. Any visibility or licensing change needs applicable explicit owner authorization. Release license/notice checks remain required. |
 | DOC-001 | P2 | docs/ARCHITECTURE.md, composer.json, README.md | Reconcile Laravel version and missing/stale documentation links |
 
-These are preliminary findings, not claims of current exploitability or a complete audit. Revalidate, record exact commit and tests, and close only with evidence. P0 = release blocker; P1 = high; P2 = medium; P3 = improvement.
+The initial hypotheses were preliminary. Their 2026-12-01 disposition and new source findings are in the current source review linked above. Revalidate changed paths, record exact commit and tests, and close only with evidence. P0 = release blocker; P1 = high; P2 = medium; P3 = improvement.
 
 ### Mandatory planned-versus-implemented comparison
-In docs/FEATURE-PARITY.md maintain one row per independently testable requirement (not just one row per CX category). Use stable IDs such as CX02.001. Required columns: requirement ID, phase, planned behavior, actual observed behavior, status (Verified/Partial/Missing/Blocked), implementation paths, acceptance test, evidence type (live/simulated/static/unverified), evidence link and commit, remaining gap, priority, next action. Unknown behavior is not Missing unless absence is established; use Blocked with reason when inspection cannot establish status. Verified requires applicable acceptance tests, including live telecom/provider tests where required. A UI, route, mock, draft or passing unrelated CI cannot establish completion. Do not invent percentages; if reporting progress, disclose verified count, total scoped requirements and blocked count. Keep historical evidence and invalidate stale verification when relevant code changes.
+In docs/FEATURE-PARITY.md maintain one row per independently testable requirement (not just one row per CX category). Preserve the existing stable IDs such as CX02-001. Preserve the six-column register format used by scripts/check-feature-parity.mjs; record requirement, actual behavior/status (Verified/Implemented/Partial/Missing/Blocked), paths/tests, evidence environment/link/commit and remaining action in those columns and the evidence index. Phase/priority and detailed acceptance contracts live in the active queue and linked review; do not churn the register schema merely to restate them. Unknown behavior is not Missing unless absence is established; identify the verification limit or prerequisite. Verified requires applicable acceptance tests, including live telecom/provider tests where required. A UI, route, mock, draft or passing unrelated CI cannot establish completion. Do not invent percentages; disclose verified count, scoped denominator and blocked count. Preserve historical evidence and invalidate stale verification when relevant code changes.
 
 Before each task: read AGENTS.md, latest ledger entry, relevant matrix rows, current branch/HEAD and relevant code/tests. Compare target vs actual, choose highest-priority dependency-ready gap, define acceptance tests. After each task: update matrix and append ledger entry with actual changes, test commands/results, evidence, commit/PR, blockers and next action. Preserve history. Report failures honestly. Do not repeat work already verified at the relevant revision.
 

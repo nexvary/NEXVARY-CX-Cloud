@@ -1,37 +1,80 @@
-# Integration work queue
+# Active module closure queue — Codex and Work
 
-The owner's standalone MVP scope and current acceptance gates are tracked in [V1 release scope](../V1_RELEASE_SCOPE.md). Use that scope for active release work. The ranking below preserves the long-term engineering register.
+Updated 2026-12-01 after the [source review](SOURCE-AUDIT-2026-12-01.md) at application commit `4ecbf4089dbd54274a3c13bde1c0133d8720c0c8`. This queue replaces the old 25/226 and 39/226 checkpoints and the arbitrary target of 75 Verified rows. Historical content remains in [the reviewed revision](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4ecbf4089dbd54274a3c13bde1c0133d8720c0c8/docs/engineering/INTEGRATION-BACKLOG.md); the old [closure inventory](CLOSURE-AUDIT.md) is background, not the active priority order.
 
-Baseline `a83fc91` on [draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10). The baseline contains 226 requirements, with 25 Verified and 4 Blocked. The next checkpoint is 75 Verified. The complete per-requirement list, acceptance conditions, current status and evidence live in the [requirement register](../FEATURE-PARITY.md).
+The [full register](../FEATURE-PARITY.md) has 226 stable requirements. The [V1 release subset](../V1_RELEASE_SCOPE.md) has 75 required rows; that is a scope denominator, not a Verified-count target. Preserve all CX01–CX13 requirements, native Android parity, fax, builder and optional AI. A bounded sub-operation may pass without closing a broader row or category.
 
-The [closure audit](CLOSURE-AUDIT.md) ranks the 120 near-complete rows at the second-phase baseline and records their original criteria and remaining tests.
+## Operating contract
 
-The work queue prioritizes running dependencies and telephone media, then tenant authorization, core workflows and commercial functions. Use existing loopback and browser harnesses first. Each original row retains its existing acceptance conditions.
+1. Fetch current remote branch/PR state before choosing work. The audit baseline is not an instruction to reset newer work. Preserve uncommitted user work.
+2. Keep **one primary module in implementation**. Read-only review and independent evidence collection can run in parallel; assign one writer per changed file. Complete or precisely block the active acceptance contract before advancing.
+3. Before editing, write stable CX IDs, desired observable behavior, existing evidence to preserve, remaining code, applicable web/mobile/native operations, negative cases, acceptance commands and dependencies.
+4. Exposed authorization, unsafe configuration and secret boundaries interrupt the near-completion queue. If a supposed short closure has missing functionality, reclassify it; do not repeatedly test absent behavior.
+5. Reuse existing services/harnesses. Preserve TEL-002, TEL-003, rating math, private recording access and native recovery. Rerun affected regressions when their paths change.
+6. Use the register's Verified/Implemented/Partial/Missing/Blocked definitions. Label evidence static, simulated, live-lab, provider/device or unverified. A temporary fixture key, emulator or mocked response is not production/device/provider qualification.
+7. For an unavailable DNS zone, signing key, carrier, handset or owner policy, finish authorized preparation, record the precise dependency and continue the next independent module. Never mark its blocked gate Verified.
+8. Update relevant matrix rows, native parity and the append-only ledger with each tested batch; commit and push, record SHA/PR and inspect applicable checks. Keep PR #10 Draft and unmerged unless later owner authorization applies.
 
-| Order | Work | Primary candidates | Acceptance to run |
-| --- | --- | --- | --- |
-| 1 | Initial implemented items | CX01-008, CX12-009, CX12-010 | Reuse a certificate on a disposable native host and exercise both information pages in the two themes and languages. |
-| 2 | Call control and retention | CX03-001, CX03-002, CX03-003, CX03-005, CX03-006, CX03-007, CX03-008, CX03-009, CX03-010, CX03-013, CX03-014, CX04-008, CX04-009, CX04-010, CX04-012 | Run registered SIPp clients with media in two tenants. Exercise consultation and transfer under concurrent demand, ringing pickup, time-based routes and denied cross-tenant access. Process authentic CDRs and exercise recording consent, playback and retention. |
-| 3 | Contact center and flow routing | CX04-001, CX04-002, CX04-003, CX04-004, CX04-005, CX04-006, CX04-014, CX04-016, CX04-017, CX11-005, CX11-007, CX11-009, CX11-010 | Verify RTP DTMF, round-trip provisioning, application-managed agent state and allocation, queue abandonment and overflow. Use a validated tenant graph with safe compilation and versioned deployment. |
-| 4 | PBX and access controls | CX02-009, CX02-010, CX02-011, CX02-013, CX02-015, CX02-016, CX02-017, CX07-003, CX07-004, CX07-018 | Verify tenant number translation and profile rollbacks, negotiated transport/codecs, permission changes, step-up, MFA recovery and replay protection. |
-| 5 | Android application and browser calling | CX09-001, CX09-002, CX09-009, CX09-010, CX10-006, CX10-007, CX10-008, CX10-012, CX10-017, CX10-018 | Use browser and emulator as actual SIP endpoints. Verify TLS, session continuity, DTMF, keystore, safe logout, scope parity, tenant isolation and bilingual controls. |
-| 6 | Messaging, rating and CRM | CX06-005, CX06-010, CX08-003, CX08-004, CX08-005, CX08-009, CX08-010, CX08-011, CX08-014 | Verify synthetic provider replays and final states, then post deterministic and concurrent charges against finalized call records and attach calls to tenant CRM records. |
-| 7 | UX and operational data | CX12-002, CX12-004, CX12-005, CX12-006, CX12-012, CX12-013, CX12-016 | Check web and native screens in both themes and languages, keyboard actions, contrast, live metrics, unavailability and empty states. |
+## Gate 0 — exposed trust boundaries, one fix at a time
 
-Reserve candidates when a primary candidate depends on carrier access, a native host or a physical handset include CX07-009, CX07-011, CX07-013, CX08-006, CX08-012, CX10-013, CX10-023, CX11-001, CX11-006, CX11-008, CX11-011, CX11-013, CX12-008, CX12-011, CX13-006 and CX13-017. Build and exercise them with synthetic data on the isolated test stack. Keep the [external acceptance dependencies](../ACCEPTANCE-BLOCKERS.md) attached to their rows.
+These are findings, not completed fixes. Start at **G0.1**. If newer code already fixes one, verify that exact behavior and move on.
 
-## نقطة الاستئناف
+| Order | Scope and source-review finding | Exit evidence |
+| --- | --- | --- |
+| G0.1 | F02: freeze ownership — CX07-003/016/017, CX13-008 | Tenant A cannot create/lift tenant B's freeze; foreign/null IDs and non-admin actors denied; owner policy explicit; own-tenant success and audit preserved. Actual switch blocking is a separate G0.6 gate. |
+| G0.2 | F01: tickets — CX08-002/010, CX07-003 | Data-preserving schema/model alignment; scoped list/binding/contact/assignee/replies/transitions; populated two-tenant HTTP tests. Complete or truthfully disable broken exposed entry points until their workflow exists. |
+| G0.3 | F03: RTC containment — CX09-001/002/008 | Malformed frames contained; no unauthenticated reusable TURN disclosure; no shared credential authorizes arbitrary tenant/extension; origin/limits/expiry enforced or incomplete public routes safely disabled. Ordinary SIP remains usable. Full WebRTC is M13. |
+| G0.4 | F04: safe schedule XML — CX02-016, CX03-009 | Nested schema and safe XML; rejected input never changes DB/files/switch; apply failures explicit, prior state retained. Temporal routing remains M08. |
+| G0.5 | F09/F10: remaining authorization contracts — CX07-003, CX08-004/005, CX10-012 | Shared tariff mutation follows explicit owner/tenant policy; pairing-only/expired/revoked/downgraded tokens denied on generic routes; cross-tenant status/alerts checked. Manually minted privileges cannot prove enrollment. |
+| G0.6 | F02: actual freeze enforcement — CX07-016/017, CX13-008 | Managed include/call path uses the rule; real allowed/blocked SIP in two tenants, an explicit active-call policy with unrelated tenant calls unaffected, truthful apply/reload errors and restart recovery. A flag alone fails acceptance. |
+| G0.7 | F05: webhook boundary and terminal contract — CX06-002/005/010 | Narrow CSRF boundary with unchanged fail-closed signature checks; production-mode HTTP fixture, official terminal-event payload, duplicate/concurrent/out-of-order results. No external paid account needed for this engineering gate. |
 
-اجتازت موسيقى الانتظار قبول الصوت على FreeSWITCH 1.10.11 المبني لـDocker، واجتاز DND قبول توجيه المكالمات الفعلي. ابدأ بالتقاط مكالمة ترن باستخدام مطالبة ذرية ومجموعات مخوّلة، ثم اختبر إلغاء التحويل الاستشاري وحالات فشل الوجهة. واصل ربط حالة الوكلاء وتخصيص المكالمات بأحداث FreeSWITCH مع إثبات التعافي بعد إعادة التشغيل. يبقى التثبيت الأصلي الكامل بالشهادة المسبقة ضمن CX01-008.
+## Nearest dependency-ready closures, then remaining modules
 
-The web and FreeSWITCH ring-group flows now reach all three configured fallback types. Exercise the equivalent Android workflow before closing CX04-002. Both historical `queue_agents` layouts now feed a tenant-constrained application membership relation. Review unresolved history with `php artisan nexvary:pbx:report-unresolved-queue-memberships <tenant-uuid>` before assigning those rows. Continue by wiring login and availability to switch events, then verify live assignment and interruption recovery.
+Each row is a bounded work package, not a promise to mark all referenced broad requirements Verified. Within a package finish one coherent workflow at a time. Fix reachable security defects even if their parent product module is later.
 
-Blind and attended transfer requests share a tenant lock. A live test rejected completion while the destination was ringing and measured continuing RTP on the original bridge. Continue CX03-001 at the operator start action: hold the original leg, open and supervise a distinct consultation leg, and observe hangup and answer events. Exercise busy, no-answer, cancellation, remote hangup and completion through the operator interface.
+| Order | Module / requirements | Remaining implementation and acceptance |
+| --- | --- | --- |
+| M01 | Installer entry/evidence truth — F11/F12, CX01 | Fix or retire incompatible bootstrap command; align help/platform claims; derive compatibility report from required job outcomes. Test documented entry and failed/skipped reports. Preserve native recovery evidence. CX01-015 safe uninstall is a separate missing module scheduled under M19; it does not delay these bounded fixes. |
+| M02 | Gateway truthful reconnect — CX13-005, CX02-017 | Reconnect currently ignores a failed reloadGateway. Return truthful errors and observed state; scoped API negatives plus live gateway recovery. This is separate from fixed TEL-003. |
+| M03 | Forwarding / Follow Me — CX03-007 | Reuse current web/mobile service and Android dialog. Prove busy, timed no-answer, all-unavailable, DND precedence, loop/foreign/disabled denial and media/CDR. Preserve current hosted Android evidence and rerun affected cases at the new SHA. Feature codes retain their own row. |
+| M04 | Two-party secure media — CX02-012/013 | Enroll two independent endpoints on app-managed profile, including NAT. Prove bridged two-way SRTP, trust/clear-media rejection, tenant identity and CDR. Record separate NAT/security assertions; echo alone is insufficient. |
+| M05 | Sessions/devices — CX07-005/018, CX10-012/023 | Real narrowly scoped device-management enrollment, inventory/revoke UI and native recovery. Concurrent MFA replacement, expiry/downgrade/logout, secure cookies, re-pair and refreshed capabilities. |
+| M06 | Native ring groups — CX04-002, CX10-017 | Shared versioned management API, native create/edit/publish/disable/delete, tenant checks and localized errors. Device-driven real switch acceptance reuses simultaneous/sequential/fallback/cancellation cases. |
+| M07 | Native IVR — CX04-001, CX10-017 | Native authorized menu/prompt editing/publish; Arabic/English invalid/exit clips, SIP INFO/RFC 4733, unavailable targets and tenant denial. Preserve accepted greeting audio. |
+| M08 | Translation and temporal routing — CX02-009/016, CX03-009/010 | First finish translation enable/direction/priority/strip semantics and observed apply/rollback with captured digits. Then implement time zones/DST/holidays/day-night destinations and recovery. These need code, beyond CRUD/mocks. |
+| M09 | SIP profiles/provisioning — CX02-011/014 | Persistent interrupted-operation recovery; shared mobile/native lifecycle and applied-state reporting. Supported handset/vendor-format acceptance waits only on authorized devices. Download-token revocation is distinct from SIP-password revocation. |
+| M10 | Contact-center control — CX03-001/005, CX04-006 | Operator consultation start/hold/cancel/complete and destination failures; then direct/ringing pickup with switch-local arbitration, cancellation and recovery. Native controls progress alongside web/server; preserve existing completion/hold/media tests. |
+| M11 | Managed queue agents — CX04-003/004/005/014 | Membership/login/availability to actual offers/answers/busy/timeouts/wrap-up; then strategies, fairness/skills, abandonment/overflow and restart recovery. One queue path first. Scripted ESL dequeue is not app-managed allocation. |
+| M12 | Recordings — CX04-009/010 | Consent-controlled capture, tenant retention, audited deletion and native private playback. Test foreign/staff denial, expired/missing media and deletion failure. Preserve accepted path confinement/range/download. |
+| M13 | Browser communications — CX09 and related CX10 | Implement selected signaling/client on secured foundation. Browser-to-SIP/browser-to-browser media, TURN/NAT, TLS/DTLS-SRTP, DTMF/mute/hold/hangup, reconnect and authorization. |
+| M14 | Messaging — CX06 | After G0.7, working compose/status/error UI, idempotent outbox/retry/opt-out/limits, native inbox and signed synthetic-provider scenarios; then authorized SMS/MMS interop. Email is its own complete module. |
+| M15 | CRM — CX08-001/002/003/010 | After G0.2, actual forms/details/replies/assignment/transitions, history/import/export/search and call/message linkage. Real browser/native workflows on populated tenants. Missing pages need implementation. |
+| M16 | Billing — CX08 | Preserve rate math/usage. Close tariff ownership/editor and balance display, then account assignment, immutable charges/debits/adjustments, idempotency, currency-safe reconciliation, limits/invoices/native administration. No live payments without authorization. |
+| M17 | Visual PBX Builder — CX11 | Tenant graph schema, resource/cycle validation, versioned drafts, safe allowlisted compiler, preview/simulation, publish/observe/rollback via existing orchestrators; then actual web/native editors and live routing. IVR forms are not a graph builder. |
+| M18 | Remaining communications — CX03/04/05/06 | Finish outstanding voicemail/conference/call features individually, then fax send/receive/retry/T.38/G.711 and email/mailbox workflows. Each gets its own real-interop gate; retain unimplemented rows. |
+| M19 | Operations/mobile platform/UX — CX07/10/12/13 | Safe uninstall CX01-015 with dry run/preservation/reinstall, audit/log lifecycle, incident delivery, scheduled encrypted recovery, fraud/diagnostics, multi-server model, Day/Night/localization/accessibility, support/academy and native parity. Foundational repairs required earlier belong in those earlier batches. |
+| M20 | Optional AI — CX09 | After calling, consent/retention and cost controls: opt-in adapters, transcription/agents/translation/analytics, human handoff and outage fallback. PBX stays usable without AI; accounts must be authorized. |
+| M21 | Release | Pin a candidate; applicable full regressions, clean single-system V1 acceptance, security/recovery/interop, signed publisher/Android artifacts, physical device gate, SBOMs/licenses, measured capacity and known limits. Owner authorization governs merge/release/deployment. |
 
-The opted-in feature code `*2<group number>` now claims a ringing-group call through FreeSWITCH. Live tests cover abandonment before a claim, rejection on an already answered bridge, and expiry with no remaining SIP legs. Resume CX03-005 inside FreeSWITCH's originate loop, where `CF_CHANNEL_SWAP` is currently consumed before the regular leg's answer check. Correlate the real SIP candidate to the same originate attempt and validate its alerting state at arbitration. Then add direct extension routing and exercise cancellation and restart while the claim is in flight.
+Order may change only with a documented defect, prerequisite or smaller fully defined closure. Update this queue and ledger; do not silently reorder via chat. A step requiring substantial design is broken into sequential acceptance contracts without deleting its scope.
 
-The source installer verifies and applies the same hold patch as Docker. Its build dependencies still need to supply the required SpanDSP and Sofia-SIP versions and use the tested module manifest. Run the full installer on a disposable native system with an existing certificate, then measure decoded hold audio and tenant isolation.
+## External gates: prepare, record, continue
 
-CX03-008 is Verified after the SIP 603 and allowed-media run. The current checkpoint is 39 of 226 Verified. Continue CX03-005 at switch call-state arbitration, where the real outbound SIP leg can still change state before a pending pickup wins.
+| Gate | Prepare now | Remaining dependency |
+| --- | --- | --- |
+| CX01-003 upgrade | Preserve real-revision rollback/upgrade; define compatibility fixture | Supported prior published release or owner's first-release policy; never invent a tag. |
+| CX01-004 HTTPS | Native HTTPS and local ACME issue/renew fixtures | Authorized public DNS, reachability and public CA issue/renew acceptance. |
+| CX07-014 publisher | Signature/compatibility/downgrade and rotation tests | Owner-approved key/fingerprint channel, sequence policy and actual supported signed release. |
+| CX02-004/007, CX13-025 carrier | Registrar/routing/transport/failure cases | Authorized sandbox, DID and destinations; no paid/live calls implied. |
+| CX02-014, CX10 release | Formats, debug/emulator and lifecycle tests | Supported physical devices and owner-controlled signing. |
+| CX07-009/019 monitoring | Local synthetic delivery sink, retry/dedup and degraded health | Independent read-only managed-PBX pilot and approved notification destination. |
+| Load/HA | Test design and isolated instrumentation | Resources/targets and measured workload; proposed SLOs are not current results. |
 
-Bearer lifecycle checks cover server-side expiry, suspension, downgrade and revocation. Chromium covered password reset, suspension, downgrade, MFA completion and logout, as well as Redis idle expiry. Continue CX07-018 with factor replacement across concurrent sessions and HTTPS cookie acceptance. Continue CX10-012 with expired or revoked token recovery in the native client.
+## Closeout and next session
+
+Report CX IDs; desired versus observed behavior; source paths; tests actually executed/results; evidence environment; exact tested checkout/source tree; commit/PR; risks/dependency; and the next single task. Keep secrets/customer data out of logs and GitHub.
+
+A route, mock HTTP 200, compile or screenshot does not close a requirement. Native parity needs native controls, API authorization and device evidence; a browser link remains a browser link. Promote only the behavior actually accepted without deleting broader criteria; otherwise preserve Partial.
+
+**Next task: G0.1 — tenant-safe freeze authorization.** Inspect the latest branch diff, add a failing two-tenant test, fix the shared policy/service boundary and prove allowed/denied paths. Do not implement another module concurrently.
