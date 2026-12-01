@@ -216,6 +216,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::resource('tickets', TicketController::class);
         Route::patch('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
         Route::patch('tickets/{ticket}/status', [TicketController::class, 'changeStatus'])->name('tickets.status');
+        Route::post('tickets/{ticket}/replies', [TicketController::class, 'reply'])->name('tickets.replies.store');
     });
 
     // ── Billing ───────────────────────────────────────────────────────────

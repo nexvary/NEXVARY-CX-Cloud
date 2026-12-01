@@ -1,6 +1,6 @@
 # Current integration acceptance
 
-This page supplements the [feature matrix](../FEATURE-PARITY.md) with scoped results from draft PR #10. The four rows below remain Partial.
+This page supplements the [feature matrix](../FEATURE-PARITY.md) with scoped results from draft PR #10. The scoped results below retain the Partial status of the broader requirements.
 
 ## G0.1 Emergency freeze authorization
 
@@ -19,4 +19,18 @@ The integration branch retains its testing-only key bootstrap, dedicated key sca
 
 The reconciled tree passed 351 PHP tests, the type, lint, localization and build checks, the dedicated application-key guard, Gitleaks on the tree and incoming revisions, all three Docker context tests, and a Compose configuration check with synthetic inputs.
 
-Continue with G0.2 ticket tenant isolation and schema alignment.
+The [FreeSWITCH context receipt](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/894cca57ab2cd9fe4e5fd5aae3e8b7ada8c61349) restores required tracked build inputs and extends the Docker matcher regression. The hosted branch reconciliation previously failed at these missing inputs. The PR's general secret scanner also reported two unverified URI results. Keep that check and its investigation open.
+
+## G0.2 Ticket tenant isolation and schema
+
+Tenant administrators manage their organization's tickets. Regular members can work on tickets they created or were assigned. Platform administrators select an active organization when multiple are available. The existing schema stores ticket descriptions, creator, status and internal replies. Archive preserves ticket data and replies. Web forms and details now provide authorized assignment, status transitions and replies. The mobile alert count uses the same tenant scope.
+
+Local PHP passed 355 tests and 2,841 assertions. The four ticket cases account for 137 assertions. Isolated Chromium exercised ticket creation, reply and resolution in English and scoped ticket listing in Arabic RTL. Type checking, lint, localization and the frontend build passed.
+
+| Requirement | Accepted scope | Remaining acceptance |
+| --- | --- | --- |
+| CX07-003 | Ticket authorization and session-selected platform scope | Remaining tariff, RTC and mobile authorization boundaries |
+| CX08-002 | Tenant-scoped list, form, detail, assignment, replies, transitions and archive | Native operation and broader CRM workflows |
+| CX08-010 | Tenant-scoped references and reply history | Link calls and messages to customer and ticket history |
+
+Continue with G0.3 RTC containment. Full browser calling remains M13.

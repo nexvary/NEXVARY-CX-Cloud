@@ -188,7 +188,7 @@ class MobileController extends Controller
 
     // ── Alerts ────────────────────────────────────────────────────────────────
 
-    public function alerts(): JsonResponse
+    public function alerts(Request $request): JsonResponse
     {
         $alerts = [];
         $pbxHealth = $this->pbx->healthCheck();
@@ -197,7 +197,10 @@ class MobileController extends Controller
             $alerts[] = ['severity' => 'critical', 'message' => 'FreeSWITCH is not responding', 'since' => now()->toIso8601String()];
         }
 
-        $openTickets = Ticket::where('status', 'open')->count();
+        $actor = $request->user();
+        $openTickets = $actor->tenant_id === null
+            ? 0
+            : Ticket::forTenant($actor->tenant_id)->visibleTo($actor)->where('status', 'open')->count();
         if ($openTickets > 0) {
             $alerts[] = ['severity' => 'info', 'message' => "{$openTickets} open support ticket(s)", 'since' => null];
         }

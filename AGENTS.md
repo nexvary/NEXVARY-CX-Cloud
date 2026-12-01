@@ -5,7 +5,7 @@
 - Keep the repository public and draft PR #10 open, unmerged and targeted at the current default branch. Use non-force integration pushes. Production, deployment and release actions require separate owner authorization.
 - G0.0 remains an open release gate. Publish concise, redacted evidence. Keep protected incident material in the owner's authorized storage. Follow the [acceptance blockers](docs/ACCEPTANCE-BLOCKERS.md).
 - G0.1 web authorization passed at `886b5d1`. Live freeze enforcement and native controls remain open. See [current acceptance](docs/engineering/CURRENT-ACCEPTANCE.md).
-- Start G0.2 ticket tenant isolation and schema. Follow G0.3–G0.7, then M01–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
+- G0.2 ticket authorization and schema checks passed in the isolated lab. Start G0.3 RTC containment, then follow G0.4–G0.7 and M01–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
 
 ## Scope and delivery
 

@@ -51,9 +51,12 @@ class ContactController extends Controller
                          ->with('success', __('messages.contact_created'));
     }
 
-    public function show(Contact $contact): Response
+    public function show(Request $request, Contact $contact): Response
     {
-        $contact->load('tickets', 'smsConversations');
+        $contact->load([
+            'tickets' => fn ($tickets) => $tickets->visibleTo($request->user())->where('tenant_id', $contact->tenant_id),
+            'smsConversations',
+        ]);
 
         return Inertia::render('CRM/Contacts/Show', compact('contact'));
     }
