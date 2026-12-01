@@ -30,7 +30,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 
 | CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
 | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | Run complete native installation on supported Ubuntu. | [I7](FEATURE-PARITY.md#i7) Debian 12/13 and Ubuntu 24.04 stage tests, [L66](FEATURE-PARITY.md#l66) native switch build, [L68](FEATURE-PARITY.md#l68) complete native Debian 12 setup |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | Complete native Ubuntu application deployment, first-use setup, SIP, reinstall and reboot. | [I7](FEATURE-PARITY.md#i7) Debian 12/13 and Ubuntu 24.04 stage tests, [L68](FEATURE-PARITY.md#l68) native Debian 12, [L95](FEATURE-PARITY.md#l95) recovered native Ubuntu FreeSWITCH build and startup |
 | CX01-002 | Existing-install detection | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [I7](FEATURE-PARITY.md#i7) CI, detection checks on Debian 12/13 and Ubuntu 24.04 |
 | CX01-003 | Safe upgrades | Partial | Run the supported published-version upgrade path or obtain the owner's first-release decision. | [L70](FEATURE-PARITY.md#l70) two real installed native revisions preserved login, configuration and media, [L90](FEATURE-PARITY.md#l90) no prior published release or tag |
 | CX01-004 | HTTPS domain access | Partial | Verify public DNS, publicly trusted renewal and external reachability. | [L68](FEATURE-PARITY.md#l68) native trusted HTTPS and redirect, [L91](FEATURE-PARITY.md#l91) isolated ACME HTTP-01 issuance and renewal |

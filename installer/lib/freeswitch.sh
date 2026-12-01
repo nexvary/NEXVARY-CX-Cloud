@@ -200,6 +200,17 @@ nx_prepare_freeswitch_source_dependencies() (
     nx_build_freeswitch_dependency sofia-sip "$NX_FS_SOFIA_REVISION" "$NX_FS_SOFIA_SHA256" "$build_root" "$prefix" "$jobs"
 )
 
+nx_remove_empty_freeswitch_build_artifacts() {
+  local source_dir="$1"
+  local vpx_dir="$source_dir/libs/libvpx"
+  # An interrupted compiler can leave an empty target that make sees as current.
+  # The parent make only rebuilds the archive and its consuming library when requested.
+  if [[ -d "$vpx_dir" && -n "$(find "$vpx_dir" -type f -name '*.o' -size 0 -print -quit)" ]]; then
+    rm -f -- "$vpx_dir/libvpx.a" "$source_dir/libfreeswitch.la"
+  fi
+  find "$source_dir" -type f \( -name '*.o' -o -name '*.lo' -o -name '*.a' \) -size 0 -delete
+}
+
 nx_install_freeswitch_from_source() {
   nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
 
@@ -243,6 +254,7 @@ nx_install_freeswitch_from_source() {
 
   nx_apply_freeswitch_patches "$src_dir"
   nx_stage_freeswitch_module_manifest "$src_dir"
+  nx_remove_empty_freeswitch_build_artifacts "$src_dir"
 
   pushd "${src_dir}" > /dev/null
 
@@ -262,9 +274,21 @@ nx_install_freeswitch_from_source() {
   rm src/mod/modules.inc
   make src/mod/modules.inc 2>&1 | nx_log_passthrough
   test -s src/mod/modules.inc
-  make -j"$jobs" 2>&1 | nx_log_passthrough
+  if [[ "${NX_VERBOSE:-}" == '1' || -z "${INSTALLER_LOG:-}" ]]; then
+    make -j"$jobs"
+  elif ! make -j"$jobs" >> "$INSTALLER_LOG" 2>&1; then
+    nx_spinner_stop
+    nx_fatal "FreeSWITCH compilation failed. See $INSTALLER_LOG."
+  fi
   nx_spinner_stop
+  popd > /dev/null
 
+  nx_install_built_freeswitch "$src_dir"
+}
+
+nx_install_built_freeswitch() {
+  local source_dir="$1"
+  pushd "$source_dir" > /dev/null
   nx_spinner_start "Installing FreeSWITCH to ${NX_FS_INSTALL_PREFIX}…"
   make install 2>&1 | nx_log_passthrough
   make sounds-install moh-install 2>&1 | nx_log_passthrough

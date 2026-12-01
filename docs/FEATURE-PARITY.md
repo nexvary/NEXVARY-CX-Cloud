@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] stage tests, [L68] Debian 12 native setup, [L81] Ubuntu 24.04.5 native detection, PHP installation and PostgreSQL archive-key retry | Complete the native Ubuntu service, wizard, SIP and reboot acceptance. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] stage tests, [L68] Debian 12 native setup, [L81] Ubuntu archive-key retry, [L95] native Ubuntu built and started pinned FreeSWITCH after an interruption | Complete native Ubuntu deployment, wizard, SIP, reinstall and reboot acceptance. |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] native upgrade between installed Git revisions, [L90] no prior release or tag in the project repository | Run the supported published-version upgrade path or obtain the owner's first-release decision. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [L68] private-domain trusted HTTPS and redirect, [L91] isolated ACME HTTP-01 issuance and renewal | Verify public DNS, publicly trusted issuance and renewal, and external HTTPS reachability. |
@@ -420,6 +420,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l92"></a>L92 | Native Web accepted a disposable SIP profile record and rejected application activation on its protected configuration path. A separate native PostgreSQL transaction reproduced the Android fixture's pairing denial and issued a correctly scoped token when the newly created test actor was explicitly active. | [`ed78ce5`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/ed78ce5632eb00780ce499968431fecd5e26e97b), native Debian recovery guest | [Application lifecycle and device fixture evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-native-application-activation) |
 | <a id="l93"></a>L93 | Native Sofia sent a call through the secondary after the primary became unavailable and stopped on SIP 486 with the primary restored. The published XML respected numeric priority even when routes were created in reverse order. Native HTTPS scoped CDR listings, CSV export, recording metadata and gateway management. | V1 mission 2 on draft PR #10 | [Priority fallback and access evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-native-priority-fallback) |
 | <a id="l94"></a>L94 | A corrected ACME fixture left the application Nginx request-body paths unchanged. Saved CDRs replayed idempotently. New SIP calls then recorded exactly one normal outbound CDR and one busy CDR directly. The application and an unrelated OS account could not read the retained root-only encrypted backup. | [`2beefde`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/2beefde0df77df2bfcadb837b93cddd7ea4193d8), native Debian recovery guest | [CDR recovery evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-cdr-and-backup-access) |
+| <a id="l95"></a>L95 | The preserved Ubuntu 24.04.5 build contained two empty libvpx objects after the hypervisor outage. The resumed build regenerated them, rebuilt the archive and relinked the core. The installer’s source installation phase started the compiled FreeSWITCH through systemd. The next installer invocation then reached frontend dependency installation. | V1 mission 2 on draft PR #10 | [Native source-build recovery](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-2-ubuntu-source-build-recovery) |
 
 [T]: #t
 [A7]: #a7
@@ -520,3 +521,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L92]: #l92
 [L93]: #l93
 [L94]: #l94
+[L95]: #l95
