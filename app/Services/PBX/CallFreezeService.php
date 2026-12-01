@@ -11,25 +11,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Checks and manages the Emergency Communications Freeze state.
- *
- * Freeze state is kept in a fast Redis cache (key = call_freeze_active).
- * On cache miss the DB is consulted and the cache refreshed.
- *
- * Enforcement at the NEXVARY API layer covers:
- *   - Calls initiated via the web UI
- *   - Calls initiated via the Android/mobile API
- *   - Calls placed via the ESL originate path through Laravel
- *
- * Direct SIP clients that bypass NEXVARY and register to FreeSWITCH
- * directly are covered separately via a FreeSWITCH dialplan condition
- * written by activate()/deactivate() — see writeFsDialplanCondition().
- */
 class CallFreezeService
 {
-    private const CACHE_TTL = 60;   // seconds
+    private const CACHE_TTL = 60;
     private const CACHE_KEY_PREFIX = 'call_freeze_active:';
+
+    public function __construct(private readonly OutboundRouteProvisioningService $outbound) {}
 
     // ── Query ─────────────────────────────────────────────────────────────────
 
@@ -94,174 +81,73 @@ class CallFreezeService
         return $actor->tenant_id;
     }
 
-    // ── Activate ──────────────────────────────────────────────────────────────
-
     public function activateTenantFreeze(User $actor, string $tenantId, string $reason): CallFreeze
     {
         PbxMode::requireLocalManagement();
         $tenant = $this->managedTenants($actor)->findOrFail($tenantId);
 
-        $freeze = CallFreeze::create([
-            'scope'        => 'tenant',
-            'tenant_id'    => $tenant->id,
-            'trunk_id'     => null,
-            'reason'       => $reason,
-            'activated_by' => $actor->id,
-            'activated_at' => now(),
-            'active'       => true,
-        ]);
-
-        $this->flushCache('tenant', $tenant->id);
-        $this->writeFsDialplanCondition($tenant->id, null);
-
-        return $freeze;
+        return $this->activate($actor, $tenant, null, $reason);
     }
 
     public function activateGatewayFreeze(User $actor, string $trunkId, string $reason): CallFreeze
     {
         PbxMode::requireLocalManagement();
-
         $trunk = $this->managedGateways($actor)->findOrFail($trunkId);
 
-        $freeze = CallFreeze::create([
-            'scope'        => 'gateway',
-            'tenant_id'    => $trunk->tenant_id,
-            'trunk_id'     => $trunk->id,
-            'reason'       => $reason,
-            'activated_by' => $actor->id,
-            'activated_at' => now(),
-            'active'       => true,
-        ]);
+        return $this->activate($actor, Tenant::findOrFail($trunk->tenant_id), $trunk->id, $reason);
+    }
 
-        $this->flushCache('gateway', $trunk->id);
-        $this->writeFsDialplanCondition(null, $trunk->id);
+    private function activate(User $actor, Tenant $tenant, ?string $trunkId, string $reason): CallFreeze
+    {
+        $domain = $tenant->sipDomain();
+        $freeze = DB::transaction(function () use ($actor, $tenant, $domain, $trunkId, $reason) {
+            $this->outbound->lock($domain);
+            $freeze = CallFreeze::create([
+                'scope' => $trunkId === null ? 'tenant' : 'gateway',
+                'tenant_id' => $tenant->id,
+                'trunk_id' => $trunkId,
+                'reason' => $reason,
+                'activated_by' => $actor->id,
+                'activated_at' => now(),
+                'active' => true,
+            ]);
+            $this->outbound->reconcile($tenant->id, $domain, skipUnchanged: true);
+
+            return $freeze;
+        });
+        $this->clearCachedState($freeze);
 
         return $freeze;
     }
-
-    // ── Deactivate ────────────────────────────────────────────────────────────
 
     public function deactivate(User $actor, string $freezeId): CallFreeze
     {
         PbxMode::requireLocalManagement();
+        $scoped = $this->managedFreezes($actor)->actionable();
+        $existing = (clone $scoped)->findOrFail($freezeId);
+        $tenant = Tenant::findOrFail($existing->tenant_id);
+        $domain = $tenant->sipDomain();
 
-        $freeze = DB::transaction(function () use ($actor, $freezeId) {
-            $freeze = $this->managedFreezes($actor)->actionable()->lockForUpdate()->findOrFail($freezeId);
+        $freeze = DB::transaction(function () use ($actor, $freezeId, $scoped, $tenant, $domain) {
+            $this->outbound->lock($domain);
+            $freeze = $scoped->where('tenant_id', $tenant->id)->lockForUpdate()->findOrFail($freezeId);
             $freeze->update([
-                'active'         => false,
+                'active' => false,
                 'deactivated_by' => $actor->id,
                 'deactivated_at' => now(),
             ]);
+            $this->outbound->reconcile($tenant->id, $domain, skipUnchanged: true);
 
             return $freeze;
         });
-
-        if ($freeze->scope === 'tenant') {
-            $this->flushCache('tenant', $freeze->tenant_id);
-            $this->removeFsDialplanCondition($freeze->tenant_id, null);
-        } else {
-            $this->flushCache('gateway', $freeze->trunk_id);
-            $this->removeFsDialplanCondition(null, $freeze->trunk_id);
-        }
+        $this->clearCachedState($freeze);
 
         return $freeze;
     }
 
-    // ── Cache ─────────────────────────────────────────────────────────────────
-
-    private function flushCache(string $type, ?string $id): void
+    private function clearCachedState(CallFreeze $freeze): void
     {
-        if ($id) {
-            Cache::forget(static::CACHE_KEY_PREFIX . $type . ':' . $id);
-        }
-    }
-
-    // ── FreeSWITCH dialplan condition (direct SIP clients) ────────────────────
-
-    /**
-     * Writes a FreeSWITCH dialplan XML fragment that rejects outbound calls
-     * when a freeze is active, covering SIP clients that bypass the NEXVARY API.
-     *
-     * The file is placed in a NEXVARY-managed include directory. FreeSWITCH
-     * reloadxml picks it up without restart.
-     *
-     * File format: /etc/freeswitch/dialplan/nexvary_freeze_{scope}_{id}.xml
-     */
-    private function writeFsDialplanCondition(?string $tenantId, ?string $trunkId): void
-    {
-        $confDir = config('nexvary.freeswitch.conf_dir', '/etc/freeswitch');
-        $dir     = "{$confDir}/dialplan/nexvary_freezes";
-
-        if (PHP_OS_FAMILY === 'Windows' || ! is_dir($confDir)) {
-            return; // Skip on dev/Windows — log only
-        }
-
-        @mkdir($dir, 0755, true);
-
-        if ($tenantId) {
-            $file = "{$dir}/tenant_{$tenantId}.xml";
-            $xml  = $this->buildTenantFreezeXml($tenantId);
-        } else {
-            $file = "{$dir}/gateway_{$trunkId}.xml";
-            $xml  = $this->buildGatewayFreezeXml($trunkId);
-        }
-
-        file_put_contents($file, $xml);
-        $this->reloadFsXml();
-    }
-
-    private function removeFsDialplanCondition(?string $tenantId, ?string $trunkId): void
-    {
-        $confDir = config('nexvary.freeswitch.conf_dir', '/etc/freeswitch');
-        $dir     = "{$confDir}/dialplan/nexvary_freezes";
-
-        if (PHP_OS_FAMILY === 'Windows' || ! is_dir($confDir)) {
-            return;
-        }
-
-        $file = $tenantId
-            ? "{$dir}/tenant_{$tenantId}.xml"
-            : "{$dir}/gateway_{$trunkId}.xml";
-
-        if (file_exists($file)) {
-            unlink($file);
-        }
-
-        $this->reloadFsXml();
-    }
-
-    private function buildTenantFreezeXml(string $tenantId): string
-    {
-        return <<<XML
-        <extension name="nexvary_freeze_tenant_{$tenantId}" continue="false">
-          <condition field="\${nexvary_tenant_id}" expression="^{$tenantId}$">
-            <action application="respond" data="503 Outbound calls temporarily suspended"/>
-            <action application="hangup"/>
-          </condition>
-        </extension>
-        XML;
-    }
-
-    private function buildGatewayFreezeXml(string $trunkId): string
-    {
-        return <<<XML
-        <extension name="nexvary_freeze_gateway_{$trunkId}" continue="false">
-          <condition field="\${nexvary_gateway_id}" expression="^{$trunkId}$">
-            <action application="respond" data="503 Gateway temporarily suspended"/>
-            <action application="hangup"/>
-          </condition>
-        </extension>
-        XML;
-    }
-
-    private function reloadFsXml(): void
-    {
-        try {
-            $esl = app(\App\Services\PBX\FreeSwitchService::class);
-            $esl->api('reloadxml');
-            $esl->disconnect();
-        } catch (\Throwable) {
-            // Non-fatal: the dialplan change will be picked up on the next reload
-        }
+        $resourceId = $freeze->scope === 'tenant' ? $freeze->tenant_id : $freeze->trunk_id;
+        Cache::forget(static::CACHE_KEY_PREFIX.$freeze->scope.':'.$resourceId);
     }
 }

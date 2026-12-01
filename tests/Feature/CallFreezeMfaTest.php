@@ -1,11 +1,13 @@
 <?php
 
 use App\Models\CallFreeze;
+use App\Models\OutboundRoute;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Models\User;
 use App\Services\PBX\CallFreezeService;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\OutboundRouteProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -171,15 +173,22 @@ it('scopes freeze administration to the current tenant and requires an unbound s
 it('records and lifts authorized tenant and gateway freezes and records the targets in the audit log', function () {
     [$tenant, $admin] = makeAdminWithTenant();
     $gateway = seedFreezeGateway($tenant);
+    OutboundRoute::create([
+        'tenant_id' => $tenant->id, 'name' => 'Synthetic outbound route',
+        'trunk_id' => $gateway->id, 'dial_pattern' => '7001', 'priority' => 10, 'enabled' => true,
+    ]);
     $configPath = sys_get_temp_dir().'/freeze-test-'.Str::uuid();
     File::makeDirectory($configPath);
     config(['nexvary.freeswitch.conf_dir' => $configPath]);
     $this->mock(FreeSwitchService::class, function ($switch) {
-        $switch->shouldReceive('api')->with('reloadxml')->times(4)->andReturn('+OK');
-        $switch->shouldReceive('disconnect')->times(4);
+        $switch->shouldReceive('reloadDialplan')->times(3)->andReturn(true);
     });
 
     try {
+        app(OutboundRouteProvisioningService::class)->reconcile($tenant->id, $tenant->sipDomain());
+        $path = "$configPath/dialplan/{$tenant->sipDomain()}/nexvary-outbound-routes.xml";
+        $normal = File::get($path);
+
         $this->actingAs($admin)
             ->post(route('admin.call_freeze.tenant'), ['tenant_id' => $tenant->id, 'reason' => 'Tenant review'])
             ->assertRedirect()->assertSessionHas('success', 'Emergency freeze recorded.');
@@ -189,8 +198,8 @@ it('records and lifts authorized tenant and gateway freezes and records the targ
         $service = app(CallFreezeService::class);
         expect($service->isTenantFrozen($tenant->id))->toBeTrue()
             ->and($service->isGatewayFrozen($gateway->id))->toBeTrue();
-        $this->assertFileExists("$configPath/dialplan/nexvary_freezes/tenant_{$tenant->id}.xml");
-        $this->assertFileExists("$configPath/dialplan/nexvary_freezes/gateway_{$gateway->id}.xml");
+        expect(File::get($path))->toContain('503 Outbound service temporarily suspended')
+            ->not->toContain('application="bridge"');
 
         foreach ($service->managedFreezes($admin)->actionable()->get() as $freeze) {
             $this->post(route('admin.call_freeze.deactivate', $freeze->id))->assertRedirect()
@@ -209,7 +218,8 @@ it('records and lifts authorized tenant and gateway freezes and records the targ
         $this->assertDatabaseCount('audit_logs', 4);
         expect($service->isTenantFrozen($tenant->id))->toBeFalse()
             ->and($service->isGatewayFrozen($gateway->id))->toBeFalse();
-        $this->assertSame([], File::files("$configPath/dialplan/nexvary_freezes"));
+        expect(File::get($path))->toBe($normal)
+            ->and($normal)->toContain('application="bridge"');
     } finally {
         File::deleteDirectory($configPath);
     }
@@ -246,4 +256,34 @@ it('rejects missing and invalid resources, unbound administrators, role changes 
     $this->assertDatabaseCount('call_freezes', 1);
     $this->assertDatabaseCount('audit_logs', 0);
     expect($freeze->fresh()->active)->toBeTrue();
+});
+
+it('keeps the prior outbound routes and freeze state when FreeSWITCH rejects the reload', function () {
+    [$tenant, $admin] = makeAdminWithTenant();
+    $gateway = seedFreezeGateway($tenant);
+    OutboundRoute::create([
+        'tenant_id' => $tenant->id, 'name' => 'Synthetic outbound',
+        'trunk_id' => $gateway->id, 'dial_pattern' => '7001', 'priority' => 10, 'enabled' => true,
+    ]);
+    $configPath = sys_get_temp_dir().'/freeze-failure-'.Str::uuid();
+    File::makeDirectory($configPath);
+    config(['nexvary.freeswitch.conf_dir' => $configPath]);
+    $this->mock(FreeSwitchService::class)->shouldReceive('reloadDialplan')->times(3)->andReturn(true, false, true);
+
+    try {
+        $outbound = app(OutboundRouteProvisioningService::class);
+        $outbound->reconcile($tenant->id, $tenant->sipDomain());
+        $path = "$configPath/dialplan/{$tenant->sipDomain()}/nexvary-outbound-routes.xml";
+        $before = File::get($path);
+
+        $this->actingAs($admin)->postJson(route('admin.call_freeze.tenant'), [
+            'tenant_id' => $tenant->id, 'reason' => 'Synthetic rejection case',
+        ])->assertStatus(503);
+
+        $this->assertDatabaseCount('call_freezes', 0);
+        $this->assertDatabaseCount('audit_logs', 0);
+        expect(File::get($path))->toBe($before)->toContain('application="bridge"');
+    } finally {
+        File::deleteDirectory($configPath);
+    }
 });

@@ -62,3 +62,9 @@ Local PHP/PostgreSQL passed 362 tests and 2,941 assertions. Isolated Chromium ex
 Continue with G0.6 live tenant and gateway freeze.
 
 The Compose service environment now forwards the managed-tenant XML flag to FreeSWITCH. Rendering with synthetic inputs confirmed the flag reaches that service while the environment stays explicitly scoped. The hosted SIP fixture setup remains the acceptance gate for this correction.
+
+## G0.6 Managed outbound freeze
+
+The freeze service and route editor now use the same tenant outbound compiler and transaction lock. Enabled managed routes compile a fixed denial when their tenant or selected gateway is frozen. Releasing one record preserves any overlapping active freeze. Previously bridged calls are left to complete. A rejected reload restores the earlier configuration and database state.
+
+Local PHP/PostgreSQL passed 363 tests and 2,947 assertions. Tests inspected the real temporary outbound file, preserved overlapping freezes, restored the previous file after simulated reload failure, and verified audit and authorization. Live SIP and restart acceptance remain in progress.

@@ -647,7 +647,7 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $enabled ? $this->renderInboundRouteXml($route) : null], $reload, 'inbound route');
     }
 
-    public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload): void
+    public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload, bool $skipUnchanged = false): void
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid outbound route domain.');
         $directory = "{$this->confDir}/dialplan/{$domain}";
@@ -665,7 +665,7 @@ XML;
             $files["{$directory}/{$filename}"] = null;
             $files["{$this->confDir}/dialplan/default/{$filename}"] = null;
         }
-        $this->reconcileLocalConfig($path, $files, $reload, 'outbound routes');
+        $this->reconcileLocalConfig($path, $files, $reload, 'outbound routes', $skipUnchanged);
     }
 
     // ── CDR webhook ──────────────────────────────────────────────────────────
@@ -886,6 +886,17 @@ XML;
         $gateway    = htmlspecialchars($route['gateway'] ?? '', ENT_XML1 | ENT_QUOTES);
         $prefix     = htmlspecialchars($route['prefix'] ?? '', ENT_XML1 | ENT_QUOTES);
         $id         = $route['id'];
+
+        if ($route['frozen'] ?? false) {
+            return <<<XML
+  <extension name="nexvary-outbound-{$id}">
+    <condition field="destination_number" expression="^{$pattern}$">
+      <action application="respond" data="503 Outbound service temporarily suspended"/>
+      <action application="hangup" data="NORMAL_TEMPORARY_FAILURE"/>
+    </condition>
+  </extension>
+XML;
+        }
 
         // An empty alternative reports declared groups even if the dial pattern
         // does not match an empty string. Only capturing groups define $1.
@@ -1119,15 +1130,19 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml, $legacy => null], $reload, 'blacklist dialplan');
     }
 
-    private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature): void
+    private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature, bool $skipUnchanged = false): void
     {
         abort_if(is_link(dirname($lockPath)), 409, 'The dialplan directory is a symbolic link.');
 
-        $this->withConfigLock($lockPath.'.lock', function () use ($files, $reload, $feature) {
+        $this->withConfigLock($lockPath.'.lock', function () use ($files, $reload, $feature, $skipUnchanged) {
             $previous = [];
             foreach ($files as $path => $xml) {
                 abort_if(is_link(dirname($path)) || is_link($path), 409, 'The PBX configuration path is a symbolic link.');
                 $previous[$path] = File::exists($path) ? File::get($path) : null;
+            }
+
+            if ($skipUnchanged && $previous === $files) {
+                return;
             }
 
             $applied = [];
