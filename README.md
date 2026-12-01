@@ -1,181 +1,184 @@
 # NEXVARY CX Cloud
 
-**نظام اتصالات موحدة ذاتي الاستضافة**
-**Self-Hosted Unified Communications Platform**
+### Self-hosted business communications, built for bilingual teams.
 
-[![CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml/badge.svg)](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml)
-![Declared project license](https://img.shields.io/badge/license-Proprietary-red.svg)
-[![PHP](https://img.shields.io/badge/PHP-8.3+-blue.svg)](https://php.net)
-[![Node.js](https://img.shields.io/badge/Node.js-20+-green.svg)](https://nodejs.org)
+[![Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml/badge.svg?branch=feature%2Fcx-engineering-integration)](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml?query=branch%3Afeature%2Fcx-engineering-integration)
+[![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)](composer.json)
+[![Laravel 12](https://img.shields.io/badge/Laravel-12-FF2D20.svg)](composer.json)
+![Status: active development](https://img.shields.io/badge/status-active_development-blue.svg)
+![Project license: proprietary](https://img.shields.io/badge/project_license-proprietary-lightgrey.svg)
 
----
+**NEXVARY CX Cloud** is a self-hosted communications platform bringing business telephony and customer operations into one Arabic and English workspace. Its foundation combines a FreeSWITCH PBX with Laravel, React and a native Android application. The wider roadmap connects contact center workflows, customer records, messaging, billing and optional Voice AI.
 
-NEXVARY CX Cloud is a professional, self-hosted unified communications platform combining PBX management, call center operations, CRM, billing, SMS, email, and Voice AI — all in one Nexvary-branded interface.
+The goal is practical: give organizations control over their communications infrastructure, help operators manage calls and customers in context, and make the experience accessible to both Arabic-speaking and English-speaking teams.
 
-**Nexvary Inc. — Wyoming, USA — [nexvary.com](https://nexvary.com)**
+[Website](https://nexvary.com) · [Capabilities](#capabilities-and-current-evidence) · [Architecture](#architecture) · [Agora evaluation](#agora-rtc-evaluation) · [Getting started](#getting-started) · [Documentation](#documentation)
 
----
+> **Development preview.** V1 acceptance remains open. Selected workflows have recorded laboratory evidence; this repository is not a production-qualified release. Use the [feature register](docs/FEATURE-PARITY.md), [V1 scope](docs/V1_RELEASE_SCOPE.md) and [active engineering queue](docs/engineering/INTEGRATION-BACKLOG.md) to assess readiness.
 
-## Quick Install
+![NEXVARY CX Cloud dashboard in English, dark theme](docs/design/evidence/dashboard-en-desktop-night.png)
 
-**Development status:** use the [current source review](docs/engineering/SOURCE-AUDIT-2026-12-01.md), [module closure queue](docs/engineering/INTEGRATION-BACKLOG.md) and [V1 acceptance scope](docs/V1_RELEASE_SCOPE.md) for actual verified behavior and release gates. The repository is under development. Platform/stage labels below describe architecture, not complete production qualification.
+*A real application capture using synthetic data. The dashboard capture environment had FreeSWITCH offline, as shown by its status indicator. Visible modules represent navigation and do not establish end-to-end feature acceptance. See the [capture revisions and evidence index](docs/design/evidence/README.md).*
 
-The alternate bootstrap wrapper's advertised `nexvary install` command has a confirmed argument-parser defect at the reviewed revision. Use the documented versioned installer procedure in [the operator guide](docs/V1_OPERATOR_GUIDE.md); bootstrap closure remains in the active queue. Do not run privileged install commands on a production host as part of source review.
+<details>
+<summary>View the Arabic interface — right-to-left layout and light theme</summary>
 
-```bash
-curl -fsSL https://install.nexvary.com | sudo bash
-```
+![NEXVARY CX Cloud dashboard in Arabic, light theme](docs/design/evidence/dashboard-ar-desktop-day.png)
 
-Or download and run:
+The Arabic and English captures demonstrate the application's language, layout and theme options. Their source revisions are recorded in the evidence index above.
 
-```bash
-sudo bash INSTALL-NEXVARY.sh
-```
+</details>
 
-The privileged script provisions the host. Configure HTTPS, then open `https://your-domain/setup`. Retrieve the setup key and PostgreSQL password from `/etc/nexvary-cx/setup-credentials` using an authorized server account. The web wizard checks the server, connects PostgreSQL and Redis, checks the existing FreeSWITCH Event Socket, creates the initial administrator and applies migrations.
+## Why NEXVARY CX Cloud
 
-The installation settings are encrypted with the Laravel application key and stored in `storage/installation-settings`. Keep this file and the application key together in protected backups. Run the installer against one application instance. Start or restart application workers after the wizard finishes so they load the saved settings.
+- **Control your deployment.** Run the application and PBX on your own Linux infrastructure, with documented installation, backup and recovery procedures.
+- **Connect telephony to daily work.** Bring extensions, trunks, call routing and call records into a common administrative workspace, with customer and billing workflows developing alongside them.
+- **Serve bilingual teams.** The web interface supports Arabic and English, right-to-left and left-to-right layouts, responsive screens, and light and dark themes.
+- **Extend operations to Android.** A native application shares selected tenant and PBX management workflows with the web application; the remaining parity work is tracked explicitly.
+- **Keep integrations optional.** The core PBX architecture operates independently of AI providers. Additional real-time media and AI services can be evaluated around that foundation.
 
-Administration supports adding customers, reading system and audit status, and saving disabled configuration records for SIP trunks, extensions, routes, voice menus, queues and rate tables. Live provisioning, SMS transmission, usage or invoice billing and Voice AI activation require additional integration.
+The intended users are organizations managing their own business communications, teams operating multiple customer workspaces, and developers building integrated communications workflows.
 
----
+## Capabilities and current evidence
 
-For an existing FusionPBX-managed switch, see the [FusionPBX integration and lab acceptance guide](docs/FUSIONPBX-LAB.md).
+The table below separates recorded behavior from work still being completed. Acceptance applies to the specific scenarios and revisions in the linked evidence.
 
-## Platform Components
+| Area | Recorded implementation and evidence | Remaining scope |
+| --- | --- | --- |
+| Deployment and recovery | Native Linux installation and recovery procedures with documented lab runs | Installer entry-point consistency and remaining release qualification gates |
+| Workspaces and administration | Tenant/workspace lifecycle and selected authorization checks | Remaining authorization boundaries and complete device/session lifecycle |
+| Core telephony | SIP registration, extensions, gateways, internal calls, synthetic trunk calls, measured RTP and tenant-scoped call records | Broader secure-media, NAT, carrier and operational acceptance |
+| Call handling | Selected hold/resume, DND, blacklist and authorized hangup cases; recorded IVR, ring-group and queue scenarios | Remaining transfer, agent, fallback and native management workflows |
+| Billing and recordings | Selected call-rating, usage reporting and recording-access scenarios | Complete billing lifecycle and broader retention/access acceptance |
+| Native Android | Selected tenant, extension and gateway controls with emulator and live-lab evidence | Full web/mobile parity, softphone and signed physical-device qualification |
+| Browser communications | Node.js bridge scaffold and partial ICE configuration | Authorization containment and complete browser calling acceptance |
+| Customer operations | CRM, tickets, messaging, email and fax have different implementation depths in the feature register | Complete provider delivery and end-to-end customer workflows |
+| Voice AI | Optional integration roadmap; core PBX operates without AI | Provider evaluation, complete call workflows and operational acceptance |
 
-| Component | Technology | Status |
-|-----------|-----------|--------|
-| Web Management | Laravel 12 / PHP 8.3 | ✅ Stage 1 |
-| Frontend UI | React 18 + TypeScript + Inertia.js | ✅ Stage 1 |
-| Telephony Engine | FreeSWITCH | ✅ Stage 1 |
-| PBX Config | FreeSWITCH XML | ✅ Stage 1 |
-| Database | PostgreSQL 16 | ✅ Stage 1 |
-| Cache / Queue | Redis | ✅ Stage 1 |
-| WebRTC Bridge | Node.js WebSocket | Partial; signaling/client and authorization gates remain open |
-| SIP Provider | Telnyx / Generic SIP | 🔄 Stage 4 |
-| SMS Center | Telnyx SMS | 🔄 Stage 5 |
-| Email Server | Postfix / Dovecot | 🔄 Stage 5 |
-| CRM | Built-in | 🔄 Stage 5 |
-| Billing Engine | Custom Rating | 🔄 Stage 6 |
-| Voice AI | OpenAI / Pluggable | 🔄 Stage 7 |
-
----
-
-## System Requirements
-
-| Resource | Minimum | Recommended |
-|----------|---------|-------------|
-| OS | Debian 12+ / Ubuntu 22.04+ | Debian 13 |
-| CPU | 2 cores | 4+ cores |
-| RAM | 2 GB | 4-8 GB |
-| Disk | 20 GB | 40+ GB SSD |
-| Architecture | x86_64 | x86_64 |
-
-**Required ports:** 80, 443, 5060 (SIP UDP), 5061 (SIP TLS), 16384-32767 (RTP)
-
----
-
-## Development Setup
-
-```bash
-# Clone
-git clone https://github.com/nexvary/NEXVARY-CX-Cloud.git
-cd NEXVARY-CX-Cloud
-
-# PHP dependencies
-composer install
-
-# Node dependencies
-npm install
-
-# Environment
-cp .env.example .env
-php artisan key:generate
-
-# Allow setup on the loopback-only development server.
-printf '\nSESSION_SECURE_COOKIE=false\nNEXVARY_INSTALL_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
-npm run build
-php artisan serve --host=127.0.0.1
-```
-
-Open `http://127.0.0.1:8000/setup` and use a dedicated empty PostgreSQL database and an available Redis server. The wizard applies the schema. The loopback session configuration above is for local development.
-
-### Browser installation evidence
-
-The Installation and visual QA workflow starts a temporary application against PostgreSQL and Redis. It runs the installer in Chromium in Arabic and English on desktop and mobile, exercises rejected connections and retry, signs in, checks administration, and publishes `nexvary-cx-installation-visual-evidence` with a per-viewport screenshot index. A runner with no FreeSWITCH server exercises the explicitly unavailable state.
-
----
+The [full feature register](docs/FEATURE-PARITY.md) preserves the scope of each requirement. The [web/Android parity register](docs/WEB-ANDROID-PARITY.md) records mobile coverage. A successful CI run or a visible screen does not close a broader feature automatically.
 
 ## Architecture
 
-```
-nexvary-cx-cloud/
-├── app/
-│   ├── Http/Controllers/     # Laravel controllers (Auth, PBX, CRM, Billing…)
-│   ├── Models/               # Eloquent models
-│   └── Services/
-│       ├── PBX/              # FreeSWITCH ESL + PBX config
-│       ├── Billing/          # Rating engine
-│       ├── SMS/              # Telnyx SMS
-│       ├── Email/            # IMAP/SMTP integration
-│       └── AI/               # Voice AI adapters
-├── database/migrations/      # PostgreSQL schema
-├── resources/
-│   ├── css/nexvary.css       # Nexvary design system
-│   └── js/                   # React + TypeScript frontend
-│       ├── layouts/          # AppLayout (header, sidebar)
-│       └── pages/            # Inertia page components
-├── rtc-bridge/               # Node.js WebRTC signaling bridge
-├── installer/                # Setup wizard backend
-├── INSTALL-NEXVARY.sh        # One-command installer
-└── docs/                     # Documentation
+The web application manages configuration, permissions and business workflows. FreeSWITCH handles the SIP telephony and media functions. PostgreSQL stores application data; Redis supports caching, queues and sessions. Browser signaling and the Android client form separate integration surfaces with their own acceptance requirements.
+
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Application | PHP 8.3, Laravel 12 | APIs, authorization, provisioning and business services |
+| Web interface | React 18, TypeScript, Inertia.js, Tailwind CSS | Bilingual administration and operator workflows |
+| Telephony | FreeSWITCH, SIP, RTP, Event Socket | Call routing, call control and media processing |
+| Data and background work | PostgreSQL, Redis | Persistent records, cache, jobs and sessions |
+| Browser signaling | Node.js WebSocket bridge | WebRTC integration under development |
+| Mobile | Native Android application | Selected management workflows and planned calling parity |
+| Host operations | Linux, Nginx, systemd | Deployment and service management |
+
+See the [architecture document](docs/ARCHITECTURE.md) for the broader design and the feature register for implementation status. The architecture includes intended capabilities as well as completed components.
+
+## Agora RTC evaluation
+
+**Agora is a proposed integration direction. This repository does not currently ship an Agora RTC SDK integration.**
+
+We want to explore how Agora's real-time voice and video capabilities could extend the web and Android experience while keeping the existing PBX responsibilities clear. The evaluation will start with a small, reproducible prototype and measurable acceptance criteria.
+
+| Evaluation stage | Proposed deliverable | Acceptance focus |
+| --- | --- | --- |
+| Web voice prototype | An isolated two-party calling demo using Agora RTC | Join/leave behavior, microphone permissions, audio and reconnect handling |
+| Android prototype | A corresponding native calling workflow | Device permissions, lifecycle changes and network interruption recovery |
+| Application integration | Server-issued, short-lived access tokens tied to authorized workspaces | Tenant boundaries, token expiry and server-side credential handling |
+| PBX interoperability study | A documented boundary between Agora media sessions and the FreeSWITCH/SIP system | Supported integration paths, call lifecycle, limitations and test evidence |
+| Developer learning material | Reproducible demos, integration notes, and Arabic/English tutorials | Clear setup, transparent results and practical guidance for other developers |
+
+Voice AI can be evaluated after the underlying calling and authorization flows are established. Any external service evaluation will also document data handling, recording consent, service costs and failure behavior.
+
+This roadmap supports our interest in the [Agora Ambassador Program](https://www.agora.io/en/developers/ambassador-program/) through practical developer education and shared implementation experience. It does not represent an accepted ambassador appointment, an official partnership, or a completed integration.
+
+Reference: [Agora real-time voice and video SDK quickstart](https://docs.agora.io/en/realtime-media/rtc/get-started-sdk).
+
+## Getting started
+
+### Explore the active development branch
+
+Current integration work is on `feature/cx-engineering-integration`. Review [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) alongside the source; the repository's default branch may represent a different checkpoint.
+
+```bash
+git clone --branch feature/cx-engineering-integration --single-branch \
+  https://github.com/nexvary/NEXVARY-CX-Cloud.git
+cd NEXVARY-CX-Cloud
 ```
 
----
+### Build the application source
+
+Use PHP 8.3 with the extensions required by `composer.json`, Composer, and Node.js 22, matching the current frontend CI. PostgreSQL and Redis are required to run the application.
+
+```bash
+composer install
+npm ci
+npm run typecheck
+npm run build
+```
+
+These commands install dependencies and validate/build frontend assets. They do not provision a PBX, configure runtime secrets, or establish a working telephony deployment.
+
+### Run an isolated lab
+
+Follow the [V1 operator guide](docs/V1_OPERATOR_GUIDE.md) for the versioned installation procedure, setup wizard, synthetic SIP tests, encrypted backup and recovery. Debian 12 is the primary documented native acceptance target; additional platform results and limits are recorded in the V1 scope.
+
+Before installation, verify the bundle checksums and its recorded source revision. Use a disposable host, dedicated test data and explicitly configured network access. The operator guide identifies the setup-token location and the required PostgreSQL, Redis and FreeSWITCH configuration.
+
+For a new development environment, use `.env.example` as a template and generate unique local secrets. Preserve existing application keys and encrypted settings when working with an installed system; key rotation and recovery require a deliberate procedure. Never commit `.env` files or runtime credentials.
+
+## Engineering and validation
+
+The repository includes CI for frontend types/builds, backend tests, localization, installer checks and security checks, with separate Docker/media and Android workflows. Individual jobs have different scopes: skipped device or carrier steps remain unverified.
+
+Evidence is recorded against source revisions and includes synthetic SIP/RTP scenarios, tenant-boundary checks, native installation/recovery runs and bilingual browser captures. The [current acceptance checkpoint](docs/engineering/CURRENT-ACCEPTANCE.md), [integration evidence ledger](docs/engineering/INTEGRATION-EVIDENCE.md) and [development log](docs/DEVELOPMENT-LOG.md) preserve the results and their limits.
+
+For development work, read [AGENTS.md](AGENTS.md) first. Complete one bounded workflow, validate its success and rejection paths, record the tested revision, and update the applicable evidence before marking a requirement verified.
+
+## Roadmap
+
+The [active engineering queue](docs/engineering/INTEGRATION-BACKLOG.md) defines the detailed order. The main workstreams are:
+
+1. **Security and deployment closure:** finish incident evidence, authorization boundaries and installer/release gates.
+2. **Reliable telephony:** complete call-control, routing, secure-media and recovery workflows with reproducible acceptance.
+3. **Contact center and mobile parity:** finish native management, agent operations, transfers and browser/mobile calling.
+4. **Customer operations:** complete messaging, fax, CRM, billing and reporting workflows.
+5. **Optional real-time and AI services:** evaluate Agora RTC and other provider integrations with bounded prototypes, documented costs and explicit operational limits.
+
+The Agora evaluation is a proposed extension. It does not change the existing feature register or remove unfinished requirements from V1.
+
+## Security and release readiness
+
+CX Cloud handles communications infrastructure and sensitive operational data. Keep FreeSWITCH Event Socket and internal data services private, configure access deliberately, and use synthetic data for development evidence.
+
+The [application-key incident record](docs/security/APP-KEY-INCIDENT-2026-12-01.md) distinguishes completed repository containment from unresolved runtime-key, historical-artifact and exposure verification. Those remaining checks are release blockers. This README does not declare the incident closed or the system ready for production.
+
+Consult the [threat model](docs/security/THREAT-MODEL.md), [source review](docs/engineering/SOURCE-AUDIT-2026-12-01.md) and active queue before enabling externally reachable integrations. Report suspected vulnerabilities privately to the maintainers through a verified contact channel; do not publish credentials or customer data in issues.
 
 ## Documentation
 
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — System design
-- [Operator guide](docs/V1_OPERATOR_GUIDE.md) — Supported installation, PBX and recovery procedures
-- [Threat model](docs/security/THREAT-MODEL.md) — Security boundaries and acceptance
-- [Feature register](docs/FEATURE-PARITY.md) — Current telephony, messaging, CRM and billing evidence
-- [Source review](docs/engineering/SOURCE-AUDIT-2026-12-01.md) — Concrete open implementation and authorization gaps
-- [Module closure queue](docs/engineering/INTEGRATION-BACKLOG.md) — Ordered continuation for Codex and Work
-- [Third-party notices](docs/OPEN_SOURCE_COMPONENTS.md) — Component references and release-review inputs
+| Start here | Purpose |
+| --- | --- |
+| [Current acceptance](docs/engineering/CURRENT-ACCEPTANCE.md) | Latest scoped integration checkpoint |
+| [V1 release scope](docs/V1_RELEASE_SCOPE.md) | Acceptance boundary and remaining release gates |
+| [Operator guide](docs/V1_OPERATOR_GUIDE.md) | Installation, PBX checks, backup and recovery |
+| [Feature register](docs/FEATURE-PARITY.md) | Requirement-by-requirement implementation and evidence |
+| [Web/Android parity](docs/WEB-ANDROID-PARITY.md) | Shared workflows and remaining native coverage |
+| [Architecture](docs/ARCHITECTURE.md) | System responsibilities and intended design |
+| [Engineering queue](docs/engineering/INTEGRATION-BACKLOG.md) | Ordered implementation and closure work |
+| [Source review](docs/engineering/SOURCE-AUDIT-2026-12-01.md) | Concrete implementation findings and security gaps |
+| [Browser evidence](docs/design/evidence/README.md) | Real screenshots, source revisions and capture conditions |
+| [Third-party notices](docs/OPEN_SOURCE_COMPONENTS.md) | Component references and licensing review inputs |
 
-The package manifest declares a proprietary project license; a top-level `LICENSE` file is not present in the reviewed source. Owner-approved release licensing text remains a release task.
+## نبذة بالعربية
 
----
+**NEXVARY CX Cloud** منصة اتصالات أعمال ذاتية الاستضافة، تجمع إدارة النظام الهاتفي وعمليات العملاء في واجهة عربية وإنجليزية. تعتمد على FreeSWITCH وLaravel وReact، ويجري تطوير تطبيق Android أصلي إلى جانب واجهة الويب.
 
-## Security
+المشروع قيد التطوير، وقد اجتازت مسارات محددة اختبارات معملية موثقة. تبقى متطلبات أمنية وتشغيلية واعتماد الإصدار مفتوحة. يشمل الاتجاه المقترح تقييم Agora للصوت والفيديو وإعداد أمثلة وشروحات للمطورين بالعربية والإنجليزية؛ ولا يوجد حاليًا تكامل Agora مكتمل أو اعتماد معلن بصفة سفير.
 
-This platform is internet-facing telecom infrastructure. Before production deployment:
+## Project and licensing
 
-- Change all default credentials
-- Enable HTTPS with valid certificate
-- Configure firewall (only required ports open)
-- Enable MFA for all administrators
-- Review outbound calling restrictions
-- Never expose FreeSWITCH ESL (port 8021) to internet
+Developed by **NEXVARY**. Visit [nexvary.com](https://nexvary.com) or the [NEXVARY GitHub organization](https://github.com/nexvary) for project information. Use [repository issues](https://github.com/nexvary/NEXVARY-CX-Cloud/issues) for non-sensitive, reproducible technical feedback.
 
-Report security issues to: security@nexvary.com
+The project manifest declares a **proprietary** license. Public repository visibility does not grant an open-source license. A root `LICENSE` document remains an owner-approved release task; contact the maintainers about usage or contribution permissions. Third-party components retain their own licenses, as tracked in the [component notices](docs/OPEN_SOURCE_COMPONENTS.md).
 
----
-
-## About
-
-**NEXVARY CX Cloud** is developed and maintained by **Nexvary Inc.**, Wyoming, USA.
-
-- Website: [nexvary.com](https://nexvary.com)
-- GitHub: [github.com/nexvary](https://github.com/nexvary)
-
-This software includes components from:
-- [FreeSWITCH](https://freeswitch.com) — MPL 1.1
-- [Laravel](https://laravel.com) — MIT
-- [React](https://react.dev) — MIT
-- [FusionPBX](https://www.fusionpbx.com) — MPL 1.1 (configuration format reference)
-
----
-
-*NEXVARY CX Cloud is proprietary software. All rights reserved. © Nexvary Inc.*
+© Nexvary Inc. All rights reserved.
