@@ -261,6 +261,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.trunks');
         Route::post('/devices/pair/organizations', [\App\Http\Controllers\API\MobileController::class, 'generateOrganizationPairingToken'])
              ->middleware('throttle:6,1')->name('devices.pair.organizations');
+        Route::post('/devices/pair/devices', [\App\Http\Controllers\API\MobileController::class, 'generateDeviceManagementPairingToken'])
+             ->middleware('throttle:6,1')->name('devices.pair.devices');
 
     });
 

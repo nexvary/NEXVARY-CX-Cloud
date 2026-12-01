@@ -53,6 +53,11 @@ class User extends Authenticatable
         return $tenant?->isActive() ? (int) $tenant->access_generation : null;
     }
 
+    public function isPlatformAdministrator(): bool
+    {
+        return $this->tenant_id === null && $this->hasRole('superadmin');
+    }
+
     public function createToken(string $name, array $abilities = ['*'], ?DateTimeInterface $expiresAt = null): NewAccessToken
     {
         $generation = $this->tenantAccessGeneration();

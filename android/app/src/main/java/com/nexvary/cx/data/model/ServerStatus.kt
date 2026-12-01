@@ -28,6 +28,8 @@ data class ServiceAlert(
 @Serializable
 data class ServerCapabilities(
     @SerialName("organization_management") val organizationManagement: Boolean = false,
+    @SerialName("device_management") val deviceManagement: Boolean = false,
+    @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 
 @Serializable

@@ -16,7 +16,7 @@ export default function MobilePairing(standard: Props) {
     const { t, i18n } = useTranslation();
     const { fusionPbx } = usePage<{ fusionPbx: boolean }>().props;
     const [elevated, setElevated] = useState<Props | null>(null);
-    const [scope, setScope] = useState(fusionPbx ? 'organizations' : 'extensions');
+    const [scope, setScope] = useState(fusionPbx ? 'devices' : 'extensions');
     const [issuedScope, setIssuedScope] = useState('extensions');
     const [password, setPassword] = useState('');
     const [code, setCode] = useState('');
@@ -89,7 +89,7 @@ export default function MobilePairing(standard: Props) {
                     className="rounded-2xl p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated && <strong>{issuedScope === 'organizations' ? organizations : t(issuedScope === 'trunks' ? 'mobile_pair_trunks_active' : 'mobile_pair_admin_active')}</strong>}
+                    {elevated && <strong>{issuedScope === 'organizations' ? organizations : t(issuedScope === 'devices' ? 'mobile_pair_devices_active' : issuedScope === 'trunks' ? 'mobile_pair_trunks_active' : 'mobile_pair_admin_active')}</strong>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -123,7 +123,7 @@ export default function MobilePairing(standard: Props) {
                     </div>
                 </div>
 
-                {(!fusionPbx || standard.can_pair_organizations) && (
+                {(!fusionPbx || standard.can_pair_organizations || scope === 'devices') && (
                     <form className="nx-card mt-5 p-4 space-y-3" onSubmit={createManagementPairing}>
                         <p className="text-sm text-nx-muted">{t('mobile_pair_admin_hint')}</p>
                         <label className="block">
@@ -131,6 +131,7 @@ export default function MobilePairing(standard: Props) {
                             <select className="nx-input" value={scope} onChange={event => setScope(event.target.value)}>
                                 {!fusionPbx && <option value="extensions">{t('mobile_pair_extensions')}</option>}
                                 {!fusionPbx && <option value="trunks">{t('mobile_pair_trunks')}</option>}
+                                <option value="devices">{t('mobile_pair_devices')}</option>
                                 {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
                             </select>
                         </label>
@@ -146,7 +147,7 @@ export default function MobilePairing(standard: Props) {
                         </label>
                         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
                         <button type="submit" disabled={pending} className="nx-btn-primary">
-                            {scope === 'organizations' ? organizations : t(scope === 'trunks' ? 'mobile_pair_trunks_button' : 'mobile_pair_admin')}
+                            {scope === 'organizations' ? organizations : t(scope === 'devices' ? 'mobile_pair_devices' : scope === 'trunks' ? 'mobile_pair_trunks_button' : 'mobile_pair_admin')}
                         </button>
                     </form>
                 )}

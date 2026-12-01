@@ -122,3 +122,35 @@ it('applies the same tenant and permission checks to mobile routing changes', fu
     $this->withToken($manager->plainTextToken)->postJson($route($source), $data)->assertOk()
         ->assertJsonPath('number', '1102')->assertJsonPath('follow_me', ['1103']);
 });
+
+it('exchanges a real step-up grant for narrow device administration and denies inactive privileges', function () {
+    $response = $this->actingAs($this->admin)->postJson('/settings/devices/pair/devices', [
+        'current_password' => 'synthetic-web-password',
+        'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+
+    $this->withToken($pairing)->getJson('/api/user')->assertUnauthorized();
+    auth()->forgetGuards();
+    $issued = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    $token = \Laravel\Sanctum\PersonalAccessToken::findToken($issued);
+    expect($token->abilities)->toBe(['mobile', 'mobile.devices.manage']);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'mobile.devices.device_enrolled', 'user_id' => $this->admin->id]);
+
+    auth()->forgetGuards();
+    $this->withToken($issued)->getJson('/api/mobile/v1/devices')->assertOk()->assertJsonPath('data.0.id', $token->id);
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/trunks')->assertForbidden();
+
+    auth()->forgetGuards();
+    $this->admin->removeRole('admin');
+    $this->getJson('/api/user')->assertUnauthorized();
+    auth()->forgetGuards();
+
+    $this->admin->assignRole('admin');
+    $this->deleteJson('/api/mobile/v1/devices/'.$token->id)->assertOk()->assertJson(['revoked' => true]);
+    auth()->forgetGuards();
+    $this->getJson('/api/user')->assertUnauthorized();
+});

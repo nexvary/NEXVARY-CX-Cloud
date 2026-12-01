@@ -56,7 +56,23 @@ class AppServiceProvider extends ServiceProvider
                 return false;
             }
 
-            $generation = $token->tokenable->tenantAccessGeneration();
+            $user = $token->tokenable;
+            $abilities = $token->abilities ?? [];
+            if (in_array('mobile.pair', $abilities, true) && ! request()->routeIs('mobile.pair.exchange')) {
+                return false;
+            }
+            $management = ['mobile.admin', 'mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.devices.manage'];
+            if (array_intersect($management, $abilities) && !$user->hasAnyRole(['admin', 'superadmin'])) {
+                return false;
+            }
+            if (in_array('mobile.organizations.manage', $abilities, true) && !$user->hasRole('superadmin')) {
+                return false;
+            }
+            if (in_array('mobile.devices.manage', $abilities, true) && !$user->mfa_enabled) {
+                return false;
+            }
+
+            $generation = $user->tenantAccessGeneration();
 
             return $generation !== null && $generation === (int) $token->tenant_access_generation;
         });

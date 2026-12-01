@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 // ── Public health / status ────────────────────────────────────────────────
 Route::get('/health', [StatusController::class, 'health'])->name('api.health');
-Route::get('/pbx/status', [StatusController::class, 'pbxStatus'])->middleware(RequireLocalPbx::class)->name('api.pbx_status');
+Route::get('/pbx/status', [StatusController::class, 'pbxStatus'])->middleware([RequireLocalPbx::class, 'auth:sanctum'])->name('api.pbx_status');
 
 // ── Authenticated API (Sanctum) ───────────────────────────────────────────
 Route::middleware(['auth:sanctum'])->group(function () {
@@ -74,11 +74,11 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');
     Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->name('sms.messages');
 
-    // Device management (requires mobile.admin ability)
+    // Dedicated device management grants and existing administrator tokens.
     Route::get('/devices',           [MobileController::class, 'listDevices'])
-         ->middleware(['mobile.token:mobile.admin', 'nexvary.admin'])->name('devices');
+         ->middleware(['mobile.token:mobile.devices.manage,mobile.admin', 'nexvary.admin'])->name('devices');
     Route::delete('/devices/{tokenId}', [MobileController::class, 'revokeDevice'])
-         ->middleware(['mobile.token:mobile.admin', 'nexvary.admin'])->whereNumber('tokenId')->name('devices.revoke');
+         ->middleware(['mobile.token:mobile.devices.manage,mobile.admin', 'nexvary.admin'])->whereNumber('tokenId')->name('devices.revoke');
 });
 
 // ── Device pairing exchange ───────────────────────────────────────────────

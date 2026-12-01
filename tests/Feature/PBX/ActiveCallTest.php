@@ -268,6 +268,7 @@ it('rejects invalid call-control inputs before opening an ESL session', function
 it('keeps an extension-only bearer out of parking even when the user has tenant access', function () {
     app()->instance(FreeSwitchService::class, $this->fs);
     $this->fs->shouldNotReceive('connect');
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
     $token = $this->user->createToken('extension enrollment', ['mobile.extensions.manage'])->plainTextToken;
     $uuid = (string) \Illuminate\Support\Str::uuid();
 

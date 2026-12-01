@@ -49,4 +49,14 @@ The shared service checks nested list shape, weekday ranges, minute and second t
 
 Local PHP/PostgreSQL passed 358 tests and 2,871 assertions, including 7 schedule cases and 37 focused assertions. The rollback test used a real temporary file and simulated reload outcomes. Chromium displayed the validation error and saved the corrected disabled schedule. Frontend typing, lint, translation checks and build passed.
 
-CX02-016 and CX03-009 remain Partial pending live routing, holidays, time zones and native operation. Continue with G0.5 tariff and mobile authorization.
+CX02-016 and CX03-009 remain Partial pending live routing, holidays, time zones and native operation. The [schedule changes](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/daa461568246753b9d9b4285287560f8b2ee215f) passed [push Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46771567211).
+
+## G0.5 Shared tariffs and mobile authorization
+
+Tenant administrators can read the shared tariff catalog. The unbound platform administrator owns catalog writes and drafts. The web list and new form and detail pages exercise the same boundary. Standalone PBX diagnostics require platform authority. Tenant mobile status exposes service availability and withholds shared switch totals and monitoring details.
+
+A successful password and MFA step-up can enroll a token scoped to device administration. Pairing grants only exchange on the pairing route. The required role is rechecked when privileged bearer tokens authenticate. The generated-device case covered unrelated management permissions, role loss and revocation. The existing mobile suite exercised expiry and single-use exchange. Dedicated native inventory and recovery remain M05.
+
+Local PHP/PostgreSQL passed 362 tests and 2,941 assertions. Isolated Chromium exercised platform tariff creation in Arabic RTL and tenant read-only catalog access in English. Typing, lint, translation checks and frontend build passed. CX07-003, CX08-004, CX08-005 and CX10-012 retain broader acceptance and device gates.
+
+Continue with G0.6 live tenant and gateway freeze.

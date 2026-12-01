@@ -31,7 +31,7 @@ it('restricts engine status to verified administrators', function () {
     $this->mock(FreeSwitchService::class)->shouldNotReceive('getStatus');
 
     $this->get('/settings/server')->assertRedirect('/login');
-    $this->getJson('/api/pbx/status')->assertForbidden();
+    $this->getJson('/api/pbx/status')->assertUnauthorized();
     $this->actingAs(User::factory()->create())->get('/settings/server')->assertForbidden();
     $this->actingAs(fusionPbxAdministrator())->withSession(['mfa_pending' => true])
         ->get('/settings/server')->assertRedirect('/mfa');

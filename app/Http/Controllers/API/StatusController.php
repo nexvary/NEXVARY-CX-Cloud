@@ -20,21 +20,30 @@ class StatusController extends Controller
         ]);
     }
 
-    public function pbxStatus(): JsonResponse
+    public function pbxStatus(Request $request): JsonResponse
     {
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
+        abort_if($request->hasSession() && $request->session()->get('mfa_pending'), 403);
+
         return response()->json($this->pbx->healthCheck());
     }
 
     public function liveMetrics(Request $request): JsonResponse
     {
+        $user = $request->user();
+        abort_unless($user->tenant_id !== null || $user->isPlatformAdministrator(), 403);
+
         return response()->json([
-            'active_calls' => $this->calls->getCallsForTenant($request->user()->tenant_id),
+            'active_calls' => $this->calls->getCallsForTenant($user->tenant_id),
             'timestamp'    => now()->toIso8601String(),
         ]);
     }
 
     public function activeCalls(Request $request): JsonResponse
     {
-        return response()->json($this->calls->getCallsForTenant($request->user()->tenant_id));
+        $user = $request->user();
+        abort_unless($user->tenant_id !== null || $user->isPlatformAdministrator(), 403);
+
+        return response()->json($this->calls->getCallsForTenant($user->tenant_id));
     }
 }

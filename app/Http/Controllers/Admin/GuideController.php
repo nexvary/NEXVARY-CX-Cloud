@@ -128,8 +128,11 @@ class GuideController extends Controller
             'modules'          => array_keys(self::MODULES),
             'module'           => $module,
             'columns'          => $columns,
-            'draftFields'      => PbxMode::fusionPbx() && $module !== 'billing'
-                ? [] : (ConfigurationController::FIELDS[$module] ?? []),
+            'draftFields'      => match (true) {
+                $module === 'billing' && !$user->isPlatformAdministrator() => [],
+                $module !== 'billing' && PbxMode::fusionPbx() => [],
+                default => ConfigurationController::FIELDS[$module] ?? [],
+            },
             'records'          => $records,
             'checks'           => $checks,
             'noTenantSelected' => $noTenantSelected,

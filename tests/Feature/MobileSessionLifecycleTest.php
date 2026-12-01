@@ -64,9 +64,9 @@ it('enforces current role and device ownership for management and rejects the re
     auth()->forgetGuards();
 
     $this->admin->removeRole('admin');
-    $this->getJson('/api/mobile/v1/devices')->assertForbidden();
+    $this->getJson('/api/mobile/v1/devices')->assertUnauthorized();
     auth()->forgetGuards();
-    $this->deleteJson($devicePath)->assertForbidden();
+    $this->deleteJson($devicePath)->assertUnauthorized();
     auth()->forgetGuards();
 
     $this->admin->assignRole('admin');

@@ -15,7 +15,9 @@ class ActiveCallController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $calls = $this->calls->getCallsForTenant($request->user()->tenant_id);
+        $user = $request->user();
+        abort_unless($user->tenant_id !== null || $user->isPlatformAdministrator(), 403);
+        $calls = $this->calls->getCallsForTenant($user->tenant_id);
         return response()->json(['calls' => array_values($calls)]);
     }
 

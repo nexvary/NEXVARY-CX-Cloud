@@ -460,6 +460,30 @@
       "saturday": "السبت"
     }
   },
+  "mobile_pair_devices": "إدارة الأجهزة",
+  "mobile_pair_devices_active": "رمز الإقران لإدارة الأجهزة",
+  "rate_tables": {
+    "title": "جداول الأسعار",
+    "create": "جدول أسعار جديد",
+    "edit": "تعديل جدول الأسعار",
+    "delete": "حذف جدول الأسعار",
+    "confirm_delete": "هل تريد حذف جدول الأسعار «{{name}}»؟",
+    "name": "الاسم",
+    "currency": "العملة",
+    "rates": "الأسعار",
+    "status": "الحالة",
+    "actions": "الإجراءات",
+    "enabled": "مفعّل",
+    "disabled": "معطّل",
+    "empty": "لا توجد جداول أسعار مهيأة.",
+    "rate_count": "الأسعار ({{count}})",
+    "description": "الوصف",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "prefix": "بادئة الرقم",
+    "destination": "الوجهة",
+    "per_minute": "سعر الدقيقة"
+  },
   "call_freeze": {
     "title": "التجميد الطارئ للمكالمات",
     "subtitle": "إدارة التجميد الطارئ على مستوى المؤسسة أو بوابة SIP.",

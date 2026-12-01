@@ -460,6 +460,30 @@
       "saturday": "Saturday"
     }
   },
+  "mobile_pair_devices": "Device management",
+  "mobile_pair_devices_active": "Device management pairing code",
+  "rate_tables": {
+    "title": "Rate tables",
+    "create": "New rate table",
+    "edit": "Edit rate table",
+    "delete": "Delete rate table",
+    "confirm_delete": "Delete rate table “{{name}}”?",
+    "name": "Name",
+    "currency": "Currency",
+    "rates": "Rates",
+    "status": "Status",
+    "actions": "Actions",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "empty": "No rate tables configured.",
+    "rate_count": "Rates ({{count}})",
+    "description": "Description",
+    "save": "Save",
+    "cancel": "Cancel",
+    "prefix": "Prefix",
+    "destination": "Destination",
+    "per_minute": "Rate per minute"
+  },
   "call_freeze": {
     "title": "Emergency Call Freeze",
     "subtitle": "Manage emergency freezes by tenant or SIP gateway.",

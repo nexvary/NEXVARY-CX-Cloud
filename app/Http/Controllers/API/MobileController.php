@@ -44,12 +44,14 @@ class MobileController extends Controller
 
     public function serverStatus(Request $request, PbxServiceMonitor $monitor): JsonResponse
     {
+        $user = $request->user();
+        $platform = $user->isPlatformAdministrator();
         $pbxHealth = PbxMode::fusionPbx() ? ['status' => 'managed'] : $this->pbx->healthCheck();
 
         $ram_percent = 0;
         $disk_percent = 0;
         $load_avg = null;
-        if (PHP_OS_FAMILY !== 'Windows') {
+        if ($platform && PHP_OS_FAMILY !== 'Windows') {
             $memInfo = @file_get_contents('/proc/meminfo');
             if ($memInfo) {
                 preg_match('/MemTotal:\s+(\d+)/', $memInfo, $mt);
@@ -69,10 +71,17 @@ class MobileController extends Controller
         $dbOk = DB::connection()->getDatabaseName() !== null;
         $details = $request->query('include') === 'details' ? [
             'capabilities' => [
-                'organization_management' => $request->user()->hasRole('superadmin')
-                    && $request->user()->tokenCan('mobile.organizations.manage'),
+                'organization_management' => $user->hasRole('superadmin')
+                    && $user->tokenCan('mobile.organizations.manage'),
+                'device_management' => $user->hasAnyRole(['admin', 'superadmin'])
+                    && ($user->tokenCan('mobile.devices.manage') || $user->tokenCan('mobile.admin')),
+                'platform_diagnostics' => $platform,
             ],
-            'monitoring' => $monitor->latest(),
+            'monitoring' => $platform ? $monitor->latest() : [
+                'mode' => PbxMode::fusionPbx() ? 'managed' : 'standalone',
+                'services' => (object) [],
+                'stale' => false,
+            ],
         ] : [];
 
         return response()->json([
@@ -80,18 +89,18 @@ class MobileController extends Controller
                 'ram_percent'  => $ram_percent,
                 'disk_percent' => $disk_percent,
                 'load_avg'     => $load_avg,
-                'uptime'       => @file_get_contents('/proc/uptime')
+                'uptime'       => $platform && @file_get_contents('/proc/uptime')
                                       ? (int) explode(' ', (string) @file_get_contents('/proc/uptime'))[0]
                                       : null,
             ],
             'services' => [
                 'postgresql'  => $dbOk ? 'up' : 'down',
                 'freeswitch'  => $pbxHealth['status'] ?? 'unknown',
-                'freeswitch_version' => $pbxHealth['version'] ?? null,
+                'freeswitch_version' => $platform ? ($pbxHealth['version'] ?? null) : null,
             ],
             'pbx' => [
-                'active_calls'  => $pbxHealth['active_calls'] ?? 0,
-                'registrations' => $pbxHealth['registrations'] ?? 0,
+                'active_calls'  => $platform ? ($pbxHealth['active_calls'] ?? 0) : 0,
+                'registrations' => $platform ? ($pbxHealth['registrations'] ?? 0) : 0,
             ],
             'checked_at' => now()->toIso8601String(),
             ...$details,
@@ -140,7 +149,9 @@ class MobileController extends Controller
 
     public function activeCalls(Request $request): JsonResponse
     {
-        $calls = $this->calls->getCallsForTenant($request->user()->tenant_id);
+        $user = $request->user();
+        abort_unless($user->tenant_id !== null || $user->isPlatformAdministrator(), 403);
+        $calls = $this->calls->getCallsForTenant($user->tenant_id);
         return response()->json([
             'data'  => $calls,
             'total' => count($calls),
@@ -317,6 +328,11 @@ class MobileController extends Controller
         return $this->generateManagementPairingToken($request, 'organizations');
     }
 
+    public function generateDeviceManagementPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, 'devices');
+    }
+
     private function generateManagementPairingToken(Request $request, string $scope): JsonResponse
     {
         $user = $request->user();
@@ -381,7 +397,7 @@ class MobileController extends Controller
 
         $user = $request->user();
         $pairing = $user->currentAccessToken();
-        $scope = collect(['extensions', 'trunks', 'organizations'])
+        $scope = collect(['extensions', 'trunks', 'organizations', 'devices'])
             ->first(fn (string $name) => in_array("mobile.pair.{$name}", $pairing->abilities, true));
         $elevated = $scope !== null;
         if ($elevated) {
