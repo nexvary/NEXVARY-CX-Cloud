@@ -1,8 +1,8 @@
 # NEXVARY CX Cloud 1.0 release scope
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 37 Verified and 38 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 38 Verified and 37 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
 
-**Primary installation target:** Debian 12 (Bookworm), one standalone native host. Native installation, upgrade, reboot and independent recovery ran on two isolated Debian 12.15 systemd virtual machines. The Docker/SIPp workflow supplies additional reproducible lab evidence.
+**Primary installation target:** Debian 12 (Bookworm), one standalone native host. Native installation, upgrade, reboot and independent recovery ran on two isolated Debian 12.15 systemd virtual machines. A separate Ubuntu 24.04.5 systemd guest passed native installation, same-version reinstall and reboot acceptance. The Docker/SIPp workflow supplies additional lab evidence.
 
 ## Single-system acceptance
 
@@ -30,7 +30,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 
 | CX ID | Requirement | Current status | Acceptance criteria and remaining work | Evidence |
 | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | Complete native Ubuntu SIP, same-version reinstall and reboot. | [I7](FEATURE-PARITY.md#i7) Debian 12/13 and Ubuntu 24.04 stage tests, [L68](FEATURE-PARITY.md#l68) native Debian 12, [L95](FEATURE-PARITY.md#l95) native Ubuntu recovered build, application deployment and wizard |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [I7](FEATURE-PARITY.md#i7) supported installer stages, [L68](FEATURE-PARITY.md#l68) native Debian 12, [L96](FEATURE-PARITY.md#l96) native Ubuntu setup, same-version reinstall and post-reboot SIP |
 | CX01-002 | Existing-install detection | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [I7](FEATURE-PARITY.md#i7) CI, detection checks on Debian 12/13 and Ubuntu 24.04 |
 | CX01-003 | Safe upgrades | Partial | Run the supported published-version upgrade path or obtain the owner's first-release decision. | [L70](FEATURE-PARITY.md#l70) two real installed native revisions preserved login, configuration and media, [L90](FEATURE-PARITY.md#l90) no prior published release or tag |
 | CX01-004 | HTTPS domain access | Partial | Verify public DNS, publicly trusted renewal and external reachability. | [L68](FEATURE-PARITY.md#l68) native trusted HTTPS and redirect, [L91](FEATURE-PARITY.md#l91) isolated ACME HTTP-01 issuance and renewal |

@@ -8,9 +8,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.nexvary.cx.data.MobileApiService
+import com.nexvary.cx.data.model.ExtensionChange
 import com.nexvary.cx.ui.server.ExtensionsScreen
 import com.nexvary.cx.ui.server.ExtensionsViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,7 +28,19 @@ class LiveExtensionTest {
 
         val initial = runBlocking { api.extensions() }
         assertTrue(initial.canManage && initial.data.single().number == "7766" && initial.data.single().enabled)
-        compose.setContent { ExtensionsScreen(onBack = {}, viewModel = ExtensionsViewModel(api)) }
+
+        // Return live Retrofit responses on the main looper before Compose's test
+        // continuation interceptor publishes the snapshot and starts lazy layout.
+        val uiApi = object : MobileApiService by api {
+            override suspend fun extensions() = withContext(Dispatchers.Main.immediate) {
+                api.extensions()
+            }
+
+            override suspend fun updateExtension(id: String, change: ExtensionChange) =
+                withContext(Dispatchers.Main.immediate) { api.updateExtension(id, change) }
+        }
+        val viewModel = ExtensionsViewModel(uiApi)
+        compose.setContent { ExtensionsScreen(onBack = {}, viewModel = viewModel) }
         awaitLabel("Disable")
         compose.onNodeWithText("Disable").performClick()
         compose.onNodeWithTag("extension-confirm").performClick()

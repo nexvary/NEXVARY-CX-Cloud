@@ -4,14 +4,14 @@ This is the CX01–CX13 requirement register. Check the [previous matrix](https:
 
 ## Engineering verification
 
-**54 / 226 = 23.89%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
+**55 / 226 = 24.34%** engineering verification. The original CX rows retain their order and IDs. The denominator includes the explicit additions discovered in this audit. A later scope change must document the change and retain or supersede existing IDs in place. Cross-cutting release gates below do not count as CX features.
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
 | Missing | 71 | No usable implementation identified. |
-| Partial | 97 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Partial | 96 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 0 | The defined behavior appears implemented and still needs an acceptance run. |
-| Verified | 54 | Evidence exercises the behavior described in the row on a recorded revision. |
+| Verified | 55 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
 
 CI refers to tests of application or build behavior. Lab evidence exercises isolated running components. The register has no evidence of production or commercial readiness. A successful catalog, emulator, loopback or synthetic-provider check applies to the environment named in its row.
@@ -20,7 +20,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX01-001 | Reproducible Debian/Ubuntu installer | Partial | `installer/nexvary-install.sh`, `installer/tests/` | [I7] stage tests, [L68] Debian 12 native setup, [L81] Ubuntu archive-key retry, [L95] native Ubuntu FreeSWITCH, application deployment and wizard | Complete native Ubuntu SIP, same-version reinstall and reboot acceptance. |
+| CX01-001 | Reproducible Debian/Ubuntu installer | Verified | `installer/nexvary-install.sh`, `installer/tests/` | [I7] installer stages, [L68] native Debian 12, [L95] Ubuntu build recovery, [L96] native Ubuntu 24.04.5 setup, SIP, same-version reinstall and reboot | — |
 | CX01-002 | Existing-install detection | Verified | `installer/lib/detect.sh`, `installer/tests/test-detect.sh` | [I7] CI, detection checks on Debian 12/13 and Ubuntu 24.04 | — |
 | CX01-003 | Safe upgrades | Partial | `installer/lib/detect.sh`, `installer/lib/app.sh` | [L70] native upgrade between installed Git revisions, [L90] no prior release or tag in the project repository | Run the supported published-version upgrade path or obtain the owner's first-release decision. |
 | CX01-004 | HTTPS domain access | Partial | `installer/lib/nginx.sh`, `routes/web.php` | [L68] private-domain trusted HTTPS and redirect, [L91] isolated ACME HTTP-01 issuance and renewal | Verify public DNS, publicly trusted issuance and renewal, and external HTTPS reachability. |
@@ -421,6 +421,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l93"></a>L93 | Native Sofia sent a call through the secondary after the primary became unavailable and stopped on SIP 486 with the primary restored. The published XML respected numeric priority even when routes were created in reverse order. Native HTTPS scoped CDR listings, CSV export, recording metadata and gateway management. | V1 mission 2 on draft PR #10 | [Priority fallback and access evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-native-priority-fallback) |
 | <a id="l94"></a>L94 | A corrected ACME fixture left the application Nginx request-body paths unchanged. Saved CDRs replayed idempotently. New SIP calls then recorded exactly one normal outbound CDR and one busy CDR directly. The application and an unrelated OS account could not read the retained root-only encrypted backup. | [`2beefde`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/2beefde0df77df2bfcadb837b93cddd7ea4193d8), native Debian recovery guest | [CDR recovery evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-2-cdr-and-backup-access) |
 | <a id="l95"></a>L95 | The preserved Ubuntu 24.04.5 build contained two empty libvpx objects after the hypervisor outage. The resumed build regenerated them, rebuilt the archive and relinked the core. The installer’s source installation phase started the compiled FreeSWITCH through systemd. The next installer invocation then reached frontend dependency installation. | V1 mission 2 on draft PR #10 | [Native source-build recovery](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-2-ubuntu-source-build-recovery) |
+| <a id="l96"></a>L96 | Native Ubuntu 24.04.5 completed the HTTPS wizard and created the owner. Same-version reinstallation retained the owner, application key and media. After a full reboot all seven units returned, two tenant calls carried two-way RTP and their CDRs reached PostgreSQL. | Application [`f1aa443`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/f1aa4434c57631c02e486c80701720cf5cf3db07), installer permissions from [`822870f`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/822870f5d8367e5f137bb8634428eb191374d1ea) | [Native Ubuntu acceptance](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-2-native-ubuntu-acceptance) |
 
 [T]: #t
 [A7]: #a7
@@ -522,3 +523,4 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 [L93]: #l93
 [L94]: #l94
 [L95]: #l95
+[L96]: #l96
