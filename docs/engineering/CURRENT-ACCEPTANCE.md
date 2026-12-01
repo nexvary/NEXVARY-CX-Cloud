@@ -41,4 +41,12 @@ The legacy public WebSocket and ICE routes return HTTP 503. The bridge accepts n
 
 The Node test passed, including direct upgrade denial. Nginx syntax and its two HTTP denials passed in an isolated container. The built RTC image started as its service user, passed its health check and returned an empty 503 for ICE with synthetic legacy environment entries present.
 
-CX09-001, CX09-002 and CX09-008 retain their broader acceptance requirements. Full browser calling, scoped session authorization, protected TURN and live media remain M13. Continue with G0.4 schedule validation and XML.
+CX09-001, CX09-002 and CX09-008 retain their broader acceptance requirements. Full browser calling, scoped session authorization, protected TURN and live media remain M13. [RTC containment](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/e3a34df801b2da698ab00b0607fb76ba0e53a04d) passed its [push Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46770474190), including the new Node test. The PR's general scanner still reports two test-file URI findings. The hosted Docker run reaches the SIP fixture setup and stops before media acceptance. These checks remain open.
+
+## G0.4 Schedule validation and XML
+
+The shared service checks nested list shape, weekday ranges, minute and second time values, calendar dates and recognized time zones before applying a schedule. The server scopes schedule and day/night records to the selected organization. DOM generation uses fixed elements and actions. The protected writer restores the prior file if the switch rejects the reload, and the database transaction restores the previous record. The safe editor uses the normal authenticated web routes.
+
+Local PHP/PostgreSQL passed 358 tests and 2,871 assertions, including 7 schedule cases and 37 focused assertions. The rollback test used a real temporary file and simulated reload outcomes. Chromium displayed the validation error and saved the corrected disabled schedule. Frontend typing, lint, translation checks and build passed.
+
+CX02-016 and CX03-009 remain Partial pending live routing, holidays, time zones and native operation. Continue with G0.5 tariff and mobile authorization.

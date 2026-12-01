@@ -20,9 +20,9 @@ interface DayNight {
 interface Props { schedules: Schedule[]; dayNight: DayNight[] }
 
 export default function BusinessHoursIndex({ schedules, dayNight }: Props) {
-  const del = (id: string) => { if (confirm('Delete schedule?')) router.delete(route('pbx.business-hours.destroy', { businessHour: id }), { preserveScroll: true }); };
-  const toggle = (id: string) => router.post(route('pbx.business-hours.toggle-day-night', { dayNightMode: id }), {}, { preserveScroll: true });
-  const delDnm = (id: string) => { if (confirm('Delete?')) router.delete(route('pbx.business-hours.destroy-day-night', { dayNightMode: id }), { preserveScroll: true }); };
+  const del = (id: string) => { if (confirm('Delete schedule?')) router.delete(`/pbx/business-hours/${id}`, { preserveScroll: true }); };
+  const toggle = (id: string) => router.post(`/pbx/business-hours/day-night/${id}/toggle`, {}, { preserveScroll: true });
+  const delDnm = (id: string) => { if (confirm('Delete?')) router.delete(`/pbx/business-hours/day-night/${id}`, { preserveScroll: true }); };
 
   return (
     <AppLayout>
@@ -32,7 +32,7 @@ export default function BusinessHoursIndex({ schedules, dayNight }: Props) {
         <section>
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold text-white">Business Hours</h2>
-            <Link href={route('pbx.business-hours.create')} className="nx-btn-primary text-sm px-4 py-2">+ Add Schedule</Link>
+            <Link href="/pbx/business-hours/create" className="nx-btn-primary text-sm px-4 py-2">+ Add Schedule</Link>
           </div>
           {schedules.length === 0 ? <p className="text-gray-400 text-sm">No schedules.</p> : (
             <div className="nx-card overflow-hidden">
@@ -52,11 +52,11 @@ export default function BusinessHoursIndex({ schedules, dayNight }: Props) {
                       <td className="px-4 py-3 text-gray-300">{s.timezone}</td>
                       <td className="px-4 py-3">
                         <span className={`text-xs px-2 py-0.5 rounded ${s.enabled ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400'}`}>
-                          {s.enabled ? 'Active' : 'Inactive'}
+                          {s.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right space-x-3">
-                        <Link href={route('pbx.business-hours.edit', { businessHour: s.id })} className="text-blue-400 text-xs">Edit</Link>
+                        <Link href={`/pbx/business-hours/${s.id}/edit`} className="text-blue-400 text-xs">Edit</Link>
                         <button onClick={() => del(s.id)} className="text-red-400 text-xs">Delete</button>
                       </td>
                     </tr>

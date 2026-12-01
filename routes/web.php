@@ -166,7 +166,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::resource('blacklist', BlacklistController::class)->parameters(['blacklist' => 'entry']);
 
         // ── Business Hours & Day/Night ──────────────────────────────────────────
-        Route::resource('business-hours', BusinessHoursController::class)->parameters(['business-hours' => 'businessHour']);
+        Route::resource('business-hours', BusinessHoursController::class)->except('show')->parameters(['business-hours' => 'businessHour']);
         Route::post('business-hours/day-night', [BusinessHoursController::class, 'storeDayNight'])->name('business-hours.store-day-night');
         Route::post('business-hours/day-night/{dayNightMode}/toggle', [BusinessHoursController::class, 'toggleDayNight'])->name('business-hours.toggle-day-night');
         Route::delete('business-hours/day-night/{dayNightMode}', [BusinessHoursController::class, 'destroyDayNight'])->name('business-hours.destroy-day-night');

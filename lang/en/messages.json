@@ -432,6 +432,34 @@
       "urgent": "Urgent"
     }
   },
+  "business_hours": {
+    "create": "New business-hours schedule",
+    "edit": "Edit business-hours schedule",
+    "name": "Name",
+    "timezone": "Time zone",
+    "slots": "Schedule slots",
+    "add_slot": "Add slot",
+    "day": "Day or range",
+    "weekdays": "Monday–Friday",
+    "every_day": "Every day",
+    "opens": "Opening time",
+    "closes": "Closing time",
+    "empty": "No time slots are configured.",
+    "enabled": "Enabled",
+    "remove_slot": "Remove slot",
+    "saving": "Saving…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "days": {
+      "sunday": "Sunday",
+      "monday": "Monday",
+      "tuesday": "Tuesday",
+      "wednesday": "Wednesday",
+      "thursday": "Thursday",
+      "friday": "Friday",
+      "saturday": "Saturday"
+    }
+  },
   "call_freeze": {
     "title": "Emergency Call Freeze",
     "subtitle": "Manage emergency freezes by tenant or SIP gateway.",

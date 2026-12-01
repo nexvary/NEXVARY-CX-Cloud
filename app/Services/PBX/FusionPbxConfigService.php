@@ -1102,6 +1102,14 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'ring group dialplan');
     }
 
+    public function reconcileBusinessHoursDialplan(string $domain, string $scheduleId, ?string $xml, Closure $reload): void
+    {
+        PbxMode::requireLocalManagement();
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($scheduleId), 422, 'Invalid schedule identity.');
+        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-bh-{$scheduleId}.xml";
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'business hours dialplan');
+    }
+
     public function reconcileBlacklistDialplan(string $domain, string $entryId, ?string $xml, Closure $reload): void
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($entryId), 422, 'Invalid blacklist identity.');
