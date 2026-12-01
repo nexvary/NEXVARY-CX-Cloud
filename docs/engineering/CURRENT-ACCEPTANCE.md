@@ -60,3 +60,5 @@ A successful password and MFA step-up can enroll a token scoped to device admini
 Local PHP/PostgreSQL passed 362 tests and 2,941 assertions. Isolated Chromium exercised platform tariff creation in Arabic RTL and tenant read-only catalog access in English. Typing, lint, translation checks and frontend build passed. CX07-003, CX08-004, CX08-005 and CX10-012 retain broader acceptance and device gates.
 
 Continue with G0.6 live tenant and gateway freeze.
+
+The Compose service environment now forwards the managed-tenant XML flag to FreeSWITCH. Rendering with synthetic inputs confirmed the flag reaches that service while the environment stays explicitly scoped. The hosted SIP fixture setup remains the acceptance gate for this correction.

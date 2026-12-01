@@ -232,6 +232,7 @@ services:
     environment:
       DOMAIN: "${DOMAIN:-}"
       FREESWITCH_ESL_PASSWORD: "${FREESWITCH_ESL_PASSWORD:-}"
+      FREESWITCH_MANAGE_TENANT_XML: "${FREESWITCH_MANAGE_TENANT_XML:-false}"
       FREESWITCH_CONF_DIR: "/etc/freeswitch"
       FREESWITCH_LOG_DIR:  "/var/log/freeswitch"
     volumes:
