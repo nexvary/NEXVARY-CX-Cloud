@@ -149,6 +149,14 @@ The staged current-tree guard additionally passed across **596 tracked files** b
 - GitHub reported PR mergeability as `dirty` and did not create PR-triggered workflows. A read-only local merge of base `36cc726cc51dc16f106f032ac588f571c73bfe23` and this head returned success with the exact source tree. No merge or history rewrite was attempted. The follow-up workflow change enables the existing Docker Integration gate on pushes to the active integration branch while preserving its PR gate, so application-image verification does not depend on that pending PR state.
 - Actual application-image build/probe, existing artifacts, deployed current/previous keys and alert correlation remain pending. No production incident closure follows from the successful CI run.
 
+[Cloud CI run 46751824192](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46751824192) also passed all six jobs on follow-up commit `55e51fb33d6e92c9c7361067357e0b1237888deb` (tree `a0c310c787c2b361a50b1f251b5c34fa9b201474`). [Docker Integration 46751824123](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46751824123) started from that exact push revision; its application-image gate must be checked separately before calling it passed.
+
+### Image-gate correction after the first application build
+
+Docker Integration `46751824123` on `55e51fb` completed the application/RTC build successfully, then failed the new image-inspection step before recording a path-check result. The initial selector assumed `docker compose config --images app` returned one line, although the command can include dependency service images. That run does not prove that runtime files were found in the image and does not pass the image gate.
+
+The follow-up selects only `services.app.image` from Compose JSON without resolving service env-file contents into that output, resolves its local immutable image ID, and reports only the specific checked path on failure. The app build/image check now precedes the independent, potentially lengthy FreeSWITCH build so this containment check is resolved first. A new run must pass the corrected step before image acceptance is recorded; stack/media regression remains a separate result.
+
 ## Read-only verification in a deployed environment
 
 After reviewing and validating the diagnostic, an authorized operator should run it **inside the same application environment** that serves the deployment, with the correct checkout, installed `vendor` dependencies, mounted files, injected environment variables, application account, and configuration-cache path. An arbitrary shell with different environment variables can produce a misleading result.

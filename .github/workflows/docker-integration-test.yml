@@ -201,6 +201,42 @@ jobs:
           echo "CI_SIP_PASS_A=${CI_SIP_PASS_A}" >> "$GITHUB_ENV"
           echo "CI_SIP_PASS_B=${CI_SIP_PASS_B}" >> "$GITHUB_ENV"
 
+      # ── Build application images ───────────────────────────────────────────
+      - name: Build app and rtc-bridge images
+        run: |
+          docker compose --env-file deploy/.env build --pull app rtc-bridge
+        timeout-minutes: 15
+
+      - name: Verify application image contains no runtime key files
+        run: |
+          set -euo pipefail
+          # Compose may include dependency images; select only the app service.
+          # Do not render resolved env-file values into the job log.
+          APP_IMAGE="$(docker compose --env-file deploy/.env config --no-env-resolution --format json |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["app"]["image"])')"
+          if [[ -z "$APP_IMAGE" || "$APP_IMAGE" == *$'\n'* ]]; then
+            echo 'FAIL: a single application image could not be resolved.' >&2
+            exit 1
+          fi
+          APP_IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$APP_IMAGE")"
+          [[ "$APP_IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker run --rm --pull=never --network none --read-only --entrypoint sh "$APP_IMAGE_ID" -ec '
+            root=/var/www/nexvary-cx
+            for path in .env deploy/.env storage/installation-settings bootstrap/cache/config.php .git; do
+              if test -e "$root/$path" || test -L "$root/$path"; then
+                printf "FAIL: runtime path is present in the unmounted image: %s\n" "$path" >&2
+                exit 1
+              fi
+            done
+            for path in artisan bootstrap/app.php config/app.php public/build/manifest.json; do
+              if ! test -f "$root/$path"; then
+                printf "FAIL: required application path is missing: %s\n" "$path" >&2
+                exit 1
+              fi
+            done
+            echo "PASS: unmounted application image has no runtime environment or cached key files."
+          '
+
       # ── Obtain FreeSWITCH image ────────────────────────────────────────────
       # Strategy: try pulling the pre-built GHCR image first. If unavailable
       # (new branch before first FS build runs), build locally using the CI
@@ -234,28 +270,6 @@ jobs:
             echo "FS_IMAGE_SOURCE=local-build" >> "$GITHUB_ENV"
           fi
         timeout-minutes: 60
-
-      # ── Build application images ───────────────────────────────────────────
-      - name: Build app and rtc-bridge images
-        run: |
-          docker compose --env-file deploy/.env build --pull app rtc-bridge
-        timeout-minutes: 15
-
-      - name: Verify application image contains no runtime key files
-        run: |
-          set -euo pipefail
-          APP_IMAGE="$(docker compose --env-file deploy/.env config --images app)"
-          [[ -n "$APP_IMAGE" && "$APP_IMAGE" != *$'\n'* ]]
-          docker run --rm --pull=never --network none --read-only --entrypoint sh "$APP_IMAGE" -ec '
-            root=/var/www/nexvary-cx
-            for path in .env deploy/.env storage/installation-settings bootstrap/cache/config.php .git; do
-              test ! -e "$root/$path" && test ! -L "$root/$path"
-            done
-            for path in artisan bootstrap/app.php config/app.php public/build/manifest.json; do
-              test -f "$root/$path"
-            done
-            echo "PASS: unmounted application image has no runtime environment or cached key files."
-          '
 
       # ── Start the stack ────────────────────────────────────────────────────
       - name: Restrict ESL access to the test runner and Docker bridge
