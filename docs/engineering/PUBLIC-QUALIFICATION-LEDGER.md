@@ -1,0 +1,56 @@
+# Public qualification ledger
+
+**Release decision:** Phase 0 OPEN · G0.0 APP_KEY BLOCKED — EXTERNAL EVIDENCE · Production NO-GO.
+
+## Evidence rules
+
+| Classification | What the record can establish |
+| --- | --- |
+| SOURCE VERIFIED | Reviewed source, tests against the recorded source tree, and build or package provenance. |
+| CONTAINER VERIFIED | Runtime behavior in the recorded disposable container or emulator topology. |
+| NATIVE HOST VERIFIED | Behavior on a Debian 12 kernel and systemd guest or physical host, scoped to the verified services and scenarios. |
+| EXTERNAL / OWNER VERIFIED | An independently obtained receipt from the authorized operator, provider, device owner, or custodian. |
+
+Record the full source SHA, checkout tree, environment, sanitized outcome, remaining gap and requirement IDs. Attach only public workflow links and safe artifact links. Keep signed download URLs, raw logs, operational topology, tenant identifiers and incident material in the approved restricted channel. Request access from the project owner or incident custodian. The historical development record remains subject to retention and incident review.
+
+## Candidate receipts
+
+| Candidate | Classification | Observed outcome | Pending |
+| --- | --- | --- | --- |
+| `fba703848a761555ece2a56e5b61e9bf5d757823` | SOURCE VERIFIED | Source and synthetic PR merge trees matched. All 11 hosted workflows passed. The source guard, scans, dependency checks and pinned bundle verification passed. | Effective deployed APP_KEY and owner evidence. |
+| `fba703848a761555ece2a56e5b61e9bf5d757823` | CONTAINER VERIFIED | Live SIP/RTP and the allowed/denied ESL TCP boundary passed in hosted Docker. Debug and emulator checks passed in hosted Android CI. | Native reboot, host firewall failure, scheduled recovery, and signed physical-device checks. |
+| `8ae89306b3fe72425000f43a9378c0246c03247f` | CONTAINER VERIFIED | Scoped managed longest-idle offers and rollback on ESL loss. Encrypted PostgreSQL export restored into a fresh instance. | Full host recovery and scale/fairness across agent counts. |
+
+[Run IDs, package digests and prior candidates](../V1_CANDIDATE_QUALIFICATION.md) · [External gates E01–E09](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
+
+## Reproduce scoped results
+
+Run source checks from the pinned checkout. Use a disposable fixture or authorized lab for scripts that change state.
+
+```sh
+git rev-parse HEAD HEAD^{tree}
+python3 scripts/check-app-key-literals.py
+node scripts/check-runtime-sboms.mjs
+bash installer/tests/test-backup-schedule.sh
+bash installer/tests/test-upgrade-recovery.sh
+```
+
+From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS` and compare `installer/RELEASE` with the intended SHA. Verify the archive against the matching hosted checksum before extraction. Use the [native operator procedure](../V1_OPERATOR_GUIDE.md) for host work.
+
+## Acceptance reconciliation
+
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals remain **63/226 engineering (27.88%)** and **38/75 V1 (50.67%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
+
+| Acceptance IDs | Observed scope | Status and next action |
+| --- | --- | --- |
+| CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
+| CX03-005 | Existing direct pickup has scoped live evidence. | PARTIAL. Exercise group pickup, tenant denial and recovery using the selected candidate. |
+| CX04-001, CX04-002 | Existing IVR and ring-group lab evidence covers selected prompts and routes. | PARTIAL. Verify invalid input and exit paths, the remaining bilingual prompt variants, and native controls with live calls. |
+| CX04-003, CX04-005 | Scoped managed queue allocation has application and isolated-switch evidence. | PARTIAL. Exercise agent lifecycle and restart reconciliation under an agreed load matrix. |
+| CX04-004 | Existing FIFO waiting and scoped live media evidence. | PARTIAL. Record wait and media behavior across abandonment, timeout, overflow and restart. |
+| CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
+| G0.0 / E01 | Source containment and CI passed. | BLOCKED. Obtain owner coverage of effective configuration, retained artifacts and the historical occurrence. |
+
+For queue qualification, exercise 2, 5 and 10 agents with concurrent calls, status changes, abandonment, timeout and restart on the same application source. Record offered, answered, rejected and abandoned calls, average and p95 wait, offers by agent, duplicate offers, availability and recovery time. Measure both RTP legs for answered calls and correlate CDRs to the synthetic tenant. Agree the workload and fairness criteria before making an acceptance decision.
+
+For native recovery, run the pinned install, register two synthetic tenants, place calls, verify the encrypted scheduled backup, restore to an independent disposable target and reboot. Repeat calls and CDR checks before and after the upgrade, injected failure and rollback. Record installed service/package versions and effective socket/firewall outcomes privately and publish the sanitized gate result.

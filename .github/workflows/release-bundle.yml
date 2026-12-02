@@ -121,11 +121,12 @@ jobs:
             "${BUNDLE_DIR}/installer/patches/freeswitch-modules.conf"
           cp INSTALL-NEXVARY.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
-          mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security"
+          mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security" "${BUNDLE_DIR}/docs/engineering"
           cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/V1_CANDIDATE_QUALIFICATION.md docs/FEATURE-PARITY.md \
-            docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md docs/DEVELOPMENT-LOG.md \
+            docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md \
             docs/OPEN_SOURCE_COMPONENTS.md \
             "${BUNDLE_DIR}/docs/"
+          cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md "${BUNDLE_DIR}/docs/engineering/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
           cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
@@ -247,7 +248,9 @@ jobs:
 
       - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
+          test ! -e bundle/docs/DEVELOPMENT-LOG.md
           for required in installer/RELEASE docs/OPEN_SOURCE_COMPONENTS.md \
+            docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
             resources/js/components/icons/assets/LICENSE resources/fonts/amiri/OFL.txt \
             docs/security/sbom/{web,rtc-bridge,php}.cdx.json; do
             if ! cut -c 67- bundle/SHA256SUMS | grep -Fx "./${required}" >/dev/null; then

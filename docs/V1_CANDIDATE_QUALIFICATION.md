@@ -1,5 +1,29 @@
 # NEXVARY CX Cloud 1.0 candidate qualification
 
+## Candidate fba7038 — Exact-Source Qualification
+
+The integration head was `fba703848a761555ece2a56e5b61e9bf5d757823`. Its Git tree and the tree of PR #10's synthetic merge `a0fe6186e8644a5db37347699775a14f237dfd40` were both `b0373003dfa767048b529ea93dcc40abba3a7df3`. The PR base was `747408734157ae118c03949fe54b68c52305e5e1`. The release bundle checked out the integration SHA directly. [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10)
+
+| GitHub Actions workflow | Result and scope | PR run | Push run |
+| --- | --- | --- | --- |
+| Cloud CI | Passed. PHP reported 451 tests and 5,072 assertions. Frontend, localization, installer checks, dependency audits, TruffleHog and APP_KEY source guard passed. | [46912773799](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912773799) | [46912751812](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912751812) |
+| Docker integration | Passed live synthetic SIP/RTP. Authenticated ESL reached the switch from the authorized bridge. A separate bridge's TCP probe was dropped before and after FreeSWITCH restart. | [46912774764](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912774764) | [46912751327](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912751327) |
+| Secret scanning | Gitleaks passed for tracked source and the incoming range. | [46912774772](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912774772) | [46912751323](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912751323) |
+| Android CI | Passed the debug build, unit and hosted emulator checks and runtime dependency inventory. | [46912774327](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912774327) | — |
+| Installation and visual QA | Passed browser and isolated FreeSWITCH checks. | [46912773798](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912773798) | — |
+| Multi-Linux installer | Passed the installer container matrix. | [46912773723](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912773723) | — |
+| FreeSWITCH image | The PR image build passed. | [46912774325](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912774325) | — |
+| Release bundle | Passed archive/source verification, dependency inventory and license notices. | [46912774348](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912774348) | — |
+
+The 11 workflows ran on GitHub-hosted Linux runners. The bundle used Ubuntu 24.04. Docker workflows used isolated service and SIP test networks. Android CI used a hosted emulator. The installer tarball SHA-256 is `678c8265b52d3bc1a26edc3e8253a41bc0550aa026d58f2cba5a1e5b67616ab1`. [Archive and checksum](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46912774348/artifacts/15622616916) · [Proof comment](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7350142252)
+
+- **SOURCE VERIFIED** — Git tree equivalence, hosted application checks and pinned bundle checks apply to this revision.
+- **CONTAINER VERIFIED** — Hosted Docker ESL, SIP/RTP and installer matrix results apply to their tested topology.
+- **NATIVE HOST VERIFIED** — Pending the end-to-end installation and recovery sequence, including post-reboot calls/CDRs and the Debian ESL boundary.
+- **EXTERNAL / OWNER VERIFIED** — Pending the applicable owner receipts. G0.0 remains **BLOCKED — EXTERNAL EVIDENCE**.
+
+**Phase 0 remains OPEN. Production remains NO-GO.** Older native runs remain historical evidence for their own revisions. [Public qualification ledger](engineering/PUBLIC-QUALIFICATION-LEDGER.md) · [Gate register](ACCEPTANCE-BLOCKERS.md)
+
 ## Tested candidate — 8ae8930
 
 The tested integration source is [`8ae89306b3fe72425000f43a9378c0246c03247f`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/8ae89306b3fe72425000f43a9378c0246c03247f). PR #10 used merge checkout `03cb9a512214a95e00c4c18ff5f544775dd495db`. Git confirmed both revisions have tree `353eedd3bb2a01885bf5eed698b1cd7a6030b362`. The bundle workflow checked out the source commit explicitly. A later source revision requires its own receipts. [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10)

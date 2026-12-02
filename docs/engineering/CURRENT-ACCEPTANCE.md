@@ -22,6 +22,8 @@ The local matcher regressions and full baseline PR-range scan passed with zero b
 
 ## Phase 0 qualification follow-up
 
+The [exact-source record for `fba7038`](../V1_CANDIDATE_QUALIFICATION.md#candidate-fba7038--exact-source-qualification) records 11 successful hosted workflows, the matching PR merge tree and the installer bundle digest. Both hosted Docker runs exercised the 8021 TCP boundary before and after FreeSWITCH restart. The [public ledger](PUBLIC-QUALIFICATION-LEDGER.md) records the remaining independent acceptance work. Engineering remains 63/226 Verified and V1 remains 38/75 Verified.
+
 The [qualification record](../V1_CANDIDATE_QUALIFICATION.md#tested-candidate--8ae8930) preserves the ten hosted receipts and lab checks for `8ae8930`. The Docker installer now applies a dedicated host ESL input table and starts FreeSWITCH only after the current boot's guard stamp is present. The integration workflow checks a successful application ESL connection and a dropped TCP connection from another bridge after switch restart. Native host boot qualification remains open.
 
 Arabic web styling now bundles the SIL-licensed Amiri regular and bold subsets. The separate Contact Developer route is authenticated and uses an operator-configured email and the official website. The PHPUnit test covers the authentication boundary and invalid contact metadata. This web checkpoint leaves native Android contact and support transport outside the verified scope.

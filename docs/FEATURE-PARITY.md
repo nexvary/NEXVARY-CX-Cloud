@@ -48,7 +48,7 @@ M19 native detachment and fixture rollback advanced CX01-015. [Current result](e
 
 Phase 0 repeated native detachment and backup scheduling with disposable fixtures after fixing installer lint. CX01-015 retains its Partial status pending the native host exercise. [CI repair evidence](engineering/CURRENT-ACCEPTANCE.md#phase-0-ci-repair)
 
-Candidate receipts for the Phase 0 CI, managed queue and independently restored PostgreSQL checks retain the original acceptance states. See the [tested candidate evidence](V1_CANDIDATE_QUALIFICATION.md#tested-candidate--8ae8930).
+Candidate receipts for the Phase 0 CI, managed queue and independently restored PostgreSQL checks retain the original acceptance states. See the [exact-source candidate evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-fba7038--exact-source-qualification) and the [public qualification ledger](engineering/PUBLIC-QUALIFICATION-LEDGER.md).
 
 M19 organization audit attribution, CSV export, audit detail retention and monthly checkpoint verification advanced CX07-011. [Attribution and export](engineering/CURRENT-ACCEPTANCE.md#m19-organization-audit-attribution-and-export) · [Retention](engineering/CURRENT-ACCEPTANCE.md#m19-audit-detail-retention-and-hold) · [Checkpoint](engineering/CURRENT-ACCEPTANCE.md#m19-audit-metadata-checkpoints)
 

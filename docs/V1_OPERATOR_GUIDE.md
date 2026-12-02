@@ -51,7 +51,7 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
   --dbname="${NEXVARY_RESTORE_DB:?Set the empty, isolated restore database}" nexvary-data.dump
 ```
 
-The standalone Debian 12 recovery drill prepared a second host with compatible packages and the pinned application and switch binaries. After checking the outer and inner manifests, it restored the database into an empty database owned by the application role. It then restored the protected host files, re-established the application and switch service accounts and shared PBX group, and regenerated the Laravel caches. After `nginx -t` and `systemctl daemon-reload`, the operator started the restored services and rebooted the guest. The restored HTTPS certificate fingerprint and both media checksums matched. Both tenant administrators retained scoped access, and two SIP calls carried RTP in both directions after reboot. [Recovery and call evidence](DEVELOPMENT-LOG.md#2026-11-30--v1-mission-1-native-reboot-and-independent-recovery)
+The standalone Debian 12 recovery drill prepared a second host with compatible packages and the pinned application and switch binaries. After checking the outer and inner manifests, it restored the database into an empty database owned by the application role. It then restored the protected host files, re-established the application and switch service accounts and shared PBX group, and regenerated the Laravel caches. After `nginx -t` and `systemctl daemon-reload`, the operator started the restored services and rebooted the guest. The restored HTTPS certificate fingerprint and both media checksums matched. Both tenant administrators retained scoped access, and two SIP calls carried RTP in both directions after reboot. [Historical qualification and recovery scope](V1_CANDIDATE_QUALIFICATION.md)
 
 ### Signed update policy
 
@@ -64,7 +64,7 @@ sudo bash UPDATE-NEXVARY.sh --bundle=update.tar.gz --manifest=release.manifest \
 
 With the key installed, the updater requires the detached signature and records the highest admitted release sequence under `/etc/nexvary`. An interrupted or failed attempt can retry the same signed archive after recovery. A lower sequence or another archive reusing the same sequence is rejected. Keep the sequence file through recovery and authorized key rotations. Verify any replacement public key out of band and keep the publisher sequence increasing across rotation. Production keys remain in the approved signing system. The current verification evidence uses temporary lab keys.
 
-The current test build adds IVR destinations for ring groups and FIFO queues with measured two-way SIP audio. Its queue test uses a scripted dequeue. App-managed agent sign-in and allocation, native call-to-CDR correlation, and authorized carrier and Android device acceptance are open. [Development and test evidence](DEVELOPMENT-LOG.md) · [Known acceptance limits](ACCEPTANCE-BLOCKERS.md) · [Security review](security/THREAT-MODEL.md)
+The current test build adds IVR destinations for ring groups and FIFO queues with measured two-way SIP audio. Its queue test uses a scripted dequeue. Scoped app-managed agent allocation and historical native call-to-CDR correlation have lab evidence. Repeat these checks together on the selected native candidate. Authorized carrier and signed Android device acceptance remain open. [Public qualification evidence](engineering/PUBLIC-QUALIFICATION-LEDGER.md) · [Known acceptance limits](ACCEPTANCE-BLOCKERS.md) · [Security review](security/THREAT-MODEL.md)
 
 ## Audit metadata checkpoints
 
