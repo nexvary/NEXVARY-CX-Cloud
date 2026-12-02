@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 STAGES = (
     'probe', 'snapshot-clean', 'install-source', 'setup', 'calls-initial',
     'reboot-source', 'calls-rebooted', 'backup', 'scheduled-backup',
-    'verify-restore-files', 'full-restore', 'calls-restored', 'reboot-restore',
+    'prepare-restore', 'verify-restore-files', 'full-restore', 'calls-restored', 'reboot-restore',
     'calls-restore-rebooted', 'snapshot-before-upgrade', 'inject-upgrade-failure',
     'failed-upgrade', 'verify-upgrade-failure', 'rollback', 'calls-rolled-back',
 )
@@ -100,6 +100,29 @@ def probe(host, role):
     require(int(cpu) >= 2 and int(memory) >= 3_800_000 and int(storage) >= 16 * 1024**2
             and int(inodes) >= 200_000, f'{role} requires 2 CPUs, 4 GB RAM, 16 GiB free and 200,000 free inodes.')
     return machine
+
+
+
+def probe_backup(host, recipient, directory):
+    remote(host, 'sudo', '-n', 'bash', '-euc', """
+        [[ -f "$1" && ! -L "$1" && -r "$1" ]]
+        [[ -d "$2" && ! -L "$2" && "$(realpath -e "$2")" == "$2" ]]
+        [[ "$(stat -c '%u:%a' "$2")" == '0:700' ]]
+        """, 'backup-preflight', recipient, directory)
+
+
+def check_encrypted_archive(host, root, name):
+    require(re.fullmatch(r'nexvary-backup-[0-9]{8}T[0-9]{6}Z[.][A-Za-z0-9]+', name),
+            'The expected encrypted backup identifier was not returned.')
+    remote(host, 'sudo', '-n', 'bash', '-euc', """
+        cd -- "$1/$2"
+        [[ "$(realpath -e .)" == "$1/$2" && "$(stat -c '%u:%a' .)" == '0:700' ]]
+        [[ -f SHA256SUMS && ! -L SHA256SUMS && -f recovery.tar.gpg && ! -L recovery.tar.gpg ]]
+        [[ "$(stat -c '%u:%a' recovery.tar.gpg)" == '0:600' ]]
+        grep -qxE '[0-9a-f]{64}  recovery[.]tar[.]gpg' SHA256SUMS
+        [[ "$(wc -l < SHA256SUMS)" == 1 ]]
+        sha256sum -c --strict --quiet SHA256SUMS
+        """, 'encrypted-backup', root, name)
 
 
 def stage_bundle(host, bundle, name):
@@ -188,6 +211,7 @@ def cycle(config, candidate, upgrade, hook_path, mode):
         return
     machine_ids = [probe(host, role) for role, host in hosts.items()]
     require(len(set(machine_ids)) == 2, 'Both SSH aliases point to the same system identity.')
+    probe_backup(hosts['source'], config['backup_recipient'], config['backup_dir'])
     print('PASS probe', flush=True)
     if mode == 'probe':
         return
@@ -231,7 +255,11 @@ def cycle(config, candidate, upgrade, hook_path, mode):
 
     common = (config['backup_recipient'], config['backup_dir'])
     remote(source, 'sudo', '-n', 'nexvary', 'backup', '--schedule', '--dry-run', *common)
-    remote(source, 'sudo', '-n', 'nexvary', 'backup', *common, timeout=1800)
+    manual = remote(source, 'sudo', '-n', 'nexvary', 'backup', *common, timeout=1800).stdout.splitlines()
+    prefix = 'Encrypted recovery export written to ' + config['backup_dir'] + '/'
+    receipts = [line.removeprefix(prefix) for line in manual if line.startswith(prefix)]
+    require(len(receipts) == 1, 'No unambiguous manual backup receipt.')
+    check_encrypted_archive(source, config['backup_dir'], receipts[0])
     passed('backup')
     remote(source, 'sudo', '-n', 'nexvary', 'backup', '--schedule', '--apply', *common)
     def last_trigger():
@@ -243,11 +271,15 @@ def cycle(config, candidate, upgrade, hook_path, mode):
     remote(source, 'systemctl', 'is-active', 'nexvary-backup.timer')
     before = last_trigger()
     staging = packages['restore_bundle'].rsplit('/', 1)[0] + '/restore'
-    # The site hook waits for a real firing, verifies the outer manifest and transfers and decrypts privately.
-    receipt = hook('scheduled-backup', True, recovery_staging=staging, backup_dir=config['backup_dir'])
-    require(receipt['outer_manifest_verified'] is True and last_trigger() > before,
-            'A new timer firing and a verified encrypted outer manifest are required.')
+    receipt = hook('scheduled-backup', True, backup_dir=config['backup_dir'])
+    require(last_trigger() > before, 'A new timer firing is required.')
+    archive = receipt['archive']
+    require(archive != receipts[0], 'The scheduled run must produce a different backup from the manual run.')
+    check_encrypted_archive(source, config['backup_dir'], archive)
     passed('scheduled-backup')
+    transfer = hook('prepare-restore', True, recovery_staging=staging, backup_dir=config['backup_dir'], archive=archive)
+    require(transfer['outer_manifest_verified'] is True, 'Verify the received encrypted archive before decryption.')
+    passed('prepare-restore')
     check_restore_files(target, staging, revision)
     passed('verify-restore-files')
     restore = hook('full-restore', True, recovery_staging=staging)

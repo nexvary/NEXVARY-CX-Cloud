@@ -65,12 +65,13 @@ class NativeHarnessTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'incomplete'):
                 lab.check_bundle(bundle(), root)
 
-    def execute_fixture(self, triggers, upgrade_status):
+    def execute_fixture(self, triggers, upgrade_status, manifest_verified=True):
         call = {'calls': 2, 'registered': True, 'rtp_both_directions': True, 'cdr_correlated': True}
         call_receipt = dict(https=True, isolated=True, esl_allowed=True, esl_denied=True,
                             tenants={'LAB-TENANT-A': call, 'LAB-TENANT-B': call})
         responses = {
-            'scheduled-backup': {'outer_manifest_verified': True},
+            'scheduled-backup': {'archive': 'nexvary-backup-20261203T010000Z.fixture2'},
+            'prepare-restore': {'outer_manifest_verified': manifest_verified},
             'full-restore': dict(database=True, configuration=True, media=True, encrypted_credentials=True),
             'verify-upgrade-failure': {'expected_fault': True},
             'rollback': dict(method='snapshot', data_preserved=True),
@@ -82,6 +83,8 @@ class NativeHarnessTest(unittest.TestCase):
                 reply = f't {next(triggers)}'
             else:
                 reply = ''
+            if command == ('sudo', '-n', 'nexvary', 'backup', self.config['backup_recipient'], self.config['backup_dir']):
+                reply = 'Encrypted recovery export written to /var/tmp/lab/backup/nexvary-backup-20261203T005000Z.fixture1'
             if any(arg.endswith('/UPDATE-NEXVARY.sh') for arg in command):
                 events.append('upgrade-attempt')
                 return subprocess.CompletedProcess(command, upgrade_status, reply)
@@ -100,12 +103,14 @@ class NativeHarnessTest(unittest.TestCase):
                 patch.object(lab, 'remote', side_effect=remote), patch.object(lab.subprocess, 'run', side_effect=hook), \
                 patch.object(lab, 'stage_bundle', return_value='/var/tmp/nexvary-qualification.fixture/bundle'), \
                 patch.object(lab, 'installed'), patch.object(lab, 'reboot') as reboot, \
+                patch.object(lab, 'check_encrypted_archive') as encrypted, \
                 patch.object(lab, 'check_restore_files') as restore, contextlib.redirect_stdout(output):
             try:
                 lab.cycle(self.config, self.candidate, self.upgrade, Path('unused-hook'), 'apply')
             except ValueError as error:
                 return str(error), events
         self.assertEqual(reboot.call_count, 2)
+        self.assertEqual(encrypted.call_count, 2)
         restore.assert_called_once()
         self.assertEqual([line[5:] for line in output.getvalue().splitlines() if line.startswith('PASS ')],
                          list(lab.STAGES))
@@ -114,7 +119,8 @@ class NativeHarnessTest(unittest.TestCase):
     def test_cycle_requires_real_timer_progress_and_expected_failure(self):
         error, events = self.execute_fixture(iter((0, 5)), 1)
         self.assertIsNone(error)
-        self.assertLess(events.index('scheduled-backup'), events.index('full-restore'))
+        self.assertLess(events.index('scheduled-backup'), events.index('prepare-restore'))
+        self.assertLess(events.index('prepare-restore'), events.index('full-restore'))
         self.assertLess(events.index('upgrade-attempt'), events.index('rollback'))
         error, events = self.execute_fixture(iter((5, 5)), 1)
         self.assertIn('timer firing', error)
@@ -122,6 +128,15 @@ class NativeHarnessTest(unittest.TestCase):
         error, events = self.execute_fixture(iter((0, 5)), 0)
         self.assertIn('did not fail', error)
         self.assertNotIn('rollback', events)
+        error, events = self.execute_fixture(iter((0, 5)), 1, manifest_verified=False)
+        self.assertIn('received encrypted archive', error)
+        self.assertNotIn('full-restore', events)
+
+    def test_encrypted_archive_identifier_cannot_escape_the_backup_directory(self):
+        with patch.object(lab, 'remote') as remote:
+            with self.assertRaisesRegex(ValueError, 'backup identifier'):
+                lab.check_encrypted_archive('lab-source', '/private/backups', '../foreign.tar.gpg')
+        remote.assert_not_called()
 
     def test_telephony_requires_both_directions_and_two_tenants(self):
         sample = dict(https=True, isolated=True, esl_allowed=True, esl_denied=True, tenants={})

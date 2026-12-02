@@ -64,7 +64,7 @@ M21 release archive verification checks runtime inventories and third-party noti
 
 Organization, account and mobile platform administration checks now share the existing platform administrator rule. [Current result](engineering/CURRENT-ACCEPTANCE.md#platform-administrator-scope-across-web-and-mobile)
 
-The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX07. Its dry-run and mocked orchestration passed. Native evidence and verified counts remain unchanged. [Lab runner](engineering/NATIVE-DEBIAN-LAB.md)
+The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX07. Its dry-run, mocked orchestration and checks for separate manual and scheduled archives passed. Native evidence and verified counts remain unchanged. [Lab runner](engineering/NATIVE-DEBIAN-LAB.md)
 
 CX04-003 verifies observed FreeSWITCH tier level and priority after reload. Scoped regressions rejected stale and malformed tier assignments. Multi-agent live acceptance remains partial. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-003-observed-agent-tier-ordering)
 
