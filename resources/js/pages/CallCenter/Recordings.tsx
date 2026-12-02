@@ -16,6 +16,7 @@ interface Props {
   can_access_media: boolean;
   recording_retention_days: number | null;
   pending_deletions: number;
+  recording_consent: ConsentOptions | null;
   records: {
     data: Recording[];
     current_page: number;
@@ -24,13 +25,55 @@ interface Props {
   };
 }
 
+interface ConsentOptions {
+  extension_id: string | null;
+  active: boolean;
+  extensions: { id: string; number: string }[];
+}
+
+function RecordingConsent({ options }: { options: ConsentOptions }) {
+  const { t } = useTranslation();
+  const policy = useForm<{ extension_id: string; notice: File | null }>({ extension_id: options.extension_id ?? '', notice: null });
+
+  return (
+    <form className="nx-card p-4 space-y-3" onSubmit={event => {
+      event.preventDefault();
+      policy.post('/call-center/recordings/consent', { preserveScroll: true, forceFormData: true, onSuccess: () => policy.reset('notice') });
+    }}>
+      <label className="nx-label">
+        {t('recordings.consent_extension')}
+        <select className="nx-input" value={policy.data.extension_id} onChange={event => policy.setData('extension_id', event.target.value)}>
+          <option value="">{t('recordings.consent_disabled')}</option>
+          {options.extension_id && !options.extensions.some(extension => extension.id === options.extension_id) && (
+            <option value={options.extension_id}>{t('recordings.consent_unavailable')}</option>
+          )}
+          {options.extensions.map(extension => <option key={extension.id} value={extension.id}>{extension.number}</option>)}
+        </select>
+      </label>
+      {policy.data.extension_id && (
+        <label className="nx-label">
+          {t('recordings.consent_notice')}
+          <input className="nx-input" type="file" accept="audio/wav,.wav" required={!options.extension_id}
+            onChange={event => policy.setData('notice', event.target.files?.[0] ?? null)} />
+          <span className="text-sm text-nx-muted">{t('recordings.consent_notice_hint')}</span>
+        </label>
+      )}
+      {(policy.errors.notice || policy.errors.extension_id) && <p role="alert" className="nx-error">{policy.errors.notice ?? policy.errors.extension_id}</p>}
+      {options.extension_id && <p role="status" className="text-sm text-nx-muted">
+        {t(options.active ? 'recordings.consent_active' : 'recordings.consent_pending')}
+      </p>}
+      <button className="nx-btn-secondary" type="submit" disabled={policy.processing}>{t('recordings.save_consent')}</button>
+    </form>
+  );
+}
+
 const fmtDuration = (s: number) => {
   const m = Math.floor(s / 60);
   const sec = s % 60;
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_retention_days, pending_deletions }) => {
+const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -60,6 +103,7 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
       </div>
 
       <div className="p-6 nx-animate-in space-y-4">
+        {recording_consent && <RecordingConsent options={recording_consent} />}
         {can_access_media && (
           <form className="nx-card p-4 flex flex-wrap items-end gap-4" onSubmit={event => {
             event.preventDefault();

@@ -8,6 +8,8 @@ use App\Models\Extension;
 use App\Models\RecordingDeletion;
 use App\Models\Tenant;
 use App\Services\PBX\ActiveCallService;
+use App\Services\PBX\PbxMode;
+use App\Services\PBX\RecordingConsentService;
 use App\Services\PBX\RecordingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +27,7 @@ class CallRecordController extends Controller
     public function __construct(
         private readonly ActiveCallService $calls,
         private readonly RecordingService $recordings,
+        private readonly RecordingConsentService $consent,
     ) {}
 
     public function live(Request $request): Response
@@ -107,12 +110,20 @@ class CallRecordController extends Controller
     {
         $tenant = $this->recordingTenant($request);
         $canManage = $request->user()->hasAnyRole(['admin', 'superadmin']);
+        $canSetConsent = $canManage && !PbxMode::fusionPbx() && config('nexvary.freeswitch.manage_tenant_xml');
+        $consent = $tenant->settings[RecordingConsentService::SETTING] ?? [];
 
         return Inertia::render('CallCenter/Recordings', [
             'records' => $this->recordings->availableFor($tenant)->latest('started_at')->paginate(50),
             'can_access_media' => $canManage,
             'recording_retention_days' => $canManage ? $this->recordings->retentionDays($tenant) : null,
             'pending_deletions' => $canManage ? RecordingDeletion::where('tenant_id', $tenant->id)->whereNull('completed_at')->count() : 0,
+            'recording_consent' => $canSetConsent ? [
+                'extension_id' => $consent['extension_id'] ?? null,
+                'active' => $consent['active'] ?? false,
+                'extensions' => Extension::forTenant($tenant->id)->where('enabled', true)->orderBy('number')->get(['id', 'number'])
+                    ->filter(fn (Extension $extension) => ctype_digit($extension->number))->values(),
+            ] : null,
         ]);
     }
 
@@ -152,6 +163,14 @@ class CallRecordController extends Controller
     {
         $days = $request->validate(['days' => ['present', 'nullable', 'integer', 'between:1,3650']])['days'];
         $this->recordings->saveRetention($this->recordingTenant($request), $days === null ? null : (int) $days);
+
+        return back();
+    }
+
+    public function updateRecordingConsent(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['extension_id' => ['present', 'nullable', 'uuid'], 'notice' => ['nullable', 'file', 'max:512']]);
+        $this->consent->configure($this->recordingTenant($request), $data['extension_id'], $request->file('notice')?->get());
 
         return back();
     }

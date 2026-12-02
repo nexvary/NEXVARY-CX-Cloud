@@ -617,6 +617,14 @@
     "confirm_delete": "Permanently delete this call recording?",
     "delete": "Delete recording",
     "pending": "Recordings pending deletion ({{count}})",
+    "consent_extension": "Inbound recording consent extension",
+    "consent_disabled": "Recording off",
+    "consent_unavailable": "Current extension unavailable",
+    "consent_notice": "Spoken consent notice (WAV)",
+    "consent_notice_hint": "Ask each participant to press 1 to consent. The call continues if either participant declines.",
+    "consent_active": "The consent policy is active.",
+    "consent_pending": "Waiting for the switch and recording storage.",
+    "save_consent": "Save consent policy",
     "delete_failed": "Could not delete this recording."
   },
   "extensions": {

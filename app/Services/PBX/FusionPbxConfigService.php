@@ -1301,6 +1301,24 @@ XML;
         });
     }
 
+    public function recordingNoticePath(string $domain): string
+    {
+        abort_unless(self::validExtensionIdentity('0', $domain) && str_contains($domain, '.'), 422, 'Invalid recording tenant identity.');
+
+        return "{$this->confDir}/dialplan/{$domain}/nexvary-recording-notice.wav";
+    }
+
+    public function reconcileRecordingConsent(string $domain, ?string $dialplan, ?string $notice, Closure $reload): void
+    {
+        $noticePath = $this->recordingNoticePath($domain);
+        $route = dirname($noticePath).'/20-nexvary-recording-consent.xml';
+        $files = [$route => $dialplan];
+        if ($dialplan === null) {
+            $files[$noticePath] = $notice;
+        }
+        $this->reconcileLocalConfig($route, $files, $reload, 'recording consent', true);
+    }
+
     private function managedQueueCatalog(string $catalog, string $definitionsDirectory): ?string
     {
         abort_unless(is_file($catalog), 409, 'The call center configuration requires operator review.');

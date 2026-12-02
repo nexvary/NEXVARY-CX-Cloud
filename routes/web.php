@@ -207,6 +207,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->middleware('nexvary.admin')->whereUuid('record')->name('recordings.media');
         Route::patch('/recordings/retention', [CallRecordController::class, 'updateRecordingRetention'])
             ->middleware('nexvary.admin')->name('recordings.retention');
+        Route::post('/recordings/consent', [CallRecordController::class, 'updateRecordingConsent'])
+            ->middleware([RequireLocalPbx::class, 'nexvary.admin', 'throttle:15,1'])->name('recordings.consent');
         Route::delete('/recordings/{record}', [CallRecordController::class, 'deleteRecording'])
             ->middleware(['nexvary.admin', 'throttle:30,1'])->whereUuid('record')->name('recordings.delete');
     });
