@@ -172,6 +172,10 @@ services:
       RTC_TLS: "${RTC_TLS:-}"
       RTC_TLS_CERT: "${RTC_TLS_CERT:-/etc/nexvary-cx/rtc/cert.pem}"
       RTC_TLS_KEY: "${RTC_TLS_KEY:-/etc/nexvary-cx/rtc/key.pem}"
+      RTC_BROWSER_REGISTRATION: "${RTC_BROWSER_REGISTRATION:-false}"
+      RTC_BROWSER_ORIGIN: "${RTC_BROWSER_ORIGIN:-}"
+      RTC_REGISTRATION_SIGNING_KEY: "${RTC_REGISTRATION_SIGNING_KEY:-}"
+      RTC_SIP_UPSTREAM_WSS: "${RTC_SIP_UPSTREAM_WSS:-}"
     networks:
       - nexvary-net
     restart: unless-stopped

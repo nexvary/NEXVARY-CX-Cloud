@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
     })
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->encryptCookies(except: ['__Host-nexvary-rtc']);
         $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'current_password']);
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,

@@ -12,7 +12,7 @@ return [
         'fusionpbx_admin_url' => env('FUSIONPBX_ADMIN_URL'),
         'host'         => env('FREESWITCH_HOST', '127.0.0.1'),
         'esl_port'     => (int) env('FREESWITCH_ESL_PORT', 8021),
-        'esl_password' => env('FREESWITCH_ESL_PASSWORD', 'ClueCon'),
+        'esl_password' => env('FREESWITCH_ESL_PASSWORD', ''),
         'sip_host'     => env('FREESWITCH_SIP_HOST', '127.0.0.1'),
         'sip_port'     => (int) env('FREESWITCH_SIP_PORT', 5060),
         'tls_port'     => (int) env('FREESWITCH_TLS_PORT', 5061),
@@ -28,6 +28,8 @@ return [
 
     // ── WebRTC Bridge ─────────────────────────────────────────────────────
     'webrtc' => [
+        'browser_registration' => env('RTC_BROWSER_REGISTRATION', false),
+        'registration_signing_key' => env('RTC_REGISTRATION_SIGNING_KEY'),
         'bridge_url'  => env('RTC_BRIDGE_URL', 'ws://127.0.0.1:3000'),
         'bridge_token'=> env('RTC_BRIDGE_TOKEN'),
         'stun'        => env('STUN_SERVER', 'stun:stun.l.google.com:19302'),

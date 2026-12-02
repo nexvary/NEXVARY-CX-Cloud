@@ -14,6 +14,7 @@ use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Install\WizardController;
 use App\Http\Controllers\PBX\CallQueueController;
 use App\Http\Controllers\PBX\CallRecordController;
+use App\Http\Controllers\PBX\BrowserRegistrationController;
 use App\Http\Controllers\PBX\ConsultationController;
 use App\Http\Controllers\PBX\DidController;
 use App\Http\Controllers\PBX\ExtensionController;
@@ -76,6 +77,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::get('/', fn() => redirect()->route('dashboard'));
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/metrics', [DashboardController::class, 'metrics'])->name('dashboard.metrics');
+    Route::post('/rtc/registration', BrowserRegistrationController::class)
+        ->middleware([RequireLocalPbx::class, 'throttle:12,1'])->name('rtc.registration');
 
     Route::middleware('nexvary.admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Admin\GuideController::class, 'index'])->name('index');

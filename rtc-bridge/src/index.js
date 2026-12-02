@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 
-function createBridgeServer(tlsOptions) {
+function createBridgeServer(tlsOptions, registration) {
   const handler = (request, response) => {
     if (request.method === 'GET' && request.url === '/health') {
       response.writeHead(200, { 'Content-Type': 'application/json' });
@@ -19,7 +19,11 @@ function createBridgeServer(tlsOptions) {
   };
 
   const server = tlsOptions ? https.createServer(tlsOptions, handler) : http.createServer(handler);
-  server.on('upgrade', (_request, socket) => {
+  server.on('upgrade', (request, socket, head) => {
+    if (request.url === '/register' && registration) {
+      registration.upgrade(request, socket, head);
+      return;
+    }
     socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   });
 
@@ -32,7 +36,14 @@ if (require.main === module) {
   const tls = process.env.RTC_TLS === 'true' && fs.existsSync(cert)
     ? { cert: fs.readFileSync(cert), key: fs.readFileSync(key) }
     : undefined;
-  const server = createBridgeServer(tls);
+  const registration = process.env.RTC_BROWSER_REGISTRATION === 'true'
+    ? require('./registration').createRegistration({
+      key: process.env.RTC_REGISTRATION_SIGNING_KEY,
+      origin: process.env.RTC_BROWSER_ORIGIN,
+      upstream: process.env.RTC_SIP_UPSTREAM_WSS,
+      ca: process.env.RTC_SIP_UPSTREAM_CA ? fs.readFileSync(process.env.RTC_SIP_UPSTREAM_CA) : undefined,
+    }) : undefined;
+  const server = createBridgeServer(tls, registration);
   const port = Number(process.env.RTC_BRIDGE_PORT ?? '3000');
   const bindAddress = process.env.RTC_BIND_ADDRESS ?? '127.0.0.1';
 
@@ -42,6 +53,7 @@ if (require.main === module) {
 
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.once(signal, () => {
+      registration?.close();
       server.close();
       server.closeAllConnections();
     });

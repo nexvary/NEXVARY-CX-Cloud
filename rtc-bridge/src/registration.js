@@ -1,0 +1,156 @@
+'use strict';
+
+const { createHmac, timingSafeEqual } = require('node:crypto');
+const { WebSocket, WebSocketServer } = require('ws');
+
+const cookieName = '__Host-nexvary-rtc';
+const maxFrame = 32768;
+const maxTickets = 500;
+const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const identityPattern = /^[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}$/;
+const realmPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
+const parser = import('sip.js/lib/core/messages/parser.js');
+
+function reject(socket, status, reason) {
+    socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: 0\r\n\r\n`);
+}
+
+function readGrant(header, key, now) {
+    const cookies = (header ?? '').split(';').map(part => part.trim()).filter(part => part.startsWith(cookieName + '='));
+    if (cookies.length !== 1) return;
+    const parts = cookies[0].slice(cookieName.length + 1).split('.');
+    if (parts.length !== 2 || !/^[A-Za-z0-9_-]{1,2048}$/.test(parts[0]) || !/^[A-Za-z0-9_-]{43}$/.test(parts[1])) return;
+    const [payload, signature] = parts;
+    const expected = createHmac('sha256', key).update(payload).digest();
+    const actual = Buffer.from(signature, 'base64url');
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return;
+    try {
+        const grant = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (grant?.aud !== 'nexvary-sip-register' || !Number.isSafeInteger(grant.exp) || grant.exp <= now || grant.exp > now + 120) return;
+        if (![grant.sub, grant.tenant, grant.extension, grant.jti].every(id => typeof id === 'string' && uuidPattern.test(id))) return;
+        if (typeof grant.user !== 'string' || !identityPattern.test(grant.user)
+            || typeof grant.realm !== 'string' || grant.realm.length > 253 || !realmPattern.test(grant.realm)) return;
+        return grant;
+    } catch {
+        return undefined;
+    }
+}
+
+async function matchingRegistration(frame, grant) {
+    const { Parser } = await parser;
+    const raw = frame.toString('utf8');
+    if (raw.indexOf('\r\n\r\n') !== raw.length - 4) return false;
+    const noop = () => {};
+    const request = Parser.parseMessage(raw, { error: noop, warn: noop, log: noop, debug: noop });
+    if (request?.method !== 'REGISTER' || request.ruri?.host !== grant.realm || request.ruri?.user) return false;
+    const ownership = [request.from?.uri, request.to?.uri].every(uri => uri?.user === grant.user && uri?.host === grant.realm);
+    if (!ownership || request.getHeaders('Content-Length').length !== 1 || request.getHeader('Content-Length') !== '0') return false;
+    const transport = request.via?.transport?.toUpperCase();
+    if (request.getHeaders('Via').length !== 1 || !['WS', 'WSS'].includes(transport)) return false;
+    if (request.getHeaders('Contact').length !== 1 || request.getHeaders('Route').length > 0 || request.getHeaders('Record-Route').length > 0) return false;
+    const contact = request.parseHeader('Contact')?.uri;
+    if (!contact || !contact.host?.endsWith('.invalid') || !['ws', 'wss'].includes(contact.getParam('transport'))
+        || contact.hasParam('maddr') || contact.hasParam('ttl') || contact.hasParam('method')) return false;
+    const authorization = request.getHeaders('Authorization');
+    if (authorization.length > 1 || request.getHeaders('Proxy-Authorization').length > 0) return false;
+    if (authorization.length === 1) {
+        const digest = authorization[0];
+        const users = [...digest.matchAll(/(?:^|,|\s)username\s*=\s*"([^"\\]+)"/gi)];
+        const realms = [...digest.matchAll(/(?:^|,|\s)realm\s*=\s*"([^"\\]+)"/gi)];
+        if (!/^Digest\s/i.test(digest) || users.length !== 1 || realms.length !== 1
+            || users[0][1] !== grant.user || realms[0][1] !== grant.realm) return false;
+    }
+
+    // Sofia uses the Via transport to send replies on the secure upstream flow.
+    if (transport === 'WS') {
+        const secure = raw.replace(/^((?:Via|v)\s*:\s*SIP\/2\.0\/)WS(?=\s)/im, '$1WSS');
+        return secure !== raw ? secure : false;
+    }
+    return raw;
+}
+
+function createRegistration(options) {
+    if (!options || Buffer.byteLength(options.key ?? '') < 32) return;
+    let origin;
+    let upstream;
+    try {
+        origin = new URL(options.origin);
+        upstream = new URL(options.upstream);
+    } catch {
+        return undefined;
+    }
+    if (origin.protocol !== 'https:' || origin.origin !== options.origin
+        || upstream.protocol !== 'wss:' || upstream.username || upstream.password || upstream.search || upstream.hash) return;
+    const sockets = new WebSocketServer({
+        noServer: true, maxPayload: maxFrame, perMessageDeflate: false,
+        handleProtocols: protocols => protocols.has('sip') ? 'sip' : false,
+    });
+    const used = new Map();
+    const registered = new Map();
+    function upgrade(request, socket, head) {
+        if (request.headers.origin !== origin.origin || request.headers['sec-websocket-protocol'] !== 'sip') {
+            return reject(socket, 403, 'Forbidden');
+        }
+        const now = Math.floor(Date.now() / 1000);
+        const grant = readGrant(request.headers.cookie, options.key, now);
+        if (!grant) return reject(socket, 401, 'Unauthorized');
+        const subject = grant.tenant + '/' + grant.extension;
+        if (used.has(grant.jti) || registered.has(subject)) return reject(socket, 409, 'Conflict');
+        if (used.size >= maxTickets) return reject(socket, 429, 'Too Many Requests');
+        used.set(grant.jti, grant.exp);
+        registered.set(subject, socket);
+        const release = () => {
+            if (registered.get(subject) === socket) registered.delete(subject);
+        };
+        const expiry = setTimeout(() => {
+            used.delete(grant.jti);
+            socket.destroy();
+        }, grant.exp * 1000 - Date.now());
+        expiry.unref();
+        socket.once('close', release);
+        sockets.handleUpgrade(request, socket, head, client => connect(client, grant));
+    }
+
+    function connect(client, grant) {
+        const peer = new WebSocket(upstream, 'sip', {
+            ca: options.ca, maxPayload: maxFrame, perMessageDeflate: false, handshakeTimeout: 5000,
+            origin: upstream.origin.replace(/^wss:/, 'https:'),
+        });
+        let count = 0;
+        let pending;
+        client.once('close', () => peer.terminate());
+        client.once('error', () => peer.terminate());
+        peer.once('close', () => client.terminate());
+        peer.once('error', () => client.terminate());
+        peer.on('message', (frame, binary) => {
+            if (binary || client.bufferedAmount > maxFrame) return client.close(1008);
+            if (client.readyState === WebSocket.OPEN) client.send(frame, { binary: false });
+        });
+        peer.on('open', () => {
+            if (pending && client.readyState === WebSocket.OPEN) {
+                peer.send(pending, { binary: false });
+                pending = undefined;
+            }
+        });
+        client.on('message', async (frame, binary) => {
+            if (binary || ++count > 30 || client.readyState !== WebSocket.OPEN) return client.close(1008);
+            if (frame.toString('utf8') === '\r\n' || frame.toString('utf8') === '\r\n\r\n') return client.send('\r\n');
+            try {
+                const message = await matchingRegistration(frame, grant);
+                if (!message || peer.bufferedAmount > maxFrame) return client.close(1008);
+                if (peer.readyState === WebSocket.OPEN) peer.send(message);
+                else if (peer.readyState === WebSocket.CONNECTING && !pending) pending = message;
+                else client.close(1008);
+            } catch {
+                client.close(1008);
+            }
+        });
+    }
+
+    return { upgrade, close: () => {
+        for (const client of sockets.clients) client.terminate();
+        sockets.close();
+    } };
+}
+
+module.exports = { createRegistration };

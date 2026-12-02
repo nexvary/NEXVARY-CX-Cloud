@@ -196,7 +196,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
 | CX09-001 | Browser calling | Partial | `rtc-bridge/src/index.js`, `resources/js/` | [R1] bridge source and simulated forwarding fixture; no wired browser SIP client identified | Implement coherent signaling and browser client, then browser/SIP two-way media and failure acceptance. |
-| CX09-002 | Secure signaling / media | Partial | `rtc-bridge/src/index.js`, `compose.yaml` | [R1] source and simulated shared-token/input/TURN checks | Contain exposed paths; implement tenant/identity/expiry/origin/limits, revocation and secure media acceptance. |
+| CX09-002 | Secure signaling / media | Partial | `rtc-bridge/src/registration.js`, `app/Http/Controllers/PBX/BrowserRegistrationController.php` | [R1] former signaling inventory. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-scoped-wss-registration) covers origin-bound grants, scoped WSS registration and a native two-tenant Digest check. | Qualify call signaling, encrypted media and immediate revocation. |
 | CX09-003 | Opt-in transcription / translation | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX09-004 | Voice assistance and analytics | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
 | CX09-005 | Consent / retention controls | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
