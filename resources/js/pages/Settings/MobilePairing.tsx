@@ -112,6 +112,7 @@ export default function MobilePairing(standard: Props) {
         ivr: t('mobile_pair_ivr_active'),
         'sip-profiles': t('mobile_pair_sip_profiles_active'),
         provisioning: t('mobile_pair_provisioning_active'),
+        calls: t('mobile_pair_calls_active'),
     };
     const scopeActions: Record<string, string> = {
         extensions: t('mobile_pair_admin'),
@@ -122,6 +123,7 @@ export default function MobilePairing(standard: Props) {
         ivr: t('mobile_pair_ivr'),
         'sip-profiles': t('mobile_pair_sip_profiles'),
         provisioning: t('mobile_pair_provisioning'),
+        calls: t('mobile_pair_calls'),
     };
 
     const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
@@ -233,6 +235,7 @@ export default function MobilePairing(standard: Props) {
                                 {standard.can_pair_ivr && <option value="ivr">{t('mobile_pair_ivr')}</option>}
                                 {standard.can_pair_pbx_provisioning && <option value="sip-profiles">{t('mobile_pair_sip_profiles')}</option>}
                                 {standard.can_pair_pbx_provisioning && <option value="provisioning">{t('mobile_pair_provisioning')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="calls">{t('mobile_pair_calls')}</option>}
                                 <option value="devices">{t('mobile_pair_devices')}</option>
                                 {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
                             </select>

@@ -39,6 +39,7 @@ fun ServerScreen(
     onIvr: () -> Unit = {},
     onSipProfiles: () -> Unit = {},
     onPhoneProvisioning: () -> Unit = {},
+    onOperator: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -193,6 +194,9 @@ fun ServerScreen(
             }
             if (capabilities?.provisioningManagement == true) {
                 OutlinedButton(onClick = onPhoneProvisioning) { Text(stringResource(R.string.phone_provisions_title)) }
+            }
+            if (capabilities?.callManagement == true) {
+                OutlinedButton(onClick = onOperator) { Text(stringResource(R.string.operator_title)) }
             }
             Spacer(Modifier.height(12.dp))
         }

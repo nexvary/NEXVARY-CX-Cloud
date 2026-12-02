@@ -7,6 +7,7 @@ use App\Models\RingGroup;
 use App\Models\SipProfile;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\RingGroupProvisioningService;
 use App\Services\PBX\SipProfileService;
@@ -365,4 +366,35 @@ it('rotates scoped phone provisioning downloads without changing the assigned SI
     expect($extension->fresh()->getRawOriginal('sip_password'))->toBe($before);
     auth()->forgetGuards();
     $this->getJson('/api/mobile/v1/sip-profiles')->assertForbidden();
+});
+
+it('enrolls native consultation independently and redacts switch fields from the call list', function () {
+    $tenantId = $this->admin->tenant_id;
+    $call = (string) \Illuminate\Support\Str::uuid();
+    $peer = (string) \Illuminate\Support\Str::uuid();
+    Extension::factory()->create(['tenant_id' => $tenantId, 'number' => '6101', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'number' => '6102', 'enabled' => true]);
+    $calls = Mockery::mock(ActiveCallService::class);
+    $calls->shouldReceive('getCallsForTenant')->once()->with($tenantId, true)->andReturn([
+        ['uuid' => $call, 'b_uuid' => $peer, 'cid_num' => '6101', 'dest' => '6103', 'application_data' => 'synthetic-switch-field'],
+    ]);
+    app()->instance(ActiveCallService::class, $calls);
+
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/calls', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $token = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token)->abilities)->toBe(['mobile', 'mobile.calls.manage']);
+
+    auth()->forgetGuards();
+    $this->withToken($token)->getJson('/api/mobile/v1/operator/calls')->assertOk()
+        ->assertJsonPath('calls.0.id', $call)->assertJsonPath('calls.0.peer_id', $peer)
+        ->assertJsonMissingPath('calls.0.application_data')->assertJsonCount(1, 'extensions');
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/device-provisions')->assertForbidden();
+    auth()->forgetGuards();
+    $this->postJson('/api/v1/calls/'.$call.'/consultations', ['extension_id' => fake()->uuid()])->assertForbidden();
 });

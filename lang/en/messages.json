@@ -521,6 +521,8 @@
   "mobile_pair_sip_profiles_active": "SIP profile pairing code",
   "mobile_pair_provisioning": "Phone provisioning management",
   "mobile_pair_provisioning_active": "Phone provisioning pairing code",
+  "mobile_pair_calls": "Operator call control",
+  "mobile_pair_calls_active": "Operator call control pairing code",
   "device_inventory": {
     "title": "Paired devices",
     "refresh": "Refresh",

@@ -228,4 +228,21 @@
     <string name="pbx_management_invalid">Review the settings and selected resources.</string>
     <string name="pbx_management_switch_unavailable">The switch could not confirm the change.</string>
     <string name="pbx_management_request_failed">The request failed. Try again.</string>
+    <string name="operator_title">Operator calls</string>
+    <string name="operator_empty">No answered calls available.</string>
+    <string name="operator_call">%1$s → %2$s</string>
+    <string name="operator_start">Start consultation</string>
+    <string name="operator_party">Party that will consult</string>
+    <string name="operator_calling_party">Calling party %1$s</string>
+    <string name="operator_called_party">Called party %1$s</string>
+    <string name="operator_extension">Consultation extension</string>
+    <string name="operator_close">Close</string>
+    <string name="operator_starting">Waiting for switch confirmation · %1$s</string>
+    <string name="operator_ringing">Destination ringing · %1$s</string>
+    <string name="operator_consulting">Consultation connected · %1$s</string>
+    <string name="operator_completed">Transfer completed · %1$s</string>
+    <string name="operator_restored">Original call restored · %1$s</string>
+    <string name="operator_ended">Call ended · %1$s</string>
+    <string name="operator_complete">Complete transfer</string>
+    <string name="operator_cancel">Cancel consultation</string>
 </resources>

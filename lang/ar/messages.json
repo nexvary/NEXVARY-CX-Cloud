@@ -521,6 +521,8 @@
   "mobile_pair_sip_profiles_active": "رمز الإقران لإدارة إعدادات SIP",
   "mobile_pair_provisioning": "إدارة تهيئة الهواتف",
   "mobile_pair_provisioning_active": "رمز الإقران لإدارة تهيئة الهواتف",
+  "mobile_pair_calls": "التحكم في المكالمات للموظف",
+  "mobile_pair_calls_active": "رمز الإقران للتحكم في المكالمات",
   "device_inventory": {
     "title": "الأجهزة المقترنة",
     "refresh": "تحديث",

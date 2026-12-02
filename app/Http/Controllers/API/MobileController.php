@@ -86,6 +86,8 @@ class MobileController extends Controller
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::SipProfiles->ability()),
                 'provisioning_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Provisioning->ability()),
+                'call_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Calls->ability()),
                 'platform_diagnostics' => $platform,
             ],
             'monitoring' => $platform ? $monitor->latest() : [
@@ -369,6 +371,11 @@ class MobileController extends Controller
     public function generateProvisioningPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Provisioning);
+    }
+
+    public function generateCallManagementPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Calls);
     }
 
     private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse

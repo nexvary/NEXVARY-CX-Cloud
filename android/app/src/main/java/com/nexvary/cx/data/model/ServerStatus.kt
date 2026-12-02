@@ -33,6 +33,7 @@ data class ServerCapabilities(
     @SerialName("ivr_management") val ivrManagement: Boolean = false,
     @SerialName("sip_profile_management") val sipProfileManagement: Boolean = false,
     @SerialName("provisioning_management") val provisioningManagement: Boolean = false,
+    @SerialName("call_management") val callManagement: Boolean = false,
     @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 

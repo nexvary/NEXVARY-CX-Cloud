@@ -122,6 +122,16 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::post('/{deviceProvision}/regenerate-token', [DeviceProvisionController::class, 'regenerateToken'])->whereUuid('deviceProvision')->name('regenerate');
     });
 
+    Route::prefix('operator')->name('operator.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Calls->ability(), 'nexvary.admin', 'throttle:45,1',
+    ])->group(function () {
+        Route::get('/calls', [ConsultationController::class, 'mobileCalls'])->name('calls');
+        Route::post('/calls/{uuid}/consultations', [ConsultationController::class, 'start'])->whereUuid('uuid')->name('consultation.start');
+        Route::get('/consultations/{consultation}', [ConsultationController::class, 'status'])->whereUuid('consultation')->name('consultation.status');
+        Route::post('/consultations/{consultation}/cancel', [ConsultationController::class, 'cancel'])->whereUuid('consultation')->name('consultation.cancel');
+        Route::post('/consultations/{consultation}/complete', [ConsultationController::class, 'complete'])->whereUuid('consultation')->name('consultation.complete');
+    });
+
     // SMS — tenant isolation enforced via BelongsToTenant global scope
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');
     Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->name('sms.messages');

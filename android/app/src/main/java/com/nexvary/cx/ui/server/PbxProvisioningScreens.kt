@@ -64,7 +64,7 @@ class SipProfilesViewModel @Inject constructor(internal val api: SipProfileApiSe
 @HiltViewModel
 class PhoneProvisionViewModel @Inject constructor(internal val api: PhoneProvisionApiService) : ViewModel()
 
-private class ManagementRequests {
+internal class ManagementRequests {
     var pending by mutableStateOf(false)
         private set
     var error by mutableStateOf<Int?>(null)
@@ -475,7 +475,7 @@ private fun ProvisionLinkDialog(link: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun ManagementError(error: Int?) {
+internal fun ManagementError(error: Int?) {
     error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
 }
 
@@ -498,7 +498,7 @@ private fun listenerLabel(status: SipListenerStatus): Int = when {
     else -> R.string.sip_profiles_unknown
 }
 
-private fun managementError(failure: Exception): Int {
+internal fun managementError(failure: Exception): Int {
     if (failure is CancellationException) throw failure
     return when ((failure as? HttpException)?.code()) {
         401, 403 -> R.string.pbx_management_access_denied

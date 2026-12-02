@@ -222,4 +222,21 @@
     <string name="pbx_management_invalid">راجع الإعدادات والموارد المحددة.</string>
     <string name="pbx_management_switch_unavailable">تعذّر على المقسم تأكيد التغيير.</string>
     <string name="pbx_management_request_failed">تعذّر تنفيذ الطلب. حاول مجددًا.</string>
+    <string name="operator_title">مكالمات الموظف</string>
+    <string name="operator_empty">لا توجد مكالمات مجاب عليها.</string>
+    <string name="operator_call">%1$s ← %2$s</string>
+    <string name="operator_start">بدء الاستشارة</string>
+    <string name="operator_party">الطرف الذي سيبدأ الاستشارة</string>
+    <string name="operator_calling_party">الطرف المتصل %1$s</string>
+    <string name="operator_called_party">الطرف المطلوب %1$s</string>
+    <string name="operator_extension">امتداد الاستشارة</string>
+    <string name="operator_close">إغلاق</string>
+    <string name="operator_starting">بانتظار تأكيد المقسم · %1$s</string>
+    <string name="operator_ringing">الوجهة ترنّ · %1$s</string>
+    <string name="operator_consulting">اتصلت الاستشارة · %1$s</string>
+    <string name="operator_completed">اكتمل التحويل · %1$s</string>
+    <string name="operator_restored">استُعيدت المكالمة الأصلية · %1$s</string>
+    <string name="operator_ended">انتهت المكالمة · %1$s</string>
+    <string name="operator_complete">إتمام التحويل</string>
+    <string name="operator_cancel">إلغاء الاستشارة</string>
 </resources>

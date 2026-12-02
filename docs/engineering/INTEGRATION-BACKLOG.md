@@ -78,4 +78,4 @@ Report CX IDs; desired versus observed behavior; source paths; tests actually ex
 
 A route, mock HTTP 200, compile or screenshot does not close a requirement. Native parity needs native controls, API authorization and device evidence; a browser link remains a browser link. Promote only the behavior actually accepted without deleting broader criteria; otherwise preserve Partial.
 
-**Next engineering task: M10 — native consultation and switch-arbitrated direct pickup.** See the [current acceptance](CURRENT-ACCEPTANCE.md) and [engineering handoff](../../AGENTS.md) for scoped results and the remaining hosted and physical-device checks. G0.0 remains open.
+**Next engineering task: M10 — switch-arbitrated direct pickup.** See the [current acceptance](CURRENT-ACCEPTANCE.md) and [engineering handoff](../../AGENTS.md) for scoped results and the remaining hosted and physical-device checks. G0.0 remains open.

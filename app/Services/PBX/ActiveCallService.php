@@ -21,7 +21,7 @@ class ActiveCallService
     /**
      * List active calls belonging to a tenant (filtered by domain).
      */
-    public function getCallsForTenant(?string $tenantId): array
+    public function getCallsForTenant(?string $tenantId, bool $consultationCandidates = false): array
     {
         $tenant = $tenantId === null ? null : Tenant::find($tenantId);
         if (!$tenant || !$this->fs->connect()) {
@@ -31,10 +31,19 @@ class ActiveCallService
         $domain = $tenant->sipDomain();
 
         try {
-            return array_values(array_filter($this->fs->getActiveCalls(), function ($call) use ($domain) {
+            return array_values(array_filter($this->fs->getActiveCalls(), function ($call) use ($domain, $consultationCandidates) {
                 $uuid = $call['uuid'] ?? null;
+                if (!is_string($uuid) || !Str::isUuid($uuid) || !$this->callBelongsToDomain($uuid, $domain)) {
+                    return false;
+                }
+                if (!$consultationCandidates) {
+                    return true;
+                }
+                $peer = $call['b_uuid'] ?? null;
 
-                return is_string($uuid) && Str::isUuid($uuid) && $this->callBelongsToDomain($uuid, $domain);
+                return is_string($peer) && Str::isUuid($peer) && $this->callBelongsToDomain($peer, $domain)
+                    && trim((string) $this->fs->api("uuid_getvar {$uuid} signal_bond")) === $peer
+                    && trim((string) $this->fs->api("uuid_getvar {$peer} signal_bond")) === $uuid;
             }));
         } finally {
             $this->fs->disconnect();
