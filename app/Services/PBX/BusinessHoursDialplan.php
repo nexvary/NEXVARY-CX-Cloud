@@ -3,11 +3,26 @@
 namespace App\Services\PBX;
 
 use App\Models\BusinessHours;
+use App\Models\DayNightMode;
 use DOMDocument;
 use DOMElement;
 
 class BusinessHoursDialplan
 {
+    public function renderDayNight(DayNightMode $profile, string $domain): string
+    {
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $document->formatOutput = true;
+        $include = $document->appendChild($document->createElement('include'));
+        $extension = $this->node($include, 'extension', ['name' => "day-night-{$profile->id}"]);
+        $entry = $this->entry($extension, $profile->id);
+        $this->set($entry, 'nexvary_day_night_mode='.$profile->mode);
+        $number = $profile->mode === 'day' ? $profile->day_destination : $profile->night_destination;
+        $this->bridgeToExtension($entry, $number, $domain);
+
+        return $this->xml($document);
+    }
+
     public function render(BusinessHours $hours, string $domain): string
     {
         $document = new DOMDocument('1.0', 'UTF-8');
@@ -34,10 +49,7 @@ class BusinessHoursDialplan
         }
         $this->route($include, $hours, $domain, 'closed', false);
 
-        $xml = $document->saveXML();
-        abort_if($xml === false, 422, __('business_hours.invalid_xml'));
-
-        return $xml;
+        return $this->xml($document);
     }
 
     private function route(DOMElement $include, BusinessHours $hours, string $domain, string $branch, bool $open, array $window = []): void
@@ -49,8 +61,21 @@ class BusinessHoursDialplan
         $this->set($match, 'tod_tz_offset=${nexvary_schedule_original_offset}');
         $this->set($match, 'business_hours_active='.($open ? 'true' : 'false'));
         $number = $open ? $hours->open_destination : $hours->closed_destination;
-        $this->node($match, 'action', ['application' => 'bridge', 'data' => "user/{$number}@{$domain}"]);
-        $this->node($match, 'action', ['application' => 'hangup', 'data' => 'NORMAL_CLEARING']);
+        $this->bridgeToExtension($match, $number, $domain);
+    }
+
+    private function bridgeToExtension(DOMElement $condition, string $number, string $domain): void
+    {
+        $this->node($condition, 'action', ['application' => 'bridge', 'data' => "user/{$number}@{$domain}"]);
+        $this->node($condition, 'action', ['application' => 'hangup', 'data' => 'NORMAL_CLEARING']);
+    }
+
+    private function xml(DOMDocument $document): string
+    {
+        $xml = $document->saveXML();
+        abort_if($xml === false, 422, __('business_hours.invalid_xml'));
+
+        return $xml;
     }
 
     private function entry(DOMElement $extension, string $id): DOMElement

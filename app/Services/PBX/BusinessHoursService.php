@@ -54,7 +54,7 @@ class BusinessHoursService
             $previous = $hours->only('name', 'schedule', 'holidays', 'timezone', 'enabled', 'open_destination', 'closed_destination');
             $hours->fill($this->validate(array_replace($previous, $data), $tenant->id));
             if (!$hours->enabled || !$hours->hasDestinations()) {
-                $this->requireNoInboundReferences($hours);
+                $this->requireNoInboundReferences($hours->tenant_id, 'business_hours', $hours->id);
             }
             $hours->save();
             $this->publish($hours, $tenant);
@@ -70,7 +70,7 @@ class BusinessHoursService
         DB::transaction(function () use ($bh) {
             $tenant = Tenant::query()->lockForUpdate()->findOrFail($bh->tenant_id);
             $hours = BusinessHours::forTenant($bh->tenant_id)->lockForUpdate()->findOrFail($bh->id);
-            $this->requireNoInboundReferences($hours);
+            $this->requireNoInboundReferences($hours->tenant_id, 'business_hours', $hours->id);
             $hours->enabled = false;
             $this->publish($hours, $tenant);
             $hours->delete();
@@ -84,24 +84,93 @@ class BusinessHoursService
 
     public function createDayNight(array $data): DayNightMode
     {
-        return DayNightMode::create($data);
+        PbxMode::requireLocalManagement();
+
+        return DB::transaction(function () use ($data) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($data['tenant_id']);
+            $profile = DayNightMode::create([
+                ...$this->validateDayNight($data, $tenant->id), 'tenant_id' => $tenant->id,
+            ])->refresh();
+            if ($profile->enabled && $profile->hasDestinations()) {
+                $this->publishDayNight($profile, $tenant);
+            }
+
+            return $profile;
+        });
     }
 
     public function updateDayNight(DayNightMode $dnm, array $data): DayNightMode
     {
-        $dnm->update($data);
-        return $dnm;
+        return $this->changeDayNight($dnm, $data);
     }
 
     public function toggleMode(DayNightMode $dnm): DayNightMode
     {
-        $dnm->update(['mode' => $dnm->mode === 'day' ? 'night' : 'day']);
-        return $dnm;
+        return $this->changeDayNight($dnm, [], toggle: true);
     }
 
     public function deleteDayNight(DayNightMode $dnm): void
     {
-        $dnm->delete();
+        PbxMode::requireLocalManagement();
+
+        DB::transaction(function () use ($dnm) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($dnm->tenant_id);
+            $profile = DayNightMode::forTenant($tenant->id)->lockForUpdate()->findOrFail($dnm->id);
+            $this->requireNoInboundReferences($tenant->id, 'day_night', $profile->id);
+            $profile->enabled = false;
+            $this->publishDayNight($profile, $tenant);
+            $profile->delete();
+        });
+    }
+
+    private function changeDayNight(DayNightMode $dnm, array $data, bool $toggle = false): DayNightMode
+    {
+        PbxMode::requireLocalManagement();
+
+        return DB::transaction(function () use ($dnm, $data, $toggle) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($dnm->tenant_id);
+            $profile = DayNightMode::forTenant($tenant->id)->lockForUpdate()->findOrFail($dnm->id);
+            $previous = $profile->only('name', 'mode', 'day_destination', 'night_destination', 'enabled');
+            if ($toggle) {
+                $data['mode'] = $profile->mode === 'day' ? 'night' : 'day';
+            }
+            $profile->fill($this->validateDayNight(array_replace($previous, $data), $tenant->id, $toggle));
+            if (!$profile->enabled || !$profile->hasDestinations()) {
+                $this->requireNoInboundReferences($tenant->id, 'day_night', $profile->id);
+            }
+            $profile->save();
+            if ($profile->hasDestinations() || (filled($previous['day_destination']) && filled($previous['night_destination']))) {
+                $this->publishDayNight($profile, $tenant);
+            }
+
+            return $profile;
+        });
+    }
+
+    private function validateDayNight(array $data, string $tenantId, bool $selectedOnly = false): array
+    {
+        $number = ['bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN];
+        $validated = Validator::make($data, [
+            'name' => ['required', 'string', 'max:128'],
+            'mode' => ['required', 'in:day,night'],
+            'enabled' => ['boolean'],
+            'day_destination' => $number,
+            'night_destination' => $number,
+        ])->validate();
+        if (($validated['enabled'] ?? true) && filled($validated['day_destination'] ?? null) && filled($validated['night_destination'] ?? null)) {
+            $destination = [Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed()];
+            $fields = $selectedOnly ? [$validated['mode'].'_destination'] : ['day_destination', 'night_destination'];
+            Validator::make($validated, array_fill_keys($fields, $destination))->validate();
+        }
+
+        return $validated;
+    }
+
+    private function publishDayNight(DayNightMode $profile, Tenant $tenant): void
+    {
+        $domain = $tenant->sipDomain();
+        $xml = $profile->enabled && $profile->hasDestinations() ? (new BusinessHoursDialplan())->renderDayNight($profile, $domain) : null;
+        $this->config->reconcileDayNightDialplan($domain, $profile->id, $xml, $this->switch->reloadDialplan(...));
     }
 
     private function validate(array $data, string $tenantId): array
@@ -164,10 +233,10 @@ class BusinessHoursService
         $this->config->reconcileBusinessHoursDialplan($domain, $hours->id, $xml, $this->switch->reloadDialplan(...));
     }
 
-    private function requireNoInboundReferences(BusinessHours $hours): void
+    private function requireNoInboundReferences(string $tenantId, string $type, string $id): void
     {
-        $referenced = InboundRoute::forTenant($hours->tenant_id)->where('destination_type', 'business_hours')
-            ->where('destination', $hours->id)->where('enabled', true)->exists();
+        $referenced = InboundRoute::forTenant($tenantId)->where('destination_type', $type)
+            ->where('destination', $id)->where('enabled', true)->exists();
         if ($referenced) {
             throw ValidationException::withMessages(['enabled' => __('business_hours.schedule_referenced')]);
         }

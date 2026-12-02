@@ -1193,6 +1193,13 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'business hours dialplan');
     }
 
+    public function reconcileDayNightDialplan(string $domain, string $modeId, ?string $xml, Closure $reload): void
+    {
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($modeId), 422, 'Invalid day/night destination.');
+        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-day-night-{$modeId}.xml";
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'day/night dialplan', true);
+    }
+
     public function reconcileBlacklistDialplan(string $domain, string $entryId, ?string $xml, Closure $reload): void
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($entryId), 422, 'Invalid blacklist identity.');

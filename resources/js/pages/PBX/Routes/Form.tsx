@@ -34,6 +34,7 @@ interface Props {
   route?: RouteData;
   trunks: Trunk[];
   schedules?: { id: string; name: string }[];
+  dayNightModes?: { id: string; name: string }[];
   readonly?: boolean;
 }
 
@@ -45,7 +46,7 @@ const DESTINATION_TYPES = [
   { value: 'voicemail', label: 'Voicemail' },
 ];
 
-const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [] }) => {
+const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [] }) => {
   const { t } = useTranslation();
   const isInbound = type === 'inbound';
   const prefix    = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
@@ -67,6 +68,10 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
     dial_pattern:     (route as OutboundRoute)?.dial_pattern    ?? '',
     trunk_prefix:     (route as OutboundRoute)?.trunk_prefix    ?? '',
   });
+
+  const temporalTarget = data.destination_type === 'business_hours' || data.destination_type === 'day_night';
+  const temporalChoices = data.destination_type === 'business_hours' ? schedules : dayNightModes;
+  const temporalLabel = t(data.destination_type === 'business_hours' ? 'nav.business_hours' : 'business_hours.day_night');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,20 +137,21 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                     <option key={dt.value} value={dt.value}>{dt.label}</option>
                   ))}
                   <option value="business_hours">{t('nav.business_hours')}</option>
+                  <option value="day_night">{t('business_hours.day_night')}</option>
                 </select>
                 {errors.destination_type && <p className="nx-error">{errors.destination_type}</p>}
               </div>
 
-              {data.destination_type === 'business_hours' ? (
+              {temporalTarget ? (
                 <div>
-                  <label className="nx-label" htmlFor="inbound-schedule">{t('nav.business_hours')}</label>
-                  <select id="inbound-schedule" className="nx-input" value={data.destination} disabled={readonly}
+                  <label className="nx-label" htmlFor="inbound-temporal-destination">{temporalLabel}</label>
+                  <select id="inbound-temporal-destination" className="nx-input" value={data.destination} disabled={readonly}
                     onChange={e => setData('destination', e.target.value)}>
-                    <option value="">{t('business_hours.choose_schedule')}</option>
-                    {data.destination && !schedules.some(schedule => schedule.id === data.destination) && (
-                      <option value={data.destination}>{t('business_hours.unavailable_schedule')}</option>
+                    <option value="">{t('business_hours.choose_temporal_destination')}</option>
+                    {data.destination && !temporalChoices.some(destination => destination.id === data.destination) && (
+                      <option value={data.destination}>{t('business_hours.unavailable_temporal_destination')}</option>
                     )}
-                    {schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.name}</option>)}
+                    {temporalChoices.map(destination => <option key={destination.id} value={destination.id}>{destination.name}</option>)}
                   </select>
                   {errors.destination && <p className="nx-error">{errors.destination}</p>}
                 </div>

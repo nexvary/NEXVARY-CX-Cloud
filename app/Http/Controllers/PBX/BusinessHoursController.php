@@ -24,6 +24,7 @@ class BusinessHoursController extends Controller
         return Inertia::render('PBX/BusinessHours/Index', [
             'schedules'  => $this->service->list($tenantId),
             'dayNight'   => $this->service->listDayNight($tenantId),
+            'extensions' => $this->extensions($tenantId),
         ]);
     }
 
@@ -53,9 +54,13 @@ class BusinessHoursController extends Controller
     {
         return Inertia::render('PBX/BusinessHours/Form', [
             'schedule' => $schedule,
-            'extensions' => Extension::forTenant($tenantId)->where('enabled', true)
-                ->orderBy('number')->get(['number', 'description']),
+            'extensions' => $this->extensions($tenantId),
         ]);
+    }
+
+    private function extensions(string $tenantId): iterable
+    {
+        return Extension::forTenant($tenantId)->where('enabled', true)->orderBy('number')->get(['number', 'description']);
     }
 
     public function update(Request $request, BusinessHours $businessHour): RedirectResponse
@@ -77,16 +82,30 @@ class BusinessHoursController extends Controller
 
     public function storeDayNight(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name'              => ['required', 'string', 'max:128'],
-            'mode'              => ['required', 'in:day,night'],
-            'day_destination'   => ['nullable', 'string', 'max:128'],
-            'night_destination' => ['nullable', 'string', 'max:128'],
-            'enabled'           => ['boolean'],
-        ]);
+        $data = $this->validateDayNight($request);
         $data['tenant_id'] = $this->tenantId($request);
         $this->service->createDayNight($data);
+
         return redirect()->route('pbx.business-hours.index');
+    }
+
+    public function updateDayNight(Request $request, DayNightMode $dayNightMode): RedirectResponse
+    {
+        abort_unless($dayNightMode->tenant_id === $this->tenantId($request), 404);
+        $this->service->updateDayNight($dayNightMode, $this->validateDayNight($request));
+
+        return redirect()->route('pbx.business-hours.index');
+    }
+
+    private function validateDayNight(Request $request): array
+    {
+        return $request->validate([
+            'name'              => ['required', 'string', 'max:128'],
+            'mode'              => ['required', 'in:day,night'],
+            'day_destination'   => ['nullable', 'required_with:night_destination', 'string', 'max:20'],
+            'night_destination' => ['nullable', 'required_with:day_destination', 'string', 'max:20'],
+            'enabled'           => ['boolean'],
+        ]);
     }
 
     public function toggleDayNight(Request $request, DayNightMode $dayNightMode): RedirectResponse

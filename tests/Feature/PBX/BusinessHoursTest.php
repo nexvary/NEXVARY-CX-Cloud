@@ -197,3 +197,44 @@ it('publishes a tenant-local schedule as an inbound target with calendar precede
         ->assertUnprocessable()->assertJsonValidationErrors('enabled');
     $this->deleteJson(route('pbx.business-hours.destroy', $menu))->assertUnprocessable()->assertJsonValidationErrors('enabled');
 });
+
+it('keeps the prior day/night mode and route on a declined switch update', function () {
+    $directory = sys_get_temp_dir().'/nexvary-day-night-'.Str::uuid();
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.conf_dir' => $directory]);
+    $this->user->assignRole(Role::findOrCreate('admin', 'web'));
+    $this->actingAs($this->user);
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('reloadDialplan')->times(5)->andReturn(true, true, false, true, true);
+    $this->app->instance(FreeSwitchService::class, $switch);
+    $day = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '5801', 'enabled' => true]);
+    $night = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '5802', 'enabled' => true]);
+    $foreign = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'number' => '5803', 'enabled' => true]);
+    $settings = ['name' => 'Manual route', 'mode' => 'day', 'day_destination' => $day->number,
+        'night_destination' => $night->number, 'enabled' => true];
+
+    try {
+        $this->postJson(route('pbx.business-hours.store-day-night'), array_replace($settings, ['night_destination' => $foreign->number]))
+            ->assertUnprocessable()->assertJsonValidationErrors('night_destination');
+        $this->post(route('pbx.business-hours.store-day-night'), $settings)->assertRedirect();
+        $profile = DayNightMode::forTenant($this->tenant->id)->sole();
+        $path = "$directory/dialplan/{$this->tenant->sipDomain()}/nexvary-day-night-{$profile->id}.xml";
+        $before = File::get($path);
+        expect($before)->toContain('nexvary_day_night_mode=day', 'user/5801@'.$this->tenant->sipDomain());
+        $this->post(route('pbx.inbound_routes.store'), ['name' => 'Manual route inbound', 'did' => '15555550198',
+            'destination_type' => 'day_night', 'destination' => $profile->id, 'enabled' => true])->assertRedirect();
+
+        $toggle = route('pbx.business-hours.toggle-day-night', $profile);
+        $this->postJson($toggle)->assertServiceUnavailable();
+        expect($profile->fresh()->mode)->toBe('day')->and(File::get($path))->toBe($before);
+        $this->post($toggle)->assertRedirect();
+        expect($profile->fresh()->mode)->toBe('night')->and(File::get($path))->toContain('user/5802@'.$this->tenant->sipDomain());
+
+        $day->update(['enabled' => false]);
+        $this->postJson($toggle)->assertUnprocessable()->assertJsonValidationErrors('day_destination');
+        $this->deleteJson(route('pbx.business-hours.destroy-day-night', $profile))
+            ->assertUnprocessable()->assertJsonValidationErrors('enabled');
+        expect($profile->fresh()->mode)->toBe('night');
+    } finally {
+        File::deleteDirectory($directory);
+    }
+});

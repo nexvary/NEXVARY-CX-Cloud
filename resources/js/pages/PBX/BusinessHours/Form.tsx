@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import ExtensionSelect, { type ExtensionChoice } from './ExtensionSelect';
 
 const DAYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const STANDARD_DAYS = ['1','2','3','4','5','6','7','2-6','1-7'];
@@ -18,8 +19,6 @@ interface Schedule {
   open_destination: string | null;
   closed_destination: string | null;
 }
-
-interface ExtensionChoice { number: string; description: string | null }
 
 export default function BusinessHoursForm({ schedule, extensions }: { schedule: Schedule | null; extensions: ExtensionChoice[] }) {
   const { t } = useTranslation();
@@ -63,20 +62,8 @@ export default function BusinessHoursForm({ schedule, extensions }: { schedule: 
 
           <div className="grid gap-4 sm:grid-cols-2">
             {(['open_destination', 'closed_destination'] as const).map(field => (
-              <div key={field}>
-                <label className="nx-label" htmlFor={field}>{t(`business_hours.${field}`)}</label>
-                <select id={field} className="nx-input" value={data[field]} onChange={e => setData(field, e.target.value)}>
-                  <option value="">{t('business_hours.no_destination')}</option>
-                  {data[field] && !extensions.some(extension => extension.number === data[field]) && (
-                    <option value={data[field]}>{t('business_hours.unavailable_destination', { number: data[field] })}</option>
-                  )}
-                  {extensions.map(extension => (
-                    <option key={extension.number} value={extension.number}>
-                      {extension.number}{extension.description ? ` · ${extension.description}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ExtensionSelect key={field} id={field} label={t(`business_hours.${field}`)} value={data[field]}
+                extensions={extensions} onChange={value => setData(field, value)} />
             ))}
           </div>
 
