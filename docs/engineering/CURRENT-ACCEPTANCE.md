@@ -104,3 +104,7 @@ CX03-007 gained live busy and no-answer evidence. Managed Follow Me uses a separ
 Local PHP/PostgreSQL passed 371 tests and 3,000 assertions. An isolated FreeSWITCH switch observed busy rejection and timed cancellation before handing each call to the next registered endpoint. It returned a terminal failure when both destinations were unavailable. DND rejected the call with both destinations registered. Independent endpoints exchanged RTP in both directions through the managed dialplan. The switch sent a matching answered tenant CDR over authenticated HTTPS, and the application persisted it in PostgreSQL. Existing Android acceptance remains recorded at its tested revisions. The affected hosted native suite is tracked on the draft PR.
 
 Continue with M04 two-party secure media.
+
+## M04 Managed Sofia startup checkpoint
+
+Docker startup writes the Sofia include in the form FreeSWITCH processes and upgrades its exact earlier generated form. The installer uses the same include layout. A real isolated FreeSWITCH restart replaced the earlier generated loader, and the application activated a TLS-only profile. A separate startup attempt refused to replace an operator-defined loader and preserved the file. The two-endpoint SRTP, certificate rejection, NAT and matching call record checks continue.

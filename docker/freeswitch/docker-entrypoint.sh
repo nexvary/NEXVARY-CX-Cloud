@@ -78,10 +78,14 @@ if [[ "${FREESWITCH_MANAGE_TENANT_XML:-false}" == 'true' ]]; then
   profile_loader="${FS_CONF}/sip_profiles/90-nexvary-managed-profiles.xml"
   [[ ! -L "${FS_CONF}/sip_profiles" && ! -L "$profile_dir" && ! -L "$profile_loader" ]]
   install -d -o root -g nexvary-pbx -m 2770 "$profile_dir"
-  profile_include='<include><X-PRE-PROCESS cmd="include" data="nexvary/*.xml"/></include>'
-  if [[ -e "$profile_loader" ]] && ! grep -Fxq "$profile_include" "$profile_loader"; then
-    printf '[FS-INIT] An operator-defined Sofia profile loader already exists.\n' >&2
-    exit 1
+  profile_include=$'<include>\n  <X-PRE-PROCESS cmd="include" data="nexvary/*.xml"/>\n</include>'
+  legacy_profile_include='<include><X-PRE-PROCESS cmd="include" data="nexvary/*.xml"/></include>'
+  if [[ -e "$profile_loader" ]]; then
+    current_profile_include=$(<"$profile_loader")
+    if [[ "$current_profile_include" != "$profile_include" && "$current_profile_include" != "$legacy_profile_include" ]]; then
+      printf '[FS-INIT] An operator-defined Sofia profile loader already exists.\n' >&2
+      exit 1
+    fi
   fi
   printf '%s\n' "$profile_include" > "$profile_loader"
   chmod 0644 "$profile_loader"
