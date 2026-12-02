@@ -285,3 +285,7 @@ Bilingual Chromium created scoped inboxes and confirmed foreign access returned 
 ## M18 T.38 and G.711 fallback
 
 The isolated SIP lab received one page after T.38 negotiation and one page after the audio-only peer refused T.38. The switch reported each transport outcome. Bilingual Chromium applied both inbox options; a foreign organization could not change the setting. Published workflows use the mode captured at publication. PHP passed 436 tests and 4,620 assertions. Continue with PDF and outbound fax.
+
+## M18 PDF downloads for received fax
+
+Bilingual Chromium downloaded a one-page PDF converted from the native fax TIFF. Both foreign PDF requests returned 404. The tests covered an unavailable converter, invalid conversion, private response headers and deletion of the temporary PDF. PHP passed 437 tests and 4,641 assertions. PDF conversion uses an explicitly configured libtiff converter. Continue with outbound fax.

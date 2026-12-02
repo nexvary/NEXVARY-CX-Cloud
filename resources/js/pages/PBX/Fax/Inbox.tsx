@@ -6,7 +6,11 @@ import { FaxPagination, type FaxInbox, type FaxPage } from './Index';
 
 type Receipt = { id: string; received: boolean; pages: number; finished_at: string };
 
-export default function FaxInboxPage({ inbox, receipts }: { inbox: FaxInbox; receipts: FaxPage<Receipt> }) {
+export default function FaxInboxPage({ inbox, receipts, pdfAvailable }: {
+  inbox: FaxInbox;
+  receipts: FaxPage<Receipt>;
+  pdfAvailable: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
   function updateTransport() {
@@ -39,9 +43,10 @@ export default function FaxInboxPage({ inbox, receipts }: { inbox: FaxInbox; rec
                 {t(receipt.received ? 'fax.received' : 'fax.failed')}{receipt.received && ` · ${t('fax.page_count', { count: receipt.pages })}`}
               </p>
             </div>
-            {receipt.received && <a className="nx-btn-secondary" href={`/pbx/fax/${inbox.id}/${receipt.id}/download`}>
-              {t('fax.download_tiff')}
-            </a>}
+            {receipt.received && <div className="flex flex-wrap gap-2">
+              <a className="nx-btn-secondary" href={`/pbx/fax/${inbox.id}/${receipt.id}/download`}>{t('fax.download_tiff')}</a>
+              {pdfAvailable && <a className="nx-btn-secondary" href={`/pbx/fax/${inbox.id}/${receipt.id}/pdf`}>{t('fax.download_pdf')}</a>}
+            </div>}
           </li>)}
         </ul>
         <FaxPagination page={receipts} />

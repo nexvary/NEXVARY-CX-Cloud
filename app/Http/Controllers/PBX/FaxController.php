@@ -7,6 +7,7 @@ use App\Models\PbxFaxInbox;
 use App\Models\PbxFaxReceipt;
 use App\Models\Tenant;
 use App\Services\PBX\FaxInbox;
+use App\Services\PBX\FaxPdf;
 use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,14 +39,16 @@ class FaxController extends Controller
         return to_route('pbx.fax.index');
     }
 
-    public function show(Request $request, string $inbox): Response
+    public function show(Request $request, string $inbox, FaxPdf $pdf): Response
     {
         $tenant = $this->tenant($request);
         $selected = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox, ['id', 'name', 't38_enabled']);
         $receipts = PbxFaxReceipt::forTenant($tenant->id)->where('inbox_id', $selected->id)
             ->orderByDesc('finished_at')->orderByDesc('id')->paginate(30, ['id', 'received', 'pages', 'finished_at']);
 
-        return Inertia::render('PBX/Fax/Inbox', ['inbox' => $selected, 'receipts' => $receipts])
+        return Inertia::render('PBX/Fax/Inbox', [
+            'inbox' => $selected, 'receipts' => $receipts, 'pdfAvailable' => $pdf->available(),
+        ])
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 
@@ -59,12 +62,30 @@ class FaxController extends Controller
 
     public function download(Request $request, string $inbox, string $receipt): BinaryFileResponse
     {
-        $entry = PbxFaxReceipt::forTenant($this->tenant($request)->id)->where('inbox_id', $inbox)->findOrFail($receipt);
+        $entry = $this->receipt($request, $inbox, $receipt);
         return response()->download($this->fax->download($entry, $request->user()), 'fax-'.$entry->id.'.tiff', [
             'Content-Type' => 'image/tiff',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ])->setPrivate();
+    }
+
+    public function downloadPdf(Request $request, string $inbox, string $receipt, FaxPdf $pdf): BinaryFileResponse
+    {
+        $entry = $this->receipt($request, $inbox, $receipt);
+        $path = $this->fax->download($entry, $request->user());
+        $converted = $pdf->convert($path);
+
+        return response()->download($converted, 'fax-'.$entry->id.'.pdf', [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ])->deleteFileAfterSend()->setPrivate();
+    }
+
+    private function receipt(Request $request, string $inbox, string $receipt): PbxFaxReceipt
+    {
+        return PbxFaxReceipt::forTenant($this->tenant($request)->id)->where('inbox_id', $inbox)->findOrFail($receipt);
     }
 
     private function tenant(Request $request): Tenant

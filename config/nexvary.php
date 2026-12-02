@@ -28,6 +28,7 @@ return [
         'voicemail_email' => env('NEXVARY_VOICEMAIL_EMAIL', false),
         'announcements_dir' => env('FREESWITCH_ANNOUNCEMENTS_DIR'),
         'fax_dir' => env('FREESWITCH_FAX_DIR'),
+        'fax_pdf_binary' => env('NEXVARY_FAX_PDF_BINARY'),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),
     ],

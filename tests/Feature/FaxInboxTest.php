@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\PBX\Flow\FlowCompiler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 
@@ -121,4 +122,55 @@ it('compiles only enabled scoped fax inboxes and hides failed documents', functi
     $inbox->update(['enabled' => false]);
     expect(fn () => $compiler->compile($this->tenant->id, $this->domain, $id, 2, $revision, $graph))
         ->toThrow(\Illuminate\Validation\ValidationException::class);
+});
+
+it('converts only a scoped native TIFF and removes its generated PDF', function () {
+    $this->actingAs($this->actor)->post(route('pbx.fax.store'), ['name' => 'Synthetic PDF fax inbox'])->assertRedirect();
+    $box = PbxFaxInbox::forTenant($this->tenant->id)->sole();
+    $call = Str::uuid()->toString();
+    ($this->postCdr)($call, $box->id, 1, 1)->assertOk();
+    $receipt = PbxFaxReceipt::forTenant($this->tenant->id)->sole();
+    $url = route('pbx.fax.pdf', [$box->id, $receipt->id]);
+    $fixture = "$this->faxRoot/{$this->tenant->id}/{$box->id}/$call.tiff";
+    $tiff = "II*\0".pack('V', 8).str_repeat("\0", 14);
+    File::put($fixture, $tiff);
+    $this->get($url)->assertServiceUnavailable();
+
+    $converter = "$this->faxRoot/tiff2pdf";
+    File::put($converter, '');
+    chmod($converter, 0700);
+    config(['nexvary.freeswitch.fax_pdf_binary' => $converter]);
+    $temp = null;
+    $document = "%PDF-1.4\n% Synthetic receipt\n";
+    Process::fake(function ($process) use ($converter, $fixture, $document, &$temp) {
+        expect($process->command[0])->toBe($converter)->and($process->timeout)->toBe(30)
+            ->and($process->command[1])->toBe('-o')->and($process->command[3])->toBe($fixture);
+        $temp = $process->command[2];
+        File::put($temp, $document);
+
+        return Process::result();
+    })->preventStrayProcesses();
+    $this->actingAs($this->otherActor)->get($url)->assertNotFound();
+    Process::assertNothingRan();
+
+    $result = $this->actingAs($this->actor)->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Cache-Control', 'no-store, private')->assertDownload('fax-'.$receipt->id.'.pdf');
+    expect(fileperms($temp) & 0777)->toBe(0600);
+    ob_start();
+    try {
+        $result->baseResponse->sendContent();
+        expect(ob_get_contents())->toBe($document);
+    } finally {
+        ob_end_clean();
+    }
+    expect($temp)->not->toBeFile()->and(File::get($fixture))->toBe($tiff);
+
+    Process::fake(function ($process) use (&$temp) {
+        $temp = $process->command[2];
+        File::put($temp, 'Synthetic invalid conversion');
+
+        return Process::result();
+    });
+    $this->get($url)->assertServiceUnavailable();
+    expect($temp)->not->toBeFile();
 });

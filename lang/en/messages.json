@@ -646,6 +646,7 @@
     "received": "Received",
     "failed": "Reception failed",
     "page_count": "{{count}} pages",
+    "download_pdf": "Download PDF",
     "download_tiff": "Download TIFF",
     "pages": "Fax pages"
   },

@@ -646,6 +646,7 @@
     "received": "تم الاستلام",
     "failed": "تعذّر الاستلام",
     "page_count": "{{count}} صفحة",
+    "download_pdf": "تنزيل ملف PDF",
     "download_tiff": "تنزيل ملف TIFF",
     "pages": "صفحات الفاكس"
   },

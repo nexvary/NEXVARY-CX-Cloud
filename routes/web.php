@@ -110,6 +110,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('inbox')->middleware('throttle:6,1,pbx-fax-inbox:')->name('fax.update');
         Route::get('/fax/{inbox}/{receipt}/download', [\App\Http\Controllers\PBX\FaxController::class, 'download'])
             ->whereUuid(['inbox', 'receipt'])->middleware('throttle:24,1,pbx-fax-download:')->name('fax.download');
+        Route::get('/fax/{inbox}/{receipt}/pdf', [\App\Http\Controllers\PBX\FaxController::class, 'downloadPdf'])
+            ->whereUuid(['inbox', 'receipt'])->middleware('throttle:12,1,pbx-fax-pdf:')->name('fax.pdf');
         Route::get('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'index'])->name('announcements.index');
         Route::post('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'store'])
             ->middleware('throttle:6,1,pbx-announcement-upload:')->name('announcements.store');
