@@ -6,6 +6,7 @@ use App\Services\PBX\PbxMode;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\Operations\TenantDiagnostics;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ class GuideController extends Controller
         ]);
     }
 
-    public function show(string $module, FreeSwitchService $pbx): Response
+    public function show(string $module, FreeSwitchService $pbx, TenantDiagnostics $diagnostics): Response
     {
         abort_unless(array_key_exists($module, self::MODULES), 404);
 
@@ -66,6 +67,7 @@ class GuideController extends Controller
         $columns    = [];
         $noTenantSelected = false;
         $auditExportAvailable = false;
+        $organizationDiagnostics = null;
 
         if (in_array($module, self::SUPERADMIN_ONLY, true)) {
             abort_unless($user->hasRole('superadmin'), 403);
@@ -123,6 +125,9 @@ class GuideController extends Controller
                 'freeswitch'  => $this->healthy(fn () => $pbx->probe()),
             ];
             $pbx->disconnect();
+            $scope = $user->tenant_id !== null || $user->isPlatformAdministrator() ? $this->resolveEffectiveTenantId() : null;
+            $tenant = $scope === null ? null : Tenant::where('status', 'active')->find($scope);
+            $organizationDiagnostics = $tenant === null ? null : $diagnostics->snapshot($tenant);
         }
 
         // Read selectedTenantId after resolveEffectiveTenantId() may have auto-selected one tenant.
@@ -141,9 +146,20 @@ class GuideController extends Controller
             'checks'           => $checks,
             'noTenantSelected' => $noTenantSelected,
             'auditExportAvailable' => $auditExportAvailable,
+            'organizationDiagnostics' => $organizationDiagnostics,
             'availableTenants' => $availableTenants,
             'selectedTenant'   => $selectedTenantId,
         ]);
+    }
+
+    public function exportDiagnostics(Request $request, TenantDiagnostics $diagnostics): StreamedResponse
+    {
+        $tenant = Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('diagnostics.tenant')));
+        $snapshot = $diagnostics->snapshot($tenant);
+
+        return response()->streamDownload(static function () use ($snapshot): void {
+            echo json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        }, 'organization-diagnostics.json', ['Content-Type' => 'application/json', 'Cache-Control' => 'private, no-store']);
     }
 
     public function exportAudit(Request $request): StreamedResponse

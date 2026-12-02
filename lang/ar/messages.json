@@ -69,6 +69,18 @@
         "managed": "تُدار إعدادات السنترال من FusionPBX"
     },
   "management": {
+    "diagnostics_title": "عمليات المؤسسة",
+    "diagnostics_fax": "الفاكس",
+    "diagnostics_messaging": "الرسائل",
+    "diagnostics_workflows": "نشر المسارات",
+    "diagnostics_queued": "في الطابور",
+    "diagnostics_dispatching": "جارٍ تقديمها",
+    "diagnostics_submitted": "تم تقديمها",
+    "diagnostics_uncertain": "غير مؤكّدة",
+    "diagnostics_failed": "فشلت خلال آخر 24 ساعة",
+    "diagnostics_sending": "جارٍ الإرسال",
+    "diagnostics_pending": "قيد الانتظار",
+    "diagnostics_export": "تنزيل بيانات التشخيص",
     "audit_export": "تنزيل أحداث التدقيق",
     "queue_strategy_setting": "استراتيجية التوزيع المحفوظة",
     "queue_strategy_engine": "يعالج المحرك الحالي المكالمات بالترتيب الذي دخلت به الطابور.",

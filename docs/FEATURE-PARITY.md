@@ -50,6 +50,8 @@ M19 organization audit attribution and CSV export advanced CX07-011. [Current re
 
 M19 encrypted backup scheduling extends CX07-013 with fixture evidence. [Current result](engineering/CURRENT-ACCEPTANCE.md#m19-encrypted-native-backup-schedule)
 
+M19 scoped organization maintenance diagnostics and JSON export advanced CX07-009 and CX07-015. [Current result](engineering/CURRENT-ACCEPTANCE.md#m19-scoped-operations-diagnostics)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).

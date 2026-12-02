@@ -10,16 +10,18 @@ const icons = {
 type Module = keyof typeof icons;
 type Row = Record<string, string | number | boolean | null>;
 type TenantOption = { id: string; name: string };
+type Diagnostics = { collected_at: string; fax: Record<string, number>; messaging: Record<string, number>; workflows: Record<string, number> };
 
 export default function Guide({
     modules, module, columns = [], records, checks = {}, draftFields = [],
-    noTenantSelected = false, auditExportAvailable = false, availableTenants = [], selectedTenant,
+    noTenantSelected = false, auditExportAvailable = false, organizationDiagnostics, availableTenants = [], selectedTenant,
 }: {
     modules: Module[]; module?: Module; columns?: string[]; draftFields?: string[];
     records?: { data: Row[]; next_page_url?: string; prev_page_url?: string };
     checks?: Record<string, boolean>;
     noTenantSelected?: boolean;
     auditExportAvailable?: boolean;
+    organizationDiagnostics?: Diagnostics | null;
     availableTenants?: TenantOption[];
     selectedTenant?: string;
 }) {
@@ -90,6 +92,21 @@ export default function Guide({
                     <span className={ok ? 'text-emerald-300' : 'text-amber-300'}>{t(ok ? 'status.connected' : 'status.disconnected')}</span>
                 </p>)}
                 <Link href="/admin/maintenance" className="nx-btn-secondary w-fit">{t('setup.retry')}</Link>
+            </section>}
+            {module === 'maintenance' && organizationDiagnostics && <section className="nx-card mt-4 space-y-3 p-4">
+                <h2 className="font-semibold">{t('management.diagnostics_title')}</h2>
+                <div className="grid gap-3 sm:grid-cols-3">
+                    {(['fax', 'messaging', 'workflows'] as const).map(group => <section key={group} className="nx-notice space-y-2">
+                        <h3 className="font-medium">{t(`management.diagnostics_${group}`)}</h3>
+                        <dl className="space-y-1 text-sm">
+                            {Object.entries(organizationDiagnostics[group]).map(([state, count]) => <div key={state} className="flex justify-between gap-2">
+                                <dt>{t(`management.diagnostics_${state}`)}</dt>
+                                <dd>{new Intl.NumberFormat(i18n.language).format(count)}</dd>
+                            </div>)}
+                        </dl>
+                    </section>)}
+                </div>
+                <a className="nx-btn-secondary" href="/admin/maintenance/export">{t('management.diagnostics_export')}</a>
             </section>}
             {module === 'security' && auditExportAvailable && <a className="nx-btn-secondary mb-3" href="/admin/security/export">
                 {t('management.audit_export')}

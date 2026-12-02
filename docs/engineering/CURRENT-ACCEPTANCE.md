@@ -313,3 +313,7 @@ Events retain the organization recorded when they were written, including after 
 ## M19 Encrypted native backup schedule
 
 A disposable fixture validated a public recovery recipient, rejected a private key and verified the private destination. A synthetic payload encrypted and decrypted with the configured recipient. Timer creation, active-backup refusal and rollback after activation failure passed. ShellCheck passed. A full scheduled backup and restore on the target host remains open.
+
+## M19 Scoped operations diagnostics
+
+Bilingual Chromium displayed maintenance diagnostics and downloaded the organization-scoped JSON. Tests verified organization isolation, exclusion of historical failures outside the reporting window, prohibition for unauthorized roles and omission of detailed payloads. PHP passed 442 tests and 4,838 assertions. TypeScript, lint, translation consistency and the asset build passed. The export reports fax, outbound messaging and workflow totals. Infrastructure health and alert delivery remain open.
