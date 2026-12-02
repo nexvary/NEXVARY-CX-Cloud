@@ -75,11 +75,12 @@ class VoicemailEmail
         $cutoff = now()->subDays(7);
         DB::table('voicemail_email_deliveries')->where('attempted_at', '<', now()->subDays(14))->delete();
         foreach (DB::table('voicemail_email_preferences')->lazyById() as $preference) {
-            $user = User::find($preference->user_id);
-            $extension = Extension::find($preference->extension_id);
-            $tenant = $user?->tenant_id ? Tenant::find($user->tenant_id) : null;
-            if (!$tenant || !$extension || !$this->eligible($tenant, $extension, $user)
-                || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($user))) {
+            $mailboxOwner = $this->mailboxOwner($preference->user_id, $preference->extension_id);
+            if ($mailboxOwner === null) {
+                continue;
+            }
+            [$tenant, $extension, $user] = $mailboxOwner;
+            if (!hash_equals($preference->recipient_fingerprint, $this->fingerprint($user))) {
                 continue;
             }
 
@@ -102,16 +103,16 @@ class VoicemailEmail
                 }
 
                 // Recheck the owner and exact consent before claiming a delivery.
-                $user = User::find($preference->user_id);
-                $extension = Extension::find($preference->extension_id);
-                $tenant = $user?->tenant_id ? Tenant::find($user->tenant_id) : null;
-                if (!$tenant || !$extension || !$this->eligible($tenant, $extension, $user)
-                    || !$this->preference($extension, $user)->where('id', $preference->id)
-                        ->where('enabled_at', $preference->enabled_at)->exists()) {
+                $current = $this->mailboxOwner($preference->user_id, $preference->extension_id);
+                if ($current === null) {
+                    break;
+                }
+                [, $box, $recipient] = $current;
+                if (!$this->preference($box, $recipient)->where('id', $preference->id)->where('enabled_at', $preference->enabled_at)->exists()) {
                     break;
                 }
 
-                $state = $this->send($extension, $user, $message['id']);
+                $state = $this->send($box, $recipient, $message['id']);
                 if ($state !== null) {
                     $counts[$state]++;
                 }
@@ -122,6 +123,21 @@ class VoicemailEmail
         }
 
         return $counts;
+    }
+
+    /** @return array{Tenant, Extension, User}|null */
+    private function mailboxOwner(string $userId, string $extensionId): ?array
+    {
+        $user = User::find($userId);
+        $tenant = $user?->tenant_id === null ? null : Tenant::find($user->tenant_id);
+        if ($tenant === null) {
+            return null;
+        }
+
+        // Scheduled workers have no web session. Bind the lookup to the recipient's organization.
+        $extension = Extension::forTenant($tenant->id)->find($extensionId);
+
+        return $extension === null || !$this->eligible($tenant, $extension, $user) ? null : [$tenant, $extension, $user];
     }
 
     private function send(Extension $extension, User $user, string $messageId): ?string

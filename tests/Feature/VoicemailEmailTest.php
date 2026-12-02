@@ -54,6 +54,8 @@ it('delivers a private localized notice through the in-memory mail transport onc
     $this->actingAs($this->user)->patch($this->target, ['enabled' => true, 'email' => 'other@example.test'])->assertRedirect();
     $this->get(route('pbx.voicemail.show', $this->box->id))
         ->assertInertia(fn ($page) => $page->where('emailNotifications.enabled', true)->missing('emailNotifications.email'));
+    auth()->forgetGuards();
+    expect(auth()->user())->toBeNull();
     $this->travel(5)->seconds();
     $this->artisan('nexvary:pbx:dispatch-voicemail-email')->expectsOutputToContain('1 sent, 0 failed')->assertSuccessful();
     $this->artisan('nexvary:pbx:dispatch-voicemail-email')->expectsOutputToContain('0 sent, 0 failed')->assertSuccessful();

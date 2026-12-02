@@ -260,7 +260,7 @@ The scoped API passed dashboard, playback, read state and deletion checks. PHP p
 
 ## M18 Voicemail email notices
 
-A verified mailbox owner opted in and received a localized notice through an in-memory mail transport. The notice contained generic text. The checks covered cross-organization denial, duplicate prevention, failure, address changes and opt-out. PHP passed 427 tests and 4,431 assertions. The frontend build and bilingual translation checks passed. SMTP delivery and SIP deposit remain open. Continue with conference calling.
+A verified mailbox owner opted in and received a localized notice through an in-memory mail transport. The scheduled worker used explicit organization binding and passed the delivery check without a web session. The notice contained generic text. The checks covered cross-organization denial, duplicate prevention, failure, address changes and opt-out. PHP passed 427 tests and 4,431 assertions. The frontend build and bilingual translation checks passed. SMTP delivery and SIP deposit remain open. Continue with conference calling.
 
 ## M18 Internal audio conferences
 
