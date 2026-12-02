@@ -110,11 +110,12 @@ class ManagedQueueProvisioningService
         if (!in_array(trim((string) $this->fs->api('reloadxml')), ['+OK', '+OK [Success]'], true)) {
             return false;
         }
-        $previous = $this->tierAgents($queue, $queueId);
+        $previous = $this->tierAssignments($queue, $queueId);
         if ($previous === null) {
             return false;
         }
         $expected = [];
+        $expectedTiers = [];
         $enabled = is_file($files['queues']);
         if ($enabled) {
             $document = new DOMDocument();
@@ -128,9 +129,24 @@ class ManagedQueueProvisioningService
                 }
                 $expected[$id] = $agent->getAttribute('status');
             }
+
+            $tiers = new DOMDocument();
+            if (!$tiers->load($files['tiers'], LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) || $tiers->doctype !== null) {
+                return false;
+            }
+            foreach ($tiers->getElementsByTagName('tier') as $tier) {
+                $agent = $tier->getAttribute('agent');
+                if (!isset($expected[$agent]) || isset($expectedTiers[$agent]) || $tier->getAttribute('queue') !== $queue) {
+                    return false;
+                }
+                $expectedTiers[$agent] = [(int) $tier->getAttribute('level'), (int) $tier->getAttribute('position')];
+            }
+            if (count($expectedTiers) !== count($expected)) {
+                return false;
+            }
         }
 
-        foreach (array_diff($previous, array_keys($expected)) as $agent) {
+        foreach (array_keys(array_diff_key($previous, $expectedTiers)) as $agent) {
             if (!$this->command("tier del {$queue} {$agent}") || !$this->command("agent set status {$agent} Logged Out")) {
                 return false;
             }
@@ -138,8 +154,8 @@ class ManagedQueueProvisioningService
         if (!$this->command($enabled ? "queue reload {$queue}" : "queue unload {$queue}")) {
             return false;
         }
-        $actual = $this->tierAgents($queue, $queueId);
-        if ($actual === null || array_diff($actual, array_keys($expected)) || array_diff(array_keys($expected), $actual)) {
+        $actual = $this->tierAssignments($queue, $queueId);
+        if ($actual === null || $actual != $expectedTiers) {
             return false;
         }
         foreach ($expected as $agent => $status) {
@@ -151,24 +167,26 @@ class ManagedQueueProvisioningService
         return true;
     }
 
-    private function tierAgents(string $queue, string $queueId): ?array
+    private function tierAssignments(string $queue, string $queueId): ?array
     {
         $result = $this->fs->api("callcenter_config queue list tiers {$queue}");
         if (!is_string($result) || !str_ends_with(trim($result), '+OK')) {
             return null;
         }
-        $agents = [];
+        $assignments = [];
         foreach (explode("\n", $result) as $line) {
-            [$name, $agent] = array_pad(explode('|', $line, 3), 2, '');
-            if ($name === $queue) {
-                if (!$this->ownsAgent($agent, $queueId)) {
-                    return null;
-                }
-                $agents[] = $agent;
+            [$name, $agent, , $level, $position] = array_pad(explode('|', rtrim($line), 5), 5, '');
+            if ($name !== $queue) {
+                continue;
             }
+            if (!$this->ownsAgent($agent, $queueId) || isset($assignments[$agent])
+                || !ctype_digit($level) || !ctype_digit($position)) {
+                return null;
+            }
+            $assignments[$agent] = [(int) $level, (int) $position];
         }
 
-        return $agents;
+        return $assignments;
     }
 
     private function ownsAgent(string $agent, string $queueId): bool

@@ -363,3 +363,7 @@ The operator command generated a monthly checkpoint for one organization and ver
 ## Phase 0 Debian checkpoint
 
 Exact source, merge tree, CI and the 110-file archive passed at `716b716`. Synthetic PostgreSQL recovery passed across independent lab clusters, including a target restart. A new scheduler regression detects unavailable systemd inspection. Coverage still generates Clover XML and uses an optional GitHub Actions upload. The clean source and restore hosts remain the blocking dependency for integrated native acceptance. The acceptance totals are unchanged. [Native Debian acceptance](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md)
+
+## CX04-003 Observed agent tier ordering
+
+The previous configuration verification accepted stale tier priority, stale tier level and malformed tier data when the expected agent name was present. The four fixtures now exercise the exact assigned tier and all three rejection cases. Scoped PHP passed 11 tests and 71 assertions across managed assignment and agent availability. Full PHP passed 466 tests and 5,136 assertions. The isolated switch also confirmed the actual level and position fields in its tier response. The requirement remains Partial pending full live multi-agent distribution, abandonment and restart validation.

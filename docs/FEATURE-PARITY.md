@@ -66,6 +66,8 @@ Organization, account and mobile platform administration checks now share the ex
 
 The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX07. Its dry-run and mocked orchestration passed. Native evidence and verified counts remain unchanged. [Lab runner](engineering/NATIVE-DEBIAN-LAB.md)
 
+CX04-003 verifies observed FreeSWITCH tier level and priority after reload. Scoped regressions rejected stale and malformed tier assignments. Multi-agent live acceptance remains partial. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-003-observed-agent-tier-ordering)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).
