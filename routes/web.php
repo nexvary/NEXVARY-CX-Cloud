@@ -101,6 +101,19 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── PBX ───────────────────────────────────────────────────────────────
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
+        Route::prefix('flow-data')->name('flow-data.')->middleware('throttle:60,1')->group(function () {
+            $flows = \App\Http\Controllers\PBX\FlowController::class;
+            Route::get('/', [$flows, 'index'])->name('index');
+            Route::post('/', [$flows, 'store'])->name('store');
+            Route::get('/resources', [$flows, 'resources'])->name('resources');
+            Route::get('/{flow}', [$flows, 'show'])->whereUuid('flow')->name('show');
+            Route::patch('/{flow}', [$flows, 'update'])->whereUuid('flow')->name('update');
+            Route::post('/{flow}/preview', [$flows, 'preview'])->whereUuid('flow')->name('preview');
+            Route::get('/{flow}/revisions', [$flows, 'revisions'])->whereUuid('flow')->name('revisions');
+            Route::post('/{flow}/revisions', [$flows, 'checkpoint'])->whereUuid('flow')->name('checkpoint');
+            Route::get('/{flow}/revisions/{version}', [$flows, 'revision'])->whereUuid('flow')->where('version', '[1-9][0-9]{0,9}')->name('revision');
+        });
+
         // Extensions
         Route::resource('extensions', ExtensionController::class);
         Route::post('extensions/{extension}/enabled', [ExtensionController::class, 'setEnabled'])->name('extensions.enabled');

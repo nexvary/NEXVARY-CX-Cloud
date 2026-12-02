@@ -225,3 +225,7 @@ Scoped account, ledger, extension assignment, adjustment, limit and invoice oper
 ## M16 Managed call admission
 
 The isolated switch accepted refreshed eligibility, blocked exhausted or stale accounts, and preserved separate organization access. PHP passed 412 tests. Broader spending reservations, fraud alerts and native parity remain open. Continue with M17.
+
+## M17 Drafts and simulation
+
+Scoped API checks passed for draft versions, saved revisions, graph validation and schedule simulation. Continue with the visual editor and switch publication.
