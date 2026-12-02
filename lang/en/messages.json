@@ -616,6 +616,21 @@
     "freeze_activated": "Emergency freeze activated. Outbound calls are now blocked.",
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
+  "announcements": {
+    "title": "Announcements",
+    "name": "Name",
+    "file": "Audio file",
+    "format": "WAV, 16-bit mono PCM, 8 or 16 kHz, up to two minutes.",
+    "upload": "Upload announcement",
+    "unavailable": "Announcement storage is unavailable.",
+    "empty": "No announcements yet.",
+    "seconds": "{{duration}} seconds",
+    "preview": "Preview",
+    "close_preview": "Close preview",
+    "preview_name": "Preview {{name}}",
+    "missing_audio": "The announcement audio is unavailable.",
+    "pages": "Announcement pages"
+  },
   "conference": {
     "title": "Internal conferences",
     "enabled": "Internal conference dialing is enabled.",

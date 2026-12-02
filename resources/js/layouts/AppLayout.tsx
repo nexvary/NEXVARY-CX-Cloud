@@ -109,6 +109,7 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
         { label: t('nav.dialplan_rules'), href: '/pbx/dialplan-rules', icon: 'routing' },
         { label: t('pbx_flow.title'), href: '/pbx/flows', icon: 'routing' },
         { label: t('conference.title'), href: '/pbx/conference', icon: 'telephony' },
+        { label: t('announcements.title'), href: '/pbx/announcements', icon: 'telephony' },
         { label: t('nav.number_translations'), href: '/pbx/number-translations', icon: ArrowLeftRight },
         { label: t('nav.device_provisions'), href: '/pbx/device-provisions', icon: Smartphone },
         { label: t('nav.blacklist'), href: '/pbx/blacklist', icon: ShieldOff },

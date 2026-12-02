@@ -101,6 +101,11 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── PBX ───────────────────────────────────────────────────────────────
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
+        Route::get('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'index'])->name('announcements.index');
+        Route::post('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'store'])
+            ->middleware('throttle:6,1,pbx-announcement-upload:')->name('announcements.store');
+        Route::get('/announcements/{announcement}/audio', [\App\Http\Controllers\PBX\AnnouncementController::class, 'audio'])
+            ->whereUuid('announcement')->middleware('throttle:45,1,pbx-announcement-audio:')->name('announcements.audio');
         Route::get('/conference', [\App\Http\Controllers\PBX\ConferenceController::class, 'index'])->name('conference.index');
         Route::patch('/conference', [\App\Http\Controllers\PBX\ConferenceController::class, 'update'])
             ->middleware('throttle:6,1,pbx-conference:')->name('conference.update');

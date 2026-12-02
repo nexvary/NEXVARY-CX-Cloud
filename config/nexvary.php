@@ -26,6 +26,7 @@ return [
             env('FREESWITCH_CONF_DIR') === '/usr/local/freeswitch/conf'
                 ? '/usr/local/freeswitch/storage/voicemail/default' : '/var/lib/freeswitch/storage/voicemail/default'),
         'voicemail_email' => env('NEXVARY_VOICEMAIL_EMAIL', false),
+        'announcements_dir' => env('FREESWITCH_ANNOUNCEMENTS_DIR'),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),
     ],

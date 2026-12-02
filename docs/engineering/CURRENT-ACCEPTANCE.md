@@ -256,7 +256,7 @@ Bilingual Chromium played switch-stored synthetic audio through protected byte r
 
 ## M18 Native voicemail
 
-The scoped API passed dashboard, playback, read state and deletion checks. PHP passed 424 tests and Android passed 57 unit tests and built both debug packages. Bilingual enrollment passed. Hosted Android and SIP deposit remain open. Continue with voicemail delivery.
+The scoped API passed dashboard, playback, read state and deletion checks. PHP passed 424 tests and Android passed 57 unit tests and built both debug packages. Bilingual enrollment passed. The hosted Android emulator passed. SIP deposit remains open. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46826379991)
 
 ## M18 Voicemail email notices
 
@@ -265,3 +265,7 @@ A verified mailbox owner opted in and received a localized notice through an in-
 ## M18 Internal audio conferences
 
 An isolated switch accepted four authenticated SIP calls into two organization rooms with identical dial codes. RTP contained the expected peer audio in all four directions. No foreign test tone appeared. The switch confirmed enabled and disabled configuration. Scoped HTTP checks covered authorization, unavailable engines and restoration after failed verification. Bilingual Chromium showed the page and unavailable state. PHP passed 430 tests and 4,478 assertions. Video conference acceptance remains open. Continue with the remaining call features and fax.
+
+## M18 Announcement upload and preview
+
+Scoped uploads accepted bounded PCM WAV files and rejected malformed files. Protected preview verified byte ranges, content integrity and organization isolation. Bilingual Chromium uploaded and played synthetic media, and foreign requests returned 404. PHP passed 432 tests and 4,530 assertions. Preview requires a provisioned private announcements directory. Continue with announcement call routing.
