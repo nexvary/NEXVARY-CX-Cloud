@@ -423,17 +423,44 @@ class FusionPbxConfigService
     {
         PbxMode::requireLocalManagement();
 
-        $this->ensureDir("{$this->confDir}/dialplan/{$domain}");
+        $directory = "{$this->confDir}/dialplan/{$domain}";
+        $this->ensureDir($directory);
+        if (config('nexvary.freeswitch.manage_tenant_xml')) {
+            $this->restoreManagedDirectoryAccess($directory);
+        }
     }
 
     private function ensureTenantManifests(string $domain): void
     {
         abort_if(is_link("{$this->confDir}/dialplan/{$domain}"), 409, 'The SIP dialplan directory is a symbolic link.');
-        $this->ensureDir("{$this->confDir}/directory/{$domain}");
+        $directory = "{$this->confDir}/directory/{$domain}";
+        $this->ensureDir($directory);
+        $this->restoreManagedDirectoryAccess($directory);
         $this->ensureDomainDialplanDir($domain);
 
         foreach ($this->tenantManifests($domain) as $path => $xml) {
             $this->installTenantManifest($path, $xml);
+        }
+    }
+
+    private function restoreManagedDirectoryAccess(string $directory): void
+    {
+        $parent = dirname($directory);
+        if (is_link($directory) || is_link($parent) || !is_dir($directory)) {
+            return;
+        }
+        $directoryMode = fileperms($directory);
+        $parentMode = fileperms($parent);
+
+        // A restrictive umask may remove group access while preserving the inherited setgid bit.
+        if ($directoryMode === false || $parentMode === false
+            || ($directoryMode & 07777) !== 02700 || ($parentMode & 07777) !== 02770
+            || filegroup($directory) !== filegroup($parent)) {
+            return;
+        }
+
+        if (!chmod($directory, 02770)) {
+            throw new RuntimeException('Unable to restore shared access to the managed SIP directory.');
         }
     }
 

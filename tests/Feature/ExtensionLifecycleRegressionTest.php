@@ -43,6 +43,36 @@ afterEach(function () {
     File::deleteDirectory($this->confDir);
 });
 
+it('keeps managed tenant configuration traversable under a restrictive umask', function (bool $existing) {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $otherTenant = Tenant::factory()->create();
+    $extension = Extension::factory()->create(['tenant_id' => $otherTenant->id, 'number' => '1001']);
+    $domain = $otherTenant->sipDomain();
+
+    foreach (['directory', 'dialplan'] as $directory) {
+        $parent = "{$this->confDir}/{$directory}";
+        File::ensureDirectoryExists($parent);
+        chmod($parent, 02770);
+        if ($existing) {
+            mkdir("{$parent}/{$domain}", 0700);
+            chmod("{$parent}/{$domain}", 02700);
+        }
+    }
+
+    $previous = umask(0077);
+    try {
+        $this->configWriter->writeExtensionConfig($extension, 'synthetic-directory-fixture', $domain);
+    } finally {
+        umask($previous);
+    }
+
+    clearstatcache();
+    foreach (['directory', 'dialplan'] as $directory) {
+        expect(fileperms("{$this->confDir}/{$directory}/{$domain}") & 07777)->toBe(02770);
+    }
+    expect(fileperms("{$this->confDir}/directory/{$domain}/1001.xml") & 0777)->toBe(0640);
+})->with(['new directory' => false, 'existing restricted directory' => true]);
+
 it('enables direct pickup on a managed extension while preserving DND and tenant scope', function () {
     config(['nexvary.freeswitch.manage_tenant_xml' => true]);
     $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);

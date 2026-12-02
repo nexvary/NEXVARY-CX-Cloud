@@ -11,7 +11,7 @@
 
 - Resume security batches from the [concurrent development reconciliation](docs/engineering/CONCURRENT-DEVELOPMENT-RECONCILIATION.md). The operator call API uses the administrative role, a tenant context and an explicit bearer ability. Consult the exact-source receipts and continue native telephony and recovery qualification.
 
-- For security and release resumption, use the [integration security review](docs/engineering/CX-CLOUD-INTEGRATION-SECURITY-REVIEW.md) and current exact-head CI. Native Debian reboot, HTTPS and ESL passed on the earlier pinned installer. Continue native SIP/CDR, second-host restore, rollback and owner evidence.
+- For security and release resumption, use the [integration security review](docs/engineering/CX-CLOUD-INTEGRATION-SECURITY-REVIEW.md) and current exact-head CI. Native Debian reboot, HTTPS and ESL passed on the earlier pinned installer. The native SIP directory permission repair has a two-tenant registration receipt from a single-file test overlay on the earlier native image. Continue exact-source SIP/RTP/CDR, second-host restore, rollback and owner evidence.
 
 ## Scope and delivery
 
