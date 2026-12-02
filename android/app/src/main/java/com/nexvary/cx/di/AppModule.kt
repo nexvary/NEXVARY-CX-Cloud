@@ -7,8 +7,10 @@ import com.nexvary.cx.data.DeviceApiService
 import com.nexvary.cx.data.IvrApiService
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.OrganizationApiService
+import com.nexvary.cx.data.PhoneProvisionApiService
 import com.nexvary.cx.data.GatewayApiService
 import com.nexvary.cx.data.RingGroupApiService
+import com.nexvary.cx.data.SipProfileApiService
 import com.nexvary.cx.sip.LinphoneSipEngine
 import com.nexvary.cx.sip.SipEngine
 import dagger.Binds
@@ -59,6 +61,16 @@ object NetworkModule {
     @Singleton
     fun provideIvrApiService(retrofit: Retrofit): IvrApiService =
         retrofit.create(IvrApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSipProfileApiService(retrofit: Retrofit): SipProfileApiService =
+        retrofit.create(SipProfileApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun providePhoneProvisionApiService(retrofit: Retrofit): PhoneProvisionApiService =
+        retrofit.create(PhoneProvisionApiService::class.java)
 
     @Provides
     @Singleton

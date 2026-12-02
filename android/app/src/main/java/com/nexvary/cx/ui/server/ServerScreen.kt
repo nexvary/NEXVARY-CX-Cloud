@@ -37,6 +37,8 @@ fun ServerScreen(
     onOrganizations: () -> Unit = {},
     onRingGroups: () -> Unit = {},
     onIvr: () -> Unit = {},
+    onSipProfiles: () -> Unit = {},
+    onPhoneProvisioning: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -185,6 +187,12 @@ fun ServerScreen(
                 OutlinedButton(onClick = onIvr) {
                     Text(stringResource(R.string.ivr_title))
                 }
+            }
+            if (capabilities?.sipProfileManagement == true) {
+                OutlinedButton(onClick = onSipProfiles) { Text(stringResource(R.string.sip_profiles_title)) }
+            }
+            if (capabilities?.provisioningManagement == true) {
+                OutlinedButton(onClick = onPhoneProvisioning) { Text(stringResource(R.string.phone_provisions_title)) }
             }
             Spacer(Modifier.height(12.dp))
         }
