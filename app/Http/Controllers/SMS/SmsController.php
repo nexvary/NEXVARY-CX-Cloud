@@ -7,17 +7,21 @@ use App\Models\Scopes\TenantScope;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Services\SMS\SmsDispatchService;
 use App\Services\Telnyx\TelnyxService;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class SmsController extends Controller
 {
+    public function __construct(private readonly SmsDispatchService $dispatch) {}
+
     // ── Web UI ────────────────────────────────────────────────────────────────
 
     public function index(Request $request): Response
@@ -43,145 +47,42 @@ class SmsController extends Controller
             'conversations' => SmsConversation::latest('last_message_at')->paginate(30),
             'active_conversation' => $conversation,
             'telnyx_available' => $available,
-            'senders' => $available ? $this->sendableDids($user)->orderBy('number')->pluck('number')->all() : [],
+            'senders' => $available ? $this->dispatch->sendableDids($user)->orderBy('number')->pluck('number')->all() : [],
         ]);
     }
 
-    public function send(Request $request, SmsConversation $conversation): \Illuminate\Http\RedirectResponse
+    public function send(Request $request, SmsConversation $conversation): RedirectResponse
     {
-        $request->validate(['body' => ['required', 'string', 'max:1600']]);
-
+        $data = $request->validate([
+            'body' => ['required', 'string', 'max:1600'],
+            'dispatch_id' => ['nullable', 'uuid'],
+        ]);
         if (!TelnyxService::configured()) {
-            return redirect()->back()->withErrors(['body' => 'Telnyx is not configured. Connect your account in Settings → Integrations.']);
+            return redirect()->back()->withErrors(['body' => 'The messaging provider is unavailable.']);
         }
 
-        // Verify the conversation's DID is owned by the authenticated user's tenant.
-        // ->when($tenantId, ...) would silently become an unrestricted lookup for
-        // null tenant_id — so we use an explicit branch instead.
-        $didOwned = $this->tenantOwnsDid(auth()->user(), $conversation->did_number);
-        if (!$didOwned) {
-            return redirect()->back()->withErrors(['body' => 'You are not authorized to send from that number.']);
-        }
-
-        try {
-            $telnyx = TelnyxService::make();
-            $result = $telnyx->sendSms(
-                from: $conversation->did_number,
-                to:   $conversation->contact_number,
-                text: $request->input('body'),
-            );
-
-            DB::transaction(function () use ($conversation, $request, $result) {
-                $message = $conversation->messages()->create([
-                    'body'              => $request->input('body'),
-                    'direction'         => 'outbound',
-                    'status'            => $result['success'] ? 'sent' : 'failed',
-                    'telnyx_message_id' => $result['message_id'],
-                    'error_message'     => $result['error'],
-                    'cost'              => $result['cost'] ? (float) ($result['cost']['amount'] ?? 0) : null,
-                    'sent_at'           => $result['success'] ? now() : null,
-                    'sent_by'           => auth()->id(),
-                ]);
-
-                $conversation->update(['last_message_at' => now()]);
-
-                return $message;
-            });
-
-            if (!$result['success']) {
-                return redirect()->back()->withErrors(['body' => 'SMS delivery failed: ' . ($result['error'] ?? 'Unknown error')]);
-            }
-        } catch (\RuntimeException $e) {
-            return redirect()->back()->withErrors(['body' => $e->getMessage()]);
-        }
+        $this->dispatch->enqueue($request->user(), $conversation->did_number, $conversation->contact_number,
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $conversation);
 
         return redirect()->route('sms.show', $conversation);
     }
 
-    public function compose(Request $request): \Illuminate\Http\RedirectResponse
+    public function compose(Request $request): RedirectResponse
     {
-        $request->validate([
-            'to'   => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+        $data = $request->validate([
+            'to' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
             'from' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
             'body' => ['required', 'string', 'max:1600'],
+            'dispatch_id' => ['nullable', 'uuid'],
         ]);
-
         if (!TelnyxService::configured()) {
-            return redirect()->back()->withErrors(['body' => 'Telnyx is not configured.']);
+            return redirect()->back()->withErrors(['body' => 'The messaging provider is unavailable.']);
         }
 
-        // Verify the caller owns the from-number (tenant-scoped DID check).
-        $didOwned = $this->tenantOwnsDid(auth()->user(), $request->input('from'));
-        if (!$didOwned) {
-            return redirect()->back()->withErrors(['from' => 'You are not authorized to send from that number.']);
-        }
+        $conversation = $this->dispatch->enqueue($request->user(), $data['from'], $data['to'],
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid());
 
-        // Resolve the DID's owning tenant so the conversation carries the correct tenant_id.
-        // For regular tenant users this matches their own tenant; for superadmin it may differ.
-        $didTenantId = DB::table('dids')
-            ->where('number', $request->input('from'))
-            ->value('tenant_id');
-
-        try {
-            $telnyx = TelnyxService::make();
-            $result = $telnyx->sendSms(
-                from: $request->input('from'),
-                to:   $request->input('to'),
-                text: $request->input('body'),
-            );
-
-            $from = $request->input('from');
-            $to   = $request->input('to');
-            $body = $request->input('body');
-
-            $convo = DB::transaction(function () use ($from, $to, $body, $result, $didTenantId) {
-                // Bypass TenantScope so we can search/create by the natural unique key
-                // (did_number, contact_number). The DID is globally unique so this lookup
-                // is implicitly tenant-scoped. We pass tenant_id explicitly in defaults.
-                $convo = SmsConversation::withoutGlobalScope(TenantScope::class)
-                    ->firstOrCreate(
-                        ['did_number' => $from, 'contact_number' => $to],
-                        ['tenant_id' => $didTenantId, 'status' => 'open'],
-                    );
-                $convo->messages()->create([
-                    'body'              => $body,
-                    'direction'         => 'outbound',
-                    'status'            => $result['success'] ? 'sent' : 'failed',
-                    'telnyx_message_id' => $result['message_id'],
-                    'error_message'     => $result['error'],
-                    'cost'              => $result['cost'] ? (float) ($result['cost']['amount'] ?? 0) : null,
-                    'sent_at'           => $result['success'] ? now() : null,
-                    'sent_by'           => auth()->id(),
-                ]);
-                $convo->update(['last_message_at' => now()]);
-                return $convo;
-            });
-
-            if (!$result['success']) {
-                return redirect()->back()->withErrors(['body' => 'SMS delivery failed: ' . ($result['error'] ?? 'Unknown error')]);
-            }
-
-            return redirect()->route('sms.show', $convo);
-        } catch (\RuntimeException $e) {
-            return redirect()->back()->withErrors(['body' => $e->getMessage()]);
-        }
-    }
-
-    // ── DID ownership verification ────────────────────────────────────────────
-
-    private function tenantOwnsDid(User $user, string $didNumber): bool
-    {
-        return $this->sendableDids($user)->where('number', $didNumber)->exists();
-    }
-
-    private function sendableDids(User $user): Builder
-    {
-        $query = DB::table('dids')->where('enabled', true)->where('sms_enabled', true);
-        if ($user->tenant_id !== null) {
-            return $query->where('tenant_id', $user->tenant_id);
-        }
-
-        return $user->isPlatformAdministrator() ? $query : $query->whereRaw('1 = 0');
+        return redirect()->route('sms.show', $conversation);
     }
 
     // ── Webhook (Telnyx → server) ─────────────────────────────────────────────

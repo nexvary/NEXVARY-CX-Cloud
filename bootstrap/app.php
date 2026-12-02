@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-tenants')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
+        $schedule->command('nexvary:sms:dispatch')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
     })
     ->withMiddleware(function (Middleware $middleware) {

@@ -14,13 +14,18 @@ class SmsMessage extends Model
         'conversation_id', 'direction', 'body', 'status',
         'telnyx_message_id', 'telnyx_event_id', 'sent_by',
         'error_message', 'cost', 'sent_at', 'delivered_at',
+        'dispatch_id', 'dispatch_claim', 'dispatch_provider', 'dispatch_attempts', 'dispatch_due_at',
     ];
+
+    protected $hidden = ['dispatch_id', 'dispatch_claim', 'dispatch_provider', 'dispatch_attempts', 'dispatch_due_at'];
 
     protected function casts(): array
     {
         return [
             'sent_at'      => 'datetime',
             'delivered_at' => 'datetime',
+            'dispatch_attempts' => 'integer',
+            'dispatch_due_at' => 'datetime',
         ];
     }
 

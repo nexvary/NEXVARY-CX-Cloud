@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, useForm, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send, Plus, Search } from 'lucide-react';
@@ -35,15 +35,22 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
   const [search, setSearch] = useState('');
   const [composing, setComposing] = useState(false);
 
-  const { data, setData, post, processing, reset, errors } = useForm({ body: '' });
-  const compose = useForm({ from: senders[0] ?? '', to: '', body: '' });
+  const { data, setData, post, processing, errors } = useForm({ body: '', dispatch_id: crypto.randomUUID() });
+  const compose = useForm({ from: senders[0] ?? '', to: '', body: '', dispatch_id: crypto.randomUUID() });
   const canCompose = telnyx_available && senders.length > 0;
   const canReply = active_conversation && senders.includes(active_conversation.did_number);
+  const pending = active_conversation?.messages.some(message => ['queued', 'sending'].includes(message.status));
+
+  useEffect(() => {
+    if (!pending || processing || compose.processing) return;
+    const timer = window.setInterval(() => router.reload({ only: ['conversations', 'active_conversation', 'senders'] }), 5000);
+    return () => window.clearInterval(timer);
+  }, [pending, processing, compose.processing]);
 
   function sendNewMessage(event: React.FormEvent) {
     event.preventDefault();
     compose.post('/sms/new', { onSuccess: () => {
-      compose.reset('to', 'body');
+      compose.setData({ from: compose.data.from, to: '', body: '', dispatch_id: crypto.randomUUID() });
       setComposing(false);
     } });
   }
@@ -51,7 +58,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!active_conversation || !canReply) return;
-    post(`/sms/${active_conversation.id}`, { onSuccess: () => reset() });
+    post(`/sms/${active_conversation.id}`, { onSuccess: () => setData({ body: '', dispatch_id: crypto.randomUUID() }) });
   };
 
   const filtered = conversations.data.filter(c =>

@@ -538,19 +538,62 @@ it('composes SMS from an eligible own number and reports the resulting status in
     }
     $provider::assertNothingSent();
 
-    $this->post(route('sms.compose'), ['from' => $eligible, 'to' => $recipient, 'body' => 'Fixture body'])
-        ->assertRedirect();
+    $submission = ['from' => $eligible, 'to' => $recipient, 'body' => 'Fixture body', 'dispatch_id' => (string) Str::uuid()];
+    $this->post(route('sms.compose'), $submission)->assertRedirect();
+    $this->post(route('sms.compose'), $submission)->assertRedirect();
+    $this->post(route('sms.compose'), array_replace($submission, ['body' => 'Changed body']))
+        ->assertSessionHasErrors('body');
     $conversation = SmsConversation::query()->where('contact_number', $recipient)->sole();
     expect($conversation->tenant_id)->toBe($tenant->id);
+    expect($conversation->messages()->count())->toBe(1);
+    expect($conversation->messages()->sole()->status)->toBe('queued');
+    $provider::assertNothingSent();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+
     $this->get(route('sms.show', $conversation))->assertInertia(fn ($page) => $page
         ->where('senders', [$eligible])
         ->where('active_conversation.messages.0.status', 'sent')
         ->missing('active_conversation.messages.0.telnyx_message_id'));
 
-    $this->from(route('sms.show', $conversation))->post(route('sms.send', $conversation), ['body' => 'Fixture reply'])
-        ->assertSessionHasErrors('body');
+    $this->post(route('sms.send', $conversation), ['body' => 'Fixture reply'])->assertRedirect();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+
     $this->get(route('sms.show', $conversation))->assertInertia(fn ($page) => $page
         ->where('active_conversation.messages.1.status', 'failed')
         ->missing('active_conversation.messages.1.error_message'));
     $provider::assertSentCount(2);
+});
+
+it('retries a queued SMS with the same provider key and denies senders disabled before dispatch', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+12025550111';
+    seedDid($from, $tenant->id);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $provider = \Illuminate\Support\Facades\Http::class;
+    $provider::preventStrayRequests();
+    $ref = (string) Str::uuid();
+    $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::sequence()
+        ->push([], 503)
+        ->push(['data' => ['id' => $ref]], 200)]);
+
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550112', 'body' => 'Fixture retry'])
+        ->assertRedirect();
+    $message = SmsMessage::query()->sole();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    expect($message->refresh()->status)->toBe('queued');
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $provider::assertSentCount(1);
+    $this->travel(61)->seconds();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    expect($message->refresh()->status)->toBe('sent')->and($message->telnyx_message_id)->toBe($ref);
+    $provider::assertSentCount(2);
+    expect($provider::recorded()->map(fn ($entry) => $entry[0]->header('Idempotency-Key'))->all())
+        ->toBe([[$message->id], [$message->id]]);
+
+    $this->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550113', 'body' => 'Fixture no send'])
+        ->assertRedirect();
+    DB::table('dids')->where('number', $from)->update(['sms_enabled' => false]);
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $provider::assertSentCount(2);
+    expect(SmsMessage::query()->where('body', 'Fixture no send')->sole()->status)->toBe('failed');
 });

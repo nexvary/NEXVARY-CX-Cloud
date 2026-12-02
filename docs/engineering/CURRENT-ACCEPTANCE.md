@@ -161,3 +161,7 @@ Scoped session revocation passed. PHP passed 391 tests and 3,528 assertions. Fou
 ## M14 Web messaging
 
 Arabic and English browser checks passed for sender selection, compose, message status and failed replies with a synthetic provider. PHP passed 392 tests and 3,587 assertions. Continue with durable dispatch and consent.
+
+## M14 Durable message dispatch
+
+Queued dispatch, duplicate prevention and retry passed with a synthetic provider. Chromium verified queued, sent and failed status in both languages. Continue with opt-out, rate limits and the native inbox.

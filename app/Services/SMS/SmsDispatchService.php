@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Services\SMS;
+
+use App\Models\Scopes\TenantScope;
+use App\Models\SmsConversation;
+use App\Models\SmsMessage;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Telnyx\TelnyxService;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class SmsDispatchService
+{
+    private const MAX_ATTEMPTS = 5;
+    private const CLAIM_TTL_SECONDS = 60;
+
+    public function sendableDids(User $user): Builder
+    {
+        $query = DB::table('dids')->where('enabled', true)->where('sms_enabled', true);
+        if ($user->tenant_id !== null) {
+            return $query->where('tenant_id', $user->tenant_id);
+        }
+
+        return $user->isPlatformAdministrator() ? $query : $query->whereRaw('1 = 0');
+    }
+
+    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, ?SmsConversation $thread = null): SmsConversation
+    {
+        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $thread) {
+            $did = $this->sendableDids($actor)->where('number', $from)->first(['tenant_id']);
+            if (!$did || ($thread && $thread->tenant_id !== $did->tenant_id)) {
+                throw ValidationException::withMessages([$thread ? 'body' : 'from' => 'Choose an available sender.']);
+            }
+
+            $conversation = $thread ?? SmsConversation::withoutGlobalScope(TenantScope::class)->firstOrCreate(
+                ['did_number' => $from, 'contact_number' => $to],
+                ['tenant_id' => $did->tenant_id, 'status' => 'open'],
+            );
+            if ($conversation->tenant_id !== $did->tenant_id) {
+                throw ValidationException::withMessages(['from' => 'Choose an available sender.']);
+            }
+
+            $message = SmsMessage::query()->createOrFirst(
+                ['sent_by' => $actor->id, 'dispatch_id' => $dispatchId],
+                ['conversation_id' => $conversation->id, 'body' => $body, 'direction' => 'outbound', 'status' => 'queued',
+                    'dispatch_due_at' => now()],
+            );
+            if ($message->conversation_id !== $conversation->id || $message->body !== $body) {
+                throw ValidationException::withMessages(['body' => 'This request was already used for a different message.']);
+            }
+            if ($message->wasRecentlyCreated) {
+                $conversation->update(['last_message_at' => now()]);
+            }
+
+            return $conversation;
+        });
+    }
+
+    public function dispatchDue(): void
+    {
+        if (!TelnyxService::configured()) {
+            return;
+        }
+
+        $ids = SmsMessage::query()->whereNotNull('dispatch_id')
+            ->whereIn('status', ['queued', 'sending'])->where('dispatch_due_at', '<=', now())
+            ->orderBy('dispatch_due_at')->orderBy('id')->limit(25)->pluck('id');
+
+        foreach ($ids as $id) {
+            $message = $this->claim($id);
+            if ($message) {
+                $this->deliver($message);
+            }
+        }
+    }
+
+    private function claim(string $id): ?SmsMessage
+    {
+        return DB::transaction(function () use ($id) {
+            $message = SmsMessage::query()->lockForUpdate()->find($id);
+            if (!$message || !in_array($message->status, ['queued', 'sending'], true) || $message->dispatch_due_at?->isFuture()) {
+                return null;
+            }
+            if ($message->dispatch_attempts >= self::MAX_ATTEMPTS
+                || ($message->dispatch_attempts > 0 && $message->created_at->lt(now()->subHours(23)))) {
+                $message->update(['status' => 'unconfirmed', 'dispatch_claim' => null, 'dispatch_due_at' => null]);
+
+                return null;
+            }
+
+            $message->update([
+                'status' => 'sending', 'dispatch_claim' => (string) Str::uuid(),
+                'dispatch_attempts' => $message->dispatch_attempts + 1,
+                'dispatch_due_at' => now()->addSeconds(self::CLAIM_TTL_SECONDS),
+            ]);
+
+            return $message;
+        });
+    }
+
+    private function deliver(SmsMessage $message): void
+    {
+        $actor = User::query()->find($message->sent_by);
+        $conversation = SmsConversation::withoutGlobalScope(TenantScope::class)->find($message->conversation_id);
+        if ($actor?->tenantAccessGeneration() === null || !$conversation
+            || !Tenant::query()->whereKey($conversation->tenant_id)->where('status', 'active')->exists()
+            || !$this->sendableDids($actor)->where('number', $conversation->did_number)
+                ->where('tenant_id', $conversation->tenant_id)->exists()) {
+            $this->finish($message, ['status' => 'failed', 'error_message' => 'The sender is no longer available.']);
+
+            return;
+        }
+
+        try {
+            $provider = TelnyxService::make();
+            $scope = $provider->dispatchScope();
+            if ($message->dispatch_provider !== null && !hash_equals($message->dispatch_provider, $scope)) {
+                $this->finish($message, ['status' => 'unconfirmed']);
+
+                return;
+            }
+            $bound = SmsMessage::query()->whereKey($message->id)->where('dispatch_claim', $message->dispatch_claim)
+                ->where('status', 'sending')->update(['dispatch_provider' => $scope]);
+            if (!$bound) {
+                return;
+            }
+            $result = $provider->sendSms(
+                from: $conversation->did_number,
+                to: $conversation->contact_number,
+                text: $message->body,
+                idempotencyKey: $message->id,
+            );
+        } catch (ConnectionException) {
+            $this->retry($message);
+
+            return;
+        } catch (DecryptException) {
+            $this->finish($message, ['status' => 'failed', 'error_message' => 'Messaging configuration is unavailable.']);
+
+            return;
+        }
+
+        if ($result['success'] && is_string($result['message_id']) && $result['message_id'] !== '') {
+            $this->finish($message, [
+                'status' => 'sent', 'telnyx_message_id' => $result['message_id'], 'sent_at' => now(),
+                'cost' => isset($result['cost']['amount']) ? (float) $result['cost']['amount'] : null,
+                'error_message' => null,
+            ]);
+        } elseif ($result['success'] || in_array($result['http_status'], [408, 409, 429], true) || $result['http_status'] >= 500) {
+            $this->retry($message, $result['retry_after']);
+        } else {
+            $this->finish($message, ['status' => 'failed', 'error_message' => 'The messaging provider declined the request.']);
+        }
+    }
+
+    private function retry(SmsMessage $message, ?int $retryAfter = null): void
+    {
+        if ($message->dispatch_attempts >= self::MAX_ATTEMPTS) {
+            $this->finish($message, ['status' => 'unconfirmed']);
+
+            return;
+        }
+
+        $delay = max($retryAfter ?? 0, 30 * (2 ** ($message->dispatch_attempts - 1)));
+        $this->finish($message, [
+            'status' => 'queued', 'dispatch_due_at' => now()->addSeconds($delay),
+        ]);
+    }
+
+    private function finish(SmsMessage $message, array $values): void
+    {
+        SmsMessage::query()->whereKey($message->id)->where('dispatch_claim', $message->dispatch_claim)
+            ->where('status', 'sending')->update($values + ['dispatch_claim' => null, 'dispatch_due_at' => null]);
+    }
+}

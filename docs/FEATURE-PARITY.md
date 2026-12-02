@@ -30,7 +30,7 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 M13 scoped browser calling and session revocation passed. CX09-002 remains partial pending external network acceptance. [Current result](engineering/CURRENT-ACCEPTANCE.md#m13-browser-session-revocation)
 
-M14 web compose and delivery states passed scoped checks for CX06-003–CX06-005. [Current result](engineering/CURRENT-ACCEPTANCE.md#m14-web-messaging)
+M14 web messaging and durable dispatch passed scoped checks for CX06-003–CX06-005 and CX06-009. [Current result](engineering/CURRENT-ACCEPTANCE.md#m14-durable-message-dispatch)
 
 ## Historical evidence index
 
