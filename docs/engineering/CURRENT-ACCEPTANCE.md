@@ -229,3 +229,7 @@ The isolated switch accepted refreshed eligibility, blocked exhausted or stale a
 ## M17 Drafts and simulation
 
 Scoped API checks passed for draft versions, saved revisions, graph validation and schedule simulation. Continue with the visual editor and switch publication.
+
+## M17 Visual web editor
+
+Bilingual Chromium passed graph editing, movement, connections, scoped resources, templates, simulation and saved revisions. Day and night themes passed. Continue with verified switch publication.
