@@ -33,7 +33,7 @@ function readGrant(header, key, now) {
         if (![grant.sub, grant.tenant, grant.extension, grant.jti].every(id => typeof id === 'string' && uuidPattern.test(id))) return;
         if (typeof grant.user !== 'string' || !identityPattern.test(grant.user)
             || typeof grant.realm !== 'string' || grant.realm.length > 253 || !realmPattern.test(grant.realm)) return;
-        return grant;
+        return { ...grant, token: payload + '.' + signature };
     } catch {
         return undefined;
     }
@@ -123,7 +123,22 @@ function createRegistration(options) {
     });
     const used = new Map();
     const registered = new Map();
-    function upgrade(request, socket, head) {
+    const checkUrl = new URL('/api/rtc/grant', origin);
+    async function activeGrant(grant) {
+        if (!options.checkGrants) return true;
+        try {
+            const fetchGrant = options.fetchGrant ?? fetch;
+            const response = await fetchGrant(checkUrl, {
+                headers: { Authorization: 'Bearer ' + grant.token, Accept: 'application/json' },
+                cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(1500),
+            });
+            return response.status === 204;
+        } catch {
+            return false;
+        }
+    }
+
+    async function upgrade(request, socket, head) {
         if (request.headers.origin !== origin.origin || request.headers['sec-websocket-protocol'] !== 'sip') {
             return reject(socket, 403, 'Forbidden');
         }
@@ -144,6 +159,10 @@ function createRegistration(options) {
         }, grant.exp * 1000 - Date.now());
         expiry.unref();
         socket.once('close', release);
+        socket.once('error', () => socket.destroy());
+        const active = await activeGrant(grant);
+        if (socket.destroyed) return;
+        if (!active || grant.exp * 1000 <= Date.now()) return reject(socket, 401, 'Unauthorized');
         sockets.handleUpgrade(request, socket, head, client => connect(client, grant));
     }
 
@@ -156,6 +175,13 @@ function createRegistration(options) {
         });
         let count = 0;
         let pending;
+        let poll;
+        if (options.checkGrants) {
+            poll = setInterval(async () => {
+                if (!(await activeGrant(grant))) client.terminate();
+            }, 5000);
+            poll.unref();
+        }
         function finishCall() {
             const requests = dialing?.disconnectRequests() ?? [];
             for (const request of requests) {
@@ -164,6 +190,7 @@ function createRegistration(options) {
             return requests.length !== 0;
         }
         client.once('close', () => {
+            clearInterval(poll);
             if (!finishCall()) return peer.terminate();
             const deadline = setTimeout(() => peer.terminate(), 2000);
             deadline.unref();
@@ -190,6 +217,11 @@ function createRegistration(options) {
             }
             try {
                 const request = await parseMessage(message);
+                if (request?.method === 'INVITE' && dialing && !(await activeGrant(grant))) {
+                    const decline = answerUpstreamRequest(request);
+                    if (decline && peer.readyState === WebSocket.OPEN) peer.send(decline);
+                    return client.terminate();
+                }
                 if (request && client.readyState === WebSocket.OPEN && dialing?.upstreamRequest(request)) {
                     client.send(message);
                     return;
@@ -222,8 +254,9 @@ function createRegistration(options) {
                 if (request.method === 'REGISTER') {
                     if (!matchingRegistration(raw, request, grant)) return client.close(1008);
                     dialing?.register(request);
-                } else if (!dialing?.clientRequest(request)) {
-                    return client.close(1008);
+                } else {
+                    if (request.method === 'INVITE' && !(await activeGrant(grant))) return client.terminate();
+                    if (client.readyState !== WebSocket.OPEN || !dialing?.clientRequest(request)) return client.close(1008);
                 }
                 if (peer.readyState === WebSocket.OPEN) peer.send(message);
                 else if (peer.readyState === WebSocket.CONNECTING && !pending) pending = message;

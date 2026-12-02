@@ -70,7 +70,17 @@ test('scopes an authorized WSS registration and denies mismatched origins, expir
 
     const key = randomBytes(32);
     const origin = 'https://console.example.test';
-    const registration = createRegistration({ key, origin, upstream: 'wss://127.0.0.1:' + upstream.address().port, ca });
+    let active = true;
+    let checks = 0;
+    const registration = createRegistration({
+        key, origin, upstream: 'wss://127.0.0.1:' + upstream.address().port, ca, checkGrants: true,
+        fetchGrant: async (url, options) => {
+            assert.equal(url.toString(), origin + '/api/rtc/grant');
+            assert.match(options.headers.Authorization, /^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+            checks++;
+            return { status: active ? 204 : 403 };
+        },
+    });
     const bridge = createBridgeServer(undefined, registration);
     t.after(() => {
         registration.close();
@@ -117,4 +127,12 @@ test('scopes an authorized WSS registration and denies mismatched origins, expir
     await once(shortLived, 'open');
     await once(shortLived, 'close');
     assert.equal(observed.length, 2);
+
+    const currentGrant = new WebSocket(url, 'sip', { headers: { Origin: origin, Cookie: grant(key) } });
+    await once(currentGrant, 'open');
+    const checkedAtConnect = checks;
+    active = false;
+    await rejected(url, { Origin: origin, Cookie: grant(key) }, 401);
+    await once(currentGrant, 'close');
+    assert.ok(checks >= checkedAtConnect + 2);
 });

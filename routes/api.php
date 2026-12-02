@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
+use App\Http\Controllers\PBX\BrowserRegistrationController;
 use App\Http\Controllers\PBX\CallRecordController;
 use App\Http\Controllers\PBX\ConsultationController;
 use App\Http\Controllers\PBX\DeviceProvisionController;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\Route;
 
 // ── Public health / status ────────────────────────────────────────────────
 Route::get('/health', [StatusController::class, 'health'])->name('api.health');
+Route::get('/rtc/grant', [BrowserRegistrationController::class, 'active'])
+    ->middleware(['installed', RequireLocalPbx::class, 'throttle:9000,1'])->name('api.rtc.grant');
 Route::get('/pbx/status', [StatusController::class, 'pbxStatus'])->middleware([RequireLocalPbx::class, 'auth:sanctum'])->name('api.pbx_status');
 
 // ── Authenticated API (Sanctum) ───────────────────────────────────────────

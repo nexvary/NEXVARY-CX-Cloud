@@ -44,6 +44,7 @@ if (require.main === module) {
       upstream: process.env.RTC_SIP_UPSTREAM_WSS,
       allowCalls: ['outbound', 'calling'].includes(browserMode),
       allowIncoming: browserMode === 'calling',
+      checkGrants: true,
       ca: process.env.RTC_SIP_UPSTREAM_CA ? fs.readFileSync(process.env.RTC_SIP_UPSTREAM_CA) : undefined,
     }) : undefined;
   const server = createBridgeServer(tls, registration);

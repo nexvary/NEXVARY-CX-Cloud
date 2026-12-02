@@ -74,3 +74,38 @@ it('issues a private time-limited browser registration cookie only for the assig
     $extension->update(['enabled' => false]);
     $this->postJson($url, ['extension_id' => $extension->id])->assertNotFound();
 });
+
+it('checks the current browser session and extension before allowing an issued registration grant', function () {
+    config([
+        'nexvary.installed' => true,
+        'nexvary.webrtc.browser_registration' => true,
+        'nexvary.webrtc.registration_signing_key' => bin2hex(random_bytes(32)),
+        'app.url' => 'https://console.example.test',
+    ]);
+    $tenant = Tenant::factory()->create(['status' => 'active']);
+    $password = \Illuminate\Support\Str::random(25);
+    $user = User::factory()->create(['tenant_id' => $tenant->id, 'password' => $password]);
+    $extension = Extension::factory()->create([
+        'tenant_id' => $tenant->id, 'user_id' => $user->id, 'number' => '1101', 'enabled' => true,
+    ]);
+    $sessionCookie = config('session.cookie');
+    $login = $this->post(route('login.post'), ['email' => $user->email, 'password' => $password])->assertRedirect();
+    $this->withCookie($sessionCookie, $login->getCookie($sessionCookie)->getValue())->withCredentials();
+    $grant = $this->postJson(route('rtc.registration'), ['extension_id' => $extension->id])
+        ->assertOk()->getCookie('__Host-nexvary-rtc', decrypt: false)->getValue();
+    $url = route('api.rtc.grant');
+    $this->getJson($url)->assertUnauthorized();
+    $this->withToken($grant)->getJson($url)->assertNoContent();
+    $this->withToken($grant.'x')->getJson($url)->assertUnauthorized();
+
+    $extension->update(['enabled' => false]);
+    $this->withToken($grant)->getJson($url)->assertForbidden();
+    $extension->update(['enabled' => true]);
+    $this->withToken($grant)->getJson($url)->assertNoContent();
+
+    $this->post(route('logout'))->assertRedirect();
+    $this->withToken($grant)->getJson($url)->assertForbidden();
+
+    $this->travel(121)->seconds();
+    $this->withToken($grant)->getJson($url)->assertUnauthorized();
+});
