@@ -46,6 +46,7 @@ on:
       - 'scripts/qa-ring-cancel-endpoint.xml'
       - 'scripts/qa-parking-endpoint.xml'
       - 'scripts/qa-sip-call-fixture.sh'
+      - '.github/workflows/release-bundle.yml'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:

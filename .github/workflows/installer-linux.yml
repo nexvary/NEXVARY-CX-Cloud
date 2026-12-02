@@ -2,7 +2,7 @@ name: Installer — Multi-Linux Matrix
 
 on:
   push:
-    branches: ['feature/stage-1-foundation', master, main]
+    branches: ['feature/stage-1-foundation', 'feature/cx-engineering-integration', master, main]
     paths:
       - 'installer/**'
       - 'INSTALL-NEXVARY.sh'

@@ -1,7 +1,7 @@
 name: Installation and visual QA
 on:
   push:
-    branches: ['feature/stage-1-foundation']
+    branches: ['feature/stage-1-foundation', 'feature/cx-engineering-integration']
   pull_request:
     branches: [master, feature/stage-1-foundation, feature/fusionpbx-status]
   workflow_dispatch:

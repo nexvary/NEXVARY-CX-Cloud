@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/stage-1-foundation
+      - feature/cx-engineering-integration
       - main
     paths:
       - 'docker/freeswitch/**'
@@ -24,6 +25,7 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: nexvary/nexvary-cx-freeswitch
   FS_VERSION: "1.10.11"
+  PUBLISH_IMAGE: ${{ (github.head_ref || github.ref_name) != 'feature/cx-engineering-integration' && (github.event_name != 'pull_request' || github.event.inputs.force_push == 'true') }}
 
 jobs:
   build-freeswitch:
@@ -49,7 +51,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
-        if: ${{ github.event_name != 'pull_request' || github.event.inputs.force_push == 'true' }}
+        if: ${{ env.PUBLISH_IMAGE == 'true' }}
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -72,7 +74,7 @@ jobs:
         with:
           context: docker/freeswitch
           file: docker/freeswitch/Dockerfile
-          push: ${{ github.event_name != 'pull_request' || github.event.inputs.force_push == 'true' }}
+          push: ${{ env.PUBLISH_IMAGE == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -80,12 +82,12 @@ jobs:
           build-args: |
             FS_VERSION=${{ env.FS_VERSION }}
 
-      - name: Confirm build (PR only - image not pushed)
-        if: ${{ github.event_name == 'pull_request' && github.event.inputs.force_push != 'true' }}
-        run: echo "Build succeeded. Image not pushed on PR."
+      - name: Confirm build-only result
+        if: ${{ env.PUBLISH_IMAGE != 'true' }}
+        run: echo "Build succeeded without publishing an image."
 
       - name: Verify published image
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' && env.PUBLISH_IMAGE == 'true' }}
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build-push.outputs.digest }}"
           docker pull "$IMAGE"

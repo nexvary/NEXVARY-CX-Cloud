@@ -14,12 +14,13 @@ name: "NEXVARY CX — Release Bundle"
 
 on:
   push:
-    branches: ["feature/stage-1-foundation"]
+    branches: ["feature/stage-1-foundation", "feature/cx-engineering-integration"]
     paths:
       - "installer/**"
       - "android/**"
       - "INSTALL-NEXVARY.sh"
       - "UPDATE-NEXVARY.sh"
+      - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - ".github/workflows/release-bundle.yml"
   pull_request:
     branches: [master, "feature/stage-1-foundation"]
@@ -36,6 +37,7 @@ on:
       - "rtc-bridge/package-lock.json"
       - "composer.lock"
       - "scripts/check-runtime-sboms.mjs"
+      - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
