@@ -632,6 +632,7 @@
     "pages": "Announcement pages"
   },
   "fax": {
+    "email_help": "Notices go to your verified email address. Sign in to view the fax inbox.",
     "outbox": "Fax outbox",
     "local_extension": "Local SIP extension",
     "choose_extension": "Choose an extension",

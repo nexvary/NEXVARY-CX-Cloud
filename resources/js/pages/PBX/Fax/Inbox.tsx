@@ -6,10 +6,11 @@ import { FaxPagination, type FaxInbox, type FaxPage } from './Index';
 
 type Receipt = { id: string; received: boolean; pages: number; finished_at: string };
 
-export default function FaxInboxPage({ inbox, receipts, pdfAvailable }: {
+export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotices }: {
   inbox: FaxInbox;
   receipts: FaxPage<Receipt>;
   pdfAvailable: boolean;
+  emailNotices: { enabled: boolean } | null;
 }) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
@@ -17,6 +18,13 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable }: {
     if (pending) return;
     setPending(true);
     router.patch(`/pbx/fax/${inbox.id}`, { t38_enabled: !inbox.t38_enabled }, { onFinish: () => setPending(false) });
+  }
+  function updateEmail() {
+    if (pending || !emailNotices) return;
+    setPending(true);
+    router.patch(`/pbx/fax/${inbox.id}/email`, { enabled: !emailNotices.enabled }, {
+      onFinish: () => setPending(false),
+    });
   }
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   return (
@@ -34,6 +42,12 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable }: {
             {t(inbox.t38_enabled ? 'fax.disable_t38' : 'fax.enable_t38')}
           </button>
         </section>
+        {emailNotices && <section className="nx-card space-y-2 p-4">
+          <p>{t('fax.email_help')}</p>
+          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={updateEmail}>
+            {t(emailNotices.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}
+          </button>
+        </section>}
         {receipts.data.length === 0 && <p className="nx-card p-4">{t('fax.no_receipts')}</p>}
         <ul className="space-y-3">
           {receipts.data.map(receipt => <li key={receipt.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">

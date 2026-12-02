@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\PBX\Flow\FlowCompiler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -173,4 +174,38 @@ it('converts only a scoped native TIFF and removes its generated PDF', function 
     });
     $this->get($url)->assertServiceUnavailable();
     expect($temp)->not->toBeFile();
+});
+
+it('sends one localized notice for a new fax only after a verified administrator opts in', function () {
+    config(['nexvary.freeswitch.fax_email_enabled' => true, 'mail.default' => 'array']);
+    $this->actor->update(['locale' => 'ar']);
+    $this->freezeSecond();
+    $this->actingAs($this->actor)->post(route('pbx.fax.store'), ['name' => 'Fax notices'])->assertRedirect();
+    $box = PbxFaxInbox::forTenant($this->tenant->id)->sole();
+    $url = route('pbx.fax.email', $box->id);
+    ($this->postCdr)(Str::uuid()->toString(), $box->id, 1, 1)->assertOk();
+    $this->actingAs($this->otherActor)->patchJson($url, ['enabled' => true])->assertNotFound();
+    $this->actingAs($this->actor)->patch($url, ['enabled' => true, 'recipient' => 'outside@example.test'])->assertRedirect();
+    $this->get(route('pbx.fax.show', $box->id))->assertInertia(fn ($page) => $page
+        ->where('emailNotices.enabled', true)->missing('emailNotices.recipient'));
+    auth()->forgetGuards();
+
+    $this->travel(3)->seconds();
+    ($this->postCdr)(Str::uuid()->toString(), $box->id, 1, 1)->assertOk();
+    ($this->postCdr)(Str::uuid()->toString(), $box->id, 0, 0)->assertOk();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('1 sent, 0 failed')->assertSuccessful();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed')->assertSuccessful();
+    $out = Mail::getSymfonyTransport()->messages();
+    expect($out)->toHaveCount(1);
+    $message = $out->first()->getOriginalMessage();
+    expect($message->getTo()[0]->getAddress())->toBe($this->actor->email)
+        ->and($message->getSubject())->toBe(__('fax.email_subject', [], 'ar'))
+        ->and($message->getAttachments())->toBe([]);
+
+    $this->actor->update(['email' => 'changed@example.test']);
+    ($this->postCdr)(Str::uuid()->toString(), $box->id, 1, 1)->assertOk();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed')->assertSuccessful();
+    config(['nexvary.freeswitch.fax_email_enabled' => false]);
+    $this->actingAs($this->actor)->patch($url, ['enabled' => false])->assertRedirect();
+    $this->assertDatabaseCount('fax_email_preferences', 0);
 });

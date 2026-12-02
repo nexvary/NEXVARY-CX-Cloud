@@ -297,3 +297,7 @@ Bilingual Chromium converted an uploaded PDF and queued it for an eligible local
 ## Hosted RTC test setup
 
 The hosted frontend job previously stopped because the RTC bridge dependencies were absent. A clean RTC package install followed by the same test command passed all four tests. The online scan still reports two unverified URI results. [Prior hosted run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46833120146)
+
+## M18 Fax and voicemail SMTP notices
+
+An isolated SMTP server received one Arabic notice for each service after a verified administrator opted in. A replay added no delivery. The notices contain generic text, and document access remains in the scoped application. Fax tests covered denied foreign subscription, failed receipts, prior receipts and changed recipient addresses. PHP passed 440 tests and 4,737 assertions. General SMTP and IMAP inbox workflows remain open.

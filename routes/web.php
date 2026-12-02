@@ -113,6 +113,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('inbox')->name('fax.show');
         Route::patch('/fax/{inbox}', [\App\Http\Controllers\PBX\FaxController::class, 'update'])
             ->whereUuid('inbox')->middleware('throttle:6,1,pbx-fax-inbox:')->name('fax.update');
+        Route::patch('/fax/{inbox}/email', [\App\Http\Controllers\PBX\FaxController::class, 'email'])
+            ->whereUuid('inbox')->middleware('throttle:6,1,pbx-fax-email:')->name('fax.email');
         Route::get('/fax/{inbox}/{receipt}/download', [\App\Http\Controllers\PBX\FaxController::class, 'download'])
             ->whereUuid(['inbox', 'receipt'])->middleware('throttle:24,1,pbx-fax-download:')->name('fax.download');
         Route::get('/fax/{inbox}/{receipt}/pdf', [\App\Http\Controllers\PBX\FaxController::class, 'downloadPdf'])
