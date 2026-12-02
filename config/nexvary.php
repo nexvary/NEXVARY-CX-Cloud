@@ -49,6 +49,7 @@ return [
         'messaging_profile_id' => env('TELNYX_MESSAGING_PROFILE_ID'),
         'webhook_secret'       => env('TELNYX_WEBHOOK_SECRET'),
         'sip_trunk_id'         => env('TELNYX_SIP_TRUNK_ID'),
+        'sms_per_tenant_minute' => (int) env('TELNYX_SMS_PER_TENANT_MINUTE', 60),
     ],
 
     // ── Voice AI ──────────────────────────────────────────────────────────

@@ -111,7 +111,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
             <textarea className="nx-input" required rows={4} maxLength={1600} value={compose.data.body}
               onChange={event => compose.setData('body', event.target.value)} />
           </label>
-          {compose.errors.body && <p role="alert" className="text-sm text-nx-secondary">{t('sms.send_error')}</p>}
+          {compose.errors.body && <p role="alert" className="text-sm text-nx-secondary">{t(compose.errors.body === 'sms.rate_limited' ? 'sms.rate_limited' : 'sms.send_error')}</p>}
           <div className="flex gap-2">
             <button type="submit" className="nx-btn-primary" disabled={compose.processing || !compose.data.body.trim()}>{t('sms.send')}</button>
             <button type="button" className="nx-btn-secondary" onClick={() => setComposing(false)}>{t('sms.cancel')}</button>
@@ -207,7 +207,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
               ))}
             </div>
             {active_conversation.opted_out_at && <p role="status" className="px-3 text-sm text-nx-secondary">{t('sms.opted_out')}</p>}
-            {errors.body && <p role="alert" className="px-3 text-sm text-nx-secondary">{t('sms.send_error')}</p>}
+            {errors.body && <p role="alert" className="px-3 text-sm text-nx-secondary">{t(errors.body === 'sms.rate_limited' ? 'sms.rate_limited' : 'sms.send_error')}</p>}
             <form onSubmit={sendMessage} className="p-3 border-t border-nx flex gap-2">
               <input
                 className="nx-input flex-1 text-sm"

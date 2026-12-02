@@ -23,7 +23,8 @@ class SmsDispatchService
 
     public function sendableDids(User $user): Builder
     {
-        $query = DB::table('dids')->where('enabled', true)->where('sms_enabled', true);
+        $query = DB::table('dids')->where('enabled', true)->where('sms_enabled', true)
+            ->whereIn('tenant_id', Tenant::query()->where('status', 'active')->select('id'));
         if ($user->tenant_id !== null) {
             return $query->where('tenant_id', $user->tenant_id);
         }
@@ -36,6 +37,11 @@ class SmsDispatchService
         return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $thread) {
             $did = $this->sendableDids($actor)->where('number', $from)->first(['tenant_id']);
             if (!$did || ($thread && $thread->tenant_id !== $did->tenant_id)) {
+                throw ValidationException::withMessages([$thread ? 'body' : 'from' => 'Choose an available sender.']);
+            }
+
+            $tenant = Tenant::query()->whereKey($did->tenant_id)->where('status', 'active')->lockForUpdate()->first(['id']);
+            if (!$tenant) {
                 throw ValidationException::withMessages([$thread ? 'body' : 'from' => 'Choose an available sender.']);
             }
 
@@ -60,11 +66,24 @@ class SmsDispatchService
                 throw ValidationException::withMessages(['body' => 'This request was already used for a different message.']);
             }
             if ($message->wasRecentlyCreated) {
+                $this->enforceRate($tenant->id);
                 $conversation->update(['last_message_at' => now()]);
             }
 
             return $conversation;
         });
+    }
+
+    private function enforceRate(string $tenantId): void
+    {
+        $limit = config('nexvary.telnyx.sms_per_tenant_minute');
+        $attempts = SmsMessage::query()->where('direction', 'outbound')->whereNotNull('dispatch_id')
+            ->where('created_at', '>', now()->subMinute())
+            ->whereHas('conversation', fn ($query) => $query->withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenantId))
+            ->count();
+        if ($attempts > $limit) {
+            throw ValidationException::withMessages(['body' => 'sms.rate_limited']);
+        }
     }
 
     public function applyConsent(SmsConversation $conversation, string $body, mixed $occurredAt): void

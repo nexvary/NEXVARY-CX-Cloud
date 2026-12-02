@@ -641,3 +641,37 @@ it('applies signed STOP and START in order for the owning sender and recipient',
     $this->post(route('sms.send', $thread), ['body' => 'After opt-in'])->assertRedirect();
     expect(SmsMessage::query()->where('body', 'After opt-in')->sole()->status)->toBe('queued');
 });
+
+it('limits new sends per organization without charging duplicate submissions', function () {
+    [$tenant, $actor] = makeSmsAdmin();
+    [$otherTenant, $otherActor] = makeSmsAdmin();
+    $colleague = User::factory()->create(['tenant_id' => $tenant->id]);
+    $from = '+12025550131';
+    $otherFrom = '+12025550132';
+    seedDid($from, $tenant->id);
+    seedDid($otherFrom, $otherTenant->id);
+    config([
+        'nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.sms_per_tenant_minute' => 1,
+    ]);
+    $api = \Illuminate\Support\Facades\Http::class;
+    $api::preventStrayRequests();
+
+    $first = ['from' => $from, 'to' => '+12025550133', 'body' => 'First', 'dispatch_id' => (string) Str::uuid()];
+    $this->actingAs($actor)->post(route('sms.compose'), $first)->assertRedirect();
+    $this->post(route('sms.compose'), $first)->assertRedirect();
+    expect(SmsMessage::query()->count())->toBe(1);
+
+    $second = array_replace($first, ['to' => '+12025550134', 'dispatch_id' => (string) Str::uuid()]);
+    $this->actingAs($colleague)->post(route('sms.compose'), $second)
+        ->assertSessionHasErrors(['body' => 'sms.rate_limited']);
+    expect(SmsMessage::query()->count())->toBe(1);
+
+    $this->actingAs($otherActor)->post(route('sms.compose'), array_replace($second, ['from' => $otherFrom]))
+        ->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->travel(61)->seconds();
+    $this->actingAs($colleague)->post(route('sms.compose'), $second)
+        ->assertRedirect()->assertSessionDoesntHaveErrors();
+    expect(SmsMessage::query()->count())->toBe(3);
+    $api::assertNothingSent();
+});

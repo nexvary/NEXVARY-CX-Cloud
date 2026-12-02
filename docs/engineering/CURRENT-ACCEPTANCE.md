@@ -169,3 +169,7 @@ Queued dispatch, duplicate prevention and retry passed with a synthetic provider
 ## M14 Message consent
 
 Signed opt-out and opt-in, scoped enforcement and older callback handling passed. Bilingual browser checks confirmed that an opted-out conversation cannot be replied to.
+
+## M14 Message limits
+
+The configurable organization limit passed tenant isolation, duplicate submission and recovery checks. Both browser locales displayed the limit when sending was blocked. Continue with the native inbox.

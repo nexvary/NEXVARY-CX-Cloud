@@ -633,7 +633,8 @@
     "status_unconfirmed": "Delivery unconfirmed",
     "status_delivered": "Delivered",
     "status_failed": "Failed",
-    "opted_out": "This recipient has opted out of messages from this number."
+    "opted_out": "This recipient has opted out of messages from this number.",
+    "rate_limited": "The organization has reached its messaging limit. Try again shortly."
   },
   "rtc": {
     "title": "Browser SIP registration",
