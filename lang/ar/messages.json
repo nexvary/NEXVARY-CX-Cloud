@@ -631,6 +631,19 @@
     "missing_audio": "ملف الإعلان الصوتي غير متاح.",
     "pages": "صفحات الإعلانات الصوتية"
   },
+  "fax": {
+    "title": "صناديق الفاكس",
+    "inbox_name": "اسم الصندوق",
+    "create_inbox": "إنشاء صندوق",
+    "storage_unavailable": "مساحة تخزين الفاكس غير متاحة.",
+    "no_inboxes": "لا توجد صناديق فاكس بعد.",
+    "no_receipts": "لا توجد رسائل فاكس واردة بعد.",
+    "received": "تم الاستلام",
+    "failed": "تعذّر الاستلام",
+    "page_count": "{{count}} صفحة",
+    "download_tiff": "تنزيل ملف TIFF",
+    "pages": "صفحات الفاكس"
+  },
   "conference": {
     "title": "المؤتمرات الداخلية",
     "enabled": "الاتصال بالمؤتمرات الداخلية مفعّل.",
@@ -711,6 +724,7 @@
     "node_trigger": "مكالمة واردة",
     "node_hangup": "إنهاء المكالمة",
     "node_extension": "امتداد",
+    "node_fax": "صندوق فاكس",
     "node_announcement": "إعلان صوتي",
     "node_voicemail": "بريد صوتي",
     "node_ivr": "قائمة الرد الآلي",

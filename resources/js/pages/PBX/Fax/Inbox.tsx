@@ -1,0 +1,37 @@
+import { Head, Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
+import AppLayout from '@/layouts/AppLayout';
+import { FaxPagination, type FaxInbox, type FaxPage } from './Index';
+
+type Receipt = { id: string; received: boolean; pages: number; finished_at: string };
+
+export default function FaxInboxPage({ inbox, receipts }: { inbox: FaxInbox; receipts: FaxPage<Receipt> }) {
+  const { t, i18n } = useTranslation();
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <AppLayout title={inbox.name}>
+      <Head title={inbox.name} />
+      <header className="nx-page-header flex items-center justify-between gap-3">
+        <h1 className="nx-page-title" dir="auto">{inbox.name}</h1>
+        <Link href="/pbx/fax" className="nx-btn-secondary">{t('fax.title')}</Link>
+      </header>
+      <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        {receipts.data.length === 0 && <p className="nx-card p-4">{t('fax.no_receipts')}</p>}
+        <ul className="space-y-3">
+          {receipts.data.map(receipt => <li key={receipt.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <time dateTime={receipt.finished_at}>{date.format(new Date(receipt.finished_at))}</time>
+              <p className="text-sm text-nx-secondary">
+                {t(receipt.received ? 'fax.received' : 'fax.failed')}{receipt.received && ` · ${t('fax.page_count', { count: receipt.pages })}`}
+              </p>
+            </div>
+            {receipt.received && <a className="nx-btn-secondary" href={`/pbx/fax/${inbox.id}/${receipt.id}/download`}>
+              {t('fax.download_tiff')}
+            </a>}
+          </li>)}
+        </ul>
+        <FaxPagination page={receipts} />
+      </div>
+    </AppLayout>
+  );
+}

@@ -7,6 +7,7 @@ use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Models\IvrMenu;
 use App\Models\PbxAnnouncement;
+use App\Models\PbxFaxInbox;
 use App\Models\RingGroup;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
@@ -19,6 +20,7 @@ class FlowGraph
         'extension' => Extension::class,
         'voicemail' => Extension::class,
         'announcement' => PbxAnnouncement::class,
+        'fax' => PbxFaxInbox::class,
         'ivr' => IvrMenu::class,
         'ring_group' => RingGroup::class,
         'queue' => CallQueue::class,
@@ -30,6 +32,7 @@ class FlowGraph
         'extension' => ['resource'],
         'voicemail' => ['resource'],
         'announcement' => ['resource', 'next'],
+        'fax' => ['resource'],
         'ivr' => ['resource'],
         'ring_group' => ['resource'],
         'queue' => ['resource'],

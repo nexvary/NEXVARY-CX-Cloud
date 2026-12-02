@@ -631,6 +631,19 @@
     "missing_audio": "The announcement audio is unavailable.",
     "pages": "Announcement pages"
   },
+  "fax": {
+    "title": "Fax inboxes",
+    "inbox_name": "Inbox name",
+    "create_inbox": "Create inbox",
+    "storage_unavailable": "Fax storage is unavailable.",
+    "no_inboxes": "No fax inboxes yet.",
+    "no_receipts": "No fax receipts yet.",
+    "received": "Received",
+    "failed": "Reception failed",
+    "page_count": "{{count}} pages",
+    "download_tiff": "Download TIFF",
+    "pages": "Fax pages"
+  },
   "conference": {
     "title": "Internal conferences",
     "enabled": "Internal conference dialing is enabled.",
@@ -711,6 +724,7 @@
     "node_trigger": "Incoming call",
     "node_hangup": "End call",
     "node_extension": "Extension",
+    "node_fax": "Fax inbox",
     "node_announcement": "Announcement",
     "node_voicemail": "Voicemail",
     "node_ivr": "IVR menu",

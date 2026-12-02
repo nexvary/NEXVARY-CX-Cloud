@@ -272,8 +272,12 @@ Scoped uploads accepted bounded PCM WAV files and rejected malformed files. Prot
 
 ## M18 Announcement workflow playback
 
-Two published workflows played the expected synthetic audio over authenticated SIP and continued to the next node. The isolated switch kept organization audio separate. Scoped resource selection, simulation and missing-media rejection passed. PHP passed 433 tests and 4,548 assertions. Bilingual Chromium saved and simulated the announcement branch. The Android editor compiled and 57 unit tests passed. Continue with the remaining call features.
+Two published workflows played the expected synthetic audio over authenticated SIP and continued to the next node. The isolated switch kept organization audio separate. Scoped resource selection, simulation and missing-media rejection passed. PHP passed 433 tests and 4,548 assertions. Bilingual Chromium saved and simulated the announcement branch. The Android editor compiled, 57 unit tests passed and the hosted emulator passed. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46830051268)
 
 ## M18 Isolated SIP voicemail deposit
 
 The managed route answered a synthetic SIP call and recorded the caller audio in the selected organization mailbox. The stored WAV contained the source test tone. The other organization mailbox did not contain the message. Routing excludes disabled mailboxes. PHP passed 434 tests and 4,561 assertions. Earlier checkpoints cover protected playback, read state and deletion. Continue with the remaining call features.
+
+## M18 Fax inbox and native reception
+
+Bilingual Chromium created scoped inboxes and confirmed foreign access returned 404. The isolated fax engine received a synthetic one-page transfer through internal media and an authenticated G.711 SIP call. The native SIP call record produced a single scoped receipt through authenticated ingestion. The authorized download passed, and failed, missing and foreign documents were rejected. PHP passed 436 tests and 4,612 assertions. Android passed 57 unit tests. T.38, PDF conversion, outbound delivery, retry and independent endpoint interoperability remain open.

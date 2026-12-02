@@ -101,6 +101,13 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── PBX ───────────────────────────────────────────────────────────────
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
+        Route::get('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'index'])->name('fax.index');
+        Route::post('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'store'])
+            ->middleware('throttle:6,1,pbx-fax-inbox:')->name('fax.store');
+        Route::get('/fax/{inbox}', [\App\Http\Controllers\PBX\FaxController::class, 'show'])
+            ->whereUuid('inbox')->name('fax.show');
+        Route::get('/fax/{inbox}/{receipt}/download', [\App\Http\Controllers\PBX\FaxController::class, 'download'])
+            ->whereUuid(['inbox', 'receipt'])->middleware('throttle:24,1,pbx-fax-download:')->name('fax.download');
         Route::get('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'index'])->name('announcements.index');
         Route::post('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'store'])
             ->middleware('throttle:6,1,pbx-announcement-upload:')->name('announcements.store');

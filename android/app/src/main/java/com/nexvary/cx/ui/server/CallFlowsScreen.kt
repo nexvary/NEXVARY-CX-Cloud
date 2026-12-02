@@ -59,7 +59,7 @@ import retrofit2.HttpException
 @HiltViewModel
 class CallFlowsViewModel @Inject constructor(internal val api: CallFlowApiService) : ViewModel()
 
-private val nodeKinds = listOf("extension", "voicemail", "announcement", "ivr", "ring_group", "queue", "schedule", "hangup")
+private val nodeKinds = listOf("extension", "voicemail", "announcement", "fax", "ivr", "ring_group", "queue", "schedule", "hangup")
 private val resourceKinds = nodeKinds.filterNot { it == "hangup" }.toSet()
 private data class PublicationTarget(val version: Int, val rollback: Boolean, val operation: String = UUID.randomUUID().toString())
 

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export type FlowNodeType = 'trigger' | 'hangup' | 'extension' | 'voicemail' | 'announcement' | 'ivr' | 'ring_group' | 'queue' | 'schedule';
+export type FlowNodeType = 'trigger' | 'hangup' | 'extension' | 'voicemail' | 'announcement' | 'fax' | 'ivr' | 'ring_group' | 'queue' | 'schedule';
 export type FlowEdge = 'next' | 'otherwise';
 export interface FlowNode { id: string; type: FlowNodeType; next?: string; otherwise?: string; resource?: string; x?: number; y?: number }
 export interface FlowGraph { version: 1; start: string; nodes: FlowNode[] }

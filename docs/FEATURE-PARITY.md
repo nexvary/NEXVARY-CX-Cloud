@@ -6,8 +6,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 | Status | Count |
 | --- | ---: |
-| Missing | 48 |
-| Partial | 115 |
+| Missing | 41 |
+| Partial | 122 |
 | Implemented | 0 |
 | Verified | 59 |
 | Blocked | 4 |
@@ -18,7 +18,7 @@ This public summary tracks the engineering status of the 226 stable requirement 
 | CX02 | — | CX02-001, CX02-004, CX02-007, CX02-008, CX02-009, CX02-011, CX02-012, CX02-013, CX02-014, CX02-016, CX02-017 | — | CX02-002, CX02-003, CX02-005, CX02-006, CX02-010, CX02-015, CX02-018, CX02-019, CX02-020, CX02-022, CX02-023, CX02-024, CX02-025 | CX02-021 |
 | CX03 | CX03-011, CX03-012 | CX03-001, CX03-003, CX03-005, CX03-007, CX03-009, CX03-010, CX03-013, CX03-015 | — | CX03-002, CX03-004, CX03-006, CX03-008, CX03-014 | — |
 | CX04 | CX04-015, CX04-016, CX04-017 | CX04-001, CX04-002, CX04-003, CX04-004, CX04-005, CX04-006, CX04-009, CX04-010, CX04-011, CX04-013, CX04-014 | — | CX04-007, CX04-008, CX04-012 | — |
-| CX05 | CX05-001, CX05-002, CX05-003, CX05-004, CX05-005, CX05-006, CX05-007, CX05-008, CX05-009 | — | — | — | — |
+| CX05 | CX05-002, CX05-005 | CX05-001, CX05-003, CX05-004, CX05-006, CX05-007, CX05-008, CX05-009 | — | — | — |
 | CX06 | CX06-007, CX06-008, CX06-011 | CX06-001, CX06-002, CX06-003, CX06-004, CX06-005, CX06-006, CX06-009, CX06-010 | — | — | CX06-012 |
 | CX07 | CX07-006, CX07-007, CX07-008, CX07-012 | CX07-003, CX07-005, CX07-009, CX07-011, CX07-014, CX07-015, CX07-016, CX07-017, CX07-018, CX07-019 | — | CX07-001, CX07-002, CX07-004, CX07-010, CX07-013 | — |
 | CX08 | CX08-008, CX08-009, CX08-011, CX08-013 | CX08-001, CX08-002, CX08-003, CX08-005, CX08-007, CX08-010, CX08-012, CX08-015, CX08-016 | — | CX08-004, CX08-006, CX08-014 | — |
@@ -39,6 +39,8 @@ M16 scoped billing, mobile administration and switch admission advanced CX08 and
 M17 web, isolated switch and scoped native workflow checks advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-native-visual-workflows)
 
 M18 isolated SIP deposit and protected playback verified CX04-012. Scoped native voicemail advanced CX10. Opt-in voicemail email notices advanced CX04-013 and isolated audio conferences advanced CX04-011. Protected announcement uploads and SIP workflow playback advanced CX03-015 and CX11-012. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-announcement-workflow-playback)
+
+M18 tenant fax inboxes, native reception and authorized TIFF delivery advanced CX05. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-fax-inbox-and-native-reception)
 
 ## Historical evidence index
 

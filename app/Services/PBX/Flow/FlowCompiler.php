@@ -5,8 +5,10 @@ namespace App\Services\PBX\Flow;
 use App\Models\BusinessHours;
 use App\Models\Extension;
 use App\Models\PbxAnnouncement;
+use App\Models\PbxFaxInbox;
 use App\Services\PBX\AnnouncementMedia;
 use App\Services\PBX\BusinessHoursDialplan;
+use App\Services\PBX\FaxInbox;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\VoicemailMailbox;
 use DOMDocument;
@@ -20,6 +22,7 @@ class FlowCompiler
         private readonly FlowGraph $graph,
         private readonly BusinessHoursDialplan $hours,
         private readonly AnnouncementMedia $media,
+        private readonly FaxInbox $fax,
     ) {}
 
     public static function entry(string $id): string
@@ -94,6 +97,21 @@ class FlowCompiler
     {
         if ($node['type'] === 'hangup') {
             $this->action($condition, 'hangup', 'NORMAL_CLEARING');
+            return;
+        }
+        if ($node['type'] === 'fax') {
+            $inbox = PbxFaxInbox::forTenant($tenant)->where('enabled', true)->find($node['resource']);
+            if ($inbox === null) {
+                $this->unavailable();
+            }
+            $this->action($condition, 'set', 'domain_name='.$domain);
+            $this->action($condition, 'set', 'nexvary_tenant_id='.$tenant);
+            $this->action($condition, 'set', 'nexvary_fax_inbox='.$inbox->id);
+            $this->action($condition, 'set', 'fax_enable_t38=false');
+            $this->action($condition, 'answer', '');
+            $this->action($condition, 'rxfax', $this->fax->destination($inbox));
+            $this->action($condition, 'hangup', 'NORMAL_CLEARING');
+
             return;
         }
         if (in_array($node['type'], ['extension', 'voicemail'], true)) {

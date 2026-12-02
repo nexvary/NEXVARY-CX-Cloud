@@ -342,6 +342,7 @@
     <string name="call_flow_remove_node">إزالة العقدة</string>
     <string name="call_flow_trigger">مكالمة واردة</string>
     <string name="call_flow_extension">امتداد</string>
+    <string name="call_flow_fax">صندوق فاكس</string>
     <string name="call_flow_announcement">إعلان صوتي</string>
     <string name="call_flow_voicemail">بريد صوتي</string>
     <string name="call_flow_ivr">قائمة الرد الآلي</string>
