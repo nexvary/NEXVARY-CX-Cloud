@@ -1,7 +1,10 @@
 <?php
 
+use App\Models\Extension;
+use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\RingGroupProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
@@ -177,4 +180,46 @@ it('lists and revokes only devices belonging to the signed-in browser account', 
     $this->assertModelExists($grant->accessToken);
     $this->assertModelExists($foreign->accessToken);
     $this->assertModelMissing($own->accessToken);
+});
+
+it('enrolls only ring-group management and scopes mobile publishing and destinations to the tenant', function () {
+    $foreign = Tenant::factory()->create();
+    $owned = Extension::factory()->create(['tenant_id' => $this->admin->tenant_id, 'number' => '5611', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '5612', 'enabled' => true]);
+    $foreignGroup = RingGroup::factory()->create(['tenant_id' => $foreign->id]);
+    $provisioning = Mockery::mock(RingGroupProvisioningService::class);
+    $provisioning->shouldReceive('provision')->twice()->withArgs(fn (RingGroup $group) => $group->tenant_id === $this->admin->tenant_id);
+    $provisioning->shouldReceive('deprovision')->once()->withArgs(fn (RingGroup $group) => $group->tenant_id === $this->admin->tenant_id);
+    app()->instance(RingGroupProvisioningService::class, $provisioning);
+
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/ring-groups', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $token = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token)->abilities)->toBe(['mobile', 'mobile.ring-groups.manage']);
+    $endpoint = '/api/mobile/v1/ring-groups';
+    $payload = ['name' => 'Synthetic ring group', 'extension' => '5600', 'strategy' => 'sequential', 'enabled' => true];
+
+    auth()->forgetGuards();
+    $this->withToken($token)->getJson($endpoint)->assertOk()->assertJsonCount(0, 'data')
+        ->assertJsonPath('options.extension.0.value', $owned->number)->assertJsonCount(1, 'options.extension');
+    auth()->forgetGuards();
+    $this->postJson($endpoint, $payload + ['members' => ['5612']])->assertUnprocessable()->assertJsonValidationErrors('members.0');
+    auth()->forgetGuards();
+    $group = $this->postJson($endpoint, $payload + ['members' => [$owned->number]])->assertCreated()
+        ->assertJsonPath('enabled', true)->assertJsonPath('members.0.number', $owned->number)->json();
+
+    auth()->forgetGuards();
+    $this->patchJson($endpoint.'/'.$group['id'], ['enabled' => false])
+        ->assertOk()->assertJsonPath('enabled', false)->assertJsonPath('members.0.number', $owned->number);
+    auth()->forgetGuards();
+    $this->deleteJson($endpoint.'/'.$foreignGroup->id)->assertNotFound();
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/trunks')->assertForbidden();
+    auth()->forgetGuards();
+    $this->deleteJson($endpoint.'/'.$group['id'])->assertOk();
+    $this->assertSoftDeleted('ring_groups', ['id' => $group['id']]);
 });

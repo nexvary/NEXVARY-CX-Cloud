@@ -301,7 +301,10 @@ it('IVR name must be unique', function () {
 // ── Ring Groups ───────────────────────────────────────────────────────────────
 
 it('admin can create a ring group with members', function () {
-    [, $user] = pbxAdmin();
+    [$tenant, $user] = pbxAdmin();
+    foreach (['1001', '1002', '1003'] as $number) {
+        Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number]);
+    }
     $pbx = mockPbx();
     $pbx->shouldReceive('reloadDialplan')->once()->andReturn(true);
 
@@ -321,7 +324,10 @@ it('admin can create a ring group with members', function () {
 });
 
 it('admin can update a ring group and members are replaced', function () {
-    [, $user] = pbxAdmin();
+    [$tenant, $user] = pbxAdmin();
+    foreach (['1001', '1002', '1003'] as $number) {
+        Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number]);
+    }
     $pbx = mockPbx();
     $pbx->shouldReceive('reloadDialplan')->twice()->andReturn(true);
 

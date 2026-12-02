@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\Trunk;
 use App\Models\User;
+use App\Services\Mobile\ManagementScope;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
@@ -77,6 +78,8 @@ class MobileController extends Controller
                     && $user->tokenCan('mobile.organizations.manage'),
                 'device_management' => $user->hasAnyRole(['admin', 'superadmin'])
                     && ($user->tokenCan('mobile.devices.manage') || $user->tokenCan('mobile.admin')),
+                'ring_group_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::RingGroups->ability()),
                 'platform_diagnostics' => $platform,
             ],
             'monitoring' => $platform ? $monitor->latest() : [
@@ -300,6 +303,7 @@ class MobileController extends Controller
             'payload' => $payload,
             'expires_at' => $expiresAt,
             'can_pair_organizations' => $request->user()->hasRole('superadmin'),
+            'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
         ])->toResponse($request)->header('Cache-Control', 'no-store');
     }
 
@@ -319,27 +323,32 @@ class MobileController extends Controller
 
     public function generateExtensionPairingToken(Request $request): JsonResponse
     {
-        return $this->generateManagementPairingToken($request, 'extensions');
+        return $this->generateManagementPairingToken($request, ManagementScope::Extensions);
     }
 
     public function generateTrunkPairingToken(Request $request): JsonResponse
     {
-        return $this->generateManagementPairingToken($request, 'trunks');
+        return $this->generateManagementPairingToken($request, ManagementScope::Trunks);
     }
 
     public function generateOrganizationPairingToken(Request $request): JsonResponse
     {
         abort_unless($request->user()->hasRole('superadmin'), 403);
 
-        return $this->generateManagementPairingToken($request, 'organizations');
+        return $this->generateManagementPairingToken($request, ManagementScope::Organizations);
     }
 
     public function generateDeviceManagementPairingToken(Request $request): JsonResponse
     {
-        return $this->generateManagementPairingToken($request, 'devices');
+        return $this->generateManagementPairingToken($request, ManagementScope::Devices);
     }
 
-    private function generateManagementPairingToken(Request $request, string $scope): JsonResponse
+    public function generateRingGroupPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::RingGroups);
+    }
+
+    private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse
     {
         $user = $request->user();
         abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403, __('messages.mobile_pair_mfa_required'));
@@ -360,8 +369,8 @@ class MobileController extends Controller
             abort_unless($this->canManagePairing($current, $scope)
                 && (int) $current->mfa_generation === (int) $user->mfa_generation
                 && hash_equals($current->password, $user->password), 403);
-            $token = $current->createToken("pairing-{$scope}", ['mobile.pair', "mobile.pair.{$scope}"], $expiresAt);
-            $this->auditManagementPairing($request, "mobile.{$scope}.pairing_issued");
+            $token = $current->createToken('pairing-'.$scope->value, ['mobile.pair', $scope->pairingAbility()], $expiresAt);
+            $this->auditManagementPairing($request, 'mobile.'.$scope->value.'.pairing_issued');
 
             return $token;
         });
@@ -407,8 +416,8 @@ class MobileController extends Controller
 
         $user = $request->user();
         $pairing = $user->currentAccessToken();
-        $scope = collect(['extensions', 'trunks', 'organizations', 'devices'])
-            ->first(fn (string $name) => in_array("mobile.pair.{$name}", $pairing->abilities, true));
+        $scope = collect(ManagementScope::cases())
+            ->first(fn (ManagementScope $candidate) => in_array($candidate->pairingAbility(), $pairing->abilities, true));
         $elevated = $scope !== null;
         $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
         $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {
@@ -418,15 +427,15 @@ class MobileController extends Controller
                 ->where('expires_at', '>', now())->delete();
             abort_unless($consumed === 1, 401);
 
-            $abilities = $elevated ? ['mobile', "mobile.{$scope}.manage"] : ['mobile'];
+            $abilities = $scope === null ? ['mobile'] : ['mobile', $scope->ability()];
 
             $deviceToken = $current->createToken(
                 'device-' . substr(md5($request->input('device_id')), 0, 8) . ': ' . Str::squish($request->input('device_name')),
                 $abilities,
                 $expiresAt,
             );
-            if ($elevated) {
-                $this->auditManagementPairing($request, "mobile.{$scope}.device_enrolled");
+            if ($scope !== null) {
+                $this->auditManagementPairing($request, 'mobile.'.$scope->value.'.device_enrolled');
             }
 
             return $deviceToken;
@@ -440,10 +449,17 @@ class MobileController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
-    private function canManagePairing(User $user, string $scope): bool
+    private function canManagePairing(User $user, ManagementScope $scope): bool
     {
-        return $user->mfa_enabled && $user->hasAnyRole(['admin', 'superadmin'])
-            && ($scope !== 'organizations' || $user->hasRole('superadmin'));
+        if (!$user->mfa_enabled || !$user->hasAnyRole(['admin', 'superadmin'])) {
+            return false;
+        }
+
+        return match ($scope) {
+            ManagementScope::Organizations => $user->hasRole('superadmin'),
+            ManagementScope::RingGroups => $user->tenant_id !== null && !PbxMode::fusionPbx(),
+            default => true,
+        };
     }
 
     private function auditManagementPairing(Request $request, string $action): void

@@ -263,6 +263,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware('throttle:6,1')->name('devices.pair.organizations');
         Route::post('/devices/pair/devices', [\App\Http\Controllers\API\MobileController::class, 'generateDeviceManagementPairingToken'])
              ->middleware('throttle:6,1')->name('devices.pair.devices');
+        Route::post('/devices/pair/ring-groups', [\App\Http\Controllers\API\MobileController::class, 'generateRingGroupPairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.ring-groups');
         Route::get('/devices/inventory', [\App\Http\Controllers\API\MobileController::class, 'listDevices'])
              ->name('devices.inventory');
         Route::delete('/devices/{tokenId}', [\App\Http\Controllers\API\MobileController::class, 'revokeDevice'])

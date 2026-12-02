@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\Install\Installation;
+use App\Services\Mobile\ManagementScope;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\SipProfileService;
@@ -61,14 +62,18 @@ class AppServiceProvider extends ServiceProvider
             if (in_array('mobile.pair', $abilities, true) && ! request()->routeIs('mobile.pair.exchange')) {
                 return false;
             }
-            $management = ['mobile.admin', 'mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.devices.manage'];
+            $management = ['mobile.admin', ...ManagementScope::abilities()];
             if (array_intersect($management, $abilities) && !$user->hasAnyRole(['admin', 'superadmin'])) {
                 return false;
             }
-            if (in_array('mobile.organizations.manage', $abilities, true) && !$user->hasRole('superadmin')) {
+            if (in_array(ManagementScope::Organizations->ability(), $abilities, true) && !$user->hasRole('superadmin')) {
                 return false;
             }
-            if (in_array('mobile.devices.manage', $abilities, true) && !$user->mfa_enabled) {
+            if (array_intersect([ManagementScope::Devices->ability(), ManagementScope::RingGroups->ability()], $abilities)
+                && !$user->mfa_enabled) {
+                return false;
+            }
+            if (in_array(ManagementScope::RingGroups->ability(), $abilities, true) && $user->tenant_id === null) {
                 return false;
             }
 

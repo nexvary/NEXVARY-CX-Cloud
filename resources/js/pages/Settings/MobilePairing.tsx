@@ -10,6 +10,7 @@ interface Props {
     payload: string;
     expires_at: string;
     can_pair_organizations?: boolean;
+    can_pair_ring_groups?: boolean;
 }
 
 interface PairedDevice {
@@ -100,6 +101,20 @@ export default function MobilePairing(standard: Props) {
     const { qr_data_uri, payload, expires_at } = elevated ?? standard;
     const [copied, setCopied] = useState(false);
     const organizations = i18n.language.startsWith('ar') ? 'إدارة المؤسسات' : 'Organization management';
+    const scopeTitles: Record<string, string> = {
+        extensions: t('mobile_pair_admin_active'),
+        trunks: t('mobile_pair_trunks_active'),
+        devices: t('mobile_pair_devices_active'),
+        organizations,
+        'ring-groups': t('mobile_pair_ring_groups_active'),
+    };
+    const scopeActions: Record<string, string> = {
+        extensions: t('mobile_pair_admin'),
+        trunks: t('mobile_pair_trunks_button'),
+        devices: t('mobile_pair_devices'),
+        organizations,
+        'ring-groups': t('mobile_pair_ring_groups'),
+    };
 
     const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
         hour: '2-digit',
@@ -164,7 +179,7 @@ export default function MobilePairing(standard: Props) {
                     className="rounded-2xl p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated && <strong>{issuedScope === 'organizations' ? organizations : t(issuedScope === 'devices' ? 'mobile_pair_devices_active' : issuedScope === 'trunks' ? 'mobile_pair_trunks_active' : 'mobile_pair_admin_active')}</strong>}
+                    {elevated && <strong>{scopeTitles[issuedScope]}</strong>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -206,6 +221,7 @@ export default function MobilePairing(standard: Props) {
                             <select className="nx-input" value={scope} onChange={event => setScope(event.target.value)}>
                                 {!fusionPbx && <option value="extensions">{t('mobile_pair_extensions')}</option>}
                                 {!fusionPbx && <option value="trunks">{t('mobile_pair_trunks')}</option>}
+                                {standard.can_pair_ring_groups && <option value="ring-groups">{t('mobile_pair_ring_groups')}</option>}
                                 <option value="devices">{t('mobile_pair_devices')}</option>
                                 {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
                             </select>
@@ -222,7 +238,7 @@ export default function MobilePairing(standard: Props) {
                         </label>
                         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
                         <button type="submit" disabled={pending} className="nx-btn-primary">
-                            {scope === 'organizations' ? organizations : t(scope === 'devices' ? 'mobile_pair_devices' : scope === 'trunks' ? 'mobile_pair_trunks_button' : 'mobile_pair_admin')}
+                            {scopeActions[scope]}
                         </button>
                     </form>
                 )}

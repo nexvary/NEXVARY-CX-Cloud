@@ -462,6 +462,8 @@
   },
   "mobile_pair_devices": "إدارة الأجهزة",
   "mobile_pair_devices_active": "رمز الإقران لإدارة الأجهزة",
+  "mobile_pair_ring_groups": "إدارة مجموعات الرنين",
+  "mobile_pair_ring_groups_active": "رمز الإقران لإدارة مجموعات الرنين",
   "device_inventory": {
     "title": "الأجهزة المقترنة",
     "refresh": "تحديث",

@@ -3,9 +3,11 @@
 use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
 use App\Http\Controllers\PBX\ExtensionController;
+use App\Http\Controllers\PBX\RingGroupController;
 use App\Http\Controllers\API\StatusController;
 use App\Http\Controllers\Settings\OrganizationController;
 use App\Http\Middleware\RequireLocalPbx;
+use App\Services\Mobile\ManagementScope;
 use Illuminate\Support\Facades\Route;
 
 // ── Public health / status ────────────────────────────────────────────────
@@ -69,6 +71,15 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         });
     Route::get('/calls/active', [MobileController::class, 'activeCalls'])->middleware(RequireLocalPbx::class)->name('calls.active');
     Route::get('/calls',        [MobileController::class, 'callHistory'])->name('calls');
+
+    Route::prefix('ring-groups')->name('ring-groups.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::RingGroups->ability(), 'nexvary.admin', 'throttle:30,1',
+    ])->group(function () {
+        Route::get('/', [RingGroupController::class, 'mobileIndex'])->name('index');
+        Route::post('/', [RingGroupController::class, 'store'])->name('store');
+        Route::patch('/{ringGroup}', [RingGroupController::class, 'update'])->whereUuid('ringGroup')->name('update');
+        Route::delete('/{ringGroup}', [RingGroupController::class, 'destroy'])->whereUuid('ringGroup')->name('destroy');
+    });
 
     // SMS — tenant isolation enforced via BelongsToTenant global scope
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');

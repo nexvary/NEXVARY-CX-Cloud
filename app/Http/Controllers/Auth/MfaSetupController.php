@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Mobile\ManagementScope;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -189,14 +190,11 @@ class MfaSetupController extends Controller
         $wasEnabled = $user->mfa_enabled;
         $generation = (int) $user->mfa_generation + 1;
         $user->forceFill($updates + ['mfa_generation' => $generation])->saveOrFail();
-        $user->tokens()->where(fn ($tokens) => $tokens
-            ->whereJsonContains('abilities', 'mobile.pair')
-            ->orWhereJsonContains('abilities', 'mobile.admin')
-            ->orWhereJsonContains('abilities', 'mobile.devices.manage')
-            ->orWhereJsonContains('abilities', 'mobile.extensions.manage')
-            ->orWhereJsonContains('abilities', 'mobile.trunks.manage')
-            ->orWhereJsonContains('abilities', 'mobile.organizations.manage'))
-            ->delete();
+        $user->tokens()->where(function ($tokens) {
+            foreach (['mobile.pair', 'mobile.admin', ...ManagementScope::abilities()] as $ability) {
+                $tokens->orWhereJsonContains('abilities', $ability);
+            }
+        })->delete();
 
         $action = match (true) {
             !$user->mfa_enabled => 'mfa.disabled',

@@ -134,3 +134,9 @@ Local PHP/PostgreSQL passed 373 tests and 3,048 assertions. Two independent brow
 The native server screen shows paired-device inventory only when the current server response grants that capability. Successful revocation refreshes the device's access. An expired or revoked bearer prompts a fresh pairing code. Successful pairing obtains fresh capabilities and keeps the existing protection against carrying a former account's SIP settings into a new pairing.
 
 Local SDK 35 and JDK 17 compiled the debug app and its instrumentation APK. All 57 Android JVM tests passed, including device revocation and the re-pair status. The Android workflow includes an emulator scenario for the new dialog. Exact-revision emulator execution remains a separate hosted check. Continue with M06 native ring groups.
+
+## M06 Ring-group API checkpoint
+
+CX04-002 and CX10-017 gained a versioned ring-group API with a dedicated MFA pairing ability. The API shares web validation and switch provisioning. Listing and destination choices are tenant-scoped. Create, edit, publish, disable and delete use that shared path. A sparse publish or disable request preserves existing membership.
+
+Local PHP/PostgreSQL passed 374 tests and 3,070 assertions. Forty-seven focused tests and 349 assertions covered scoped pairing and edits, foreign group and member rejection, fallback choices, unrelated privilege denial and compatibility with the web workflow. These HTTP tests exercised the application with a simulated switch. Frontend build, type checking, lint and localization passed. Continue with the Android editor and live switch acceptance.

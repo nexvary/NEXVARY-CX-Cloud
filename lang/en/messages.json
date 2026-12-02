@@ -462,6 +462,8 @@
   },
   "mobile_pair_devices": "Device management",
   "mobile_pair_devices_active": "Device management pairing code",
+  "mobile_pair_ring_groups": "Ring group management",
+  "mobile_pair_ring_groups_active": "Ring group management pairing code",
   "device_inventory": {
     "title": "Paired devices",
     "refresh": "Refresh",
