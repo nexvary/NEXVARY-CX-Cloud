@@ -337,3 +337,7 @@ The Gradle inventory task listed direct and transitive versions in a fixture and
 ## Platform administrator scope across web and mobile
 
 Organization and account management, platform pairing and the host restart route use the existing platform-administrator rule. A tenant-bound administrator with a legacy superadmin role retained access to their own organization and account pages. Bilingual Chromium omitted platform controls and foreign records. API checks rejected a tenant-bound mobile grant and accepted a platform grant. The switch restart was not called. PHP passed 448 tests and 5,024 assertions.
+
+## M19 Audit metadata checkpoints
+
+The operator command generated a monthly checkpoint for one organization and verified it against a trusted digest. The fixture detected changed and deleted event metadata. Foreign events and retention of detail fields preserved the digest. The command rejected an open UTC month and invalid inputs. PHP passed 450 tests and 5,048 assertions. Independent custody and verification on the pinned host remain open. [Operator guide](../V1_OPERATOR_GUIDE.md#audit-metadata-checkpoints)

@@ -66,6 +66,12 @@ With the key installed, the updater requires the detached signature and records 
 
 The current test build adds IVR destinations for ring groups and FIFO queues with measured two-way SIP audio. Its queue test uses a scripted dequeue. App-managed agent sign-in and allocation, native call-to-CDR correlation, and authorized carrier and Android device acceptance are open. [Development and test evidence](DEVELOPMENT-LOG.md) · [Known acceptance limits](ACCEPTANCE-BLOCKERS.md) · [Security review](security/THREAT-MODEL.md)
 
+## Audit metadata checkpoints
+
+For an organization and a completed UTC month, generate an audit checkpoint with `php artisan nexvary:audit:checkpoint ORGANIZATION_UUID YYYY-MM`. Keep the JSON in approved storage outside the application database. Compare the current metadata with the trusted digest using `php artisan nexvary:audit:checkpoint ORGANIZATION_UUID YYYY-MM --expected=SHA256`. A mismatch returns a failing exit code. Use the original checkpoint independently of the environment being checked.
+
+Pruning expired audit detail preserves the checkpoint. The digest covers event identity, attribution, action, resource and creation time. Late entries, deletion and metadata changes require investigation. Store release and incident evidence under their existing access rules.
+
 ## Private call recording access
 
 The media endpoint serves a tenant's WAV when the authenticated administrator belongs to that tenant and its CDR links the exact file `<recordings root>/<tenant UUID>/<FreeSWITCH call UUID>.wav`. On native hosts, grant the application account traversal and read access to the authorized recording tree while retaining the engine's write access. The application container mounts the recording volume read-only. An alternate canonical recordings root can be configured with `FREESWITCH_RECORDINGS_DIR`. The endpoint supports HTTP byte ranges. Consent, capture and retention policies must be configured by the operator before recording live calls.

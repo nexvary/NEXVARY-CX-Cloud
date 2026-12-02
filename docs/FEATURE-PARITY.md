@@ -46,7 +46,7 @@ M18 isolated SMTP fax and voicemail notices advanced CX05-005 and CX06-007. [Cur
 
 M19 native detachment and fixture rollback advanced CX01-015. [Current result](engineering/CURRENT-ACCEPTANCE.md#m19-native-installation-detachment)
 
-M19 organization audit attribution, CSV export and audit detail retention advanced CX07-011. [Attribution and export](engineering/CURRENT-ACCEPTANCE.md#m19-organization-audit-attribution-and-export) · [Retention](engineering/CURRENT-ACCEPTANCE.md#m19-audit-detail-retention-and-hold)
+M19 organization audit attribution, CSV export, audit detail retention and monthly checkpoint verification advanced CX07-011. [Attribution and export](engineering/CURRENT-ACCEPTANCE.md#m19-organization-audit-attribution-and-export) · [Retention](engineering/CURRENT-ACCEPTANCE.md#m19-audit-detail-retention-and-hold) · [Checkpoint](engineering/CURRENT-ACCEPTANCE.md#m19-audit-metadata-checkpoints)
 
 M19 encrypted backup scheduling extends CX07-013 with fixture evidence. [Current result](engineering/CURRENT-ACCEPTANCE.md#m19-encrypted-native-backup-schedule)
 
