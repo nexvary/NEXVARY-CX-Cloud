@@ -107,4 +107,12 @@ Continue with M04 two-party secure media.
 
 ## M04 Managed Sofia startup checkpoint
 
-Docker startup writes the Sofia include in the form FreeSWITCH processes and upgrades its exact earlier generated form. The installer uses the same include layout. A real isolated FreeSWITCH restart replaced the earlier generated loader, and the application activated a TLS-only profile. A separate startup attempt refused to replace an operator-defined loader and preserved the file. The two-endpoint SRTP, certificate rejection, NAT and matching call record checks continue.
+Docker startup writes the Sofia include in the form FreeSWITCH processes and upgrades its exact earlier generated form. The installer uses the same include layout. A real isolated FreeSWITCH restart replaced the earlier generated loader, and the application activated a TLS-only profile. A separate startup attempt refused to replace an operator-defined loader and preserved the file.
+
+## M04 Two-party secure media
+
+CX02-012 and CX02-013 gained two-party evidence on a managed mandatory-SRTP profile. The profile lifecycle publishes and rolls back a tenant dialplan policy alongside the listener. Calls entering that profile require a secure audio offer and propagate mandatory SRTP to the bridged leg. Reapplying an existing profile generates the policy. Mixed-profile media and broader interrupted-operation recovery remain open.
+
+Local PHP/PostgreSQL passed 372 tests and 3,024 assertions, with 8 profile tests and 61 assertions on the final profile changes. Two Linphone endpoints independently verified TLS and enrolled on the managed switch. One endpoint registered through an isolated Linux source-NAT router. FreeSWITCH confirmed SRTP, and both packet counters advanced on both legs. The application stored the matching answered tenant CDR over authenticated HTTPS. The lab rejected an untrusted certificate, a plaintext listener connection and a clear RTP offer over TLS. Removing the test profile removed both generated configuration files.
+
+Continue with M05 sessions and devices.

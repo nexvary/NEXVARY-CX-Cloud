@@ -80,13 +80,17 @@ class SipProfileService
         $this->config->withSipProfileLock(function () use ($profile, $enabled, $settings, $deleting) {
             $previous = null;
             $snapshot = null;
+            $domain = null;
+            $mediaSnapshot = null;
+            $mediaPublished = false;
             $stopping = false;
             $published = false;
             $starting = false;
 
             try {
                 DB::transaction(function () use (
-                    $profile, $enabled, $settings, $deleting, &$previous, &$snapshot, &$stopping, &$published, &$starting,
+                    $profile, $enabled, $settings, $deleting, &$previous, &$snapshot, &$domain,
+                    &$mediaSnapshot, &$mediaPublished, &$stopping, &$published, &$starting,
                 ) {
                     $current = SipProfile::query()->lockForUpdate()->findOrFail($profile->id);
                     $previous = clone $current;
@@ -97,24 +101,34 @@ class SipProfileService
                         throw ValidationException::withMessages(['type' => 'Deactivate the SIP profile before changing its type.']);
                     }
 
-                    if ($current->enabled || $previous->enabled || $snapshot !== null) {
+                    $domain = Tenant::find($current->tenant_id)?->sipDomain();
+                    $mediaSnapshot = $domain === null ? null : $this->config->snapshotSipProfileMediaPolicy($previous, $domain);
+                    if ($current->enabled || $previous->enabled || $snapshot !== null || $mediaSnapshot !== null) {
                         $xml = $current->enabled ? $this->candidate($current) : null;
+                        $mediaPolicy = $current->enabled && $current->srtp_mode === 'mandatory'
+                            ? $this->config->renderSipProfileMediaPolicy($current)
+                            : null;
+                        $mediaChanged = $mediaPolicy !== $mediaSnapshot;
                         abort_unless($this->fs->connect(), 503, 'FreeSWITCH is unavailable.');
                         $name = $this->config->sipProfileName($previous);
                         $observed = $this->observe($name);
                         abort_if($observed === null, 503, 'FreeSWITCH did not report the SIP profile state.');
                         abort_if($observed !== [] && $snapshot === null, 409, 'An operator-owned Sofia profile is already running.');
 
-                        if ($xml !== $snapshot || ($current->enabled && $observed === []) || (!$current->enabled && $observed !== [])) {
+                        if ($xml !== $snapshot || $mediaChanged || ($current->enabled && $observed === []) || (!$current->enabled && $observed !== [])) {
                             if ($current->enabled) {
                                 $this->checkListenerConflicts($current);
-                                $this->config->ensureSipProfileTenantRouting(Tenant::findOrFail($current->tenant_id)->sipDomain());
+                                $this->config->ensureSipProfileTenantRouting($domain);
                                 if ($observed !== []) {
                                     $this->requireIdle($name);
                                 }
                             }
                             if (!$current->enabled && $observed !== []) {
                                 $this->stop($name, $stopping);
+                            }
+                            if ($mediaChanged && ($mediaPolicy !== null || !$current->enabled)) {
+                                $this->config->restoreSipProfileMediaPolicy($current, $domain, $mediaPolicy);
+                                $mediaPublished = true;
                             }
                             if ($xml !== $snapshot) {
                                 $this->config->restoreSipProfile($current, $xml);
@@ -130,6 +144,13 @@ class SipProfileService
                                     $applied = $this->start($current);
                                 }
                                 abort_unless($applied, 503, 'FreeSWITCH did not activate the requested SIP listener.');
+                                if ($mediaChanged && $mediaPolicy === null) {
+                                    // Keep the stricter policy until the replacement listener is confirmed.
+                                    $this->config->restoreSipProfileMediaPolicy($current, $domain, null);
+                                    $mediaPublished = true;
+                                    abort_unless(trim((string) $this->fs->api('reloadxml')) === '+OK [Success]', 503,
+                                        'FreeSWITCH did not reload the removed SIP media policy.');
+                                }
                             } else {
                                 abort_unless(trim((string) $this->fs->api('reloadxml')) === '+OK [Success]', 503,
                                     'FreeSWITCH did not reload the removed SIP profile.');
@@ -142,10 +163,13 @@ class SipProfileService
                     }
                 });
             } catch (Throwable $failure) {
-                if ($previous !== null && ($stopping || $published || $starting)) {
+                if ($previous !== null && ($stopping || $published || $starting || $mediaPublished)) {
                     try {
                         if ($published) {
                             $this->config->restoreSipProfile($previous, $snapshot);
+                        }
+                        if ($mediaPublished) {
+                            $this->config->restoreSipProfileMediaPolicy($previous, $domain, $mediaSnapshot);
                         }
                         $name = $this->config->sipProfileName($previous);
                         $replacement = $this->observe($name);
@@ -156,7 +180,8 @@ class SipProfileService
                                 $this->restart($name);
                                 $recovered = $this->waitFor(fn () => $this->matches($previous, $name));
                             } else {
-                                $recovered = $this->matches($previous, $name);
+                                $recovered = $this->matches($previous, $name)
+                                    && (!$mediaPublished || trim((string) $this->fs->api('reloadxml')) === '+OK [Success]');
                             }
                         } else {
                             $rollbackStop = false;

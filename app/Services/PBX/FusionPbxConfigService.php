@@ -975,6 +975,52 @@ XML;
         $this->applyLocalConfigFile($path, $xml);
     }
 
+    public function snapshotSipProfileMediaPolicy(SipProfile $profile, string $domain): ?string
+    {
+        $path = $this->sipProfileMediaPolicyPath($profile, $domain);
+        if (!file_exists($path)) {
+            return null;
+        }
+
+        abort_unless(is_file($path), 409, 'Invalid managed Sofia media policy file.');
+        $xml = File::get($path);
+        abort_unless($xml === $this->renderSipProfileMediaPolicy($profile), 409,
+            'An operator-defined Sofia media policy requires review.');
+
+        return $xml;
+    }
+
+    public function restoreSipProfileMediaPolicy(SipProfile $profile, string $domain, ?string $xml): void
+    {
+        $this->applyLocalConfigFile($this->sipProfileMediaPolicyPath($profile, $domain), $xml);
+    }
+
+    public function renderSipProfileMediaPolicy(SipProfile $profile): string
+    {
+        return sprintf(<<<'XML'
+<include>
+  <extension name="secure-media-%1$s" continue="true">
+    <condition field="${sofia_profile_name}" expression="^%1$s$"/>
+    <condition field="${srtp_remote_audio_crypto_type}" expression="^.+$">
+      <action application="export" data="rtp_secure_media=mandatory"/>
+      <anti-action application="respond" data="488 Not Acceptable Here"/>
+      <anti-action application="hangup" data="INCOMPATIBLE_DESTINATION"/>
+    </condition>
+  </extension>
+</include>
+XML, $this->sipProfileName($profile));
+    }
+
+    private function sipProfileMediaPolicyPath(SipProfile $profile, string $domain): string
+    {
+        abort_unless(self::validExtensionIdentity('0', $domain), 409, 'Invalid SIP media policy domain.');
+        $directory = "{$this->confDir}/dialplan/{$domain}";
+        $path = $directory.'/00-secure-media-'.$this->sipProfileName($profile).'.xml';
+        abort_if(is_link($directory) || is_link($path), 409, 'A managed SIP media policy path is a symbolic link.');
+
+        return $path;
+    }
+
     private function sipProfilePath(SipProfile $profile): string
     {
         $directory = "{$this->confDir}/sip_profiles/nexvary";
@@ -1027,6 +1073,9 @@ XML;
                 'tls-cert-dir' => '$${certs_dir}',
                 'tls-version' => 'tlsv1.2,tlsv1.3',
             ];
+        }
+        if ($profile->srtp_mode === 'mandatory') {
+            $parameters['inbound-late-negotiation'] = 'false';
         }
 
         $document = new DOMDocument('1.0', 'UTF-8');

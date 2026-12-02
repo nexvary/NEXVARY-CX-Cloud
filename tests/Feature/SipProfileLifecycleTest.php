@@ -124,11 +124,12 @@ it('cannot activate a SIP profile belonging to another tenant', function () {
     $response->assertNotFound();
 });
 
-it('preserves the active listener and its XML when Sofia rejects an edit', function () {
+it('preserves the active listener and its XML when Sofia rejects an edit', function (bool $secure) {
     config(['nexvary.freeswitch.manage_tenant_xml' => true]);
     [$tenant, $user] = makeSipProfileAdmin();
     $profile = SipProfile::factory()->create([
         'tenant_id' => $tenant->id, 'type' => 'internal', 'sip_port' => 15670, 'sip_ip' => '127.0.0.1',
+        'tls_enabled' => $secure, 'srtp_mode' => $secure ? 'mandatory' : 'disabled',
     ]);
     $directory = sys_get_temp_dir().'/sip-profiles-'.Illuminate\Support\Str::uuid();
     $managed = "{$directory}/sip_profiles/nexvary";
@@ -138,14 +139,18 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
     $path = "{$managed}/{$name}.xml";
     $domain = $tenant->sipDomain();
     $port = null;
-    $status = static function () use (&$port, $name, $domain): string {
+    $status = static function () use (&$port, $name, $domain, $secure): string {
         if ($port === null) {
             return 'Invalid Profile!';
         }
 
+        $bind = $secure
+            ? '<tls-bind-url>sips:mod_sofia@127.0.0.1:'.($port + 1).'</tls-bind-url>'
+            : "<bind-url>sip:mod_sofia@127.0.0.1:{$port}</bind-url>";
+
         return "<profile><profile-info><name>{$name}</name><context>{$domain}</context>"
             ."<challenge-realm>{$domain}</challenge-realm><sip-ip>127.0.0.1</sip-ip>"
-            ."<bind-url>sip:mod_sofia@127.0.0.1:{$port}</bind-url></profile-info></profile>";
+            .$bind.'</profile-info></profile>';
     };
     $fs = Mockery::mock(FreeSwitchService::class);
     $fs->shouldReceive('connect')->andReturn(true);
@@ -180,13 +185,20 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
     $base = '/pbx/sip-profiles/'.$profile->id;
     $settings = [
         'name' => 'Managed', 'type' => 'internal', 'sip_ip' => '127.0.0.1',
-        'rtp_timeout' => 300, 'rtp_hold_timeout' => 1800, 'srtp_mode' => 'disabled',
+        'rtp_timeout' => 300, 'rtp_hold_timeout' => 1800,
+        'srtp_mode' => $secure ? 'mandatory' : 'disabled',
     ];
 
     try {
         $this->actingAs($user)->postJson($base.'/activate')->assertOk();
         expect($port)->toBe(15670);
         expect(fileperms($path) & 0777)->toBe(0640);
+        $media = $writer->snapshotSipProfileMediaPolicy($profile, $domain);
+        if ($secure) {
+            expect($media)->toContain($name, 'rtp_secure_media=mandatory', '488 Not Acceptable Here');
+        } else {
+            expect($media)->toBeNull();
+        }
         $this->patchJson($base, $settings + ['sip_port' => 15672])->assertRedirect('/pbx/sip-profiles');
         expect($port)->toBe(15672);
         $before = file_get_contents($path);
@@ -194,17 +206,19 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
         $this->patchJson($base, $settings + ['sip_port' => 15673])->assertStatus(503);
         expect($port)->toBe(15672);
         expect(file_get_contents($path))->toBe($before);
+        expect($writer->snapshotSipProfileMediaPolicy($profile, $domain))->toBe($media);
         $this->assertDatabaseHas('sip_profiles', ['id' => $profile->id, 'enabled' => true, 'sip_port' => 15672]);
 
         $this->postJson($base.'/deactivate')->assertOk();
         expect($port)->toBeNull();
         expect(is_file($path))->toBeFalse();
+        expect($writer->snapshotSipProfileMediaPolicy($profile, $domain))->toBeNull();
         $this->deleteJson($base)->assertRedirect('/pbx/sip-profiles');
         $this->assertModelMissing($profile);
     } finally {
         Illuminate\Support\Facades\File::deleteDirectory($directory);
     }
-});
+})->with(['plain profile' => [false], 'mandatory secure profile' => [true]]);
 
 it('rejects a SIP listener already assigned to another tenant', function () {
     [$tenant, $user] = makeSipProfileAdmin();
