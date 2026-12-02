@@ -74,6 +74,8 @@
     "queue_managed_strategy": "وكلاء مُدارون، الأطول خمولًا أولًا",
     "queue_managed_engine": "يعرض المقسم المكالمات على الوكلاء المسجّلين، بدءًا بمن انتظر أطول مدة.",
     "queue_presence": "الوكلاء المسجّلون في هذا الطابور",
+    "queue_minimum_agent_skill": "الحد الأدنى لمستوى مهارة الوكيل",
+    "queue_skill_unmet": "أقل من مستوى المهارة المطلوب",
     "queue_agents": "الموظفون المعيّنون",
     "queue_agents_empty": "لم يُعدّ أي موظف لهذه الشركة.",
     "queue_agent_disabled": "معطّل",

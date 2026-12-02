@@ -61,7 +61,8 @@ class ManagedQueueProvisioningService
                 || !Str::isUuid($member->id)) {
                 continue;
             }
-            $available = $member->enabled && $member->status === 'available' && $member->pivot->status === 'available';
+            $available = $member->enabled && $member->status === 'available' && $member->pivot->status === 'available'
+                && $member->skill_level >= ($queue->minimum_agent_skill ?? 1);
             if ($available) {
                 $this->config->ensureManagedExtensionIdentity($extension, $domain);
             }

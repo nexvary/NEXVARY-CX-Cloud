@@ -21,7 +21,7 @@ class CallQueue extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
-        'announce_holdtime', 'enabled', 'overflow_extension',
+        'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill',
     ];
 
     protected function casts(): array
@@ -31,6 +31,7 @@ class CallQueue extends Model
             'announce_holdtime'=> 'boolean',
             'timeout'          => 'integer',
             'max_waiters'      => 'integer',
+            'minimum_agent_skill' => 'integer',
         ];
     }
 

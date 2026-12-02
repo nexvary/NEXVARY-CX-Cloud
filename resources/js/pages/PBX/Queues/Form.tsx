@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Save, ArrowLeft } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
-interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null }
+interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; minimum_agent_skill?: number }
 interface Props {
   queue?: CallQueue | null;
   readonly?: boolean;
   overflowExtensions: { number: string; description: string | null }[];
-  agents: { id: string; name: string; enabled: boolean }[];
+  agents: { id: string; name: string; enabled: boolean; skill_level: number }[];
   assignedAgentIds: string[];
   signedInAgentIds: string[];
 }
@@ -25,6 +25,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
     enabled: queue?.enabled ?? true,
     overflow_extension: queue?.overflow_extension ?? '',
     agent_ids: assignedAgentIds,
+    minimum_agent_skill: queue?.minimum_agent_skill ?? 1,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -81,6 +82,15 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             </div>
           </div>
 
+          {data.strategy === 'managed-longest-idle' && (
+            <label className="nx-label">
+              {t('management.queue_minimum_agent_skill')}
+              <input className="nx-input" type="number" min={1} max={10} value={data.minimum_agent_skill}
+                onChange={event => setData('minimum_agent_skill', Number(event.target.value))} />
+              {errors.minimum_agent_skill && <p role="alert" className="nx-error">{errors.minimum_agent_skill}</p>}
+            </label>
+          )}
+
           <div>
             <label htmlFor="queue-overflow" className="nx-label">{t('management.queue_overflow')}</label>
             <select id="queue-overflow" className="nx-input" value={data.overflow_extension}
@@ -134,12 +144,13 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             <h2 className="nx-label">{t('management.queue_presence')}</h2>
             {agents.filter(agent => assignedAgentIds.includes(agent.id)).map(agent => {
               const available = signedInAgentIds.includes(agent.id);
+              const meetsSkill = agent.skill_level >= (queue.minimum_agent_skill ?? 1);
               return (
                 <label className="flex items-center gap-2 text-sm" key={agent.id}>
-                  <input type="checkbox" checked={available} disabled={!agent.enabled && !available}
+                  <input type="checkbox" checked={available} disabled={(!agent.enabled || !meetsSkill) && !available}
                     onChange={event => router.patch(`/pbx/queues/${queue.id}/agents/${agent.id}/availability`,
                       { available: event.target.checked }, { preserveScroll: true })} />
-                  {agent.name}
+                  {agent.name}{!meetsSkill && ` · ${t('management.queue_skill_unmet')}`}
                 </label>
               );
             })}

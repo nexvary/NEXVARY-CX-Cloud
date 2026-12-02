@@ -74,6 +74,8 @@
     "queue_managed_strategy": "Managed agents, longest idle first",
     "queue_managed_engine": "The switch offers calls to signed-in agents, starting with the longest idle.",
     "queue_presence": "Agents signed in to this queue",
+    "queue_minimum_agent_skill": "Minimum agent skill level",
+    "queue_skill_unmet": "Below the required skill level",
     "queue_agents": "Assigned agents",
     "queue_agents_empty": "No agents have been configured for this tenant.",
     "queue_agent_disabled": "Disabled",

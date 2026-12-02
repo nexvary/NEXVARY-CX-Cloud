@@ -64,7 +64,7 @@ class CallQueueController extends Controller
         return Inertia::render('PBX/Queues/Form', [
             'queue' => $queue,
             'readonly' => $readonly,
-            'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled']),
+            'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled', 'skill_level']),
             'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
             'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
@@ -112,6 +112,7 @@ class CallQueueController extends Controller
                 ->wherePivot('tenant_id', $current->tenant_id)->findOrFail($agent->id);
             if ($available) {
                 abort_unless($member->enabled && $member->status === 'available'
+                    && $member->skill_level >= ($current->minimum_agent_skill ?? 1)
                     && Extension::forTenant($current->tenant_id)->whereKey($member->extension_id)->where('enabled', true)->exists(), 409);
             }
             $current->agents()->updateExistingPivot($member->id, ['status' => $available ? 'available' : 'logged_out']);
@@ -152,6 +153,7 @@ class CallQueueController extends Controller
             'extension' => ['nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueInTenant('extension')],
             'strategy' => ['required', 'string', 'max:32'],
             'timeout' => ['integer', 'between:30,3600'],
+            'minimum_agent_skill' => ['sometimes', 'integer', 'between:1,10'],
             'overflow_extension' => [
                 'bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
                 Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed(),

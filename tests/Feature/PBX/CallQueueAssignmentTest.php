@@ -57,11 +57,13 @@ it('signs in only an eligible assigned agent and rolls back if allocation cannot
     $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
     $agent = CallAgent::factory()->create([
         'tenant_id' => $tenant->id, 'extension_id' => $extension->id, 'enabled' => true, 'status' => 'available',
+        'skill_level' => 3,
     ]);
     $unassigned = CallAgent::factory()->create(['tenant_id' => $tenant->id]);
     $outside = CallAgent::factory()->create(['tenant_id' => $foreign->id]);
     $queue = CallQueue::create([
-        'tenant_id' => $tenant->id, 'name' => 'Managed support', 'enabled' => true, 'strategy' => CallQueue::MANAGED_STRATEGY,
+        'tenant_id' => $tenant->id, 'name' => 'Managed support', 'enabled' => true,
+        'strategy' => CallQueue::MANAGED_STRATEGY, 'minimum_agent_skill' => 4,
     ]);
     $queue->agents()->attach($agent->id, ['tenant_id' => $tenant->id]);
     $provisioning = $this->mock(QueueProvisioningService::class);
@@ -74,6 +76,8 @@ it('signs in only an eligible assigned agent and rolls back if allocation cannot
 
     $this->actingAs($admin)->patch($url($outside), ['available' => true])->assertNotFound();
     $this->patch($url($unassigned), ['available' => true])->assertNotFound();
+    $this->patchJson($url($agent), ['available' => true])->assertStatus(409);
+    $agent->update(['skill_level' => 4]);
     $this->patch($url($agent), ['available' => true])->assertRedirect();
     $this->patchJson($url($agent), ['available' => false])->assertStatus(503);
     expect($queue->agents()->findOrFail($agent->id)->pivot->status)->toBe('available');
