@@ -85,6 +85,14 @@ Continue with M01 installer entry and compatibility evidence.
 
 The bootstrap wrapper now accepts the documented `nexvary install` syntax. Debian 12, Debian 13 and Ubuntu 24.04 are the primary installer targets. Ubuntu 22.04 is a partial target outside installer CI. The bootstrap rejects distributions in the RHEL family before it changes packages. The CI report waits for all installer jobs and uses their per-platform results. Detection, package installation and native recovery have separate evidence.
 
-The generated wrapper and bundle entry were exercised inside a network-disabled Debian 12 container. Both displayed help, and the wrapper rejected an unknown option. Debian 12 detection, script syntax and the report fixture passed. The report also processed a real GitHub Actions run with a failed Debian 12 dependency job and preserved the distinction between passed, failed and untested rows. Hosted execution of the updated report follows on the draft PR. Existing V1 native installation and recovery evidence remains applicable at its tested revisions.
+The generated wrapper and bundle entry were exercised inside a network-disabled Debian 12 container. Both displayed help, and the wrapper rejected an unknown option. Debian 12 detection, script syntax and the report fixture passed. The report also processed a real GitHub Actions run with a failed Debian 12 dependency job and preserved the distinction between passed, failed and untested rows. All installer jobs and the updated report passed on `0b7c36d`. Existing V1 native installation and recovery evidence remains applicable at its tested revisions. [Hosted installer run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46776402014)
 
 Continue with M02 gateway reconnect and scoped switch recovery. Safe uninstall remains scheduled under M19.
+
+## M02 Observed gateway reconnect
+
+CX13-005 and CX02-017 gained scoped reconnect evidence. Reload shares the gateway lifecycle lock and can report switch acknowledgement, observed registration state and reachability. Disabled gateways return 409. A declined operation or unavailable observation returns 503. The web action displays actual switch feedback and labels saved enablement separately.
+
+Local PHP/PostgreSQL passed 370 tests and 2,994 assertions, including 21 gateway tests and 117 assertions. The frontend build, type checking, lint and localization passed. Chromium confirmed the error feedback against an offline switch. In a two-tenant isolated FreeSWITCH lab, the HTTP route rejected a foreign gateway, reloaded the selected stopped IP-auth gateway, and observed it up without registration. Authenticated outbound SIP calls then succeeded in both tenants. External carrier behavior and broader native management remain separate acceptance scopes.
+
+Continue with M03 forwarding and Follow Me.

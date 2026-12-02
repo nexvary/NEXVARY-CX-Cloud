@@ -1,6 +1,8 @@
-import React from 'react';
+import { useState, type FC } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import axios from 'axios';
 import { Plus, Server, RefreshCw, Trash2, Edit } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Trunk {
@@ -8,7 +10,7 @@ interface Trunk {
   name: string;
   provider: string;
   username: string;
-  sip_server: string;
+  sip_host: string;
   sip_port: number;
   register: boolean;
   enabled: boolean;
@@ -24,14 +26,40 @@ interface Props {
   };
 }
 
-const TrunksIndex: React.FC<Props> = ({ trunks }) => {
+interface ReconnectResult {
+  status: string;
+  reachability?: 'UP' | 'DOWN' | null;
+}
+
+const TrunksIndex: FC<Props> = ({ trunks }) => {
+  const { t } = useTranslation();
+  const [reloading, setReloading] = useState(false);
+  const [feedback, setFeedback] = useState<{ failed: boolean; text: string }>();
+
   const handleDelete = (id: string, name: string) => {
     if (!confirm(`Delete trunk "${name}"?`)) return;
     router.delete(`/pbx/trunks/${id}`);
   };
 
-  const handleReload = (id: string) => {
-    router.post(`/pbx/trunks/${id}/reload`);
+  const handleReload = async (trunk: Trunk) => {
+    setReloading(true);
+    setFeedback(undefined);
+    try {
+      const { data } = await axios.post<ReconnectResult>(`/pbx/trunks/${trunk.id}/reload`, {}, {
+        headers: { Accept: 'application/json' },
+      });
+      const state = [data.status, data.reachability].filter(Boolean).join(' / ');
+      setFeedback({ failed: false, text: t('messages.trunk_reconnect_accepted', { name: trunk.name, state }) });
+    } catch (error) {
+      const data = axios.isAxiosError<ReconnectResult>(error) ? error.response?.data : undefined;
+      const state = [data?.status, data?.reachability].filter(Boolean).join(' / ');
+      const text = state
+        ? t('messages.trunk_reconnect_failed_state', { name: trunk.name, state })
+        : t('messages.trunk_reconnect_failed', { name: trunk.name });
+      setFeedback({ failed: true, text });
+    } finally {
+      setReloading(false);
+    }
   };
 
   return (
@@ -50,6 +78,11 @@ const TrunksIndex: React.FC<Props> = ({ trunks }) => {
       </div>
 
       <div className="p-6 nx-animate-in">
+        {feedback && (
+          <p role={feedback.failed ? 'alert' : 'status'} className={`mb-4 text-sm ${feedback.failed ? 'text-red-400' : 'text-nx-secondary'}`}>
+            {feedback.text}
+          </p>
+        )}
         <div className="nx-card overflow-hidden">
           <table className="nx-table">
             <thead>
@@ -81,7 +114,7 @@ const TrunksIndex: React.FC<Props> = ({ trunks }) => {
                     <div className="text-xs text-nx-muted mt-0.5">{trunk.provider}</div>
                   </td>
                   <td className="font-mono text-sm">
-                    {trunk.sip_server}:{trunk.sip_port}
+                    {trunk.sip_host}:{trunk.sip_port}
                   </td>
                   <td className="font-mono text-sm text-nx-secondary">{trunk.username}</td>
                   <td>
@@ -92,15 +125,17 @@ const TrunksIndex: React.FC<Props> = ({ trunks }) => {
                   <td>
                     <span className={`nx-badge ${trunk.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
                       <span className={`nx-dot me-1.5 ${trunk.enabled ? 'nx-dot-green' : 'nx-dot-red'}`} />
-                      {trunk.enabled ? 'Active' : 'Disabled'}
+                      {trunk.enabled ? t('extensions.enabled') : t('extensions.disabled')}
                     </span>
                   </td>
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
                       <button
-                        onClick={() => handleReload(trunk.id)}
+                        onClick={() => handleReload(trunk)}
+                        disabled={reloading || !trunk.enabled}
                         className="nx-btn-ghost p-1.5"
-                        title="Reload gateway"
+                        title={t('messages.trunk_reconnect')}
+                        aria-label={t('messages.trunk_reconnect')}
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                       </button>

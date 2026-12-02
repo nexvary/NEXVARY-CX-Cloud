@@ -184,12 +184,51 @@ it('reload uses the correct FreeSWITCH gateway name nexvary-{uuid}', function ()
 
     $pbx->shouldReceive('reloadGateway')
         ->once()
-        ->with("nexvary-{$trunk->id}");
+        ->with("nexvary-{$trunk->id}")
+        ->andReturn(true);
+    $pbx->shouldReceive('api')->once()->with("sofia status gateway nexvary-{$trunk->id}")
+        ->andReturn("Realm\tfailed.example.test\nState\tTRYING\nStatus\tUP\n");
 
     $this->actingAs($user)
         ->post("/pbx/trunks/{$trunk->id}/reload")
         ->assertOk()
-        ->assertJson(['ok' => true]);
+        ->assertExactJson(['ok' => true, 'acknowledged' => true, 'status' => 'TRYING', 'reachability' => 'UP']);
+});
+
+it('returns an unsuccessful reconnect with the observed switch state', function (bool $acknowledged, string|false $raw, string $expected) {
+    [$tenant, $user] = makeTrunkAdmin();
+    [$pbx, $config] = mockPbxServices();
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Synthetic gateway', 'auth_mode' => 'credential',
+        'sip_host' => 'reconnect.example.test', 'enabled' => true,
+    ]);
+    $config->shouldNotReceive('writeTrunkConfig');
+    $pbx->shouldReceive('reloadGateway')->once()->with("nexvary-{$trunk->id}")->andReturn($acknowledged);
+    $pbx->shouldReceive('api')->once()->with("sofia status gateway nexvary-{$trunk->id}")->andReturn($raw);
+
+    $this->actingAs($user)->postJson("/pbx/trunks/{$trunk->id}/reload")->assertServiceUnavailable()
+        ->assertJson(['ok' => false, 'acknowledged' => $acknowledged, 'status' => $expected]);
+    $this->assertDatabaseHas('trunks', ['id' => $trunk->id, 'enabled' => true]);
+})->with([
+    'rejected operation with a visible state' => [false, "State\tFAIL_WAIT\nStatus\tDOWN\n", 'FAIL_WAIT'],
+    'switch unavailable after acknowledgement' => [true, false, 'UNAVAILABLE'],
+    'gateway missing after acknowledgement' => [true, 'Invalid Gateway!', 'MISSING'],
+]);
+
+it('rejects reconnecting a disabled or foreign gateway before contacting FreeSWITCH', function () {
+    [$tenant, $owner] = makeTrunkAdmin();
+    [, $otherAdmin] = makeTrunkAdmin();
+    [$pbx] = mockPbxServices();
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Disabled gateway', 'auth_mode' => 'credential',
+        'sip_host' => 'reconnect.example.test', 'enabled' => false,
+    ]);
+    $pbx->shouldNotReceive('reloadGateway');
+    $pbx->shouldNotReceive('api');
+
+    $this->actingAs($otherAdmin)->postJson("/pbx/trunks/{$trunk->id}/reload")->assertNotFound();
+    $this->actingAs($owner)->postJson("/pbx/trunks/{$trunk->id}/reload")->assertConflict()
+        ->assertExactJson(['ok' => false, 'acknowledged' => false, 'status' => 'DISABLED']);
 });
 
 // ── Activate / Deactivate (CX02 hardened) ────────────────────────────────────
@@ -216,7 +255,7 @@ it('activate writes config, reloads gateway, marks trunk enabled, returns REGED 
     $pbx->shouldReceive('api')
         ->once()
         ->with("sofia status gateway nexvary-{$trunk->id}")
-        ->andReturn("nexvary-{$trunk->id}\tREGED\t");
+        ->andReturn("State\tREGED\nStatus\tUP\n");
 
     $this->actingAs($user)
         ->post("/pbx/trunks/{$trunk->id}/activate")

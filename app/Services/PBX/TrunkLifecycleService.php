@@ -133,6 +133,26 @@ class TrunkLifecycleService
         });
     }
 
+    /** @return array{enabled: bool, acknowledged: bool, observed: string|false} */
+    public function reconnect(Trunk $trunk): array
+    {
+        return $this->config->withTrunkLock($trunk, function () use ($trunk) {
+            $current = Trunk::query()->findOrFail($trunk->id);
+            if (!$current->enabled) {
+                return ['enabled' => false, 'acknowledged' => false, 'observed' => false];
+            }
+
+            $gateway = "nexvary-{$current->id}";
+            $acknowledged = $this->pbx->reloadGateway($gateway);
+
+            return [
+                'enabled' => true,
+                'acknowledged' => $acknowledged,
+                'observed' => $this->pbx->api("sofia status gateway {$gateway}"),
+            ];
+        });
+    }
+
     private function stopGateway(string $gateway): bool
     {
         $response = $this->pbx->api("sofia profile external killgw {$gateway}");

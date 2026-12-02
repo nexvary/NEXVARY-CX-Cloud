@@ -166,10 +166,24 @@ class TrunkController extends Controller
 
     public function reload(Trunk $trunk): JsonResponse
     {
-        // FS gateway name matches the one written in renderGatewayXml: "nexvary-{id}"
-        $this->pbx->reloadGateway("nexvary-{$trunk->id}");
+        $result = $this->lifecycle->reconnect($trunk);
+        if (!$result['enabled']) {
+            return response()->json(['ok' => false, 'acknowledged' => false, 'status' => 'DISABLED'], 409);
+        }
 
-        return response()->json(['ok' => true]);
+        $observed = $result['observed'];
+        $status = $observed === false ? 'UNAVAILABLE' : $this->parseGatewayStatus($observed);
+        $reachability = preg_match('/^Status[ \t]+(UP|DOWN)[ \t]*\r?$/m', $observed ?: '', $matches)
+            ? $matches[1]
+            : null;
+        $ok = $result['acknowledged'] && !in_array($status, ['UNAVAILABLE', 'UNKNOWN', 'MISSING'], true);
+
+        return response()->json([
+            'ok' => $ok,
+            'acknowledged' => $result['acknowledged'],
+            'status' => $status,
+            'reachability' => $reachability,
+        ], $ok ? 200 : 503);
     }
 
     public function health(Request $request, Trunk $trunk): JsonResponse
@@ -255,11 +269,18 @@ class TrunkController extends Controller
     /** Extract the state token from a "sofia status gateway" response. */
     private function parseGatewayStatus(string $raw): string
     {
-        if (preg_match('/\b(REGED|NOREG|TRYING|FAILED|TIMEOUT|UNREGED)\b/i', $raw, $m)) {
-            return strtoupper($m[1]);
+        if (str_contains(strtolower($raw), 'invalid gateway') || str_contains(strtolower($raw), 'no such gateway')) {
+            return 'MISSING';
         }
 
-        return 'UNKNOWN';
+        $states = ['REGED', 'NOREG', 'TRYING', 'REGISTER', 'FAILED', 'FAIL_WAIT', 'TIMEOUT', 'UNREGED', 'UNREG', 'UNREGISTER'];
+        if (preg_match('/^State[ \t]+([A-Z_]+)[ \t]*\r?$/im', $raw, $matches)) {
+            $raw = $matches[1];
+        }
+
+        $status = strtoupper(trim($raw));
+
+        return in_array($status, $states, true) ? $status : 'UNKNOWN';
     }
 
     /**
