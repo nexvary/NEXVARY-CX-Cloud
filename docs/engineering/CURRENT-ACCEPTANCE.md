@@ -177,3 +177,7 @@ The configurable organization limit passed tenant isolation, duplicate submissio
 ## M14 Native inbox
 
 The native inbox lists scoped conversations and delivery states. PHP passed 396 tests and 3,657 assertions, including tenant isolation. Android unit tests and both debug APK builds passed. Hosted emulator and authorized provider acceptance remain open.
+
+## M15 CRM contacts
+
+Bilingual contact forms, details, edits and search passed. Scoped activity and organization selection passed. Continue with import, export and additional communication links.

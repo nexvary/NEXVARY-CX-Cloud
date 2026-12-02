@@ -1,5 +1,6 @@
 import React from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import { Plus, Users, Edit, Trash2, Search, Phone, Mail } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -13,11 +14,12 @@ interface Contact {
 }
 
 interface Props {
-  contacts: { data: Contact[]; total: number; current_page: number; last_page: number };
+  contacts: { data: Contact[]; total: number; current_page: number; last_page: number; prev_page_url: string | null; next_page_url: string | null };
   filters: { search?: string };
 }
 
 const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
+  const { t } = useTranslation();
   const { data, setData } = useForm({ search: filters.search ?? '' });
 
   const handleSearch = (e: React.FormEvent) => {
@@ -26,22 +28,22 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
   };
 
   const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Delete contact "${name}"?`)) return;
+    if (!confirm(t('contacts.delete_confirm', { name }))) return;
     router.delete(`/crm/contacts/${id}`);
   };
 
   return (
-    <AppLayout title="Contacts">
-      <Head title="Contacts" />
+    <AppLayout title={t('contacts.title')}>
+      <Head title={t('contacts.title')} />
 
       <div className="nx-page-header flex items-center justify-between">
         <div>
-          <h1 className="nx-page-title">CRM Contacts</h1>
-          <p className="nx-page-subtitle">{contacts.total} contacts</p>
+          <h1 className="nx-page-title">{t('contacts.title')}</h1>
+          <p className="nx-page-subtitle">{t('contacts.count', { count: contacts.total })}</p>
         </div>
         <Link href="/crm/contacts/create" className="nx-btn-primary">
           <Plus className="w-4 h-4" />
-          New Contact
+          {t('contacts.new')}
         </Link>
       </div>
 
@@ -53,21 +55,22 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
               className="nx-input ps-9"
               value={data.search}
               onChange={e => setData('search', e.target.value)}
-              placeholder="Search name, email, phone..."
+              aria-label={t('contacts.search')}
+              placeholder={t('contacts.search_placeholder')}
             />
           </div>
-          <button type="submit" className="nx-btn-secondary">Search</button>
+          <button type="submit" className="nx-btn-secondary">{t('contacts.search')}</button>
         </form>
 
-        <div className="nx-card overflow-hidden">
+        <div className="nx-card overflow-x-auto">
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Contact Info</th>
-                <th>Company</th>
-                <th>Status</th>
-                <th className="text-end pe-4">Actions</th>
+                <th>{t('contacts.name')}</th>
+                <th>{t('contacts.info')}</th>
+                <th>{t('contacts.company')}</th>
+                <th>{t('contacts.status')}</th>
+                <th className="text-end pe-4">{t('contacts.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -75,7 +78,7 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
                 <tr>
                   <td colSpan={5} className="text-center py-12 text-nx-muted">
                     <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    No contacts found.
+                    {t('contacts.empty')}
                   </td>
                 </tr>
               )}
@@ -105,15 +108,16 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
                   <td className="text-nx-secondary text-sm">{c.company ?? '—'}</td>
                   <td>
                     <span className={`nx-badge ${c.enabled ? 'nx-badge-green' : 'nx-badge-gray'}`}>
-                      {c.enabled ? 'Active' : 'Inactive'}
+                      {t(c.enabled ? 'contacts.active' : 'contacts.inactive')}
                     </span>
                   </td>
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
-                      <Link href={`/crm/contacts/${c.id}/edit`} className="nx-btn-ghost p-1.5">
+                      <Link href={`/crm/contacts/${c.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={t('contacts.edit')}>
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                       <button
+                        type="button" aria-label={t('contacts.delete')}
                         onClick={() => handleDelete(c.id, c.name)}
                         className="nx-btn-ghost p-1.5 text-red-400 hover:text-red-300"
                       >
@@ -127,8 +131,11 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
           </table>
           {contacts.last_page > 1 && (
             <div className="px-4 py-3 border-t border-nx text-xs text-nx-muted flex justify-between">
-              <span>{contacts.total} total</span>
-              <span>Page {contacts.current_page} / {contacts.last_page}</span>
+              <span>{t('contacts.page', { page: contacts.current_page, total: contacts.last_page })}</span>
+              <div className="flex gap-3">
+                {contacts.prev_page_url && <Link href={contacts.prev_page_url}>{t('contacts.previous')}</Link>}
+                {contacts.next_page_url && <Link href={contacts.next_page_url}>{t('contacts.next')}</Link>}
+              </div>
             </div>
           )}
         </div>

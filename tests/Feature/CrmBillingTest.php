@@ -218,3 +218,51 @@ it('currency must be three characters', function () {
         ->post('/billing/accounts', ['name' => 'Bad', 'currency' => 'US'])
         ->assertSessionHasErrors('currency');
 });
+
+it('loads scoped contact forms and activity and supports case-insensitive company search', function () {
+    [$tenant, $actor] = crmAdmin();
+    [$otherTenant] = crmAdmin();
+    $this->actingAs($actor)->get(route('crm.contacts.create'))->assertInertia(fn ($page) => $page
+        ->component('CRM/Contacts/Form')->where('contact', null));
+    $this->post(route('crm.contacts.store'), [
+        'name' => 'Synthetic contact', 'company' => 'Northwind Fixture', 'notes' => 'Synthetic notes',
+        'tags' => ['support'], 'tenant_id' => $otherTenant->id,
+    ])->assertRedirect(route('crm.contacts.index'));
+
+    $contact = Contact::query()->sole();
+    expect($contact->tenant_id)->toBe($tenant->id);
+    $makeThread = fn (string $tenantId, string $number) => \App\Models\SmsConversation::create([
+        'tenant_id' => $tenantId, 'contact_id' => $contact->id, 'did_number' => $number,
+        'contact_number' => '+12025550151', 'status' => 'open',
+    ]);
+    $ownThread = $makeThread($tenant->id, '+12025550152');
+    $makeThread($otherTenant->id, '+12025550153');
+
+    $this->get(route('crm.contacts.show', $contact))->assertInertia(fn ($page) => $page
+        ->component('CRM/Contacts/Show')->where('contact.notes', 'Synthetic notes')
+        ->where('contact.tags', ['support'])->has('contact.sms_conversations', 1)
+        ->where('contact.sms_conversations.0.id', $ownThread->id));
+    $this->get(route('crm.contacts.edit', $contact))->assertInertia(fn ($page) => $page
+        ->component('CRM/Contacts/Form')->where('contact.id', $contact->id));
+    $this->patch(route('crm.contacts.update', $contact), ['name' => 'Renamed fixture', 'enabled' => false])
+        ->assertRedirect(route('crm.contacts.index'));
+    $this->get(route('crm.contacts.index', ['search' => 'northwind fixture']))->assertInertia(fn ($page) => $page
+        ->has('contacts.data', 1)->where('contacts.data.0.name', 'Renamed fixture')
+        ->where('contacts.data.0.enabled', false));
+});
+
+it('keeps the platform contact workflow inside its selected organization', function () {
+    [$tenant] = crmAdmin();
+    [$otherTenant] = crmAdmin();
+    $other = Contact::create(['tenant_id' => $otherTenant->id, 'name' => 'Foreign contact']);
+    $owner = User::factory()->create(['tenant_id' => null]);
+    $owner->assignRole(Role::findOrCreate('superadmin', 'web'));
+
+    $this->actingAs($owner)->get(route('crm.contacts.index'))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $tenant->id])
+        ->get(route('crm.contacts.index'))->assertInertia(fn ($page) => $page->has('contacts.data', 0));
+    $this->get(route('crm.contacts.show', $other))->assertNotFound();
+    $this->patch(route('crm.contacts.update', $other), ['name' => 'Foreign change'])->assertNotFound();
+    $this->post(route('crm.contacts.store'), ['name' => 'Scoped platform contact'])->assertRedirect();
+    expect(Contact::forTenant($tenant->id)->sole()->name)->toBe('Scoped platform contact');
+});

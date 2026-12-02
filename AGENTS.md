@@ -5,7 +5,7 @@
 - Keep the repository public and draft PR #10 open, unmerged and targeted at the current default branch. Use non-force integration pushes. Production, deployment and release actions require separate owner authorization.
 - G0.0 remains an open release gate. Publish concise, redacted evidence. Keep protected incident material in the owner's authorized storage. Follow the [acceptance blockers](docs/ACCEPTANCE-BLOCKERS.md).
 - G0.1 web authorization passed at `886b5d1`. G0.6 managed outbound SIP acceptance passed at `a587d00`. Native freeze controls remain open. See [current acceptance](docs/engineering/CURRENT-ACCEPTANCE.md).
-- G0.2–G0.7 and M01–M12 passed scoped local checks. The M05–M07, M09, M10 and M12 Android emulator runs passed. M12 inbound recording required consent from both participants in an isolated switch lab. M13 registration, protected calls, controls, reconnect and revocation passed scoped checks. M14 web messaging passed scoped checks and the native inbox is implemented. Continue with M15 CRM, then M16–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). Authorized physical device gates remain open.
+- G0.2–G0.7 and M01–M12 passed scoped local checks. The M05–M07, M09, M10 and M12 Android emulator runs passed. M12 inbound recording required consent from both participants in an isolated switch lab. M13 registration, protected calls, controls, reconnect and revocation passed scoped checks. M14 web messaging passed scoped checks and the native inbox is implemented. M15 contact forms and search passed scoped checks. Continue with M15 import and export, then M16–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). Authorized physical device gates remain open.
 
 ## Scope and delivery
 

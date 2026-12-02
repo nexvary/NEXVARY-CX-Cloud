@@ -4,9 +4,9 @@ namespace App\Http\Controllers\CRM;
 
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
-use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\CRM\CrmTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -179,25 +179,7 @@ class TicketController extends Controller
 
     private function tenantId(Request $request): string
     {
-        $actor = $request->user();
-        if ($actor->tenant_id !== null) {
-            return $actor->tenant_id;
-        }
-
-        abort_unless($actor->hasRole('superadmin'), 403);
-        $selection = $request->session()->get('admin_selected_tenant_id');
-        $activeTenants = Tenant::query()->where('status', 'active');
-        if ($selection === null) {
-            $available = $activeTenants->limit(2)->pluck('id');
-            abort_unless($available->count() === 1, 403, __('tickets.tenant_required'));
-
-            return $available->sole();
-        }
-
-        abort_unless(is_string($selection) && Str::isUuid($selection), 403, __('tickets.tenant_required'));
-        abort_unless($activeTenants->whereKey($selection)->exists(), 403, __('tickets.tenant_required'));
-
-        return $selection;
+        return CrmTenant::id($request, __('tickets.tenant_required'));
     }
 
     private function visibleTickets(User $actor, string $tenantId): Builder

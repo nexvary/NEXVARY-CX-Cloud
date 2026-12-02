@@ -33,7 +33,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M12 | Recordings | Private playback, retention and inbound consent acceptance recorded |
 | M13 | Browser communications | Scoped registration, calls, controls, reconnect and revocation passed. External network qualification remains open. |
 | M14 | Messaging | Web messaging, dispatch, consent and limits passed. The scoped native inbox is implemented. Hosted emulator and authorized provider checks remain open. |
-| M15 | CRM | Next. Verify contact forms, details, activity, search, import/export and communication links. |
+| M15 | CRM | Contact forms, details and search passed. Continue with import, export and additional communication links. |
 | M16 | Billing | Verify accounts, ledger, reconciliation, limits, invoices and native administration. |
 | M17 | Visual PBX Builder | Verify drafts, validation, simulation, publishing, recovery and web/native editing. |
 | M18 | Remaining communications | Verify the remaining call features, voicemail, conference, fax and email. |
