@@ -91,7 +91,7 @@ def probe(host, role):
         [[ "$(stat -c '%u:%a' /etc/nexvary-qualification-role)" == '0:644' ]]
         [[ "$(< /etc/nexvary-qualification-role)" == "$1" ]]
         [[ ! -e /etc/nexvary/installed_revision && ! -e /var/www/nexvary-cx ]]
-        for command in bash sha256sum tar systemctl busctl; do command -v "$command" >/dev/null; done
+        for command in bash sha256sum tar systemctl busctl journalctl; do command -v "$command" >/dev/null; done
         printf '%s %s %s %s %s\\n' "$(< /etc/machine-id)" "$(nproc)" \
             "$(awk '/MemTotal:/ { print $2 }' /proc/meminfo)" \
             "$(df -Pk /var | awk 'END {print $4}')" "$(df -Pi /var | awk 'END {print $4}')"
@@ -275,9 +275,19 @@ def cycle(config, candidate, upgrade, hook_path, mode):
     before = last_trigger()
     staging = packages['restore_bundle'].rsplit('/', 1)[0] + '/restore'
     receipt = hook('scheduled-backup', True, backup_dir=config['backup_dir'])
-    require(last_trigger() > before, 'A new timer firing is required.')
+    trigger = last_trigger()
+    require(trigger > before, 'A new timer firing is required.')
     archive = receipt['archive']
     require(archive != receipts[0], 'The scheduled run must produce a different backup from the manual run.')
+    service = remote(source, 'sudo', '-n', 'systemctl', 'show', '-p', 'Result', '-p', 'ExecMainStatus',
+                     'nexvary-backup.service').stdout.splitlines()
+    require(set(service) == {'Result=success', 'ExecMainStatus=0'}, 'The scheduled backup service did not succeed.')
+    journal = remote(source, 'sudo', '-n', 'journalctl', '-b', '-u', 'nexvary-backup.service', '--no-pager',
+                     '-o', 'json', '-n', '10', '--grep', '^Encrypted recovery export written to ').stdout.splitlines()
+    entries = (json.loads(line) for line in journal)
+    require(any(entry.get('MESSAGE') == prefix + archive
+                and int(entry['__MONOTONIC_TIMESTAMP']) >= trigger for entry in entries),
+            'The scheduled service journal did not confirm the returned archive.')
     check_encrypted_archive(source, config['backup_dir'], archive)
     passed('scheduled-backup')
     transfer = hook('prepare-restore', True, recovery_staging=staging, backup_dir=config['backup_dir'], archive=archive)

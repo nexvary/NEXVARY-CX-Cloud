@@ -65,7 +65,7 @@ class NativeHarnessTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'incomplete'):
                 lab.check_bundle(bundle(), root)
 
-    def execute_fixture(self, triggers, upgrade_status, manifest_verified=True):
+    def execute_fixture(self, triggers, upgrade_status, manifest_verified=True, service_ok=True, journal_time=6):
         call = {'calls': 2, 'registered': True, 'rtp_both_directions': True, 'cdr_correlated': True}
         call_receipt = dict(https=True, isolated=True, esl_allowed=True, esl_denied=True,
                             tenants={'LAB-TENANT-A': call, 'LAB-TENANT-B': call})
@@ -85,6 +85,11 @@ class NativeHarnessTest(unittest.TestCase):
                 reply = ''
             if command == ('sudo', '-n', 'nexvary', 'backup', self.config['backup_recipient'], self.config['backup_dir']):
                 reply = 'Encrypted recovery export written to /var/tmp/lab/backup/nexvary-backup-20261203T005000Z.fixture1'
+            if command[:4] == ('sudo', '-n', 'systemctl', 'show'):
+                reply = 'Result=success\nExecMainStatus=0\n' if service_ok else 'Result=exit-code\nExecMainStatus=1\n'
+            if command[:3] == ('sudo', '-n', 'journalctl'):
+                reply = json.dumps({'MESSAGE': 'Encrypted recovery export written to /var/tmp/lab/backup/'
+                                    + responses['scheduled-backup']['archive'], '__MONOTONIC_TIMESTAMP': str(journal_time)})
             if any(arg.endswith('/UPDATE-NEXVARY.sh') for arg in command):
                 events.append('upgrade-attempt')
                 return subprocess.CompletedProcess(command, upgrade_status, reply)
@@ -131,6 +136,14 @@ class NativeHarnessTest(unittest.TestCase):
         error, events = self.execute_fixture(iter((0, 5)), 1, manifest_verified=False)
         self.assertIn('received encrypted archive', error)
         self.assertNotIn('full-restore', events)
+
+    def test_timer_requires_successful_service_and_archive_from_current_firing(self):
+        error, events = self.execute_fixture(iter((0, 5)), 1, service_ok=False)
+        self.assertIn('service did not succeed', error)
+        self.assertNotIn('prepare-restore', events)
+        error, events = self.execute_fixture(iter((0, 5)), 1, journal_time=4)
+        self.assertIn('journal did not confirm', error)
+        self.assertNotIn('prepare-restore', events)
 
     def test_encrypted_archive_identifier_cannot_escape_the_backup_directory(self):
         with patch.object(lab, 'remote') as remote:
