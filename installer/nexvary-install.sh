@@ -23,10 +23,18 @@ set -euo pipefail
 
 INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALLER_LIB="${INSTALLER_DIR}/lib"
-if [[ "${1:-}" == uninstall ]]; then
-  shift
-  exec bash "$INSTALLER_DIR/nexvary-uninstall.sh" "$@"
-fi
+case "${1:-}" in
+  uninstall)
+    shift
+    exec bash "$INSTALLER_DIR/nexvary-uninstall.sh" "$@" ;;
+  backup)
+    shift
+    if [[ "${1:-}" == --schedule ]]; then
+      shift
+      exec bash "$INSTALLER_DIR/nexvary-backup-schedule.sh" "$@"
+    fi
+    exec bash "$INSTALLER_DIR/nexvary-backup.sh" "$@" ;;
+esac
 
 NX_APP_DIR="${NX_APP_DIR:-/var/www/nexvary-cx}"
 NX_APP_USER="${NX_APP_USER:-nexvary}"

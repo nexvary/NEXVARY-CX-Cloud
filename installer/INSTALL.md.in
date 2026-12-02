@@ -117,6 +117,10 @@ systemctl status nexvary-queue nexvary-scheduler.timer nginx postgresql redis-se
 
 Run `sudo nexvary uninstall --dry-run` to review the managed systemd units and Nginx configuration. Run `sudo nexvary uninstall --apply` to detach them and retain a protected configuration snapshot. The application tree, database, media, backups, certificates and shared services stay in place. Use the native installer to recreate the managed units when reinstalling.
 
+## Encrypted native backup schedule
+
+Use `sudo nexvary backup --schedule --dry-run <public-recovery-key> <private-backup-directory>` to validate the recipient and destination. Apply the daily schedule with `--apply`. The destination must be an administrator-owned directory with mode 0700. Keep the corresponding private key off the server. Use `sudo nexvary backup <public-recovery-key> <private-backup-directory>` for an immediate encrypted export.
+
 ## Android APK
 
 The matching debug APK is published as the `nexvary-cx-debug-apk` artifact

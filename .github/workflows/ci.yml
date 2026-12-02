@@ -262,6 +262,11 @@ jobs:
           shellcheck -x installer/nexvary-uninstall.sh installer/lib/uninstall.sh installer/tests/test-uninstall.sh
           bash installer/tests/test-uninstall.sh
 
+      - name: Check encrypted backup schedule
+        run: |
+          shellcheck -x installer/nexvary-backup-schedule.sh installer/lib/backup-schedule.sh installer/tests/test-backup-schedule.sh
+          bash installer/tests/test-backup-schedule.sh
+
   # ── All Checks Pass ─────────────────────────────────────────────────────
   all-checks:
     name: All Checks

@@ -309,3 +309,7 @@ A disposable installation fixture passed dry run, refusal of an overridden unit,
 ## M19 Organization audit attribution and export
 
 Events retain the organization recorded when they were written, including after an account changes organizations. Unattributed historical events remain visible to platform administrators. Bilingual Chromium downloaded scoped CSV metadata. Tests verified denied foreign export, safe action codes and omission of payloads and network addresses. PHP passed 441 tests and 4,791 assertions. Audit retention and tamper evidence remain open.
+
+## M19 Encrypted native backup schedule
+
+A disposable fixture validated a public recovery recipient, rejected a private key and verified the private destination. A synthetic payload encrypted and decrypted with the configured recipient. Timer creation, active-backup refusal and rollback after activation failure passed. ShellCheck passed. A full scheduled backup and restore on the target host remains open.
