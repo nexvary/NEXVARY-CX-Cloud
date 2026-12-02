@@ -271,6 +271,12 @@ jobs:
       - name: Lint installer
         run: shellcheck INSTALL-NEXVARY.sh UPDATE-NEXVARY.sh
 
+      - name: Verify Docker package bootstrap
+        run: |
+          bash -n deploy/docker-install.sh
+          shellcheck -x deploy/docker-packages.sh deploy/tests/test-docker-packages.sh
+          bash deploy/tests/test-docker-packages.sh
+
       - name: Check native uninstall
         run: |
           shellcheck -x installer/nexvary-uninstall.sh installer/lib/uninstall.sh installer/tests/test-uninstall.sh

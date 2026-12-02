@@ -1,11 +1,8 @@
-name: "Docker - Build and Publish FreeSWITCH Image"
+name: FreeSWITCH Image Build
 
 on:
   push:
-    branches:
-      - feature/stage-1-foundation
-      - feature/cx-engineering-integration
-      - main
+    branches: [feature/stage-1-foundation, feature/cx-engineering-integration, main]
     paths:
       - 'docker/freeswitch/**'
       - '.github/workflows/docker-build.yml'
@@ -14,85 +11,39 @@ on:
       - 'docker/freeswitch/**'
       - '.github/workflows/docker-build.yml'
   workflow_dispatch:
-    inputs:
-      force_push:
-        description: 'Push to GHCR even on PR (true/false)'
-        required: false
-        type: string
-        default: 'false'
 
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: nexvary/nexvary-cx-freeswitch
-  FS_VERSION: "1.10.11"
-  PUBLISH_IMAGE: ${{ (github.head_ref || github.ref_name) != 'feature/cx-engineering-integration' && (github.event_name != 'pull_request' || github.event.inputs.force_push == 'true') }}
+permissions:
+  contents: read
 
 jobs:
   build-freeswitch:
-    name: "Build FreeSWITCH 1.10.11"
+    name: Build and verify FreeSWITCH 1.10.11
     runs-on: ubuntu-24.04
-    # spandsp3 + sofia-sip + FreeSWITCH from source takes ~50-60 min on a cold runner.
-    # 90 min to allow for GHA queue delay + full compile without false timeouts.
     timeout-minutes: 90
-
-    permissions:
-      contents: read
-      packages: write
-
-    outputs:
-      image: ${{ steps.meta.outputs.tags }}
-      digest: ${{ steps.build-push.outputs.digest }}
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        if: ${{ env.PUBLISH_IMAGE == 'true' }}
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - name: Extract image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=raw,value=${{ env.FS_VERSION }}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=sha,prefix=sha-,format=short
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Build and push FreeSWITCH image
-        id: build-push
+      - name: Check the pinned source contract
+        run: python3 docker/freeswitch/test-source-pins.py
+
+      - name: Build the CI image
         uses: docker/build-push-action@v5
         with:
           context: docker/freeswitch
           file: docker/freeswitch/Dockerfile
-          push: ${{ env.PUBLISH_IMAGE == 'true' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          load: true
+          push: false
+          tags: nexvary-freeswitch-ci:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          build-args: |
-            FS_VERSION=${{ env.FS_VERSION }}
 
-      - name: Confirm build-only result
-        if: ${{ env.PUBLISH_IMAGE != 'true' }}
-        run: echo "Build succeeded without publishing an image."
-
-      - name: Verify published image
-        if: ${{ github.event_name != 'pull_request' && env.PUBLISH_IMAGE == 'true' }}
+      - name: Verify the local image
+        env:
+          IMAGE: nexvary-freeswitch-ci:${{ github.sha }}
         run: |
-          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build-push.outputs.digest }}"
-          docker pull "$IMAGE"
-          set -o pipefail
-          docker run --rm --network none --entrypoint freeswitch "$IMAGE" -version | grep -F "${{ env.FS_VERSION }}" \
-            || { echo "ERROR: FreeSWITCH version mismatch"; exit 1; }
-          echo "Published image verified: $IMAGE"
-          echo "Digest: ${{ steps.build-push.outputs.digest }}"
+          set -euo pipefail
+          docker run --rm --network none --entrypoint freeswitch "$IMAGE" -version | grep -F '1.10.11'

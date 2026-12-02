@@ -11,6 +11,8 @@
 
 - Resume security batches from the [concurrent development reconciliation](docs/engineering/CONCURRENT-DEVELOPMENT-RECONCILIATION.md). The operator call API uses the administrative role, a tenant context and an explicit bearer ability. Consult the exact-source receipts and continue native telephony and recovery qualification.
 
+- For security and release resumption, use the [integration security review](docs/engineering/CX-CLOUD-INTEGRATION-SECURITY-REVIEW.md) and current exact-head CI. Native Debian reboot, HTTPS and ESL passed on the earlier pinned installer. Continue native SIP/CDR, second-host restore, rollback and owner evidence.
+
 ## Scope and delivery
 
 Read the [engineering charter](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/886b5d18d5c4ec49ca9ac87fc9d2633c3068376c/AGENTS.md) for the complete CX01–CX13 scope, architecture, UI and acceptance rules. Apply the [default-branch secret controls](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/747408734157ae118c03949fe54b68c52305e5e1/AGENTS.md#mandatory-secret-management-and-docker-security) alongside the integration branch's APP_KEY guard and isolated test bootstrap. The release gate permits independent engineering on bounded units.

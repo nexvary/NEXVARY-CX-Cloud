@@ -231,11 +231,11 @@ services:
       retries: 5
 
   # ── FreeSWITCH 1.10.11 ──────────────────────────────────────────────────────
-  # Pre-built by GitHub Actions, published to GHCR.
+  # Approved published image. CI builds are local.
   # NEVER built on the customer server — the installer pulls only.
   # Uses host networking for SIP/RTP — this is the standard production pattern.
   freeswitch:
-    image: ghcr.io/nexvary/nexvary-cx-freeswitch:1.10.11
+    image: ${FREESWITCH_IMAGE:-ghcr.io/nexvary/nexvary-cx-freeswitch:1.10.11}
     # No build: section — this image must come from GHCR.
     # To build locally for development: docker compose -f compose.yaml -f compose.dev.yaml build freeswitch
     network_mode: host
