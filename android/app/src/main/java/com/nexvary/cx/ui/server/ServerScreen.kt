@@ -40,6 +40,7 @@ fun ServerScreen(
     onSipProfiles: () -> Unit = {},
     onPhoneProvisioning: () -> Unit = {},
     onOperator: () -> Unit = {},
+    onRecordings: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -197,6 +198,9 @@ fun ServerScreen(
             }
             if (capabilities?.callManagement == true) {
                 OutlinedButton(onClick = onOperator) { Text(stringResource(R.string.operator_title)) }
+            }
+            if (capabilities?.recordingPlayback == true) {
+                OutlinedButton(onClick = onRecordings) { Text(stringResource(R.string.recordings_title)) }
             }
             Spacer(Modifier.height(12.dp))
         }

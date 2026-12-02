@@ -398,3 +398,57 @@ it('enrolls native consultation independently and redacts switch fields from the
     auth()->forgetGuards();
     $this->postJson('/api/v1/calls/'.$call.'/consultations', ['extension_id' => fake()->uuid()])->assertForbidden();
 });
+
+it('enrolls a read-only recording grant and limits playback to the owning tenant', function () {
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $tenant->update(['settings' => ['recording_retention_days' => 30]]);
+    $foreign = Tenant::factory()->create();
+    $root = sys_get_temp_dir().'/nx-mobile-recordings-'.\Illuminate\Support\Str::uuid();
+    config(['nexvary.freeswitch.recordings_dir' => $root]);
+
+    $makeRecording = static function (string $tenantId, int $age) use ($root) {
+        $uuid = \Illuminate\Support\Str::uuid()->toString();
+        $directory = "{$root}/{$tenantId}";
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        $path = "{$directory}/{$uuid}.wav";
+        file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+
+        return \App\Models\CallRecord::create([
+            'tenant_id' => $tenantId, 'uuid' => $uuid, 'recording_path' => $path, 'direction' => 'internal',
+            'caller_id_number' => '1001', 'destination_number' => '1002',
+            'started_at' => now()->subDays($age), 'ended_at' => now()->subDays($age),
+        ]);
+    };
+    try {
+        $local = $makeRecording($tenant->id, 1);
+        $expired = $makeRecording($tenant->id, 31);
+        $unrelated = $makeRecording($foreign->id, 1);
+        $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/recordings', [
+            'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+        ])->assertOk();
+        $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+        auth('web')->logout();
+        auth()->forgetGuards();
+        $token = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+        expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token)->abilities)->toBe(['mobile', 'mobile.recordings.read']);
+
+        $endpoint = '/api/mobile/v1/recordings';
+        auth()->forgetGuards();
+        $this->withToken($token)->getJson($endpoint)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $local->id)->assertJsonMissingPath('data.0.recording_path');
+        auth()->forgetGuards();
+        $this->get($endpoint.'/'.$local->id.'/media', ['Range' => 'bytes=0-3'])->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 0-3/12')->assertHeader('Cache-Control', 'no-store, private');
+        auth()->forgetGuards();
+        $this->get($endpoint.'/'.$expired->id.'/media')->assertNotFound();
+        auth()->forgetGuards();
+        $this->get($endpoint.'/'.$unrelated->id.'/media')->assertNotFound();
+        auth()->forgetGuards();
+        $this->getJson('/api/mobile/v1/operator/calls')->assertForbidden();
+        auth()->forgetGuards();
+        $standard = $this->admin->createToken('synthetic-standard-mobile', ['mobile'])->plainTextToken;
+        $this->withToken($standard)->getJson($endpoint)->assertForbidden();
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});

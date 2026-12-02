@@ -137,6 +137,17 @@ class CallRecordController extends Controller
         return $response;
     }
 
+    public function mobileRecordings(Request $request): JsonResponse
+    {
+        $recordings = $this->recordings->availableFor($this->recordingTenant($request))
+            ->latest('started_at')->orderBy('id')->simplePaginate(25, [
+                'id', 'caller_id_number', 'destination_number', 'duration_seconds', 'started_at',
+            ]);
+
+        return response()->json(['data' => $recordings->items(), 'has_more' => $recordings->hasMorePages()])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function updateRecordingRetention(Request $request): RedirectResponse
     {
         $days = $request->validate(['days' => ['present', 'nullable', 'integer', 'between:1,3650']])['days'];

@@ -5,7 +5,7 @@
 - Keep the repository public and draft PR #10 open, unmerged and targeted at the current default branch. Use non-force integration pushes. Production, deployment and release actions require separate owner authorization.
 - G0.0 remains an open release gate. Publish concise, redacted evidence. Keep protected incident material in the owner's authorized storage. Follow the [acceptance blockers](docs/ACCEPTANCE-BLOCKERS.md).
 - G0.1 web authorization passed at `886b5d1`. G0.6 managed outbound SIP acceptance passed at `a587d00`. Native freeze controls remain open. See [current acceptance](docs/engineering/CURRENT-ACCEPTANCE.md).
-- G0.2–G0.7 and M01–M11 passed scoped local checks. The M05–M07, M09 and M10 Android emulator runs passed. M11 managed allocation, minimum skill, caller abandonment, overflow and switch restart passed isolated checks. M12 retention, private range access and audited deletion passed scoped checks. Authorized physical handset gates remain open. Continue with M12 consent-controlled capture and native playback, then M13–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
+- G0.2–G0.7 and M01–M11 passed scoped local checks. The M05–M07, M09 and M10 Android emulator runs passed. M11 managed allocation, minimum skill, abandonment, overflow and switch restart passed isolated checks. M12 retention, audited deletion and the private Android playback build passed scoped checks. Track the matching emulator run. Authorized physical handset gates remain open. Continue with M12 consent-controlled capture, then M13–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
 
 ## Scope and delivery
 

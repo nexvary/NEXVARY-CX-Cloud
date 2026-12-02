@@ -88,6 +88,8 @@ class MobileController extends Controller
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Provisioning->ability()),
                 'call_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Calls->ability()),
+                'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Recordings->ability()),
                 'platform_diagnostics' => $platform,
             ],
             'monitoring' => $platform ? $monitor->latest() : [
@@ -376,6 +378,11 @@ class MobileController extends Controller
     public function generateCallManagementPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Calls);
+    }
+
+    public function generateRecordingPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Recordings);
     }
 
     private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse

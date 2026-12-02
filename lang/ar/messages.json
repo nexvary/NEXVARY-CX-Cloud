@@ -528,6 +528,8 @@
   "mobile_pair_provisioning_active": "رمز الإقران لإدارة تهيئة الهواتف",
   "mobile_pair_calls": "التحكم في المكالمات للموظف",
   "mobile_pair_calls_active": "رمز الإقران للتحكم في المكالمات",
+  "mobile_pair_recordings": "تشغيل تسجيلات المكالمات الخاصة",
+  "mobile_pair_recordings_active": "رمز الإقران لتشغيل التسجيلات الخاصة",
   "device_inventory": {
     "title": "الأجهزة المقترنة",
     "refresh": "تحديث",

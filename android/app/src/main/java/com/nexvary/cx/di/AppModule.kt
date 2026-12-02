@@ -7,6 +7,7 @@ import com.nexvary.cx.data.DeviceApiService
 import com.nexvary.cx.data.IvrApiService
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.OperatorApiService
+import com.nexvary.cx.data.RecordingsApiService
 import com.nexvary.cx.data.OrganizationApiService
 import com.nexvary.cx.data.PhoneProvisionApiService
 import com.nexvary.cx.data.GatewayApiService
@@ -77,6 +78,11 @@ object NetworkModule {
     @Singleton
     fun provideOperatorApiService(retrofit: Retrofit): OperatorApiService =
         retrofit.create(OperatorApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideRecordingsApiService(retrofit: Retrofit): RecordingsApiService =
+        retrofit.create(RecordingsApiService::class.java)
 
     @Provides
     @Singleton

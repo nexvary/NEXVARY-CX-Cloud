@@ -76,7 +76,7 @@ jobs:
         run: |
           source ../scripts/qa-android-emulator.sh
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest,com.nexvary.cx.RecordingsScreenTest
 
       - name: Upload device test results
         if: always()

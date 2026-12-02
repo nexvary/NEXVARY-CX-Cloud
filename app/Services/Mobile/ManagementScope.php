@@ -13,10 +13,11 @@ enum ManagementScope: string
     case SipProfiles = 'sip-profiles';
     case Provisioning = 'provisioning';
     case Calls = 'calls';
+    case Recordings = 'recordings';
 
     public function ability(): string
     {
-        return 'mobile.'.$this->value.'.manage';
+        return $this === self::Recordings ? 'mobile.recordings.read' : 'mobile.'.$this->value.'.manage';
     }
 
     public function pairingAbility(): string
@@ -31,7 +32,7 @@ enum ManagementScope: string
 
     public function requiresTenantPbx(): bool
     {
-        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning, self::Calls], true);
+        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning, self::Calls, self::Recordings], true);
     }
 
     public static function tenantPbxAbilities(): array
