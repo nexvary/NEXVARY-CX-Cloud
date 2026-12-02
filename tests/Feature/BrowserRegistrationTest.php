@@ -33,6 +33,7 @@ it('issues a private time-limited browser registration cookie only for the assig
         ->assertJsonPath('address', 'sip:1101@'.$tenant->sipDomain())
         ->assertJsonPath('ice_servers', [])
         ->assertJsonPath('calls_enabled', false)
+        ->assertJsonPath('incoming_enabled', false)
         ->assertJsonMissingPath('ticket');
     $cookie = $issued->getCookie('__Host-nexvary-rtc', decrypt: false);
     expect($cookie->isSecure())->toBeTrue()->and($cookie->isHttpOnly())->toBeTrue()
@@ -61,11 +62,15 @@ it('issues a private time-limited browser registration cookie only for the assig
 
     config(['nexvary.webrtc.browser_calling' => true]);
     $enabled = $this->postJson($url, ['extension_id' => $extension->id])->assertOk()
-        ->assertJsonPath('calls_enabled', true)->getCookie('__Host-nexvary-rtc', decrypt: false);
+        ->assertJsonPath('calls_enabled', true)->assertJsonPath('incoming_enabled', false)->getCookie('__Host-nexvary-rtc', decrypt: false);
     [$callClaims] = explode('.', $enabled->getValue());
     expect(json_decode(base64_decode(strtr($callClaims, '-_', '+/')), true, flags: JSON_THROW_ON_ERROR)['calls'])
         ->toBeTrue();
 
+    config(['nexvary.webrtc.browser_receiving' => true]);
+    $this->postJson($url, ['extension_id' => $extension->id])->assertOk()->assertJsonPath('incoming_enabled', true);
+    $this->actingAs($other)->postJson($url, ['extension_id' => $extension->id])->assertNotFound();
+    $this->actingAs($owner);
     $extension->update(['enabled' => false]);
     $this->postJson($url, ['extension_id' => $extension->id])->assertNotFound();
 });

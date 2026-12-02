@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { Head } from '@inertiajs/react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import type { Inviter, UserAgent, Web } from 'sip.js';
+import type { Invitation, Inviter, UserAgent, Web } from 'sip.js';
 import AppLayout from '@/layouts/AppLayout';
 
 type Phase = 'idle' | 'connecting' | 'registered' | 'disconnected' | 'failed';
 interface Extension { id: string; number: string }
-interface Grant { socket: string; address: string; ice_servers?: RTCIceServer[]; calls_enabled?: boolean }
-type CallPhase = 'idle' | 'calling' | 'connected' | 'failed';
+interface Grant { socket: string; address: string; ice_servers?: RTCIceServer[]; calls_enabled?: boolean; incoming_enabled?: boolean }
+type CallPhase = 'idle' | 'ringing' | 'calling' | 'connected' | 'failed';
 
 export default function BrowserRegistration({ extensions }: { extensions: Extension[] }) {
   const { t } = useTranslation();
@@ -18,10 +18,11 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   const [callsEnabled, setCallsEnabled] = useState(false);
   const [number, setNumber] = useState('');
   const [callPhase, setCallPhase] = useState<CallPhase>('idle');
+  const [caller, setCaller] = useState('');
   const [muted, setMuted] = useState(false);
   const [toneFailed, setToneFailed] = useState(false);
   const current = useRef<UserAgent | null>(null);
-  const call = useRef<Inviter | null>(null);
+  const call = useRef<Inviter | Invitation | null>(null);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
   const generation = useRef(0);
   const connected = phase === 'connecting' || phase === 'registered';
@@ -46,6 +47,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   function clearCall() {
     call.current = null;
     setCallPhase('idle');
+    setCaller('');
     setMuted(false);
     setToneFailed(false);
     if (remoteAudio.current) remoteAudio.current.srcObject = null;
@@ -65,16 +67,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       const invite = new sip.Inviter(agent, address, {
         sessionDescriptionHandlerOptions: { constraints: { audio: true, video: false } },
       });
-      call.current = invite;
-      invite.stateChange.addListener(state => {
-        if (call.current !== invite) return;
-        if (state === sip.SessionState.Established) {
-          const handler = invite.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
-          if (remoteAudio.current && handler?.remoteMediaStream) remoteAudio.current.srcObject = handler.remoteMediaStream;
-          setCallPhase('connected');
-        }
-        if (state === sip.SessionState.Terminated) clearCall();
-      });
+      watchCall(invite, sip);
       await invite.invite({ requestDelegate: {
         onReject: () => {
           if (generation.current === attempt) setCallPhase('failed');
@@ -84,6 +77,35 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       if (generation.current !== attempt) return;
       clearCall();
       setCallPhase('failed');
+    }
+  }
+
+  function watchCall(active: Inviter | Invitation, sip: typeof import('sip.js')) {
+    call.current = active;
+    active.stateChange.addListener(state => {
+      if (call.current !== active) return;
+      if (state === sip.SessionState.Established) {
+        const handler = active.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
+        if (remoteAudio.current && handler?.remoteMediaStream) remoteAudio.current.srcObject = handler.remoteMediaStream;
+        setCallPhase('connected');
+      }
+      if (state === sip.SessionState.Terminated) clearCall();
+    });
+  }
+
+  async function answer() {
+    const active = call.current;
+    if (!active || !('accept' in active) || callPhase !== 'ringing') return;
+    setCallPhase('calling');
+    try {
+      await active.accept({
+        sessionDescriptionHandlerOptions: { constraints: { audio: true, video: false } },
+      });
+    } catch {
+      if (call.current === active) {
+        clearCall();
+        setCallPhase('failed');
+      }
     }
   }
 
@@ -107,6 +129,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
     if (!active) return;
     try {
       if (active.state === 'Established') await active.bye();
+      else if ('reject' in active) await active.reject();
       else if (active.state === 'Establishing') await active.cancel();
     } catch {
       clearCall();
@@ -143,6 +166,15 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
         sessionDescriptionHandlerFactoryOptions: { peerConnectionConfiguration: { iceServers: data.ice_servers ?? [] } },
         logBuiltinEnabled: false,
         delegate: {
+          onInvite: invitation => {
+            if (attempt !== generation.current || current.current !== session || data.incoming_enabled !== true || call.current) {
+              void invitation.reject({ statusCode: 486 }).catch(() => {});
+              return;
+            }
+            watchCall(invitation, sip);
+            setCaller(invitation.remoteIdentity.uri.user ?? '');
+            setCallPhase('ringing');
+          },
           onDisconnect: () => {
             if (attempt !== generation.current || current.current !== session) return;
             current.current = null;
@@ -211,10 +243,17 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
             <label className="nx-label">
               {t('rtc.number')}
               <input className="nx-input" type="tel" inputMode="tel" required maxLength={21} value={number}
-                disabled={callPhase === 'calling' || callPhase === 'connected'} onChange={event => setNumber(event.target.value)} />
+                disabled={callPhase !== 'idle' && callPhase !== 'failed'} onChange={event => setNumber(event.target.value)} />
             </label>
             <audio ref={remoteAudio} autoPlay aria-label={t('rtc.remote_audio')} />
             {callPhase !== 'idle' && <p role={callPhase === 'failed' ? 'alert' : 'status'} className="text-sm text-nx-secondary">{t('rtc.call_'+callPhase)}</p>}
+            {callPhase === 'ringing' && (
+              <>
+                {caller && <p dir="auto">{caller}</p>}
+                <button type="button" className="nx-btn-primary" onClick={answer}>{t('rtc.answer')}</button>
+                <button type="button" className="nx-btn-secondary" onClick={hangup}>{t('rtc.decline')}</button>
+              </>
+            )}
             {callPhase === 'connected' && (
               <>
                 <button type="button" className="nx-btn-secondary" aria-pressed={muted} onClick={toggleMute}>
@@ -233,7 +272,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
             )}
             {callPhase === 'calling' || callPhase === 'connected'
               ? <button type="button" className="nx-btn-secondary" onClick={hangup}>{t('rtc.hangup')}</button>
-              : <button type="submit" className="nx-btn-primary">{t('rtc.dial')}</button>}
+              : callPhase !== 'ringing' && <button type="submit" className="nx-btn-primary">{t('rtc.dial')}</button>}
           </form>
         )}
       </div>

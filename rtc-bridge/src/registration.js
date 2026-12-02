@@ -148,7 +148,8 @@ function createRegistration(options) {
     }
 
     function connect(client, grant) {
-        const dialing = options.allowCalls && grant.calls === true ? createDialing(grant, matchingAuthorization) : null;
+        const incoming = options.allowIncoming && grant.receives === true ? answerUpstreamRequest : undefined;
+        const dialing = options.allowCalls && grant.calls === true ? createDialing(grant, matchingAuthorization, incoming) : null;
         const peer = new WebSocket(upstream, 'sip', {
             ca: options.ca, maxPayload: maxFrame, perMessageDeflate: false, handshakeTimeout: 5000,
             origin: upstream.origin.replace(/^wss:/, 'https:'),
@@ -189,7 +190,7 @@ function createRegistration(options) {
             }
             try {
                 const request = await parseMessage(message);
-                if (request && dialing?.upstreamRequest(request) && client.readyState === WebSocket.OPEN) {
+                if (request && client.readyState === WebSocket.OPEN && dialing?.upstreamRequest(request)) {
                     client.send(message);
                     return;
                 }

@@ -37,12 +37,13 @@ if (require.main === module) {
     ? { cert: fs.readFileSync(cert), key: fs.readFileSync(key) }
     : undefined;
   const browserMode = process.env.RTC_BROWSER_REGISTRATION;
-  const registration = ['true', 'outbound'].includes(browserMode)
+  const registration = ['true', 'outbound', 'calling'].includes(browserMode)
     ? require('./registration').createRegistration({
       key: process.env.RTC_REGISTRATION_SIGNING_KEY,
       origin: process.env.RTC_BROWSER_ORIGIN,
       upstream: process.env.RTC_SIP_UPSTREAM_WSS,
-      allowCalls: browserMode === 'outbound',
+      allowCalls: ['outbound', 'calling'].includes(browserMode),
+      allowIncoming: browserMode === 'calling',
       ca: process.env.RTC_SIP_UPSTREAM_CA ? fs.readFileSync(process.env.RTC_SIP_UPSTREAM_CA) : undefined,
     }) : undefined;
   const server = createBridgeServer(tls, registration);

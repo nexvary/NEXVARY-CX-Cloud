@@ -2,13 +2,16 @@
 
 const { randomBytes } = require('node:crypto');
 
-function secureAudio(message) {
+function secureAudio(message, allowLegacyProfile = false) {
     const type = message.getHeader('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
     const body = message.body;
     if (type !== 'application/sdp' || typeof body !== 'string' || body.length > 24576) return false;
     const streams = body.match(/^m=.*$/gm) ?? [];
+    const profile = allowLegacyProfile
+        ? /^m=audio [0-9]{1,5} (?:UDP\/TLS\/)?RTP\/SAVPF (?:[0-9]+ ?)+\r?$/i
+        : /^m=audio [0-9]{1,5} UDP\/TLS\/RTP\/SAVPF (?:[0-9]+ ?)+\r?$/i;
     return streams.length === 1
-        && /^m=audio [0-9]{1,5} UDP\/TLS\/RTP\/SAVPF (?:[0-9]+ ?)+\r?$/i.test(streams[0])
+        && profile.test(streams[0]) && !/^a=crypto:/im.test(body)
         && /^a=fingerprint:sha-256 (?:[0-9a-f]{2}:){31}[0-9a-f]{2}\r?$/im.test(body)
         && /^a=setup:(?:actpass|active|passive)\r?$/im.test(body)
         && /^a=ice-ufrag:[0-9A-Za-z+/]{4,256}\r?$/m.test(body)
@@ -40,10 +43,15 @@ function remoteTag(message) {
     return message.to?.getParam('tag');
 }
 
-function createDialing(grant, authorize) {
+function createDialing(grant, authorize, rejectIncoming) {
     let registration;
     let registered = false;
     let call;
+
+    function browserIdentity(uri) {
+        return (uri?.user === grant.user && uri?.host === grant.realm)
+            || (registration?.contact && flowContact(uri) === registration.contact);
+    }
 
     function register(message) {
         const sequence = cseq(message);
@@ -52,11 +60,13 @@ function createDialing(grant, authorize) {
         registration = {
             id: message.callId, sequence: sequence.id,
             contact: contactTarget(message), unregistering: String(expires) === '0',
+            via: message.getHeader('Via').replace(/^SIP\/2\.0\/WS(?=\s)/i, 'SIP/2.0/WSS'),
         };
     }
 
     function clientRequest(message) {
-        if (!registered || !message || message.from?.uri?.user !== grant.user || message.from?.uri?.host !== grant.realm
+        if (!registered || !message || (call?.incoming ? !browserIdentity(message.from?.uri)
+            : (message.from?.uri?.user !== grant.user || message.from?.uri?.host !== grant.realm))
             || !authorize(message, grant) || message.getHeaders('Route').length || message.getHeaders('Record-Route').length) return false;
         const sequence = cseq(message);
         if (sequence?.method !== message.method) return false;
@@ -68,7 +78,7 @@ function createDialing(grant, authorize) {
                 || message.to?.uri?.user !== message.ruri.user || message.to?.uri?.host !== grant.realm
                 || message.getHeaders('Contact').length !== 1
                 || flowContact(message.parseHeader('Contact')?.uri) !== registration.contact) return false;
-            if (call && (!call.challenged || call.answered || call.id !== message.callId || call.localTag !== localTag(message)
+            if (call && (call.incoming || !call.challenged || call.answered || call.id !== message.callId || call.localTag !== localTag(message)
                 || call.target !== message.ruri.toString() || Number(sequence.id) <= Number(call.sequence))) return false;
             call = {
                 id: message.callId, sequence: sequence.id, localTag: localTag(message),
@@ -79,8 +89,8 @@ function createDialing(grant, authorize) {
             return true;
         }
         if (!call || call.id !== message.callId || call.localTag !== localTag(message)) return false;
-        if (message.method === 'CANCEL' && !call.answered) return sequence.id === call.sequence && message.ruri?.toString() === call.target;
-        if (message.method === 'ACK') {
+        if (message.method === 'CANCEL' && !call.incoming && !call.answered) return sequence.id === call.sequence && message.ruri?.toString() === call.target;
+        if (message.method === 'ACK' && !call.incoming) {
             const matching = sequence.id === call.sequence && (call.answered
                 ? remoteTag(message) === call.remoteTag && message.ruri?.toString() === call.contact
                 : message.ruri?.toString() === call.target);
@@ -90,7 +100,7 @@ function createDialing(grant, authorize) {
         }
         if (message.method === 'BYE' && call.answered && remoteTag(message) === call.remoteTag
             && message.ruri?.toString() === call.contact) {
-            if (Number(sequence.id) <= Number(call.sequence)) return false;
+            if (call.ending || (!call.incoming && Number(sequence.id) <= Number(call.sequence))) return false;
             call.ending = sequence.id;
             return true;
         }
@@ -107,7 +117,7 @@ function createDialing(grant, authorize) {
             return true;
         }
         if (!call || message.callId !== call.id || localTag(message) !== call.localTag) return false;
-        if (sequence?.method === 'INVITE' && sequence.id === call.sequence) {
+        if (!call.incoming && sequence?.method === 'INVITE' && sequence.id === call.sequence) {
             if (status < 200 && message.body && !secureAudio(message)) return false;
             if (status >= 200 && status < 300) {
                 const contact = contactTarget(message);
@@ -128,14 +138,35 @@ function createDialing(grant, authorize) {
             if (status >= 200) call = undefined;
             return true;
         }
-        return sequence?.method === 'CANCEL' && sequence.id === call.sequence;
+        return !call.incoming && sequence?.method === 'CANCEL' && sequence.id === call.sequence;
     }
 
     function upstreamRequest(message) {
         const sequence = cseq(message);
+        if (rejectIncoming && registered && message.method === 'INVITE' && sequence?.method === 'INVITE') {
+            const target = flowContact(message.ruri);
+            const contact = contactTarget(message);
+            const tag = localTag(message);
+            if (call || !contact || !tag || remoteTag(message) || !message.callId || !secureAudio(message, true)
+                || !browserIdentity(message.to?.uri) || target !== registration.contact || message.getHeaders('Record-Route').length) return false;
+            call = {
+                incoming: message, id: message.callId, sequence: sequence.id,
+                remoteTag: tag, contact, clientContact: target, answered: false,
+                via: registration.via, dialogTo: message.getHeader('From'),
+            };
+            return true;
+        }
+        if (call?.incoming && (message.method === 'ACK' || message.method === 'CANCEL')) {
+            if (sequence?.method !== message.method || sequence.id !== call.sequence || message.callId !== call.id
+                || localTag(message) !== call.remoteTag || flowContact(message.ruri) !== call.clientContact
+                || (message.method === 'ACK' && remoteTag(message) !== call.localTag)) return false;
+            if (message.method === 'CANCEL' && call.answered) return false;
+            if (message.method === 'ACK' && call.failed) call = undefined;
+            return true;
+        }
         if (message.method !== 'BYE' || sequence?.method !== 'BYE' || !call?.answered || call.id !== message.callId
             || message.from?.getParam('tag') !== call.remoteTag || message.to?.getParam('tag') !== call.localTag
-            || message.to?.uri?.user !== grant.user || message.to?.uri?.host !== grant.realm
+            || !browserIdentity(message.to?.uri)
             || flowContact(message.ruri) !== call.clientContact || message.body) return false;
         call.remoteEnding = sequence.id;
         return true;
@@ -143,6 +174,26 @@ function createDialing(grant, authorize) {
 
     function clientResponse(message) {
         const sequence = cseq(message);
+        if (call?.incoming && ['INVITE', 'CANCEL'].includes(sequence?.method) && sequence.id === call.sequence
+            && message.callId === call.id && localTag(message) === call.remoteTag
+            && browserIdentity(message.to?.uri)) {
+            const status = message.statusCode;
+            if (sequence.method === 'CANCEL') return status === 200 && !message.body;
+            const tag = remoteTag(message);
+            if (call.localTag && call.localTag !== tag) return false;
+            if (tag) call.localTag = tag;
+            if (status === 200) {
+                if (!tag || !secureAudio(message, true) || flowContact(message.parseHeader('Contact')?.uri) !== call.clientContact) return false;
+                call.from = message.getHeader('To');
+                call.answered = true;
+                return true;
+            }
+            if ([480, 486, 487, 488, 603].includes(status) && tag && !message.body) {
+                call.failed = true;
+                return true;
+            }
+            return [100, 180].includes(status) && !message.body;
+        }
         if (!call?.remoteEnding || sequence?.method !== 'BYE' || sequence.id !== call.remoteEnding
             || call.id !== message.callId || message.from?.getParam('tag') !== call.remoteTag
             || message.to?.getParam('tag') !== call.localTag || message.body || message.statusCode !== 200) return false;
@@ -160,17 +211,18 @@ function createDialing(grant, authorize) {
 
         if (!call.answered) {
             if (call.cancelling) return [];
+            if (call.incoming) return [rejectIncoming(call.incoming)].filter(Boolean);
             call.cancelling = true;
             return [request('CANCEL', call.target, call.sequence, call.to, call.via)];
         }
 
         const freshVia = () => call.via.replace(/;branch=[^;\s]+/i, ';branch=z9hG4bK' + randomBytes(12).toString('hex'));
         const closing = [];
-        if (!call.acked) {
+        if (!call.incoming && !call.acked) {
             closing.push(request('ACK', call.contact, call.sequence, call.dialogTo, freshVia()));
             call.acked = true;
         }
-        call.ending = String(Number(call.sequence) + 1);
+        call.ending = call.incoming ? '1' : String(Number(call.sequence) + 1);
         closing.push(request('BYE', call.contact, call.ending, call.dialogTo, freshVia()));
         return closing;
     }

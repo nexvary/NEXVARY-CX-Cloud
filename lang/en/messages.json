@@ -630,7 +630,10 @@
     "call_failed": "Could not complete the call.",
     "mute": "Mute microphone",
     "keypad": "Call keypad",
-    "tone_failed": "Could not send a tone."
+    "tone_failed": "Could not send a tone.",
+    "call_ringing": "Incoming call",
+    "answer": "Answer",
+    "decline": "Decline"
   },
   "recordings": {
     "retention_days": "Recording retention in days",

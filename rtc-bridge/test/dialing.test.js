@@ -20,10 +20,8 @@ const body = [
 ].join('\r\n');
 const logger = { error() {}, warn() {}, log() {}, debug() {} };
 
-test('only routes a registered identity’s protected call and ends the dialog after lost transport', async () => {
-    const { Parser } = await import('sip.js/lib/core/messages/parser.js');
-    const dialing = createDialing({ user, realm }, () => true);
-    const message = (line, {
+function messages(Parser) {
+    return (line, {
         from = identity, to = target, id = 'fixture-call', sequence, contact, sdp = '',
     }) => {
         const headers = [
@@ -37,6 +35,12 @@ test('only routes a registered identity’s protected call and ends the dialog a
         assert.ok(parsed, 'The SIP fixture should parse');
         return parsed;
     };
+}
+
+test('only routes a registered identity’s protected call and ends the dialog after lost transport', async () => {
+    const { Parser } = await import('sip.js/lib/core/messages/parser.js');
+    const dialing = createDialing({ user, realm }, () => true);
+    const message = messages(Parser);
     const invite = (options = {}, uri = destination) => message('INVITE ' + uri + ' SIP/2.0', {
         sequence: '2 INVITE', contact: clientContact, sdp: body, ...options,
     });
@@ -64,4 +68,38 @@ test('only routes a registered identity’s protected call and ends the dialog a
     assert.deepEqual(dialing.disconnectRequests().map(request => request.split('\r\n')[0]), [
         'CANCEL ' + destination + ' SIP/2.0',
     ]);
+});
+
+test('accepts only a protected incoming call for the registered browser and preserves its dialog', async () => {
+    const { Parser } = await import('sip.js/lib/core/messages/parser.js');
+    const message = messages(Parser);
+    const dialing = createDialing({ user, realm }, () => true, () => 'SIP/2.0 480 Temporarily Unavailable');
+    const fromSwitch = '<sip:1102@' + realm + '>;tag=switch';
+    const toBrowser = '<sip:' + user + '@' + realm + '>';
+    const fields = {
+        from: fromSwitch, to: toBrowser, sequence: '4 INVITE',
+        contact: nativeContact, sdp: body.replace('UDP/TLS/RTP/SAVPF', 'RTP/SAVPF'),
+    };
+    const incoming = 'INVITE ' + clientContact + ' SIP/2.0';
+    assert.equal(dialing.upstreamRequest(message(incoming, fields)), false);
+    dialing.register(message('REGISTER sip:' + realm + ' SIP/2.0', {
+        id: 'registration', to: identity, sequence: '1 REGISTER', contact: clientContact,
+    }));
+    dialing.response(message('SIP/2.0 200 OK', { id: 'registration', to: identity, sequence: '1 REGISTER' }));
+    assert.equal(dialing.upstreamRequest(message(incoming, { ...fields, to: target })), false);
+    assert.equal(dialing.upstreamRequest(message(incoming, {
+        ...fields, sdp: fields.sdp.replace(/^a=fingerprint:.*\r?\n/m, ''),
+    })), false);
+    assert.equal(dialing.upstreamRequest(message(incoming, fields)), true);
+    assert.equal(dialing.upstreamRequest(message(incoming, { ...fields, id: 'second-call' })), false);
+    assert.equal(dialing.clientResponse(message('SIP/2.0 180 Ringing', {
+        ...fields, to: toBrowser + ';tag=browser', sdp: '',
+    })), true);
+    assert.equal(dialing.clientResponse(message('SIP/2.0 200 OK', {
+        ...fields, to: toBrowser + ';tag=browser', contact: clientContact,
+    })), true);
+    assert.equal(dialing.upstreamRequest(message('ACK ' + clientContact + ' SIP/2.0', {
+        ...fields, sequence: '4 ACK', to: toBrowser + ';tag=browser', sdp: '',
+    })), true);
+    assert.match(dialing.disconnectRequests()[0], /^BYE sip:switch@switch.example.test/);
 });

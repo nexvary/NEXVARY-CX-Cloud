@@ -141,3 +141,7 @@ Opt-in outbound calls and hangup passed in an isolated Chromium and switch lab. 
 ## M13 Browser call controls
 
 Chromium verified microphone mute and restore during an outbound call. The isolated SIP endpoint received keypad tones. Type checking, lint, both locale checks and the frontend build passed. Continue with incoming calls, hold and access revocation.
+
+## M13 Incoming browser calls
+
+Incoming calls, decline, hangup and two-way protected audio passed in the isolated lab. Two Chromium participants also called each other through the switch over local relays. PHP passed 390 tests and 3,516 assertions. Four RTC tests and frontend checks passed. Hold, reconnect, revocation and external networks remain open.
