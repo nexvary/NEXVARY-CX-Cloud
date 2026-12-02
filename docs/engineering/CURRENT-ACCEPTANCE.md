@@ -296,7 +296,7 @@ Bilingual Chromium converted an uploaded PDF and queued it for an eligible local
 
 ## Hosted RTC test setup
 
-The hosted frontend job previously stopped because the RTC bridge dependencies were absent. A clean RTC package install followed by the same test command passed all four tests. The online scan still reports two unverified URI results. [Prior hosted run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46833120146)
+The hosted frontend job previously stopped because the RTC bridge dependencies were absent. A clean RTC package install followed by the same test command passed all four tests. The hosted frontend job passed after the RTC dependency step was added. The online scan still reports two unverified URI results. [Hosted run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46875746624)
 
 ## M18 Fax and voicemail SMTP notices
 
@@ -305,3 +305,7 @@ An isolated SMTP server received one Arabic notice for each service after a veri
 ## M19 Native installation detachment
 
 A disposable installation fixture passed dry run, refusal of an overridden unit, rollback after Nginx validation failure, application data preservation and repeat application. The installer unit writers recreated the queue and scheduler. ShellCheck passed. Full host reinstall and recovery acceptance remain open.
+
+## M19 Organization audit attribution and export
+
+Events retain the organization recorded when they were written, including after an account changes organizations. Unattributed historical events remain visible to platform administrators. Bilingual Chromium downloaded scoped CSV metadata. Tests verified denied foreign export, safe action codes and omission of payloads and network addresses. PHP passed 441 tests and 4,791 assertions. Audit retention and tamper evidence remain open.

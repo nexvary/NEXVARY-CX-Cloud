@@ -153,6 +153,7 @@ class OrganizationController extends Controller
     private function auditName(Request $request, Tenant $tenant, string $action, ?string $previous = null): void
     {
         DB::table('audit_logs')->insert([
+            'tenant_id' => $tenant->id,
             'id' => Str::uuid(),
             'user_id' => $request->user()->id,
             'model_type' => Tenant::class,

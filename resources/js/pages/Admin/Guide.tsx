@@ -13,12 +13,13 @@ type TenantOption = { id: string; name: string };
 
 export default function Guide({
     modules, module, columns = [], records, checks = {}, draftFields = [],
-    noTenantSelected = false, availableTenants = [], selectedTenant,
+    noTenantSelected = false, auditExportAvailable = false, availableTenants = [], selectedTenant,
 }: {
     modules: Module[]; module?: Module; columns?: string[]; draftFields?: string[];
     records?: { data: Row[]; next_page_url?: string; prev_page_url?: string };
     checks?: Record<string, boolean>;
     noTenantSelected?: boolean;
+    auditExportAvailable?: boolean;
     availableTenants?: TenantOption[];
     selectedTenant?: string;
 }) {
@@ -90,6 +91,9 @@ export default function Guide({
                 </p>)}
                 <Link href="/admin/maintenance" className="nx-btn-secondary w-fit">{t('setup.retry')}</Link>
             </section>}
+            {module === 'security' && auditExportAvailable && <a className="nx-btn-secondary mb-3" href="/admin/security/export">
+                {t('management.audit_export')}
+            </a>}
             {!noTenantSelected && module !== 'maintenance' && <section className="nx-card p-4">
                 {!hasRecords ? <p className="text-sm nx-quiet">{t('management.empty')}</p> :
                     <ul className="grid gap-2">

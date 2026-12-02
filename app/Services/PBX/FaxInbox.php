@@ -82,6 +82,7 @@ class FaxInbox
         abort_unless(in_array($header, ["II*\0", "MM\0*"], true), 404);
 
         DB::table('audit_logs')->insert([
+            'tenant_id' => $receipt->tenant_id,
             'id' => Str::uuid()->toString(), 'user_id' => $actor->id, 'action' => 'fax.document.download_requested',
             'new_values' => json_encode(['tenant_id' => $receipt->tenant_id, 'receipt_id' => $receipt->id], JSON_THROW_ON_ERROR),
             'created_at' => now(), 'updated_at' => now(),

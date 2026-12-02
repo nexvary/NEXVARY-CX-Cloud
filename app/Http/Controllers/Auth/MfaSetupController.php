@@ -202,6 +202,7 @@ class MfaSetupController extends Controller
             default => 'mfa.enabled',
         };
         DB::table('audit_logs')->insert([
+            'tenant_id' => $user->tenant_id,
             'id' => Str::uuid(), 'user_id' => $user->getKey(), 'action' => $action,
             'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
         ]);

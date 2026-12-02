@@ -69,6 +69,7 @@
         "managed": "Managed by FusionPBX"
     },
   "management": {
+    "audit_export": "Download audit events",
     "queue_strategy_setting": "Configured distribution strategy",
     "queue_strategy_engine": "The current engine handles waiting calls in FIFO order.",
     "queue_managed_strategy": "Managed agents, longest idle first",

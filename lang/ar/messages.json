@@ -69,6 +69,7 @@
         "managed": "تُدار إعدادات السنترال من FusionPBX"
     },
   "management": {
+    "audit_export": "تنزيل أحداث التدقيق",
     "queue_strategy_setting": "استراتيجية التوزيع المحفوظة",
     "queue_strategy_engine": "يعالج المحرك الحالي المكالمات بالترتيب الذي دخلت به الطابور.",
     "queue_managed_strategy": "وكلاء مُدارون، الأطول خمولًا أولًا",

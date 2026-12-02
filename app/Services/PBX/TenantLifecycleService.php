@@ -168,6 +168,7 @@ class TenantLifecycleService
             }
             $tenant->saveOrFail();
             DB::table('audit_logs')->insert([
+                'tenant_id' => $tenant->id,
                 'id' => Str::uuid(),
                 'user_id' => $actor?->id,
                 'model_type' => Tenant::class,

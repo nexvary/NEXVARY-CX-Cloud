@@ -6,6 +6,7 @@ use App\Services\PBX\PbxMode;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\PBX\FreeSwitchService;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -13,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GuideController extends Controller
 {
@@ -63,6 +65,7 @@ class GuideController extends Controller
         $records    = null;
         $columns    = [];
         $noTenantSelected = false;
+        $auditExportAvailable = false;
 
         if (in_array($module, self::SUPERADMIN_ONLY, true)) {
             abort_unless($user->hasRole('superadmin'), 403);
@@ -91,16 +94,17 @@ class GuideController extends Controller
                         ->withQueryString();
                 }
             } elseif ($module === 'security') {
-                // audit_logs has no tenant_id; filter by users belonging to this tenant
+                $tenantId = $this->resolveEffectiveTenantId();
                 $query = DB::table('audit_logs');
-                if ($user->tenant_id !== null) {
-                    $tenantUserIds = DB::table('users')
-                        ->where('tenant_id', $user->tenant_id)
-                        ->pluck('id');
-                    $query->whereIn('user_id', $tenantUserIds);
+                if ($tenantId !== null) {
+                    $query->where('tenant_id', $tenantId);
+                    $auditExportAvailable = Tenant::where('status', 'active')->whereKey($tenantId)->exists();
+                } else {
+                    abort_unless($user->isPlatformAdministrator(), 403);
+                    $query->whereNull('tenant_id');
                 }
-                $records = $query->orderByDesc('created_at')
-                    ->paginate(20, $columns)
+                $records = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20, $columns)
+                    ->through(fn (object $entry) => ['action' => $this->auditAction($entry->action), 'created_at' => $entry->created_at])
                     ->withQueryString();
             } else {
                 // billing (rate_tables) and voice (ai_sessions): shared/system tables
@@ -136,9 +140,31 @@ class GuideController extends Controller
             'records'          => $records,
             'checks'           => $checks,
             'noTenantSelected' => $noTenantSelected,
+            'auditExportAvailable' => $auditExportAvailable,
             'availableTenants' => $availableTenants,
             'selectedTenant'   => $selectedTenantId,
         ]);
+    }
+
+    public function exportAudit(Request $request): StreamedResponse
+    {
+        $tenant = Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('audit.tenant')));
+
+        return response()->streamDownload(function () use ($tenant): void {
+            $out = fopen('php://output', 'wb');
+            fputcsv($out, ['action', 'created_at'], escape: '');
+            $records = DB::table('audit_logs')->where('tenant_id', $tenant->id)
+                ->orderByDesc('created_at')->orderByDesc('id')->select('action', 'created_at')->cursor();
+            foreach ($records as $record) {
+                fputcsv($out, [$this->auditAction($record->action), $record->created_at], escape: '');
+            }
+            fclose($out);
+        }, 'audit-events.csv', ['Content-Type' => 'text/csv; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+    }
+
+    private function auditAction(string $action): string
+    {
+        return preg_match('/\A[a-z][a-z0-9_.-]{0,79}\z/iD', $action) ? $action : 'event';
     }
 
     public function selectTenant(Request $request): \Illuminate\Http\RedirectResponse

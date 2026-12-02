@@ -87,6 +87,7 @@ class CallFreezeController extends Controller
     private function auditFreeze(Request $request, string $action, CallFreeze $freeze): void
     {
         DB::table('audit_logs')->insert([
+            'tenant_id'  => $freeze->tenant_id,
             'id'         => Str::uuid(),
             'user_id'    => $request->user()->id,
             'action'     => $action,

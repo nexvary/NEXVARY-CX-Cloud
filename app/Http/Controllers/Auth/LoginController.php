@@ -67,6 +67,7 @@ class LoginController extends Controller
     private function audit(Request $request, string $action): void
     {
         DB::table('audit_logs')->insert([
+            'tenant_id' => $request->user()->tenant_id,
             'id' => Str::uuid(),
             'user_id' => $request->user()->getKey(),
             'action' => $action,

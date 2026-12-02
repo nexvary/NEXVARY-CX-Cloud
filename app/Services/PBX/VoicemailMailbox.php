@@ -89,6 +89,7 @@ class VoicemailMailbox
         $this->findMessage($tenant, $box, $messageId);
         $audit = Str::uuid()->toString();
         DB::table('audit_logs')->insert([
+            'tenant_id' => $tenant->id,
             'id' => $audit, 'user_id' => $actor->id, 'action' => 'voicemail.message.delete_requested',
             'new_values' => json_encode(['tenant_id' => $tenant->id, 'mailbox_id' => $box->id, 'message_id' => $messageId], JSON_THROW_ON_ERROR),
             'created_at' => now(), 'updated_at' => now(),

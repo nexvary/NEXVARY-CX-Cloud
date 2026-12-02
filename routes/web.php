@@ -95,6 +95,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('/call-freeze/gateway',                  [CallFreezeController::class, 'activateGateway'])->middleware(RequireLocalPbx::class)->name('call_freeze.gateway');
         Route::post('/call-freeze/{freeze}/deactivate',      [CallFreezeController::class, 'deactivate'])->whereUuid('freeze')->middleware(RequireLocalPbx::class)->name('call_freeze.deactivate');
 
+        Route::get('/security/export', [\App\Http\Controllers\Admin\GuideController::class, 'exportAudit'])
+            ->middleware('throttle:6,1,audit-export:')->name('audit.export');
+
         Route::get('/{module}', [\App\Http\Controllers\Admin\GuideController::class, 'show'])->name('show');
     });
 

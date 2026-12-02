@@ -162,6 +162,7 @@ class FaxOutbox
                 ->update(['state' => 'queued', 'call_uuid' => null, 'available_at' => null, 'finished_at' => null, 'updated_at' => now()]);
             abort_unless($updated === 1, 409, __('fax.retry_unavailable'));
             DB::table('audit_logs')->insert([
+                'tenant_id' => $tenant->id,
                 'id' => Str::uuid()->toString(), 'user_id' => $actor->id, 'action' => 'fax.job.retry',
                 'new_values' => json_encode(['tenant_id' => $tenant->id, 'job_id' => $id], JSON_THROW_ON_ERROR),
                 'created_at' => now(), 'updated_at' => now(),
