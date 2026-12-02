@@ -192,7 +192,7 @@ Scoped call and messaging links passed in both browser locales. Ambiguous phone 
 
 ## M15 Native contacts
 
-The scoped mobile API passed contact creation, search, details and editing. PHP passed 402 tests and 3,796 assertions. Android unit tests and both debug APK builds passed. Hosted emulator acceptance remains open. Continue with M16 billing.
+The scoped mobile API passed contact creation, search, details and editing. PHP passed 402 tests and 3,796 assertions. Android unit tests and both debug APK builds passed. The hosted emulator passed. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46812558401)
 
 ## M16 Billing accounts
 
@@ -216,8 +216,12 @@ Scoped invoice drafts from posted call debits passed, including exact totals and
 
 ## M16 Spending limits
 
-Scoped limit configuration and posted spending checks passed. Bilingual browser checks and 408 PHP tests passed. Call admission enforcement remains open. Continue with native administration.
+Scoped limit configuration and posted spending checks passed. Bilingual browser checks and 408 PHP tests passed. This checkpoint validated configuration and display.
 
 ## M16 Mobile billing
 
-Scoped account, ledger, extension assignment, adjustment, limit and invoice operations passed mobile API checks. PHP passed 410 tests and Android passed 57 unit tests plus both debug builds. Bilingual enrollment UI passed browser checks. Emulator results and call admission remain open.
+Scoped account, ledger, extension assignment, adjustment, limit and invoice operations passed mobile API checks. PHP passed 410 tests and Android passed 57 unit tests plus both debug builds. Bilingual enrollment UI passed browser checks. Hosted billing emulator results remain open.
+
+## M16 Managed call admission
+
+The isolated switch accepted refreshed eligibility, blocked exhausted or stale accounts, and preserved separate organization access. PHP passed 412 tests. Broader spending reservations, fraud alerts and native parity remain open. Continue with M17.

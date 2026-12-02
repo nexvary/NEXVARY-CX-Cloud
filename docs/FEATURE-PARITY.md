@@ -6,8 +6,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 | Status | Count |
 | --- | ---: |
-| Missing | 69 |
-| Partial | 98 |
+| Missing | 64 |
+| Partial | 103 |
 | Implemented | 0 |
 | Verified | 55 |
 | Blocked | 4 |
@@ -21,9 +21,9 @@ This public summary tracks the engineering status of the 226 stable requirement 
 | CX05 | CX05-001, CX05-002, CX05-003, CX05-004, CX05-005, CX05-006, CX05-007, CX05-008, CX05-009 | — | — | — | — |
 | CX06 | CX06-007, CX06-008, CX06-011 | CX06-001, CX06-002, CX06-003, CX06-004, CX06-005, CX06-006, CX06-009, CX06-010 | — | — | CX06-012 |
 | CX07 | CX07-006, CX07-007, CX07-008, CX07-012 | CX07-003, CX07-005, CX07-009, CX07-011, CX07-014, CX07-015, CX07-016, CX07-017, CX07-018, CX07-019 | — | CX07-001, CX07-002, CX07-004, CX07-010, CX07-013 | — |
-| CX08 | CX08-003, CX08-007, CX08-008, CX08-009, CX08-011, CX08-013, CX08-015, CX08-016 | CX08-001, CX08-002, CX08-005, CX08-010, CX08-012 | — | CX08-004, CX08-006, CX08-014 | — |
+| CX08 | CX08-008, CX08-009, CX08-011, CX08-013 | CX08-001, CX08-002, CX08-003, CX08-005, CX08-007, CX08-010, CX08-012, CX08-015, CX08-016 | — | CX08-004, CX08-006, CX08-014 | — |
 | CX09 | CX09-003, CX09-004, CX09-005, CX09-006, CX09-009, CX09-012, CX09-013 | CX09-001, CX09-002, CX09-008, CX09-010, CX09-011 | — | CX09-007 | — |
-| CX10 | CX10-016, CX10-020, CX10-022, CX10-024 | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-017, CX10-018, CX10-019, CX10-021, CX10-023, CX10-025 | — | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 | CX10-026 |
+| CX10 | CX10-016, CX10-022, CX10-024 | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-017, CX10-018, CX10-019, CX10-020, CX10-021, CX10-023, CX10-025 | — | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 | CX10-026 |
 | CX11 | CX11-001, CX11-002, CX11-003, CX11-004, CX11-005, CX11-006, CX11-007, CX11-008, CX11-009, CX11-010, CX11-011, CX11-012, CX11-013 | — | — | — | — |
 | CX12 | CX12-004 | CX12-001, CX12-002, CX12-003, CX12-005, CX12-006, CX12-008, CX12-011, CX12-012, CX12-013, CX12-014, CX12-015, CX12-016, CX12-017, CX12-018 | — | CX12-007, CX12-009, CX12-010 | — |
 | CX13 | CX13-006, CX13-007, CX13-011, CX13-012, CX13-014, CX13-017, CX13-018, CX13-019, CX13-020, CX13-022, CX13-023 | CX13-002, CX13-003, CX13-004, CX13-005, CX13-008, CX13-009, CX13-010, CX13-013, CX13-015, CX13-016, CX13-021, CX13-024 | — | CX13-001 | CX13-025 |
@@ -32,9 +32,9 @@ M13 scoped browser calling and session revocation passed. CX09-002 remains parti
 
 M14 web messaging and scoped native inbox checks are recorded for CX06. [Current result](engineering/CURRENT-ACCEPTANCE.md#m14-native-inbox)
 
-M15 web and native contact management passed scoped checks for CX08-001 and CX08-010. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-native-contacts)
+M15 web and native contact management passed scoped checks for CX08-001, CX08-003 and CX08-012. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-native-contacts)
 
-M16 web billing passed scoped checks for CX08. Native billing API and build checks advanced CX10. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-mobile-billing)
+M16 scoped billing, mobile administration and switch admission advanced CX08 and CX10. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-managed-call-admission)
 
 ## Historical evidence index
 

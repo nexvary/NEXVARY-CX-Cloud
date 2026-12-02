@@ -719,6 +719,15 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $enabled ? $this->renderInboundRouteXml($route) : null], $reload, 'inbound route');
     }
 
+    public function hasOutboundBillingProjection(string $domain): bool
+    {
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid outbound route domain.');
+        $file = "{$this->confDir}/dialplan/{$domain}/nexvary-outbound-routes.xml";
+        abort_if(is_link(dirname($file)) || is_link($file), 409, 'The PBX configuration path is a symbolic link.');
+
+        return File::isFile($file) && str_contains(File::get($file), 'nexvary_managed_outbound=true');
+    }
+
     public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload, bool $skipUnchanged = false): void
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid outbound route domain.');
@@ -1006,16 +1015,64 @@ XML;
 XML;
         }
 
+        $limits = $route['billing_limits'] ?? [];
+        $billing = $this->renderOutboundBillingGuards($id, $rawPattern, $limits);
+        $billingMarker = $limits === [] ? '' : '      <action application="set" data="nexvary_managed_outbound=true"/>'."\n";
+
         return <<<XML
-  <extension name="nexvary-outbound-{$id}"{$continue}>
+{$billing}  <extension name="nexvary-outbound-{$id}"{$continue}>
     <condition field="destination_number" expression="^{$pattern}$">
       <action application="set" data="effective_caller_id_number=\${caller_id_number}"/>
-{$bridgePolicy}      <action application="bridge" data="sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
+{$billingMarker}{$bridgePolicy}      <action application="bridge" data="sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
     </condition>
   </extension>
 XML;
     }
 
+
+    private function renderOutboundBillingGuards(string $routeId, string $routePattern, array $limits): string
+    {
+        if ($limits === []) {
+            return '';
+        }
+        $document = new \DOMDocument('1.0', 'UTF-8');
+        $xml = '';
+        foreach (['blocked', 'within'] as $status) {
+            $numbers = $limits[$status] ?? [];
+            if ($numbers === []) {
+                continue;
+            }
+            $extension = $document->createElement('extension');
+            $extension->setAttribute('name', "nexvary-billing-{$routeId}-{$status}");
+            $numbers = implode('|', array_map(fn (string $number) => preg_quote($number), $numbers));
+            $conditions = [
+                'destination_number' => '^'.$routePattern.'$',
+                '${sip_auth_realm}' => '^'.preg_quote($limits['realm']).'$',
+                '${sip_auth_username}' => '^(?:'.$numbers.')$',
+            ];
+            if ($status === 'within') {
+                $minutes = implode('|', $limits['valid_minutes']);
+                $conditions['${strftime_tz(UTC %Y%m%d%H%M)}'] = '^(?!(?:'.$minutes.')$).*$';
+            }
+            foreach ($conditions as $field => $expression) {
+                $condition = $extension->appendChild($document->createElement('condition'));
+                $condition->setAttribute('field', $field);
+                $condition->setAttribute('expression', $expression);
+                $condition->setAttribute('break', 'on-false');
+            }
+            foreach ([
+                'respond' => $status === 'within' ? '503 Billing status unavailable' : '403 Billing limit reached',
+                'hangup' => $status === 'within' ? 'NORMAL_TEMPORARY_FAILURE' : 'CALL_REJECTED',
+            ] as $application => $data) {
+                $action = $condition->appendChild($document->createElement('action'));
+                $action->setAttribute('application', $application);
+                $action->setAttribute('data', $data);
+            }
+            $xml .= $document->saveXML($extension)."\n";
+        }
+
+        return $xml;
+    }
 
     // ── SIP Profiles ─────────────────────────────────────────────────────────
 

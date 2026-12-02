@@ -4,6 +4,7 @@ namespace App\Services\PBX;
 
 use App\Models\CallFreeze;
 use App\Models\OutboundRoute;
+use App\Services\Billing\OutboundBillingLimits;
 use Illuminate\Support\Facades\DB;
 
 class OutboundRouteProvisioningService
@@ -11,6 +12,7 @@ class OutboundRouteProvisioningService
     public function __construct(
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $switch,
+        private readonly OutboundBillingLimits $billingLimits,
     ) {}
 
     public function lock(string $domain): void
@@ -29,13 +31,14 @@ class OutboundRouteProvisioningService
         $tenantFrozen = $freezes->contains('scope', 'tenant');
         $frozenTrunks = $freezes->where('scope', 'gateway')->whereNotNull('trunk_id')->pluck('trunk_id')->flip();
 
+        $limits = $routes->contains('enabled', true) && !$tenantFrozen ? $this->billingLimits->forTenant($tenantId) : [];
         $enabled = $routes->where('enabled', true)->map(fn (OutboundRoute $route) => [
             'id' => $route->id,
             'pattern' => $route->dial_pattern,
             'gateway' => $route->trunk ? "nexvary-{$route->trunk->id}" : '',
             'prefix' => $route->trunk_prefix ?? '',
             'frozen' => $tenantFrozen || ($route->trunk && $frozenTrunks->has($route->trunk->id)),
-        ])->values()->all();
+        ] + ($limits === [] ? [] : ['billing_limits' => $limits + ['realm' => $domain]]))->values()->all();
         $legacyIds = array_unique([...$routes->modelKeys(), ...$removedRoutes]);
 
         $this->config->reconcileOutboundRoutes($domain, $enabled, $legacyIds, $this->switch->reloadDialplan(...), $skipUnchanged);

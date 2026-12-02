@@ -8,6 +8,7 @@ use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\Trunk;
+use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,8 @@ class FreeSwitchCdrController extends Controller
         $answer = (int) $vars->answer_epoch;
         $duration = (int) $vars->duration;
         $billsec = (int) $vars->billsec;
-        $direction = (string) $vars->direction;
+        $managedOutbound = (string) $vars->nexvary_managed_outbound === 'true';
+        $direction = $managedOutbound ? 'outbound' : (string) $vars->direction;
         abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
             && ($answer === 0 || ($answer >= $start && $answer <= $end))
             && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
@@ -50,8 +52,15 @@ class FreeSwitchCdrController extends Controller
         $caller = isset($vars->caller_id_number) ? rawurldecode((string) $vars->caller_id_number) : (string) $profile?->caller_id_number;
         $destination = isset($vars->destination_number) ? rawurldecode((string) $vars->destination_number) : (string) $profile?->destination_number;
         $name = isset($vars->caller_id_name) ? rawurldecode((string) $vars->caller_id_name) : (string) $profile?->caller_id_name;
-        $extension = Extension::forTenant($tenant->id)
-            ->where('number', $direction === 'outbound' ? $caller : $destination)->first(['id', 'billing_account_id']);
+        $extensionNumber = $direction === 'outbound' ? $caller : $destination;
+        if ($managedOutbound) {
+            $realm = rawurldecode((string) $vars->sip_auth_realm);
+            $number = rawurldecode((string) $vars->sip_auth_username);
+            $extensionNumber = $realm === $tenant->sipDomain() && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
+                ? $number : null;
+        }
+        $extension = $extensionNumber === null ? null : Extension::forTenant($tenant->id)
+            ->where('number', $extensionNumber)->first(['id', 'billing_account_id']);
         $account = $direction === 'outbound' && $extension?->billing_account_id
             ? BillingAccount::forTenant($tenant->id)->where('enabled', true)->whereKey($extension->billing_account_id)->value('id')
             : null;

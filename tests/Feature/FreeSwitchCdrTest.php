@@ -233,3 +233,25 @@ it('assigns future outbound CDRs to the extension account without moving posted 
     ])->assertRedirect();
     expect($extension->refresh()->billing_account_id)->toBeNull();
 });
+
+it('attributes a managed outbound CDR against its authenticated extension and preserves the presented number', function () {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.cdr_secret' => $secret = Str::random(28)]);
+    $tenant = Tenant::factory()->create();
+    $domain = Domain::create(['tenant_id' => $tenant->id, 'name' => 'managed-cdr.pbx.test', 'type' => 'sip', 'enabled' => true]);
+    $account = \App\Models\BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Authenticated account', 'currency' => 'USD']);
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1001', 'billing_account_id' => $account->id]);
+    $uuid = Str::uuid();
+    $xml = <<<XML
+    <cdr><variables>
+      <uuid>{$uuid}</uuid><direction>inbound</direction><nexvary_managed_outbound>true</nexvary_managed_outbound>
+      <domain_name>{$domain->name}</domain_name><sip_auth_realm>{$domain->name}</sip_auth_realm><sip_auth_username>1001</sip_auth_username>
+      <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944958</end_epoch>
+      <duration>6</duration><billsec>6</billsec>
+    </variables><callflow><caller_profile><caller_id_number>+12025550123</caller_id_number>
+      <destination_number>+12025550100</destination_number></caller_profile></callflow></cdr>
+    XML;
+    cdrPost($xml, 'Basic '.base64_encode('nexvary:'.$secret))->assertOk();
+    $record = CallRecord::forTenant($tenant->id)->sole();
+    expect($record->direction)->toBe('outbound')->and($record->billing_account_id)->toBe($account->id)
+        ->and($record->extension_id)->toBe($extension->id)->and($record->caller_id_number)->toBe('+12025550123');
+});

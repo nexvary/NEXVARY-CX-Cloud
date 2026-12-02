@@ -33,8 +33,8 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M12 | Recordings | Private playback, retention and inbound consent acceptance recorded |
 | M13 | Browser communications | Scoped registration, calls, controls, reconnect and revocation passed. External network qualification remains open. |
 | M14 | Messaging | Web messaging, dispatch, consent and limits passed. The native inbox passed on the hosted emulator. Authorized provider checks remain open. |
-| M15 | CRM | Contact workflows passed scoped web and API checks. Hosted native qualification remains open. |
-| M16 | Billing | Web billing and scoped mobile API passed. Verify hosted Android results, call admission and remaining native parity. |
+| M15 | CRM | Contact workflows passed scoped web, API and hosted Android checks. |
+| M16 | Billing | Scoped web billing, mobile API and managed call admission passed. Hosted Android results and wider billing controls remain open. Continue with M17. |
 | M17 | Visual PBX Builder | Verify drafts, validation, simulation, publishing, recovery and web/native editing. |
 | M18 | Remaining communications | Verify the remaining call features, voicemail, conference, fax and email. |
 | M19 | Operations and product experience | Verify safe uninstall, recovery, auditing, diagnostics, mobile parity and support workflows. |

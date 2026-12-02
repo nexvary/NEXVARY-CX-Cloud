@@ -26,6 +26,10 @@ return [
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),
     ],
 
+    'billing' => [
+        'enforce_outbound_limits' => env('NEXVARY_BILLING_OUTBOUND_LIMITS', false),
+    ],
+
     // ── WebRTC Bridge ─────────────────────────────────────────────────────
     'webrtc' => [
         'browser_registration' => in_array(env('RTC_BROWSER_REGISTRATION'), [true, 'outbound', 'calling'], true),

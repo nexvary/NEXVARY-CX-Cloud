@@ -281,3 +281,51 @@ it('shares billing actions with a dedicated tenant mobile grant and preserves we
     $this->getJson($base.'/invoices')->assertOk()->assertJsonCount(0, 'invoices.data')->assertJsonCount(1, 'accounts');
     $this->postJson($base.'/invoices', ['account_id' => $outside->id, 'period_from' => $day, 'period_to' => $day])->assertNotFound();
 });
+
+it('projects tenant billing eligibility before matching outbound bridges and keeps the emergency freeze authoritative', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-02 23:59:00', 'UTC'));
+    $directory = sys_get_temp_dir().'/outbound-billing-check-'.Str::uuid();
+    \Illuminate\Support\Facades\File::makeDirectory($directory);
+    config(['nexvary.installed' => true, 'nexvary.billing.enforce_outbound_limits' => true,
+        'nexvary.freeswitch.fusionpbx' => false, 'nexvary.freeswitch.conf_dir' => $directory]);
+    $tenant = Tenant::factory()->create(['status' => 'active']);
+    $foreign = Tenant::factory()->create(['status' => 'active']);
+    $actor = \App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+    $trunk = \App\Models\Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Synthetic gateway', 'sip_host' => 'example.test',
+        'auth_mode' => 'ip', 'enabled' => true]);
+    $route = \App\Models\OutboundRoute::create(['tenant_id' => $tenant->id, 'name' => 'Test outbound',
+        'trunk_id' => $trunk->id, 'dial_pattern' => '([0-9]{4})', 'priority' => 1, 'enabled' => true]);
+    foreach ([[$tenant, '1010', '0'], [$tenant, '1011', '2.30'], [$foreign, '1012', '0']] as [$org, $number, $balance]) {
+        $account = BillingAccount::create(['tenant_id' => $org->id, 'name' => 'Synthetic limited caller', 'type' => 'prepaid',
+            'balance' => $balance, 'currency' => 'USD', 'enabled' => true]);
+        \App\Models\Extension::factory()->create(['tenant_id' => $org->id, 'number' => $number,
+            'billing_account_id' => $account->id, 'enabled' => true]);
+    }
+    $switch = $this->mock(\App\Services\PBX\FreeSwitchService::class);
+    $switch->shouldReceive('reloadDialplan')->times(4)->andReturn(true);
+    $path = "$directory/dialplan/{$tenant->sipDomain()}/nexvary-outbound-routes.xml";
+
+    try {
+        $this->artisan('nexvary:billing:refresh-outbound-limits')->assertSuccessful();
+        $compiled = \Illuminate\Support\Facades\File::get($path);
+        $xml = simplexml_load_string($compiled);
+        expect((string) $xml->extension[0]['name'])->toBe("nexvary-billing-{$route->id}-blocked");
+        expect($compiled)->toContain('1010', '1011', '202612022359|202612030000|202612030001', '403 Billing limit reached',
+            '503 Billing status unavailable', '${sip_auth_realm}', '${sip_auth_username}', 'nexvary_managed_outbound=true')
+            ->not->toContain('1012');
+        expect((string) $xml->extension[2]->condition->action[2]['application'])->toBe('bridge');
+        config(['nexvary.billing.enforce_outbound_limits' => false]);
+        $this->artisan('nexvary:billing:refresh-outbound-limits')->assertSuccessful();
+        expect(\Illuminate\Support\Facades\File::get($path))->toContain('application="bridge"')->not->toContain('nexvary-billing-');
+        $this->artisan('nexvary:billing:refresh-outbound-limits')->assertSuccessful();
+        config(['nexvary.billing.enforce_outbound_limits' => true]);
+        $this->artisan('nexvary:billing:refresh-outbound-limits')->assertSuccessful();
+        \App\Models\CallFreeze::create(['tenant_id' => $tenant->id, 'scope' => 'tenant', 'active' => true,
+            'reason' => 'Synthetic test', 'activated_by' => $actor->id, 'activated_at' => now()]);
+        $this->artisan('nexvary:billing:refresh-outbound-limits')->assertSuccessful();
+        expect(\Illuminate\Support\Facades\File::get($path))->toContain('503 Outbound service temporarily suspended')
+            ->not->toContain('Billing limit reached', 'application="bridge"');
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($directory);
+    }
+});
