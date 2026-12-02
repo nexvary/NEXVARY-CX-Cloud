@@ -43,12 +43,12 @@ From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS`
 
 ## Acceptance reconciliation
 
-The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals remain **63/226 engineering (27.88%)** and **38/75 V1 (50.67%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **64/226 engineering (28.32%)** and **38/75 V1 (50.67%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
 
 | Acceptance IDs | Observed scope | Status and next action |
 | --- | --- | --- |
 | CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
-| CX03-005 | Existing direct pickup has scoped live evidence. | PARTIAL. Exercise group pickup, tenant denial and recovery using the selected candidate. |
+| CX03-005 | Hosted SIP/RTP at `45a5eaa` proved parking, scoped directed and group pickup, competing claims, stale/foreign denial and fresh pickup after restart. | VERIFIED. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707) |
 | CX04-001, CX04-002 | Existing IVR and ring-group lab evidence covers selected prompts and routes. | PARTIAL. Verify invalid input and exit paths, the remaining bilingual prompt variants, and native controls with live calls. |
 | CX04-003, CX04-005 | Scoped managed queue allocation has application and isolated-switch evidence. | PARTIAL. Exercise agent lifecycle and restart reconciliation under an agreed load matrix. |
 | CX04-004 | Existing FIFO waiting and scoped live media evidence. | PARTIAL. Record wait and media behavior across abandonment, timeout, overflow and restart. |

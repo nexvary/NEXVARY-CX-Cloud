@@ -2,19 +2,21 @@
 
 **Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 38 Verified and 37 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria. [Pinned candidate evidence](V1_CANDIDATE_QUALIFICATION.md)
 
-**Primary installation target:** Debian 12 (Bookworm), one standalone native host. Native installation, upgrade, reboot and independent recovery ran on two isolated Debian 12.15 systemd virtual machines. A separate Ubuntu 24.04.5 systemd guest passed native installation, same-version reinstall and reboot acceptance. The Docker/SIPp workflow supplies additional lab evidence.
+**Primary installation target:** Debian 12 (Bookworm), one standalone native source host with an independent restore host for qualification.
+
+**Native Debian qualification for the current candidate: BLOCKED.** The current candidate requires a fresh execution of the complete two-host cycle in the approved [native Debian lab](engineering/NATIVE-DEBIAN-LAB.md). No current-candidate installation, SIP/RTP/CDR, reboot, backup, restore or failed-upgrade rollback has been accepted. Production remains NO-GO. The status of individual rows below reflects revision-specific engineering evidence. The [qualification record](engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md) tracks the current blocker and historical receipts.
 
 ## Single-system acceptance
 
-Use one pinned commit and one clean, disposable Debian 12 host. Save the commit, package checksum, OS version and redacted service logs with the result.
+Use one pinned candidate with two clean, disposable Debian 12 hosts. Save the commit, package checksum, OS version and redacted service logs with the result.
 
 | Gate | Required V1 outcome | Current evidence and remaining work |
 | --- | --- | --- |
-| Install and operate | Run the supported installer with HTTPS, PostgreSQL, Redis, FreeSWITCH, Nginx and application services. Complete setup, create the administrator, check service health, and repeat after reboot and a safe upgrade. | Native setup, cross-revision upgrade, rollback, reinstall and host reboot all ran in the Debian 12 lab. An isolated ACME instance issued and renewed a certificate. Public DNS and certificate acceptance, a supported prior published release and signed publisher provenance remain open. |
-| Create two isolated workspaces | Create two tenants, administrators, staff and extensions. Register SIP endpoints and verify server-side denial of cross-tenant reads, writes and call control. | Both tenant administrators and agents worked on native Debian 12. The populated standalone lifecycle passed on the recovery host. The scoped native API and Android emulator lifecycle controls passed. The other tenant retained SIP service. |
-| Complete calls and trunks | Exercise accepted and rejected registration, real internal calls, synthetic trunk inbound/outbound calls, busy and no answer, DTMF, hold/resume, blind and basic attended transfer. Measure two-way RTP per connected route and match its CDR. | Native SIPp exercised both application-managed lab trunk directions with two-way RTP and correlated native SIP IDs to tenant CDRs. Prioritized native routing fell back on an unavailable gateway and stopped on busy. Verify attended consultation and authorized carrier cases. |
+| Install and operate | Run the supported installer with HTTPS, PostgreSQL, Redis, FreeSWITCH, Nginx and application services. Complete setup, create the administrator, check service health, and repeat after reboot and a safe upgrade. | Current-candidate execution is blocked pending the approved native lab. Public DNS and certificate acceptance, a supported prior published release and signed publisher provenance remain open. |
+| Create two isolated workspaces | Create two tenants, administrators, staff and extensions. Register SIP endpoints and verify server-side denial of cross-tenant reads, writes and call control. | Repeat tenant isolation on the current native candidate, including continuity for the other tenant after restoration. |
+| Complete calls and trunks | Exercise accepted and rejected registration, real internal calls, synthetic trunk inbound/outbound calls, busy and no answer, DTMF, hold/resume, blind and basic attended transfer. Measure two-way RTP per connected route and match its CDR. | Repeat native SIP/RTP/CDR on the current candidate. Verify attended consultation and authorized carrier cases. |
 | Route to staff | Configure an IVR greeting and digit routes for extension, ring group and queue. Test invalid input and timeout. Exercise simultaneous/sequential ringing, unavailable destinations and fallback. Add an agent in the app, log the agent in and out, and prove offers, waiting audio, overflow and teardown. | SIPp routed IVR digits to a previously published extension-only ring group and FIFO, with two-way RTP on both paths. The menu save refreshed the group route. Administrators can now assign agents from the queue form. The prior live queue test used a scripted dequeue. The managed login-to-offer path has scoped application and live lab evidence. Distribution under load, restart recovery and integrated native acceptance remain open. |
-| Back up and recover | Take a protected backup of the database and required configuration. Restore to an isolated host. Verify users, SIP identities, routes, call control and new CDRs after restart. Exercise failed-upgrade rollback. | On an independent native Debian 12 host, the encrypted export restored PostgreSQL, switch configuration, application and TLS keys, media and service units. New SIP calls passed after reboot, and later calls on the recovered host matched PostgreSQL CDRs. An independent source host recovered from a failed cross-revision upgrade. |
+| Back up and recover | Take a protected backup of the database and required configuration. Restore to an isolated host. Verify users, SIP identities, routes, call control and new CDRs after restart. Exercise failed-upgrade rollback. | The current-candidate encrypted backup, independent complete restore, reboot and failed-upgrade rollback are pending. |
 
 ## Release and external gates
 
@@ -137,8 +139,8 @@ The following IDs retain their current engineering status. Their original accept
 | CX02 | Verified | CX02-005, CX02-022 |
 | CX02 | Partial | CX02-009, CX02-012, CX02-014 |
 | CX02 | Blocked | CX02-021 |
-| CX03 | Verified | CX03-004 |
-| CX03 | Partial | CX03-003, CX03-005, CX03-007, CX03-009, CX03-010, CX03-013 |
+| CX03 | Verified | CX03-004, CX03-005 |
+| CX03 | Partial | CX03-003, CX03-007, CX03-009, CX03-010, CX03-013 |
 | CX03 | Missing | CX03-011, CX03-012, CX03-015 |
 | CX04 | Partial | CX04-009, CX04-010, CX04-012 |
 | CX04 | Missing | CX04-011, CX04-013, CX04-015, CX04-016, CX04-017 |

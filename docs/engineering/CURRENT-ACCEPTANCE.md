@@ -371,3 +371,9 @@ The previous configuration verification accepted stale tier priority, stale tier
 ## CX03-005 and CX04-003 live acceptance scenarios
 
 The Docker job now runs two live scenarios. Directed pickup exercises competing authenticated claims, foreign tenant denial, cancellation, bidirectional RTP and claim recovery after restarting the switch. Managed queue acceptance exercises two agents, changing application-managed presence, live RTP, caller abandonment and switch restart. YAML, PHP syntax and ShellCheck passed locally. The new hosted steps must complete before their live results can change an acceptance status. Baseline Android CI passed at `1622f7d`. The separate Docker run passed SIP/RTP, parking and ringing-group pickup before gateway instrumentation failed during Android Compose activity disposal. Android extension integration and the final ESL restart check were skipped. [Baseline Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46990302778) · [Baseline Docker](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46990302847)
+
+### Hosted result at 45a5eaa
+
+GitHub tested source `45a5eaa412b294620b6f4230188e77acc5a57e33` on the matching PR merge tree `729b3b8efef682f391aa42fddd6d74ee5fa1f8e2`. Parking and both pickup steps passed. Exactly one of two eligible claimants won each ringing call. SIP cancellation and stale/foreign denial passed, and a fresh directed pickup after switch restart carried 70 incoming and 70 outgoing RTP packets on both endpoints over the measurement interval. CX03-005 moves from Partial to Verified.
+
+The managed queue step failed before endpoint registration because fixture output did not contain the expected queue identity. The later failure keeps the overall Docker job failed and CX04-003 Partial. V1 totals stay unchanged because CX03-005 is a deferred V1 requirement. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707/job/143865989639)
