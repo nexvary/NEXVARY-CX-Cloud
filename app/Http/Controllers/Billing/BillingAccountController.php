@@ -50,6 +50,8 @@ class BillingAccountController extends Controller
 
         return Inertia::render('Billing/Accounts/Show', [
             'account' => $account,
+            'ledger' => $account->ledgerEntries()->where('tenant_id', $account->tenant_id)->orderByDesc('sequence')
+                ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at']),
             'charges' => $account->charges()->latest('rated_at')->limit(20)
                 ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
         ]);
@@ -141,7 +143,7 @@ class BillingAccountController extends Controller
 
     private function hasUsage(BillingAccount $account): bool
     {
-        return bccomp($account->balance ?? '0', '0', 6) !== 0 || $account->charges()->exists()
+        return bccomp($account->balance ?? '0', '0', 6) !== 0 || $account->charges()->exists() || $account->ledgerEntries()->exists()
             || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists();
     }
 

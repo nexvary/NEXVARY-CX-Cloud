@@ -637,7 +637,13 @@
     "delete": "Delete account",
     "delete_confirm": "Delete account {{name}}?",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "ledger": "Ledger",
+    "no_ledger": "No ledger entries",
+    "opening": "Opening balance",
+    "call_debit": "Call debit",
+    "other_entry": "Ledger entry",
+    "balance_after": "Balance {{balance}}"
   },
   "contacts": {
     "title": "CRM contacts",

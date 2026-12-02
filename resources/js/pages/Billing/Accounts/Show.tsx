@@ -5,8 +5,9 @@ import type { Account } from './Form';
 
 interface Details extends Account { rate_table: { name: string } | null; contact: { name: string } | null }
 interface Charge { id: string; amount: string; currency: string; rated_at: string }
+interface LedgerEntry { id: string; kind: string; amount: string; currency: string; balance_after: string; created_at: string }
 
-export default function AccountDetails({ account, charges }: { account: Details; charges: Charge[] }) {
+export default function AccountDetails({ account, charges, ledger }: { account: Details; charges: Charge[]; ledger: LedgerEntry[] }) {
   const { t, i18n } = useTranslation();
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const details = [
@@ -33,6 +34,24 @@ export default function AccountDetails({ account, charges }: { account: Details;
             <div key={label}><dt className="text-sm text-nx-secondary">{label}</dt><dd dir="auto">{value}</dd></div>
           ))}
         </dl>
+        <section className="nx-card max-w-3xl space-y-3 p-6">
+          <h2 className="font-semibold">{t('billing_accounts.ledger')}</h2>
+          {ledger.length === 0 && <p>{t('billing_accounts.no_ledger')}</p>}
+          <ul className="space-y-2">
+            {ledger.map(entry => {
+              const kind = entry.kind === 'opening' ? 'opening' : entry.kind === 'call_debit' ? 'call_debit' : 'other_entry';
+              const date = new Date(entry.created_at);
+              return (
+                <li key={entry.id} className="flex flex-wrap gap-3">
+                  <span>{t('billing_accounts.' + kind)}</span>
+                  <span dir="ltr">{entry.amount} {entry.currency}</span>
+                  <span dir="ltr">{t('billing_accounts.balance_after', { balance: entry.balance_after })}</span>
+                  {Number.isFinite(date.getTime()) && <time dateTime={entry.created_at}>{time.format(date)}</time>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
         <section className="nx-card max-w-3xl space-y-3 p-6">
           <h2 className="font-semibold">{t('billing_accounts.charges')}</h2>
           {charges.length === 0 && <p>{t('billing_accounts.no_charges')}</p>}

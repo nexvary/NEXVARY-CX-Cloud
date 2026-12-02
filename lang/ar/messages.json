@@ -637,7 +637,13 @@
     "delete": "حذف الحساب",
     "delete_confirm": "حذف حساب {{name}}؟",
     "previous": "السابق",
-    "next": "التالي"
+    "next": "التالي",
+    "ledger": "دفتر القيود",
+    "no_ledger": "لا توجد قيود في الدفتر",
+    "opening": "الرصيد الافتتاحي",
+    "call_debit": "خصم مكالمة",
+    "other_entry": "قيد في الدفتر",
+    "balance_after": "الرصيد {{balance}}"
   },
   "contacts": {
     "title": "جهات اتصال العملاء",

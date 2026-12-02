@@ -197,3 +197,7 @@ The scoped mobile API passed contact creation, search, details and editing. PHP 
 ## M16 Billing accounts
 
 Bilingual account creation, editing and exact balances passed. Scoped contacts and rate currency were verified. Continue with debit entries and reconciliation.
+
+## M16 Call debits
+
+Opening balances and exact call debits passed scoped checks. Replayed calls did not charge again after record pruning. Bilingual browser checks passed. Continue with adjustments and reconciliation.

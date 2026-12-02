@@ -18,6 +18,7 @@ class RatingEngine
 {
     public function __construct(
         private readonly CurrencyService $currency,
+        private readonly BillingLedger $ledger = new BillingLedger(),
     ) {}
 
     /**
@@ -103,20 +104,29 @@ class RatingEngine
                 ->whereNotNull('ended_at')
                 ->lockForUpdate()
                 ->eachById(function (CallRecord $call) use ($fresh, &$count) {
+                    if ($this->ledger->alreadyPosted($fresh, $call->uuid)) {
+                        $call->forceFill(['rated' => true, 'rated_at' => now()])->save();
+
+                        return;
+                    }
                     $charge = $this->rateCall($call, $fresh);
                     if (!$charge['billable']) {
                         return;
                     }
 
                     unset($charge['billable']);
+                    $chargeId = (string) Str::uuid();
                     $inserted = DB::table('call_charges')->insertOrIgnore($charge + [
-                        'id' => (string) Str::uuid(),
+                        'id' => $chargeId,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
                     if ($inserted === 0 && !DB::table('call_charges')->where('call_record_id', $call->id)
                         ->where('billing_account_id', $fresh->id)->exists()) {
                         throw new RuntimeException('The existing charge belongs to a different billing account.');
+                    }
+                    if ($inserted === 1) {
+                        $this->ledger->postCallDebit($fresh, $chargeId, $call->uuid, $charge['amount']);
                     }
                     $call->forceFill(['rated' => true, 'rated_at' => now()])->save();
                     $count += $inserted;

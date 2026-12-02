@@ -16,7 +16,7 @@ it('posts a single precise charge for a finalized answered tenant call', functio
     $foreign = Tenant::factory()->create();
     $table = RateTable::create(['name' => 'Synthetic GBP tariff', 'currency' => 'GBP', 'enabled' => true]);
     $account = BillingAccount::create([
-        'tenant_id' => $tenant->id, 'name' => 'Synthetic account', 'currency' => 'GBP',
+        'tenant_id' => $tenant->id, 'name' => 'Synthetic account', 'currency' => 'GBP', 'balance' => '12.345678',
         'rate_table_id' => $table->id, 'enabled' => true,
     ]);
     foreach (['1' => '0.060000', '1202' => '0.012345'] as $prefix => $amount) {
@@ -45,6 +45,26 @@ it('posts a single precise charge for a finalized answered tenant call', functio
         ->and((int) $charge->billable_seconds)->toBe(12)
         ->and((string) $charge->amount)->toBe('0.002470')->and($charge->currency)->toBe('GBP');
     expect((bool) $call->fresh()->rated)->toBeTrue();
+    expect($account->refresh()->balance)->toBe('12.343208');
+    $entries = $account->ledgerEntries()->orderBy('sequence')->get();
+    expect($entries->pluck('kind')->all())->toBe(['opening', 'call_debit']);
+    expect($entries[0]->amount)->toBe('12.345678')->and($entries[0]->balance_after)->toBe('12.345678');
+    expect($entries[1]->amount)->toBe('-0.002470')->and($entries[1]->balance_after)->toBe('12.343208')
+        ->and($entries[1]->call_charge_id)->toBe($charge->id);
+
+    $originalUuid = $call->uuid;
+    $call->delete();
+    $replayed = $makeCall($tenant->id, now(), 7);
+    $replayed->update(['uuid' => $originalUuid]);
+    expect($engine->rateUnratedCalls($account))->toBe(0);
+    expect((bool) $replayed->fresh()->rated)->toBeTrue();
+    expect($account->ledgerEntries()->count())->toBe(2)->and($account->refresh()->balance)->toBe('12.343208');
+
+    $account->update(['balance' => '12.340000']);
+    $pending = $makeCall($tenant->id, now(), 7);
+    expect(fn () => $engine->rateUnratedCalls($account))->toThrow(\RuntimeException::class, 'The account balance differs from its ledger.');
+    expect((bool) $pending->fresh()->rated)->toBeFalse();
+    expect(DB::table('call_charges')->count())->toBe(0)->and($account->ledgerEntries()->count())->toBe(2);
 });
 
 it('aggregates posted call usage by account, destination and currency for the selected tenant and dates', function () {
