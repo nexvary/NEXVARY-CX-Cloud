@@ -8,6 +8,7 @@ use App\Models\PbxAnnouncement;
 use App\Services\PBX\AnnouncementMedia;
 use App\Services\PBX\BusinessHoursDialplan;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\VoicemailMailbox;
 use DOMDocument;
 use DOMElement;
 use Illuminate\Support\Str;
@@ -96,13 +97,19 @@ class FlowCompiler
             return;
         }
         if (in_array($node['type'], ['extension', 'voicemail'], true)) {
-            $number = Extension::forTenant($tenant)->where('enabled', true)->whereKey($node['resource'])->value('number');
+            $number = Extension::forTenant($tenant)->where('enabled', true)
+                ->when($node['type'] === 'voicemail', fn ($query) => $query->where('voicemail_enabled', true))
+                ->whereKey($node['resource'])->value('number');
             if (!is_string($number) || !FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
                 $this->unavailable();
             }
             if ($node['type'] === 'extension') {
                 $this->action($condition, 'bridge', "user/{$number}@{$domain}");
             } else {
+                foreach (VoicemailMailbox::PROMPT_SETTINGS as $setting) {
+                    $this->action($condition, 'set', $setting);
+                }
+                $this->action($condition, 'answer', '');
                 $this->action($condition, 'voicemail', "default {$domain} {$number}");
             }
             $this->action($condition, 'hangup', 'NORMAL_CLEARING');

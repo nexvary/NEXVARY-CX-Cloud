@@ -116,6 +116,7 @@ class FlowController extends Controller
         $model = FlowGraph::DESTINATIONS[$data['type']];
         $label = $model === Extension::class ? 'number' : 'name';
         $options = $model::forTenant($this->tenant($request))->where('enabled', true)
+            ->when($data['type'] === 'voicemail', fn ($query) => $query->where('voicemail_enabled', true))
             ->when(isset($data['search']), fn ($query) => $query->whereLike($label, '%'.$data['search'].'%'))
             ->orderBy($label)->orderBy('id')->paginate(50, ['id', "$label as label"]);
 

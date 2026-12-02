@@ -85,6 +85,10 @@ class RingGroupProvisioningService
 
         $destination = $this->fallback($group);
         if ($destination !== null && $group->destination_type === 'voicemail') {
+            foreach (VoicemailMailbox::PROMPT_SETTINGS as $setting) {
+                $this->appendAction($document, $condition, 'set', $setting);
+            }
+            $this->appendAction($document, $condition, 'answer', '');
             $this->appendAction($document, $condition, 'voicemail', "default {$domain} {$destination}");
         } elseif ($destination !== null) {
             $this->appendAction($document, $condition, 'transfer', "{$destination} XML {$domain}");

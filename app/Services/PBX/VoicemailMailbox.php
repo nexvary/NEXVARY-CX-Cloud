@@ -13,6 +13,11 @@ use SimpleXMLElement;
 
 class VoicemailMailbox
 {
+    public const PROMPT_SETTINGS = [
+        'sound_prefix=$${sounds_dir}/en/us/callie',
+        'sound_prefix_enforced=true',
+    ];
+
     public function __construct(private readonly FreeSwitchService $switch) {}
 
     public function messages(Tenant $tenant, Extension $box): array

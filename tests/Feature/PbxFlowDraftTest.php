@@ -4,6 +4,8 @@ use App\Models\BusinessHours;
 use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\Flow\FlowCompiler;
+use Illuminate\Support\Str;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 
@@ -86,4 +88,34 @@ it('rejects foreign resources, invalid branches and cycles before saving a draft
     $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data');
     $agent = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $this->actingAs($agent)->getJson($url)->assertForbidden();
+});
+
+it('routes only to enabled mailboxes and answers with the managed prompt directory before recording', function () {
+    $ready = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '4501', 'voicemail_enabled' => true]);
+    $paused = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '4502', 'voicemail_enabled' => false]);
+    $this->actingAs($this->admin)->getJson($this->base.'/resources?type=voicemail')->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $ready->id);
+    $flow = $this->postJson($this->base, ['name' => 'Mailbox workflow'])->assertCreated()->json('id');
+    $graph = ['version' => 1, 'start' => 'start', 'nodes' => [
+        ['id' => 'start', 'type' => 'trigger', 'next' => 'mailbox'],
+        ['id' => 'mailbox', 'type' => 'voicemail', 'resource' => $paused->id],
+    ]];
+    $draft = fn (array $nodes) => ['version' => 1, 'name' => 'Mailbox workflow', 'graph' => $nodes];
+    $this->patchJson($this->base.'/'.$flow, $draft($graph))->assertUnprocessable()
+        ->assertJsonValidationErrors('graph.nodes.1.resource');
+    $graph['nodes'][1]['resource'] = $ready->id;
+    $this->patchJson($this->base.'/'.$flow, $draft($graph))->assertOk();
+    $domain = $this->tenant->sipDomain();
+    $operation = Str::uuid()->toString();
+    $compiled = app(FlowCompiler::class)->compile($this->tenant->id, $domain, $flow, 2, $operation, $graph);
+    $name = FlowCompiler::entry($flow).'-mailbox';
+    $actions = simplexml_load_string($compiled['xml'])->xpath("//extension[@name='$name']/condition/action");
+    expect(array_map(fn ($a) => (string) $a['application'], $actions))->toBe(['unset', 'set', 'set', 'answer', 'voicemail', 'hangup'])
+        ->and((string) $actions[1]['data'])->toBe('sound_prefix=$${sounds_dir}/en/us/callie')
+        ->and((string) $actions[2]['data'])->toBe('sound_prefix_enforced=true')
+        ->and((string) $actions[4]['data'])->toBe("default $domain 4501");
+
+    $ready->update(['voicemail_enabled' => false]);
+    expect(fn () => app(FlowCompiler::class)->compile($this->tenant->id, $domain, $flow, 2, $operation, $graph))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
 });

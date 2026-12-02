@@ -256,11 +256,11 @@ Bilingual Chromium played switch-stored synthetic audio through protected byte r
 
 ## M18 Native voicemail
 
-The scoped API passed dashboard, playback, read state and deletion checks. PHP passed 424 tests and Android passed 57 unit tests and built both debug packages. Bilingual enrollment passed. The hosted Android emulator passed. SIP deposit remains open. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46826379991)
+The scoped API passed dashboard, playback, read state and deletion checks. PHP passed 424 tests and Android passed 57 unit tests and built both debug packages. Bilingual enrollment passed. The hosted Android emulator passed. The isolated SIP deposit is recorded below. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46826379991)
 
 ## M18 Voicemail email notices
 
-A verified mailbox owner opted in and received a localized notice through an in-memory mail transport. The scheduled worker used explicit organization binding and passed the delivery check without a web session. The notice contained generic text. The checks covered cross-organization denial, duplicate prevention, failure, address changes and opt-out. PHP passed 427 tests and 4,431 assertions. The frontend build and bilingual translation checks passed. SMTP delivery and SIP deposit remain open. Continue with conference calling.
+A verified mailbox owner opted in and received a localized notice through an in-memory mail transport. The scheduled worker used explicit organization binding and passed the delivery check without a web session. The notice contained generic text. The checks covered cross-organization denial, duplicate prevention, failure, address changes and opt-out. PHP passed 427 tests and 4,431 assertions. The frontend build and bilingual translation checks passed. SMTP delivery remains open. Continue with conference calling.
 
 ## M18 Internal audio conferences
 
@@ -273,3 +273,7 @@ Scoped uploads accepted bounded PCM WAV files and rejected malformed files. Prot
 ## M18 Announcement workflow playback
 
 Two published workflows played the expected synthetic audio over authenticated SIP and continued to the next node. The isolated switch kept organization audio separate. Scoped resource selection, simulation and missing-media rejection passed. PHP passed 433 tests and 4,548 assertions. Bilingual Chromium saved and simulated the announcement branch. The Android editor compiled and 57 unit tests passed. Continue with the remaining call features.
+
+## M18 Isolated SIP voicemail deposit
+
+The managed route answered a synthetic SIP call and recorded the caller audio in the selected organization mailbox. The stored WAV contained the source test tone. The other organization mailbox did not contain the message. Routing excludes disabled mailboxes. PHP passed 434 tests and 4,561 assertions. Earlier checkpoints cover protected playback, read state and deletion. Continue with the remaining call features.

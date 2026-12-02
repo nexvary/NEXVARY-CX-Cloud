@@ -116,7 +116,9 @@ class FlowGraph
         }
         if (isset(self::DESTINATIONS[$type])) {
             $model = self::DESTINATIONS[$type];
-            if (!$model::forTenant($tenantId)->where('enabled', true)->whereKey($node['resource'])->exists()) {
+            if (!$model::forTenant($tenantId)->where('enabled', true)
+                ->when($type === 'voicemail', fn ($query) => $query->where('voicemail_enabled', true))
+                ->whereKey($node['resource'])->exists()) {
                 $this->invalid("graph.nodes.{$index}.resource", 'resource');
             }
         }
