@@ -67,4 +67,8 @@ The Compose service environment now forwards the managed-tenant XML flag to Free
 
 The freeze service and route editor now use the same tenant outbound compiler and transaction lock. Enabled managed routes compile a fixed denial when their tenant or selected gateway is frozen. Releasing one record preserves any overlapping active freeze. Previously bridged calls are left to complete. A rejected reload restores the earlier configuration and database state.
 
-Local PHP/PostgreSQL passed 363 tests and 2,947 assertions. Tests inspected the real temporary outbound file, preserved overlapping freezes, restored the previous file after simulated reload failure, and verified audit and authorization. Live SIP and restart acceptance remain in progress.
+Local PHP/PostgreSQL passed 363 tests and 2,947 assertions on `a587d00`. Tests inspected the real temporary outbound file, preserved overlapping freezes, restored the previous file after simulated reload failure, and verified audit and authorization.
+
+An isolated FreeSWITCH 1.10.11 switch with the current managed configuration accepted authenticated outbound SIP calls for two synthetic tenants. Tenant freeze returned SIP 503 for new calls from the selected tenant and preserved both legs of an already bridged call while the other tenant continued. Gateway freeze denied the selected route while the other tenant continued. The gateway restriction persisted across a switch restart. Lifting the restrictions restored outbound calls. Scope is managed outbound signaling. Native freeze controls and real provider acceptance remain separate.
+
+Continue with G0.7 signed messaging callbacks.
