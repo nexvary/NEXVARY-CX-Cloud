@@ -47,6 +47,9 @@ class SourcePins(unittest.TestCase):
 
     def test_native_patches_match_the_docker_build(self):
         patch = "freeswitch-pgsql-chunked-rows.patch"
+        context_rules = (DOCKER / ".dockerignore").read_text().splitlines()
+        self.assertIn("!patches/local-audio-hold.patch", context_rules)
+        self.assertIn(f"!patches/{patch}", context_rules)
         self.assertEqual((DOCKER / "patches" / patch).read_bytes(),
                          (ROOT / "installer/patches" / patch).read_bytes())
         for patched in ("PATCHED_MEDIA_SHA256", "PATCHED_PGSQL_SHA256"):
