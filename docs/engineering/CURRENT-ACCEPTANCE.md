@@ -325,3 +325,7 @@ Bilingual Chromium saved and reloaded independent policies, starting from opt-ou
 ## M21 Release inventory and archive integrity
 
 The local bundle workflow checked 89 web, 2 signaling bridge and 95 PHP runtime components against the lockfiles. Fixtures rejected a stale component version and an altered license declaration. Assembly and unpacking preserved the installer revision, three software inventories and third-party notices under archive checksums. The fixture rejected a missing notice checksum, and all seven installer revision checks passed. The candidate still requires hosted provenance, inventories for Android and the native runtime, integrated acceptance, publisher signatures and owner approval.
+
+## M19 Audit detail retention and hold
+
+Bilingual Chromium checked the hold default, dismissed one retention change, applied an explicit scoped change and restored the hold. The platform administrator manages the selected organization policy. The scheduled command removed expired payloads and network details in fixtures while preserving event identity, attribution, timestamps and unattributed historical rows. Repetition preserved the first removal timestamp. PHP passed 446 tests and 4,953 assertions, and frontend checks passed. Tamper evidence remains open.

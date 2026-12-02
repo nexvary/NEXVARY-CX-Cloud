@@ -97,6 +97,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
         Route::get('/maintenance/export', [\App\Http\Controllers\Admin\GuideController::class, 'exportDiagnostics'])
             ->middleware('throttle:6,1,diagnostics-export:')->name('diagnostics.export');
+        Route::patch('/security/retention', [\App\Http\Controllers\Admin\AuditRetentionController::class, 'update'])
+            ->middleware('throttle:6,1,audit-retention:')->name('audit.retention');
         Route::get('/security/export', [\App\Http\Controllers\Admin\GuideController::class, 'exportAudit'])
             ->middleware('throttle:6,1,audit-export:')->name('audit.export');
 

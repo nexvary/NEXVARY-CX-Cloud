@@ -67,6 +67,7 @@ class GuideController extends Controller
         $columns    = [];
         $noTenantSelected = false;
         $auditExportAvailable = false;
+        $auditRetention = null;
         $organizationDiagnostics = null;
 
         if (in_array($module, self::SUPERADMIN_ONLY, true)) {
@@ -100,7 +101,11 @@ class GuideController extends Controller
                 $query = DB::table('audit_logs');
                 if ($tenantId !== null) {
                     $query->where('tenant_id', $tenantId);
-                    $auditExportAvailable = Tenant::where('status', 'active')->whereKey($tenantId)->exists();
+                    $tenant = Tenant::where('status', 'active')->find($tenantId);
+                    $auditExportAvailable = $tenant !== null;
+                    if ($tenant !== null && $user->isPlatformAdministrator()) {
+                        $auditRetention = ['hold' => $tenant->audit_details_hold, 'days' => $tenant->audit_details_days];
+                    }
                 } else {
                     abort_unless($user->isPlatformAdministrator(), 403);
                     $query->whereNull('tenant_id');
@@ -148,6 +153,7 @@ class GuideController extends Controller
             'checks'           => $checks,
             'noTenantSelected' => $noTenantSelected,
             'auditExportAvailable' => $auditExportAvailable,
+            'auditRetention' => $auditRetention,
             'organizationDiagnostics' => $organizationDiagnostics,
             'availableTenants' => $availableTenants,
             'selectedTenant'   => $selectedTenantId,
