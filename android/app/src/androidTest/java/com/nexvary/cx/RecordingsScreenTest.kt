@@ -46,13 +46,17 @@ class RecordingsScreenTest {
 
         override suspend fun audio(id: String): ResponseBody {
             if (requests++ == 0) throw IOException("Synthetic unavailable recording")
-            val audioBytes = 8_000 * 5 * 2
-            val wave = ByteBuffer.allocate(44 + audioBytes).order(ByteOrder.LITTLE_ENDIAN)
-                .put("RIFF".toByteArray()).putInt(36 + audioBytes)
-                .put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
-                .putInt(8_000).putInt(16_000).putShort(2).putShort(16)
-                .put("data".toByteArray()).putInt(audioBytes).array()
-            return wave.toResponseBody("audio/wav".toMediaType())
+            return syntheticPrivateWave()
         }
     }
+}
+
+internal fun syntheticPrivateWave(): ResponseBody {
+    val audioBytes = 8_000 * 5 * 2
+    val wave = ByteBuffer.allocate(44 + audioBytes).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray()).putInt(36 + audioBytes)
+        .put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+        .putInt(8_000).putInt(16_000).putShort(2).putShort(16)
+        .put("data".toByteArray()).putInt(audioBytes).array()
+    return wave.toResponseBody("audio/wav".toMediaType())
 }

@@ -244,7 +244,7 @@ Bilingual Chromium and isolated SIP calls verified publication review, rollback,
 
 ## M17 Native visual workflows
 
-Scoped mobile grants, draft editing, simulation, revisions and publication checks passed the API suite. Bilingual enrollment passed Chromium. Mobile directory and communication reads require an organization. PHP passed 419 tests. Android passed 57 unit tests and built both debug packages. Hosted emulator acceptance remains open. Continue with M18 voicemail.
+Scoped mobile grants, draft editing, simulation, revisions and publication checks passed the API suite. Bilingual enrollment passed Chromium. Mobile directory and communication reads require an organization. PHP passed 419 tests. Android passed 57 unit tests and built both debug packages. The hosted emulator passed. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46823556677)
 
 ## M18 Voicemail listings and deletion
 
@@ -253,3 +253,7 @@ Bilingual Chromium verified mailbox counts and selected-message deletion against
 ## M18 Protected voicemail playback
 
 Bilingual Chromium played switch-stored synthetic audio through protected byte ranges. Cross-organization media was denied, and the switch verified both read-state changes. The lab used read-only media access. Continue with native voicemail.
+
+## M18 Native voicemail
+
+The scoped API passed dashboard, playback, read state and deletion checks. PHP passed 424 tests and Android passed 57 unit tests and built both debug packages. Bilingual enrollment passed. Hosted Android and SIP deposit remain open. Continue with voicemail delivery.

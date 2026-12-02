@@ -33,15 +33,9 @@ import com.nexvary.cx.R
 import com.nexvary.cx.data.PrivateRecording
 import com.nexvary.cx.data.RecordingsApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.File
-import java.io.IOException
-import java.io.RandomAccessFile
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class RecordingsViewModel @Inject constructor(internal val api: RecordingsApiService) : ViewModel()
@@ -86,7 +80,7 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
         val id = selected ?: return@LaunchedEffect
         val player = MediaPlayer()
         try {
-            setPrivateSource(player, viewModel.api, id, cache)
+            preparePrivateWav(player, cache) { viewModel.api.audio(id) }
             player.setOnPreparedListener {
                 if (selected == id) {
                     it.start()
@@ -148,34 +142,6 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
                     OutlinedButton(onClick = { page++ }) { Text(stringResource(R.string.recordings_more)) }
                 }
             }
-        }
-    }
-}
-
-private suspend fun setPrivateSource(player: MediaPlayer, api: RecordingsApiService, id: String, cache: File) {
-    withContext(Dispatchers.IO) {
-        val path = File.createTempFile("recording-", ".wav", cache)
-        try {
-            RandomAccessFile(path, "rw").use { spool ->
-                if (!path.delete()) throw IOException("Unable to unlink the recording spool")
-                api.audio(id).use { response ->
-                    val type = response.contentType() ?: throw IOException("Missing recording type")
-                    if (type.type != "audio" || type.subtype != "wav") throw IOException("Unexpected recording type")
-                    response.byteStream().use { input ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            spool.write(buffer, 0, count)
-                        }
-                    }
-                }
-                spool.seek(0)
-                player.setDataSource(spool.fd)
-            }
-        } finally {
-            path.delete()
         }
     }
 }

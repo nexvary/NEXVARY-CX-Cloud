@@ -549,3 +549,77 @@ it('requires a tenant for mobile directory and communication reads and scopes ev
         $this->getJson($base.$endpoint)->assertForbidden();
     }
 });
+
+it('uses the same isolated mailbox, read, playback and deletion policy with a dedicated mobile grant', function () {
+    $base = '/api/mobile/v1/voicemail';
+    $pair = $this->actingAs($this->admin)->postJson('/settings/devices/pair/voicemail', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairToken = json_decode($pair->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $mobile = $this->withToken($pairToken)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($mobile)->abilities)->toBe(['mobile', 'mobile.voicemail.manage']);
+    $standard = $this->admin->createToken('synthetic plain mobile grant', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($standard)->getJson($base)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($mobile);
+
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $box = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '3101', 'voicemail_enabled' => true]);
+    $outside = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'number' => '3101', 'voicemail_enabled' => true]);
+    $message = \Illuminate\Support\Str::uuid()->toString();
+    $domain = $tenant->sipDomain();
+    $root = sys_get_temp_dir().'/native-voicemail-'.\Illuminate\Support\Str::uuid();
+    $path = "$root/$domain/3101/sample.wav";
+    \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
+    file_put_contents($path, 'RIFF'.pack('V', 16).'WAVEfmt '.str_repeat("\0", 8));
+    config(['nexvary.freeswitch.voicemail_dir' => $root]);
+    $readEpoch = 0;
+    $existing = true;
+    $switch = $this->mock(\App\Services\PBX\FreeSwitchService::class);
+    $switch->shouldReceive('api')->with("vm_list 3101@{$domain} xml")->andReturnUsing(
+        function () use (&$existing, &$readEpoch, $path, $domain, $message): string {
+            if (!$existing) {
+                return '<voicemail/>';
+            }
+
+
+            return <<<XML
+            <voicemail><message><created_epoch>1796169600</created_epoch><read_epoch>{$readEpoch}</read_epoch>
+            <username>3101</username><domain>{$domain}</domain><folder>inbox</folder><path>{$path}</path>
+            <uuid>{$message}</uuid><cid-name>Synthetic</cid-name><cid-number>12025550100</cid-number><message-len>2</message-len></message></voicemail>
+            XML;
+        },
+    );
+    $switch->shouldReceive('api')->with("vm_read 3101@{$domain} read {$message}")->once()
+        ->andReturnUsing(function () use (&$readEpoch) {
+            $readEpoch = 1796169601;
+
+            return '+OK';
+        });
+    $switch->shouldReceive('api')->with("vm_delete 3101@{$domain} {$message}")->once()
+        ->andReturnUsing(function () use (&$existing) {
+            $existing = false;
+
+            return '+OK';
+        });
+
+    try {
+        $this->getJson($base)->assertOk()->assertJsonCount(1, 'mailboxes.data')->assertJsonPath('mailboxes.data.0.unread_count', 1);
+        $this->getJson($base.'/'.$box->id)->assertOk()->assertJsonPath('messages.0.id', $message)->assertJsonMissingPath('messages.0.path');
+        $this->getJson($base.'/'.$outside->id.'/'.$message.'/audio')->assertNotFound();
+        $target = $base.'/'.$box->id.'/'.$message;
+        $this->get($target.'/audio', ['Range' => 'bytes=0-7'])->assertStatus(206)->assertHeader('Cache-Control', 'no-store, private');
+        $this->patchJson($target.'/read', ['read' => true])->assertOk()->assertJsonPath('saved', true);
+        $this->getJson($base.'/'.$box->id)->assertOk()->assertJsonPath('messages.0.read', true);
+        $this->deleteJson($target)->assertOk()->assertJsonPath('saved', true);
+        $this->getJson($base.'/'.$box->id)->assertOk()->assertJsonCount(0, 'messages');
+        $this->admin->forceFill(['mfa_enabled' => false])->save();
+        auth()->forgetGuards();
+        $this->getJson($base)->assertUnauthorized();
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});

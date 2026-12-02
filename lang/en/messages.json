@@ -528,6 +528,8 @@
   "mobile_pair_provisioning_active": "Phone provisioning pairing code",
   "mobile_pair_calls": "Operator call control",
   "mobile_pair_calls_active": "Operator call control pairing code",
+  "mobile_pair_voicemail": "Voicemail management",
+  "mobile_pair_voicemail_active": "Voicemail management pairing code",
   "mobile_pair_call_flows": "Visual call flow management",
   "mobile_pair_call_flows_active": "Visual call flow management pairing code",
   "mobile_pair_billing": "Billing administration",

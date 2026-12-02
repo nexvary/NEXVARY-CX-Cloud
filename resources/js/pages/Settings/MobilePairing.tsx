@@ -12,6 +12,7 @@ interface Props {
     can_pair_organizations?: boolean;
     can_pair_billing?: boolean;
     can_pair_call_flows?: boolean;
+    can_pair_voicemail?: boolean;
     can_pair_ring_groups?: boolean;
     can_pair_ivr?: boolean;
     can_pair_pbx_provisioning?: boolean;
@@ -118,6 +119,7 @@ export default function MobilePairing(standard: Props) {
         recordings: t('mobile_pair_recordings_active'),
         billing: t('mobile_pair_billing_active'),
         'call-flows': t('mobile_pair_call_flows_active'),
+        voicemail: t('mobile_pair_voicemail_active'),
     };
     const scopeActions: Record<string, string> = {
         extensions: t('mobile_pair_admin'),
@@ -132,6 +134,7 @@ export default function MobilePairing(standard: Props) {
         recordings: t('mobile_pair_recordings'),
         billing: t('mobile_pair_billing'),
         'call-flows': t('mobile_pair_call_flows'),
+        voicemail: t('mobile_pair_voicemail'),
     };
 
     const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
@@ -245,6 +248,7 @@ export default function MobilePairing(standard: Props) {
                                 {standard.can_pair_pbx_provisioning && <option value="provisioning">{t('mobile_pair_provisioning')}</option>}
                                 {standard.can_pair_pbx_provisioning && <option value="calls">{t('mobile_pair_calls')}</option>}
                                 {standard.can_pair_pbx_provisioning && <option value="recordings">{t('mobile_pair_recordings')}</option>}
+                                {standard.can_pair_voicemail && <option value="voicemail">{t('mobile_pair_voicemail')}</option>}
                                 {standard.can_pair_call_flows && <option value="call-flows">{t('mobile_pair_call_flows')}</option>}
                                 {standard.can_pair_billing && <option value="billing">{t('mobile_pair_billing')}</option>}
                                 <option value="devices">{t('mobile_pair_devices')}</option>

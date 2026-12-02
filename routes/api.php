@@ -144,6 +144,18 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::get('/{record}/media', [CallRecordController::class, 'recordingMedia'])->whereUuid('record')->name('media');
     });
 
+    Route::prefix('voicemail')->name('voicemail.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Voicemail->ability(), 'nexvary.admin', 'throttle:45,1,mobile-voicemail:',
+    ])->group(function () {
+        $mailboxes = \App\Http\Controllers\PBX\VoicemailController::class;
+        Route::get('/', [$mailboxes, 'index'])->name('index');
+        Route::get('/{box}', [$mailboxes, 'show'])->whereUuid('box')->name('show');
+        Route::get('/{box}/{msg}/audio', [$mailboxes, 'audio'])->whereUuid(['box', 'msg'])->name('audio');
+        Route::patch('/{box}/{msg}/read', [$mailboxes, 'read'])->whereUuid(['box', 'msg'])->name('read');
+        Route::delete('/{box}/{msg}', [$mailboxes, 'destroy'])->whereUuid(['box', 'msg'])
+            ->middleware('throttle:12,1,mobile-voicemail-delete:')->name('destroy');
+    });
+
     Route::prefix('call-flows')->name('call-flows.')->middleware([
         RequireLocalPbx::class, 'mobile.token:'.ManagementScope::CallFlows->ability(), 'nexvary.admin', 'throttle:60,1,mobile-call-flow:',
     ])->group(function () {

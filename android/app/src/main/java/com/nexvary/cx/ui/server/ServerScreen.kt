@@ -42,6 +42,7 @@ fun ServerScreen(
     onOperator: () -> Unit = {},
     onRecordings: () -> Unit = {},
     onSmsInbox: () -> Unit = {},
+    onVoicemail: () -> Unit = {},
     onCallFlows: () -> Unit = {},
     onBilling: () -> Unit = {},
     onCrmContacts: () -> Unit = {},
@@ -202,6 +203,9 @@ fun ServerScreen(
             }
             if (capabilities?.callManagement == true) {
                 OutlinedButton(onClick = onOperator) { Text(stringResource(R.string.operator_title)) }
+            }
+            if (capabilities?.voicemailManagement == true) {
+                OutlinedButton(onClick = onVoicemail) { Text(stringResource(R.string.voicemail_title)) }
             }
             if (capabilities?.callFlowManagement == true) {
                 OutlinedButton(onClick = onCallFlows) { Text(stringResource(R.string.call_flows_title)) }

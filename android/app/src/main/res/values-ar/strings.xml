@@ -376,4 +376,24 @@
     <string name="call_flow_password">كلمة المرور الحالية</string>
     <string name="call_flow_mfa">رمز المصادقة</string>
     <string name="call_flow_apply">تطبيق على المقسم</string>
+    <string name="voicemail_title">البريد الصوتي</string>
+    <string name="voicemail_no_boxes">لا توجد صناديق بريد صوتي مفعّلة.</string>
+    <string name="voicemail_no_messages">لا توجد رسائل بريد صوتي.</string>
+    <string name="voicemail_load_error">تعذّر تحميل صندوق البريد. حدّث لإعادة المحاولة.</string>
+    <string name="voicemail_change_error">لم يؤكّد المقسم تطبيق هذا التغيير.</string>
+    <string name="voicemail_counts_unknown">تعذّر على المقسم تأكيد أعداد الرسائل.</string>
+    <string name="voicemail_box">صندوق البريد %1$s</string>
+    <string name="voicemail_counts">الرسائل %1$d · غير المقروءة %2$d</string>
+    <string name="voicemail_unknown_caller">متصل غير معروف</string>
+    <string name="voicemail_message_details">%1$s · %2$d ث</string>
+    <string name="voicemail_read">مقروءة</string>
+    <string name="voicemail_unread">غير مقروءة</string>
+    <string name="voicemail_mark_read">وضع علامة مقروءة</string>
+    <string name="voicemail_mark_unread">وضع علامة غير مقروءة</string>
+    <string name="voicemail_delete">حذف الرسالة</string>
+    <string name="voicemail_delete_confirm">هل تريد حذف رسالة البريد الصوتي هذه؟</string>
+    <string name="voicemail_play">تشغيل الرسالة</string>
+    <string name="voicemail_playing">جارٍ تشغيل البريد الصوتي</string>
+    <string name="voicemail_audio_unavailable">صوت رسالة البريد غير متاح.</string>
+    <string name="voicemail_confirm_delete">تأكيد الحذف</string>
 </resources>

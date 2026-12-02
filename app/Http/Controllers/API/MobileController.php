@@ -90,6 +90,8 @@ class MobileController extends Controller
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Calls->ability()),
                 'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Recordings->ability()),
+                'voicemail_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Voicemail->ability()),
                 'call_flow_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::CallFlows->ability()),
                 'billing_management' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin'])
@@ -321,6 +323,7 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
+            'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_billing' => $request->user()->tenant_id !== null,
             'can_pair_organizations' => $request->user()->hasRole('superadmin'),
@@ -394,6 +397,11 @@ class MobileController extends Controller
     public function generateRecordingPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Recordings);
+    }
+
+    public function generateVoicemailPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Voicemail);
     }
 
     public function generateCallFlowPairingToken(Request $request): JsonResponse

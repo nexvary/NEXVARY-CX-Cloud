@@ -7,6 +7,7 @@ use App\Models\Extension;
 use App\Models\Tenant;
 use App\Services\PBX\VoicemailMailbox;
 use App\Support\TenantContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -43,8 +44,7 @@ class VoicemailController extends Controller
                     'unread_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => !$item['read']))];
             });
 
-        return Inertia::render('PBX/Voicemail/Index', ['mailboxes' => $boxes, 'unavailable' => $failed])
-            ->toResponse($request)->header('Cache-Control', 'private, no-store');
+        return $this->mailboxResponse($request, 'PBX/Voicemail/Index', ['mailboxes' => $boxes, 'unavailable' => $failed]);
     }
 
     public function show(Request $request, string $box): Response
@@ -52,10 +52,10 @@ class VoicemailController extends Controller
         $tenant = $this->tenant($request);
         $extension = $this->extension($tenant, $box);
 
-        return Inertia::render('PBX/Voicemail/Messages', [
+        return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', [
             'mailbox' => $this->box($extension),
             'messages' => $this->mailboxes->messages($tenant, $extension),
-        ])->toResponse($request)->header('Cache-Control', 'private, no-store');
+        ]);
     }
 
     public function audio(Request $request, string $box, string $msg): BinaryFileResponse
@@ -76,26 +76,41 @@ class VoicemailController extends Controller
         return $response;
     }
 
-    public function read(Request $request, string $box, string $msg): RedirectResponse
+    public function read(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
     {
         $data = $request->validate(['read' => ['required', 'boolean']]);
         $tenant = $this->tenant($request);
         $this->mailboxes->setRead($tenant, $this->extension($tenant, $box), $msg, (bool) $data['read']);
 
-        return redirect()->route('pbx.voicemail.show', $box);
+        return $request->routeIs('mobile.voicemail.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('pbx.voicemail.show', $box);
     }
 
-    public function destroy(Request $request, string $box, string $msg): RedirectResponse
+    public function destroy(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
     {
         $tenant = $this->tenant($request);
         $this->mailboxes->delete($tenant, $this->extension($tenant, $box), $msg, $request->user());
 
-        return redirect()->route('pbx.voicemail.show', $box)->with('success', __('voicemail.deleted'));
+        return $request->routeIs('mobile.voicemail.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('pbx.voicemail.show', $box)->with('success', __('voicemail.deleted'));
+    }
+
+    private function mailboxResponse(Request $request, string $component, array $data): Response
+    {
+        $response = $request->routeIs('mobile.voicemail.*')
+            ? response()->json($data)
+            : Inertia::render($component, $data)->toResponse($request);
+
+        return $response->header('Cache-Control', 'private, no-store');
     }
 
     private function tenant(Request $request): Tenant
     {
-        return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('voicemail.tenant')));
+        return Tenant::where('status', 'active')->findOrFail(TenantContext::id(
+            $request, __('voicemail.tenant'), allowPlatform: !$request->routeIs('mobile.voicemail.*'),
+        ));
     }
 
     private function extension(Tenant $tenant, string $id): Extension
