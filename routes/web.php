@@ -233,6 +233,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── CRM ───────────────────────────────────────────────────────────────
 
     Route::prefix('crm')->name('crm.')->group(function () {
+        Route::get('/contacts/export', [ContactController::class, 'export'])->name('contacts.export');
+        Route::post('/contacts/import', [ContactController::class, 'import'])->name('contacts.import');
         Route::resource('contacts', ContactController::class);
         Route::resource('tickets', TicketController::class);
         Route::patch('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');

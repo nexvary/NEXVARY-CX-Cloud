@@ -266,3 +266,28 @@ it('keeps the platform contact workflow inside its selected organization', funct
     $this->post(route('crm.contacts.store'), ['name' => 'Scoped platform contact'])->assertRedirect();
     expect(Contact::forTenant($tenant->id)->sole()->name)->toBe('Scoped platform contact');
 });
+
+it('imports contact CSV atomically and exports only its organization with spreadsheet-safe cells', function () {
+    [$tenant, $actor] = crmAdmin();
+    [$foreign] = crmAdmin();
+    Contact::create(['tenant_id' => $foreign->id, 'name' => 'Foreign CSV fixture']);
+    Contact::create(['tenant_id' => $tenant->id, 'name' => '=Synthetic formula text', 'phone' => '+12025550161']);
+    $this->actingAs($actor);
+    $file = fn (string $content) => \Illuminate\Http\UploadedFile::fake()->createWithContent('contacts.csv', $content);
+    $header = "name,email,phone,company,notes,tags,enabled\n";
+    $invalid = $header."Synthetic valid row,,+12025550162,Fixture,,[],1\nInvalid email,outside,,,,[],1\n";
+    $this->post(route('crm.contacts.import'), ['file' => $file($invalid)])->assertSessionHasErrors('file');
+    expect(Contact::forTenant($tenant->id)->count())->toBe(1);
+
+    $valid = $header."جهة اتصال تجريبية,,+12025550162,Fixture,Message,[],0\n";
+    $this->post(route('crm.contacts.import'), ['file' => $file($valid)])->assertRedirect(route('crm.contacts.index'));
+    $imported = Contact::forTenant($tenant->id)->where('phone', '+12025550162')->sole();
+    expect($imported->name)->toBe('جهة اتصال تجريبية')->and($imported->enabled)->toBeFalse();
+
+    $export = $this->get(route('crm.contacts.export'))->assertOk()->assertDownload('contacts.csv')->streamedContent();
+    expect(str_starts_with($export, "\xEF\xBB\xBF".$header))->toBeTrue();
+    expect($export)->toContain("'=Synthetic formula text", "'+12025550161", $imported->name)->not->toContain('Foreign CSV fixture');
+    $this->post(route('crm.contacts.import'), ['file' => $file($export)])->assertRedirect();
+    expect(Contact::forTenant($tenant->id)->where('phone', '+12025550161')->pluck('name')->all())
+        ->toBe(['=Synthetic formula text', '=Synthetic formula text']);
+});

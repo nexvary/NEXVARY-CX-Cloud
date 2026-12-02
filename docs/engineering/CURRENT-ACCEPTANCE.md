@@ -181,3 +181,7 @@ The native inbox lists scoped conversations and delivery states. PHP passed 396 
 ## M15 CRM contacts
 
 Bilingual contact forms, details, edits and search passed. Scoped activity and organization selection passed. Continue with import, export and additional communication links.
+
+## M15 Contact CSV
+
+Bilingual browser CSV import and export passed for the selected organization. Invalid imports rolled back, and formula-like exported values were written as text. Continue with communication links.

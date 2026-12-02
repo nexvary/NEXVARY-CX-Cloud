@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Users, Edit, Trash2, Search, Phone, Mail } from 'lucide-react';
@@ -21,6 +21,17 @@ interface Props {
 const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
   const { t } = useTranslation();
   const { data, setData } = useForm({ search: filters.search ?? '' });
+  const upload = useForm({ file: null as File | null });
+  const [importing, setImporting] = useState(false);
+
+  function importContacts(event: React.FormEvent) {
+    event.preventDefault();
+    if (!upload.data.file) return;
+    upload.post('/crm/contacts/import', { forceFormData: true, onSuccess: () => {
+      upload.reset();
+      setImporting(false);
+    } });
+  }
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,13 +52,26 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
           <h1 className="nx-page-title">{t('contacts.title')}</h1>
           <p className="nx-page-subtitle">{t('contacts.count', { count: contacts.total })}</p>
         </div>
-        <Link href="/crm/contacts/create" className="nx-btn-primary">
-          <Plus className="w-4 h-4" />
-          {t('contacts.new')}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <a href="/crm/contacts/export" className="nx-btn-secondary">{t('contacts.export')}</a>
+          <button type="button" className="nx-btn-secondary" aria-expanded={importing} aria-controls="contact-import"
+            onClick={() => setImporting(open => !open)}>{t('contacts.import')}</button>
+          <Link href="/crm/contacts/create" className="nx-btn-primary">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            {t('contacts.new')}
+          </Link>
+        </div>
       </div>
 
       <div className="p-6 space-y-4 nx-animate-in">
+        {importing && <form id="contact-import" className="nx-card max-w-xl space-y-3 p-4" onSubmit={importContacts}>
+          <label htmlFor="contact-csv" className="nx-label">{t('contacts.csv_file')}</label>
+          <input id="contact-csv" className="nx-input" type="file" accept=".csv,text/csv" required
+            aria-describedby="contact-csv-help" onChange={event => upload.setData('file', event.target.files?.[0] ?? null)} />
+          <p id="contact-csv-help" className="text-sm text-nx-secondary">{t('contacts.import_help')}</p>
+          {upload.errors.file && <p role="alert" className="nx-error">{upload.errors.file}</p>}
+          <button type="submit" className="nx-btn-primary" disabled={upload.processing || !upload.data.file}>{t('contacts.upload')}</button>
+        </form>}
         <form onSubmit={handleSearch} className="flex gap-3">
           <div className="relative flex-1">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-nx-muted" />

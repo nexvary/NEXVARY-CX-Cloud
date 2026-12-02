@@ -7,11 +7,17 @@ use App\Models\Contact;
 use App\Services\CRM\CrmTenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ContactController extends Controller
 {
+    private const CSV_FIELDS = ['name', 'email', 'phone', 'company', 'notes', 'tags', 'enabled'];
+
     public function index(Request $request): Response
     {
         $tenantId = $this->tenantId($request);
@@ -81,9 +87,107 @@ class ContactController extends Controller
         return redirect()->route('crm.contacts.index')->with('success', __('messages.contact_deleted'));
     }
 
+    public function export(Request $request): StreamedResponse
+    {
+        $tenantId = $this->tenantId($request);
+
+        return response()->streamDownload(function () use ($tenantId): void {
+            $output = fopen('php://output', 'wb');
+            try {
+                fwrite($output, "\xEF\xBB\xBF");
+                fputcsv($output, self::CSV_FIELDS, ',', '"', '');
+                foreach (Contact::forTenant($tenantId)->lazyById() as $contact) {
+                    fputcsv($output, [
+                        $this->csvEscape($contact->name),
+                        $this->csvEscape($contact->email),
+                        $this->csvEscape($contact->phone),
+                        $this->csvEscape($contact->company),
+                        $this->csvEscape($contact->notes),
+                        json_encode($contact->tags ?? [], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                        $contact->enabled ? '1' : '0',
+                    ], ',', '"', '');
+                }
+            } finally {
+                fclose($output);
+            }
+        }, 'contacts.csv', ['Content-Type' => 'text/csv; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function import(Request $request): RedirectResponse
+    {
+        $tenantId = $this->tenantId($request);
+        $data = $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:1024']]);
+        $input = fopen($data['file']->getRealPath(), 'rb');
+        if ($input === false) {
+            throw ValidationException::withMessages(['file' => __('contacts.import_invalid')]);
+        }
+        try {
+            $header = fgetcsv($input, 0, ',', '"', '');
+            if (is_array($header) && isset($header[0]) && str_starts_with($header[0], "\xEF\xBB\xBF")) {
+                $header[0] = substr($header[0], 3);
+            }
+            if ($header !== self::CSV_FIELDS) {
+                throw ValidationException::withMessages(['file' => __('contacts.import_invalid')]);
+            }
+
+            $count = DB::transaction(function () use ($input, $tenantId): int {
+                $count = 0;
+                $rowNumber = 1;
+                while (($row = fgetcsv($input, 0, ',', '"', '')) !== false) {
+                    $rowNumber++;
+                    if ($row === [null]) {
+                        continue;
+                    }
+                    if ($count >= 1000 || count($row) !== count(self::CSV_FIELDS) || !mb_check_encoding($row, 'UTF-8')) {
+                        throw ValidationException::withMessages(['file' => __('contacts.import_row', ['row' => $rowNumber])]);
+                    }
+                    $values = array_combine(self::CSV_FIELDS, $row);
+                    $values['tags'] = $values['tags'] === '' ? [] : json_decode($values['tags'], true, 8);
+                    $values['enabled'] = $values['enabled'] === '' ? true
+                        : filter_var($values['enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    foreach (['name', 'email', 'phone', 'company', 'notes'] as $key) {
+                        $value = (string) $values[$key];
+                        if (str_starts_with($value, "'") && $this->csvEscape(substr($value, 1)) === $value) {
+                            $value = substr($value, 1);
+                        }
+                        $values[$key] = $value === '' ? null : $value;
+                    }
+
+                    $validator = Validator::make($values, $this->rules());
+                    if (!is_array($values['tags']) || !array_is_list($values['tags']) || $validator->fails()) {
+                        throw ValidationException::withMessages(['file' => __('contacts.import_row', ['row' => $rowNumber])]);
+                    }
+                    Contact::create($validator->validated() + ['tenant_id' => $tenantId]);
+                    $count++;
+                }
+                if ($count === 0) {
+                    throw ValidationException::withMessages(['file' => __('contacts.import_invalid')]);
+                }
+
+                return $count;
+            });
+        } finally {
+            fclose($input);
+        }
+
+        return redirect()->route('crm.contacts.index')->with('success', __('contacts.imported', ['count' => $count]));
+    }
+
+    private function csvEscape(?string $value): string
+    {
+        $text = $value ?? '';
+
+        return preg_match("~\\A(?:['\\t\\r\\n]|[ \\t]*[=+@-])~", $text) ? "'".$text : $text;
+    }
+
     private function validated(Request $request): array
     {
-        return $request->validate([
+        return $request->validate($this->rules());
+    }
+
+    private function rules(): array
+    {
+        return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -92,7 +196,7 @@ class ContactController extends Controller
             'tags' => ['nullable', 'array', 'max:20'],
             'tags.*' => ['string', 'distinct', 'max:64'],
             'enabled' => ['sometimes', 'boolean'],
-        ]);
+        ];
     }
 
     private function tenantId(Request $request): string

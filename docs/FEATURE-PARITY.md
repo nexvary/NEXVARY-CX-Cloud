@@ -32,7 +32,7 @@ M13 scoped browser calling and session revocation passed. CX09-002 remains parti
 
 M14 web messaging and scoped native inbox checks are recorded for CX06. [Current result](engineering/CURRENT-ACCEPTANCE.md#m14-native-inbox)
 
-M15 contact management passed scoped checks for CX08-001 and CX08-010. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-crm-contacts)
+M15 contact management and CSV passed scoped checks for CX08-001 and CX08-010. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-contact-csv)
 
 ## Historical evidence index
 

@@ -641,7 +641,12 @@
     "empty": "No contacts found.",
     "page": "Page {{page}} of {{total}}",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "export": "Export contacts",
+    "import": "Import contacts",
+    "csv_file": "CSV file",
+    "import_help": "Use the columns from a CRM export. Import adds new contacts.",
+    "upload": "Upload contacts"
   },
   "sms": {
     "title": "SMS conversations",
