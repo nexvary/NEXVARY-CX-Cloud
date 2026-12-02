@@ -170,6 +170,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::patch('/voicemail/{box}/email', [VoicemailController::class, 'email'])->whereUuid('box')
+            ->middleware('throttle:6,1,pbx-voicemail-email:')->name('voicemail.email');
         Route::get('/voicemail/{box}/{msg}/audio', [VoicemailController::class, 'audio'])->whereUuid(['box', 'msg'])
             ->middleware('throttle:45,1,pbx-voicemail-audio:')->name('voicemail.audio');
         Route::patch('/voicemail/{box}/{msg}/read', [VoicemailController::class, 'read'])->whereUuid(['box', 'msg'])

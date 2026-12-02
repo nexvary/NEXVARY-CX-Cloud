@@ -13,7 +13,11 @@ interface Message {
   caller_number: string;
 }
 
-export default function VoicemailMessages({ mailbox, messages }: { mailbox: Mailbox; messages: Message[] }) {
+export default function VoicemailMessages({ mailbox, messages, emailNotifications }: {
+  mailbox: Mailbox;
+  messages: Message[];
+  emailNotifications?: { enabled: boolean } | null;
+}) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
   const [audio, setAudio] = useState<string>();
@@ -43,6 +47,15 @@ export default function VoicemailMessages({ mailbox, messages }: { mailbox: Mail
         <Link href="/pbx/voicemail" className="nx-btn-secondary">{t('voicemail.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        {emailNotifications && <section className="nx-card space-y-2 p-4">
+          <p>{t('voicemail.email_help')}</p>
+          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => {
+            setPending(true);
+            router.patch(`/pbx/voicemail/${mailbox.id}/email`, { enabled: !emailNotifications.enabled }, {
+              preserveScroll: true, onFinish: () => setPending(false),
+            });
+          }}>{t(emailNotifications.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}</button>
+        </section>}
         {messages.length === 0 && <p className="nx-card p-4">{t('voicemail.no_messages')}</p>}
         <ul className="space-y-3">
           {messages.map(message => (

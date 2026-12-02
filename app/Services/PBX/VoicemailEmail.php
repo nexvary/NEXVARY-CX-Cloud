@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Services\PBX;
+
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Mail\Message;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
+
+class VoicemailEmail
+{
+    public function __construct(private readonly VoicemailMailbox $mailbox) {}
+
+    public function available(): bool
+    {
+        if (!config('nexvary.freeswitch.voicemail_email') || PbxMode::fusionPbx()
+            || !is_string(config('app.key')) || config('app.key') === '') {
+            return false;
+        }
+
+        return config('mail.default') === 'smtp'
+            || (app()->environment('testing') && config('mail.default') === 'array');
+    }
+
+    public function eligible(Tenant $tenant, Extension $extension, User $user): bool
+    {
+        return $tenant->isActive() && $tenant->deleted_at === null && $extension->tenant_id === $tenant->id
+            && $extension->enabled && $extension->voicemail_enabled && $extension->deleted_at === null
+            && $user->tenant_id === $tenant->id && $extension->user_id === $user->id
+            && $user->active && $user->deleted_at === null && $user->email_verified_at !== null
+            && filter_var($user->email, FILTER_VALIDATE_EMAIL) !== false
+            && $user->hasAnyRole(['admin', 'superadmin']);
+    }
+
+    public function enabled(Tenant $tenant, Extension $extension, User $user): bool
+    {
+        return $this->eligible($tenant, $extension, $user) && $this->preference($extension, $user)->exists();
+    }
+
+    public function setEnabled(Tenant $tenant, Extension $extension, User $user, bool $enabled): void
+    {
+        abort_unless($user->tenant_id === $tenant->id && $extension->user_id === $user->id, 403);
+        $preferences = DB::table('voicemail_email_preferences');
+        if (!$enabled) {
+            $preferences->where('user_id', $user->id)->where('extension_id', $extension->id)->delete();
+
+            return;
+        }
+
+        abort_unless($this->eligible($tenant, $extension, $user), 403);
+        abort_unless($this->available(), 503, __('voicemail.email_unavailable'));
+        if (!$this->preference($extension, $user)->exists()) {
+            $preferences->upsert([[
+                'user_id' => $user->id,
+                'extension_id' => $extension->id,
+                'recipient_fingerprint' => $this->fingerprint($user),
+                'enabled_at' => now(),
+            ]], ['user_id'], ['extension_id', 'recipient_fingerprint', 'enabled_at']);
+        }
+    }
+
+    public function dispatch(): array
+    {
+        $counts = ['sent' => 0, 'failed' => 0, 'unavailable' => 0];
+        if (!$this->available()) {
+            return $counts;
+        }
+
+        $cutoff = now()->subDays(7);
+        DB::table('voicemail_email_deliveries')->where('attempted_at', '<', now()->subDays(14))->delete();
+        foreach (DB::table('voicemail_email_preferences')->lazyById() as $preference) {
+            $user = User::find($preference->user_id);
+            $extension = Extension::find($preference->extension_id);
+            $tenant = $user?->tenant_id ? Tenant::find($user->tenant_id) : null;
+            if (!$tenant || !$extension || !$this->eligible($tenant, $extension, $user)
+                || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($user))) {
+                continue;
+            }
+
+            try {
+                $messages = $this->mailbox->messages($tenant, $extension);
+            } catch (HttpException $error) {
+                if (!in_array($error->getStatusCode(), [404, 503], true)) {
+                    throw $error;
+                }
+                $counts['unavailable']++;
+
+                continue;
+            }
+
+            $enabledAt = CarbonImmutable::parse($preference->enabled_at);
+            foreach (array_reverse($messages) as $message) {
+                $created = CarbonImmutable::parse($message['created_at']);
+                if ($message['read'] || $created->lessThanOrEqualTo($enabledAt) || $created->lessThan($cutoff) || $created->isFuture()) {
+                    continue;
+                }
+
+                // Recheck the owner and exact consent before claiming a delivery.
+                $user = User::find($preference->user_id);
+                $extension = Extension::find($preference->extension_id);
+                $tenant = $user?->tenant_id ? Tenant::find($user->tenant_id) : null;
+                if (!$tenant || !$extension || !$this->eligible($tenant, $extension, $user)
+                    || !$this->preference($extension, $user)->where('id', $preference->id)
+                        ->where('enabled_at', $preference->enabled_at)->exists()) {
+                    break;
+                }
+
+                $state = $this->send($extension, $user, $message['id']);
+                if ($state !== null) {
+                    $counts[$state]++;
+                }
+                if ($counts['sent'] + $counts['failed'] >= 50) {
+                    return $counts;
+                }
+            }
+        }
+
+        return $counts;
+    }
+
+    private function send(Extension $extension, User $user, string $messageId): ?string
+    {
+        $deliveries = DB::table('voicemail_email_deliveries');
+        $key = ['user_id' => $user->id, 'extension_id' => $extension->id, 'message_id' => $messageId];
+        if (!$deliveries->insertOrIgnore($key + ['state' => 'claimed', 'attempted_at' => now()])) {
+            return null;
+        }
+
+        // A lost transport response is ambiguous. A claimed message is never resent automatically.
+        $locale = $user->locale === 'ar' ? 'ar' : 'en';
+        try {
+            $mail = Mail::raw(__('voicemail.email_body', [], $locale), fn (Message $message) => $message
+                ->to($user->email)->subject(__('voicemail.email_subject', [], $locale)));
+            $state = $mail === null ? 'failed' : 'sent';
+        } catch (Throwable) {
+            $state = 'failed';
+        }
+        $deliveries->where($key)->update(['state' => $state]);
+
+        return $state;
+    }
+
+    private function preference(Extension $extension, User $user): Builder
+    {
+        return DB::table('voicemail_email_preferences')->where('user_id', $user->id)
+            ->where('extension_id', $extension->id)->where('recipient_fingerprint', $this->fingerprint($user));
+    }
+
+    private function fingerprint(User $user): string
+    {
+        return hash_hmac('sha256', $user->email.'|'.$user->email_verified_at?->getTimestamp(), (string) config('app.key'));
+    }
+}

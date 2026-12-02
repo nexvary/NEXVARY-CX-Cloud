@@ -257,3 +257,7 @@ Bilingual Chromium played switch-stored synthetic audio through protected byte r
 ## M18 Native voicemail
 
 The scoped API passed dashboard, playback, read state and deletion checks. PHP passed 424 tests and Android passed 57 unit tests and built both debug packages. Bilingual enrollment passed. Hosted Android and SIP deposit remain open. Continue with voicemail delivery.
+
+## M18 Voicemail email notices
+
+A verified mailbox owner opted in and received a localized notice through an in-memory mail transport. The notice contained generic text. The checks covered cross-organization denial, duplicate prevention, failure, address changes and opt-out. PHP passed 427 tests and 4,431 assertions. The frontend build and bilingual translation checks passed. SMTP delivery and SIP deposit remain open. Continue with conference calling.

@@ -6,8 +6,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 | Status | Count |
 | --- | ---: |
-| Missing | 51 |
-| Partial | 113 |
+| Missing | 50 |
+| Partial | 114 |
 | Implemented | 0 |
 | Verified | 58 |
 | Blocked | 4 |
@@ -17,7 +17,7 @@ This public summary tracks the engineering status of the 226 stable requirement 
 | CX01 | CX01-015 | CX01-003, CX01-004 | — | CX01-001, CX01-002, CX01-005, CX01-006, CX01-007, CX01-008, CX01-009, CX01-010, CX01-011, CX01-012, CX01-013, CX01-014, CX01-016, CX01-017, CX01-018 | — |
 | CX02 | — | CX02-001, CX02-004, CX02-007, CX02-008, CX02-009, CX02-011, CX02-012, CX02-013, CX02-014, CX02-016, CX02-017 | — | CX02-002, CX02-003, CX02-005, CX02-006, CX02-010, CX02-015, CX02-018, CX02-019, CX02-020, CX02-022, CX02-023, CX02-024, CX02-025 | CX02-021 |
 | CX03 | CX03-011, CX03-012, CX03-015 | CX03-001, CX03-003, CX03-005, CX03-007, CX03-009, CX03-010, CX03-013 | — | CX03-002, CX03-004, CX03-006, CX03-008, CX03-014 | — |
-| CX04 | CX04-011, CX04-013, CX04-015, CX04-016, CX04-017 | CX04-001, CX04-002, CX04-003, CX04-004, CX04-005, CX04-006, CX04-009, CX04-010, CX04-012, CX04-014 | — | CX04-007, CX04-008 | — |
+| CX04 | CX04-011, CX04-015, CX04-016, CX04-017 | CX04-001, CX04-002, CX04-003, CX04-004, CX04-005, CX04-006, CX04-009, CX04-010, CX04-012, CX04-013, CX04-014 | — | CX04-007, CX04-008 | — |
 | CX05 | CX05-001, CX05-002, CX05-003, CX05-004, CX05-005, CX05-006, CX05-007, CX05-008, CX05-009 | — | — | — | — |
 | CX06 | CX06-007, CX06-008, CX06-011 | CX06-001, CX06-002, CX06-003, CX06-004, CX06-005, CX06-006, CX06-009, CX06-010 | — | — | CX06-012 |
 | CX07 | CX07-006, CX07-007, CX07-008, CX07-012 | CX07-003, CX07-005, CX07-009, CX07-011, CX07-014, CX07-015, CX07-016, CX07-017, CX07-018, CX07-019 | — | CX07-001, CX07-002, CX07-004, CX07-010, CX07-013 | — |
@@ -38,7 +38,7 @@ M16 scoped billing, mobile administration and switch admission advanced CX08 and
 
 M17 web, isolated switch and scoped native workflow checks advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-native-visual-workflows)
 
-M18 protected web and scoped native voicemail advanced CX04 and CX10. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-native-voicemail)
+M18 protected web and scoped native voicemail advanced CX04 and CX10. Opt-in voicemail email notices advanced CX04-013. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-voicemail-email-notices)
 
 ## Historical evidence index
 

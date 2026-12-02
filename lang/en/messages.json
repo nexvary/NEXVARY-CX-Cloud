@@ -617,6 +617,9 @@
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
   "voicemail": {
+    "email_help": "Email notices go to your verified address. Each notice tells you to check voicemail.",
+    "email_enable": "Enable email notices",
+    "email_disable": "Disable email notices",
     "listen": "Listen",
     "close_audio": "Close audio",
     "audio": "Voicemail audio",

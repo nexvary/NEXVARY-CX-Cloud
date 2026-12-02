@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\Extension;
 use App\Models\Tenant;
+use App\Services\PBX\VoicemailEmail;
 use App\Services\PBX\VoicemailMailbox;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -52,10 +53,25 @@ class VoicemailController extends Controller
         $tenant = $this->tenant($request);
         $extension = $this->extension($tenant, $box);
 
-        return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', [
-            'mailbox' => $this->box($extension),
-            'messages' => $this->mailboxes->messages($tenant, $extension),
-        ]);
+        $data = ['mailbox' => $this->box($extension), 'messages' => $this->mailboxes->messages($tenant, $extension)];
+        if (!$request->routeIs('mobile.voicemail.*')) {
+            $email = app(VoicemailEmail::class);
+            $owner = $request->user();
+            $enabled = $email->enabled($tenant, $extension, $owner);
+            $data['emailNotifications'] = $enabled || ($email->available() && $email->eligible($tenant, $extension, $owner))
+                ? ['enabled' => $enabled] : null;
+        }
+
+        return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', $data);
+    }
+
+    public function email(Request $request, string $box, VoicemailEmail $email): RedirectResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $tenant = $this->tenant($request);
+        $email->setEnabled($tenant, $this->extension($tenant, $box), $request->user(), (bool) $data['enabled']);
+
+        return redirect()->route('pbx.voicemail.show', $box);
     }
 
     public function audio(Request $request, string $box, string $msg): BinaryFileResponse
@@ -116,7 +132,7 @@ class VoicemailController extends Controller
     private function extension(Tenant $tenant, string $id): Extension
     {
         return Extension::forTenant($tenant->id)->where('voicemail_enabled', true)
-            ->findOrFail($id, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled']);
+            ->findOrFail($id, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled', 'user_id', 'deleted_at']);
     }
 
     private function box(Extension $extension): array
