@@ -3,6 +3,7 @@ package com.nexvary.cx.di
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.nexvary.cx.data.CredentialRepository
 import com.nexvary.cx.data.CredentialStore
+import com.nexvary.cx.data.DeviceApiService
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.OrganizationApiService
 import com.nexvary.cx.data.GatewayApiService
@@ -41,6 +42,11 @@ object NetworkModule {
     @Singleton
     fun provideOrganizationApiService(retrofit: Retrofit): OrganizationApiService =
         retrofit.create(OrganizationApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideDeviceApiService(retrofit: Retrofit): DeviceApiService =
+        retrofit.create(DeviceApiService::class.java)
 
     @Provides
     @Singleton

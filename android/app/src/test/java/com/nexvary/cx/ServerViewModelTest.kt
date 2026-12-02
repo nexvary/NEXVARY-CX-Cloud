@@ -29,11 +29,14 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────
@@ -229,6 +232,20 @@ class ServerViewModelTest {
             "Expected Error state after failed API call",
             vm.serverState.value is ServerUiState.Error,
         )
+    }
+
+    @Test
+    fun `revoked access prompts re-pairing without overwriting the current SIP setup`() = runTest {
+        val paired = SipCredentials("https://cx.example.com", "1001", "sip-test", "revoked-test-device")
+        val store = FakeCredentialRepository(paired)
+        val vm = makeVm(
+            apiService = FakeMobileApiService(HttpException(Response.error<ServerStatus>(401, "".toResponseBody()))),
+            credentialStore = store,
+        )
+
+        advanceUntilIdle()
+        assertTrue(vm.serverState.value is ServerUiState.RePairRequired)
+        assertTrue(store.credentials.value == paired)
     }
 
     @Test

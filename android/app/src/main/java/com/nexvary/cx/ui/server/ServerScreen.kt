@@ -41,6 +41,17 @@ fun ServerScreen(
     val sipState by viewModel.sipState.collectAsState()
     val credentials by viewModel.credentials.collectAsState()
     var scanMode by remember { mutableStateOf(ScanMode.None) }
+    var showDevices by remember { mutableStateOf(false) }
+    val capabilities = (serverState as? ServerUiState.Success)?.status?.capabilities
+    if (showDevices && capabilities?.deviceManagement == true) {
+        DeviceInventoryDialog(
+            onClose = { showDevices = false },
+            onAccessChanged = {
+                showDevices = false
+                viewModel.refresh()
+            },
+        )
+    }
 
     var showSipSetup by remember { mutableStateOf(false) }
     val pairedCredentials = credentials
@@ -153,9 +164,14 @@ fun ServerScreen(
             OutlinedButton(onClick = onGateways) {
                 Text(stringResource(R.string.gateways_title))
             }
-            if ((serverState as? ServerUiState.Success)?.status?.capabilities?.organizationManagement == true) {
+            if (capabilities?.organizationManagement == true) {
                 OutlinedButton(onClick = onOrganizations) {
                     Text(stringResource(R.string.organizations_title))
+                }
+            }
+            if (capabilities?.deviceManagement == true) {
+                OutlinedButton(onClick = { showDevices = true }) {
+                    Text(stringResource(R.string.devices_title))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -267,6 +283,10 @@ fun ServerScreen(
             is ServerUiState.Error -> {
                 Spacer(Modifier.height(8.dp))
                 Text(s.message, color = NxError, fontSize = 13.sp)
+            }
+            ServerUiState.RePairRequired -> {
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.devices_repair_required), color = NxError, fontSize = 13.sp)
             }
             is ServerUiState.StorageUnavailable -> {
                 StorageUnavailableCard(onClearForRecovery = { viewModel.clearForRecovery() })

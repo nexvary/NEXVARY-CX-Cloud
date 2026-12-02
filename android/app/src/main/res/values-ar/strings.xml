@@ -88,4 +88,18 @@
     <string name="extensions_routing_save">حفظ التوجيه</string>
     <string name="extensions_routing_rejected">رفض الخادم الامتدادات المحددة.</string>
     <string name="extensions_forwarding_to">التحويل إلى %1$s</string>
+    <string name="devices_title">الأجهزة المقترنة</string>
+    <string name="devices_empty">لا توجد أجهزة مقترنة بهذا الحساب.</string>
+    <string name="devices_current">هذا الجهاز</string>
+    <string name="devices_last_used">آخر استخدام %1$s</string>
+    <string name="devices_expires">تنتهي الصلاحية %1$s</string>
+    <string name="devices_revoke">إلغاء الوصول</string>
+    <string name="devices_confirm">هل تريد إلغاء وصول الجهاز %1$s؟</string>
+    <string name="devices_confirm_revoke">تأكيد إلغاء الوصول</string>
+    <string name="devices_revoked">أُلغي وصول الجهاز.</string>
+    <string name="devices_load_failed">تعذّر تحميل الأجهزة المقترنة.</string>
+    <string name="devices_revoke_failed">تعذّر إلغاء وصول الجهاز.</string>
+    <string name="devices_refresh">تحديث</string>
+    <string name="devices_close">إغلاق</string>
+    <string name="devices_repair_required">انتهى وصول الجهاز. استخدم رمز إقران جديدًا لإعادة الاتصال.</string>
 </resources>

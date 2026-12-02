@@ -14,6 +14,7 @@ import com.nexvary.cx.sip.toSipConfig
 import com.nexvary.cx.sip.SipEngine
 import com.nexvary.cx.sip.SipState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import retrofit2.HttpException
 import java.util.UUID
 import javax.inject.Inject
 
@@ -29,6 +31,7 @@ sealed class ServerUiState {
     data class Success(val status: ServerStatus) : ServerUiState()
     data class Error(val message: String) : ServerUiState()
     object NotConfigured : ServerUiState()
+    object RePairRequired : ServerUiState()
     /** Encrypted credential storage could not initialise. No pairing or save is possible
      *  until a successful cold restart. The user can call [ServerViewModel.clearForRecovery]
      *  to delete the corrupted file and then restart the app. */
@@ -95,13 +98,21 @@ class ServerViewModel @Inject constructor(
     }
 
     fun refresh() {
+        val credential = credentials.value
         viewModelScope.launch {
             _serverState.value = ServerUiState.Loading
             try {
                 val status = apiService.serverStatus()
-                _serverState.value = ServerUiState.Success(status)
+                if (credentials.value == credential) _serverState.value = ServerUiState.Success(status)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _serverState.value = ServerUiState.Error(e.message ?: "Connection failed")
+                if (credentials.value != credential) return@launch
+                _serverState.value = if (e is HttpException && e.code() in listOf(401, 403)) {
+                    ServerUiState.RePairRequired
+                } else {
+                    ServerUiState.Error(e.message ?: "Connection failed")
+                }
             }
         }
     }

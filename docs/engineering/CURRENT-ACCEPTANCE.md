@@ -125,6 +125,12 @@ Local PHP/PostgreSQL passed 373 tests and 3,041 assertions, including 7 pairing 
 
 ## M05 Concurrent authenticator replacement checkpoint
 
-CX07-018 and CX10-012 gained session continuity evidence. Authenticator changes and pairing operations serialize on the account row. A changed authenticator replaces other browser sessions and revokes pending grants and elevated mobile credentials. The verified browser performing the change continues with a regenerated session. Ordinary mobile credentials retain their existing scope. The change writes an audit event.
+CX07-018 and CX10-012 gained session continuity evidence. Authenticator changes and pairing operations serialize on the account row. A changed authenticator invalidates other browser sessions and revokes pending grants and elevated mobile credentials. The verified browser performing the change continues with a regenerated session. Ordinary mobile credentials retain their existing scope. The change writes an audit event.
 
 Local PHP/PostgreSQL passed 373 tests and 3,048 assertions. Two independent browser recovery sessions sent competing replacement requests over HTTPS. Both waited on the same PostgreSQL row. One committed and the other was denied. Other browser sessions and the previous elevated bearer and pending grant were rejected. Ordinary mobile access continued. After the rate limit reset, a new pairing grant restored scoped management, and browser logout ended the winning session. Android device recovery remains the next M05 check.
+
+## M05 Android device inventory and recovery
+
+The native server screen shows paired-device inventory only when the current server response grants that capability. Successful revocation refreshes the device's access. An expired or revoked bearer prompts a fresh pairing code. Successful pairing obtains fresh capabilities and keeps the existing protection against carrying a former account's SIP settings into a new pairing.
+
+Local SDK 35 and JDK 17 compiled the debug app and its instrumentation APK. All 57 Android JVM tests passed, including device revocation and the re-pair status. The Android workflow includes an emulator scenario for the new dialog. Exact-revision emulator execution remains a separate hosted check. Continue with M06 native ring groups.

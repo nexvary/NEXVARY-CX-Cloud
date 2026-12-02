@@ -94,4 +94,18 @@
     <string name="extensions_routing_save">Save routing</string>
     <string name="extensions_routing_rejected">The server rejected the selected extensions.</string>
     <string name="extensions_forwarding_to">Forwarding to %1$s</string>
+    <string name="devices_title">Paired devices</string>
+    <string name="devices_empty">No devices are paired with this account.</string>
+    <string name="devices_current">This device</string>
+    <string name="devices_last_used">Last used %1$s</string>
+    <string name="devices_expires">Expires %1$s</string>
+    <string name="devices_revoke">Revoke</string>
+    <string name="devices_confirm">Revoke access for %1$s?</string>
+    <string name="devices_confirm_revoke">Confirm revocation</string>
+    <string name="devices_revoked">Device access revoked.</string>
+    <string name="devices_load_failed">Paired devices could not be loaded.</string>
+    <string name="devices_revoke_failed">Device access could not be revoked.</string>
+    <string name="devices_refresh">Refresh</string>
+    <string name="devices_close">Close</string>
+    <string name="devices_repair_required">Device access ended. Use a new pairing code to reconnect.</string>
 </resources>
