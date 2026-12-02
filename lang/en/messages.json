@@ -614,6 +614,26 @@
     "freeze_activated": "Emergency freeze activated. Outbound calls are now blocked.",
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
+  "voicemail": {
+    "title": "Voicemail",
+    "unavailable": "The switch could not confirm the mailbox counts.",
+    "no_boxes": "No voicemail boxes are enabled.",
+    "open_box": "Open mailbox",
+    "enabled": "Extension enabled",
+    "disabled": "Extension disabled",
+    "counts": "Messages {{total}} · Unread {{unread}}",
+    "pages": "Mailboxes pages",
+    "previous": "Previous",
+    "next": "Next",
+    "box": "Mailbox {{extension}}",
+    "no_messages": "No voicemail messages.",
+    "unknown_caller": "Unknown caller",
+    "seconds": "{{count}} s",
+    "read": "Read",
+    "unread": "Unread",
+    "delete": "Delete message",
+    "delete_confirm": "Delete this voicemail message?"
+  },
   "pbx_flow": {
     "published_workflow": "Published call flow",
     "choose_published": "Choose a published workflow",

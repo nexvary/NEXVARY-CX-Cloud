@@ -169,8 +169,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
-        Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->name('voicemail.show');
-        Route::delete('/voicemail/{box}/{msg}', [VoicemailController::class, 'destroy'])->name('voicemail.destroy');
+        Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::delete('/voicemail/{box}/{msg}', [VoicemailController::class, 'destroy'])->whereUuid(['box', 'msg'])
+            ->middleware('throttle:12,1,pbx-voicemail-delete:')->name('voicemail.destroy');
 
         // SIP Profiles
         Route::resource('sip-profiles', SipProfileController::class)->parameters(['sip-profiles' => 'sipProfile']);

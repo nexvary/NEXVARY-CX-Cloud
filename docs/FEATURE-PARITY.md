@@ -38,6 +38,8 @@ M16 scoped billing, mobile administration and switch admission advanced CX08 and
 
 M17 web, isolated switch and scoped native workflow checks advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-native-visual-workflows)
 
+M18 scoped mailbox listing and verified deletion advanced CX04-012. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-voicemail-listings-and-deletion)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).

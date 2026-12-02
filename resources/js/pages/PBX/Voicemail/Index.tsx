@@ -1,71 +1,56 @@
-import React from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { Voicemail, Inbox } from 'lucide-react';
+import { Inbox } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
-interface Mailbox {
-  id: string; extension: string; description?: string;
-  enabled: boolean; message_count: number; unread_count: number;
+export interface Mailbox {
+  id: string;
+  extension: string;
+  description?: string;
+  enabled: boolean;
 }
-interface Props { mailboxes: Mailbox[] }
 
-const VoicemailIndex: React.FC<Props> = ({ mailboxes }) => (
-  <AppLayout title="Voicemail">
-    <Head title="Voicemail" />
-    <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>Voicemail</h1>
-        <p className="text-sm text-nx-muted mt-0.5">{mailboxes.length} voicemail boxes</p>
+interface MailboxSummary extends Mailbox {
+  message_count: number | null;
+  unread_count: number | null;
+}
+
+export default function VoicemailIndex({ mailboxes, unavailable }: {
+  mailboxes: { data: MailboxSummary[]; prev_page_url: string | null; next_page_url: string | null };
+  unavailable: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <AppLayout title={t('voicemail.title')}>
+      <Head title={t('voicemail.title')} />
+      <header className="nx-page-header"><h1 className="nx-page-title">{t('voicemail.title')}</h1></header>
+      <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        {unavailable && <p role="alert" className="nx-card p-4 text-nx-secondary">{t('voicemail.unavailable')}</p>}
+        {mailboxes.data.length === 0 && <p className="nx-card p-4">{t('voicemail.no_boxes')}</p>}
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {mailboxes.data.map(box => (
+            <li key={box.id} className="nx-card space-y-2 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link href={`/pbx/voicemail/${box.id}`} className="inline-flex items-center gap-2 font-semibold">
+                  <Inbox className="h-4 w-4" aria-hidden /><bdi dir="ltr">{box.extension}</bdi>
+                  <span className="sr-only">{t('voicemail.open_box')}</span>
+                </Link>
+                <span className="text-sm text-nx-secondary">{t(box.enabled ? 'voicemail.enabled' : 'voicemail.disabled')}</span>
+              </div>
+              {box.description && <p dir="auto" className="break-words text-sm text-nx-secondary">{box.description}</p>}
+              {box.message_count !== null && box.unread_count !== null && (
+                <p>{t('voicemail.counts', { total: box.message_count, unread: box.unread_count })}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+        {(mailboxes.prev_page_url || mailboxes.next_page_url) && (
+          <nav className="flex gap-2" aria-label={t('voicemail.pages')}>
+            {mailboxes.prev_page_url && <Link className="nx-btn-secondary" href={mailboxes.prev_page_url}>{t('voicemail.previous')}</Link>}
+            {mailboxes.next_page_url && <Link className="nx-btn-secondary" href={mailboxes.next_page_url}>{t('voicemail.next')}</Link>}
+          </nav>
+        )}
       </div>
-
-      <div className="nx-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-nx text-nx-muted text-xs uppercase tracking-wider">
-              <th className="text-start px-4 py-3">Extension</th>
-              <th className="text-start px-4 py-3">Description</th>
-              <th className="text-start px-4 py-3">Messages</th>
-              <th className="text-start px-4 py-3">Unread</th>
-              <th className="text-start px-4 py-3">Status</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-nx">
-            {mailboxes.map(box => (
-              <tr key={box.id} className="hover:bg-white/[0.02] transition-colors">
-                <td className="px-4 py-3 font-mono text-nx-primary">{box.extension}</td>
-                <td className="px-4 py-3 text-nx-muted">{box.description || '—'}</td>
-                <td className="px-4 py-3 text-nx-muted">{box.message_count}</td>
-                <td className="px-4 py-3">
-                  {box.unread_count > 0 ? (
-                    <span className="nx-badge nx-badge-blue">{box.unread_count} new</span>
-                  ) : <span className="text-nx-muted">0</span>}
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`nx-badge ${box.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
-                    {box.enabled ? 'Active' : 'Disabled'}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <Link href={`/pbx/voicemail/${box.id}`} className="nx-btn-ghost p-1.5">
-                    <Inbox className="w-4 h-4" />
-                  </Link>
-                </td>
-              </tr>
-            ))}
-            {mailboxes.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-nx-muted">
-                  <Voicemail className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  No voicemail boxes. Enable voicemail on extensions to see them here.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </AppLayout>
-);
-
-export default VoicemailIndex;
+    </AppLayout>
+  );
+}
