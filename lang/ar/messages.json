@@ -643,7 +643,16 @@
     "opening": "الرصيد الافتتاحي",
     "call_debit": "خصم مكالمة",
     "other_entry": "قيد في الدفتر",
-    "balance_after": "الرصيد {{balance}}"
+    "balance_after": "الرصيد {{balance}}",
+    "reconciliation_balanced": "دفتر القيود يطابق رصيد الحساب.",
+    "reconciliation_uninitialized": "يبدأ دفتر القيود عند ترحيل القيد الأول.",
+    "reconciliation_mismatch": "يوجد فرق بين دفتر القيود ورصيد الحساب.",
+    "ledger_total": "مجموع دفتر القيود",
+    "legacy_charges": "الرسوم المسجلة قبل بدء دفتر القيود: {{count}}",
+    "adjustment": "تسوية الرصيد",
+    "adjustment_amount": "المبلغ الموقّع",
+    "reason": "السبب",
+    "post_adjustment": "ترحيل التسوية"
   },
   "contacts": {
     "title": "جهات اتصال العملاء",

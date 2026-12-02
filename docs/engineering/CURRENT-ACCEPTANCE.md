@@ -176,7 +176,7 @@ The configurable organization limit passed tenant isolation, duplicate submissio
 
 ## M14 Native inbox
 
-The native inbox lists scoped conversations and delivery states. PHP passed 396 tests and 3,657 assertions, including tenant isolation. Android unit tests and both debug APK builds passed. Hosted emulator and authorized provider acceptance remain open.
+The native inbox lists scoped conversations and delivery states. PHP passed 396 tests and 3,657 assertions, including tenant isolation. Android unit tests and both debug APK builds passed. The hosted inbox emulator check passed. Authorized provider acceptance remains open. [Run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46810697879)
 
 ## M15 CRM contacts
 
@@ -201,3 +201,7 @@ Bilingual account creation, editing and exact balances passed. Scoped contacts a
 ## M16 Call debits
 
 Opening balances and exact call debits passed scoped checks. Replayed calls did not charge again after record pruning. Bilingual browser checks passed. Continue with adjustments and reconciliation.
+
+## M16 Adjustments and reconciliation
+
+Exact adjustments, replay handling and mismatch detection passed. Bilingual browser checks passed. PHP passed 405 tests and 3,928 assertions. Continue with account assignment.

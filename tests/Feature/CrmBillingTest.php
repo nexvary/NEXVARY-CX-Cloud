@@ -392,3 +392,34 @@ it('requires a platform organization before listing or managing its billing acco
         ->assertRedirect();
     expect(BillingAccount::forTenant($tenant->id)->sole()->name)->toBe('Selected account fixture');
 });
+
+it('posts an adjustment once and reconciles the exact account balance', function () {
+    [$tenant, $actor] = crmAdmin();
+    [$foreign, $otherActor] = crmAdmin();
+    $account = BillingAccount::create([
+        'tenant_id' => $tenant->id, 'name' => 'Adjustment fixture', 'currency' => 'USD', 'balance' => '2.100000',
+    ]);
+    $other = BillingAccount::create(['tenant_id' => $foreign->id, 'name' => 'Foreign adjustment fixture', 'currency' => 'USD']);
+    $input = ['operation_id' => (string) \Illuminate\Support\Str::uuid(),
+        'amount' => '-0.123456', 'reason' => 'Synthetic correction'];
+    $this->actingAs($otherActor)->post(route('billing.accounts.adjust', $account), $input)->assertNotFound();
+    $this->actingAs($actor)->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
+        ->where('reconciliation.status', 'uninitialized'));
+    $this->post(route('billing.accounts.adjust', $other), $input)->assertNotFound();
+    $this->post(route('billing.accounts.adjust', $account), $input)->assertRedirect(route('billing.accounts.show', $account));
+    $this->post(route('billing.accounts.adjust', $account), $input)->assertRedirect();
+    $this->post(route('billing.accounts.adjust', $account), array_replace($input, ['amount' => '3.000000']))
+        ->assertSessionHasErrors('amount');
+    expect($account->refresh()->balance)->toBe('1.976544')->and($account->ledgerEntries()->count())->toBe(2);
+    $this->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
+        ->where('reconciliation.status', 'balanced')->where('reconciliation.ledger_total', '1.976544')
+        ->where('ledger.0.reason', 'Synthetic correction')->missing('ledger.0.recorded_by'));
+
+    $account->update(['balance' => '2.000000']);
+    $this->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
+        ->where('reconciliation.status', 'mismatch'));
+    $this->post(route('billing.accounts.adjust', $account), array_replace($input, [
+        'operation_id' => (string) \Illuminate\Support\Str::uuid(),
+    ]))->assertSessionHasErrors('amount');
+    expect($account->ledgerEntries()->count())->toBe(2);
+});

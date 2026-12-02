@@ -62,7 +62,7 @@ it('posts a single precise charge for a finalized answered tenant call', functio
 
     $account->update(['balance' => '12.340000']);
     $pending = $makeCall($tenant->id, now(), 7);
-    expect(fn () => $engine->rateUnratedCalls($account))->toThrow(\RuntimeException::class, 'The account balance differs from its ledger.');
+    expect(fn () => $engine->rateUnratedCalls($account))->toThrow(\DomainException::class, __('billing_accounts.ledger_mismatch'));
     expect((bool) $pending->fresh()->rated)->toBeFalse();
     expect(DB::table('call_charges')->count())->toBe(0)->and($account->ledgerEntries()->count())->toBe(2);
 });

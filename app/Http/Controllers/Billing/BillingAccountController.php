@@ -7,6 +7,8 @@ use App\Models\BillingAccount;
 use App\Models\CallRecord;
 use App\Models\Contact;
 use App\Models\RateTable;
+use App\Services\Billing\BillingLedger;
+use DomainException;
 use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,21 +42,45 @@ class BillingAccountController extends Controller
         return redirect()->route('billing.accounts.index')->with('success', __('messages.account_created'));
     }
 
-    public function show(Request $request, BillingAccount $account): Response
+    public function show(Request $request, BillingAccount $account, BillingLedger $ledger): Response
     {
         $this->authorizeAccount($request, $account);
-        $account->load([
-            'rateTable:id,name,currency,enabled',
-            'contact' => fn ($query) => $query->where('tenant_id', $account->tenant_id)->select(['id', 'name']),
+        $details = DB::transaction(function () use ($account, $ledger): array {
+            $current = BillingAccount::forTenant($account->tenant_id)->sharedLock()->findOrFail($account->id);
+            $current->load([
+                'rateTable:id,name,currency,enabled',
+                'contact' => fn ($query) => $query->where('tenant_id', $current->tenant_id)->select(['id', 'name']),
+            ]);
+
+            return [
+                'account' => $current,
+                'reconciliation' => $ledger->reconcile($current),
+                'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
+                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason']),
+                'charges' => $current->charges()->latest('rated_at')->limit(20)
+                    ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
+            ];
+        });
+
+        return Inertia::render('Billing/Accounts/Show', $details);
+    }
+
+    public function adjust(Request $request, BillingAccount $account, BillingLedger $ledger): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $request->validate([
+            'operation_id' => ['required', 'uuid'],
+            'amount' => ['required', 'string', 'regex:/^[+-]?[0-9]{1,9}(?:\.[0-9]{1,6})?$/D'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
         ]);
 
-        return Inertia::render('Billing/Accounts/Show', [
-            'account' => $account,
-            'ledger' => $account->ledgerEntries()->where('tenant_id', $account->tenant_id)->orderByDesc('sequence')
-                ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at']),
-            'charges' => $account->charges()->latest('rated_at')->limit(20)
-                ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
-        ]);
+        try {
+            $ledger->postAdjustment($account, $data['operation_id'], $request->user()->id, $data['amount'], $data['reason']);
+        } catch (DomainException $error) {
+            throw ValidationException::withMessages(['amount' => $error->getMessage()]);
+        }
+
+        return redirect()->route('billing.accounts.show', $account);
     }
 
     public function edit(Request $request, BillingAccount $account): Response

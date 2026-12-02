@@ -246,6 +246,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('billing')->name('billing.')->middleware('nexvary.admin')->group(function () {
         Route::resource('accounts', BillingAccountController::class);
+        Route::post('/accounts/{account}/adjustments', [BillingAccountController::class, 'adjust'])
+            ->whereUuid('account')->name('accounts.adjust');
         Route::resource('rates', RateTableController::class);
         Route::get('/invoices', fn() => inertia('Billing/Invoices'))->name('invoices');
         Route::get('/reports',  UsageReportController::class)->name('reports');

@@ -34,7 +34,7 @@ M14 web messaging and scoped native inbox checks are recorded for CX06. [Current
 
 M15 web and native contact management passed scoped checks for CX08-001 and CX08-010. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-native-contacts)
 
-M16 accounts and precise ledger entries passed scoped checks for CX08. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-call-debits)
+M16 accounts, call debits and reconciliation passed scoped checks for CX08. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-adjustments-and-reconciliation)
 
 ## Historical evidence index
 

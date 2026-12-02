@@ -643,7 +643,16 @@
     "opening": "Opening balance",
     "call_debit": "Call debit",
     "other_entry": "Ledger entry",
-    "balance_after": "Balance {{balance}}"
+    "balance_after": "Balance {{balance}}",
+    "reconciliation_balanced": "The ledger matches the account balance.",
+    "reconciliation_uninitialized": "The ledger starts with the first posting.",
+    "reconciliation_mismatch": "The ledger and account balance differ.",
+    "ledger_total": "Ledger total",
+    "legacy_charges": "Charges recorded before ledger posting: {{count}}",
+    "adjustment": "Balance adjustment",
+    "adjustment_amount": "Signed amount",
+    "reason": "Reason",
+    "post_adjustment": "Post adjustment"
   },
   "contacts": {
     "title": "CRM contacts",
