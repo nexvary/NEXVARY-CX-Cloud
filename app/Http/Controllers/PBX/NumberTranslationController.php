@@ -8,7 +8,6 @@ use App\Models\Tenant;
 use App\Services\PBX\NumberTranslationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -57,7 +56,7 @@ class NumberTranslationController extends Controller
         $this->translations->update($numberTranslation, $validated, $domain);
 
         return redirect()->route('pbx.number-translations.index')
-            ->with('messages.number_translation_updated');
+            ->with('success', __('messages.number_translation_updated'));
     }
 
     public function destroy(Request $request, NumberTranslation $numberTranslation): RedirectResponse
@@ -83,16 +82,16 @@ class NumberTranslationController extends Controller
             'direction'          => ['required', 'string', 'in:inbound,outbound,both'],
             'pattern'            => ['required', 'string', 'max:200',
                 function ($attr, $val, $fail) {
-                    if (@preg_match('/^(?:' . $val . ')$/', '') === false) {
+                    if (NumberTranslationService::dialPattern($val) === null) {
                         $fail('The pattern is not a valid regular expression.');
                     }
                 },
             ],
-            'replace'            => ['nullable', 'string', 'max:200'],
-            'strip_prefix'       => ['nullable', 'string', 'max:20'],
-            'add_prefix'         => ['nullable', 'string', 'max:20'],
+            'replace'            => ['nullable', 'string', 'max:200', 'regex:'.NumberTranslationService::REPLACEMENT_PATTERN],
+            'strip_prefix'       => ['nullable', 'string', 'max:20', 'regex:'.NumberTranslationService::PREFIX_PATTERN],
+            'add_prefix'         => ['nullable', 'string', 'max:20', 'regex:'.NumberTranslationService::PREFIX_PATTERN],
             'privacy_enabled'    => ['boolean'],
-            'caller_id_override' => ['nullable', 'string', 'max:50'],
+            'caller_id_override' => ['nullable', 'string', 'max:50', 'regex:'.NumberTranslationService::CALLER_ID_PATTERN],
             'priority'           => ['integer', 'min:1', 'max:999'],
             'enabled'            => ['boolean'],
         ]);

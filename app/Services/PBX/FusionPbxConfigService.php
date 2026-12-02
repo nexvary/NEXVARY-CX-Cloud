@@ -675,6 +675,21 @@ XML;
         $this->reconcileLocalConfig($path, $files, $reload, 'outbound routes', $skipUnchanged);
     }
 
+    public function reconcileNumberTranslations(string $domain, ?string $xml, array $legacyIds, Closure $reload): void
+    {
+        PbxMode::requireLocalManagement();
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid number translation domain.');
+        $directory = "{$this->confDir}/dialplan/{$domain}";
+        // Apply after secure-media checks and before managed route selection.
+        $path = "{$directory}/01-nexvary-number-translations.xml";
+        $files = [$path => $xml];
+        foreach ($legacyIds as $id) {
+            abort_unless(Str::isUuid($id), 422, 'Invalid number translation identity.');
+            $files["{$directory}/nexvary-translate-{$id}.xml"] = null;
+        }
+        $this->reconcileLocalConfig($path, $files, $reload, 'number translation', true);
+    }
+
     // ── CDR webhook ──────────────────────────────────────────────────────────
 
     /**
@@ -864,6 +879,7 @@ XML;
     <condition field="destination_number" expression="^{$prefix}{$did}$">
       <action application="set" data="domain_name={$domain}"/>
       <action application="set" data="tenant_domain={$domain}"/>
+      <action application="set" data="nexvary_inbound_did=\${destination_number}"/>
       <action application="transfer" data="{$dest} XML {$domain}"/>
     </condition>
   </extension>
