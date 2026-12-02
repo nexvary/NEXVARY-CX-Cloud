@@ -101,6 +101,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── PBX ───────────────────────────────────────────────────────────────
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
+        Route::get('/conference', [\App\Http\Controllers\PBX\ConferenceController::class, 'index'])->name('conference.index');
+        Route::patch('/conference', [\App\Http\Controllers\PBX\ConferenceController::class, 'update'])
+            ->middleware('throttle:6,1,pbx-conference:')->name('conference.update');
         Route::get('/flows', fn (\Illuminate\Http\Request $request) => inertia('PBX/Flows/Index', [
             'publicationCodeRequired' => (bool) $request->user()->mfa_enabled,
         ]))->name('flows.index');

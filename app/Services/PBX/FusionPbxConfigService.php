@@ -1467,11 +1467,24 @@ XML;
         return "{$this->confDir}/dialplan/{$domain}/nexvary-flow-{$flow}.xml";
     }
 
-    private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature, bool $skipUnchanged = false): void
+    public function reconcileConference(string $domain, bool $enabled, Closure $reload, Closure $verify): void
+    {
+        PbxMode::requireLocalManagement();
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid conference domain.');
+        $path = "{$this->confDir}/dialplan/{$domain}/19-nexvary-internal-conference.xml";
+        $xml = $enabled ? strtr(File::get(resource_path('pbx/conference.xml')), [
+            '__REALM_PATTERN__' => preg_quote($domain),
+            '__REALM__' => $domain,
+        ]) : null;
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'conference', verify: $verify);
+    }
+
+    private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature,
+        bool $skipUnchanged = false, ?Closure $verify = null): void
     {
         abort_if(is_link(dirname($lockPath)), 409, 'The dialplan directory is a symbolic link.');
 
-        $this->withConfigLock($lockPath.'.lock', function () use ($files, $reload, $feature, $skipUnchanged) {
+        $this->withConfigLock($lockPath.'.lock', function () use ($files, $reload, $feature, $skipUnchanged, $verify) {
             $previous = [];
             foreach ($files as $path => $xml) {
                 abort_if(is_link(dirname($path)) || is_link($path), 409, 'The PBX configuration path is a symbolic link.');
@@ -1488,7 +1501,7 @@ XML;
                     $this->applyLocalConfigFile($path, $xml);
                     $applied[] = $path;
                 }
-                abort_unless($reload(), 503, "FreeSWITCH did not accept the {$feature} configuration.");
+                abort_unless($reload() && ($verify === null || $verify()), 503, "FreeSWITCH did not accept the {$feature} configuration.");
             } catch (\Throwable $failure) {
                 foreach (array_reverse($applied) as $path) {
                     $this->applyLocalConfigFile($path, $previous[$path]);

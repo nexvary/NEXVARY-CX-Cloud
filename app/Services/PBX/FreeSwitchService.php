@@ -305,9 +305,61 @@ class FreeSwitchService
         }
 
         $expected = $suspended ? 'nexvary-tenant-suspended' : 'nexvary-local-extension';
-        foreach ($xml->extension as $extension) {
-            if ((string) $extension['name'] === $expected) {
-                return !$suspended || count($xml->extension) === 1;
+        return (!$suspended || count($xml->extension) === 1) && $this->tenantContextHasExtension($xml, $expected);
+    }
+
+    public function supportsConference(): bool
+    {
+        return trim((string) $this->api('module_exists mod_conference')) === 'true';
+    }
+
+    public function conferenceDialplanState(string $domain): ?bool
+    {
+        $context = $this->tenantDialplan($domain);
+        if ($context === null || !$this->tenantContextHasExtension($context, 'nexvary-local-extension')) {
+            return null;
+        }
+
+        foreach ($context->extension as $extension) {
+            if ((string) $extension['name'] !== 'nexvary-internal-conference') {
+                continue;
+            }
+            if (count($extension->condition) !== 4 || (string) $extension['continue'] === 'true') {
+                return null;
+            }
+            $conditions = [];
+            foreach ($extension->condition as $condition) {
+                if ((string) $condition['break'] !== 'on-false') {
+                    return null;
+                }
+                $actions = [];
+                foreach ($condition->action as $action) {
+                    $actions[] = [(string) $action['application'], (string) $action['data'], (string) $action['inline']];
+                }
+                $conditions[(string) $condition['field']] = [(string) $condition['expression'], $actions];
+            }
+
+            return $conditions === [
+                'destination_number' => ['^\*86([0-9]{4})$', [['set', 'nexvary_conference_number=$1', 'true']]],
+                '${sip_auth_realm}' => ['^'.preg_quote($domain).'$', []],
+                '${sip_auth_username}' => ['^[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}$', []],
+                '${user_exists(id ${sip_auth_username} '.$domain.')}' => ['^true$', [
+                    ['set', 'conference_max_members=12', ''],
+                    ['answer', '', ''],
+                    ['conference', 'nexvary-'.$domain.'-${nexvary_conference_number}@default', ''],
+                    ['hangup', 'NORMAL_CLEARING', ''],
+                ]],
+            ] ? true : null;
+        }
+
+        return false;
+    }
+
+    private function tenantContextHasExtension(SimpleXMLElement $context, string $name): bool
+    {
+        foreach ($context->extension as $extension) {
+            if ((string) $extension['name'] === $name) {
+                return true;
             }
         }
 

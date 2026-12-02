@@ -616,6 +616,15 @@
     "freeze_activated": "Emergency freeze activated. Outbound calls are now blocked.",
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
+  "conference": {
+    "title": "Internal conferences",
+    "enabled": "Internal conference dialing is enabled.",
+    "disabled": "Internal conference dialing is disabled.",
+    "join": "Dial *86 and a four-digit room number from a registered extension. For example, dial {{code}}.",
+    "enable": "Enable conferences",
+    "disable": "Disable conferences",
+    "unavailable": "The switch did not confirm conference availability."
+  },
   "voicemail": {
     "email_help": "Email notices go to your verified address. Each notice tells you to check voicemail.",
     "email_enable": "Enable email notices",
