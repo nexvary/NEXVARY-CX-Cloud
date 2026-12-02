@@ -44,3 +44,17 @@ const verified = counts.get('Verified');
 const result = `${verified} / ${requirements.size} = ${(verified * 100 / requirements.size).toFixed(2)}%`;
 assert.ok(matrix.includes(`**${result}**`), 'The verification percentage does not match the register.');
 console.log(`Feature parity checked. ${result}`);
+
+const release = readFileSync(new URL('../docs/V1_RELEASE_SCOPE.md', import.meta.url), 'utf8');
+const releaseCounts = { Verified: 0, Partial: 0 };
+const releaseIds = new Set();
+for (const line of release.split('\n').filter(line => /^\| CX\d{2}-\d{3} \|/.test(line))) {
+    const [id, , status] = line.split('|').slice(1, 4).map(column => column.trim());
+    assert.ok(requirements.has(id) && !releaseIds.has(id), `Invalid or duplicate V1 requirement ${id}`);
+    assert.ok(Object.hasOwn(releaseCounts, status), `Invalid V1 status for ${id}`);
+    releaseIds.add(id);
+    releaseCounts[status]++;
+}
+assert.equal(releaseIds.size, 75, 'The V1 matrix must preserve all 75 required rows.');
+assert.ok(release.includes(`${releaseCounts.Verified} Verified and ${releaseCounts.Partial} Partial`), 'V1 summary counts differ from the required rows.');
+console.log(`V1 matrix checked. ${releaseCounts.Verified} Verified and ${releaseCounts.Partial} Partial.`);

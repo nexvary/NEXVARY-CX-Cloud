@@ -1,6 +1,6 @@
 # Android declarations
 
-Generated from the application Gradle build file and its version catalog. Compose BOM entries need an actual `releaseRuntimeClasspath` resolution to obtain concrete transitive versions.
+Generated from the application Gradle build file and its version catalog. Use `./gradlew :app:writeReleaseRuntimeInventory` to resolve concrete transitive versions from `releaseRuntimeClasspath`. Android CI archives the component list with its checkout revision and SHA-256 checksums. The application artifact still requires an inventory of embedded native libraries and license review.
 
 | Module | Declared version |
 | --- | --- |

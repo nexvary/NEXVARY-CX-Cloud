@@ -1,6 +1,6 @@
 # NEXVARY CX Cloud 1.0 release scope
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 38 Verified and 37 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria.
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 38 Verified and 37 Partial. The engineering register still contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria. [Pinned candidate evidence](V1_CANDIDATE_QUALIFICATION.md)
 
 **Primary installation target:** Debian 12 (Bookworm), one standalone native host. Native installation, upgrade, reboot and independent recovery ran on two isolated Debian 12.15 systemd virtual machines. A separate Ubuntu 24.04.5 systemd guest passed native installation, same-version reinstall and reboot acceptance. The Docker/SIPp workflow supplies additional lab evidence.
 

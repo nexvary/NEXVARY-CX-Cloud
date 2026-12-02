@@ -16,6 +16,9 @@ on:
       - "routes/api.php"
       - ".github/workflows/android.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     name: Build, unit and device tests
@@ -24,6 +27,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -40,6 +45,23 @@ jobs:
       - name: Run unit tests
         working-directory: android
         run: ./gradlew :app:test --no-daemon --stacktrace
+
+      - name: Record Android release dependency inventory
+        working-directory: android
+        run: |
+          ./gradlew :app:writeReleaseRuntimeInventory --no-daemon --stacktrace
+          git rev-parse HEAD > app/build/reports/qualification/SOURCE-SHA
+          cd app/build/reports/qualification
+          sha256sum -- SOURCE-SHA release-runtime-components.tsv > SHA256SUMS
+          sha256sum --check --strict --quiet SHA256SUMS
+
+      - name: Upload Android release dependency inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexvary-cx-android-release-dependencies
+          path: android/app/build/reports/qualification/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Assemble debug APK
         working-directory: android

@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -105,3 +108,25 @@ dependencies {
 }
 
 kapt { correctErrorTypes = true }
+
+val releaseRuntimeInventory = layout.buildDirectory.file("reports/qualification/release-runtime-components.tsv")
+
+tasks.register("writeReleaseRuntimeInventory") {
+    group = "verification"
+    description = "Record the resolved Android release runtime components."
+    doNotTrackState("Resolve the release runtime graph each time the inventory is requested.")
+
+    doLast {
+        val graph = configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult
+        val failures = graph.allDependencies.filterIsInstance<UnresolvedDependencyResult>()
+        check(failures.isEmpty()) {
+            "Could not resolve Android release dependencies: " + failures.joinToString { it.attempted.displayName }
+        }
+        val components = graph.allComponents.mapNotNull { it.id as? ModuleComponentIdentifier }
+            .map { "${it.group}\t${it.module}\t${it.version}" }.distinct().sorted()
+        check(components.isNotEmpty()) { "The Android release runtime component inventory is empty." }
+        val output = releaseRuntimeInventory.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(components.joinToString("\n", prefix = "group\tartifact\tversion\n", postfix = "\n"))
+    }
+}

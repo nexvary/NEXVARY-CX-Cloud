@@ -329,3 +329,7 @@ The local bundle workflow checked 89 web, 2 signaling bridge and 95 PHP runtime 
 ## M19 Audit detail retention and hold
 
 Bilingual Chromium checked the hold default, dismissed one retention change, applied an explicit scoped change and restored the hold. The platform administrator manages the selected organization policy. The scheduled command removed expired payloads and network details in fixtures while preserving event identity, attribution, timestamps and unattributed historical rows. Repetition preserved the first removal timestamp. PHP passed 446 tests and 4,953 assertions, and frontend checks passed. Tamper evidence remains open.
+
+## M21 Android runtime inventory and V1 matrix
+
+The Gradle inventory task listed direct and transitive versions in a fixture and failed when a required component was missing. The local Android toolchain could not resolve its existing application plugin from the offline cache. The Android workflow pins its checkout and records the real release runtime component list with checksums. Release APK native library and license acceptance remain open. The 75-row V1 matrix check passed and rejected stale summary counts. [Pinned candidate and hosted evidence](../V1_CANDIDATE_QUALIFICATION.md)

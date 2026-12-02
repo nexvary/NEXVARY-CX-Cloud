@@ -121,7 +121,7 @@ jobs:
           cp INSTALL-NEXVARY.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
           mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security"
-          cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/FEATURE-PARITY.md \
+          cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/V1_CANDIDATE_QUALIFICATION.md docs/FEATURE-PARITY.md \
             docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md docs/DEVELOPMENT-LOG.md \
             docs/OPEN_SOURCE_COMPONENTS.md \
             "${BUNDLE_DIR}/docs/"

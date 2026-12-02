@@ -54,7 +54,7 @@ M19 scoped organization maintenance diagnostics and JSON export advanced CX07-00
 
 M20 prepared a provider-independent organization policy and applied retention to scoped session content. [Current result](engineering/CURRENT-ACCEPTANCE.md#m20-organization-voice-ai-policy-and-retention)
 
-M21 release archive verification checks resolved runtime software inventories and third-party notice coverage. [Current result](engineering/CURRENT-ACCEPTANCE.md#m21-release-inventory-and-archive-integrity)
+M21 release archive verification checks runtime inventories and third-party notices. The Android release dependency inventory and V1 matrix checks passed local fixtures. [Pinned candidate](V1_CANDIDATE_QUALIFICATION.md) · [Current result](engineering/CURRENT-ACCEPTANCE.md#m21-android-runtime-inventory-and-v1-matrix)
 
 ## Historical evidence index
 
