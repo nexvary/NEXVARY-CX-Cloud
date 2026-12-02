@@ -90,6 +90,8 @@ class MobileController extends Controller
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Calls->ability()),
                 'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Recordings->ability()),
+                'billing_management' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin'])
+                    && $user->tokenCan(ManagementScope::Billing->ability()),
                 'sms_inbox' => $user->tenant_id !== null,
                 'crm_contacts' => $user->tenant_id !== null,
                 'platform_diagnostics' => $platform,
@@ -314,6 +316,7 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
+            'can_pair_billing' => $request->user()->tenant_id !== null,
             'can_pair_organizations' => $request->user()->hasRole('superadmin'),
             'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_ivr' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
@@ -385,6 +388,11 @@ class MobileController extends Controller
     public function generateRecordingPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Recordings);
+    }
+
+    public function generateBillingPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Billing);
     }
 
     private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse
@@ -500,6 +508,7 @@ class MobileController extends Controller
 
         return match ($scope) {
             ManagementScope::Organizations => $user->hasRole('superadmin'),
+            ManagementScope::Billing => $user->tenant_id !== null,
             default => true,
         };
     }

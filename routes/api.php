@@ -144,6 +144,21 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::get('/{record}/media', [CallRecordController::class, 'recordingMedia'])->whereUuid('record')->name('media');
     });
 
+    Route::prefix('billing')->name('billing.')->middleware([
+        'mobile.token:'.ManagementScope::Billing->ability(), 'nexvary.admin', 'throttle:30,1',
+    ])->group(function () {
+        $accounts = \App\Http\Controllers\Billing\BillingAccountController::class;
+        $invoices = \App\Http\Controllers\Billing\InvoiceController::class;
+        Route::get('/accounts', [$accounts, 'index'])->name('accounts.index');
+        Route::get('/accounts/{account}', [$accounts, 'show'])->whereUuid('account')->name('accounts.show');
+        Route::patch('/accounts/{account}/limits', [$accounts, 'updateLimits'])->whereUuid('account')->name('accounts.limits');
+        Route::post('/accounts/{account}/adjustments', [$accounts, 'adjust'])->whereUuid('account')->name('accounts.adjust');
+        Route::patch('/accounts/{account}/extensions', [$accounts, 'assignExtension'])->whereUuid('account')->name('accounts.extensions');
+        Route::get('/invoices', [$invoices, 'index'])->name('invoices.index');
+        Route::post('/invoices', [$invoices, 'draft'])->name('invoices.draft');
+        Route::get('/invoices/{invoice}', [$invoices, 'show'])->whereUuid('invoice')->name('invoices.show');
+    });
+
     // SMS — tenant isolation enforced via BelongsToTenant global scope
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');
     Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->name('sms.messages');

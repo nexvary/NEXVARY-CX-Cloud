@@ -66,10 +66,11 @@ class AppServiceProvider extends ServiceProvider
                 return false;
             }
             $tenantPbxManagement = array_intersect(ManagementScope::tenantPbxAbilities(), $abilities);
-            if (($tenantPbxManagement || in_array(ManagementScope::Devices->ability(), $abilities, true)) && !$user->mfa_enabled) {
+            $tenantBillingManagement = in_array(ManagementScope::Billing->ability(), $abilities, true);
+            if (($tenantPbxManagement || $tenantBillingManagement || in_array(ManagementScope::Devices->ability(), $abilities, true)) && !$user->mfa_enabled) {
                 return false;
             }
-            if ($tenantPbxManagement && $user->tenant_id === null) {
+            if (($tenantPbxManagement || $tenantBillingManagement) && $user->tenant_id === null) {
                 return false;
             }
 

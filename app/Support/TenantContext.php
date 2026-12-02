@@ -8,14 +8,14 @@ use Illuminate\Support\Str;
 
 final class TenantContext
 {
-    public static function id(Request $request, string $message): string
+    public static function id(Request $request, string $message, bool $allowPlatform = true): string
     {
         $actor = $request->user();
         if ($actor->tenant_id !== null) {
             return $actor->tenant_id;
         }
 
-        abort_unless($actor->isPlatformAdministrator(), 403);
+        abort_unless($allowPlatform && $actor->isPlatformAdministrator() && $request->hasSession(), 403, $message);
         $selection = $request->session()->get('admin_selected_tenant_id');
         $active = Tenant::query()->where('status', 'active');
         if ($selection === null) {

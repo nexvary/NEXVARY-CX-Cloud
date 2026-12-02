@@ -528,6 +528,8 @@
   "mobile_pair_provisioning_active": "Phone provisioning pairing code",
   "mobile_pair_calls": "Operator call control",
   "mobile_pair_calls_active": "Operator call control pairing code",
+  "mobile_pair_billing": "Billing administration",
+  "mobile_pair_billing_active": "Billing administration pairing code",
   "mobile_pair_recordings": "Private recording playback",
   "mobile_pair_recordings_active": "Private recording playback pairing code",
   "device_inventory": {

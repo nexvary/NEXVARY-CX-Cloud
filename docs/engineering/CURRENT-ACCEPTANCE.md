@@ -217,3 +217,7 @@ Scoped invoice drafts from posted call debits passed, including exact totals and
 ## M16 Spending limits
 
 Scoped limit configuration and posted spending checks passed. Bilingual browser checks and 408 PHP tests passed. Call admission enforcement remains open. Continue with native administration.
+
+## M16 Mobile billing
+
+Scoped account, ledger, extension assignment, adjustment, limit and invoice operations passed mobile API checks. PHP passed 410 tests and Android passed 57 unit tests plus both debug builds. Bilingual enrollment UI passed browser checks. Emulator results and call admission remain open.

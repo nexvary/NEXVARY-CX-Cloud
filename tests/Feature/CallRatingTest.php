@@ -169,6 +169,15 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
     expect($account->refresh()->balance)->toBe('2.988000');
     $this->actingAs($otherAdmin)->get(route('billing.invoices.show', $invoice))->assertNotFound();
     $this->get(route('billing.invoices'))->assertInertia(fn ($page) => $page->has('invoices.data', 0));
+
+    $admin->forceFill(['mfa_enabled' => true])->save();
+    $mobile = $admin->createToken('synthetic invoice grant', ['mobile', 'mobile.billing.manage'], now()->addHour());
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $this->withToken($mobile->plainTextToken)->postJson('/api/mobile/v1/billing/invoices', $draft)->assertOk()
+        ->assertJsonPath('id', $invoice->id)->assertJsonPath('total', '0.01');
+    $this->getJson('/api/mobile/v1/billing/invoices/'.$invoice->id)->assertOk()
+        ->assertJsonPath('status', 'draft')->assertJsonPath('line_items.0.count', 2);
 });
 
 it('assesses posted spending in the account tenant billing day with exact limits', function () {
@@ -219,4 +228,56 @@ it('assesses posted spending in the account tenant billing day with exact limits
     expect($budget->assess($account)['status'])->toBe('prepaid');
     $account->forceFill(['enabled' => false]);
     expect($budget->assess($account)['status'])->toBe('disabled');
+});
+
+it('shares billing actions with a dedicated tenant mobile grant and preserves web calculations', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $role = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    $admin = \App\Models\User::factory()->create(['tenant_id' => $tenant->id, 'mfa_enabled' => true])->assignRole($role);
+    $agent = \App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+    $platform = \App\Models\User::factory()->create(['tenant_id' => null])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin', 'web'));
+    $scope = ['mobile', \App\Services\Mobile\ManagementScope::Billing->ability()];
+    $base = '/api/mobile/v1/billing';
+    foreach ([[$admin, ['mobile', 'mobile.admin'], 403], [$agent, $scope, 401], [$platform, $scope, 401]] as [$user, $abilities, $status]) {
+        auth()->forgetGuards();
+        $token = $user->createToken('synthetic mobile billing role check', $abilities, now()->addHour());
+        $this->withToken($token->plainTextToken)->getJson($base.'/accounts')->assertStatus($status);
+    }
+
+    $makeAccount = fn ($id) => BillingAccount::create(['tenant_id' => $id, 'name' => 'Synthetic mobile account',
+        'currency' => 'USD', 'balance' => '12.345678', 'enabled' => true]);
+    $account = $makeAccount($tenant->id);
+    $outside = $makeAccount($foreign->id);
+    auth()->forgetGuards();
+    $token = $admin->createToken('synthetic mobile billing manager', $scope, now()->addHour());
+    $this->withToken($token->plainTextToken);
+    $this->getJson($base.'/accounts')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $account->id);
+    $this->getJson($base.'/accounts/'.$outside->id)->assertNotFound();
+
+    $detail = $base.'/accounts/'.$account->id;
+    $this->patchJson($base.'/accounts/'.$outside->id.'/limits', ['daily_limit' => '0'])->assertNotFound();
+    $this->patchJson($detail.'/limits', ['daily_limit' => '0.001'])->assertUnprocessable()->assertJsonValidationErrors('daily_limit');
+    $this->patchJson($detail.'/limits', ['daily_limit' => '3.21', 'credit_limit' => '1.2'])->assertOk();
+    $this->patchJson($detail.'/limits', ['credit_limit' => null])->assertOk();
+    $this->getJson($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('account.balance', '12.345678')->assertJsonPath('account.daily_limit', '3.210000')
+        ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within');
+    $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id]);
+    $this->patchJson($detail.'/extensions', ['extension_id' => $extension->id, 'assigned' => true])->assertOk();
+    expect($extension->fresh()->billing_account_id)->toBe($account->id);
+    $operation = ['operation_id' => (string) Str::uuid(), 'reason' => 'Synthetic credit', 'amount' => '0.000001'];
+    $this->postJson($detail.'/adjustments', $operation)->assertOk();
+    $this->postJson($detail.'/adjustments', $operation)->assertOk();
+    $this->getJson($detail)->assertOk()->assertJsonPath('account.balance', '12.345679')->assertJsonCount(2, 'ledger');
+
+    $day = now()->toDateString();
+    $foreignInvoice = \App\Models\Invoice::create(['invoice_number' => 'SYNTHETIC-FOREIGN',
+        'billing_account_id' => $outside->id, 'status' => 'draft', 'period_from' => $day, 'period_to' => $day,
+        'currency' => 'USD', 'subtotal' => '1.00', 'tax' => '0.00', 'total' => '1.00', 'line_items' => []]);
+    $this->getJson($base.'/invoices/'.$foreignInvoice->id)->assertNotFound();
+    $this->getJson($base.'/invoices')->assertOk()->assertJsonCount(0, 'invoices.data')->assertJsonCount(1, 'accounts');
+    $this->postJson($base.'/invoices', ['account_id' => $outside->id, 'period_from' => $day, 'period_to' => $day])->assertNotFound();
 });

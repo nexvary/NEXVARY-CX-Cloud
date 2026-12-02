@@ -42,6 +42,7 @@ fun ServerScreen(
     onOperator: () -> Unit = {},
     onRecordings: () -> Unit = {},
     onSmsInbox: () -> Unit = {},
+    onBilling: () -> Unit = {},
     onCrmContacts: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
@@ -200,6 +201,9 @@ fun ServerScreen(
             }
             if (capabilities?.callManagement == true) {
                 OutlinedButton(onClick = onOperator) { Text(stringResource(R.string.operator_title)) }
+            }
+            if (capabilities?.billingManagement == true) {
+                OutlinedButton(onClick = onBilling) { Text(stringResource(R.string.billing_title)) }
             }
             if (capabilities?.recordingPlayback == true) {
                 OutlinedButton(onClick = onRecordings) { Text(stringResource(R.string.recordings_title)) }

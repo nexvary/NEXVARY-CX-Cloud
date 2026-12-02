@@ -452,3 +452,25 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }
 });
+
+it('issues and revokes a tenant billing grant independently of switch management mode', function () {
+    config(['nexvary.freeswitch.fusionpbx' => true]);
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/billing', [
+        'current_password' => 'synthetic-web-password',
+        'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $device = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    $stored = \Laravel\Sanctum\PersonalAccessToken::findToken($device);
+    expect($stored->abilities)->toBe(['mobile', 'mobile.billing.manage']);
+
+    auth()->forgetGuards();
+    $this->withToken($device)->getJson('/api/mobile/v1/billing/accounts')->assertOk();
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/devices')->assertForbidden();
+    $this->admin->forceFill(['mfa_enabled' => false])->save();
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/billing/accounts')->assertUnauthorized();
+});

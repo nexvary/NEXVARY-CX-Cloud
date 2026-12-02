@@ -10,8 +10,9 @@ use App\Models\Extension;
 use App\Models\RateTable;
 use App\Services\Billing\BillingBudget;
 use App\Services\Billing\BillingLedger;
-use DomainException;
 use App\Support\TenantContext;
+use DomainException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +23,13 @@ use Inertia\Response;
 
 class BillingAccountController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
-        return Inertia::render('Billing/Accounts/Index', [
-            'accounts' => BillingAccount::forTenant($this->tenantId($request))->latest()->paginate(25),
-        ]);
+        $accounts = BillingAccount::forTenant($this->tenantId($request))->latest()->orderBy('id')->paginate(25);
+
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json($accounts)->header('Cache-Control', 'private, no-store')
+            : Inertia::render('Billing/Accounts/Index', compact('accounts'));
     }
 
     public function create(Request $request): Response
@@ -44,7 +47,7 @@ class BillingAccountController extends Controller
         return redirect()->route('billing.accounts.index')->with('success', __('messages.account_created'));
     }
 
-    public function show(Request $request, BillingAccount $account, BillingLedger $ledger, BillingBudget $budget): Response
+    public function show(Request $request, BillingAccount $account, BillingLedger $ledger, BillingBudget $budget): Response|JsonResponse
     {
         $this->authorizeAccount($request, $account);
         $details = DB::transaction(function () use ($account, $ledger, $budget): array {
@@ -69,10 +72,12 @@ class BillingAccountController extends Controller
             ];
         });
 
-        return Inertia::render('Billing/Accounts/Show', $details);
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json($details)->header('Cache-Control', 'private, no-store')
+            : Inertia::render('Billing/Accounts/Show', $details);
     }
 
-    public function adjust(Request $request, BillingAccount $account, BillingLedger $ledger): RedirectResponse
+    public function adjust(Request $request, BillingAccount $account, BillingLedger $ledger): RedirectResponse|JsonResponse
     {
         $this->authorizeAccount($request, $account);
         $data = $request->validate([
@@ -87,10 +92,12 @@ class BillingAccountController extends Controller
             throw ValidationException::withMessages(['amount' => $error->getMessage()]);
         }
 
-        return redirect()->route('billing.accounts.show', $account);
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('billing.accounts.show', $account);
     }
 
-    public function assignExtension(Request $request, BillingAccount $account): RedirectResponse
+    public function assignExtension(Request $request, BillingAccount $account): RedirectResponse|JsonResponse
     {
         $this->authorizeAccount($request, $account);
         $data = $request->validate([
@@ -108,7 +115,9 @@ class BillingAccountController extends Controller
             }
         });
 
-        return redirect()->route('billing.accounts.show', $account);
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('billing.accounts.show', $account);
     }
 
     public function edit(Request $request, BillingAccount $account): Response
@@ -134,6 +143,18 @@ class BillingAccountController extends Controller
         });
 
         return redirect()->route('billing.accounts.index')->with('success', __('messages.account_updated'));
+    }
+
+    public function updateLimits(Request $request, BillingAccount $account): JsonResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $this->normalizeLimits($request->validate($this->limitRules()));
+        DB::transaction(function () use ($account, $data): void {
+            $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
+            $current->update($data);
+        });
+
+        return response()->json(['saved' => true])->header('Cache-Control', 'private, no-store');
     }
 
     public function destroy(Request $request, BillingAccount $account): RedirectResponse
@@ -164,13 +185,28 @@ class BillingAccountController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'currency' => ['required', 'string', 'regex:/^[A-Za-z]{3}$/D'],
-            'credit_limit' => ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'],
-            'daily_limit' => ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'],
+            ...$this->limitRules(),
             'rate_table_id' => ['nullable', 'uuid'],
             'contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where('tenant_id', $tenant)],
             'type' => $updating ? ['exclude'] : ['nullable', Rule::in(['prepaid', 'postpaid'])],
             'enabled' => ['sometimes', 'boolean'],
         ]);
+        if (!$updating && empty($data['type'])) {
+            $data['type'] = 'postpaid';
+        }
+
+        return $this->normalizeLimits($data);
+    }
+
+    private function limitRules(): array
+    {
+        $amount = ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'];
+
+        return ['credit_limit' => $amount, 'daily_limit' => $amount];
+    }
+
+    private function normalizeLimits(array $data): array
+    {
         foreach (['credit_limit', 'daily_limit'] as $limit) {
             if (!isset($data[$limit])) {
                 continue;
@@ -182,10 +218,6 @@ class BillingAccountController extends Controller
             }
             $data[$limit] = $stored;
         }
-        if (!$updating && empty($data['type'])) {
-            $data['type'] = 'postpaid';
-        }
-
         return $data;
     }
 
@@ -209,7 +241,7 @@ class BillingAccountController extends Controller
 
     private function tenantId(Request $request): string
     {
-        return TenantContext::id($request, __('billing_accounts.tenant_required'));
+        return TenantContext::id($request, __('billing_accounts.tenant_required'), allowPlatform: !$request->routeIs('mobile.billing.*'));
     }
 
     private function authorizeAccount(Request $request, BillingAccount $account): void

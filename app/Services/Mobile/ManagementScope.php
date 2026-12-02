@@ -14,6 +14,7 @@ enum ManagementScope: string
     case Provisioning = 'provisioning';
     case Calls = 'calls';
     case Recordings = 'recordings';
+    case Billing = 'billing';
 
     public function ability(): string
     {

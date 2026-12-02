@@ -9,6 +9,7 @@ use App\Services\Billing\CurrencyService;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,25 +20,31 @@ use Inertia\Response;
 
 class InvoiceController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $tenant = $this->tenant($request);
 
-        return Inertia::render('Billing/Invoices', [
-            'invoices' => $this->scoped($tenant)->latest()->paginate(25),
+        $details = [
+            'invoices' => $this->scoped($tenant)->latest()->orderBy('id')->paginate(25),
             'accounts' => BillingAccount::forTenant($tenant)->where('enabled', true)
                 ->orderBy('name')->get(['id', 'name', 'currency']),
-        ]);
+        ];
+
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json($details)->header('Cache-Control', 'private, no-store')
+            : Inertia::render('Billing/Invoices', $details);
     }
 
-    public function show(Request $request, string $invoice): Response
+    public function show(Request $request, string $invoice): Response|JsonResponse
     {
         $invoice = $this->scoped($this->tenant($request))->findOrFail($invoice);
 
-        return Inertia::render('Billing/Invoice', compact('invoice'));
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
+            : Inertia::render('Billing/Invoice', compact('invoice'));
     }
 
-    public function draft(Request $request, CurrencyService $currency): RedirectResponse
+    public function draft(Request $request, CurrencyService $currency): RedirectResponse|JsonResponse
     {
         $tenant = $this->tenant($request);
         $data = $request->validate([
@@ -92,7 +99,9 @@ class InvoiceController extends Controller
             return $invoice;
         });
 
-        return redirect()->route('billing.invoices.show', $invoice);
+        return $request->routeIs('mobile.billing.*')
+            ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
+            : redirect()->route('billing.invoices.show', $invoice);
     }
 
     private function scoped(string $tenant): Builder
@@ -102,6 +111,6 @@ class InvoiceController extends Controller
 
     private function tenant(Request $request): string
     {
-        return TenantContext::id($request, __('billing_accounts.tenant_required'));
+        return TenantContext::id($request, __('billing_accounts.tenant_required'), allowPlatform: !$request->routeIs('mobile.billing.*'));
     }
 }

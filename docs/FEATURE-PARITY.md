@@ -34,7 +34,7 @@ M14 web messaging and scoped native inbox checks are recorded for CX06. [Current
 
 M15 web and native contact management passed scoped checks for CX08-001 and CX08-010. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-native-contacts)
 
-M16 account assignment, ledger, invoice drafts and limit visibility passed scoped checks for CX08. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-spending-limits)
+M16 web billing passed scoped checks for CX08. Native billing API and build checks advanced CX10. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-mobile-billing)
 
 ## Historical evidence index
 
