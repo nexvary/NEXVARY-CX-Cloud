@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { Head } from '@inertiajs/react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import type { Inviter, UserAgent } from 'sip.js';
+import type { Inviter, UserAgent, Web } from 'sip.js';
 import AppLayout from '@/layouts/AppLayout';
 
 type Phase = 'idle' | 'connecting' | 'registered' | 'disconnected' | 'failed';
@@ -18,6 +18,8 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   const [callsEnabled, setCallsEnabled] = useState(false);
   const [number, setNumber] = useState('');
   const [callPhase, setCallPhase] = useState<CallPhase>('idle');
+  const [muted, setMuted] = useState(false);
+  const [toneFailed, setToneFailed] = useState(false);
   const current = useRef<UserAgent | null>(null);
   const call = useRef<Inviter | null>(null);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
@@ -44,6 +46,8 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   function clearCall() {
     call.current = null;
     setCallPhase('idle');
+    setMuted(false);
+    setToneFailed(false);
     if (remoteAudio.current) remoteAudio.current.srcObject = null;
   }
 
@@ -65,7 +69,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       invite.stateChange.addListener(state => {
         if (call.current !== invite) return;
         if (state === sip.SessionState.Established) {
-          const handler = invite.sessionDescriptionHandler as { remoteMediaStream?: MediaStream } | undefined;
+          const handler = invite.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
           if (remoteAudio.current && handler?.remoteMediaStream) remoteAudio.current.srcObject = handler.remoteMediaStream;
           setCallPhase('connected');
         }
@@ -81,6 +85,20 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       clearCall();
       setCallPhase('failed');
     }
+  }
+
+  function toggleMute() {
+    const handler = call.current?.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
+    const tracks = handler?.localMediaStream?.getAudioTracks() ?? [];
+    if (!tracks.length) return;
+    const next = !muted;
+    for (const track of tracks) track.enabled = !next;
+    setMuted(next);
+  }
+
+  function sendTone(digit: string) {
+    const handler = call.current?.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
+    setToneFailed(!handler?.sendDtmf(digit));
   }
 
   async function hangup(event: MouseEvent<HTMLButtonElement>) {
@@ -197,6 +215,22 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
             </label>
             <audio ref={remoteAudio} autoPlay aria-label={t('rtc.remote_audio')} />
             {callPhase !== 'idle' && <p role={callPhase === 'failed' ? 'alert' : 'status'} className="text-sm text-nx-secondary">{t('rtc.call_'+callPhase)}</p>}
+            {callPhase === 'connected' && (
+              <>
+                <button type="button" className="nx-btn-secondary" aria-pressed={muted} onClick={toggleMute}>
+                  {t('rtc.mute')}
+                </button>
+                <fieldset className="grid grid-cols-3 gap-2">
+                  <legend>{t('rtc.keypad')}</legend>
+                  {'123456789*0#'.split('').map(digit => (
+                    <button key={digit} type="button" className="nx-btn-secondary" onClick={() => sendTone(digit)}>
+                      {digit}
+                    </button>
+                  ))}
+                </fieldset>
+                {toneFailed && <p role="alert" className="text-sm text-nx-secondary">{t('rtc.tone_failed')}</p>}
+              </>
+            )}
             {callPhase === 'calling' || callPhase === 'connected'
               ? <button type="button" className="nx-btn-secondary" onClick={hangup}>{t('rtc.hangup')}</button>
               : <button type="submit" className="nx-btn-primary">{t('rtc.dial')}</button>}

@@ -137,3 +137,7 @@ Verified temporary credential issuance and expiry. Two Chromium contexts exchang
 ## M13 Outbound browser calling
 
 Opt-in outbound calls and hangup passed in an isolated Chromium and switch lab. The browser exchanged protected two-way audio over a local relay. The switch cleared the call after browser transport loss. Local PHP passed 390 tests and 3,511 assertions. RTC and frontend checks passed. Inbound calls, additional call controls, external networks and immediate access revocation remain open.
+
+## M13 Browser call controls
+
+Chromium verified microphone mute and restore during an outbound call. The isolated SIP endpoint received keypad tones. Type checking, lint, both locale checks and the frontend build passed. Continue with incoming calls, hold and access revocation.

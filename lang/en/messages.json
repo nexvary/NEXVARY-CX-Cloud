@@ -627,7 +627,10 @@
     "hangup": "Hang up",
     "call_calling": "Calling…",
     "call_connected": "Call connected.",
-    "call_failed": "Could not complete the call."
+    "call_failed": "Could not complete the call.",
+    "mute": "Mute microphone",
+    "keypad": "Call keypad",
+    "tone_failed": "Could not send a tone."
   },
   "recordings": {
     "retention_days": "Recording retention in days",
