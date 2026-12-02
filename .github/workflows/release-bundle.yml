@@ -28,6 +28,13 @@ on:
       - "INSTALL-NEXVARY.sh"
       - "UPDATE-NEXVARY.sh"
       - "docs/V1_*.md"
+      - "docs/OPEN_SOURCE_COMPONENTS.md"
+      - "docs/security/sbom/**"
+      - "resources/js/components/icons/assets/LICENSE"
+      - "package-lock.json"
+      - "rtc-bridge/package-lock.json"
+      - "composer.lock"
+      - "scripts/check-runtime-sboms.mjs"
       - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
@@ -94,6 +101,14 @@ jobs:
           fi
           printf '[PASS] HEAD=%s\n' "${ACTUAL_SHA}"
 
+      - name: Set up Node.js for lockfile inventory verification
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify runtime inventories against the lockfiles
+        run: node scripts/check-runtime-sboms.mjs
+
       - name: Assemble bundle directory
         run: |
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
@@ -108,10 +123,14 @@ jobs:
           mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security"
           cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/FEATURE-PARITY.md \
             docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md docs/DEVELOPMENT-LOG.md \
+            docs/OPEN_SOURCE_COMPONENTS.md \
             "${BUNDLE_DIR}/docs/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
           cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
+          cp docs/design/ICON-DESIGN-SYSTEM.md "${BUNDLE_DIR}/docs/design/"
+          install -D -m 0644 resources/js/components/icons/assets/LICENSE \
+            "${BUNDLE_DIR}/resources/js/components/icons/assets/LICENSE"
 
       - name: Write pinned RELEASE file
         # Authoritative source of the application revision this bundle installs.
@@ -224,11 +243,12 @@ jobs:
             exit 1
           fi
 
-      - name: Confirm RELEASE SHA is covered by SHA256SUMS
+      - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
-          if grep -q "installer/RELEASE" bundle/SHA256SUMS; then
-            echo "[PASS] installer/RELEASE is listed in SHA256SUMS"
-          else
-            echo "[FAIL] installer/RELEASE is NOT listed in SHA256SUMS" >&2
-            exit 1
-          fi
+          for required in installer/RELEASE docs/OPEN_SOURCE_COMPONENTS.md \
+            resources/js/components/icons/assets/LICENSE docs/security/sbom/{web,rtc-bridge,php}.cdx.json; do
+            if ! cut -c 67- bundle/SHA256SUMS | grep -Fx "./${required}" >/dev/null; then
+              printf '[FAIL] Missing archive checksum for %s\n' "$required" >&2
+              exit 1
+            fi
+          done

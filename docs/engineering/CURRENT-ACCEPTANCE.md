@@ -321,3 +321,7 @@ Bilingual Chromium displayed maintenance diagnostics and downloaded the organiza
 ## M20 Organization Voice AI policy and retention
 
 Bilingual Chromium saved and reloaded independent policies, starting from opt-out, while processing was unavailable. Role checks, submitted-organization forgery, policy audit attribution and repeat updates passed. The scheduled command purged expired content only from attributed finished sessions and preserved cost metadata. It applied retention to suspended or deleted organizations through their stored policy. PHP passed 444 tests and 4,906 assertions. TypeScript, lint, locale checks and the asset build passed. The monthly limit is stored policy. Per-participant consent capture, runtime spending enforcement, provider processing, human handoff and fallback remain open.
+
+## M21 Release inventory and archive integrity
+
+The local bundle workflow checked 89 web, 2 signaling bridge and 95 PHP runtime components against the lockfiles. Fixtures rejected a stale component version and an altered license declaration. Assembly and unpacking preserved the installer revision, three software inventories and third-party notices under archive checksums. The fixture rejected a missing notice checksum, and all seven installer revision checks passed. The candidate still requires hosted provenance, inventories for Android and the native runtime, integrated acceptance, publisher signatures and owner approval.

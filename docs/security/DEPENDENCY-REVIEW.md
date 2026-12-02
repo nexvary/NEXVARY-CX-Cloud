@@ -5,7 +5,7 @@ This audit covers the checked-in dependency manifests of draft PR #10 and the in
 | Scope | Evidence | Result |
 | --- | --- | --- |
 | Web JavaScript | [CycloneDX SBOM](sbom/web.cdx.json) and `npm audit --audit-level=high` | 89 runtime packages. Audit service reported zero vulnerabilities. |
-| Signaling bridge | [CycloneDX SBOM](sbom/rtc-bridge.cdx.json) and `npm --prefix rtc-bridge audit --audit-level=high` | One runtime package. Audit service reported zero vulnerabilities. |
+| Signaling bridge | [CycloneDX SBOM](sbom/rtc-bridge.cdx.json) and `npm --prefix rtc-bridge audit --audit-level=high` | Two locked runtime packages. The release bundle verifies their resolved versions and declared licenses against the lockfile. |
 | Laravel / PHP | [CycloneDX SBOM](sbom/php.cdx.json), derived from `composer.lock` runtime packages, and `composer audit --locked --format=json` | 95 runtime packages. Audit service returned no advisories or abandoned packages. |
 | Android | [Gradle declaration inventory](sbom/android-declarations.md) | Direct declarations and the Compose BOM are listed. Resolve `releaseRuntimeClasspath` and inspect the actual APK for a full transitive inventory. |
 | Icons | [Icon design system](../design/ICON-DESIGN-SYSTEM.md) | Original Microsoft Fluent UI System Icons – Color 1.1.347, MIT. The copyright and license accompany the assets. |

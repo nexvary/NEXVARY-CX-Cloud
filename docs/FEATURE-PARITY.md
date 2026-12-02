@@ -54,6 +54,8 @@ M19 scoped organization maintenance diagnostics and JSON export advanced CX07-00
 
 M20 prepared a provider-independent organization policy and applied retention to scoped session content. [Current result](engineering/CURRENT-ACCEPTANCE.md#m20-organization-voice-ai-policy-and-retention)
 
+M21 release archive verification checks resolved runtime software inventories and third-party notice coverage. [Current result](engineering/CURRENT-ACCEPTANCE.md#m21-release-inventory-and-archive-integrity)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).
