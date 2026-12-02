@@ -110,35 +110,47 @@ class FusionPbxConfigService
 
     public function readPendingExtensionOperation(): ?array
     {
-        $path = $this->extensionOperationPath();
-        abort_if(is_link($path), 503, 'The SIP extension operation journal is a symbolic link.');
-        if (!File::exists($path)) {
-            return null;
-        }
-        abort_unless(is_file($path), 503, 'The SIP extension operation journal is not a regular file.');
-
-        return json_decode(Crypt::decryptString(File::get($path)), true, flags: JSON_THROW_ON_ERROR);
+        return $this->readOperationJournal($this->extensionOperationPath(), 'SIP extension');
     }
 
     public function recordExtensionOperation(array $operation): void
     {
-        $path = $this->extensionOperationPath();
-        $encrypted = Crypt::encryptString(json_encode($operation, JSON_THROW_ON_ERROR));
-        $this->replaceProtectedConfigFile($path, $encrypted);
+        $this->recordOperationJournal($this->extensionOperationPath(), $operation);
     }
 
     public function clearExtensionOperation(): void
     {
-        PbxMode::requireLocalManagement();
-
-        if (!File::delete($this->extensionOperationPath())) {
-            throw new RuntimeException('Unable to remove the completed SIP extension operation journal.');
-        }
+        $this->clearOperationJournal($this->extensionOperationPath(), 'SIP extension');
     }
 
     private function extensionOperationPath(): string
     {
         return "{$this->confDir}/directory/.nexvary-extension-operation";
+    }
+
+    private function readOperationJournal(string $path, string $feature): ?array
+    {
+        abort_if(is_link($path), 503, "The {$feature} operation journal is a symbolic link.");
+        if (!File::exists($path)) {
+            return null;
+        }
+        abort_unless(is_file($path), 503, "The {$feature} operation journal is not a regular file.");
+
+        return json_decode(Crypt::decryptString(File::get($path)), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function recordOperationJournal(string $path, array $operation): void
+    {
+        $encrypted = Crypt::encryptString(json_encode($operation, JSON_THROW_ON_ERROR));
+        $this->replaceProtectedConfigFile($path, $encrypted);
+    }
+
+    private function clearOperationJournal(string $path, string $feature): void
+    {
+        PbxMode::requireLocalManagement();
+        if (!File::delete($path)) {
+            throw new RuntimeException("Unable to remove the completed {$feature} operation journal.");
+        }
     }
 
     public function writeExtensionConfig(Extension $extension, string $sipPassword, string $domain = 'default'): void
@@ -957,6 +969,33 @@ XML;
 
         // SIP listeners share the host's ports across all tenants.
         return $this->withConfigLock("{$directory}/.profiles.lock", $operation);
+    }
+
+    public function hasPendingSipProfileOperation(): bool
+    {
+        $path = $this->sipProfileOperationPath();
+
+        return is_link($path) || File::exists($path);
+    }
+
+    public function readPendingSipProfileOperation(): ?array
+    {
+        return $this->readOperationJournal($this->sipProfileOperationPath(), 'SIP profile');
+    }
+
+    public function recordSipProfileOperation(array $operation): void
+    {
+        $this->recordOperationJournal($this->sipProfileOperationPath(), $operation);
+    }
+
+    public function clearSipProfileOperation(): void
+    {
+        $this->clearOperationJournal($this->sipProfileOperationPath(), 'SIP profile');
+    }
+
+    private function sipProfileOperationPath(): string
+    {
+        return "{$this->confDir}/sip_profiles/nexvary/.nexvary-profile-operation";
     }
 
     public function sipProfileName(SipProfile $profile): string

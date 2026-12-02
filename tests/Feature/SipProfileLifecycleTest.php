@@ -139,6 +139,7 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
     $path = "{$managed}/{$name}.xml";
     $domain = $tenant->sipDomain();
     $port = null;
+    $activeCalls = 0;
     $status = static function () use (&$port, $name, $domain, $secure): string {
         if ($port === null) {
             return 'Invalid Profile!';
@@ -155,13 +156,13 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
     $fs = Mockery::mock(FreeSwitchService::class);
     $fs->shouldReceive('connect')->andReturn(true);
     $fs->shouldReceive('disconnect');
-    $fs->shouldReceive('api')->andReturnUsing(function (string $command) use (&$port, $name, $path, $status) {
+    $fs->shouldReceive('api')->andReturnUsing(function (string $command) use (&$port, &$activeCalls, $name, $path, $status) {
         if ($command === "sofia xmlstatus profile {$name}") {
             return $status();
         }
         if ($command === 'sofia xmlstatus') {
             return $port === null ? '<profiles/>' : "<profiles><profile><name>{$name}</name>"
-                ."<data>sip:mod_sofia@127.0.0.1:{$port}</data><state>RUNNING (0)</state></profile></profiles>";
+                ."<data>sip:mod_sofia@127.0.0.1:{$port}</data><state>RUNNING ({$activeCalls})</state></profile></profiles>";
         }
         if ($command === "sofia profile {$name} start" || $command === "sofia profile {$name} restart") {
             $document = simplexml_load_file($path);
@@ -208,6 +209,36 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
         expect(file_get_contents($path))->toBe($before);
         expect($writer->snapshotSipProfileMediaPolicy($profile, $domain))->toBe($media);
         $this->assertDatabaseHas('sip_profiles', ['id' => $profile->id, 'enabled' => true, 'sip_port' => 15672]);
+
+        $committed = $profile->fresh();
+        $pending = [
+            'id' => (string) \Illuminate\Support\Str::uuid(), 'profile_id' => $profile->id,
+            'tenant_id' => $tenant->id, 'type' => $committed->type, 'domain' => $domain,
+            'previous_id' => $committed->getRawOriginal('pbx_operation_id'),
+            'snapshot' => $before, 'media_snapshot' => $media, 'was_running' => true, 'deleting' => false, 'runtime_changed' => true,
+        ];
+        $writer->recordSipProfileOperation($pending);
+        $journal = "$managed/.nexvary-profile-operation";
+        expect(fileperms($journal) & 0777)->toBe(0640)
+            ->and(file_get_contents($journal))->not->toContain($name)->not->toContain($domain);
+        $replacement = clone $committed;
+        $replacement->sip_port = 15674;
+        $writer->restoreSipProfile($replacement, $writer->renderSipProfileXml($replacement, $domain));
+        $port = 15674;
+        $activeCalls = 1;
+        $service = app(SipProfileService::class);
+        expect(fn () => $service->recoverPendingOperation())->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'The SIP profile is in use.');
+        expect($writer->hasPendingSipProfileOperation())->toBeTrue()->and($port)->toBe(15674);
+        $this->postJson($base.'/deactivate')->assertStatus(503);
+        $activeCalls = 0;
+        $this->artisan('nexvary:pbx:recover-sip-profile')->assertSuccessful();
+        expect($writer->hasPendingSipProfileOperation())->toBeFalse()->and($port)->toBe(15672)
+            ->and(file_get_contents($path))->toBe($before)->and($writer->snapshotSipProfileMediaPolicy($profile, $domain))->toBe($media);
+
+        $writer->recordSipProfileOperation($pending);
+        $committed->forceFill(['pbx_operation_id' => $pending['id']])->saveOrFail();
+        $this->artisan('nexvary:pbx:recover-sip-profile')->assertSuccessful();
+        expect($writer->hasPendingSipProfileOperation())->toBeFalse()->and(file_get_contents($path))->toBe($before);
 
         $this->postJson($base.'/deactivate')->assertOk();
         expect($port)->toBeNull();

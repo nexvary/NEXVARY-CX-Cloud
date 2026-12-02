@@ -11,6 +11,8 @@ class SipProfile extends Model
 {
     use HasFactory, HasUuids, BelongsToTenant;
 
+    protected $hidden = ['pbx_operation_id'];
+
     protected $fillable = [
         'tenant_id', 'name', 'type', 'enabled',
         'sip_port', 'sip_ip', 'rtp_ip', 'ext_sip_ip', 'ext_rtp_ip',

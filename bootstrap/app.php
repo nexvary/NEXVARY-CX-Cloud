@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
         $schedule->command('nexvary:pbx:sample-health')->everyMinute();
         $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-tenants')->everyMinute()->withoutOverlapping(5);
     })
     ->withMiddleware(function (Middleware $middleware) {
