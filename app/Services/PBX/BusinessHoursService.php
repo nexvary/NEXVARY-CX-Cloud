@@ -4,11 +4,14 @@ namespace App\Services\PBX;
 
 use App\Models\BusinessHours;
 use App\Models\DayNightMode;
+use App\Models\InboundRoute;
 use App\Models\Tenant;
 use DOMDocument;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class BusinessHoursService
 {
@@ -25,16 +28,15 @@ class BusinessHoursService
     public function create(array $data): BusinessHours
     {
         PbxMode::requireLocalManagement();
-        $validated = $this->validate($data);
-        $tenant = Tenant::findOrFail($data['tenant_id']);
-
-        return DB::transaction(function () use ($validated, $tenant) {
+        return DB::transaction(function () use ($data) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($data['tenant_id']);
+            $validated = $this->validate($data, $tenant->id);
             $hours = BusinessHours::create([
                 'enabled' => true,
                 ...$validated,
                 'tenant_id' => $tenant->id,
             ]);
-            if ($hours->enabled && $hours->schedule !== []) {
+            if ($hours->enabled && ($hours->schedule !== [] || $hours->hasDestinations())) {
                 $this->publish($hours, $tenant);
             }
 
@@ -47,10 +49,15 @@ class BusinessHoursService
         PbxMode::requireLocalManagement();
 
         return DB::transaction(function () use ($bh, $data) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($bh->tenant_id);
             $hours = BusinessHours::forTenant($bh->tenant_id)->lockForUpdate()->findOrFail($bh->id);
-            $previous = $hours->only('name', 'schedule', 'holidays', 'timezone', 'enabled');
-            $hours->update($this->validate(array_replace($previous, $data)));
-            $this->publish($hours, Tenant::findOrFail($hours->tenant_id));
+            $previous = $hours->only('name', 'schedule', 'holidays', 'timezone', 'enabled', 'open_destination', 'closed_destination');
+            $hours->fill($this->validate(array_replace($previous, $data), $tenant->id));
+            if (!$hours->enabled || !$hours->hasDestinations()) {
+                $this->requireNoInboundReferences($hours);
+            }
+            $hours->save();
+            $this->publish($hours, $tenant);
 
             return $hours;
         });
@@ -61,9 +68,11 @@ class BusinessHoursService
         PbxMode::requireLocalManagement();
 
         DB::transaction(function () use ($bh) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($bh->tenant_id);
             $hours = BusinessHours::forTenant($bh->tenant_id)->lockForUpdate()->findOrFail($bh->id);
+            $this->requireNoInboundReferences($hours);
             $hours->enabled = false;
-            $this->publish($hours, Tenant::findOrFail($hours->tenant_id));
+            $this->publish($hours, $tenant);
             $hours->delete();
         });
     }
@@ -95,9 +104,13 @@ class BusinessHoursService
         $dnm->delete();
     }
 
-    private function validate(array $data): array
+    private function validate(array $data, string $tenantId): array
     {
         $time = 'regex:/\\A(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\\z/';
+        $extension = ['bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN];
+        if ($data['enabled'] ?? true) {
+            $extension[] = Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed();
+        }
         $validator = Validator::make($data, [
             'name' => ['required', 'string', 'max:128'],
             'schedule' => ['present', 'array', 'list', 'max:128'],
@@ -109,6 +122,8 @@ class BusinessHoursService
             'holidays.*' => ['required', 'date_format:Y-m-d', 'distinct'],
             'timezone' => ['required', 'string', 'max:64', 'timezone:all'],
             'enabled' => ['boolean'],
+            'open_destination' => ['required_with:closed_destination', ...$extension],
+            'closed_destination' => ['required_with:open_destination', ...$extension],
         ]);
 
         $validator->after(function ($validator) use ($data) {
@@ -133,8 +148,29 @@ class BusinessHoursService
     private function publish(BusinessHours $hours, Tenant $tenant): void
     {
         $domain = $tenant->sipDomain();
-        $xml = $hours->enabled && $hours->schedule !== [] ? $this->renderXml($hours, $domain) : null;
+        $xml = null;
+        if ($hours->enabled) {
+            if ($hours->hasDestinations()) {
+                $recognized = $this->switch->supportsTimezone($hours->timezone);
+                abort_if($recognized === null, 503, __('business_hours.timezone_unreachable'));
+                if (!$recognized) {
+                    throw ValidationException::withMessages(['timezone' => __('business_hours.timezone_unavailable')]);
+                }
+                $xml = (new BusinessHoursDialplan())->render($hours, $domain);
+            } elseif ($hours->schedule !== []) {
+                $xml = $this->renderXml($hours, $domain);
+            }
+        }
         $this->config->reconcileBusinessHoursDialplan($domain, $hours->id, $xml, $this->switch->reloadDialplan(...));
+    }
+
+    private function requireNoInboundReferences(BusinessHours $hours): void
+    {
+        $referenced = InboundRoute::forTenant($hours->tenant_id)->where('destination_type', 'business_hours')
+            ->where('destination', $hours->id)->where('enabled', true)->exists();
+        if ($referenced) {
+            throw ValidationException::withMessages(['enabled' => __('business_hours.schedule_referenced')]);
+        }
     }
 
     private function renderXml(BusinessHours $hours, string $domain): string

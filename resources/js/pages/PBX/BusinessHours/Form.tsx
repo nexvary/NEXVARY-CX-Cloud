@@ -15,9 +15,13 @@ interface Schedule {
   holidays: string[];
   timezone: string;
   enabled: boolean;
+  open_destination: string | null;
+  closed_destination: string | null;
 }
 
-export default function BusinessHoursForm({ schedule }: { schedule: Schedule | null }) {
+interface ExtensionChoice { number: string; description: string | null }
+
+export default function BusinessHoursForm({ schedule, extensions }: { schedule: Schedule | null; extensions: ExtensionChoice[] }) {
   const { t } = useTranslation();
   const title = t(schedule ? 'business_hours.edit' : 'business_hours.create');
   const { data, setData, post, patch, processing, errors } = useForm({
@@ -26,6 +30,8 @@ export default function BusinessHoursForm({ schedule }: { schedule: Schedule | n
     holidays: schedule?.holidays ?? [] as string[],
     timezone: schedule?.timezone ?? 'UTC',
     enabled:  schedule?.enabled  ?? true,
+    open_destination: schedule?.open_destination ?? '',
+    closed_destination: schedule?.closed_destination ?? '',
   });
 
   const addSlot = () => setData('schedule', [...data.schedule, { day: '2', open_time: '09:00', close_time: '17:00' }]);
@@ -53,6 +59,25 @@ export default function BusinessHoursForm({ schedule }: { schedule: Schedule | n
             <input id="schedule-name" required maxLength={128} className={`nx-input ${errors.name ? 'error' : ''}`} value={data.name}
               onChange={e => setData('name', e.target.value)}/>
             {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name}</p>}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(['open_destination', 'closed_destination'] as const).map(field => (
+              <div key={field}>
+                <label className="nx-label" htmlFor={field}>{t(`business_hours.${field}`)}</label>
+                <select id={field} className="nx-input" value={data[field]} onChange={e => setData(field, e.target.value)}>
+                  <option value="">{t('business_hours.no_destination')}</option>
+                  {data[field] && !extensions.some(extension => extension.number === data[field]) && (
+                    <option value={data[field]}>{t('business_hours.unavailable_destination', { number: data[field] })}</option>
+                  )}
+                  {extensions.map(extension => (
+                    <option key={extension.number} value={extension.number}>
+                      {extension.number}{extension.description ? ` · ${extension.description}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
           </div>
 
           <div>
@@ -84,6 +109,25 @@ export default function BusinessHoursForm({ schedule }: { schedule: Schedule | n
                 </div>
               ))}
               {data.schedule.length === 0 && <p className="text-gray-500 text-xs">{t('business_hours.empty')}</p>}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="nx-label mb-0">{t('business_hours.holidays')}</p>
+              <button type="button" className="nx-btn-ghost" disabled={data.holidays.length >= 366}
+                onClick={() => setData('holidays', [...data.holidays, ''])}>{t('business_hours.add_holiday')}</button>
+            </div>
+            <div className="space-y-2">
+              {data.holidays.map((holiday, index) => (
+                <div className="flex items-center gap-2" key={index}>
+                  <input type="date" required aria-label={t('business_hours.holiday_date')} className="nx-input" value={holiday}
+                    onChange={e => setData('holidays', data.holidays.map((date, at) => at === index ? e.target.value : date))} />
+                  <button type="button" className="nx-btn-ghost" onClick={() => setData('holidays', data.holidays.filter((_, at) => at !== index))}>
+                    {t('business_hours.remove_holiday')}
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
 

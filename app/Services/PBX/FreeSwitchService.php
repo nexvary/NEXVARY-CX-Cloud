@@ -268,6 +268,17 @@ class FreeSwitchService
         return $result !== false && preg_match('/^\\+OK(?:\\s|$)/', trim($result)) === 1;
     }
 
+    public function supportsTimezone(string $timezone): ?bool
+    {
+        if (!preg_match('~\A[A-Za-z0-9_+/-]{1,64}\z~', $timezone)) {
+            return false;
+        }
+
+        $result = $this->api("strftime_tz {$timezone} %Y-%m-%d");
+
+        return $result === false ? null : preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/', trim($result)) === 1;
+    }
+
     public function extensionDirectoryContains(string $number, string $domain): ?bool
     {
         if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {

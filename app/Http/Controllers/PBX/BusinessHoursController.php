@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\BusinessHours;
 use App\Models\DayNightMode;
+use App\Models\Extension;
 use App\Models\Tenant;
 use App\Services\PBX\BusinessHoursService;
 use Illuminate\Http\RedirectResponse;
@@ -28,14 +29,12 @@ class BusinessHoursController extends Controller
 
     public function create(Request $request): Response
     {
-        $this->tenantId($request);
-
-        return Inertia::render('PBX/BusinessHours/Form', ['schedule' => null]);
+        return $this->form($this->tenantId($request));
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->only('name', 'schedule', 'holidays', 'timezone', 'enabled');
+        $data = $request->only('name', 'schedule', 'holidays', 'timezone', 'enabled', 'open_destination', 'closed_destination');
         $data['tenant_id'] = $this->tenantId($request);
         $this->service->create($data);
 
@@ -44,15 +43,25 @@ class BusinessHoursController extends Controller
 
     public function edit(Request $request, BusinessHours $businessHour): Response
     {
-        abort_unless($businessHour->tenant_id === $this->tenantId($request), 404);
+        $tenantId = $this->tenantId($request);
+        abort_unless($businessHour->tenant_id === $tenantId, 404);
 
-        return Inertia::render('PBX/BusinessHours/Form', ['schedule' => $businessHour]);
+        return $this->form($tenantId, $businessHour);
+    }
+
+    private function form(string $tenantId, ?BusinessHours $schedule = null): Response
+    {
+        return Inertia::render('PBX/BusinessHours/Form', [
+            'schedule' => $schedule,
+            'extensions' => Extension::forTenant($tenantId)->where('enabled', true)
+                ->orderBy('number')->get(['number', 'description']),
+        ]);
     }
 
     public function update(Request $request, BusinessHours $businessHour): RedirectResponse
     {
         abort_unless($businessHour->tenant_id === $this->tenantId($request), 404);
-        $data = $request->only('name', 'schedule', 'holidays', 'timezone', 'enabled');
+        $data = $request->only('name', 'schedule', 'holidays', 'timezone', 'enabled', 'open_destination', 'closed_destination');
 
         $this->service->update($businessHour, $data);
 

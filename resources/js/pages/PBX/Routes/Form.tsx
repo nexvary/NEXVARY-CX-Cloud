@@ -1,5 +1,6 @@
 import React from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import { Save, ArrowLeft } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -32,6 +33,7 @@ interface Props {
   type: 'inbound' | 'outbound';
   route?: RouteData;
   trunks: Trunk[];
+  schedules?: { id: string; name: string }[];
   readonly?: boolean;
 }
 
@@ -43,7 +45,8 @@ const DESTINATION_TYPES = [
   { value: 'voicemail', label: 'Voicemail' },
 ];
 
-const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly }) => {
+const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [] }) => {
+  const { t } = useTranslation();
   const isInbound = type === 'inbound';
   const prefix    = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
   const isEditing = !!route?.id;
@@ -121,18 +124,32 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly }) => {
                 <label className="nx-label">Destination type</label>
                 <select
                   value={data.destination_type}
-                  onChange={e => setData('destination_type', e.target.value)}
+                  onChange={e => setData({ ...data, destination_type: e.target.value, destination: '' })}
                   className="nx-input w-full"
                   disabled={readonly}
                 >
                   {DESTINATION_TYPES.map(dt => (
                     <option key={dt.value} value={dt.value}>{dt.label}</option>
                   ))}
+                  <option value="business_hours">{t('nav.business_hours')}</option>
                 </select>
                 {errors.destination_type && <p className="nx-error">{errors.destination_type}</p>}
               </div>
 
-              <div>
+              {data.destination_type === 'business_hours' ? (
+                <div>
+                  <label className="nx-label" htmlFor="inbound-schedule">{t('nav.business_hours')}</label>
+                  <select id="inbound-schedule" className="nx-input" value={data.destination} disabled={readonly}
+                    onChange={e => setData('destination', e.target.value)}>
+                    <option value="">{t('business_hours.choose_schedule')}</option>
+                    {data.destination && !schedules.some(schedule => schedule.id === data.destination) && (
+                      <option value={data.destination}>{t('business_hours.unavailable_schedule')}</option>
+                    )}
+                    {schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.name}</option>)}
+                  </select>
+                  {errors.destination && <p className="nx-error">{errors.destination}</p>}
+                </div>
+              ) : <div>
                 <label className="nx-label">Destination (extension number, queue ID, etc.)</label>
                 <input
                   type="text"
@@ -143,7 +160,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly }) => {
                   placeholder="e.g. 1001"
                 />
                 {errors.destination && <p className="nx-error">{errors.destination}</p>}
-              </div>
+              </div>}
             </>
           )}
 

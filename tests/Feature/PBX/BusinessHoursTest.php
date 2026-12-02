@@ -6,6 +6,7 @@ uses(Tests\TestCase::class, RefreshDatabase::class);
 
 use App\Models\BusinessHours;
 use App\Models\DayNightMode;
+use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\PBX\BusinessHoursService;
@@ -149,4 +150,50 @@ it('restores the prior XML and database schedule when FreeSWITCH rejects a new c
     } finally {
         File::deleteDirectory($directory);
     }
+});
+
+it('publishes a tenant-local schedule as an inbound target with calendar precedence and exclusive closing time', function () {
+    $this->user->assignRole(Role::findOrCreate('admin', 'web'));
+    config(['nexvary.installed' => true]);
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('supportsTimezone')->once()->with('America/New_York')->andReturn(true);
+    $this->app->instance(BusinessHoursService::class, new BusinessHoursService($this->config, $switch));
+    $captured = null;
+    $this->config->shouldReceive('reconcileBusinessHoursDialplan')->once()->andReturnUsing(
+        function ($domain, $id, $xml) use (&$captured) { $captured = simplexml_load_string($xml); },
+    );
+    $this->config->shouldReceive('reconcileInboundRoute')->once()->withArgs(
+        fn ($route, $enabled) => $enabled && $route['domain'] === $this->tenant->sipDomain()
+    );
+    $this->app->instance(FusionPbxConfigService::class, $this->config);
+    $other = Tenant::factory()->create();
+    $foreign = BusinessHours::create(['tenant_id' => $other->id, 'name' => 'Foreign schedule', 'schedule' => [], 'timezone' => 'UTC']);
+    $open = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '5701', 'enabled' => true]);
+    $closed = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '5702', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $other->id, 'number' => '5703', 'enabled' => true]);
+    $this->actingAs($this->user);
+    $settings = ['name' => 'Front desk', 'timezone' => 'America/New_York', 'enabled' => true,
+        'holidays' => ['2027-12-24'], 'open_destination' => $open->number, 'closed_destination' => $closed->number,
+        'schedule' => [
+            ['day' => '2-6', 'open_time' => '09:00', 'close_time' => '12:00'],
+            ['day' => '2-6', 'open_time' => '13:00', 'close_time' => '17:00'],
+        ],
+    ];
+    $this->postJson(route('pbx.business-hours.store'), array_replace($settings, ['open_destination' => '5703']))
+        ->assertUnprocessable()->assertJsonValidationErrors('open_destination');
+    $this->post(route('pbx.business-hours.store'), $settings)->assertRedirect();
+    $menu = BusinessHours::forTenant($this->tenant->id)->sole();
+    expect((string) $captured->xpath("//action[@data='timezone=America/New_York']")[0]['inline'])->toBe('true')
+        ->and((string) $captured->xpath('//extension[2]/condition[@year]')[0]['mday'])->toBe('24')
+        ->and((string) $captured->xpath('//extension[3]/condition[@wday]')[0]['time-of-day'])->toBe('09:00:00-11:59:59')
+        ->and((string) $captured->xpath('//extension[4]/condition[@wday]')[0]['time-of-day'])->toBe('13:00:00-16:59:59')
+        ->and((string) $captured->xpath('//extension[5]//action[@application="bridge"]')[0]['data'])->toBe('user/5702@'.$this->tenant->sipDomain());
+
+    $settings = ['name' => 'Main number', 'did' => '15555550199', 'enabled' => true, 'destination_type' => 'business_hours'];
+    $this->postJson(route('pbx.inbound_routes.store'), $settings + ['destination' => $foreign->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('destination');
+    $this->post(route('pbx.inbound_routes.store'), $settings + ['destination' => $menu->id])->assertRedirect();
+    $this->patchJson(route('pbx.business-hours.update', $menu), ['enabled' => false])
+        ->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->deleteJson(route('pbx.business-hours.destroy', $menu))->assertUnprocessable()->assertJsonValidationErrors('enabled');
 });
