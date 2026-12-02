@@ -173,3 +173,7 @@ Signed opt-out and opt-in, scoped enforcement and older callback handling passed
 ## M14 Message limits
 
 The configurable organization limit passed tenant isolation, duplicate submission and recovery checks. Both browser locales displayed the limit when sending was blocked. Continue with the native inbox.
+
+## M14 Native inbox
+
+The native inbox lists scoped conversations and delivery states. PHP passed 396 tests and 3,657 assertions, including tenant isolation. Android unit tests and both debug APK builds passed. Hosted emulator and authorized provider acceptance remain open.

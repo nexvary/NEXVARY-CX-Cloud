@@ -41,6 +41,7 @@ fun ServerScreen(
     onPhoneProvisioning: () -> Unit = {},
     onOperator: () -> Unit = {},
     onRecordings: () -> Unit = {},
+    onSmsInbox: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -201,6 +202,9 @@ fun ServerScreen(
             }
             if (capabilities?.recordingPlayback == true) {
                 OutlinedButton(onClick = onRecordings) { Text(stringResource(R.string.recordings_title)) }
+            }
+            if (capabilities?.smsInbox == true) {
+                OutlinedButton(onClick = onSmsInbox) { Text(stringResource(R.string.sms_inbox_title)) }
             }
             Spacer(Modifier.height(12.dp))
         }

@@ -675,3 +675,29 @@ it('limits new sends per organization without charging duplicate submissions', f
     expect(SmsMessage::query()->count())->toBe(3);
     $api::assertNothingSent();
 });
+
+it('lists mobile SMS threads and messages within the authenticated organization', function () {
+    [$tenant, $actor] = makeSmsAdmin();
+    [$foreignTenant] = makeSmsAdmin();
+    $own = SmsConversation::create([
+        'tenant_id' => $tenant->id, 'did_number' => '+12025550141', 'contact_number' => '+12025550142',
+        'status' => 'new', 'last_message_at' => now(),
+    ]);
+    $other = SmsConversation::create([
+        'tenant_id' => $foreignTenant->id, 'did_number' => '+12025550143', 'contact_number' => '+12025550144',
+        'status' => 'new', 'last_message_at' => now(),
+    ]);
+    $own->messages()->create(['body' => 'My synthetic message', 'direction' => 'inbound', 'status' => 'received']);
+    $other->messages()->create(['body' => 'Other synthetic message', 'direction' => 'inbound', 'status' => 'received']);
+
+    $this->getJson('/api/mobile/v1/sms')->assertUnauthorized();
+    $token = $actor->createToken('Fixture inbox', ['mobile'])->plainTextToken;
+    $this->withToken($token)->getJson('/api/mobile/v1/status?include=details')
+        ->assertOk()->assertJsonPath('capabilities.sms_inbox', true);
+    $this->getJson('/api/mobile/v1/sms?per_page=0')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $own->id)->assertJsonPath('current_page', 1);
+    $this->getJson('/api/mobile/v1/sms/'.$own->id)->assertOk()
+        ->assertJsonPath('conversation.id', $own->id)->assertJsonCount(1, 'messages')
+        ->assertJsonPath('messages.0.body', 'My synthetic message');
+    $this->getJson('/api/mobile/v1/sms/'.$other->id)->assertNotFound();
+});

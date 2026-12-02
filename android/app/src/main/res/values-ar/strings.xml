@@ -252,4 +252,19 @@
     <string name="operator_ended">انتهت المكالمة · %1$s</string>
     <string name="operator_complete">إتمام التحويل</string>
     <string name="operator_cancel">إلغاء الاستشارة</string>
+    <string name="sms_inbox_title">صندوق الرسائل النصية</string>
+    <string name="sms_inbox_back">رجوع</string>
+    <string name="sms_inbox_retry">إعادة المحاولة</string>
+    <string name="sms_inbox_more">عرض المزيد</string>
+    <string name="sms_inbox_empty">لا توجد محادثات</string>
+    <string name="sms_inbox_empty_thread">لا توجد رسائل</string>
+    <string name="sms_inbox_unread">غير مقروءة</string>
+    <string name="sms_inbox_received">واردة</string>
+    <string name="sms_inbox_outgoing">صادرة</string>
+    <string name="sms_inbox_pending">في قائمة الانتظار</string>
+    <string name="sms_inbox_sent">أُرسلت</string>
+    <string name="sms_inbox_delivered">سُلّمت</string>
+    <string name="sms_inbox_delivery_failed">فشل الإرسال</string>
+    <string name="sms_inbox_unconfirmed">التسليم غير مؤكّد</string>
+    <string name="sms_inbox_failed">تعذّر تحميل الرسائل النصية.</string>
 </resources>

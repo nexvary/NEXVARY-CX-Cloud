@@ -35,6 +35,7 @@ data class ServerCapabilities(
     @SerialName("provisioning_management") val provisioningManagement: Boolean = false,
     @SerialName("call_management") val callManagement: Boolean = false,
     @SerialName("recording_playback") val recordingPlayback: Boolean = false,
+    @SerialName("sms_inbox") val smsInbox: Boolean = false,
     @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 

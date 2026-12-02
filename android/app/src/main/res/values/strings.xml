@@ -258,4 +258,19 @@
     <string name="operator_ended">Call ended · %1$s</string>
     <string name="operator_complete">Complete transfer</string>
     <string name="operator_cancel">Cancel consultation</string>
+    <string name="sms_inbox_title">SMS inbox</string>
+    <string name="sms_inbox_back">Back</string>
+    <string name="sms_inbox_retry">Retry</string>
+    <string name="sms_inbox_more">Show more</string>
+    <string name="sms_inbox_empty">No conversations</string>
+    <string name="sms_inbox_empty_thread">No messages</string>
+    <string name="sms_inbox_unread">Unread</string>
+    <string name="sms_inbox_received">Incoming</string>
+    <string name="sms_inbox_outgoing">Outgoing</string>
+    <string name="sms_inbox_pending">Queued</string>
+    <string name="sms_inbox_sent">Sent</string>
+    <string name="sms_inbox_delivered">Delivered</string>
+    <string name="sms_inbox_delivery_failed">Failed</string>
+    <string name="sms_inbox_unconfirmed">Delivery unconfirmed</string>
+    <string name="sms_inbox_failed">Could not load SMS.</string>
 </resources>

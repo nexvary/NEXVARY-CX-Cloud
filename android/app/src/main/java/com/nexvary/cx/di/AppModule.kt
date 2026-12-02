@@ -13,6 +13,7 @@ import com.nexvary.cx.data.PhoneProvisionApiService
 import com.nexvary.cx.data.GatewayApiService
 import com.nexvary.cx.data.RingGroupApiService
 import com.nexvary.cx.data.SipProfileApiService
+import com.nexvary.cx.data.SmsInboxApiService
 import com.nexvary.cx.sip.LinphoneSipEngine
 import com.nexvary.cx.sip.SipEngine
 import dagger.Binds
@@ -83,6 +84,11 @@ object NetworkModule {
     @Singleton
     fun provideRecordingsApiService(retrofit: Retrofit): RecordingsApiService =
         retrofit.create(RecordingsApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSmsInboxApiService(retrofit: Retrofit): SmsInboxApiService =
+        retrofit.create(SmsInboxApiService::class.java)
 
     @Provides
     @Singleton
