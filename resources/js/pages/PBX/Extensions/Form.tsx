@@ -14,6 +14,7 @@ interface Extension {
   forward_enabled: boolean;
   forward_destination: string | null;
   follow_me_destinations: string[] | null;
+  direct_pickup_enabled: boolean;
 }
 
 function ExtensionRouting({ extension }: { extension: Extension }) {
@@ -132,6 +133,7 @@ export default function ExtensionForm({ extension, routingSupported }: { extensi
     description: extension?.description ?? '',
     call_timeout: extension?.call_timeout ?? 30,
     sip_password: '',
+    direct_pickup_enabled: extension?.direct_pickup_enabled ?? false,
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -178,6 +180,20 @@ export default function ExtensionForm({ extension, routingSupported }: { extensi
               onChange={event => setData('call_timeout', Number(event.target.value))} />
           </label>
           {errors.call_timeout && <p role="alert" className="text-sm text-red-400">{errors.call_timeout}</p>}
+
+          {extension && routingSupported && /^[0-9]+$/.test(extension.number) && (extension.enabled || data.direct_pickup_enabled) && (
+            <div>
+              <label className="nx-label flex items-center gap-2">
+                <input type="checkbox" checked={data.direct_pickup_enabled}
+                  onChange={event => setData('direct_pickup_enabled', event.target.checked)} />
+                {t('extensions.direct_pickup')}
+              </label>
+              <p className="text-sm text-nx-secondary">
+                {t('extensions.direct_pickup_hint', { code: `*3${extension.number}` })}
+              </p>
+              {errors.direct_pickup_enabled && <p role="alert" className="text-sm text-red-400">{errors.direct_pickup_enabled}</p>}
+            </div>
+          )}
 
           {(!extension || extension.enabled) && (
             <label className="nx-label">

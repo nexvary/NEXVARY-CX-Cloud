@@ -17,7 +17,7 @@ class Extension extends Model
         'tenant_id', 'number', 'description', 'sip_password', 'voicemail_pin',
         'call_timeout', 'forward_enabled', 'forward_destination', 'follow_me_destinations',
         'dnd_enabled', 'voicemail_enabled', 'call_waiting', 'enabled',
-        'mac_address', 'device_type', 'user_id',
+        'mac_address', 'device_type', 'user_id', 'direct_pickup_enabled',
     ];
 
     protected $hidden = ['sip_password', 'voicemail_pin', 'pbx_operation_id'];
@@ -32,6 +32,7 @@ class Extension extends Model
             'call_waiting'     => 'boolean',
             'enabled'          => 'boolean',
             'call_timeout'     => 'integer',
+            'direct_pickup_enabled' => 'boolean',
         ];
     }
 

@@ -73,6 +73,7 @@ class ExtensionController extends Controller
             'description'  => ['nullable', 'string', 'max:255'],
             'call_timeout' => ['integer', 'min:10', 'max:120'],
             'sip_password' => self::SIP_PASSWORD_RULES,
+            'direct_pickup_enabled' => ['sometimes', 'boolean'],
         ]);
 
         $this->extensions->update($extension, $validated);

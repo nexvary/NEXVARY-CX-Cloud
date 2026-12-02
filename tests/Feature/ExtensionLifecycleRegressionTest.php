@@ -43,6 +43,44 @@ afterEach(function () {
     File::deleteDirectory($this->confDir);
 });
 
+it('enables direct pickup on a managed extension while preserving DND and tenant scope', function () {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+    $other = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'number' => '1001']);
+    $this->fs->shouldReceive('reloadDialplan')->times(4)->andReturn(true);
+
+    $this->actingAs($this->admin)->patchJson('/pbx/extensions/'.$other->id, ['direct_pickup_enabled' => true])->assertNotFound();
+    $this->patch('/pbx/extensions/'.$this->extension->id, ['direct_pickup_enabled' => true])->assertRedirect();
+    $this->extension->refresh();
+    expect($other->fresh()->direct_pickup_enabled)->toBeFalse()
+        ->and($this->extension->direct_pickup_enabled)->toBeTrue();
+    $marker = 'name="nexvary_direct_pickup_target" value="'.$this->extension->id.'"';
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toContain($marker);
+    $dialplan = File::get("{$this->confDir}/dialplan/{$this->domain}/zz-nexvary-direct-pickup.xml");
+    expect($dialplan)->toContain($this->domain, 'Channel-Call-State: RINGING', '${sip_auth_realm}');
+
+    $extensions = app(ExtensionService::class);
+    $extensions->setDnd($this->extension, true);
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->not->toContain($marker);
+    $extensions->setDnd($this->extension, false);
+    expect($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toContain($marker);
+    $this->patch('/pbx/extensions/'.$this->extension->id, ['direct_pickup_enabled' => false])->assertRedirect();
+    expect($this->extension->fresh()->direct_pickup_enabled)->toBeFalse()
+        ->and($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->not->toContain($marker);
+});
+
+it('rolls back a direct pickup opt-in when the switch rejects the reload', function () {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-old-password', $this->domain);
+    $previousXml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+    $this->fs->shouldReceive('reloadDialplan')->twice()->andReturn(false, true);
+
+    $this->actingAs($this->admin)->patchJson('/pbx/extensions/'.$this->extension->id, ['direct_pickup_enabled' => true])
+        ->assertStatus(503);
+    expect($this->extension->fresh()->direct_pickup_enabled)->toBeFalse()
+        ->and($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain))->toBe($previousXml);
+});
+
 it('disables and re-enables with a replacement password without touching another domain', function () {
     $otherDomain = 'other-test.invalid';
     $this->configWriter->writeExtensionConfig($this->extension, 'synthetic-other-password', $otherDomain);

@@ -608,6 +608,8 @@
     "forward_destination": "Destination extension",
     "follow_me": "Follow Me extensions in ring order, separated by commas",
     "save_routing": "Save call routing",
+    "direct_pickup": "Allow direct call pickup",
+    "direct_pickup_hint": "An extension in this organization can dial {{code}} to pick up a call ringing here.",
     "routing_saved": "Call routing saved.",
     "routing_error": "Call routing could not be saved.",
     "enable": "Enable",

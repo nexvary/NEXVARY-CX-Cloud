@@ -161,6 +161,7 @@ class FusionPbxConfigService
         if (config('nexvary.freeswitch.manage_tenant_xml') && $domain !== 'default') {
             $this->ensureTenantManifests($domain);
         }
+        $this->ensureDirectPickupDialplan($extension, $domain);
         $this->replaceProtectedConfigFile($path, $this->renderExtensionXml($extension, $sipPassword, $domain));
     }
 
@@ -240,6 +241,7 @@ class FusionPbxConfigService
         PbxMode::requireLocalManagement();
 
         $path = $this->extensionPath($extension, $domain);
+        abort_unless(is_file($path), 409, 'The extension must have a managed SIP directory entry.');
         $document = new DOMDocument();
         if (!$document->loadXML(File::get($path), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Unable to read extension configuration.');
@@ -255,16 +257,9 @@ class FusionPbxConfigService
         foreach ($xpath->query('variable', $container) as $variable) {
             $existing[$variable->getAttribute('name')] = $variable;
         }
-        foreach ($variables as $name => $value) {
-            $variable = $existing[$name] ?? null;
-            if ($variable === null) {
-                $variable = $container->appendChild($document->createElement('variable'));
-                $variable->setAttribute('name', $name);
-            }
-            $variable->setAttribute('value', $value);
-        }
-
-        if (array_intersect(array_keys($variables), ['do_not_disturb', 'call_forward_all', 'nexvary_follow_me', 'call_timeout']) !== []) {
+        if (array_intersect(array_keys($variables), [
+            'do_not_disturb', 'call_forward_all', 'nexvary_follow_me', 'call_timeout', 'nexvary_direct_pickup_target',
+        ]) !== []) {
             $params = $xpath->query('/include/user/params')->item(0);
             if (!$params instanceof DOMElement) {
                 throw new RuntimeException('Extension configuration has no parameters section.');
@@ -284,6 +279,21 @@ class FusionPbxConfigService
             } elseif ($managed) {
                 $params->removeChild($dialString);
             }
+
+            if ($extension->direct_pickup_enabled || isset($existing['nexvary_direct_pickup_target'])) {
+                $this->ensureDirectPickupDialplan($extension, $domain);
+                $normalDialString = $dialString && !$managed ? $dialString->getAttribute('value') : $desired;
+                $variables['nexvary_direct_pickup_target'] = $this->directPickupTarget($extension, $domain, $normalDialString);
+            }
+        }
+
+        foreach ($variables as $name => $value) {
+            $variable = $existing[$name] ?? null;
+            if ($variable === null) {
+                $variable = $container->appendChild($document->createElement('variable'));
+                $variable->setAttribute('name', $name);
+            }
+            $variable->setAttribute('value', $value);
         }
 
         $this->replaceProtectedConfigFile($path, $document->saveXML());
@@ -294,6 +304,32 @@ class FusionPbxConfigService
         return preg_match(self::EXTENSION_NUMBER_PATTERN, $number) === 1
             && strlen($domain) <= 253
             && preg_match(self::SIP_DOMAIN_PATTERN, $domain) === 1;
+    }
+
+    private function directPickupTarget(Extension $extension, string $domain, ?string $dialString): string
+    {
+        return $extension->enabled && $extension->direct_pickup_enabled && $dialString === null
+            && ctype_digit($extension->number) && str_contains($domain, '.') && config('nexvary.freeswitch.manage_tenant_xml')
+            ? $extension->getKey()
+            : '';
+    }
+
+    private function ensureDirectPickupDialplan(Extension $extension, string $domain): void
+    {
+        if ($this->directPickupTarget($extension, $domain, null) === '') {
+            return;
+        }
+
+        $this->assertTenantManifestsManaged($domain);
+        $path = "{$this->confDir}/dialplan/{$domain}/zz-nexvary-direct-pickup.xml";
+        abort_if(is_link(dirname($path)) || (file_exists($path) && !is_file($path)), 409,
+            'The direct pickup dialplan requires operator review.');
+        $xml = strtr(File::get(resource_path('pbx/direct-pickup.xml')), [
+            '__REALM__' => $domain,
+            '__REALM_PATTERN__' => preg_quote($domain, '~'),
+        ]);
+        $this->installTenantManifest($path, $xml);
+        abort_unless(File::get($path) === $xml, 409, 'The direct pickup dialplan requires operator review.');
     }
 
     private function extensionDialString(Extension $extension, string $domain): ?string
@@ -779,6 +815,9 @@ XML;
         $vmPin   = htmlspecialchars((string) $extension->voicemail_pin, ENT_XML1);
         $dnd     = $extension->dnd_enabled ? 'true' : 'false';
         $dialString = $this->extensionDialString($extension, $domain);
+        $pickupTarget = $this->directPickupTarget($extension, $domain, $dialString);
+        $pickupVariable = $pickupTarget === '' ? ''
+            : "\n      <variable name=\"nexvary_direct_pickup_target\" value=\"{$pickupTarget}\"/>";
         $dialParam = $dialString !== null
             ? sprintf("\n      <param name=\"dial-string\" nexvary-managed=\"true\" value=\"%s\"/>", $dialString)
             : '';
@@ -814,7 +853,7 @@ XML;
       <variable name="do_not_disturb" value="{$dnd}"/>
       <variable name="call_forward_all" value="{$fwd}"/>
       <variable name="call_forward_all_enabled" value="{$fwdEnabled}"/>
-      <variable name="call_timeout" value="{$timeout}"/>
+      <variable name="call_timeout" value="{$timeout}"/>{$pickupVariable}
       <variable name="sip_force_expires" value="60"/>
       <variable name="user_record" value="none"/>
     </variables>

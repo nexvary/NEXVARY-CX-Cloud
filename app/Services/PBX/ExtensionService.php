@@ -100,6 +100,13 @@ class ExtensionService
             $password = $data['sip_password'] ?? null;
             unset($data['sip_password'], $data['enabled']);
             $current->fill($data);
+            if ($current->isDirty('direct_pickup_enabled') && $current->direct_pickup_enabled
+                && (!$current->enabled || !$current->tenant_id || !ctype_digit($current->number)
+                    || !config('nexvary.freeswitch.manage_tenant_xml'))) {
+                throw ValidationException::withMessages([
+                    'direct_pickup_enabled' => [__('validation.direct_pickup_requires_managed_extension')],
+                ]);
+            }
             if (array_intersect(array_keys($data), ['forward_enabled', 'forward_destination', 'follow_me_destinations']) !== []) {
                 $this->validateRoutingDestinations($current);
             }
@@ -150,8 +157,9 @@ class ExtensionService
                 ]);
             }
 
-            $this->writeCredential($current, $sipPassword, $apply, revoke: $current->enabled);
+            $revoke = $current->enabled;
             $current->enabled = true;
+            $this->writeCredential($current, $sipPassword, $apply, revoke: $revoke);
             if (!$current->save()) {
                 throw new RuntimeException('Unable to save extension.');
             }
@@ -258,10 +266,13 @@ class ExtensionService
         if (array_key_exists('follow_me_destinations', $settings)) {
             $variables['nexvary_follow_me'] = implode(',', $extension->follow_me_destinations ?? []);
         }
+        if ($extension->isDirty('direct_pickup_enabled')) {
+            $variables['nexvary_direct_pickup_target'] = '';
+        }
 
         if ($variables !== []) {
-            $apply($extension, fn (string $domain) =>
-                $this->config->updateExtensionVariables($extension, $variables, $domain), skipMissing: true);
+            $apply($extension, fn (string $domain) => $this->config->updateExtensionVariables($extension, $variables, $domain),
+                skipMissing: !$extension->isDirty('direct_pickup_enabled') || !$extension->direct_pickup_enabled);
         }
     }
 
