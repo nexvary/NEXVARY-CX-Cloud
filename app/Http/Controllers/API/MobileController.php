@@ -82,6 +82,10 @@ class MobileController extends Controller
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::RingGroups->ability()),
                 'ivr_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Ivr->ability()),
+                'sip_profile_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::SipProfiles->ability()),
+                'provisioning_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Provisioning->ability()),
                 'platform_diagnostics' => $platform,
             ],
             'monitoring' => $platform ? $monitor->latest() : [
@@ -307,6 +311,7 @@ class MobileController extends Controller
             'can_pair_organizations' => $request->user()->hasRole('superadmin'),
             'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_ivr' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+            'can_pair_pbx_provisioning' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
         ])->toResponse($request)->header('Cache-Control', 'no-store');
     }
 
@@ -354,6 +359,16 @@ class MobileController extends Controller
     public function generateIvrPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Ivr);
+    }
+
+    public function generateSipProfilePairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::SipProfiles);
+    }
+
+    public function generateProvisioningPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Provisioning);
     }
 
     private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse
@@ -463,9 +478,12 @@ class MobileController extends Controller
             return false;
         }
 
+        if ($scope->requiresTenantPbx()) {
+            return $user->tenant_id !== null && !PbxMode::fusionPbx();
+        }
+
         return match ($scope) {
             ManagementScope::Organizations => $user->hasRole('superadmin'),
-            ManagementScope::RingGroups, ManagementScope::Ivr => $user->tenant_id !== null && !PbxMode::fusionPbx(),
             default => true,
         };
     }

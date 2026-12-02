@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { Plus, Settings, Edit, Trash2, Zap, ZapOff } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -10,10 +11,13 @@ interface SipProfile {
   srtp_mode: string; enabled: boolean;
 }
 interface Props { profiles: SipProfile[]; }
+interface ListenerStatus { running: boolean; status: string; listener_matches?: boolean; }
 
 const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
+  const { t } = useTranslation();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [observed, setObserved] = useState<Record<string, ListenerStatus>>({});
 
   const handleDelete = (id: string, name: string) => {
     if (!confirm(`Delete SIP profile "${name}"?`)) return;
@@ -24,9 +28,23 @@ const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
     setError(null);
     try {
       await axios.post(`/pbx/sip-profiles/${id}/${action}`, {}, { headers: { Accept: 'application/json' } });
+      setObserved(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id)));
       router.reload({ only: ['profiles'] });
     } catch (failure) {
       setError(axios.isAxiosError(failure) ? failure.response?.data?.message ?? 'SIP profile update failed.' : 'SIP profile update failed.');
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const checkListener = async (id: string) => {
+    setPending(id);
+    setError(null);
+    try {
+      const { data } = await axios.get<ListenerStatus>(`/pbx/sip-profiles/${id}/status`, { headers: { Accept: 'application/json' } });
+      setObserved(previous => ({ ...previous, [id]: data }));
+    } catch {
+      setError(t('sip_listener.check_failed'));
     } finally {
       setPending(null);
     }
@@ -82,16 +100,27 @@ const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
                   <td>
                     <span className={`nx-badge ${p.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
                       <span className={`nx-dot me-1.5 ${p.enabled ? 'nx-dot-green' : 'nx-dot-red'}`} />
-                      {p.enabled ? 'Active' : 'Inactive'}
+                      {t(p.enabled ? 'sip_listener.saved_enabled' : 'sip_listener.saved_disabled')}
                     </span>
+                    {observed[p.id] && (
+                      <p className="text-xs text-nx-secondary mt-1" role="status">
+                        {t(observed[p.id].running && observed[p.id].listener_matches === false
+                          ? 'sip_listener.mismatch'
+                          : `sip_listener.${observed[p.id].status}`, { defaultValue: t('sip_listener.unknown') })}
+                      </p>
+                    )}
+                    <button type="button" className="nx-btn-ghost" disabled={pending !== null} onClick={() => checkListener(p.id)}>
+                      {t('sip_listener.check')}
+                    </button>
                   </td>
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
-                      {p.enabled ? (
+                      {(p.enabled || observed[p.id]?.running) && (
                         <button disabled={pending !== null} onClick={() => changeState(p.id, 'deactivate')} className="nx-btn-ghost p-1.5" title="Deactivate">
                           <ZapOff className="w-3.5 h-3.5 text-yellow-400" />
                         </button>
-                      ) : (
+                      )}
+                      {(!p.enabled || observed[p.id]?.running === false || observed[p.id]?.listener_matches === false) && (
                         <button disabled={pending !== null} onClick={() => changeState(p.id, 'activate')} className="nx-btn-ghost p-1.5" title="Activate">
                           <Zap className="w-3.5 h-3.5 text-green-400" />
                         </button>

@@ -268,6 +268,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.ring-groups');
         Route::post('/devices/pair/ivr', [\App\Http\Controllers\API\MobileController::class, 'generateIvrPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.ivr');
+        Route::post('/devices/pair/sip-profiles', [\App\Http\Controllers\API\MobileController::class, 'generateSipProfilePairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.sip-profiles');
+        Route::post('/devices/pair/provisioning', [\App\Http\Controllers\API\MobileController::class, 'generateProvisioningPairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.provisioning');
         Route::get('/devices/inventory', [\App\Http\Controllers\API\MobileController::class, 'listDevices'])
              ->name('devices.inventory');
         Route::delete('/devices/{tokenId}', [\App\Http\Controllers\API\MobileController::class, 'revokeDevice'])

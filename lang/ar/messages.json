@@ -489,6 +489,21 @@
   "mobile_pair_ring_groups_active": "رمز الإقران لإدارة مجموعات الرنين",
   "mobile_pair_ivr": "إدارة الرد الصوتي التفاعلي",
   "mobile_pair_ivr_active": "رمز الإقران لإدارة الرد الصوتي التفاعلي",
+  "sip_listener": {
+    "saved_enabled": "محفوظ كمفعّل",
+    "saved_disabled": "محفوظ كمعطّل",
+    "check": "فحص مستمع SIP",
+    "check_failed": "تعذّر فحص مستمع SIP.",
+    "running": "المستمع يعمل",
+    "not_loaded": "المستمع متوقف",
+    "esl_unavailable": "المقسم غير متاح",
+    "unknown": "حالة المستمع غير معروفة",
+    "mismatch": "المستمع العامل يختلف عن نقطة الاتصال المحفوظة"
+  },
+  "mobile_pair_sip_profiles": "إدارة إعدادات SIP",
+  "mobile_pair_sip_profiles_active": "رمز الإقران لإدارة إعدادات SIP",
+  "mobile_pair_provisioning": "إدارة تهيئة الهواتف",
+  "mobile_pair_provisioning_active": "رمز الإقران لإدارة تهيئة الهواتف",
   "device_inventory": {
     "title": "الأجهزة المقترنة",
     "refresh": "تحديث",

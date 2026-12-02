@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\Extension;
+use App\Models\DeviceProvision;
 use App\Models\IvrMenu;
 use App\Models\RingGroup;
+use App\Models\SipProfile;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\RingGroupProvisioningService;
+use App\Services\PBX\SipProfileService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
@@ -282,4 +285,84 @@ it('pairs IVR administration and preserves prompts when publishing an eligible t
     auth()->forgetGuards();
     $this->deleteJson($endpoint.'/'.$menu['id'])->assertOk()->assertJsonPath('id', $menu['id']);
     $this->assertDatabaseMissing('ivr_menus', ['id' => $menu['id']]);
+});
+
+it('pairs SIP profile management without granting provisioning and reports observed listener state separately', function () {
+    $tenantId = $this->admin->tenant_id;
+    $foreign = SipProfile::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $service = Mockery::mock(SipProfileService::class);
+    $service->shouldReceive('getStatus')->once()->withArgs(fn (SipProfile $profile) => $profile->tenant_id === $tenantId)
+        ->andReturn(['status' => 'not_loaded', 'running' => false]);
+    $service->shouldReceive('update')->once()->andReturnUsing(function (SipProfile $profile, array $settings) {
+        $profile->update($settings);
+    });
+    app()->instance(SipProfileService::class, $service);
+
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/sip-profiles', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $token = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token)->abilities)->toBe(['mobile', 'mobile.sip-profiles.manage']);
+    $endpoint = '/api/mobile/v1/sip-profiles';
+    auth()->forgetGuards();
+    $payload = ['name' => 'Synthetic listener', 'type' => 'internal', 'sip_port' => 15677, 'enabled' => true];
+    $profile = $this->withToken($token)->postJson($endpoint, $payload)->assertCreated()->assertJsonPath('enabled', false)->json();
+    auth()->forgetGuards();
+    $this->getJson($endpoint)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $profile['id']);
+    auth()->forgetGuards();
+    $this->patchJson($endpoint.'/'.$profile['id'], array_replace($payload, ['sip_port' => 15678]))
+        ->assertOk()->assertJsonPath('sip_port', 15678)->assertJsonPath('enabled', false);
+    auth()->forgetGuards();
+    $this->getJson($endpoint.'/'.$profile['id'].'/status')->assertOk()->assertJsonPath('running', false)->assertJsonPath('status', 'not_loaded');
+    auth()->forgetGuards();
+    $this->getJson($endpoint.'/'.$foreign->id.'/status')->assertNotFound();
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/device-provisions')->assertForbidden();
+});
+
+it('rotates scoped phone provisioning downloads without changing the assigned SIP credential', function () {
+    $tenantId = $this->admin->tenant_id;
+    $extension = Extension::factory()->create(['tenant_id' => $tenantId, 'number' => '5718', 'enabled' => true]);
+    $before = $extension->getRawOriginal('sip_password');
+    $foreign = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'number' => '5719', 'enabled' => true]);
+    $foreignProvision = DeviceProvision::create(['tenant_id' => $foreign->tenant_id, 'extension_id' => $foreign->id,
+        'device_type' => 'generic', 'provision_token_hash' => DeviceProvision::generateToken()['hash']]);
+
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/provisioning', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $token = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token)->abilities)->toBe(['mobile', 'mobile.provisioning.manage']);
+
+    $endpoint = '/api/mobile/v1/device-provisions';
+    auth()->forgetGuards();
+    $this->withToken($token)->postJson($endpoint, ['device_type' => 'generic', 'extension_id' => $foreign->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('extension_id');
+    auth()->forgetGuards();
+    $created = $this->postJson($endpoint, ['device_type' => 'generic', 'extension_id' => $extension->id])->assertCreated();
+    expect($created->headers->get('Cache-Control'))->toContain('no-store');
+    $originalPath = parse_url($created->json('provisioning_url'), PHP_URL_PATH);
+    $id = $created->json('provision.id');
+    $this->get($originalPath)->assertOk()->assertSee('<username>5718</username>', false);
+
+    auth()->forgetGuards();
+    $this->getJson($endpoint)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.extension.number', '5718')
+        ->assertJsonMissingPath('data.0.provision_token_hash')->assertJsonMissingPath('data.0.token')
+        ->assertJsonCount(1, 'extensions');
+    auth()->forgetGuards();
+    $this->postJson($endpoint.'/'.$foreignProvision->id.'/regenerate-token')->assertNotFound();
+    auth()->forgetGuards();
+    $rotated = $this->postJson($endpoint.'/'.$id.'/regenerate-token')->assertOk();
+    expect($rotated->headers->get('Cache-Control'))->toContain('no-store');
+    $this->get($originalPath)->assertNotFound();
+    $this->get(parse_url($rotated->json('provisioning_url'), PHP_URL_PATH))->assertOk();
+    expect($extension->fresh()->getRawOriginal('sip_password'))->toBe($before);
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/sip-profiles')->assertForbidden();
 });

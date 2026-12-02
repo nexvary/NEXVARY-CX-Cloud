@@ -10,6 +10,8 @@ enum ManagementScope: string
     case Devices = 'devices';
     case RingGroups = 'ring-groups';
     case Ivr = 'ivr';
+    case SipProfiles = 'sip-profiles';
+    case Provisioning = 'provisioning';
 
     public function ability(): string
     {
@@ -24,5 +26,15 @@ enum ManagementScope: string
     public static function abilities(): array
     {
         return array_map(fn (self $scope) => $scope->ability(), self::cases());
+    }
+
+    public function requiresTenantPbx(): bool
+    {
+        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning], true);
+    }
+
+    public static function tenantPbxAbilities(): array
+    {
+        return array_map(fn (self $scope) => $scope->ability(), array_filter(self::cases(), fn (self $scope) => $scope->requiresTenantPbx()));
     }
 }

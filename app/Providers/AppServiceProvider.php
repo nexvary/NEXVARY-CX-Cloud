@@ -67,7 +67,7 @@ class AppServiceProvider extends ServiceProvider
             if (in_array(ManagementScope::Organizations->ability(), $abilities, true) && !$user->hasRole('superadmin')) {
                 return false;
             }
-            $tenantPbxManagement = array_intersect([ManagementScope::RingGroups->ability(), ManagementScope::Ivr->ability()], $abilities);
+            $tenantPbxManagement = array_intersect(ManagementScope::tenantPbxAbilities(), $abilities);
             if (($tenantPbxManagement || in_array(ManagementScope::Devices->ability(), $abilities, true)) && !$user->mfa_enabled) {
                 return false;
             }

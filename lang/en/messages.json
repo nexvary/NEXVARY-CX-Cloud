@@ -489,6 +489,21 @@
   "mobile_pair_ring_groups_active": "Ring group management pairing code",
   "mobile_pair_ivr": "IVR management",
   "mobile_pair_ivr_active": "IVR management pairing code",
+  "sip_listener": {
+    "saved_enabled": "Saved as enabled",
+    "saved_disabled": "Saved as disabled",
+    "check": "Check listener",
+    "check_failed": "Could not check the SIP listener.",
+    "running": "Listener running",
+    "not_loaded": "Listener is down",
+    "esl_unavailable": "Switch is unavailable",
+    "unknown": "Listener state is unknown",
+    "mismatch": "Running listener differs from the saved endpoint"
+  },
+  "mobile_pair_sip_profiles": "SIP profile management",
+  "mobile_pair_sip_profiles_active": "SIP profile pairing code",
+  "mobile_pair_provisioning": "Phone provisioning management",
+  "mobile_pair_provisioning_active": "Phone provisioning pairing code",
   "device_inventory": {
     "title": "Paired devices",
     "refresh": "Refresh",

@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
+use App\Http\Controllers\PBX\DeviceProvisionController;
 use App\Http\Controllers\PBX\ExtensionController;
 use App\Http\Controllers\PBX\IvrController;
 use App\Http\Controllers\PBX\RingGroupController;
+use App\Http\Controllers\PBX\SipProfileController;
 use App\Http\Controllers\API\StatusController;
 use App\Http\Controllers\Settings\OrganizationController;
 use App\Http\Middleware\RequireLocalPbx;
@@ -89,6 +91,28 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::post('/', [IvrController::class, 'store'])->name('store');
         Route::patch('/{ivr}', [IvrController::class, 'update'])->whereUuid('ivr')->name('update');
         Route::delete('/{ivr}', [IvrController::class, 'destroy'])->whereUuid('ivr')->name('destroy');
+    });
+
+    Route::prefix('sip-profiles')->name('sip-profiles.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::SipProfiles->ability(), 'nexvary.admin', 'throttle:30,1',
+    ])->group(function () {
+        Route::get('/', [SipProfileController::class, 'mobileIndex'])->name('index');
+        Route::post('/', [SipProfileController::class, 'store'])->name('store');
+        Route::patch('/{sipProfile}', [SipProfileController::class, 'update'])->whereUuid('sipProfile')->name('update');
+        Route::delete('/{sipProfile}', [SipProfileController::class, 'destroy'])->whereUuid('sipProfile')->name('destroy');
+        Route::get('/{sipProfile}/status', [SipProfileController::class, 'status'])->whereUuid('sipProfile')->name('status');
+        Route::post('/{sipProfile}/activate', [SipProfileController::class, 'activate'])->whereUuid('sipProfile')->name('activate');
+        Route::post('/{sipProfile}/deactivate', [SipProfileController::class, 'deactivate'])->whereUuid('sipProfile')->name('deactivate');
+    });
+
+    Route::prefix('device-provisions')->name('device-provisions.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Provisioning->ability(), 'nexvary.admin', 'throttle:30,1',
+    ])->group(function () {
+        Route::get('/', [DeviceProvisionController::class, 'mobileIndex'])->name('index');
+        Route::post('/', [DeviceProvisionController::class, 'store'])->name('store');
+        Route::patch('/{deviceProvision}', [DeviceProvisionController::class, 'update'])->whereUuid('deviceProvision')->name('update');
+        Route::delete('/{deviceProvision}', [DeviceProvisionController::class, 'destroy'])->whereUuid('deviceProvision')->name('destroy');
+        Route::post('/{deviceProvision}/regenerate-token', [DeviceProvisionController::class, 'regenerateToken'])->whereUuid('deviceProvision')->name('regenerate');
     });
 
     // SMS — tenant isolation enforced via BelongsToTenant global scope

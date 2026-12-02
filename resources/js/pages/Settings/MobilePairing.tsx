@@ -12,6 +12,7 @@ interface Props {
     can_pair_organizations?: boolean;
     can_pair_ring_groups?: boolean;
     can_pair_ivr?: boolean;
+    can_pair_pbx_provisioning?: boolean;
 }
 
 interface PairedDevice {
@@ -109,6 +110,8 @@ export default function MobilePairing(standard: Props) {
         organizations,
         'ring-groups': t('mobile_pair_ring_groups_active'),
         ivr: t('mobile_pair_ivr_active'),
+        'sip-profiles': t('mobile_pair_sip_profiles_active'),
+        provisioning: t('mobile_pair_provisioning_active'),
     };
     const scopeActions: Record<string, string> = {
         extensions: t('mobile_pair_admin'),
@@ -117,6 +120,8 @@ export default function MobilePairing(standard: Props) {
         organizations,
         'ring-groups': t('mobile_pair_ring_groups'),
         ivr: t('mobile_pair_ivr'),
+        'sip-profiles': t('mobile_pair_sip_profiles'),
+        provisioning: t('mobile_pair_provisioning'),
     };
 
     const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
@@ -226,6 +231,8 @@ export default function MobilePairing(standard: Props) {
                                 {!fusionPbx && <option value="trunks">{t('mobile_pair_trunks')}</option>}
                                 {standard.can_pair_ring_groups && <option value="ring-groups">{t('mobile_pair_ring_groups')}</option>}
                                 {standard.can_pair_ivr && <option value="ivr">{t('mobile_pair_ivr')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="sip-profiles">{t('mobile_pair_sip_profiles')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="provisioning">{t('mobile_pair_provisioning')}</option>}
                                 <option value="devices">{t('mobile_pair_devices')}</option>
                                 {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
                             </select>
