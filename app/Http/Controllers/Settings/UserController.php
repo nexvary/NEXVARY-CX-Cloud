@@ -19,7 +19,7 @@ class UserController
 {
     public function index(Request $request): Response
     {
-        $owner = $request->user()->hasRole('superadmin');
+        $owner = $request->user()->isPlatformAdministrator();
         $tenantId = $request->user()->tenant_id;
         abort_unless($owner || $tenantId !== null, 403);
 
@@ -41,7 +41,7 @@ class UserController
 
     public function store(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         if (is_string($request->input('email'))) {
             $request->merge(['email' => strtolower($request->input('email'))]);
@@ -69,7 +69,7 @@ class UserController
 
     public function updateMembership(Request $request, string $user): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
         $tenantId = User::query()->whereNotNull('tenant_id')->findOrFail($user)->tenant_id;
         $data = $request->validate($this->membershipRules(requireRole: true));
 
@@ -84,7 +84,7 @@ class UserController
 
     public function storeGroup(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
         $request->validate(['tenant_id' => ['required', 'uuid']]);
         DB::transaction(function () use ($request) {
             $tenant = $this->lockActiveTenant($request->input('tenant_id'));
@@ -96,7 +96,7 @@ class UserController
 
     public function updateGroup(Request $request, string $group): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
         $tenantId = TenantUserGroup::findOrFail($group)->tenant_id;
         DB::transaction(function () use ($request, $tenantId, $group) {
             $this->lockActiveTenant($tenantId);
@@ -114,7 +114,7 @@ class UserController
 
     public function destroyGroup(Request $request, string $group): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
         $tenantId = TenantUserGroup::findOrFail($group)->tenant_id;
         DB::transaction(function () use ($tenantId, $group) {
             $this->lockActiveTenant($tenantId);

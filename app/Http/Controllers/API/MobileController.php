@@ -74,7 +74,7 @@ class MobileController extends Controller
         $dbOk = DB::connection()->getDatabaseName() !== null;
         $details = $request->query('include') === 'details' ? [
             'capabilities' => [
-                'organization_management' => $user->hasRole('superadmin')
+                'organization_management' => $platform
                     && $user->tokenCan('mobile.organizations.manage'),
                 'device_management' => $user->hasAnyRole(['admin', 'superadmin'])
                     && ($user->tokenCan('mobile.devices.manage') || $user->tokenCan('mobile.admin')),
@@ -326,7 +326,7 @@ class MobileController extends Controller
             'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_billing' => $request->user()->tenant_id !== null,
-            'can_pair_organizations' => $request->user()->hasRole('superadmin'),
+            'can_pair_organizations' => $request->user()->isPlatformAdministrator(),
             'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_ivr' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_pbx_provisioning' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
@@ -359,7 +359,7 @@ class MobileController extends Controller
 
     public function generateOrganizationPairingToken(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         return $this->generateManagementPairingToken($request, ManagementScope::Organizations);
     }
@@ -526,7 +526,7 @@ class MobileController extends Controller
         }
 
         return match ($scope) {
-            ManagementScope::Organizations => $user->hasRole('superadmin'),
+            ManagementScope::Organizations => $user->isPlatformAdministrator(),
             ManagementScope::Billing => $user->tenant_id !== null,
             default => true,
         };

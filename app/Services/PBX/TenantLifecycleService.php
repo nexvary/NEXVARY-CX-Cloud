@@ -21,7 +21,7 @@ class TenantLifecycleService
 
     public function change(User $actor, string $id, string $action, ?string $ip): Tenant
     {
-        abort_unless($actor->hasRole('superadmin'), 403);
+        abort_unless($actor->isPlatformAdministrator(), 403);
 
         return $this->config->withExtensionLock(function () use ($actor, $id, $action, $ip) {
             $tenant = Tenant::findOrFail($id);

@@ -24,7 +24,7 @@ class OrganizationController extends Controller
     {
         $user = $request->user();
         $tenant = $user->tenant_id ? Tenant::find($user->tenant_id) : null;
-        $owner = $user->hasRole('superadmin');
+        $owner = $user->isPlatformAdministrator();
 
         return Inertia::render('Settings/Organization', [
             'organization' => $tenant ? [
@@ -41,14 +41,14 @@ class OrganizationController extends Controller
 
     public function mobileIndex(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         return response()->json(['data' => $this->tenants(), 'lifecycle' => $this->managesLocalDomains()]);
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
         if (is_string($request->input('sip_domain'))) {
             $request->merge(['sip_domain' => strtolower($request->input('sip_domain'))]);
         }
@@ -90,7 +90,7 @@ class OrganizationController extends Controller
 
     public function rename(Request $request, string $tenant): RedirectResponse|JsonResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
         $data = $request->validate(['name' => ['required', 'string', 'max:255']]);
         $organization = DB::transaction(function () use ($data, $request, $tenant) {
             $organization = Tenant::lockForUpdate()->findOrFail($tenant);
@@ -108,7 +108,7 @@ class OrganizationController extends Controller
     public function lifecycle(Request $request, string $tenant, TenantLifecycleService $lifecycle): RedirectResponse|JsonResponse
     {
         $owner = $request->user();
-        abort_unless($owner->hasRole('superadmin') && $this->managesLocalDomains(), 403);
+        abort_unless($owner->isPlatformAdministrator() && $this->managesLocalDomains(), 403);
         $data = $request->validate([
             'action' => ['required', 'in:suspend,reactivate,decommission'],
             'confirmation' => ['required_if:action,decommission', 'string', 'max:63'],

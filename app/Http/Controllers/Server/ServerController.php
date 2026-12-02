@@ -39,7 +39,7 @@ class ServerController extends Controller
 
         return Inertia::render('Settings/Server', [
             'fusionPbx' => $fusionPbx,
-            'canRestart' => !$fusionPbx && $request->user()->hasRole('superadmin'),
+            'canRestart' => !$fusionPbx && $request->user()->isPlatformAdministrator(),
             'pbx'     => $pbxStatus,
             'metrics' => $metrics,
             'monitoring' => $monitor->latest(),
@@ -169,7 +169,7 @@ class ServerController extends Controller
 
     public function restartFreeswitch(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         try {
             $reply = $this->pbx->bgapi('fsctl shutdown restart');

@@ -7,7 +7,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | ID | Scope | Checkpoint |
 | --- | --- | --- |
 | G0.0 | Application key incident | Open release gate |
-| G0.1 | Freeze authorization | Web acceptance recorded |
+| G0.1 | Freeze authorization | Web acceptance recorded. Platform-wide routes and mobile grants also enforce the unbound administrator scope. |
 | G0.2 | Ticket authorization | Scoped acceptance recorded |
 | G0.3 | RTC containment | Scoped acceptance recorded |
 | G0.4 | Schedule validation | Scoped acceptance recorded |

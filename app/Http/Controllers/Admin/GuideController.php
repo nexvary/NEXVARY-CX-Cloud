@@ -45,7 +45,7 @@ class GuideController extends Controller
     public function index(): Response
     {
         $user = auth()->user();
-        $availableTenants = $user->hasRole('superadmin')
+        $availableTenants = $user->isPlatformAdministrator()
             ? Tenant::get(['id', 'name'])->toArray()
             : [];
 
@@ -74,7 +74,7 @@ class GuideController extends Controller
             abort_unless($user->isPlatformAdministrator(), 403);
         }
 
-        $availableTenants = $user->hasRole('superadmin')
+        $availableTenants = $user->isPlatformAdministrator()
             ? Tenant::get(['id', 'name'])->toArray()
             : [];
 
@@ -193,7 +193,7 @@ class GuideController extends Controller
 
     public function selectTenant(Request $request): \Illuminate\Http\RedirectResponse
     {
-        abort_unless(auth()->user()?->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         $request->validate([
             'tenant_id' => ['required', 'uuid', Rule::exists('tenants', 'id')],
@@ -246,7 +246,7 @@ class GuideController extends Controller
             return $user->tenant_id;
         }
 
-        if ($user->hasRole('superadmin')) {
+        if ($user->isPlatformAdministrator()) {
             $selected = session('admin_selected_tenant_id');
             if ($selected !== null) {
                 return $selected;

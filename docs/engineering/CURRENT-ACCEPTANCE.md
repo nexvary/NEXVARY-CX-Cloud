@@ -333,3 +333,7 @@ Bilingual Chromium checked the hold default, dismissed one retention change, app
 ## M21 Android runtime inventory and V1 matrix
 
 The Gradle inventory task listed direct and transitive versions in a fixture and failed when a required component was missing. The local Android toolchain could not resolve its existing application plugin from the offline cache. The Android workflow pins its checkout and records the real release runtime component list with checksums. Release APK native library and license acceptance remain open. The 75-row V1 matrix check passed and rejected stale summary counts. [Pinned candidate and hosted evidence](../V1_CANDIDATE_QUALIFICATION.md)
+
+## Platform administrator scope across web and mobile
+
+Organization and account management, platform pairing and the host restart route use the existing platform-administrator rule. A tenant-bound administrator with a legacy superadmin role retained access to their own organization and account pages. Bilingual Chromium omitted platform controls and foreign records. API checks rejected a tenant-bound mobile grant and accepted a platform grant. The switch restart was not called. PHP passed 448 tests and 5,024 assertions.

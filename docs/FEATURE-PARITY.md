@@ -56,6 +56,8 @@ M20 prepared a provider-independent organization policy and applied retention to
 
 M21 release archive verification checks runtime inventories and third-party notices. The Android release dependency inventory and V1 matrix checks passed local fixtures. [Pinned candidate](V1_CANDIDATE_QUALIFICATION.md) · [Current result](engineering/CURRENT-ACCEPTANCE.md#m21-android-runtime-inventory-and-v1-matrix)
 
+Organization, account and mobile platform administration checks now share the existing platform administrator rule. [Current result](engineering/CURRENT-ACCEPTANCE.md#platform-administrator-scope-across-web-and-mobile)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).
