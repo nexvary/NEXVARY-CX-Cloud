@@ -340,3 +340,55 @@ it('supports scoped mobile contact search, creation, details and editing', funct
     $this->getJson('/api/mobile/v1/crm/contacts/'.$outside->id)->assertNotFound();
     $this->patchJson('/api/mobile/v1/crm/contacts/'.$outside->id, ['name' => 'Foreign update'])->assertNotFound();
 });
+
+it('edits billing accounts with scoped contacts and matching enabled tariffs', function () {
+    [$tenant, $actor] = crmAdmin();
+    [$foreign] = crmAdmin();
+    $own = Contact::create(['tenant_id' => $tenant->id, 'name' => 'Own billing contact']);
+    $external = Contact::create(['tenant_id' => $foreign->id, 'name' => 'Foreign billing contact']);
+    $usd = \App\Models\RateTable::create(['name' => 'Fixture USD rate', 'currency' => 'USD', 'enabled' => true]);
+    $eur = \App\Models\RateTable::create(['name' => 'Fixture EUR rate', 'currency' => 'EUR', 'enabled' => true]);
+
+    $this->actingAs($actor)->get(route('billing.accounts.create'))->assertInertia(fn ($page) => $page
+        ->component('Billing/Accounts/Form')->has('contacts', 1)->where('contacts.0.id', $own->id));
+    $input = ['name' => 'Billing account fixture', 'currency' => 'USD', 'credit_limit' => '18.270000',
+        'rate_table_id' => $usd->id, 'contact_id' => $own->id];
+    $this->post(route('billing.accounts.store'), array_replace($input, ['contact_id' => $external->id]))
+        ->assertSessionHasErrors('contact_id');
+    $this->post(route('billing.accounts.store'), array_replace($input, ['rate_table_id' => $eur->id]))
+        ->assertSessionHasErrors('rate_table_id');
+    $this->post(route('billing.accounts.store'), array_replace($input, ['credit_limit' => '18.271']))
+        ->assertSessionHasErrors('credit_limit');
+    $this->post(route('billing.accounts.store'), $input)->assertRedirect(route('billing.accounts.index'));
+    $account = BillingAccount::forTenant($tenant->id)->sole();
+
+    $this->get(route('billing.accounts.edit', $account))->assertInertia(fn ($page) => $page
+        ->component('Billing/Accounts/Form')->where('account.credit_limit', '18.270000'));
+    $account->update(['balance' => '8.253143']);
+    $this->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
+        ->component('Billing/Accounts/Show')->where('account.balance', '8.253143')
+        ->where('account.contact.name', $own->name)->where('account.rate_table.name', $usd->name));
+    $this->patch(route('billing.accounts.update', $account), ['name' => $account->name, 'currency' => 'EUR'])
+        ->assertSessionHasErrors('currency');
+    $this->delete(route('billing.accounts.destroy', $account))->assertSessionHasErrors('account');
+    $this->patch(route('billing.accounts.update', $account), [
+        'name' => $account->name, 'currency' => 'USD', 'credit_limit' => '20.25', 'enabled' => false,
+    ])->assertRedirect();
+    expect($account->refresh()->balance)->toBe('8.253143')->and($account->credit_limit)->toBe('20.250000')
+        ->and($account->enabled)->toBeFalse();
+});
+
+it('requires a platform organization before listing or managing its billing accounts', function () {
+    [$tenant] = crmAdmin();
+    [$foreign] = crmAdmin();
+    $owner = User::factory()->create(['tenant_id' => null]);
+    $owner->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $other = BillingAccount::create(['tenant_id' => $foreign->id, 'name' => 'Foreign account fixture', 'currency' => 'USD']);
+    $this->actingAs($owner)->get(route('billing.accounts.index'))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $tenant->id])
+        ->get(route('billing.accounts.index'))->assertInertia(fn ($page) => $page->has('accounts.data', 0));
+    $this->get(route('billing.accounts.show', $other))->assertNotFound();
+    $this->post(route('billing.accounts.store'), ['name' => 'Selected account fixture', 'currency' => 'USD'])
+        ->assertRedirect();
+    expect(BillingAccount::forTenant($tenant->id)->sole()->name)->toBe('Selected account fixture');
+});

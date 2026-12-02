@@ -4,67 +4,154 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\BillingAccount;
+use App\Models\CallRecord;
+use App\Models\Contact;
+use App\Models\RateTable;
+use App\Support\TenantContext;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class BillingAccountController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('Billing/Accounts/Index', [
-            'accounts' => BillingAccount::latest()->paginate(25),
+            'accounts' => BillingAccount::forTenant($this->tenantId($request))->latest()->paginate(25),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('Billing/Accounts/Form');
+        return $this->form($this->tenantId($request));
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name'          => ['required', 'string', 'max:255'],
-            'currency'      => ['required', 'string', 'size:3'],
-            'credit_limit'  => ['numeric', 'min:0'],
+        $tenant = $this->tenantId($request);
+        $data = $this->validated($request, $tenant);
+        $this->verifyTariff($data, null);
+        BillingAccount::create($data + ['tenant_id' => $tenant]);
+
+        return redirect()->route('billing.accounts.index')->with('success', __('messages.account_created'));
+    }
+
+    public function show(Request $request, BillingAccount $account): Response
+    {
+        $this->authorizeAccount($request, $account);
+        $account->load([
+            'rateTable:id,name,currency,enabled',
+            'contact' => fn ($query) => $query->where('tenant_id', $account->tenant_id)->select(['id', 'name']),
+        ]);
+
+        return Inertia::render('Billing/Accounts/Show', [
+            'account' => $account,
+            'charges' => $account->charges()->latest('rated_at')->limit(20)
+                ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
+        ]);
+    }
+
+    public function edit(Request $request, BillingAccount $account): Response
+    {
+        $this->authorizeAccount($request, $account);
+
+        return $this->form($account->tenant_id, $account);
+    }
+
+    public function update(Request $request, BillingAccount $account): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $this->validated($request, $account->tenant_id, true);
+        DB::transaction(function () use ($account, $data) {
+            $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
+            if ($data['currency'] !== $current->currency
+                && ($this->hasUsage($current) || bccomp($current->credit_limit ?? '0', '0', 6) !== 0)) {
+                throw ValidationException::withMessages(['currency' => __('billing_accounts.currency_in_use')]);
+            }
+            $this->verifyTariff($data, $current);
+            $current->update($data);
+        });
+
+        return redirect()->route('billing.accounts.index')->with('success', __('messages.account_updated'));
+    }
+
+    public function destroy(Request $request, BillingAccount $account): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        DB::transaction(function () use ($account) {
+            $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
+            if ($this->hasUsage($current)) {
+                throw ValidationException::withMessages(['account' => __('billing_accounts.account_in_use')]);
+            }
+            $current->delete();
+        });
+
+        return redirect()->route('billing.accounts.index')->with('success', __('messages.account_deleted'));
+    }
+
+    private function form(string $tenant, ?BillingAccount $account = null): Response
+    {
+        return Inertia::render('Billing/Accounts/Form', [
+            'account' => $account,
+            'rates' => RateTable::query()->where('enabled', true)->orderBy('name')->get(['id', 'name', 'currency']),
+            'contacts' => Contact::forTenant($tenant)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    private function validated(Request $request, string $tenant, bool $updating = false): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'currency' => ['required', 'string', 'regex:/^[A-Za-z]{3}$/D'],
+            'credit_limit' => ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'],
             'rate_table_id' => ['nullable', 'uuid'],
-            'type'          => ['nullable', 'string'],
+            'contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where('tenant_id', $tenant)],
+            'type' => $updating ? ['exclude'] : ['nullable', Rule::in(['prepaid', 'postpaid'])],
+            'enabled' => ['sometimes', 'boolean'],
         ]);
+        if (isset($data['credit_limit'])) {
+            $amount = (string) $data['credit_limit'];
+            $stored = bcadd($amount, '0', 2);
+            if (bccomp($amount, $stored, 6) !== 0) {
+                throw ValidationException::withMessages(['credit_limit' => __('billing_accounts.credit_precision')]);
+            }
+            $data['credit_limit'] = $stored;
+        }
+        if (!$updating && empty($data['type'])) {
+            $data['type'] = 'postpaid';
+        }
 
-        BillingAccount::create($validated);
-
-        return redirect()->route('billing.accounts.index')
-                         ->with('success', __('messages.account_created'));
+        return $data;
     }
 
-    public function show(BillingAccount $account): Response
+    private function verifyTariff(array $data, ?BillingAccount $account): void
     {
-        return Inertia::render('Billing/Accounts/Show', compact('account'));
+        $rateId = array_key_exists('rate_table_id', $data) ? $data['rate_table_id'] : $account?->rate_table_id;
+        if ($rateId === null || ($account && $rateId === $account->rate_table_id && $data['currency'] === $account->currency)) {
+            return;
+        }
+        if (!RateTable::query()->whereKey($rateId)->where('enabled', true)->where('currency', $data['currency'])->exists()) {
+            throw ValidationException::withMessages(['rate_table_id' => __('billing_accounts.rate_unavailable')]);
+        }
     }
 
-    public function edit(BillingAccount $account): Response
+    private function hasUsage(BillingAccount $account): bool
     {
-        return Inertia::render('Billing/Accounts/Form', compact('account'));
+        return bccomp($account->balance ?? '0', '0', 6) !== 0 || $account->charges()->exists()
+            || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists();
     }
 
-    public function update(Request $request, BillingAccount $account): \Illuminate\Http\RedirectResponse
+    private function tenantId(Request $request): string
     {
-        $account->update($request->validate([
-            'name'     => ['required', 'string', 'max:255'],
-            'currency' => ['required', 'string', 'size:3'],
-            'enabled'  => ['boolean'],
-        ]));
-
-        return redirect()->route('billing.accounts.index')
-                         ->with('success', __('messages.account_updated'));
+        return TenantContext::id($request, __('billing_accounts.tenant_required'));
     }
 
-    public function destroy(BillingAccount $account): \Illuminate\Http\RedirectResponse
+    private function authorizeAccount(Request $request, BillingAccount $account): void
     {
-        $account->delete();
-
-        return redirect()->route('billing.accounts.index')
-                         ->with('success', __('messages.account_deleted'));
+        abort_unless($account->tenant_id === $this->tenantId($request), 404);
     }
 }

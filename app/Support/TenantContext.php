@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Services\CRM;
+namespace App\Support;
 
 use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
-final class CrmTenant
+final class TenantContext
 {
     public static function id(Request $request, string $message): string
     {

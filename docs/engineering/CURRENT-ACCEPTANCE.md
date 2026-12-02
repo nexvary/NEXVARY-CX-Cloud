@@ -193,3 +193,7 @@ Scoped call and messaging links passed in both browser locales. Ambiguous phone 
 ## M15 Native contacts
 
 The scoped mobile API passed contact creation, search, details and editing. PHP passed 402 tests and 3,796 assertions. Android unit tests and both debug APK builds passed. Hosted emulator acceptance remains open. Continue with M16 billing.
+
+## M16 Billing accounts
+
+Bilingual account creation, editing and exact balances passed. Scoped contacts and rate currency were verified. Continue with debit entries and reconciliation.

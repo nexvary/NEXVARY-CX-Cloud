@@ -34,6 +34,8 @@ M14 web messaging and scoped native inbox checks are recorded for CX06. [Current
 
 M15 web and native contact management passed scoped checks for CX08-001 and CX08-010. [Current result](engineering/CURRENT-ACCEPTANCE.md#m15-native-contacts)
 
+M16 account and balance checks are recorded for CX08. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-billing-accounts)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).

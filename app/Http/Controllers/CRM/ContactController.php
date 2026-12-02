@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CallRecord;
 use App\Models\Contact;
 use App\Models\SmsConversation;
-use App\Services\CRM\CrmTenant;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -268,7 +268,7 @@ class ContactController extends Controller
 
     private function tenantId(Request $request): string
     {
-        return CrmTenant::id($request, __('contacts.tenant_required'));
+        return TenantContext::id($request, __('contacts.tenant_required'));
     }
 
     private function authorizeContact(Request $request, Contact $contact): void

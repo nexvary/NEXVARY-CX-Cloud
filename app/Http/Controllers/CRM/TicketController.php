@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Services\CRM\CrmTenant;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -179,7 +179,7 @@ class TicketController extends Controller
 
     private function tenantId(Request $request): string
     {
-        return CrmTenant::id($request, __('tickets.tenant_required'));
+        return TenantContext::id($request, __('tickets.tenant_required'));
     }
 
     private function visibleTickets(User $actor, string $tenantId): Builder
