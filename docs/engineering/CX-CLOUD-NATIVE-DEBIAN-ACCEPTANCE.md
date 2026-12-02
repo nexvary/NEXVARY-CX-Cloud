@@ -71,4 +71,6 @@ The environment dependency is an approved, clean Debian 12 systemd source host w
 
 ## Next resume point
 
+Use the [two-host runner and private hook contract](NATIVE-DEBIAN-LAB.md). Its dry-run and orchestration tests use local fixtures. The native state remains blocked.
+
 Use the matching GitHub Actions package for the latest executable revision selected for the lab. The `716b716` archive qualifies the source above; a revision with the scheduler correction needs its own archive and receipts. Start the clean native installation when the approved source and target are reachable and record the install → SIP/RTP/CDR → reboot → scheduled backup → full restore → injected upgrade failure → rollback sequence here. Keep draft PR #10 open and unmerged.
