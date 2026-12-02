@@ -252,7 +252,7 @@ class FusionPbxConfigService
             $variable->setAttribute('value', $value);
         }
 
-        if (array_intersect(array_keys($variables), ['do_not_disturb', 'call_forward_all', 'nexvary_follow_me']) !== []) {
+        if (array_intersect(array_keys($variables), ['do_not_disturb', 'call_forward_all', 'nexvary_follow_me', 'call_timeout']) !== []) {
             $params = $xpath->query('/include/user/params')->item(0);
             if (!$params instanceof DOMElement) {
                 throw new RuntimeException('Extension configuration has no parameters section.');
@@ -299,7 +299,14 @@ class FusionPbxConfigService
             return null;
         }
 
-        return implode('|', array_map(fn ($target) => "user/{$target}@{$domain}", $targets));
+        if ($extension->forward_enabled) {
+            return "user/{$extension->forward_destination}@{$domain}";
+        }
+
+        $timeout = max(1, (int) ($extension->call_timeout ?? 30));
+        $legs = array_map(fn (string $target) => "[leg_timeout={$timeout}]user/{$target}@{$domain}", $targets);
+
+        return '{originate_continue_on_timeout=true,ignore_early_media=true}'.implode('|', $legs);
     }
 
     private function extensionPath(Extension $extension, string $domain): string

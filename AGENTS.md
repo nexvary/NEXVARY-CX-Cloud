@@ -5,7 +5,7 @@
 - Keep the repository public and draft PR #10 open, unmerged and targeted at the current default branch. Use non-force integration pushes. Production, deployment and release actions require separate owner authorization.
 - G0.0 remains an open release gate. Publish concise, redacted evidence. Keep protected incident material in the owner's authorized storage. Follow the [acceptance blockers](docs/ACCEPTANCE-BLOCKERS.md).
 - G0.1 web authorization passed at `886b5d1`. G0.6 managed outbound SIP acceptance passed at `a587d00`. Native freeze controls remain open. See [current acceptance](docs/engineering/CURRENT-ACCEPTANCE.md).
-- G0.2–G0.7 passed their scoped isolated checks. M01 installer entry and reporting and M02 gateway reconnect passed their scoped checks. Continue with M03 forwarding and Follow Me, then M04–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
+- G0.2–G0.7 passed their scoped isolated checks. M01 installer reporting, M02 gateway reconnect and M03 forwarding passed their scoped engineering checks. Continue with M04 two-party secure media, then M05–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
 
 ## Scope and delivery
 

@@ -419,3 +419,34 @@ it('activates and clears DND without changing credentials or revoking registrati
         ->and((string) $xml->xpath('//param[@name="password"]/@value')[0])->toBe('synthetic-old-password')
         ->and($this->extension->fresh()->dnd_enabled)->toBeFalse();
 });
+
+it('recompiles existing Follow Me rules with bounded legs and preserves DND and forward-all precedence', function () {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->actingAs($this->admin);
+    $this->fs->shouldReceive('reloadDialplan')->times(5)->andReturn(true);
+    foreach (['1002', '1003'] as $number) {
+        Extension::factory()->create(['number' => $number, 'tenant_id' => $this->tenant->id, 'enabled' => true]);
+    }
+    $this->extension->update(['follow_me_destinations' => ['1002', '1003'], 'call_timeout' => 10]);
+    $routing = app(ExtensionService::class);
+    $dialString = function (): string {
+        $xml = simplexml_load_string($this->configWriter->snapshotExtensionConfig($this->extension, $this->domain));
+        return (string) ($xml->xpath('/include/user/params/param[@name="dial-string"]/@value')[0] ?? '');
+    };
+
+    $routing->setForward($this->extension, null, ['1002', '1003']);
+    expect($dialString())->toBe('{originate_continue_on_timeout=true,ignore_early_media=true}'
+        ."[leg_timeout=10]user/1002@{$this->domain}|[leg_timeout=10]user/1003@{$this->domain}");
+
+    $routing->update($this->extension, ['call_timeout' => 20]);
+    expect($dialString())->toContain("[leg_timeout=20]user/1002@{$this->domain}|[leg_timeout=20]user/1003@{$this->domain}");
+
+    $routing->setForward($this->extension, '1003');
+    expect($dialString())->toBe("user/1003@{$this->domain}");
+
+    $routing->setDnd($this->extension, true);
+    expect($dialString())->toBe('error/USER_BUSY');
+
+    $routing->setDnd($this->extension, false);
+    expect($dialString())->toBe("user/1003@{$this->domain}");
+});

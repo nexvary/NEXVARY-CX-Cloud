@@ -96,3 +96,11 @@ CX13-005 and CX02-017 gained scoped reconnect evidence. Reload shares the gatewa
 Local PHP/PostgreSQL passed 370 tests and 2,994 assertions, including 21 gateway tests and 117 assertions. The frontend build, type checking, lint and localization passed. Chromium confirmed the error feedback against an offline switch. In a two-tenant isolated FreeSWITCH lab, the HTTP route rejected a foreign gateway, reloaded the selected stopped IP-auth gateway, and observed it up without registration. Authenticated outbound SIP calls then succeeded in both tenants. External carrier behavior and broader native management remain separate acceptance scopes.
 
 Continue with M03 forwarding and Follow Me.
+
+## M03 Forwarding and Follow Me
+
+CX03-007 gained live busy and no-answer evidence. Managed Follow Me uses a separate ring timeout per destination and advances after that timeout. Saved forwarding rules recompile when submitted again or when the extension ring timeout changes. DND still takes priority, followed by unconditional forwarding and ordered Follow Me. The shared service rejects disabled, foreign and cyclic destinations.
+
+Local PHP/PostgreSQL passed 371 tests and 3,000 assertions. An isolated FreeSWITCH switch observed busy rejection and timed cancellation before handing each call to the next registered endpoint. It returned a terminal failure when both destinations were unavailable. DND rejected the call with both destinations registered. Independent endpoints exchanged RTP in both directions through the managed dialplan. The switch sent a matching answered tenant CDR over authenticated HTTPS, and the application persisted it in PostgreSQL. Existing Android acceptance remains recorded at its tested revisions. The affected hosted native suite is tracked on the draft PR.
+
+Continue with M04 two-party secure media.

@@ -113,7 +113,7 @@ class ExtensionService
 
                 $this->writeCredential($current, $password, $apply, revoke: true);
             } else {
-                $this->applyExtensionSettings($current, $apply, array_key_exists('dnd_enabled', $data));
+                $this->applyExtensionSettings($current, $apply, $data);
             }
 
             if (!$current->save()) {
@@ -234,7 +234,7 @@ class ExtensionService
         );
     }
 
-    private function applyExtensionSettings(Extension $extension, Closure $apply, bool $reconcileDnd): void
+    private function applyExtensionSettings(Extension $extension, Closure $apply, array $settings): void
     {
         if (!$extension->enabled) {
             return;
@@ -248,14 +248,14 @@ class ExtensionService
         if ($extension->isDirty('call_timeout')) {
             $variables['call_timeout'] = (string) $extension->call_timeout;
         }
-        if ($reconcileDnd) {
+        if (array_key_exists('dnd_enabled', $settings)) {
             $variables['do_not_disturb'] = $extension->dnd_enabled ? 'true' : 'false';
         }
         if ($extension->isDirty(['forward_destination', 'forward_enabled'])) {
             $variables['call_forward_all'] = $extension->forward_destination ?? '';
             $variables['call_forward_all_enabled'] = $extension->forward_enabled ? 'true' : 'false';
         }
-        if ($extension->isDirty('follow_me_destinations')) {
+        if (array_key_exists('follow_me_destinations', $settings)) {
             $variables['nexvary_follow_me'] = implode(',', $extension->follow_me_destinations ?? []);
         }
 
