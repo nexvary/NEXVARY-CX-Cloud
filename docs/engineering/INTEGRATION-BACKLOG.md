@@ -31,7 +31,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M10 | Contact-center call control | Scoped consultation and pickup acceptance recorded |
 | M11 | Queues | Scoped allocation and recovery acceptance recorded |
 | M12 | Recordings | Private playback, retention and inbound consent acceptance recorded |
-| M13 | Browser communications | Registration, calls and basic controls passed in the lab. Continue with reconnect and revocation. |
+| M13 | Browser communications | Registration, calls and basic controls passed in the lab. Reconnect passed in the lab. Continue with access revocation. |
 | M14 | Messaging | Verify sending, delivery states, retries, opt-out, limits and native inbox. |
 | M15 | CRM | Complete ticket workflows, activity, search, import/export and communication links. |
 | M16 | Billing | Verify accounts, ledger, reconciliation, limits, invoices and native administration. |

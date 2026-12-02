@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Invitation, Inviter, UserAgent, Web } from 'sip.js';
 import AppLayout from '@/layouts/AppLayout';
 
-type Phase = 'idle' | 'connecting' | 'registered' | 'disconnected' | 'failed';
+type Phase = 'idle' | 'connecting' | 'registered' | 'reconnecting' | 'disconnected' | 'failed';
 interface Extension { id: string; number: string }
 interface Grant { socket: string; address: string; ice_servers?: RTCIceServer[]; calls_enabled?: boolean; incoming_enabled?: boolean }
 type CallPhase = 'idle' | 'ringing' | 'calling' | 'connected' | 'failed';
@@ -28,10 +28,12 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   const call = useRef<Inviter | Invitation | null>(null);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
   const generation = useRef(0);
-  const connected = phase === 'connecting' || phase === 'registered';
+  const reconnectTimer = useRef<number | undefined>(undefined);
+  const connected = ['connecting', 'registered', 'reconnecting'].includes(phase);
 
   useEffect(() => () => {
     generation.current++;
+    window.clearTimeout(reconnectTimer.current);
     void current.current?.stop().catch(() => {});
     current.current = null;
     call.current = null;
@@ -40,6 +42,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   function stop(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     generation.current++;
+    window.clearTimeout(reconnectTimer.current);
     const agent = current.current;
     current.current = null;
     clearCall();
@@ -176,18 +179,22 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
     }
   }
 
-  async function register(event: FormEvent<HTMLFormElement>) {
+  function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (connected || !extension || !password) return;
-    const attempt = ++generation.current;
-    const credential = password;
+    void startRegistration(extension, password, false);
     setPassword('');
-    setPhase('connecting');
+  }
+
+  async function startRegistration(extensionId: string, credential: string, retrying: boolean) {
+    const attempt = ++generation.current;
+    setPhase(retrying ? 'reconnecting' : 'connecting');
 
     let agent: UserAgent | null = null;
+    let registeredAt: number | undefined;
     try {
       const [{ data }, sip] = await Promise.all([
-        axios.post<Grant>('/rtc/registration', { extension_id: extension }),
+        axios.post<Grant>('/rtc/registration', { extension_id: extensionId }),
         import('sip.js'),
       ]);
       if (attempt !== generation.current) return;
@@ -218,8 +225,16 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
             if (attempt !== generation.current || current.current !== session) return;
             current.current = null;
             clearCall();
-            setPhase('disconnected');
             void session.stop().catch(() => {});
+            const stable = registeredAt !== undefined && Date.now() - registeredAt >= 15000;
+            if (registeredAt === undefined || (retrying && !stable)) {
+              setPhase('disconnected');
+              return;
+            }
+            setPhase('reconnecting');
+            reconnectTimer.current = window.setTimeout(() => {
+              if (attempt === generation.current) void startRegistration(extensionId, credential, true);
+            }, 1400);
           },
         },
       });
@@ -229,7 +244,10 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       const registrar = new sip.Registerer(session, { expires: 120 });
       registrar.stateChange.addListener(state => {
         if (attempt !== generation.current || current.current !== session) return;
-        if (state === sip.RegistererState.Registered) setPhase('registered');
+        if (state === sip.RegistererState.Registered) {
+          registeredAt = Date.now();
+          setPhase('registered');
+        }
         if (state === sip.RegistererState.Unregistered) {
           current.current = null;
           setPhase('failed');

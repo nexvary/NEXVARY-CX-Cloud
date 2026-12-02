@@ -6,8 +6,8 @@ CX01–CX13 retains the requirement IDs and scoped engineering status. See the [
 
 | Status | Count |
 | --- | ---: |
-| Missing | 70 |
-| Partial | 97 |
+| Missing | 69 |
+| Partial | 98 |
 | Implemented | 0 |
 | Verified | 55 |
 | Blocked | 4 |
@@ -197,7 +197,7 @@ CX01–CX13 retains the requirement IDs and scoped engineering status. See the [
 | CX09-008 | SDP, ICE, STUN, TURN, DTLS and SRTP | Partial | Local browser relay accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-incoming-browser-calls) | Verify external network compatibility. |
 | CX09-009 | Microphone permissions and audio device selection | Missing | — | [T] | Implement and verify. |
 | CX09-010 | Browser incoming/outgoing, hold, mute, transfer and hangup | Partial | Incoming and outgoing calls, mute, keypad, hold and hangup accepted | [T], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-hold-and-resume) | Verify transfer. |
-| CX09-011 | Browser reconnection, registration and call quality metrics | Missing | — | [T] | Implement and verify. |
+| CX09-011 | Browser reconnection, registration and call quality metrics | Partial | Registration and reconnect accepted | [T], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-browser-reconnect) | Verify call quality reporting. |
 | CX09-012 | Optional AI speech output, summaries and agent assistance | Missing | — | [T] | Implement and verify. |
 | CX09-013 | Optional AI isolation, secure credentials, cost and usage limits | Missing | — | [T] | Implement and verify. |
 

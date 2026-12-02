@@ -149,3 +149,7 @@ Incoming calls, decline, hangup and two-way protected audio passed in the isolat
 ## M13 Hold and resume
 
 Chromium verified hold and resume from both sides of a call in the isolated switch lab. Protected audio resumed in both directions. RTC and frontend checks passed. Reconnect, revocation and transfer remain open.
+
+## M13 Browser reconnect
+
+Chromium obtained a fresh grant and registered again after the isolated switch connection dropped. A repeat failure stopped the retry. Intentional disconnect cancelled a pending reconnect. Both locale checks and the frontend build passed. Access revocation remains open.

@@ -635,7 +635,8 @@
     "answer": "Answer",
     "decline": "Decline",
     "hold": "Hold call",
-    "hold_failed": "Could not change the hold state."
+    "hold_failed": "Could not change the hold state.",
+    "reconnecting": "Reconnecting the extension…"
   },
   "recordings": {
     "retention_days": "Recording retention in days",
