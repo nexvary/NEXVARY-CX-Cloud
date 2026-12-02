@@ -10,10 +10,10 @@ class PbxFaxInbox extends Model
 {
     use BelongsToTenant, HasUuids;
 
-    protected $fillable = ['tenant_id', 'name', 'enabled'];
+    protected $fillable = ['tenant_id', 'name', 'enabled', 't38_enabled'];
 
     protected function casts(): array
     {
-        return ['enabled' => 'boolean'];
+        return ['enabled' => 'boolean', 't38_enabled' => 'boolean'];
     }
 }

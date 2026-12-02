@@ -632,6 +632,11 @@
     "pages": "Announcement pages"
   },
   "fax": {
+    "t38": "T.38 with G.711 fallback",
+    "g711": "G.711 audio fax",
+    "republish": "Republish workflows that use this inbox after changing transport.",
+    "enable_t38": "Enable T.38",
+    "disable_t38": "Use G.711 only",
     "title": "Fax inboxes",
     "inbox_name": "Inbox name",
     "create_inbox": "Create inbox",

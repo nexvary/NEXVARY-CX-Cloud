@@ -29,8 +29,11 @@ class FaxController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        $this->fax->create($this->tenant($request), $data['name']);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            't38_enabled' => ['sometimes', 'boolean'],
+        ]);
+        $this->fax->create($this->tenant($request), $data['name'], (bool) ($data['t38_enabled'] ?? false));
 
         return to_route('pbx.fax.index');
     }
@@ -38,12 +41,20 @@ class FaxController extends Controller
     public function show(Request $request, string $inbox): Response
     {
         $tenant = $this->tenant($request);
-        $selected = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox, ['id', 'name']);
+        $selected = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox, ['id', 'name', 't38_enabled']);
         $receipts = PbxFaxReceipt::forTenant($tenant->id)->where('inbox_id', $selected->id)
             ->orderByDesc('finished_at')->orderByDesc('id')->paginate(30, ['id', 'received', 'pages', 'finished_at']);
 
         return Inertia::render('PBX/Fax/Inbox', ['inbox' => $selected, 'receipts' => $receipts])
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function update(Request $request, string $inbox): RedirectResponse
+    {
+        $data = $request->validate(['t38_enabled' => ['required', 'boolean']]);
+        PbxFaxInbox::forTenant($this->tenant($request)->id)->findOrFail($inbox)->update($data);
+
+        return to_route('pbx.fax.show', $inbox);
     }
 
     public function download(Request $request, string $inbox, string $receipt): BinaryFileResponse

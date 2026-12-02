@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
 export type FaxPage<T> = { data: T[]; prev_page_url: string | null; next_page_url: string | null };
-export type FaxInbox = { id: string; name: string };
+export type FaxInbox = { id: string; name: string; t38_enabled?: boolean };
 
 export default function FaxIndex({ inboxes, available }: { inboxes: FaxPage<FaxInbox>; available: boolean }) {
   const { t } = useTranslation();
-  const { data, setData, post, processing, errors, reset } = useForm({ name: '' });
+  const { data, setData, post, processing, errors, reset } = useForm({ name: '', t38_enabled: false });
   const title = t('fax.title');
 
   function submit(event: FormEvent) {
@@ -28,6 +28,11 @@ export default function FaxIndex({ inboxes, available }: { inboxes: FaxPage<FaxI
               value={data.name} onChange={event => setData('name', event.target.value)} />
             {errors.name && <p role="alert">{errors.name}</p>}
           </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={data.t38_enabled}
+              onChange={event => setData('t38_enabled', event.target.checked)} />
+            {t('fax.t38')}
+          </label>
           <button type="submit" className="nx-btn-primary" disabled={processing}>{t('fax.create_inbox')}</button>
         </form> : <p role="status" className="nx-card p-4">{t('fax.storage_unavailable')}</p>}
         {inboxes.data.length === 0 && <p className="nx-card p-4">{t('fax.no_inboxes')}</p>}

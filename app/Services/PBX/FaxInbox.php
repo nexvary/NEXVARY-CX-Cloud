@@ -21,14 +21,14 @@ class FaxInbox
         return $root !== null && is_writable($root);
     }
 
-    public function create(Tenant $tenant, string $name): PbxFaxInbox
+    public function create(Tenant $tenant, string $name, bool $t38Enabled = false): PbxFaxInbox
     {
         PbxMode::requireLocalManagement();
         abort_unless($this->available(), 503, __('fax.storage_unavailable'));
 
-        return DB::transaction(function () use ($tenant, $name): PbxFaxInbox {
+        return DB::transaction(function () use ($tenant, $name, $t38Enabled): PbxFaxInbox {
             abort_unless(Tenant::where('status', 'active')->lockForUpdate()->find($tenant->id) !== null, 403);
-            $inbox = PbxFaxInbox::create(['tenant_id' => $tenant->id, 'name' => $name, 'enabled' => true]);
+            $inbox = PbxFaxInbox::create(['tenant_id' => $tenant->id, 'name' => $name, 'enabled' => true, 't38_enabled' => $t38Enabled]);
             $path = $this->directory($tenant->id, $inbox->id);
             foreach ([dirname($path), $path] as $directory) {
                 if (!is_dir($directory) && @mkdir($directory, 02770)) {

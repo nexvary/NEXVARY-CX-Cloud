@@ -107,7 +107,10 @@ class FlowCompiler
             $this->action($condition, 'set', 'domain_name='.$domain);
             $this->action($condition, 'set', 'nexvary_tenant_id='.$tenant);
             $this->action($condition, 'set', 'nexvary_fax_inbox='.$inbox->id);
-            $this->action($condition, 'set', 'fax_enable_t38=false');
+            $transport = $inbox->t38_enabled ? 'true' : 'false';
+            $this->action($condition, 'set', 'fax_enable_t38='.$transport);
+            $this->action($condition, 'set', 'fax_enable_t38_request='.$transport);
+            $this->action($condition, 'set', 'fax_enable_t38_insist=false');
             $this->action($condition, 'answer', '');
             $this->action($condition, 'rxfax', $this->fax->destination($inbox));
             $this->action($condition, 'hangup', 'NORMAL_CLEARING');

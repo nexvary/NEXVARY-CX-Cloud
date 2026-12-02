@@ -109,7 +109,15 @@ it('compiles only enabled scoped fax inboxes and hides failed documents', functi
     $compiler = app(FlowCompiler::class);
     $revision = Str::uuid()->toString();
     $xml = $compiler->compile($this->tenant->id, $this->domain, $id, 2, $revision, $graph)['xml'];
-    expect($xml)->toContain('nexvary_fax_inbox='.$inbox->id, 'application="rxfax"', '/${uuid}.tiff');
+    expect($xml)->toContain('nexvary_fax_inbox='.$inbox->id, 'application="rxfax"', '/${uuid}.tiff')
+        ->toContain('fax_enable_t38=false', 'fax_enable_t38_request=false');
+
+    $change = route('pbx.fax.update', $inbox->id);
+    $this->actingAs($this->otherActor)->patchJson($change, ['t38_enabled' => true])->assertNotFound();
+    $this->actingAs($this->actor)->patch($change, ['t38_enabled' => true])->assertRedirect(route('pbx.fax.show', $inbox->id));
+    $next = $compiler->compile($this->tenant->id, $this->domain, $id, 2, Str::uuid()->toString(), $graph)['xml'];
+    expect($next)->toContain('fax_enable_t38=true', 'fax_enable_t38_request=true', 'fax_enable_t38_insist=false');
+
     $inbox->update(['enabled' => false]);
     expect(fn () => $compiler->compile($this->tenant->id, $this->domain, $id, 2, $revision, $graph))
         ->toThrow(\Illuminate\Validation\ValidationException::class);

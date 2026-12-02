@@ -1,4 +1,5 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import { FaxPagination, type FaxInbox, type FaxPage } from './Index';
@@ -7,6 +8,12 @@ type Receipt = { id: string; received: boolean; pages: number; finished_at: stri
 
 export default function FaxInboxPage({ inbox, receipts }: { inbox: FaxInbox; receipts: FaxPage<Receipt> }) {
   const { t, i18n } = useTranslation();
+  const [pending, setPending] = useState(false);
+  function updateTransport() {
+    if (pending) return;
+    setPending(true);
+    router.patch(`/pbx/fax/${inbox.id}`, { t38_enabled: !inbox.t38_enabled }, { onFinish: () => setPending(false) });
+  }
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <AppLayout title={inbox.name}>
@@ -16,6 +23,13 @@ export default function FaxInboxPage({ inbox, receipts }: { inbox: FaxInbox; rec
         <Link href="/pbx/fax" className="nx-btn-secondary">{t('fax.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <section className="nx-card space-y-2 p-4">
+          <p>{t(inbox.t38_enabled ? 'fax.t38' : 'fax.g711')}</p>
+          <p className="text-sm text-nx-secondary">{t('fax.republish')}</p>
+          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={updateTransport}>
+            {t(inbox.t38_enabled ? 'fax.disable_t38' : 'fax.enable_t38')}
+          </button>
+        </section>
         {receipts.data.length === 0 && <p className="nx-card p-4">{t('fax.no_receipts')}</p>}
         <ul className="space-y-3">
           {receipts.data.map(receipt => <li key={receipt.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">

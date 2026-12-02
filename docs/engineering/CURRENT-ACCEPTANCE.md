@@ -280,4 +280,8 @@ The managed route answered a synthetic SIP call and recorded the caller audio in
 
 ## M18 Fax inbox and native reception
 
-Bilingual Chromium created scoped inboxes and confirmed foreign access returned 404. The isolated fax engine received a synthetic one-page transfer through internal media and an authenticated G.711 SIP call. The native SIP call record produced a single scoped receipt through authenticated ingestion. The authorized download passed, and failed, missing and foreign documents were rejected. PHP passed 436 tests and 4,612 assertions. Android passed 57 unit tests. T.38, PDF conversion, outbound delivery, retry and independent endpoint interoperability remain open.
+Bilingual Chromium created scoped inboxes and confirmed foreign access returned 404. The isolated fax engine received a synthetic one-page transfer through internal media and an authenticated G.711 SIP call. The native SIP call record produced a single scoped receipt through authenticated ingestion. The authorized download passed, and failed, missing and foreign documents were rejected. PHP passed 436 tests and 4,612 assertions. Android passed 57 unit tests. PDF conversion, outbound delivery, retry and independent endpoint interoperability remain open.
+
+## M18 T.38 and G.711 fallback
+
+The isolated SIP lab received one page after T.38 negotiation and one page after the audio-only peer refused T.38. The switch reported each transport outcome. Bilingual Chromium applied both inbox options; a foreign organization could not change the setting. Published workflows use the mode captured at publication. PHP passed 436 tests and 4,620 assertions. Continue with PDF and outbound fax.

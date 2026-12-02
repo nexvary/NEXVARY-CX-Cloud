@@ -106,6 +106,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->middleware('throttle:6,1,pbx-fax-inbox:')->name('fax.store');
         Route::get('/fax/{inbox}', [\App\Http\Controllers\PBX\FaxController::class, 'show'])
             ->whereUuid('inbox')->name('fax.show');
+        Route::patch('/fax/{inbox}', [\App\Http\Controllers\PBX\FaxController::class, 'update'])
+            ->whereUuid('inbox')->middleware('throttle:6,1,pbx-fax-inbox:')->name('fax.update');
         Route::get('/fax/{inbox}/{receipt}/download', [\App\Http\Controllers\PBX\FaxController::class, 'download'])
             ->whereUuid(['inbox', 'receipt'])->middleware('throttle:24,1,pbx-fax-download:')->name('fax.download');
         Route::get('/announcements', [\App\Http\Controllers\PBX\AnnouncementController::class, 'index'])->name('announcements.index');

@@ -36,7 +36,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M15 | CRM | Contact workflows passed scoped web, API and hosted Android checks. |
 | M16 | Billing | Scoped web billing, mobile API and managed call admission passed. The Android emulator passed. Wider billing controls remain open. |
 | M17 | Visual PBX Builder | Bilingual web and isolated switch passed. The scoped Android emulator passed. Broader node coverage remains open. |
-| M18 | Remaining communications | Scoped voicemail passed the hosted Android emulator and isolated SIP deposit. Synthetic email notices, isolated audio conferences, private announcement previews and scoped announcement call routing passed. Fax inbox creation, isolated G.711 SIP reception and authorized TIFF delivery passed. T.38, independent fax endpoints, PDF, outbound and retry, SMTP interop and video conferences remain open. Continue with remaining communications. |
+| M18 | Remaining communications | Scoped voicemail passed the hosted Android emulator and isolated SIP deposit. Synthetic email notices, isolated audio conferences, private announcement previews and scoped announcement call routing passed. Fax inbox creation, isolated SIP reception, T.38, G.711 fallback and authorized TIFF delivery passed. Independent fax endpoints, PDF, outbound and retry, SMTP interop and video conferences remain open. Continue with remaining communications. |
 | M19 | Operations and product experience | Verify safe uninstall, recovery, auditing, diagnostics, mobile parity and support workflows. |
 | M20 | Optional AI | Verify consent, retention, cost controls, provider integration, handoff and fallback. |
 | M21 | Release acceptance | Pin an exact candidate and verify release criteria. |
