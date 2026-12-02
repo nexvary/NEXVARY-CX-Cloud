@@ -213,3 +213,7 @@ Scoped extension assignment and removal passed bilingual browser checks. A repea
 ## M16 Draft invoices
 
 Scoped invoice drafts from posted call debits passed, including exact totals and duplicate prevention. Bilingual browser checks and 407 PHP tests passed. Continue with account limits and native administration.
+
+## M16 Spending limits
+
+Scoped limit configuration and posted spending checks passed. Bilingual browser checks and 408 PHP tests passed. Call admission enforcement remains open. Continue with native administration.

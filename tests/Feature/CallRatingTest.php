@@ -170,3 +170,53 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
     $this->actingAs($otherAdmin)->get(route('billing.invoices.show', $invoice))->assertNotFound();
     $this->get(route('billing.invoices'))->assertInertia(fn ($page) => $page->has('invoices.data', 0));
 });
+
+it('assesses posted spending in the account tenant billing day with exact limits', function () {
+    config(['nexvary.installed' => true, 'app.timezone' => 'UTC']);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-02 22:15:00', 'UTC'));
+    $tenant = Tenant::factory()->create(['timezone' => 'Africa/Cairo']);
+    $foreign = Tenant::factory()->create(['timezone' => 'UTC']);
+    $admin = \App\Models\User::factory()->create(['tenant_id' => $tenant->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $account = BillingAccount::create([
+        'tenant_id' => $tenant->id, 'name' => 'Synthetic limited account', 'currency' => 'EUR',
+        'type' => 'postpaid', 'balance' => '-0.100000', 'daily_limit' => '1.50',
+        'credit_limit' => '0.20', 'enabled' => true,
+    ]);
+    $other = BillingAccount::create([
+        'tenant_id' => $foreign->id, 'name' => 'Synthetic foreign budget', 'currency' => 'EUR', 'enabled' => true,
+    ]);
+    foreach ([
+        [$account, 'call_debit', '-9', '2026-12-02 21:59:59'],
+        [$account, 'call_debit', '-0.999999', '2026-12-02 22:00:00'],
+        [$account, 'adjustment', '-9', '2026-12-02 22:01:00'],
+        [$account, 'call_debit', '-0.500001', '2026-12-02 22:14:00'],
+        [$other, 'call_debit', '-9', '2026-12-02 22:15:00'],
+    ] as $sequence => [$target, $kind, $amount, $createdAt]) {
+        DB::table('billing_ledger_entries')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $target->tenant_id, 'billing_account_id' => $target->id,
+            'sequence' => $sequence + 1, 'kind' => $kind, 'currency' => 'EUR', 'amount' => $amount,
+            'balance_after' => '0', 'created_at' => $createdAt,
+        ]);
+    }
+
+    $this->actingAs($admin)->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
+        ->component('Billing/Accounts/Show')->where('budget.timezone', 'Africa/Cairo')
+        ->where('budget.status', 'daily')->where('budget.daily_spend', '1.500000'));
+    $this->get(route('billing.accounts.show', $other))->assertNotFound();
+    $this->patch(route('billing.accounts.update', $account), [
+        'name' => $account->name, 'currency' => 'EUR', 'daily_limit' => '1.500001',
+    ])->assertSessionHasErrors('daily_limit');
+    $this->patch(route('billing.accounts.update', $account), [
+        'name' => $account->name, 'currency' => 'EUR', 'daily_limit' => '1.51',
+    ])->assertRedirect(route('billing.accounts.index'));
+
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->assess($account->refresh())['status'])->toBe('within');
+    $account->forceFill(['balance' => '-0.200000']);
+    expect($budget->assess($account)['status'])->toBe('credit');
+    $account->forceFill(['type' => 'prepaid', 'balance' => '0.000000']);
+    expect($budget->assess($account)['status'])->toBe('prepaid');
+    $account->forceFill(['enabled' => false]);
+    expect($budget->assess($account)['status'])->toBe('disabled');
+});

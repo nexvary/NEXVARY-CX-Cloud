@@ -12,7 +12,7 @@ class BillingAccount extends Model
     use HasFactory, HasUuids, BelongsToTenant;
 
     protected $fillable = [
-        'tenant_id', 'contact_id', 'name', 'type', 'balance', 'credit_limit',
+        'tenant_id', 'contact_id', 'name', 'type', 'balance', 'credit_limit', 'daily_limit',
         'currency', 'rate_table_id', 'enabled',
     ];
 
@@ -21,6 +21,7 @@ class BillingAccount extends Model
         return [
             'balance'      => 'decimal:6',
             'credit_limit' => 'decimal:6',
+            'daily_limit'  => 'decimal:6',
             'enabled'    => 'boolean',
         ];
     }

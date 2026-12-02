@@ -8,6 +8,7 @@ use App\Models\CallRecord;
 use App\Models\Contact;
 use App\Models\Extension;
 use App\Models\RateTable;
+use App\Services\Billing\BillingBudget;
 use App\Services\Billing\BillingLedger;
 use DomainException;
 use App\Support\TenantContext;
@@ -43,10 +44,10 @@ class BillingAccountController extends Controller
         return redirect()->route('billing.accounts.index')->with('success', __('messages.account_created'));
     }
 
-    public function show(Request $request, BillingAccount $account, BillingLedger $ledger): Response
+    public function show(Request $request, BillingAccount $account, BillingLedger $ledger, BillingBudget $budget): Response
     {
         $this->authorizeAccount($request, $account);
-        $details = DB::transaction(function () use ($account, $ledger): array {
+        $details = DB::transaction(function () use ($account, $ledger, $budget): array {
             $current = BillingAccount::forTenant($account->tenant_id)->sharedLock()->findOrFail($account->id);
             $current->load([
                 'rateTable:id,name,currency,enabled',
@@ -56,6 +57,7 @@ class BillingAccountController extends Controller
             return [
                 'account' => $current,
                 'reconciliation' => $ledger->reconcile($current),
+                'budget' => $budget->assess($current),
                 'extensions' => Extension::forTenant($current->tenant_id)->where('enabled', true)
                     ->orderBy('number')->get(['id', 'number']),
                 'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)
@@ -123,7 +125,8 @@ class BillingAccountController extends Controller
         DB::transaction(function () use ($account, $data) {
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             if ($data['currency'] !== $current->currency
-                && ($this->hasUsage($current) || bccomp($current->credit_limit ?? '0', '0', 6) !== 0)) {
+                && ($this->hasUsage($current) || bccomp($current->credit_limit ?? '0', '0', 6) !== 0
+                    || bccomp($current->daily_limit ?? '0', '0', 6) !== 0)) {
                 throw ValidationException::withMessages(['currency' => __('billing_accounts.currency_in_use')]);
             }
             $this->verifyTariff($data, $current);
@@ -162,18 +165,22 @@ class BillingAccountController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'currency' => ['required', 'string', 'regex:/^[A-Za-z]{3}$/D'],
             'credit_limit' => ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'],
+            'daily_limit' => ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'],
             'rate_table_id' => ['nullable', 'uuid'],
             'contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where('tenant_id', $tenant)],
             'type' => $updating ? ['exclude'] : ['nullable', Rule::in(['prepaid', 'postpaid'])],
             'enabled' => ['sometimes', 'boolean'],
         ]);
-        if (isset($data['credit_limit'])) {
-            $amount = (string) $data['credit_limit'];
+        foreach (['credit_limit', 'daily_limit'] as $limit) {
+            if (!isset($data[$limit])) {
+                continue;
+            }
+            $amount = (string) $data[$limit];
             $stored = bcadd($amount, '0', 2);
             if (bccomp($amount, $stored, 6) !== 0) {
-                throw ValidationException::withMessages(['credit_limit' => __('billing_accounts.credit_precision')]);
+                throw ValidationException::withMessages([$limit => __('billing_accounts.' . ($limit === 'credit_limit' ? 'credit_precision' : 'daily_precision'))]);
             }
-            $data['credit_limit'] = $stored;
+            $data[$limit] = $stored;
         }
         if (!$updating && empty($data['type'])) {
             $data['type'] = 'postpaid';

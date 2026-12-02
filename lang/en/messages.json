@@ -611,6 +611,15 @@
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
   "billing_accounts": {
+    "daily_limit": "Daily spending limit",
+    "budget": "Spending limits",
+    "daily_spend": "Call debits posted today",
+    "billing_timezone": "Billing time zone",
+    "budget_within": "Posted usage is within the configured limits.",
+    "budget_prepaid": "The prepaid balance is depleted.",
+    "budget_credit": "The postpaid credit limit has been reached.",
+    "budget_daily": "The daily spending limit has been reached.",
+    "budget_disabled": "This account is disabled.",
     "title": "Billing accounts",
     "new": "New billing account",
     "edit": "Edit billing account",

@@ -9,6 +9,7 @@ export interface Account {
   type: string;
   balance: string;
   credit_limit: string | null;
+  daily_limit: string | null;
   rate_table_id: string | null;
   contact_id: string | null;
   enabled: boolean;
@@ -22,7 +23,7 @@ export default function AccountForm({ account, rates, contacts }: { account: Acc
   const title = t(account ? 'billing_accounts.edit' : 'billing_accounts.new');
   const form = useForm({
     name: account?.name ?? '', currency: account?.currency ?? 'USD', credit_limit: account?.credit_limit ?? '',
-    rate_table_id: account?.rate_table_id ?? '', contact_id: account?.contact_id ?? '', type: account?.type ?? 'postpaid',
+    daily_limit: account?.daily_limit ?? '', rate_table_id: account?.rate_table_id ?? '', contact_id: account?.contact_id ?? '', type: account?.type ?? 'postpaid',
     enabled: account?.enabled ?? true,
   });
   const choices = rates.filter(rate => rate.currency === form.data.currency);
@@ -55,6 +56,13 @@ export default function AccountForm({ account, rates, contacts }: { account: Acc
               onChange={event => form.setData('credit_limit', event.target.value)} />
             {form.errors.credit_limit && <span role="alert" className="nx-error">{form.errors.credit_limit}</span>}
           </label>
+        </div>
+        <div className="grid gap-1">
+          <label htmlFor="billing-daily-limit">{t('billing_accounts.daily_limit')}</label>
+          <input id="billing-daily-limit" dir="ltr" className="nx-input" inputMode="decimal" value={form.data.daily_limit}
+            aria-invalid={Boolean(form.errors.daily_limit)} aria-describedby={form.errors.daily_limit ? 'billing-daily-limit-error' : undefined}
+            onChange={event => form.setData('daily_limit', event.target.value)} />
+          {form.errors.daily_limit && <span id="billing-daily-limit-error" role="alert" className="nx-error">{form.errors.daily_limit}</span>}
         </div>
         {!account && (
           <label className="grid gap-1">
