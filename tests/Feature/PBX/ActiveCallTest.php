@@ -230,6 +230,7 @@ it('scopes listed parking slots and checks both channels before pickup', functio
     $this->fs->shouldReceive('pickupParked')->with($retriever, $foreign, $this->tenant->id)->never();
     $this->fs->shouldReceive('pickupParked')->with($retriever, $own, $this->tenant->id)->once()->andReturn(true);
 
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
     $this->actingAs($this->user)->getJson('/api/v1/calls/parking')->assertOk()
         ->assertExactJson(['parked' => [['slot' => '700', 'uuid' => $own]]]);
     $this->postJson('/api/v1/calls/parking/701/pickup', ['retrieve_uuid' => $retriever])->assertUnprocessable();
@@ -257,6 +258,7 @@ it('rejects invalid call-control inputs before opening an ESL session', function
     $this->fs->shouldNotReceive('connect');
     $uuid = (string) \Illuminate\Support\Str::uuid();
 
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
     $this->actingAs($this->user)->postJson('/api/v1/calls/invalid-id/hold')->assertNotFound();
     $this->postJson("/api/v1/calls/{$uuid}/hold", ['moh_class' => ['default']])
         ->assertUnprocessable()->assertJsonValidationErrors('moh_class');
@@ -276,3 +278,58 @@ it('keeps an extension-only bearer out of parking even when the user has tenant 
     $this->postJson("/api/v1/calls/{$uuid}/park")->assertForbidden();
     $this->postJson('/api/v1/calls/parking/700/pickup', ['retrieve_uuid' => $uuid])->assertForbidden();
 });
+
+
+it('requires the operator role for every call-control route before contacting ESL', function (string $role) {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $this->fs->shouldNotReceive('connect');
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate($role, 'web'));
+    $this->actingAs($this->user);
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+
+    $this->postJson("/api/v1/calls/{$uuid}/hold")->assertForbidden();
+    $this->deleteJson("/api/v1/calls/{$uuid}/hold")->assertForbidden();
+    $this->postJson("/api/v1/calls/{$uuid}/transfer", ['type' => 'blind', 'destination' => '1003'])->assertForbidden();
+    $this->postJson("/api/v1/calls/{$uuid}/park")->assertForbidden();
+    $this->getJson('/api/v1/calls/parking')->assertForbidden();
+    $this->postJson('/api/v1/calls/parking/700/pickup', ['retrieve_uuid' => $uuid])->assertForbidden();
+})->with(['supervisor', 'agent', 'user']);
+
+it('allows a tenant administrator session to control its tenant call', function () {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $this->fs->shouldReceive('holdCall')->once()->with($uuid)->andReturnTrue();
+
+    $this->actingAs($this->user)->postJson("/api/v1/calls/{$uuid}/hold")->assertOk();
+});
+
+it('requires an explicitly scoped bearer on the operator API', function (array $abilities, bool $allowed) {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    if ($allowed) {
+        $this->fs->shouldReceive('resumeCall')->once()->with($uuid)->andReturnTrue();
+    } else {
+        $this->fs->shouldNotReceive('connect');
+    }
+
+    $token = $this->user->createToken('operator fixture', $abilities)->plainTextToken;
+    $this->withToken($token)->deleteJson("/api/v1/calls/{$uuid}/hold")->assertStatus($allowed ? 200 : 403);
+})->with([
+    'calls management' => [['calls.manage'], true],
+    'call read' => [['calls.read'], false],
+    'generic wildcard' => [['*'], false],
+]);
+
+it('blocks foreign administrators and unbound platform sessions from mutating a call', function (bool $platform) {
+    app()->instance(FreeSwitchService::class, $this->fs);
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $user = User::factory()->create(['tenant_id' => $platform ? null : Tenant::factory()->create()->id]);
+    $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate($platform ? 'superadmin' : 'admin', 'web'));
+    $this->fs->shouldNotReceive('holdCall');
+    if ($platform) {
+        $this->fs->shouldNotReceive('connect');
+    }
+    $this->actingAs($user)->postJson("/api/v1/calls/{$uuid}/hold")->assertStatus($platform ? 403 : 422);
+})->with([true, false]);

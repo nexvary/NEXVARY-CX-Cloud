@@ -36,12 +36,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // CX03 active-call control
     Route::prefix('v1/calls')->name('calls.')->middleware(RequireLocalPbx::class)->group(function () {
         Route::get('/', [ActiveCallController::class, 'index'])->name('index');
-        Route::post('/{uuid}/hold', [ActiveCallController::class, 'hold'])->whereUuid('uuid')->name('hold');
-        Route::delete('/{uuid}/hold', [ActiveCallController::class, 'resume'])->whereUuid('uuid')->name('resume');
-        Route::post('/{uuid}/transfer', [ActiveCallController::class, 'transfer'])->whereUuid('uuid')->name('transfer');
-        Route::post('/{uuid}/park', [ActiveCallController::class, 'park'])->whereUuid('uuid')->name('park');
-        Route::get('/parking', [ActiveCallController::class, 'listParked'])->name('parking');
-        Route::post('/parking/{slot}/pickup', [ActiveCallController::class, 'pickup'])->where('slot', '[0-9]{1,16}')->name('pickup');
+        Route::middleware('nexvary.admin')->group(function () {
+            Route::post('/{uuid}/hold', [ActiveCallController::class, 'hold'])->whereUuid('uuid')->name('hold');
+            Route::delete('/{uuid}/hold', [ActiveCallController::class, 'resume'])->whereUuid('uuid')->name('resume');
+            Route::post('/{uuid}/transfer', [ActiveCallController::class, 'transfer'])->whereUuid('uuid')->name('transfer');
+            Route::post('/{uuid}/park', [ActiveCallController::class, 'park'])->whereUuid('uuid')->name('park');
+            Route::get('/parking', [ActiveCallController::class, 'listParked'])->name('parking');
+            Route::post('/parking/{slot}/pickup', [ActiveCallController::class, 'pickup'])->where('slot', '[0-9]{1,16}')->name('pickup');
+        });
         Route::middleware(['nexvary.admin', 'throttle:45,1'])->group(function () {
             Route::post('/{uuid}/consultations', [ConsultationController::class, 'start'])->whereUuid('uuid')->name('consultation.start');
             Route::get('/consultations/{consultation}', [ConsultationController::class, 'status'])->whereUuid('consultation')->name('consultation.status');
