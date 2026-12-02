@@ -293,3 +293,7 @@ Bilingual Chromium downloaded a one-page PDF converted from the native fax TIFF.
 ## M18 Local outbound fax and retry
 
 Bilingual Chromium converted an uploaded PDF and queued it for an eligible local SIP extension. The isolated switch reported a failed attempt. An explicit retry sent the page with G.711, and the authenticated native call record settled the job as delivered. Tests covered organization isolation, freeze, duplicate results and uncertain outcomes. PHP passed 439 tests and 4,707 assertions. Independent fax endpoints and carrier authorization remain open.
+
+## Hosted RTC test setup
+
+The hosted frontend job previously stopped because the RTC bridge dependencies were absent. A clean RTC package install followed by the same test command passed all four tests. The online scan still reports two unverified URI results. [Prior hosted run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46833120146)
