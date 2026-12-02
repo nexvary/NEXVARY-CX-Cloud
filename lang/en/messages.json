@@ -272,6 +272,15 @@
     "moh": "Music on Hold",
     "feature_codes": "Feature Codes"
   },
+  "voice_ai": {
+    "unavailable": "Voice AI processing is currently unavailable. You can prepare an organization policy here.",
+    "opt_in": "Allow Voice AI for this organization when available",
+    "participant_consent": "Each participant must still consent before their call is processed.",
+    "limit": "Monthly limit in US cents (100 cents = 1 USD)",
+    "retention": "Days to retain finished session content",
+    "save": "Save policy",
+    "saved": "Voice AI policy saved."
+  },
   "dashboard": {
     "service_available": "Available",
     "service_unavailable": "Unavailable",

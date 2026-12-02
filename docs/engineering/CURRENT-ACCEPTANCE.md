@@ -317,3 +317,7 @@ A disposable fixture validated a public recovery recipient, rejected a private k
 ## M19 Scoped operations diagnostics
 
 Bilingual Chromium displayed maintenance diagnostics and downloaded the organization-scoped JSON. Tests verified organization isolation, exclusion of historical failures outside the reporting window, prohibition for unauthorized roles and omission of detailed payloads. PHP passed 442 tests and 4,838 assertions. TypeScript, lint, translation consistency and the asset build passed. The export reports fax, outbound messaging and workflow totals. Infrastructure health and alert delivery remain open.
+
+## M20 Organization Voice AI policy and retention
+
+Bilingual Chromium saved and reloaded independent policies, starting from opt-out, while processing was unavailable. Role checks, submitted-organization forgery, policy audit attribution and repeat updates passed. The scheduled command purged expired content only from attributed finished sessions and preserved cost metadata. It applied retention to suspended or deleted organizations through their stored policy. PHP passed 444 tests and 4,906 assertions. TypeScript, lint, locale checks and the asset build passed. The monthly limit is stored policy. Per-participant consent capture, runtime spending enforcement, provider processing, human handoff and fallback remain open.

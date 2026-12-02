@@ -313,6 +313,12 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/reports',  UsageReportController::class)->name('reports');
     });
 
+    Route::middleware('nexvary.admin')->group(function () {
+        Route::get('/voice-ai', [\App\Http\Controllers\Settings\VoiceAiController::class, 'index'])->name('voice-ai');
+        Route::patch('/voice-ai', [\App\Http\Controllers\Settings\VoiceAiController::class, 'update'])
+            ->middleware('throttle:6,1,voice-ai-policy:')->name('voice-ai.update');
+    });
+
     // ── Server / Settings ─────────────────────────────────────────────────
 
     Route::prefix('settings')->name('settings.')->middleware('nexvary.admin')->group(function () {

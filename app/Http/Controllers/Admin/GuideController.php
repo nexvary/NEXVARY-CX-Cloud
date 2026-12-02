@@ -39,7 +39,7 @@ class GuideController extends Controller
         'trunks', 'extensions', 'inbound', 'outbound', 'ivr', 'queues', 'sms', 'contacts',
     ];
 
-    // Modules whose underlying table has no tenant_id; accessible to superadmin only
+    // Modules reserved for the platform administrator.
     private const SUPERADMIN_ONLY = ['voice'];
 
     public function index(): Response
@@ -70,7 +70,7 @@ class GuideController extends Controller
         $organizationDiagnostics = null;
 
         if (in_array($module, self::SUPERADMIN_ONLY, true)) {
-            abort_unless($user->hasRole('superadmin'), 403);
+            abort_unless($user->isPlatformAdministrator(), 403);
         }
 
         $availableTenants = $user->hasRole('superadmin')
@@ -109,8 +109,10 @@ class GuideController extends Controller
                     ->through(fn (object $entry) => ['action' => $this->auditAction($entry->action), 'created_at' => $entry->created_at])
                     ->withQueryString();
             } else {
-                // billing (rate_tables) and voice (ai_sessions): shared/system tables
                 $query = DB::table($table);
+                if ($module === 'voice') {
+                    $query->whereNull('tenant_id');
+                }
                 if ($hasDeletedAt) {
                     $query->whereNull('deleted_at');
                 }
