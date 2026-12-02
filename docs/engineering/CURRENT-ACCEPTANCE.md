@@ -249,3 +249,7 @@ Scoped mobile grants, draft editing, simulation, revisions and publication check
 ## M18 Voicemail listings and deletion
 
 Bilingual Chromium verified mailbox counts and selected-message deletion against the isolated switch. Cross-organization access was denied and the switch confirmed the entries were removed. Continue with protected playback and native voicemail.
+
+## M18 Protected voicemail playback
+
+Bilingual Chromium played switch-stored synthetic audio through protected byte ranges. Cross-organization media was denied, and the switch verified both read-state changes. The lab used read-only media access. Continue with native voicemail.

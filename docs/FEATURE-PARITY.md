@@ -38,7 +38,7 @@ M16 scoped billing, mobile administration and switch admission advanced CX08 and
 
 M17 web, isolated switch and scoped native workflow checks advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-native-visual-workflows)
 
-M18 scoped mailbox listing and verified deletion advanced CX04-012. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-voicemail-listings-and-deletion)
+M18 scoped listing, deletion and protected playback advanced CX04-012. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-protected-voicemail-playback)
 
 ## Historical evidence index
 

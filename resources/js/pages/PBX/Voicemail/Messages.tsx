@@ -15,14 +15,24 @@ interface Message {
 
 export default function VoicemailMessages({ mailbox, messages }: { mailbox: Mailbox; messages: Message[] }) {
   const { t, i18n } = useTranslation();
-  const [deleting, setDeleting] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [audio, setAudio] = useState<string>();
+  const [audioError, setAudioError] = useState(false);
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const title = t('voicemail.box', { extension: mailbox.extension });
 
   function remove(message: Message) {
-    if (deleting || !window.confirm(t('voicemail.delete_confirm'))) return;
-    setDeleting(true);
-    router.delete(`/pbx/voicemail/${mailbox.id}/${message.id}`, { preserveScroll: true, onFinish: () => setDeleting(false) });
+    if (pending || !window.confirm(t('voicemail.delete_confirm'))) return;
+    setPending(true);
+    router.delete(`/pbx/voicemail/${mailbox.id}/${message.id}`, { preserveScroll: true, onFinish: () => setPending(false) });
+  }
+
+  function toggleRead(message: Message) {
+    if (pending) return;
+    setPending(true);
+    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/read`, { read: !message.read }, {
+      preserveScroll: true, onFinish: () => setPending(false),
+    });
   }
 
   return (
@@ -46,7 +56,22 @@ export default function VoicemailMessages({ mailbox, messages }: { mailbox: Mail
                   <span>{t(message.read ? 'voicemail.read' : 'voicemail.unread')}</span>
                 </div>
               </div>
-              <button type="button" className="nx-btn-secondary" disabled={deleting} onClick={() => remove(message)}>{t('voicemail.delete')}</button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="nx-btn-secondary" aria-expanded={audio === message.id} onClick={() => {
+                  setAudio(audio === message.id ? undefined : message.id);
+                  setAudioError(false);
+                }}>{t(audio === message.id ? 'voicemail.close_audio' : 'voicemail.listen')}</button>
+                <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
+                  {t(message.read ? 'voicemail.mark_unread' : 'voicemail.mark_read')}
+                </button>
+                <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => remove(message)}>{t('voicemail.delete')}</button>
+              </div>
+              {audio === message.id && <div className="w-full">
+                <audio controls preload="metadata" src={`/pbx/voicemail/${mailbox.id}/${message.id}/audio`}
+                  aria-label={t('voicemail.audio')} className="w-full" onError={() => setAudioError(true)} />
+                {audioError && <p role="alert" className="text-sm text-nx-secondary">{t('voicemail.audio_unavailable')}</p>}
+              </div>}
+
             </li>
           ))}
         </ul>

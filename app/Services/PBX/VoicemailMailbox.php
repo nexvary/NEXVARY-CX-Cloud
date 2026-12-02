@@ -6,6 +6,7 @@ use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
@@ -15,6 +16,49 @@ class VoicemailMailbox
     public function __construct(private readonly FreeSwitchService $switch) {}
 
     public function messages(Tenant $tenant, Extension $box): array
+    {
+        return array_map(fn (array $entry) => Arr::except($entry, ['path']), $this->records($tenant, $box));
+    }
+
+    public function audioPath(Tenant $tenant, Extension $box, string $id): string
+    {
+        $entry = $this->findMessage($tenant, $box, $id);
+        $root = rtrim((string) config('nexvary.freeswitch.voicemail_dir'), '/');
+        $filename = basename($entry['path']);
+        $path = $root.'/'.$tenant->sipDomain().'/'.$box->number.'/'.$filename;
+        abort_unless($root !== '' && str_starts_with($root, '/') && preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,191}\.wav\z/D', $filename)
+            && $entry['path'] === $path && realpath($path) === $path && is_file($path) && is_readable($path), 404);
+        $header = @file_get_contents($path, length: 12);
+        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
+
+        return $path;
+    }
+
+    public function setRead(Tenant $tenant, Extension $box, string $id, bool $read): void
+    {
+        $record = $this->findMessage($tenant, $box, $id);
+        if ($record['read'] === $read) {
+            return;
+        }
+        $identity = $this->identity($tenant, $box, $tenant->sipDomain());
+        $state = $read ? 'read' : 'unread';
+        $this->switch->api("vm_read {$identity} {$state} {$id}");
+        $updated = $this->findMessage($tenant, $box, $id);
+        abort_unless($updated['read'] === $read, 503, __('voicemail.unavailable'));
+    }
+
+    private function findMessage(Tenant $tenant, Extension $box, string $id): array
+    {
+        abort_unless(Str::isUuid($id), 404);
+        foreach ($this->records($tenant, $box) as $entry) {
+            if ($entry['id'] === $id) {
+                return $entry;
+            }
+        }
+        abort(404);
+    }
+
+    private function records(Tenant $tenant, Extension $box): array
     {
         $domain = $tenant->sipDomain();
         $identity = $this->identity($tenant, $box, $domain);
@@ -37,9 +81,7 @@ class VoicemailMailbox
 
     public function delete(Tenant $tenant, Extension $box, string $messageId, User $actor): void
     {
-        abort_unless(Str::isUuid($messageId), 404);
-        $messages = $this->messages($tenant, $box);
-        abort_unless(in_array($messageId, array_column($messages, 'id'), true), 404);
+        $this->findMessage($tenant, $box, $messageId);
         $audit = Str::uuid()->toString();
         DB::table('audit_logs')->insert([
             'id' => $audit, 'user_id' => $actor->id, 'action' => 'voicemail.message.delete_requested',
@@ -78,6 +120,7 @@ class VoicemailMailbox
 
         return [
             'id' => $id,
+            'path' => (string) $item->path,
             'created_at' => CarbonImmutable::createFromTimestampUTC($created)->toIso8601String(),
             'read' => $read > 0,
             'duration_seconds' => $duration,

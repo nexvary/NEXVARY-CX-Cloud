@@ -10,7 +10,10 @@ use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\Exception\FileNotFoundException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class VoicemailController extends Controller
@@ -53,6 +56,33 @@ class VoicemailController extends Controller
             'mailbox' => $this->box($extension),
             'messages' => $this->mailboxes->messages($tenant, $extension),
         ])->toResponse($request)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function audio(Request $request, string $box, string $msg): BinaryFileResponse
+    {
+        $tenant = $this->tenant($request);
+        try {
+            $response = response()->file($this->mailboxes->audioPath($tenant, $this->extension($tenant, $box), $msg), [
+                'Content-Type' => 'audio/wav',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (FileNotFoundException) {
+            abort(404);
+        }
+        $response->setPrivate();
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $msg.'.wav');
+
+        return $response;
+    }
+
+    public function read(Request $request, string $box, string $msg): RedirectResponse
+    {
+        $data = $request->validate(['read' => ['required', 'boolean']]);
+        $tenant = $this->tenant($request);
+        $this->mailboxes->setRead($tenant, $this->extension($tenant, $box), $msg, (bool) $data['read']);
+
+        return redirect()->route('pbx.voicemail.show', $box);
     }
 
     public function destroy(Request $request, string $box, string $msg): RedirectResponse

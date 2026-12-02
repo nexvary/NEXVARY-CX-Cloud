@@ -615,6 +615,12 @@
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
   "voicemail": {
+    "listen": "Listen",
+    "close_audio": "Close audio",
+    "audio": "Voicemail audio",
+    "audio_unavailable": "The voicemail audio is unavailable.",
+    "mark_read": "Mark read",
+    "mark_unread": "Mark unread",
     "title": "Voicemail",
     "unavailable": "The switch could not confirm the mailbox counts.",
     "no_boxes": "No voicemail boxes are enabled.",

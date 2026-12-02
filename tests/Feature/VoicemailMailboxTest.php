@@ -63,3 +63,47 @@ it('does not report an unconfirmed deletion or display a false zero when the mai
     $this->assertDatabaseHas('audit_logs', ['user_id' => $this->admin->id, 'action' => 'voicemail.message.delete_requested']);
     $this->assertDatabaseMissing('audit_logs', ['user_id' => $this->admin->id, 'action' => 'voicemail.message.deleted']);
 });
+
+it('streams only a confirmed local mailbox WAV with byte ranges and guards the source path', function () {
+    $base = sys_get_temp_dir().'/voicemail-audio-'.Str::uuid();
+    $root = "$base/default";
+    $path = "$root/{$this->tenant->sipDomain()}/4101/local-message.wav";
+    \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
+    config(['nexvary.freeswitch.voicemail_dir' => $root]);
+    $wave = 'RIFF'.pack('V', 16).'WAVEfmt '.str_repeat("\0", 8);
+    file_put_contents($path, $wave);
+    $entry = ($this->xml)($this->tenant->sipDomain());
+    $local = str_replace('/private/synthetic/media.wav', $path, $entry);
+    $outside = "$base/other.wav";
+    file_put_contents($outside, $wave);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(3)
+        ->andReturn($local, str_replace('/private/synthetic/media.wav', $outside, $entry), $local);
+    $target = route('pbx.voicemail.audio', [$this->box->id, $this->message]);
+
+    try {
+        $this->actingAs($this->admin)->get($target, ['Range' => 'bytes=0-7'])
+            ->assertStatus(206)->assertHeader('Content-Type', 'audio/wav')->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('Content-Range', 'bytes 0-7/24');
+        $this->get(route('pbx.voicemail.audio', [$this->other->id, $this->message]))->assertNotFound();
+        $this->get($target)->assertNotFound();
+        unlink($path);
+        symlink($outside, $path);
+        $this->get($target)->assertNotFound();
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($base);
+    }
+});
+
+it('changes read state only for a selected voicemail and confirms the state afterward', function () {
+    $unread = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('<read_epoch>0</read_epoch>', '<read_epoch>1796169601</read_epoch>', $unread);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(5)->andReturn($unread, $read, $read, $read, $unread);
+    $switch->shouldReceive('api')->with('vm_read '.$this->own.' read '.$this->message)->once()->andReturn('+OK');
+    $switch->shouldReceive('api')->with('vm_read '.$this->own.' unread '.$this->message)->once()->andReturn('+OK');
+    $target = route('pbx.voicemail.read', [$this->box->id, $this->message]);
+    $this->actingAs($this->admin)->patch($target, ['read' => true])->assertRedirect(route('pbx.voicemail.show', $this->box->id));
+    $this->patch($target, ['read' => true])->assertRedirect();
+    $this->patch($target, ['read' => false])->assertRedirect();
+});
