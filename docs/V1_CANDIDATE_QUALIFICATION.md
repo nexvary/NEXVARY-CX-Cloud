@@ -1,5 +1,22 @@
 # NEXVARY CX Cloud 1.0 candidate qualification
 
+## Candidate c40b43e — Integration push and native resumption
+
+On December 2 the remote integration branch and draft PR #10 both resolved to `c40b43e485dbee73dc88d773bd40e651e42c7ea9`. The synthetic PR merge checkout `6ddfcb9416f607b5a8a303cbcf6ee9a8c6863121` matched the integration tree `f9822291899c4432476610b4c65b0bd1a2bee05d`. PR #10 remained open and draft against the default branch.
+
+| Hosted integration workflow | Result |
+| --- | --- |
+| Cloud CI and Secret Scanning | Application, installer, dependency, APP_KEY source guard and secret scanning checks passed. [Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768559) · [Secret Scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768570) |
+| Docker integration and Android CI | Isolated SIP/RTP and ESL checks passed. Dedicated Android tests passed. The PR-only live Android-to-PBX steps were skipped in the push job. [Docker](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768564) · [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768576) |
+| Installation and visual QA and Multi-Linux installer | Hosted jobs passed. The integrated native host qualification remains open. [Visual QA](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768571) · [Installer](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768585) |
+| Release bundle and FreeSWITCH image | The pinned CI bundle and its checksums passed. FreeSWITCH ran in build-only mode and skipped registry publication verification. [Bundle](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768579/artifacts/15636246169) · [Image build](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46933768589) |
+
+Local recovery checks passed the source APP_KEY guard, its 15 unit fixtures and the synthetic installer upgrade-recovery fixture. The encrypted schedule fixture stopped during local GnuPG agent startup before exercising installer logic. The hosted encrypted schedule step passed on this revision.
+
+The latest [native checkpoint](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7353436182) shows the pinned `fba7038` installer still compiling FreeSWITCH on Debian 12.15. The checkpoint records restarts of PHP-FPM, PostgreSQL, Redis and Nginx. No completion receipt was found for authenticated setup, native SIP/CDR, scheduled backup, independent restore or upgrade rollback. The expired approval record itself was unavailable. Resume from the last verified checkpoint when the owner confirms access and scope for a disposable Debian host and independent restore target. Verify the pinned source and installer before continuing. Preserve the previous native and hosted results as separate receipts.
+
+**G0.0 remains BLOCKED — EXTERNAL EVIDENCE.** The incident owner still needs to provide redacted active and previous key outcomes for replicas and workers, retained-artifact disposition and alert correlation. **Production remains NO-GO.** [Gate register](ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
+
 ## Candidate fba7038 — Exact-Source Qualification
 
 The integration head was `fba703848a761555ece2a56e5b61e9bf5d757823`. Its Git tree and the tree of PR #10's synthetic merge `a0fe6186e8644a5db37347699775a14f237dfd40` were both `b0373003dfa767048b529ea93dcc40abba3a7df3`. The PR base was `747408734157ae118c03949fe54b68c52305e5e1`. The release bundle checked out the integration SHA directly. [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10)

@@ -4,6 +4,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 **63 / 226 = 27.88%** engineering verification.
 
+The December 2 integration recovery verified the push workflow results for `c40b43e`. The integrated native Debian 12 sequence, independent custody and the G0.0 effective APP_KEY evidence remain open. No stable requirement status changed in this batch. [Exact-source evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-c40b43e--integration-push-and-native-resumption)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |
