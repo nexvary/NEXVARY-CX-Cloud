@@ -1,6 +1,6 @@
 'use strict';
 
-const { createHmac, timingSafeEqual } = require('node:crypto');
+const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 
 const cookieName = '__Host-nexvary-rtc';
@@ -10,6 +10,8 @@ const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const identityPattern = /^[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}$/;
 const realmPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
 const parser = import('sip.js/lib/core/messages/parser.js');
+const noop = () => {};
+const silentLogger = { error: noop, warn: noop, log: noop, debug: noop };
 
 function reject(socket, status, reason) {
     socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: 0\r\n\r\n`);
@@ -40,8 +42,7 @@ async function matchingRegistration(frame, grant) {
     const { Parser } = await parser;
     const raw = frame.toString('utf8');
     if (raw.indexOf('\r\n\r\n') !== raw.length - 4) return false;
-    const noop = () => {};
-    const request = Parser.parseMessage(raw, { error: noop, warn: noop, log: noop, debug: noop });
+    const request = Parser.parseMessage(raw, silentLogger);
     if (request?.method !== 'REGISTER' || request.ruri?.host !== grant.realm || request.ruri?.user) return false;
     const ownership = [request.from?.uri, request.to?.uri].every(uri => uri?.user === grant.user && uri?.host === grant.realm);
     if (!ownership || request.getHeaders('Content-Length').length !== 1 || request.getHeader('Content-Length') !== '0') return false;
@@ -67,6 +68,30 @@ async function matchingRegistration(frame, grant) {
         return secure !== raw ? secure : false;
     }
     return raw;
+}
+
+async function answerUpstreamRequest(raw) {
+    const { Parser } = await parser;
+    const request = Parser.parseMessage(raw, silentLogger);
+    if (!request?.method || request.method === 'ACK') return;
+    const vias = request.getHeaders('Via');
+    const from = request.getHeader('From');
+    const to = request.getHeader('To');
+    const callId = request.getHeader('Call-ID');
+    const cseq = request.getHeader('CSeq');
+    if (vias.length === 0 || !from || !to || !callId || !cseq) return;
+
+    const status = {
+        OPTIONS: '200 OK',
+        NOTIFY: '481 Call/Transaction Does Not Exist',
+        INVITE: '480 Temporarily Unavailable',
+    }[request.method] ?? '405 Method Not Allowed';
+    const recipient = request.to?.hasParam('tag') ? to : to + ';tag=' + randomBytes(8).toString('hex');
+    return [
+        'SIP/2.0 ' + status, ...vias.map(via => 'Via: ' + via),
+        'From: ' + from, 'To: ' + recipient, 'Call-ID: ' + callId, 'CSeq: ' + cseq,
+        'Allow: REGISTER, OPTIONS', 'Content-Length: 0', '', '',
+    ].join('\r\n');
 }
 
 function createRegistration(options) {
@@ -122,9 +147,19 @@ function createRegistration(options) {
         client.once('error', () => peer.terminate());
         peer.once('close', () => client.terminate());
         peer.once('error', () => client.terminate());
-        peer.on('message', (frame, binary) => {
+        peer.on('message', async (frame, binary) => {
             if (binary || client.bufferedAmount > maxFrame) return client.close(1008);
-            if (client.readyState === WebSocket.OPEN) client.send(frame, { binary: false });
+            const message = frame.toString('utf8');
+            if (message.startsWith('SIP/2.0 ')) {
+                if (client.readyState === WebSocket.OPEN) client.send(message);
+                return;
+            }
+            try {
+                const response = await answerUpstreamRequest(message);
+                if (response && peer.readyState === WebSocket.OPEN) peer.send(response);
+            } catch {
+                peer.close(1008);
+            }
         });
         peer.on('open', () => {
             if (pending && client.readyState === WebSocket.OPEN) {

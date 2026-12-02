@@ -610,6 +610,18 @@
     "freeze_activated": "Emergency freeze activated. Outbound calls are now blocked.",
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
+  "rtc": {
+    "title": "Browser SIP registration",
+    "extension": "Assigned extension",
+    "no_extension": "Your account has no assigned active extension.",
+    "sip_password": "Extension SIP password",
+    "connect": "Register",
+    "disconnect": "Disconnect",
+    "connecting": "Registering the extension…",
+    "registered": "Extension registered.",
+    "disconnected": "The connection ended. Register again to reconnect.",
+    "failed": "Could not register the extension."
+  },
   "recordings": {
     "retention_days": "Recording retention in days",
     "retention_hint": "Leave blank to disable automatic deletion.",

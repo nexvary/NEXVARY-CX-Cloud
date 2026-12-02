@@ -63,7 +63,7 @@ test('scopes an authorized WSS registration and denies mismatched origins, expir
     const peers = new WebSocketServer({ server: upstream, handleProtocols: () => 'sip' });
     peers.on('connection', peer => peer.on('message', frame => {
         observed.push(frame.toString());
-        peer.send('SIP/2.0 200 OK\r\nContent-Length: 0\r\n\r\n');
+        if (frame.toString().startsWith('REGISTER ')) peer.send('SIP/2.0 200 OK\r\nContent-Length: 0\r\n\r\n');
     }));
     upstream.listen(0, '127.0.0.1');
     await once(upstream, 'listening');
@@ -96,10 +96,19 @@ test('scopes an authorized WSS registration and denies mismatched origins, expir
     const positive = once(browser, 'message');
     browser.send(register());
     assert.match((await positive)[0].toString(), /^SIP\/2\.0 200/);
+    const [native] = peers.clients;
+    const notificationReply = once(native, 'message');
+    native.send([
+        'NOTIFY sip:client@client.invalid SIP/2.0',
+        'Via: SIP/2.0/WSS switch.example.test;branch=z9hG4bK-fixture-notify',
+        'From: <sip:notify@tenant.example.test>;tag=fixture', 'To: <sip:1101@tenant.example.test>',
+        'Call-ID: fixture-notification', 'CSeq: 1 NOTIFY', 'Content-Length: 0', '', '',
+    ].join('\r\n'));
+    assert.match((await notificationReply)[0].toString(), /^SIP\/2\.0 481/);
     const closure = once(browser, 'close');
     browser.send(register('1102'));
     assert.equal((await closure)[0], 1008);
-    assert.equal(observed.length, 1);
+    assert.equal(observed.length, 2);
     assert.match(observed[0], /Via: SIP\/2\.0\/WSS client\.invalid/);
 
     const shortLived = new WebSocket(url, 'sip', { headers: {
@@ -107,5 +116,5 @@ test('scopes an authorized WSS registration and denies mismatched origins, expir
     } });
     await once(shortLived, 'open');
     await once(shortLived, 'close');
-    assert.equal(observed.length, 1);
+    assert.equal(observed.length, 2);
 });

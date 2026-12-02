@@ -23,6 +23,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'fusionPbx' => PbxMode::fusionPbx(),
+            'browserRegistration' => (bool) config('nexvary.webrtc.browser_registration') && !PbxMode::fusionPbx(),
             'auth' => [
                 'user' => $request->user()?->only(
                     'id', 'name', 'email', 'locale', 'timezone', 'mfa_enabled'

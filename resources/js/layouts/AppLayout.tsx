@@ -13,6 +13,7 @@ import {
 import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
 
 interface PageProps {
+  browserRegistration?: boolean;
   auth: {
     user: { id?: string; name: string; email?: string; role?: string };
     roles?: string[];
@@ -72,7 +73,7 @@ const useTheme = (): [Theme, () => void] => {
 
 // ── Navigation Config ─────────────────────────────────────────────────────
 
-const useNavItems = (unread: { sms: number; email: number; tickets: number }): NavItem[] => {
+const useNavItems = (unread: { sms: number; email: number; tickets: number }, browserRegistration: boolean): NavItem[] => {
   const { t } = useTranslation();
   return [
     {
@@ -121,6 +122,7 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }): N
       icon: 'contactCenter',
       children: [
         { label: t('nav.live_calls'), href: '/call-center/live', icon: 'telephony' },
+        ...(browserRegistration ? [{ label: t('rtc.title'), href: '/rtc/browser', icon: 'telephony' as const }] : []),
         { label: t('nav.call_records'), href: '/call-center/records', icon: FileText },
         { label: t('nav.recordings'), href: '/call-center/recordings', icon: 'recordings' },
         { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents' },
@@ -298,7 +300,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const { auth, flash } = rawProps;
   const pbxStatus = rawProps.pbxStatus ?? { connected: false, active_calls: 0 };
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
-  const navItems = useNavItems(unread);
+  const navItems = useNavItems(unread, rawProps.browserRegistration === true);
   const visibleNavItems = rawProps.fusionPbx
     ? navItems.filter(item => !['#pbx', '/admin/call-freeze'].includes(item.href)).map(item => ({
         ...item,

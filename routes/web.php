@@ -79,6 +79,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::get('/dashboard/metrics', [DashboardController::class, 'metrics'])->name('dashboard.metrics');
     Route::post('/rtc/registration', BrowserRegistrationController::class)
         ->middleware([RequireLocalPbx::class, 'throttle:12,1'])->name('rtc.registration');
+    Route::get('/rtc/browser', [BrowserRegistrationController::class, 'show'])
+        ->middleware(RequireLocalPbx::class)->name('rtc.browser');
 
     Route::middleware('nexvary.admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Admin\GuideController::class, 'index'])->name('index');
