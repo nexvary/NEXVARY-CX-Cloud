@@ -254,6 +254,24 @@ try {
     await switchToNight.click();
     await record('24-about-developer-night');
 
+    await openInformation('contact-developer');
+    await page.getByRole('heading', { name: locale === 'ar' ? 'التواصل مع المطور' : 'Contact Developer' }).waitFor();
+    const website = page.getByRole('link', { name: locale === 'ar' ? 'موقع NEXVARY الرسمي' : 'Official NEXVARY website' });
+    assert.equal(await website.getAttribute('href'), 'https://nexvary.com');
+    await page.getByText(locale === 'ar' ? 'لم يُضبط بريد دعم لهذا التثبيت.' : 'Support email has not been configured for this installation.').waitFor();
+    if (locale === 'ar') {
+        const families = await page.evaluate(async () => {
+            const regular = await document.fonts.load('400 16px Amiri', 'التواصل');
+            const bold = await document.fonts.load('700 16px Amiri', 'المطور');
+            return [getComputedStyle(document.documentElement).fontFamily, regular.length, bold.length];
+        });
+        assert.match(families[0], /^Amiri\b/);
+        assert.ok(families[1] > 0 && families[2] > 0, 'Regular and bold Amiri must both load');
+    }
+    await record('25-contact-developer');
+    await page.getByRole('link', { name: locale === 'ar' ? 'الرجوع إلى صفحة المطور' : 'Back to About Developer' }).click();
+    await page.waitForURL('**/info/developer');
+
     if (view === 'mobile') {
         const toggle = page.locator('button[aria-controls="app-navigation"]');
         if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();

@@ -8,7 +8,7 @@
 #   --domain=FQDN          Required. The public hostname for this instance.
 #   --port=N               HTTP port for the app container (default: 8080).
 #   --skip-nginx           Skip automated Nginx configuration.
-#   --skip-firewall        Skip ufw rule management.
+#   --skip-firewall        Skip optional UFW rules for public services.
 #   --rotate-credentials   Explicitly rotate all service credentials.
 #                          DANGEROUS: existing encrypted data may become unreadable.
 #   --yes                  Non-interactive mode.
@@ -203,9 +203,7 @@ if [[ "$SKIP_FIREWALL" == 'no' ]] && command -v ufw &>/dev/null && ufw status | 
   ufw allow 16384:16484/udp comment 'NEXVARY RTP' 2>/dev/null || true
   ufw allow 80/tcp  comment 'NEXVARY HTTP'    2>/dev/null || true
   ufw allow 443/tcp comment 'NEXVARY HTTPS'   2>/dev/null || true
-  # ESL (8021) must NOT be open to the internet — ACL + ufw both block it
-  ufw deny  8021/tcp comment 'NEXVARY ESL (internal only)' 2>/dev/null || true
-  nx_ok "ufw rules applied (8021 blocked externally)"
+  nx_ok "Optional UFW rules for public services applied"
 fi
 
 # ── Determine installation mode ────────────────────────────────────────────────
@@ -431,6 +429,33 @@ HOOK
 fi
 
 # ── Start the stack ────────────────────────────────────────────────────────────
+nx_step "Applying the FreeSWITCH ESL network boundary"
+if [[ ! -x /usr/sbin/nft ]]; then
+  apt-get update -qq
+  apt-get install -y nftables
+fi
+docker compose --env-file "$ENV_FILE" create --no-build --no-recreate
+bridge_driver="$(docker network inspect nexvary_net --format '{{.Driver}}')"
+[[ "$bridge_driver" == bridge ]] || nx_fatal "The NEXVARY network must use the Docker bridge driver."
+esl_bridge="$(docker network inspect nexvary_net --format '{{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}br-{{slice .Id 0 12}}{{end}}')"
+ip link show dev "$esl_bridge" >/dev/null
+mkdir -p /etc/nexvary
+esl_rules="$(mktemp /etc/nexvary/.esl-firewall.XXXXXX)"
+trap 'rm -f -- "$esl_rules"' EXIT
+bash deploy/esl-firewall.sh "$esl_bridge" > "$esl_rules"
+/usr/sbin/nft --check --file "$esl_rules"
+/usr/sbin/nft --file "$esl_rules"
+install -m 0644 "$esl_rules" /etc/nexvary/esl-firewall.nft
+rm -f -- "$esl_rules"
+trap - EXIT
+install -m 0644 deploy/nexvary-esl-firewall.service /etc/systemd/system/nexvary-esl-firewall.service
+systemctl daemon-reload
+systemctl enable nexvary-esl-firewall.service
+systemctl restart nexvary-esl-firewall.service
+if [[ "$SKIP_FIREWALL" == 'no' ]] && command -v ufw &>/dev/null && ufw status | grep -q 'Status: active'; then
+  ufw insert 1 allow in on "$esl_bridge" to any port 8021 proto tcp comment 'NEXVARY ESL (application bridge)'
+fi
+
 nx_step "Starting NEXVARY CX Cloud stack"
 docker compose --env-file "$ENV_FILE" up --detach --remove-orphans
 nx_ok "Stack started"

@@ -396,6 +396,13 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/about',     fn() => inertia('Info/About'))->name('about');
         Route::get('/help',      fn() => inertia('Info/Help'))->name('help');
         Route::get('/developer', fn() => inertia('Info/Developer'))->name('developer');
+        Route::get('/contact-developer', function () {
+            $email = config('nexvary.developer_contact_email');
+
+            return inertia('Info/ContactDeveloper', [
+                'email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,
+            ]);
+        })->name('contact-developer');
     });
 
 });

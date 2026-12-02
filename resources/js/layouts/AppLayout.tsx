@@ -7,7 +7,7 @@ import {
   ChevronDown,
   Bell, Search, LogOut, User, PhoneCall,
   Menu, X, Radio, Voicemail,
-  FileText, Package, Hash, HelpCircle, Info, Code2, Smartphone,
+  FileText, Package, Hash, HelpCircle, Info, Code2, Mail, Smartphone,
   Sun, Moon, ArrowLeftRight, ShieldOff, Clock, Music
 } from 'lucide-react';
 import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
@@ -200,6 +200,7 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
         { label: t('nav.about_system'), href: '/info/about', icon: Info },
         { label: t('nav.help_faq'), href: '/info/help', icon: HelpCircle },
         { label: t('nav.about_developer'), href: '/info/developer', icon: Code2 },
+        { label: t('nav.contact_developer'), href: '/info/contact-developer', icon: Mail },
       ],
     },
   ];

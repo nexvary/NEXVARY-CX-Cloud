@@ -239,6 +239,7 @@ services:
     # No build: section — this image must come from GHCR.
     # To build locally for development: docker compose -f compose.yaml -f compose.dev.yaml build freeswitch
     network_mode: host
+    entrypoint: ["/bin/bash", "/nexvary-esl-guard.sh"]
     environment:
       DOMAIN: "${DOMAIN:-}"
       FREESWITCH_ESL_PASSWORD: "${FREESWITCH_ESL_PASSWORD:-}"
@@ -249,6 +250,8 @@ services:
       - fs_conf:/etc/freeswitch
       - fs_logs:/var/log/freeswitch
       - fs_recordings:/var/lib/freeswitch/recordings
+      - ./deploy/esl-guard-entrypoint.sh:/nexvary-esl-guard.sh:ro
+      - /run/nexvary-esl:/run/nexvary-esl:ro
     # host networking means no port mapping — FreeSWITCH uses the host's
     # interfaces directly (5060/udp, 5060/tcp, 5061/tcp, 8021/tcp, 5066/tcp,
     # 7443/tcp, RTP 16384-16484/udp)

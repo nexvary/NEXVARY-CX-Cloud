@@ -3,6 +3,7 @@
 return [
     // ── Installation State ────────────────────────────────────────────────
     'installed' => env('NEXVARY_INSTALLED', false),
+    'developer_contact_email' => env('NEXVARY_DEVELOPER_CONTACT_EMAIL'),
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
     'version' => env('NEXVARY_VERSION', '1.0.0'),
 

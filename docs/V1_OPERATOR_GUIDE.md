@@ -72,6 +72,16 @@ For an organization and a completed UTC month, generate an audit checkpoint with
 
 Pruning expired audit detail preserves the checkpoint. The digest covers event identity, attribution, action, resource and creation time. Late entries, deletion and metadata changes require investigation. Store release and incident evidence under their existing access rules.
 
+## Docker ESL boundary
+
+The Docker installer installs `nexvary-esl-firewall.service` and applies its dedicated nftables input table before starting the stack. The table allows TCP 8021 on loopback and on the resolved NEXVARY bridge for IPv4. It drops other inputs on that port. The service records the current boot ID only after successful application. The Compose FreeSWITCH entrypoint requires that stamp. `--skip-firewall` skips optional UFW public-service rules. The ESL boundary still applies.
+
+After changing the NEXVARY bridge, rerun the authorized installer procedure so the service uses the new interface. After any host firewall ruleset replacement, reapply the service and verify `nft list table inet nexvary_esl` before restoring access. An authorized application should reach ESL. An isolated host on another interface should fail to open TCP 8021. The [Docker gate](../.github/workflows/docker-integration-test.yml) includes both probes after a switch restart.
+
+## Developer contact
+
+Set `NEXVARY_DEVELOPER_CONTACT_EMAIL` to a verified support address for this installation. The separate Contact Developer page shows that address and opens the user's mail application. The official website remains available while support email is unconfigured. The application page requests no diagnostic attachments.
+
 ## Private call recording access
 
 The media endpoint serves a tenant's WAV when the authenticated administrator belongs to that tenant and its CDR links the exact file `<recordings root>/<tenant UUID>/<FreeSWITCH call UUID>.wav`. On native hosts, grant the application account traversal and read access to the authorized recording tree while retaining the engine's write access. The application container mounts the recording volume read-only. An alternate canonical recordings root can be configured with `FREESWITCH_RECORDINGS_DIR`. The endpoint supports HTTP byte ranges. Consent, capture and retention policies must be configured by the operator before recording live calls.

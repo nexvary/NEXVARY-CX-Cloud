@@ -20,6 +20,12 @@ TruffleHog 3.100.1 reproduced zero verified findings and two URI verification er
 
 The local matcher regressions and full baseline PR-range scan passed with zero blocking results and two matched fixtures. Hosted qualification requires the repair revision's own checks. The acceptance counts remain 63/226 engineering Verified and 38/75 V1 Verified.
 
+## Phase 0 qualification follow-up
+
+The [qualification record](../V1_CANDIDATE_QUALIFICATION.md#tested-candidate--8ae8930) preserves the ten hosted receipts and lab checks for `8ae8930`. The Docker installer now applies a dedicated host ESL input table and starts FreeSWITCH only after the current boot's guard stamp is present. The integration workflow checks a successful application ESL connection and a dropped TCP connection from another bridge after switch restart. Native host boot qualification remains open.
+
+Arabic web styling now bundles the SIL-licensed Amiri regular and bold subsets. The separate Contact Developer route is authenticated and uses an operator-configured email and the official website. The PHPUnit test covers the authentication boundary and invalid contact metadata. This web checkpoint leaves native Android contact and support transport outside the verified scope.
+
 ## G0.2 Ticket tenant isolation and schema
 
 Tenant-scoped ticket workflows passed.

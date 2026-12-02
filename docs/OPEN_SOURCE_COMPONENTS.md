@@ -5,6 +5,10 @@ studied, adapted, or incorporated into NEXVARY CX Cloud.
 
 ---
 
+## Amiri
+
+The web interface serves the Amiri Arabic WOFF2 subsets at regular and bold weights from Google Fonts Amiri v30. The two local assets carry the SIL Open Font License 1.1. Preserve the bundled notice with redistributions. [Amiri project](https://github.com/aliftype/amiri) · [Bundled notice](../resources/fonts/amiri/OFL.txt)
+
 ## FusionPBX
 
 | Field | Value |

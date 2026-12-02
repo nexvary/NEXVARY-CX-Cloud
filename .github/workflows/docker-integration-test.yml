@@ -276,22 +276,28 @@ jobs:
         timeout-minutes: 60
 
       # ── Start the stack ────────────────────────────────────────────────────
-      - name: Restrict ESL access to the test runner and Docker bridge
+      - name: Install the host ESL firewall tool
         run: |
-          sudo iptables -I INPUT -p tcp --dport 8021 ! -i lo -j DROP
-          sudo iptables -I INPUT -i br-+ -p tcp --dport 8021 -j ACCEPT
-          sudo ip6tables -I INPUT -p tcp --dport 8021 ! -i lo -j DROP
+          if ! command -v nft >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nftables
+          fi
 
       - name: Start Compose stack
         run: |
+          set -euo pipefail
           # Exercise the checked-out entrypoint with the prebuilt FreeSWITCH binary.
           cat > compose.override.yaml <<'YAML'
           services:
             freeswitch:
-              entrypoint: ["/bin/bash", "/docker-entrypoint.sh"]
               volumes:
                 - ./docker/freeswitch/docker-entrypoint.sh:/docker-entrypoint.sh:ro
           YAML
+          docker compose --env-file deploy/.env create --no-build
+          esl_bridge="$(docker network inspect nexvary_net --format '{{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}br-{{slice .Id 0 12}}{{end}}')"
+          bash deploy/esl-firewall.sh "$esl_bridge" | sudo nft -f -
+          sudo install -d -m 0755 /run/nexvary-esl
+          sudo install -m 0444 /proc/sys/kernel/random/boot_id /run/nexvary-esl/boot-id
           docker compose --env-file deploy/.env up --detach --remove-orphans
           echo "Stack started. FS image source: ${FS_IMAGE_SOURCE}"
         timeout-minutes: 5
@@ -1673,3 +1679,34 @@ jobs:
           name: android-live-extension-results
           path: android/app/build/outputs/androidTest-results/
           if-no-files-found: ignore
+
+      - name: Verify TCP boundary and authorized ESL after switch restart
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file deploy/.env)
+          app_image="$("${compose[@]}" images -q app)"
+          probe_network="$(docker network create nexvary-esl-denied)"
+          trap 'docker network rm "$probe_network" >/dev/null' EXIT
+          probe() {
+            "${compose[@]}" exec -T app php scripts/qa-freeswitch.php
+            before=$(sudo nft -j list chain inet nexvary_esl input | jq '[.. | objects | select(has("counter")) | .counter.packets] | add')
+            docker run --rm --network "$probe_network" --add-host host.docker.internal:host-gateway \
+              --entrypoint php "$app_image" -r '
+                if (@stream_socket_client("tcp://host.docker.internal:8021", $code, $error, 3)) {
+                    fwrite(STDERR, "Unexpected ESL TCP connection from the test bridge.\n");
+                    exit(1);
+                }
+              '
+            after=$(sudo nft -j list chain inet nexvary_esl input | jq '[.. | objects | select(has("counter")) | .counter.packets] | add')
+            (( after > before ))
+            echo 'Authorized ESL works and the other bridge is blocked at TCP.'
+          }
+          probe
+          "${compose[@]}" restart freeswitch
+          for attempt in {1..30}; do
+            if "${compose[@]}" exec -T app php scripts/qa-freeswitch.php; then break; fi
+            [[ "$attempt" != 30 ]]
+            sleep 3
+          done
+          probe
