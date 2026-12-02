@@ -462,6 +462,20 @@
   },
   "mobile_pair_devices": "Device management",
   "mobile_pair_devices_active": "Device management pairing code",
+  "device_inventory": {
+    "title": "Paired devices",
+    "refresh": "Refresh",
+    "loading": "Loading paired devices…",
+    "empty": "No devices are paired with this account.",
+    "last_seen": "Last used {{date}}",
+    "never_used": "This device has yet to connect.",
+    "expires": "Expires {{date}}",
+    "revoke": "Revoke",
+    "confirm": "Revoke access for {{name}}?",
+    "revoked": "Device access revoked.",
+    "load_failed": "Paired devices could not be loaded.",
+    "revoke_failed": "Device access could not be revoked."
+  },
   "rate_tables": {
     "title": "Rate tables",
     "create": "New rate table",

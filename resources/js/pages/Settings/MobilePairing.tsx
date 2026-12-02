@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -10,6 +10,81 @@ interface Props {
     payload: string;
     expires_at: string;
     can_pair_organizations?: boolean;
+}
+
+interface PairedDevice {
+    id: number;
+    label: string;
+    last_used_at: string | null;
+    expires_at: string | null;
+}
+
+function DeviceInventory() {
+    const { t, i18n } = useTranslation();
+    const [devices, setDevices] = useState<PairedDevice[] | null>(null);
+    const [revision, setRevision] = useState(0);
+    const [revoking, setRevoking] = useState(false);
+    const [message, setMessage] = useState<{ error: boolean; text: string }>();
+
+    useEffect(() => {
+        const controller = new AbortController();
+        axios.get<{ data: PairedDevice[] }>('/settings/devices/inventory', { signal: controller.signal })
+            .then(({ data }) => setDevices(data.data))
+            .catch(error => {
+                if (!axios.isCancel(error)) setMessage({ error: true, text: 'device_inventory.load_failed' });
+            });
+
+        return () => controller.abort();
+    }, [revision]);
+
+    async function revoke(device: PairedDevice) {
+        if (!window.confirm(t('device_inventory.confirm', { name: device.label }))) return;
+        setRevoking(true);
+        setMessage(undefined);
+        try {
+            await axios.delete(`/settings/devices/${device.id}`, { headers: { Accept: 'application/json' } });
+            setDevices(current => current?.filter(item => item.id !== device.id) ?? null);
+            setMessage({ error: false, text: 'device_inventory.revoked' });
+        } catch {
+            setMessage({ error: true, text: 'device_inventory.revoke_failed' });
+        } finally {
+            setRevoking(false);
+        }
+    }
+
+    const formatDate = (value: string) => new Date(value).toLocaleString(i18n.language);
+
+    return (
+        <section className="nx-card mt-5 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-nx-primary">{t('device_inventory.title')}</h2>
+                <button type="button" className="nx-btn-ghost" disabled={revoking} onClick={() => {
+                    setMessage(undefined);
+                    setDevices(null);
+                    setRevision(current => current + 1);
+                }}>{t('device_inventory.refresh')}</button>
+            </div>
+            {message && <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-red-400' : 'text-sm text-nx-secondary'}>{t(message.text)}</p>}
+            {devices === null && !message && <p role="status" className="text-sm text-nx-muted">{t('device_inventory.loading')}</p>}
+            {devices?.length === 0 && <p className="text-sm text-nx-muted">{t('device_inventory.empty')}</p>}
+            <ul className="divide-y divide-nx">
+                {devices?.map(device => (
+                    <li key={device.id} className="flex items-start justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                            <p className="break-words text-sm font-medium text-nx-primary">{device.label}</p>
+                            <p className="text-xs text-nx-muted">{device.last_used_at
+                                ? t('device_inventory.last_seen', { date: formatDate(device.last_used_at) })
+                                : t('device_inventory.never_used')}</p>
+                            {device.expires_at && <p className="text-xs text-nx-muted">{t('device_inventory.expires', { date: formatDate(device.expires_at) })}</p>}
+                        </div>
+                        <button type="button" className="nx-btn-ghost text-red-400" disabled={revoking} onClick={() => revoke(device)}>
+                            {t('device_inventory.revoke')}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
 }
 
 export default function MobilePairing(standard: Props) {
@@ -212,6 +287,7 @@ export default function MobilePairing(standard: Props) {
                         </button>
                     </div>
                 </div>
+                <DeviceInventory />
             </div>
         </AppLayout>
     );

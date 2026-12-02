@@ -116,3 +116,9 @@ CX02-012 and CX02-013 gained two-party evidence on a managed mandatory-SRTP prof
 Local PHP/PostgreSQL passed 372 tests and 3,024 assertions, with 8 profile tests and 61 assertions on the final profile changes. Two Linphone endpoints independently verified TLS and enrolled on the managed switch. One endpoint registered through an isolated Linux source-NAT router. FreeSWITCH confirmed SRTP, and both packet counters advanced on both legs. The application stored the matching answered tenant CDR over authenticated HTTPS. The lab rejected an untrusted certificate, a plaintext listener connection and a clear RTP offer over TLS. Removing the test profile removed both generated configuration files.
 
 Continue with M05 sessions and devices.
+
+## M05 Web device inventory checkpoint
+
+CX07-005 gained account-scoped web inventory and revocation. The pairing page lists device names and usage dates in English and Arabic. Older device records remain visible. Pairing grants are excluded. The API identifies the requesting device without returning bearer credentials or their hashes. Revocation updates the inventory only after the server confirms it and records an audit event.
+
+Local PHP/PostgreSQL passed 373 tests and 3,041 assertions, including 7 pairing and inventory tests and 61 assertions. The frontend build, type checking, lint and localization passed. Chromium over isolated HTTPS verified Secure, HttpOnly and SameSite session cookies, password and MFA enrollment, Arabic RTL account isolation, and revocation of a live bearer credential. The bearer then received HTTP 401. Android inventory and recovery and concurrent MFA replacement remain in progress.

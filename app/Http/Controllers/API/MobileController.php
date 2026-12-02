@@ -223,25 +223,40 @@ class MobileController extends Controller
 
     public function listDevices(Request $request): JsonResponse
     {
+        $current = $request->user()->currentAccessToken()?->getKey();
         $devices = $request->user()->tokens()
             ->where('name', 'like', 'device-%')
-            ->get(['id', 'name', 'last_used_at', 'expires_at', 'created_at']);
+            ->latest('created_at')->orderByDesc('id')
+            ->get(['id', 'name', 'last_used_at', 'expires_at', 'created_at'])
+            ->map(fn ($device) => [
+                'id' => $device->id,
+                'name' => $device->name,
+                'label' => str_contains($device->name, ': ') ? Str::after($device->name, ': ') : $device->name,
+                'current' => $device->id === $current,
+                'last_used_at' => $device->last_used_at,
+                'expires_at' => $device->expires_at,
+                'created_at' => $device->created_at,
+            ]);
 
-        return response()->json(['data' => $devices]);
+        return response()->json(['data' => $devices])->header('Cache-Control', 'no-store');
     }
 
     public function revokeDevice(Request $request, int $tokenId): JsonResponse
     {
-        $deleted = $request->user()->tokens()
-            ->where('id', $tokenId)
-            ->where('name', 'like', 'device-%')
-            ->delete();
+        $deleted = DB::transaction(function () use ($request, $tokenId) {
+            $deleted = $request->user()->tokens()->whereKey($tokenId)->where('name', 'like', 'device-%')->delete();
+            if ($deleted) {
+                $this->auditManagementPairing($request, 'mobile.device_revoked');
+            }
+
+            return $deleted;
+        });
 
         if (!$deleted) {
             return response()->json(['error' => 'Device token not found'], 404);
         }
 
-        return response()->json(['revoked' => true]);
+        return response()->json(['revoked' => true])->header('Cache-Control', 'no-store');
     }
 
     // ── Pairing flow ──────────────────────────────────────────────────────────
@@ -391,7 +406,7 @@ class MobileController extends Controller
     public function exchangePairingToken(Request $request): JsonResponse
     {
         $request->validate([
-            'device_name' => ['required', 'string', 'max:100'],
+            'device_name' => ['required', 'string', 'max:100', 'regex:/\A[^\p{Cc}]+\z/u'],
             'device_id'   => ['required', 'string', 'max:200'],
         ]);
 
@@ -414,7 +429,7 @@ class MobileController extends Controller
             $abilities = $elevated ? ['mobile', "mobile.{$scope}.manage"] : ['mobile'];
 
             $deviceToken = $user->createToken(
-                'device-' . substr(md5($request->input('device_id')), 0, 8),
+                'device-' . substr(md5($request->input('device_id')), 0, 8) . ': ' . Str::squish($request->input('device_name')),
                 $abilities,
                 $expiresAt,
             );

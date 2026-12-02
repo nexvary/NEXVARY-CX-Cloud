@@ -140,7 +140,10 @@ it('exchanges a real step-up grant for narrow device administration and denies i
     $this->assertDatabaseHas('audit_logs', ['action' => 'mobile.devices.device_enrolled', 'user_id' => $this->admin->id]);
 
     auth()->forgetGuards();
-    $this->withToken($issued)->getJson('/api/mobile/v1/devices')->assertOk()->assertJsonPath('data.0.id', $token->id);
+    $this->withToken($issued)->getJson('/api/mobile/v1/devices')->assertOk()
+        ->assertJsonPath('data.0.id', $token->id)
+        ->assertJsonPath('data.0.current', true)
+        ->assertJsonPath('data.0.label', $this->device['device_name']);
     auth()->forgetGuards();
     $this->getJson('/api/mobile/v1/trunks')->assertForbidden();
 
@@ -153,4 +156,25 @@ it('exchanges a real step-up grant for narrow device administration and denies i
     $this->deleteJson('/api/mobile/v1/devices/'.$token->id)->assertOk()->assertJson(['revoked' => true]);
     auth()->forgetGuards();
     $this->getJson('/api/user')->assertUnauthorized();
+});
+
+it('lists and revokes only devices belonging to the signed-in browser account', function () {
+    $own = $this->admin->createToken('device-prior-format', ['mobile'], now()->addHour());
+    $grant = $this->admin->createToken('pairing-devices', ['mobile.pair', 'mobile.pair.devices'], now()->addMinutes(5));
+    $colleague = User::factory()->create(['tenant_id' => $this->admin->tenant_id]);
+    $foreign = $colleague->createToken('device-other-account', ['mobile']);
+
+    $inventory = $this->actingAs($this->admin)->getJson('/settings/devices/inventory')->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->accessToken->id)
+        ->assertJsonPath('data.0.current', false)->assertJsonPath('data.0.label', 'device-prior-format');
+    expect($inventory->headers->get('Cache-Control'))->toContain('no-store');
+    expect($inventory->getContent())->not->toContain($own->plainTextToken, $own->accessToken->token);
+
+    $this->deleteJson('/settings/devices/'.$grant->accessToken->id)->assertNotFound();
+    $this->deleteJson('/settings/devices/'.$foreign->accessToken->id)->assertNotFound();
+    $this->deleteJson('/settings/devices/'.$own->accessToken->id)->assertOk()->assertJsonPath('revoked', true);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'mobile.device_revoked', 'user_id' => $this->admin->id]);
+    $this->assertModelExists($grant->accessToken);
+    $this->assertModelExists($foreign->accessToken);
+    $this->assertModelMissing($own->accessToken);
 });
