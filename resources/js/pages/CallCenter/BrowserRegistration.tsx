@@ -20,6 +20,9 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   const [callPhase, setCallPhase] = useState<CallPhase>('idle');
   const [caller, setCaller] = useState('');
   const [muted, setMuted] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [holdFailed, setHoldFailed] = useState(false);
   const [toneFailed, setToneFailed] = useState(false);
   const current = useRef<UserAgent | null>(null);
   const call = useRef<Inviter | Invitation | null>(null);
@@ -49,6 +52,9 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
     setCallPhase('idle');
     setCaller('');
     setMuted(false);
+    setHeld(false);
+    setHolding(false);
+    setHoldFailed(false);
     setToneFailed(false);
     if (remoteAudio.current) remoteAudio.current.srcObject = null;
   }
@@ -114,8 +120,41 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
     const tracks = handler?.localMediaStream?.getAudioTracks() ?? [];
     if (!tracks.length) return;
     const next = !muted;
-    for (const track of tracks) track.enabled = !next;
+    for (const track of tracks) track.enabled = !next && !held;
     setMuted(next);
+  }
+
+  async function toggleHold() {
+    const active = call.current;
+    if (!active || active.state !== 'Established' || holding) return;
+    const next = !held;
+    const options = active.sessionDescriptionHandlerOptionsReInvite as Web.SessionDescriptionHandlerOptions;
+    active.sessionDescriptionHandlerOptionsReInvite = { ...options, hold: next } as Web.SessionDescriptionHandlerOptions;
+    setHolding(true);
+    setHoldFailed(false);
+
+    const reject = () => {
+      if (call.current !== active) return;
+      active.sessionDescriptionHandlerOptionsReInvite = options;
+      setHolding(false);
+      setHoldFailed(true);
+    };
+    try {
+      await active.invite({ requestDelegate: {
+        onAccept: () => {
+          if (call.current !== active) return;
+          const handler = active.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
+          for (const track of handler?.localMediaStream.getAudioTracks() ?? []) track.enabled = !next && !muted;
+          for (const track of handler?.remoteMediaStream.getAudioTracks() ?? []) track.enabled = !next;
+          setHeld(next);
+          setHolding(false);
+        },
+        onReject: reject,
+        onRedirect: reject,
+      } });
+    } catch {
+      reject();
+    }
   }
 
   function sendTone(digit: string) {
@@ -256,10 +295,14 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
             )}
             {callPhase === 'connected' && (
               <>
-                <button type="button" className="nx-btn-secondary" aria-pressed={muted} onClick={toggleMute}>
+                <button type="button" className="nx-btn-secondary" aria-pressed={muted} disabled={holding} onClick={toggleMute}>
                   {t('rtc.mute')}
                 </button>
-                <fieldset className="grid grid-cols-3 gap-2">
+                <button type="button" className="nx-btn-secondary" aria-pressed={held} disabled={holding} onClick={toggleHold}>
+                  {t('rtc.hold')}
+                </button>
+                {holdFailed && <p role="alert" className="text-sm text-nx-secondary">{t('rtc.hold_failed')}</p>}
+                <fieldset className="grid grid-cols-3 gap-2" disabled={held || holding}>
                   <legend>{t('rtc.keypad')}</legend>
                   {'123456789*0#'.split('').map(digit => (
                     <button key={digit} type="button" className="nx-btn-secondary" onClick={() => sendTone(digit)}>

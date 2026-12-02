@@ -196,7 +196,7 @@ CX01–CX13 retains the requirement IDs and scoped engineering status. See the [
 | CX09-007 | Core PBX without AI | Verified | Accepted for scoped tests | [D9] | — |
 | CX09-008 | SDP, ICE, STUN, TURN, DTLS and SRTP | Partial | Local browser relay accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-incoming-browser-calls) | Verify external network compatibility. |
 | CX09-009 | Microphone permissions and audio device selection | Missing | — | [T] | Implement and verify. |
-| CX09-010 | Browser incoming/outgoing, hold, mute, transfer and hangup | Partial | Incoming and outgoing calls, mute, keypad and hangup accepted | [T], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-incoming-browser-calls) | Verify hold and transfer. |
+| CX09-010 | Browser incoming/outgoing, hold, mute, transfer and hangup | Partial | Incoming and outgoing calls, mute, keypad, hold and hangup accepted | [T], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-hold-and-resume) | Verify transfer. |
 | CX09-011 | Browser reconnection, registration and call quality metrics | Missing | — | [T] | Implement and verify. |
 | CX09-012 | Optional AI speech output, summaries and agent assistance | Missing | — | [T] | Implement and verify. |
 | CX09-013 | Optional AI isolation, secure credentials, cost and usage limits | Missing | — | [T] | Implement and verify. |

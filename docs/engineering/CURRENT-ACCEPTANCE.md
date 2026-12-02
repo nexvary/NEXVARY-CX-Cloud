@@ -145,3 +145,7 @@ Chromium verified microphone mute and restore during an outbound call. The isola
 ## M13 Incoming browser calls
 
 Incoming calls, decline, hangup and two-way protected audio passed in the isolated lab. Two Chromium participants also called each other through the switch over local relays. PHP passed 390 tests and 3,516 assertions. Four RTC tests and frontend checks passed. Hold, reconnect, revocation and external networks remain open.
+
+## M13 Hold and resume
+
+Chromium verified hold and resume from both sides of a call in the isolated switch lab. Protected audio resumed in both directions. RTC and frontend checks passed. Reconnect, revocation and transfer remain open.

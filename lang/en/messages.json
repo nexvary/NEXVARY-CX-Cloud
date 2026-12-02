@@ -633,7 +633,9 @@
     "tone_failed": "Could not send a tone.",
     "call_ringing": "Incoming call",
     "answer": "Answer",
-    "decline": "Decline"
+    "decline": "Decline",
+    "hold": "Hold call",
+    "hold_failed": "Could not change the hold state."
   },
   "recordings": {
     "retention_days": "Recording retention in days",

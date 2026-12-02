@@ -101,5 +101,18 @@ test('accepts only a protected incoming call for the registered browser and pres
     assert.equal(dialing.upstreamRequest(message('ACK ' + clientContact + ' SIP/2.0', {
         ...fields, sequence: '4 ACK', to: toBrowser + ';tag=browser', sdp: '',
     })), true);
-    assert.match(dialing.disconnectRequests()[0], /^BYE sip:switch@switch.example.test/);
+    const update = 'INVITE ' + nativeContact + ' SIP/2.0';
+    const updateFields = {
+        from: toBrowser + ';tag=browser', to: fromSwitch, sequence: '1 INVITE',
+        sdp: fields.sdp + 'a=sendonly\r\n',
+    };
+    assert.equal(dialing.clientRequest(message(update, updateFields)), true);
+    assert.equal(dialing.clientRequest(message(update, { ...updateFields, sequence: '2 INVITE' })), false);
+    assert.equal(dialing.response(message('SIP/2.0 200 OK', updateFields)), true);
+    assert.equal(dialing.clientRequest(message('ACK ' + nativeContact + ' SIP/2.0', {
+        ...updateFields, sequence: '1 ACK', sdp: '',
+    })), true);
+    const bye = dialing.disconnectRequests()[0];
+    assert.match(bye, /^BYE sip:switch@switch.example.test/);
+    assert.match(bye, /^CSeq: 2 BYE/m);
 });

@@ -70,6 +70,10 @@ function createDialing(grant, authorize, rejectIncoming) {
             || !authorize(message, grant) || message.getHeaders('Route').length || message.getHeaders('Record-Route').length) return false;
         const sequence = cseq(message);
         if (sequence?.method !== message.method) return false;
+        if (message.method === 'INVITE' && remoteTag(message)) return newOffer(message, sequence, false);
+        if (message.method === 'ACK' && call?.renegotiation?.fromPeer === false) {
+            if (finishOffer(message, sequence, false)) return true;
+        }
         if (message.method === 'INVITE') {
             if (remoteTag(message) || !localTag(message) || !message.callId || !secureAudio(message)
                 || !/^z9hG4bK[-.A-Za-z0-9]+$/.test(message.via?.branch ?? '')
@@ -83,7 +87,7 @@ function createDialing(grant, authorize, rejectIncoming) {
             call = {
                 id: message.callId, sequence: sequence.id, localTag: localTag(message),
                 target: message.ruri.toString(), clientContact: registration.contact, answered: false,
-                from: message.getHeader('From'), to: message.getHeader('To'),
+                from: message.getHeader('From'), to: message.getHeader('To'), localSequence: Number(sequence.id),
                 via: message.getHeader('Via').replace(/^SIP\/2\.0\/WS(?=\s)/i, 'SIP/2.0/WSS'),
             };
             return true;
@@ -100,7 +104,7 @@ function createDialing(grant, authorize, rejectIncoming) {
         }
         if (message.method === 'BYE' && call.answered && remoteTag(message) === call.remoteTag
             && message.ruri?.toString() === call.contact) {
-            if (call.ending || (!call.incoming && Number(sequence.id) <= Number(call.sequence))) return false;
+            if (call.ending || Number(sequence.id) <= (call.localSequence ?? 0)) return false;
             call.ending = sequence.id;
             return true;
         }
@@ -117,6 +121,7 @@ function createDialing(grant, authorize, rejectIncoming) {
             return true;
         }
         if (!call || message.callId !== call.id || localTag(message) !== call.localTag) return false;
+        if (matchingOfferResponse(message, sequence, false)) return offerResponse(message);
         if (!call.incoming && sequence?.method === 'INVITE' && sequence.id === call.sequence) {
             if (status < 200 && message.body && !secureAudio(message)) return false;
             if (status >= 200 && status < 300) {
@@ -143,6 +148,10 @@ function createDialing(grant, authorize, rejectIncoming) {
 
     function upstreamRequest(message) {
         const sequence = cseq(message);
+        if (message.method === 'INVITE' && remoteTag(message)) return newOffer(message, sequence, true);
+        if (message.method === 'ACK' && call?.renegotiation?.fromPeer === true) {
+            if (finishOffer(message, sequence, true)) return true;
+        }
         if (rejectIncoming && registered && message.method === 'INVITE' && sequence?.method === 'INVITE') {
             const target = flowContact(message.ruri);
             const contact = contactTarget(message);
@@ -152,7 +161,7 @@ function createDialing(grant, authorize, rejectIncoming) {
             call = {
                 incoming: message, id: message.callId, sequence: sequence.id,
                 remoteTag: tag, contact, clientContact: target, answered: false,
-                via: registration.via, dialogTo: message.getHeader('From'),
+                via: registration.via, dialogTo: message.getHeader('From'), peerSequence: Number(sequence.id),
             };
             return true;
         }
@@ -162,6 +171,7 @@ function createDialing(grant, authorize, rejectIncoming) {
                 || (message.method === 'ACK' && remoteTag(message) !== call.localTag)) return false;
             if (message.method === 'CANCEL' && call.answered) return false;
             if (message.method === 'ACK' && call.failed) call = undefined;
+            else if (message.method === 'ACK' && call.answered) call.acked = true;
             return true;
         }
         if (message.method !== 'BYE' || sequence?.method !== 'BYE' || !call?.answered || call.id !== message.callId
@@ -174,6 +184,7 @@ function createDialing(grant, authorize, rejectIncoming) {
 
     function clientResponse(message) {
         const sequence = cseq(message);
+        if (matchingOfferResponse(message, sequence, true)) return offerResponse(message);
         if (call?.incoming && ['INVITE', 'CANCEL'].includes(sequence?.method) && sequence.id === call.sequence
             && message.callId === call.id && localTag(message) === call.remoteTag
             && browserIdentity(message.to?.uri)) {
@@ -201,6 +212,46 @@ function createDialing(grant, authorize, rejectIncoming) {
         return true;
     }
 
+    function dialogTags(message, fromPeer) {
+        return call?.id === message.callId
+            && localTag(message) === (fromPeer ? call.remoteTag : call.localTag)
+            && remoteTag(message) === (fromPeer ? call.localTag : call.remoteTag);
+    }
+
+    function dialogTarget(message, fromPeer) {
+        return fromPeer ? flowContact(message.ruri) === call.clientContact : message.ruri?.toString() === call.contact;
+    }
+
+    function newOffer(message, sequence, fromPeer) {
+        if (!registered || !call?.answered || !call.acked || call.renegotiation || sequence?.method !== 'INVITE' || !dialogTags(message, fromPeer)
+            || !dialogTarget(message, fromPeer) || !secureAudio(message, fromPeer || Boolean(call.incoming))
+            || message.getHeaders('Route').length || message.getHeaders('Record-Route').length) return false;
+        const sequenceProperty = fromPeer ? 'peerSequence' : 'localSequence';
+        if (Number(sequence.id) <= (call[sequenceProperty] ?? 0)) return false;
+        call[sequenceProperty] = Number(sequence.id);
+        call.renegotiation = { sequence: sequence.id, fromPeer, final: false };
+        return true;
+    }
+
+    function matchingOfferResponse(message, sequence, fromPeer) {
+        return call?.renegotiation?.fromPeer === fromPeer && sequence?.method === 'INVITE'
+            && sequence.id === call.renegotiation.sequence && dialogTags(message, fromPeer);
+    }
+
+    function offerResponse(message) {
+        if (message.body && !secureAudio(message, Boolean(call.incoming) || !call.renegotiation.fromPeer)) return false;
+        if (message.statusCode >= 200 && message.statusCode < 300 && !message.body) return false;
+        if (message.statusCode >= 200) call.renegotiation.final = true;
+        return true;
+    }
+
+    function finishOffer(message, sequence, fromPeer) {
+        if (!call?.renegotiation?.final || sequence?.method !== 'ACK' || sequence.id !== call.renegotiation.sequence
+            || !dialogTags(message, fromPeer) || !dialogTarget(message, fromPeer) || message.body) return false;
+        delete call.renegotiation;
+        return true;
+    }
+
     function disconnectRequests() {
         if (!call || call.ending || call.remoteEnding || call.failed || call.challenged) return [];
         const request = (method, target, sequence, to, via) => [
@@ -222,7 +273,7 @@ function createDialing(grant, authorize, rejectIncoming) {
             closing.push(request('ACK', call.contact, call.sequence, call.dialogTo, freshVia()));
             call.acked = true;
         }
-        call.ending = call.incoming ? '1' : String(Number(call.sequence) + 1);
+        call.ending = String((call.localSequence ?? 0) + 1);
         closing.push(request('BYE', call.contact, call.ending, call.dialogTo, freshVia()));
         return closing;
     }
