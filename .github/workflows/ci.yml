@@ -257,6 +257,11 @@ jobs:
       - name: Lint installer
         run: shellcheck INSTALL-NEXVARY.sh UPDATE-NEXVARY.sh
 
+      - name: Check native uninstall
+        run: |
+          shellcheck -x installer/nexvary-uninstall.sh installer/lib/uninstall.sh installer/tests/test-uninstall.sh
+          bash installer/tests/test-uninstall.sh
+
   # ── All Checks Pass ─────────────────────────────────────────────────────
   all-checks:
     name: All Checks

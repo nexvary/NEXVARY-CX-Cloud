@@ -6,15 +6,15 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 | Status | Count |
 | --- | ---: |
-| Missing | 38 |
-| Partial | 121 |
+| Missing | 37 |
+| Partial | 122 |
 | Implemented | 0 |
 | Verified | 63 |
 | Blocked | 4 |
 
 | Group | Missing | Partial | Implemented | Verified | Blocked |
 | --- | --- | --- | --- | --- | --- |
-| CX01 | CX01-015 | CX01-003, CX01-004 | — | CX01-001, CX01-002, CX01-005, CX01-006, CX01-007, CX01-008, CX01-009, CX01-010, CX01-011, CX01-012, CX01-013, CX01-014, CX01-016, CX01-017, CX01-018 | — |
+| CX01 | — | CX01-003, CX01-004, CX01-015 | — | CX01-001, CX01-002, CX01-005, CX01-006, CX01-007, CX01-008, CX01-009, CX01-010, CX01-011, CX01-012, CX01-013, CX01-014, CX01-016, CX01-017, CX01-018 | — |
 | CX02 | — | CX02-001, CX02-004, CX02-007, CX02-008, CX02-009, CX02-011, CX02-012, CX02-013, CX02-014, CX02-016, CX02-017 | — | CX02-002, CX02-003, CX02-005, CX02-006, CX02-010, CX02-015, CX02-018, CX02-019, CX02-020, CX02-022, CX02-023, CX02-024, CX02-025 | CX02-021 |
 | CX03 | CX03-011, CX03-012 | CX03-001, CX03-003, CX03-005, CX03-007, CX03-009, CX03-010, CX03-013, CX03-015 | — | CX03-002, CX03-004, CX03-006, CX03-008, CX03-014 | — |
 | CX04 | CX04-015, CX04-016, CX04-017 | CX04-001, CX04-002, CX04-003, CX04-004, CX04-005, CX04-006, CX04-009, CX04-010, CX04-011, CX04-013, CX04-014 | — | CX04-007, CX04-008, CX04-012 | — |
@@ -43,6 +43,8 @@ M18 isolated SIP deposit and protected playback verified CX04-012. Scoped native
 M18 tenant fax inboxes, native reception and authorized TIFF delivery advanced CX05. Isolated SIP T.38 and G.711 fallback verified CX05-006. Scoped native TIFF and converted PDF downloads verified CX05-007. Local PDF fax delivery and retry verified CX05-002 and CX05-004. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-local-outbound-fax-and-retry)
 
 M18 isolated SMTP fax and voicemail notices advanced CX05-005 and CX06-007. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-fax-and-voicemail-smtp-notices)
+
+M19 native detachment and fixture rollback advanced CX01-015. [Current result](engineering/CURRENT-ACCEPTANCE.md#m19-native-installation-detachment)
 
 ## Historical evidence index
 

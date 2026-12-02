@@ -113,6 +113,10 @@ Verify the services:
 systemctl status nexvary-queue nexvary-scheduler.timer nginx postgresql redis-server freeswitch
 ```
 
+## Detaching the native installation
+
+Run `sudo nexvary uninstall --dry-run` to review the managed systemd units and Nginx configuration. Run `sudo nexvary uninstall --apply` to detach them and retain a protected configuration snapshot. The application tree, database, media, backups, certificates and shared services stay in place. Use the native installer to recreate the managed units when reinstalling.
+
 ## Android APK
 
 The matching debug APK is published as the `nexvary-cx-debug-apk` artifact

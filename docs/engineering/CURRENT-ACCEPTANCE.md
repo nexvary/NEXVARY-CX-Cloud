@@ -301,3 +301,7 @@ The hosted frontend job previously stopped because the RTC bridge dependencies w
 ## M18 Fax and voicemail SMTP notices
 
 An isolated SMTP server received one Arabic notice for each service after a verified administrator opted in. A replay added no delivery. The notices contain generic text, and document access remains in the scoped application. Fax tests covered denied foreign subscription, failed receipts, prior receipts and changed recipient addresses. PHP passed 440 tests and 4,737 assertions. General SMTP and IMAP inbox workflows remain open.
+
+## M19 Native installation detachment
+
+A disposable installation fixture passed dry run, refusal of an overridden unit, rollback after Nginx validation failure, application data preservation and repeat application. The installer unit writers recreated the queue and scheduler. ShellCheck passed. Full host reinstall and recovery acceptance remain open.
