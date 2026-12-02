@@ -2,6 +2,7 @@ package com.nexvary.cx.di
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.nexvary.cx.data.CredentialRepository
+import com.nexvary.cx.data.CrmContactsApiService
 import com.nexvary.cx.data.CredentialStore
 import com.nexvary.cx.data.DeviceApiService
 import com.nexvary.cx.data.IvrApiService
@@ -89,6 +90,11 @@ object NetworkModule {
     @Singleton
     fun provideSmsInboxApiService(retrofit: Retrofit): SmsInboxApiService =
         retrofit.create(SmsInboxApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideCrmContactsApiService(retrofit: Retrofit): CrmContactsApiService =
+        retrofit.create(CrmContactsApiService::class.java)
 
     @Provides
     @Singleton

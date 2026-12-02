@@ -267,4 +267,22 @@
     <string name="sms_inbox_delivery_failed">فشل الإرسال</string>
     <string name="sms_inbox_unconfirmed">التسليم غير مؤكّد</string>
     <string name="sms_inbox_failed">تعذّر تحميل الرسائل النصية.</string>
+    <string name="crm_contacts_title">جهات اتصال العملاء</string>
+    <string name="crm_contacts_back">رجوع</string>
+    <string name="crm_contacts_retry">إعادة المحاولة</string>
+    <string name="crm_contacts_more">عرض المزيد</string>
+    <string name="crm_contacts_empty">لا توجد جهات اتصال</string>
+    <string name="crm_contacts_search">البحث في جهات الاتصال</string>
+    <string name="crm_contacts_new">جهة اتصال جديدة</string>
+    <string name="crm_contacts_edit">تعديل جهة الاتصال</string>
+    <string name="crm_contacts_save">حفظ جهة الاتصال</string>
+    <string name="crm_contacts_name">الاسم</string>
+    <string name="crm_contacts_email">البريد الإلكتروني</string>
+    <string name="crm_contacts_phone">الهاتف</string>
+    <string name="crm_contacts_company">الشركة</string>
+    <string name="crm_contacts_notes">الملاحظات</string>
+    <string name="crm_contacts_enabled">جهة اتصال نشطة</string>
+    <string name="crm_contacts_inactive">جهة اتصال غير نشطة</string>
+    <string name="crm_contacts_load_failed">تعذّر تحميل جهات الاتصال.</string>
+    <string name="crm_contacts_save_failed">تعذّر حفظ جهة الاتصال.</string>
 </resources>

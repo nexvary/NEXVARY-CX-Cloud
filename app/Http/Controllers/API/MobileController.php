@@ -91,6 +91,7 @@ class MobileController extends Controller
                 'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Recordings->ability()),
                 'sms_inbox' => $user->tenant_id !== null,
+                'crm_contacts' => $user->tenant_id !== null,
                 'platform_diagnostics' => $platform,
             ],
             'monitoring' => $platform ? $monitor->latest() : [

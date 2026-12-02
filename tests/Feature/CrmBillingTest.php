@@ -319,3 +319,24 @@ it('shows legacy messages and calls only for a unique phone within the contact o
     $this->patch(route('crm.contacts.update', $contact), ['name' => $contact->name, 'phone' => str_repeat('7', 31)])
         ->assertSessionHasErrors('phone');
 });
+
+it('supports scoped mobile contact search, creation, details and editing', function () {
+    [$tenant, $actor] = crmAdmin();
+    [$foreign] = crmAdmin();
+    $outside = Contact::create(['tenant_id' => $foreign->id, 'name' => 'Foreign mobile fixture', 'company' => 'Shared fixture']);
+    $this->getJson('/api/mobile/v1/crm/contacts')->assertUnauthorized();
+    $this->withToken($actor->createToken('Fixture CRM', ['mobile'])->plainTextToken)
+        ->getJson('/api/mobile/v1/status?include=details')->assertOk()->assertJsonPath('capabilities.crm_contacts', true);
+    $own = $this->postJson('/api/mobile/v1/crm/contacts', [
+        'name' => 'Native scoped fixture', 'phone' => '+12025550171', 'company' => 'Shared fixture',
+        'notes' => 'Synthetic CRM note', 'tenant_id' => $foreign->id,
+    ])->assertCreated()->assertJsonMissingPath('tenant_id')->json('id');
+    expect(Contact::forTenant($tenant->id)->sole()->id)->toBe($own);
+    $this->getJson('/api/mobile/v1/crm/contacts?search=shared%20fixture')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $own)->assertJsonMissingPath('data.0.notes');
+    $this->getJson('/api/mobile/v1/crm/contacts/'.$own)->assertOk()->assertJsonPath('notes', 'Synthetic CRM note');
+    $this->patchJson('/api/mobile/v1/crm/contacts/'.$own, ['name' => 'Updated native fixture', 'phone' => '', 'enabled' => false])
+        ->assertOk()->assertJsonPath('phone', null)->assertJsonPath('enabled', false);
+    $this->getJson('/api/mobile/v1/crm/contacts/'.$outside->id)->assertNotFound();
+    $this->patchJson('/api/mobile/v1/crm/contacts/'.$outside->id, ['name' => 'Foreign update'])->assertNotFound();
+});

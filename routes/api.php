@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\API\MobileController;
+use App\Http\Controllers\CRM\ContactController;
 use App\Http\Controllers\PBX\ActiveCallController;
 use App\Http\Controllers\PBX\BrowserRegistrationController;
 use App\Http\Controllers\PBX\CallRecordController;
@@ -146,6 +147,10 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     // SMS — tenant isolation enforced via BelongsToTenant global scope
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');
     Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->name('sms.messages');
+    Route::get('/crm/contacts', [ContactController::class, 'mobileIndex'])->name('contacts.index');
+    Route::post('/crm/contacts', [ContactController::class, 'mobileStore'])->name('contacts.create');
+    Route::get('/crm/contacts/{contact}', [ContactController::class, 'mobileShow'])->whereUuid('contact')->name('contacts.show');
+    Route::patch('/crm/contacts/{contact}', [ContactController::class, 'mobileUpdate'])->whereUuid('contact')->name('contacts.update');
 
     // Dedicated device management grants and existing administrator tokens.
     Route::get('/devices',           [MobileController::class, 'listDevices'])

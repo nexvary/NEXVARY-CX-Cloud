@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.nexvary.cx.ui.call.ActiveCallScreen
 import com.nexvary.cx.ui.dialer.DialerScreen
+import com.nexvary.cx.ui.server.CrmContactsScreen
 import com.nexvary.cx.ui.server.ExtensionsScreen
 import com.nexvary.cx.ui.server.GatewaysScreen
 import com.nexvary.cx.ui.server.IvrScreen
@@ -32,6 +33,7 @@ sealed class Route(val path: String) {
     object Operator : Route("operator")
     object Recordings : Route("recordings")
     object SmsInbox : Route("sms_inbox")
+    object CrmContacts : Route("crm_contacts")
 }
 
 @Composable
@@ -63,6 +65,7 @@ fun NavGraph() {
                 onOperator = { navController.navigate(Route.Operator.path) },
                 onRecordings = { navController.navigate(Route.Recordings.path) },
                 onSmsInbox = { navController.navigate(Route.SmsInbox.path) },
+                onCrmContacts = { navController.navigate(Route.CrmContacts.path) },
             )
         }
         composable(Route.Gateways.path) {
@@ -91,6 +94,9 @@ fun NavGraph() {
         }
         composable(Route.SmsInbox.path) {
             SmsInboxScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Route.CrmContacts.path) {
+            CrmContactsScreen(onBack = { navController.popBackStack() })
         }
         composable(Route.Extensions.path) {
             ExtensionsScreen(onBack = { navController.popBackStack() })

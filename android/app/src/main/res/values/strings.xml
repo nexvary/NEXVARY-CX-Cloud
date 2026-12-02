@@ -273,4 +273,22 @@
     <string name="sms_inbox_delivery_failed">Failed</string>
     <string name="sms_inbox_unconfirmed">Delivery unconfirmed</string>
     <string name="sms_inbox_failed">Could not load SMS.</string>
+    <string name="crm_contacts_title">CRM contacts</string>
+    <string name="crm_contacts_back">Back</string>
+    <string name="crm_contacts_retry">Retry</string>
+    <string name="crm_contacts_more">Show more</string>
+    <string name="crm_contacts_empty">No contacts</string>
+    <string name="crm_contacts_search">Search contacts</string>
+    <string name="crm_contacts_new">New contact</string>
+    <string name="crm_contacts_edit">Edit contact</string>
+    <string name="crm_contacts_save">Save contact</string>
+    <string name="crm_contacts_name">Name</string>
+    <string name="crm_contacts_email">Email</string>
+    <string name="crm_contacts_phone">Phone</string>
+    <string name="crm_contacts_company">Company</string>
+    <string name="crm_contacts_notes">Notes</string>
+    <string name="crm_contacts_enabled">Active contact</string>
+    <string name="crm_contacts_inactive">Inactive contact</string>
+    <string name="crm_contacts_load_failed">Could not load contacts.</string>
+    <string name="crm_contacts_save_failed">Could not save the contact.</string>
 </resources>

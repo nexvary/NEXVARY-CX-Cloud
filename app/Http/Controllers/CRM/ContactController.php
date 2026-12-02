@@ -7,6 +7,8 @@ use App\Models\CallRecord;
 use App\Models\Contact;
 use App\Models\SmsConversation;
 use App\Services\CRM\CrmTenant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,14 +25,8 @@ class ContactController extends Controller
     public function index(Request $request): Response
     {
         $tenantId = $this->tenantId($request);
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:255']]);
-        $search = trim($filters['search'] ?? '');
-        $query = Contact::forTenant($tenantId)->latest();
-        if ($search !== '') {
-            $pattern = '%'.$search.'%';
-            $query->where(fn ($q) => $q->whereLike('name', $pattern)
-                ->orWhereLike('email', $pattern)->orWhereLike('phone', $pattern)->orWhereLike('company', $pattern));
-        }
+        $search = $this->search($request);
+        $query = $this->contactQuery($tenantId, $search);
 
         return Inertia::render('CRM/Contacts/Index', [
             'contacts' => $query->paginate(30)->withQueryString(),
@@ -95,6 +91,67 @@ class ContactController extends Controller
         $contact->delete();
 
         return redirect()->route('crm.contacts.index')->with('success', __('messages.contact_deleted'));
+    }
+
+    public function mobileIndex(Request $request): JsonResponse
+    {
+        $query = $this->contactQuery($this->mobileTenant($request), $this->search($request));
+
+        return response()->json($query->paginate(25, ['id', 'name', 'company', 'enabled']));
+    }
+
+    public function mobileShow(Request $request, Contact $contact): JsonResponse
+    {
+        abort_unless($contact->tenant_id === $this->mobileTenant($request), 404);
+
+        return response()->json($this->mobileFields($contact));
+    }
+
+    public function mobileStore(Request $request): JsonResponse
+    {
+        $contact = Contact::create($this->validated($request) + ['tenant_id' => $this->mobileTenant($request)]);
+
+        return response()->json($this->mobileFields($contact->refresh()), 201);
+    }
+
+    public function mobileUpdate(Request $request, Contact $contact): JsonResponse
+    {
+        abort_unless($contact->tenant_id === $this->mobileTenant($request), 404);
+        $contact->update($this->validated($request));
+
+        return response()->json($this->mobileFields($contact));
+    }
+
+    private function mobileTenant(Request $request): string
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403);
+
+        return $tenantId;
+    }
+
+    private function mobileFields(Contact $contact): array
+    {
+        return $contact->only(['id', 'name', 'email', 'phone', 'company', 'notes', 'enabled']);
+    }
+
+    private function search(Request $request): string
+    {
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:255']]);
+
+        return trim($filters['search'] ?? '');
+    }
+
+    private function contactQuery(string $tenantId, string $search): Builder
+    {
+        $query = Contact::forTenant($tenantId)->latest();
+        if ($search !== '') {
+            $pattern = '%'.$search.'%';
+            $query->where(fn ($q) => $q->whereLike('name', $pattern)
+                ->orWhereLike('email', $pattern)->orWhereLike('phone', $pattern)->orWhereLike('company', $pattern));
+        }
+
+        return $query;
     }
 
     public function export(Request $request): StreamedResponse

@@ -42,6 +42,7 @@ fun ServerScreen(
     onOperator: () -> Unit = {},
     onRecordings: () -> Unit = {},
     onSmsInbox: () -> Unit = {},
+    onCrmContacts: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -205,6 +206,9 @@ fun ServerScreen(
             }
             if (capabilities?.smsInbox == true) {
                 OutlinedButton(onClick = onSmsInbox) { Text(stringResource(R.string.sms_inbox_title)) }
+            }
+            if (capabilities?.crmContacts == true) {
+                OutlinedButton(onClick = onCrmContacts) { Text(stringResource(R.string.crm_contacts_title)) }
             }
             Spacer(Modifier.height(12.dp))
         }

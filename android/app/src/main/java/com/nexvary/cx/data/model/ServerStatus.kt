@@ -36,6 +36,7 @@ data class ServerCapabilities(
     @SerialName("call_management") val callManagement: Boolean = false,
     @SerialName("recording_playback") val recordingPlayback: Boolean = false,
     @SerialName("sms_inbox") val smsInbox: Boolean = false,
+    @SerialName("crm_contacts") val crmContacts: Boolean = false,
     @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 
