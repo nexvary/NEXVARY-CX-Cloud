@@ -19,7 +19,10 @@ export default function FaxIndex({ inboxes, available }: { inboxes: FaxPage<FaxI
   return (
     <AppLayout title={title}>
       <Head title={title} />
-      <header className="nx-page-header"><h1 className="nx-page-title">{title}</h1></header>
+      <header className="nx-page-header flex flex-wrap items-center justify-between gap-3">
+        <h1 className="nx-page-title">{title}</h1>
+        <Link href="/pbx/fax/outbox" className="nx-btn-secondary">{t('fax.outbox')}</Link>
+      </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
         {available ? <form onSubmit={submit} className="nx-card flex flex-wrap items-end gap-3 p-4">
           <div className="min-w-0 grow">

@@ -16,7 +16,7 @@ class FaxInbox
 
     public function available(): bool
     {
-        $root = $this->root();
+        $root = $this->storageRoot();
 
         return $root !== null && is_writable($root);
     }
@@ -92,14 +92,14 @@ class FaxInbox
 
     private function directory(string $tenant, string $inbox): string
     {
-        $root = $this->root();
+        $root = $this->storageRoot();
         abort_unless($root !== null, 503, __('fax.storage_unavailable'));
         abort_unless(Str::isUuid($tenant) && Str::isUuid($inbox), 404);
 
         return $root.'/'.$tenant.'/'.$inbox;
     }
 
-    private function root(): ?string
+    public function storageRoot(): ?string
     {
         $root = rtrim((string) config('nexvary.freeswitch.fax_dir'), '/');
 

@@ -102,6 +102,11 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
         Route::get('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'index'])->name('fax.index');
+        Route::get('/fax/outbox', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'index'])->name('fax.outbox');
+        Route::post('/fax/outbox', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'store'])
+            ->middleware('throttle:6,1,pbx-fax-outbox:')->name('fax.outbox.store');
+        Route::post('/fax/outbox/{job}/retry', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'retry'])
+            ->whereUuid('job')->middleware('throttle:6,1,pbx-fax-outbox:')->name('fax.outbox.retry');
         Route::post('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'store'])
             ->middleware('throttle:6,1,pbx-fax-inbox:')->name('fax.store');
         Route::get('/fax/{inbox}', [\App\Http\Controllers\PBX\FaxController::class, 'show'])

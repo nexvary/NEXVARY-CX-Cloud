@@ -289,3 +289,7 @@ The isolated SIP lab received one page after T.38 negotiation and one page after
 ## M18 PDF downloads for received fax
 
 Bilingual Chromium downloaded a one-page PDF converted from the native fax TIFF. Both foreign PDF requests returned 404. The tests covered an unavailable converter, invalid conversion, private response headers and deletion of the temporary PDF. PHP passed 437 tests and 4,641 assertions. PDF conversion uses an explicitly configured libtiff converter. Continue with outbound fax.
+
+## M18 Local outbound fax and retry
+
+Bilingual Chromium converted an uploaded PDF and queued it for an eligible local SIP extension. The isolated switch reported a failed attempt. An explicit retry sent the page with G.711, and the authenticated native call record settled the job as delivered. Tests covered organization isolation, freeze, duplicate results and uncertain outcomes. PHP passed 439 tests and 4,707 assertions. Independent fax endpoints and carrier authorization remain open.

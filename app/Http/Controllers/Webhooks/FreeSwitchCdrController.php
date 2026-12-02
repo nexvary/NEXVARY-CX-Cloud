@@ -9,6 +9,7 @@ use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\PBX\FaxInbox;
+use App\Services\PBX\FaxOutbox;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 
 class FreeSwitchCdrController extends Controller
 {
-    public function store(Request $request, FaxInbox $fax): Response
+    public function store(Request $request, FaxInbox $fax, FaxOutbox $outbox): Response
     {
         $secret = (string) config('nexvary.freeswitch.cdr_secret');
         abort_if($secret === '', 503, 'CDR ingestion is disabled.');
@@ -92,7 +93,9 @@ class FreeSwitchCdrController extends Controller
             'updated_at' => now(),
         ]);
 
-        if ($direction !== 'outbound') {
+        if ($direction === 'outbound') {
+            $outbox->finish($tenant, $uuid, $end, $vars);
+        } else {
             $fax->receive($tenant, $uuid, $end, $vars);
         }
 
