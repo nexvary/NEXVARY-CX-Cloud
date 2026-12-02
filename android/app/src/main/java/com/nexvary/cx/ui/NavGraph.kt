@@ -9,6 +9,7 @@ import com.nexvary.cx.ui.dialer.DialerScreen
 import com.nexvary.cx.ui.server.ExtensionsScreen
 import com.nexvary.cx.ui.server.GatewaysScreen
 import com.nexvary.cx.ui.server.OrganizationsScreen
+import com.nexvary.cx.ui.server.RingGroupsScreen
 import com.nexvary.cx.ui.server.ServerScreen
 
 sealed class Route(val path: String) {
@@ -18,6 +19,7 @@ sealed class Route(val path: String) {
     object Extensions : Route("extensions")
     object Gateways : Route("gateways")
     object Organizations : Route("organizations")
+    object RingGroups : Route("ring_groups")
 }
 
 @Composable
@@ -42,6 +44,7 @@ fun NavGraph() {
                 onExtensions = { navController.navigate(Route.Extensions.path) },
                 onGateways = { navController.navigate(Route.Gateways.path) },
                 onOrganizations = { navController.navigate(Route.Organizations.path) },
+                onRingGroups = { navController.navigate(Route.RingGroups.path) },
             )
         }
         composable(Route.Gateways.path) {
@@ -49,6 +52,9 @@ fun NavGraph() {
         }
         composable(Route.Organizations.path) {
             OrganizationsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Route.RingGroups.path) {
+            RingGroupsScreen(onBack = { navController.popBackStack() })
         }
         composable(Route.Extensions.path) {
             ExtensionsScreen(onBack = { navController.popBackStack() })
