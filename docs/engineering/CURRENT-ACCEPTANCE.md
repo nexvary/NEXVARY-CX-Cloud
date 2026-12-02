@@ -377,3 +377,7 @@ The Docker job now runs two live scenarios. Directed pickup exercises competing 
 GitHub tested source `45a5eaa412b294620b6f4230188e77acc5a57e33` on the matching PR merge tree `729b3b8efef682f391aa42fddd6d74ee5fa1f8e2`. Parking and both pickup steps passed. Exactly one of two eligible claimants won each ringing call. SIP cancellation and stale/foreign denial passed, and a fresh directed pickup after switch restart carried 70 incoming and 70 outgoing RTP packets on both endpoints over the measurement interval. CX03-005 moves from Partial to Verified.
 
 The managed queue step failed before endpoint registration because fixture output did not contain the expected queue identity. The later failure keeps the overall Docker job failed and CX04-003 Partial. V1 totals stay unchanged because CX03-005 is a deferred V1 requirement. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707/job/143865989639)
+
+### Managed queue fixture follow-up
+
+Two controlled Laravel failures verified a nonzero exit and a redacted stage diagnostic. Five command-response fixtures verified empty, active and abandoned lists and rejected malformed or unacknowledged responses. FreeSWITCH retains abandoned rows temporarily. The live check now counts active callers, verifies the abandoned call channel ended and waits for both configured tiers after restart. Repeat the hosted two-agent test before advancing CX04-003.

@@ -66,7 +66,7 @@ Organization, account and mobile platform administration checks now share the ex
 
 The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX07. Its dry-run, mocked orchestration and checks for separate archives and individual service health passed. Native evidence and verified counts remain unchanged. [Lab runner](engineering/NATIVE-DEBIAN-LAB.md)
 
-CX04-003 verifies observed FreeSWITCH tier level and priority after reload. Scoped regressions rejected stale and malformed tier assignments. Multi-agent live acceptance remains partial. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-003-observed-agent-tier-ordering)
+CX04-003 verifies observed FreeSWITCH tier level and priority after reload. Scoped regressions rejected stale and malformed tier assignments. The live check distinguishes retained abandoned records from callers still waiting and requires both tiers after restart. Multi-agent live acceptance remains partial. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-003-observed-agent-tier-ordering)
 
 CX03-005 is Verified. The exact hosted Docker run passed parking, group and directed pickup, contention, tenant denial and recovery after a FreeSWITCH restart. CX04-003 remains Partial after its managed fixture stopped before allocating a call. [Acceptance scenarios](engineering/CURRENT-ACCEPTANCE.md#cx03-005-and-cx04-003-live-acceptance-scenarios)
 

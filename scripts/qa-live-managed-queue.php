@@ -9,14 +9,26 @@ use App\Models\User;
 use App\Services\PBX\ExtensionService;
 use App\Services\PBX\QueueProvisioningService;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$stage = 'environment';
+set_exception_handler(static function (Throwable $error) use (&$stage): never {
+    $kind = match (true) {
+        $error instanceof HttpExceptionInterface => (string) $error->getStatusCode(),
+        $error instanceof PDOException => 'database',
+        default => 'unexpected',
+    };
+    fprintf(STDERR, "Managed queue fixture failed during %s (%s).\n", $stage, $kind);
+    exit(1);
+});
 if (!$app->environment('testing', 'ci')) {
     throw new RuntimeException('Use an isolated test application.');
 }
 
+$stage = 'load';
 $tenant = Tenant::where('slug', 'ci-tenant-a')->sole();
 $actor = new User(['tenant_id' => $tenant->id]);
 auth()->setUser($actor);
@@ -28,6 +40,7 @@ $extra = Extension::forTenant($tenant->id)->where('number', '5298')
 $names = ['Synthetic managed primary probe', 'Synthetic managed alternate probe'];
 
 if ($argv[1] === 'cleanup') {
+    $stage = 'cleanup';
     if ($queue) {
         $provisioning->deprovision($queue);
         $queue->delete();
@@ -40,6 +53,7 @@ if ($argv[1] === 'cleanup') {
 }
 
 if ($argv[1] === 'setup') {
+    $stage = 'extension';
     if ($queue || $extra) {
         throw new RuntimeException('A previous synthetic probe requires cleanup.');
     }
@@ -48,10 +62,12 @@ if ($argv[1] === 'setup') {
         'sip_password' => $argv[2],
     ]);
     $normal = Extension::forTenant($tenant->id)->where('number', '1002')->sole();
+    $stage = 'create-queue';
     $queue = CallQueue::create([
         'tenant_id' => $tenant->id, 'name' => 'Synthetic managed allocation probe', 'extension' => '3291',
         'strategy' => CallQueue::MANAGED_STRATEGY, 'timeout' => 30, 'enabled' => true,
     ]);
+    $stage = 'attach-agents';
     foreach ([$normal, $extra] as $index => $extension) {
         $agent = CallAgent::create([
             'tenant_id' => $tenant->id, 'name' => $names[$index], 'extension_id' => $extension->id,
@@ -61,11 +77,13 @@ if ($argv[1] === 'setup') {
             'tenant_id' => $tenant->id, 'status' => 'logged_out', 'priority' => $index + 1,
         ]);
     }
+    $stage = 'provision';
     $provisioning->provision($queue);
-    echo "nexvary-q-{$queue->id}@{$tenant->sipDomain()}\n";
+    echo "CI_MANAGED_QUEUE=nexvary-q-{$queue->id}@{$tenant->sipDomain()}\n";
     exit;
 }
 
+$stage = 'presence';
 if ($argv[1] !== 'presence' || !$queue || !in_array($argv[2] ?? '', ['0', '1'], true)
     || !in_array($argv[3] ?? '', ['login', 'logout'], true)) {
     throw new InvalidArgumentException('Invalid managed queue fixture action.');
