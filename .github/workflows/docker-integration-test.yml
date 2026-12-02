@@ -20,6 +20,7 @@ on:
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-live-managed-queue.*'
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
@@ -65,6 +66,7 @@ on:
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-live-managed-queue.*'
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
@@ -1420,6 +1422,16 @@ jobs:
             2>/dev/null | tr -d '\r' | head -5 || echo '')
           echo "Directory check after restart: ${DIR_CHECK}"
           echo "PASS: Persistence after restart verified"
+
+      - name: Test — Authenticated live directed pickup and restart
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ringing-pickup.sh direct
+
+      - name: Test — Managed queue login, abandonment and restart
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-managed-queue.sh
 
       - name: Test — SIP extension lifecycle and interrupted worker recovery
         run: |

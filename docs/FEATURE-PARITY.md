@@ -68,6 +68,8 @@ The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX
 
 CX04-003 verifies observed FreeSWITCH tier level and priority after reload. Scoped regressions rejected stale and malformed tier assignments. Multi-agent live acceptance remains partial. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-003-observed-agent-tier-ordering)
 
+CX03-005 and CX04-003 have additional hosted live scenarios for directed pickup and two managed agents. Source and syntax checks passed. Hosted execution and the full closure criteria govern status changes. [Acceptance scenarios](engineering/CURRENT-ACCEPTANCE.md#cx03-005-and-cx04-003-live-acceptance-scenarios)
+
 ## Historical evidence index
 
 The labels below correspond to the [versioned evidence index](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md#evidence-index).

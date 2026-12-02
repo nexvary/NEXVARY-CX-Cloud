@@ -367,3 +367,7 @@ Exact source, merge tree, CI and the 110-file archive passed at `716b716`. Synth
 ## CX04-003 Observed agent tier ordering
 
 The previous configuration verification accepted stale tier priority, stale tier level and malformed tier data when the expected agent name was present. The four fixtures now exercise the exact assigned tier and all three rejection cases. Scoped PHP passed 11 tests and 71 assertions across managed assignment and agent availability. Full PHP passed 466 tests and 5,136 assertions. The isolated switch also confirmed the actual level and position fields in its tier response. The requirement remains Partial pending full live multi-agent distribution, abandonment and restart validation.
+
+## CX03-005 and CX04-003 live acceptance scenarios
+
+The Docker job now runs two live scenarios. Directed pickup exercises competing authenticated claims, foreign tenant denial, cancellation, bidirectional RTP and claim recovery after restarting the switch. Managed queue acceptance exercises two agents, changing application-managed presence, live RTP, caller abandonment and switch restart. YAML, PHP syntax and ShellCheck passed locally. The new hosted steps must complete before their live results can change an acceptance status. Baseline Android CI passed at `1622f7d`. [Baseline Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46990302778) · [Baseline Docker](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46990302847)
