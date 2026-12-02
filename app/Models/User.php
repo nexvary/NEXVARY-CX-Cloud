@@ -24,7 +24,7 @@ class User extends Authenticatable
         'extension_id', 'active', 'last_login_at',
     ];
 
-    protected $hidden = ['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes'];
+    protected $hidden = ['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes', 'mfa_generation'];
 
     protected function casts(): array
     {
@@ -36,6 +36,7 @@ class User extends Authenticatable
             'mfa_enabled'        => 'boolean',
             'active'             => 'boolean',
             'mfa_recovery_codes' => 'array',
+            'mfa_generation'     => 'integer',
         ];
     }
 

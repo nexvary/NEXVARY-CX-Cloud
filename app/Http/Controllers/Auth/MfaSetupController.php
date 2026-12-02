@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -88,12 +89,14 @@ class MfaSetupController extends Controller
             'mfa_recovery_codes' => array_map(fn ($c) => Hash::make($c), $recoveryCodes),
             'mfa_enrolled_at'    => now(),
         ];
-        DB::transaction(function () use ($request, $updates) {
-            $user = User::query()->lockForUpdate()->findOrFail($request->user()->getKey());
+        $generation = DB::transaction(function () use ($request, $updates) {
+            $user = $this->lockCurrentAuthenticator($request);
             abort_if($user->mfa_enabled && !$this->canReplaceAuthenticator($request, $user), 403);
-            $user->update($updates);
+
+            return $this->updateAuthenticator($request, $user, $updates);
         });
 
+        $this->continueCurrentSession($request, $generation);
         $request->session()->forget(['mfa_pending_secret', 'mfa_recovery_grant']);
 
         // Show recovery codes exactly once; store them in session for the response page
@@ -118,17 +121,16 @@ class MfaSetupController extends Controller
     {
         $request->validate(['password' => ['required']]);
 
-        $user = $request->user();
+        $recoveryCodes = DB::transaction(function () use ($request) {
+            $user = $this->lockCurrentAuthenticator($request);
+            if (!Hash::check($request->input('password'), $user->password)) {
+                throw ValidationException::withMessages(['password' => __('auth.password')]);
+            }
+            $codes = $this->generateRecoveryCodes();
+            $user->update(['mfa_recovery_codes' => array_map(fn ($code) => Hash::make($code), $codes)]);
 
-        if (! Hash::check($request->input('password'), $user->password)) {
-            return back()->withErrors(['password' => __('auth.password')]);
-        }
-
-        $recoveryCodes = $this->generateRecoveryCodes();
-
-        $user->update([
-            'mfa_recovery_codes' => array_map(fn ($c) => Hash::make($c), $recoveryCodes),
-        ]);
+            return $codes;
+        });
 
         $request->session()->put('mfa_new_recovery_codes', $recoveryCodes);
 
@@ -148,30 +150,73 @@ class MfaSetupController extends Controller
             'code'     => ['required', 'digits:6'],
         ]);
 
-        $user = $request->user();
+        $generation = DB::transaction(function () use ($request) {
+            $user = $this->lockCurrentAuthenticator($request);
+            abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403);
+            if (!Hash::check($request->input('password'), $user->password)) {
+                throw ValidationException::withMessages(['password' => __('auth.password')]);
+            }
+            $secret = Crypt::decryptString($user->mfa_secret);
+            if (!$this->totp->verifyKey($secret, $request->input('code'))) {
+                throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+            }
 
-        if (! Hash::check($request->input('password'), $user->password)) {
-            return back()->withErrors(['password' => __('auth.password')]);
-        }
+            return $this->updateAuthenticator($request, $user, [
+                'mfa_enabled' => false, 'mfa_secret' => null,
+                'mfa_recovery_codes' => null, 'mfa_enrolled_at' => null,
+            ]);
+        });
 
-        $secret = Crypt::decryptString($user->mfa_secret);
-
-        if (! $this->totp->verifyKey($secret, $request->input('code'))) {
-            return back()->withErrors(['code' => __('auth.mfa_invalid')]);
-        }
-
-        $user->update([
-            'mfa_enabled'        => false,
-            'mfa_secret'         => null,
-            'mfa_recovery_codes' => null,
-            'mfa_enrolled_at'    => null,
-        ]);
+        $this->continueCurrentSession($request, $generation);
+        $request->session()->forget(['mfa_pending_secret', 'mfa_recovery_grant', 'mfa_new_recovery_codes']);
 
         return redirect()->route('settings.mfa.enroll')
                          ->with('success', __('auth.mfa_disabled'));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private function lockCurrentAuthenticator(Request $request): User
+    {
+        $user = User::query()->lockForUpdate()->findOrFail($request->user()->getKey());
+        abort_unless((int) $user->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
+
+        return $user;
+    }
+
+    private function updateAuthenticator(Request $request, User $user, array $updates): int
+    {
+        $wasEnabled = $user->mfa_enabled;
+        $generation = (int) $user->mfa_generation + 1;
+        $user->forceFill($updates + ['mfa_generation' => $generation])->saveOrFail();
+        $user->tokens()->where(fn ($tokens) => $tokens
+            ->whereJsonContains('abilities', 'mobile.pair')
+            ->orWhereJsonContains('abilities', 'mobile.admin')
+            ->orWhereJsonContains('abilities', 'mobile.devices.manage')
+            ->orWhereJsonContains('abilities', 'mobile.extensions.manage')
+            ->orWhereJsonContains('abilities', 'mobile.trunks.manage')
+            ->orWhereJsonContains('abilities', 'mobile.organizations.manage'))
+            ->delete();
+
+        $action = match (true) {
+            !$user->mfa_enabled => 'mfa.disabled',
+            $wasEnabled => 'mfa.authenticator_replaced',
+            default => 'mfa.enabled',
+        };
+        DB::table('audit_logs')->insert([
+            'id' => Str::uuid(), 'user_id' => $user->getKey(), 'action' => $action,
+            'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $generation;
+    }
+
+    private function continueCurrentSession(Request $request, int $generation): void
+    {
+        $request->user()->mfa_generation = $generation;
+        $request->session()->put('mfa_generation', $generation);
+        $request->session()->regenerate(true);
+    }
 
     private function canReplaceAuthenticator(Request $request, User $user): bool
     {

@@ -10,8 +10,10 @@ class AuthenticateBrowserSession extends AuthenticateSession
 {
     public function handle($request, Closure $next)
     {
-        $generation = $request->user()->tenantAccessGeneration();
-        if ($generation === null || $generation !== $request->session()->get('tenant_access_generation', 0)) {
+        $user = $request->user();
+        $generation = $user->tenantAccessGeneration();
+        if ($generation === null || $generation !== $request->session()->get('tenant_access_generation', 0)
+            || (int) $user->mfa_generation !== $request->session()->get('mfa_generation', 0)) {
             $this->auth->guard('web')->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

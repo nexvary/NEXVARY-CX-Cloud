@@ -122,3 +122,9 @@ Continue with M05 sessions and devices.
 CX07-005 gained account-scoped web inventory and revocation. The pairing page lists device names and usage dates in English and Arabic. Older device records remain visible. Pairing grants are excluded. The API identifies the requesting device without returning bearer credentials or their hashes. Revocation updates the inventory only after the server confirms it and records an audit event.
 
 Local PHP/PostgreSQL passed 373 tests and 3,041 assertions, including 7 pairing and inventory tests and 61 assertions. The frontend build, type checking, lint and localization passed. Chromium over isolated HTTPS verified Secure, HttpOnly and SameSite session cookies, password and MFA enrollment, Arabic RTL account isolation, and revocation of a live bearer credential. The bearer then received HTTP 401. Android inventory and recovery and concurrent MFA replacement remain in progress.
+
+## M05 Concurrent authenticator replacement checkpoint
+
+CX07-018 and CX10-012 gained session continuity evidence. Authenticator changes and pairing operations serialize on the account row. A changed authenticator replaces other browser sessions and revokes pending grants and elevated mobile credentials. The verified browser performing the change continues with a regenerated session. Ordinary mobile credentials retain their existing scope. The change writes an audit event.
+
+Local PHP/PostgreSQL passed 373 tests and 3,048 assertions. Two independent browser recovery sessions sent competing replacement requests over HTTPS. Both waited on the same PostgreSQL row. One committed and the other was denied. Other browser sessions and the previous elevated bearer and pending grant were rejected. Ordinary mobile access continued. After the rate limit reset, a new pairing grant restored scoped management, and browser logout ended the winning session. Android device recovery remains the next M05 check.

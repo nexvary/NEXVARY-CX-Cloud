@@ -42,6 +42,7 @@ class LoginController extends Controller
         $request->session()->regenerate(true);
         $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
         $request->session()->put('tenant_access_generation', $generation);
+        $request->session()->put('mfa_generation', (int) $user->mfa_generation);
 
         if ($user->mfa_enabled) {
             $request->session()->put('mfa_pending', true);

@@ -238,6 +238,9 @@ it('replaces a lost authenticator after a recovery sign-in and invalidates the o
         'mfa_recovery_codes' => [Hash::make($recover), Hash::make($unused)],
     ]);
     $credentials = ['email' => $user->email, 'password' => 'password'];
+    $ordinary = $user->createToken('device-standard-test', ['mobile']);
+    $management = $user->createToken('device-management-test', ['mobile', 'mobile.devices.manage']);
+    $grant = $user->createToken('pairing-devices', ['mobile.pair', 'mobile.pair.devices'], now()->addMinutes(5));
 
     $this->post('/login', $credentials)->assertRedirect('/mfa');
     $this->post('/mfa', ['code' => $totp->getCurrentOtp($originalSecret)])->assertRedirect('/dashboard');
@@ -255,9 +258,16 @@ it('replaces a lost authenticator after a recovery sign-in and invalidates the o
 
     $this->post('/settings/mfa/enroll', ['code' => $totp->getCurrentOtp($newSecret)])
         ->assertRedirect('/settings/mfa/recovery')
-        ->assertSessionMissing('mfa_recovery_grant');
+        ->assertSessionMissing('mfa_recovery_grant')
+        ->assertSessionHas('mfa_generation', 1);
     $this->get('/settings/mfa/enroll?replace=1')->assertForbidden();
     expect(Crypt::decryptString($user->fresh()->mfa_secret))->toBe($newSecret);
+    $this->assertModelExists($ordinary->accessToken);
+    $this->assertModelMissing($management->accessToken);
+    $this->assertModelMissing($grant->accessToken);
+    $this->assertDatabaseHas('audit_logs', ['user_id' => $user->id, 'action' => 'mfa.authenticator_replaced']);
+    $this->get('/dashboard')->assertOk();
+    $this->withSession(['mfa_generation' => 0])->getJson('/dashboard')->assertUnauthorized();
     $this->post('/logout');
 
     $this->post('/login', $credentials)->assertRedirect('/mfa');

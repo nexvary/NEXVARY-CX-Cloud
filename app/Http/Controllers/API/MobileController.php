@@ -10,6 +10,7 @@ use App\Models\SmsMessage;
 use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\Trunk;
+use App\Models\User;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\NewAccessToken;
 use PragmaRX\Google2FA\Google2FA;
 
 /**
@@ -268,26 +270,14 @@ class MobileController extends Controller
      */
     public static function generatePairingToken(\Illuminate\Http\Request $request): JsonResponse
     {
-        $user = $request->user();
-
-        // Clean up expired pairing tokens only (do not revoke active device tokens)
-        $user->tokens()
-            ->where('name', 'like', 'pairing-%')
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '<', now()))
-            ->delete();
-
-        $token = $user->createToken(
-            name: 'pairing-' . now()->timestamp,
-            abilities: ['mobile.pair'],
-            expiresAt: now()->addMinutes(10),
-        );
+        $token = self::issueStandardPairingToken($request);
 
         return response()->json([
             'pairing_token' => $token->plainTextToken,
-            'expires_at'    => now()->addMinutes(10)->toIso8601String(),
+            'expires_at'    => $token->accessToken->expires_at->toIso8601String(),
             'server_url'    => config('app.url'),
             'api_version'   => 'v1',
-        ]);
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -298,21 +288,8 @@ class MobileController extends Controller
      */
     public static function renderPairingPage(Request $request): \Symfony\Component\HttpFoundation\Response
     {
-        $user = $request->user();
-
-        // Clean expired pairing tokens before issuing a new one
-        $user->tokens()
-            ->where('name', 'like', 'pairing-%')
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '<', now()))
-            ->delete();
-
-        $token = $user->createToken(
-            name: 'pairing-' . now()->timestamp,
-            abilities: ['mobile.pair'],
-            expiresAt: now()->addMinutes(10),
-        );
-
-        $expiresAt = now()->addMinutes(10)->toIso8601String();
+        $token = self::issueStandardPairingToken($request);
+        $expiresAt = $token->accessToken->expires_at->toIso8601String();
         $payload   = json_encode([
             'pairing_token' => $token->plainTextToken,
             'server_url'    => config('app.url'),
@@ -322,8 +299,22 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
-            'can_pair_organizations' => $user->hasRole('superadmin'),
+            'can_pair_organizations' => $request->user()->hasRole('superadmin'),
         ])->toResponse($request)->header('Cache-Control', 'no-store');
+    }
+
+    private static function issueStandardPairingToken(Request $request): NewAccessToken
+    {
+        return DB::transaction(function () use ($request) {
+            $user = User::query()->lockForUpdate()->findOrFail($request->user()->getKey());
+            abort_unless((int) $user->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
+
+            $user->tokens()->where('name', 'like', 'pairing-%')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '<=', now()))
+                ->delete();
+
+            return $user->createToken('pairing-'.now()->timestamp, ['mobile.pair'], now()->addMinutes(10));
+        });
     }
 
     public function generateExtensionPairingToken(Request $request): JsonResponse
@@ -365,7 +356,11 @@ class MobileController extends Controller
 
         $expiresAt = now()->addMinutes(5);
         $token = DB::transaction(function () use ($request, $user, $expiresAt, $scope) {
-            $token = $user->createToken("pairing-{$scope}", ['mobile.pair', "mobile.pair.{$scope}"], $expiresAt);
+            $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            abort_unless($this->canManagePairing($current, $scope)
+                && (int) $current->mfa_generation === (int) $user->mfa_generation
+                && hash_equals($current->password, $user->password), 403);
+            $token = $current->createToken("pairing-{$scope}", ['mobile.pair', "mobile.pair.{$scope}"], $expiresAt);
             $this->auditManagementPairing($request, "mobile.{$scope}.pairing_issued");
 
             return $token;
@@ -415,20 +410,17 @@ class MobileController extends Controller
         $scope = collect(['extensions', 'trunks', 'organizations', 'devices'])
             ->first(fn (string $name) => in_array("mobile.pair.{$name}", $pairing->abilities, true));
         $elevated = $scope !== null;
-        if ($elevated) {
-            abort_unless($user->mfa_enabled && $user->hasAnyRole(['superadmin', 'admin']), 403);
-        }
-        abort_if($scope === 'organizations' && !$user->hasRole('superadmin'), 403);
-
         $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
         $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {
-            $consumed = $user->tokens()->whereKey($pairing->getKey())
+            $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            abort_if($elevated && !$this->canManagePairing($current, $scope), 403);
+            $consumed = $current->tokens()->whereKey($pairing->getKey())
                 ->where('expires_at', '>', now())->delete();
             abort_unless($consumed === 1, 401);
 
             $abilities = $elevated ? ['mobile', "mobile.{$scope}.manage"] : ['mobile'];
 
-            $deviceToken = $user->createToken(
+            $deviceToken = $current->createToken(
                 'device-' . substr(md5($request->input('device_id')), 0, 8) . ': ' . Str::squish($request->input('device_name')),
                 $abilities,
                 $expiresAt,
@@ -446,6 +438,12 @@ class MobileController extends Controller
             'server_url' => config('app.url'),
             'api_version' => 'v1',
         ])->header('Cache-Control', 'no-store');
+    }
+
+    private function canManagePairing(User $user, string $scope): bool
+    {
+        return $user->mfa_enabled && $user->hasAnyRole(['admin', 'superadmin'])
+            && ($scope !== 'organizations' || $user->hasRole('superadmin'));
     }
 
     private function auditManagementPairing(Request $request, string $action): void
