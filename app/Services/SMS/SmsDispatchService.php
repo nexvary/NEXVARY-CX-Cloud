@@ -8,6 +8,7 @@ use App\Models\SmsMessage;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Telnyx\TelnyxService;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\ConnectionException;
@@ -46,6 +47,10 @@ class SmsDispatchService
                 throw ValidationException::withMessages(['from' => 'Choose an available sender.']);
             }
 
+            $conversation = SmsConversation::withoutGlobalScope(TenantScope::class)->lockForUpdate()->findOrFail($conversation->id);
+            if ($conversation->opted_out_at !== null) {
+                throw ValidationException::withMessages(['body' => 'This recipient opted out.']);
+            }
             $message = SmsMessage::query()->createOrFirst(
                 ['sent_by' => $actor->id, 'dispatch_id' => $dispatchId],
                 ['conversation_id' => $conversation->id, 'body' => $body, 'direction' => 'outbound', 'status' => 'queued',
@@ -60,6 +65,45 @@ class SmsDispatchService
 
             return $conversation;
         });
+    }
+
+    public function applyConsent(SmsConversation $conversation, string $body, mixed $occurredAt): void
+    {
+        $keyword = strtoupper(trim($body));
+        $optOut = in_array($keyword, ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT'], true);
+        if (!$optOut && !in_array($keyword, ['START', 'UNSTOP'], true)) {
+            return;
+        }
+
+        $time = null;
+        if (is_string($occurredAt)
+            && preg_match('~\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\z~', $occurredAt)) {
+            try {
+                $parsed = CarbonImmutable::parse($occurredAt)->utc();
+                if (!$parsed->isFuture()) {
+                    $time = $parsed->startOfSecond();
+                }
+            } catch (\InvalidArgumentException) {
+                // An undated stop can still revoke consent.
+            }
+        }
+        if (!$optOut && $time === null) {
+            return;
+        }
+        $time ??= now()->toImmutable()->startOfSecond();
+
+        $current = SmsConversation::withoutGlobalScope(TenantScope::class)->lockForUpdate()->findOrFail($conversation->id);
+        if ($current->consent_updated_at && ($time->lt($current->consent_updated_at)
+            || (!$optOut && $time->equalTo($current->consent_updated_at)))) {
+            return;
+        }
+        $current->update(['opted_out_at' => $optOut ? $time : null, 'consent_updated_at' => $time]);
+        if ($optOut) {
+            $current->messages()->where('direction', 'outbound')->where('status', 'queued')->update([
+                'status' => 'failed', 'error_message' => 'The recipient opted out.',
+                'dispatch_claim' => null, 'dispatch_due_at' => null,
+            ]);
+        }
     }
 
     public function dispatchDue(): void
@@ -113,6 +157,12 @@ class SmsDispatchService
             || !$this->sendableDids($actor)->where('number', $conversation->did_number)
                 ->where('tenant_id', $conversation->tenant_id)->exists()) {
             $this->finish($message, ['status' => 'failed', 'error_message' => 'The sender is no longer available.']);
+
+            return;
+        }
+
+        if ($conversation->opted_out_at !== null) {
+            $this->finish($message, ['status' => 'failed', 'error_message' => 'The recipient opted out.']);
 
             return;
         }

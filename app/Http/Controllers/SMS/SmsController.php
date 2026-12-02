@@ -119,6 +119,7 @@ class SmsController extends Controller
         $event = $request->json('data');
         $eventId = $event['id'] ?? null;
         $eventType = $event['event_type'] ?? null;
+        $occurredAt = $event['occurred_at'] ?? null;
         $payload = $event['payload'] ?? null;
 
         if (!is_string($eventId) || $eventId === '' || strlen($eventId) > 255
@@ -131,7 +132,7 @@ class SmsController extends Controller
         }
 
         try {
-            $processed = DB::transaction(function () use ($eventId, $eventType, $payload): bool {
+            $processed = DB::transaction(function () use ($eventId, $eventType, $payload, $occurredAt): bool {
                 $receipts = DB::table('telnyx_webhook_receipts');
                 if ($receipts->insertOrIgnore(['event_id' => $eventId, 'processed_at' => now()]) === 0
                     || SmsMessage::where('telnyx_event_id', $eventId)->exists()) {
@@ -139,7 +140,7 @@ class SmsController extends Controller
                 }
 
                 if ($eventType === 'message.received') {
-                    $this->handleInboundMessage($payload, $eventId);
+                    $this->handleInboundMessage($payload, $eventId, $occurredAt);
                     return true;
                 }
 
@@ -161,7 +162,7 @@ class SmsController extends Controller
 
     // ── Private webhook handlers ──────────────────────────────────────────────
 
-    private function handleInboundMessage(array $payload, string $eventId): void
+    private function handleInboundMessage(array $payload, string $eventId, mixed $occurredAt): void
     {
         $from    = $payload['from']['phone_number'] ?? null;
         $to      = $payload['to'][0]['phone_number'] ?? null;
@@ -211,6 +212,7 @@ class SmsController extends Controller
         ]);
 
         $conversation->update(['last_message_at' => now(), 'status' => 'new']);
+        $this->dispatch->applyConsent($conversation, $text, $occurredAt);
     }
 
     private function handleMessageStatus(array $payload, string $eventType): bool

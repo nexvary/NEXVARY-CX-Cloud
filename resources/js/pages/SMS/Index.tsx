@@ -16,6 +16,7 @@ interface Conversation {
   id: string;
   contact_number: string;
   did_number: string;
+  opted_out_at?: string | null;
   status: string;
   last_message_at: string;
   messages?: Message[];
@@ -38,7 +39,8 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
   const { data, setData, post, processing, errors } = useForm({ body: '', dispatch_id: crypto.randomUUID() });
   const compose = useForm({ from: senders[0] ?? '', to: '', body: '', dispatch_id: crypto.randomUUID() });
   const canCompose = telnyx_available && senders.length > 0;
-  const canReply = active_conversation && senders.includes(active_conversation.did_number);
+  const canReply = active_conversation && !active_conversation.opted_out_at
+    && senders.includes(active_conversation.did_number);
   const pending = active_conversation?.messages.some(message => ['queued', 'sending'].includes(message.status));
 
   useEffect(() => {
@@ -204,6 +206,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
                 </div>
               ))}
             </div>
+            {active_conversation.opted_out_at && <p role="status" className="px-3 text-sm text-nx-secondary">{t('sms.opted_out')}</p>}
             {errors.body && <p role="alert" className="px-3 text-sm text-nx-secondary">{t('sms.send_error')}</p>}
             <form onSubmit={sendMessage} className="p-3 border-t border-nx flex gap-2">
               <input

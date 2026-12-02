@@ -165,3 +165,7 @@ Arabic and English browser checks passed for sender selection, compose, message 
 ## M14 Durable message dispatch
 
 Queued dispatch, duplicate prevention and retry passed with a synthetic provider. Chromium verified queued, sent and failed status in both languages. Continue with opt-out, rate limits and the native inbox.
+
+## M14 Message consent
+
+Signed opt-out and opt-in, scoped enforcement and older callback handling passed. Bilingual browser checks confirmed that an opted-out conversation cannot be replied to.

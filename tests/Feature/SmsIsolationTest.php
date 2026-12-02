@@ -597,3 +597,47 @@ it('retries a queued SMS with the same provider key and denies senders disabled 
     $provider::assertSentCount(2);
     expect(SmsMessage::query()->where('body', 'Fixture no send')->sole()->status)->toBe('failed');
 });
+
+it('applies signed STOP and START in order for the owning sender and recipient', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $sender = '+12025550121';
+    $otherSender = '+12025550122';
+    $recipient = '+12025550123';
+    seedDid($sender, $tenant->id);
+    seedDid($otherSender, $tenant->id);
+    $pair = sodium_crypto_sign_keypair();
+    config([
+        'nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($pair)),
+    ]);
+    $provider = \Illuminate\Support\Facades\Http::class;
+    $provider::preventStrayRequests();
+    $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::response(['data' => ['id' => (string) Str::uuid()]])]);
+    $base = now()->subMinutes(2);
+    $event = function (string $body, ?string $occurredAt) use ($sender, $recipient, $pair) {
+        $payload = inboundPayload($sender, $recipient, $body);
+        $payload['data']['occurred_at'] = $occurredAt;
+
+        return postWebhook($this, buildWebhookRequest($payload, sodium_crypto_sign_secretkey($pair)));
+    };
+
+    $request = ['from' => $sender, 'to' => $recipient, 'body' => 'Before opt-out'];
+    $this->actingAs($user)->post(route('sms.compose'), $request)->assertRedirect();
+    $event(' STOP ', $base->copy()->addSeconds(30)->toIso8601String())->assertOk();
+    $thread = SmsConversation::query()->where('did_number', $sender)->sole();
+    expect($thread->opted_out_at)->not->toBeNull();
+    expect(SmsMessage::query()->where('body', $request['body'])->sole()->status)->toBe('failed');
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $provider::assertNothingSent();
+    $this->get(route('sms.show', $thread))->assertInertia(fn ($page) => $page->has('active_conversation.opted_out_at'));
+    $this->post(route('sms.send', $thread), ['body' => 'Blocked reply'])->assertSessionHasErrors('body');
+    $event('START', null)->assertOk();
+    expect($thread->refresh()->opted_out_at)->not->toBeNull();
+    $this->post(route('sms.compose'), array_replace($request, ['from' => $otherSender]))->assertRedirect();
+
+    $event('START', $base->copy()->addSeconds(60)->toIso8601String())->assertOk();
+    $event('STOP', $base->copy()->addSeconds(20)->toIso8601String())->assertOk();
+    expect($thread->refresh()->opted_out_at)->toBeNull();
+    $this->post(route('sms.send', $thread), ['body' => 'After opt-in'])->assertRedirect();
+    expect(SmsMessage::query()->where('body', 'After opt-in')->sole()->status)->toBe('queued');
+});
