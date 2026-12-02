@@ -80,6 +80,10 @@ grep -q 'managed configuration was restored' "$fixture/rollback.log"
 [[ -f "$site" && -f "$queue" && -f "$scheduler" && -f "$timer" && -L "$link" ]]
 grep -Fxq 'enable --runtime nexvary-scheduler.timer' "$fixture/services.log"
 grep -Fxq 'start nexvary-queue.service' "$fixture/services.log"
+grep -Fxq 'fixture environment' "$app/.env"
+grep -Fxq 'fixture database' "$root/database"
+grep -Fxq 'fixture media' "$app/storage/fixture.wav"
+grep -Fxq 'fixture shared config' "$root/etc/nginx/conf.d/unrelated.conf"
 rm -- "$fixture/fail-nginx"
 
 run apply > "$fixture/apply.log"
@@ -90,7 +94,11 @@ grep -Fxq 'fixture database' "$root/database"
 grep -Fxq 'fixture media' "$app/storage/fixture.wav"
 grep -Fxq 'fixture shared config' "$root/etc/nginx/conf.d/unrelated.conf"
 run apply | grep -q 'already detached'
-if grep -Eq '^stop (nginx|postgresql|redis|freeswitch)' "$fixture/services.log"; then exit 1; fi
+# Every stop/disable issued by either path must target a managed unit.
+if grep -E '^(stop|disable) ' "$fixture/services.log" |
+  grep -Ev '^(stop|disable( --runtime)?) nexvary-(queue\.service|scheduler\.(service|timer))$'; then
+  exit 1
+fi
 bash "$base/nexvary-install.sh" uninstall --help | grep -q 'nexvary uninstall'
 
 # Use the actual unit writers with their destination under the disposable root.

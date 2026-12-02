@@ -214,6 +214,8 @@ Do not close the GitGuardian alert solely because the source value was removed o
 
 ## G0.0 exit evidence
 
+**Phase 0 status — BLOCKED — EXTERNAL EVIDENCE.** An exact literal and decoded-byte check of all ten fetched branch trees at integration baseline `59b65e6` found matches only in `phpunit.xml` on seven older tips. The integration, default and master trees were clear. The current-tree guard passed across 818 tracked files at the baseline. The older tips, public history, effective deployment configuration and retained artifacts remain in scope for the incident owner. The two separate TruffleHog URI findings were synthetic fixtures. [Phase 0 evidence](../engineering/CURRENT-ACCEPTANCE.md#phase-0-ci-repair)
+
 G0.0 remains a release blocker until the incident owner records:
 
 - The exact GitGuardian occurrence and its relationship to the reviewed repository candidates, with no raw key values in the record.

@@ -83,7 +83,7 @@ nx_uninstall_apply() (
   printf '%s\n' "${enabled_runtime[@]}" > "$archive/runtime-enabled-units"
 
   # Bash calls this handler through the EXIT trap.
-  # shellcheck disable=SC2317
+  # shellcheck disable=SC2317,SC2329
   nx_uninstall_rollback() {
     local rc=$? failed=false item
     trap - EXIT

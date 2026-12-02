@@ -10,6 +10,16 @@ Web freeze and lift passed bilingual tenant-isolation checks. PHP passed 351 tes
 
 Repository protections were reconciled and the dedicated checks passed. G0.0 remains open.
 
+## Phase 0 CI repair
+
+Baseline `59b65e6ed1203f907676ccec43750cb81a081429` had two failed Cloud CI jobs on the PR and one on push. ShellCheck 0.11 reported SC2329 on the dedicated Bash EXIT rollback handlers. The fix keeps the existing SC2317 directive for older ShellCheck releases and adds SC2329 at both handler definitions.
+
+The uninstall fixture passed plan, ownership rejection, failed Nginx validation with rollback, detachment, repeat invocation and unit recreation. It checked preservation of the database, media, environment file and unrelated Nginx configuration on both paths. Every recorded stop or disable targeted a managed unit. The backup schedule fixture passed plan, private-key rejection, timer setup, an encrypted round trip and rollback. These jobs exercise disposable fixtures. Native host acceptance remains open.
+
+TruffleHog 3.100.1 reproduced zero verified findings and two URI verification errors on the PR base-to-head range. The results are synthetic credential-bearing URL rejection tests using reserved example domains. The Android admin portal test rejects user information in an origin at `5d90d10:android/app/src/test/java/com/nexvary/cx/ui/server/AdminPortalTest.kt:17`. The Laravel integration test rejects an unsafe admin URL at `7292c7b:tests/Feature/FusionPbxModeTest.php:157`. The new gate matches only an unverified URI verification error at each original commit, path and line with the exact detector-value fingerprint. Verified results, any other finding in the configured result classes, malformed results and scanner failures fail the gate. The independent Gitleaks workflow still scans the tracked tree and incoming history. [PR Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46882672089) · [Push Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46882660075) · [Independent scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46882672105)
+
+The local matcher regressions and full baseline PR-range scan passed with zero blocking results and two matched fixtures. Hosted qualification requires the repair revision's own checks. The acceptance counts remain 63/226 engineering Verified and 38/75 V1 Verified.
+
 ## G0.2 Ticket tenant isolation and schema
 
 Tenant-scoped ticket workflows passed.

@@ -97,7 +97,7 @@ nx_backup_schedule_apply() (
   install -m 0600 -- "$installer/lib/detect.sh" "$stage/detect.sh"
 
   # Bash calls this handler through the EXIT trap.
-  # shellcheck disable=SC2317
+  # shellcheck disable=SC2317,SC2329
   nx_backup_schedule_rollback() {
     local rc=$? item failed=false
     trap - EXIT
