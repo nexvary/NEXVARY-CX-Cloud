@@ -1,0 +1,181 @@
+'use strict';
+
+const { randomBytes } = require('node:crypto');
+
+function secureAudio(message) {
+    const type = message.getHeader('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
+    const body = message.body;
+    if (type !== 'application/sdp' || typeof body !== 'string' || body.length > 24576) return false;
+    const streams = body.match(/^m=.*$/gm) ?? [];
+    return streams.length === 1
+        && /^m=audio [0-9]{1,5} UDP\/TLS\/RTP\/SAVPF (?:[0-9]+ ?)+\r?$/i.test(streams[0])
+        && /^a=fingerprint:sha-256 (?:[0-9a-f]{2}:){31}[0-9a-f]{2}\r?$/im.test(body)
+        && /^a=setup:(?:actpass|active|passive)\r?$/im.test(body)
+        && /^a=ice-ufrag:[0-9A-Za-z+/]{4,256}\r?$/m.test(body)
+        && /^a=ice-pwd:[0-9A-Za-z+/]{22,256}\r?$/m.test(body)
+        && /^a=rtcp-mux\r?$/m.test(body);
+}
+
+function cseq(message) {
+    const match = /^([0-9]+)\s+([A-Z]+)$/.exec(message.getHeader('CSeq') ?? '');
+    return match && Number(match[1]) < 2147483647 ? { id: match[1], method: match[2] } : undefined;
+}
+
+function contactTarget(message) {
+    return message.parseHeader('Contact')?.uri?.toString();
+}
+
+function flowContact(uri) {
+    if (!uri) return undefined;
+    const contact = uri.clone();
+    contact.deleteParam('ob');
+    return contact.toString();
+}
+
+function localTag(message) {
+    return message.from?.getParam('tag');
+}
+
+function remoteTag(message) {
+    return message.to?.getParam('tag');
+}
+
+function createDialing(grant, authorize) {
+    let registration;
+    let registered = false;
+    let call;
+
+    function register(message) {
+        const sequence = cseq(message);
+        if (sequence?.method !== 'REGISTER') return;
+        const expires = message.parseHeader('Contact')?.getParam('expires') ?? message.getHeader('Expires');
+        registration = {
+            id: message.callId, sequence: sequence.id,
+            contact: contactTarget(message), unregistering: String(expires) === '0',
+        };
+    }
+
+    function clientRequest(message) {
+        if (!registered || !message || message.from?.uri?.user !== grant.user || message.from?.uri?.host !== grant.realm
+            || !authorize(message, grant) || message.getHeaders('Route').length || message.getHeaders('Record-Route').length) return false;
+        const sequence = cseq(message);
+        if (sequence?.method !== message.method) return false;
+        if (message.method === 'INVITE') {
+            if (remoteTag(message) || !localTag(message) || !message.callId || !secureAudio(message)
+                || !/^z9hG4bK[-.A-Za-z0-9]+$/.test(message.via?.branch ?? '')
+                || !/^\+?[0-9]{1,20}$/.test(message.ruri?.user ?? '')
+                || message.ruri.toString() !== `sip:${message.ruri.user}@${grant.realm}`
+                || message.to?.uri?.user !== message.ruri.user || message.to?.uri?.host !== grant.realm
+                || message.getHeaders('Contact').length !== 1
+                || flowContact(message.parseHeader('Contact')?.uri) !== registration.contact) return false;
+            if (call && (!call.challenged || call.answered || call.id !== message.callId || call.localTag !== localTag(message)
+                || call.target !== message.ruri.toString() || Number(sequence.id) <= Number(call.sequence))) return false;
+            call = {
+                id: message.callId, sequence: sequence.id, localTag: localTag(message),
+                target: message.ruri.toString(), clientContact: registration.contact, answered: false,
+                from: message.getHeader('From'), to: message.getHeader('To'),
+                via: message.getHeader('Via').replace(/^SIP\/2\.0\/WS(?=\s)/i, 'SIP/2.0/WSS'),
+            };
+            return true;
+        }
+        if (!call || call.id !== message.callId || call.localTag !== localTag(message)) return false;
+        if (message.method === 'CANCEL' && !call.answered) return sequence.id === call.sequence && message.ruri?.toString() === call.target;
+        if (message.method === 'ACK') {
+            const matching = sequence.id === call.sequence && (call.answered
+                ? remoteTag(message) === call.remoteTag && message.ruri?.toString() === call.contact
+                : message.ruri?.toString() === call.target);
+            if (matching && call.failed) call = undefined;
+            else if (matching && call.answered) call.acked = true;
+            return matching;
+        }
+        if (message.method === 'BYE' && call.answered && remoteTag(message) === call.remoteTag
+            && message.ruri?.toString() === call.contact) {
+            if (Number(sequence.id) <= Number(call.sequence)) return false;
+            call.ending = sequence.id;
+            return true;
+        }
+        return false;
+    }
+
+    function response(message) {
+        const sequence = cseq(message);
+        const status = message.statusCode;
+        if (sequence?.method === 'REGISTER') {
+            if (status >= 200 && status < 300 && message.callId === registration?.id && sequence.id === registration.sequence) {
+                registered = !registration.unregistering;
+            }
+            return true;
+        }
+        if (!call || message.callId !== call.id || localTag(message) !== call.localTag) return false;
+        if (sequence?.method === 'INVITE' && sequence.id === call.sequence) {
+            if (status < 200 && message.body && !secureAudio(message)) return false;
+            if (status >= 200 && status < 300) {
+                const contact = contactTarget(message);
+                const tag = remoteTag(message);
+                if (!contact || !tag) return false;
+                call.answered = true;
+                call.contact = contact;
+                call.remoteTag = tag;
+                call.dialogTo = message.getHeader('To');
+                if (!secureAudio(message)) return false;
+            } else if (status >= 300) {
+                if (status === 401 || status === 407) call.challenged = true;
+                else call.failed = true;
+            }
+            return true;
+        }
+        if (sequence?.method === 'BYE' && sequence.id === call.ending && remoteTag(message) === call.remoteTag) {
+            if (status >= 200) call = undefined;
+            return true;
+        }
+        return sequence?.method === 'CANCEL' && sequence.id === call.sequence;
+    }
+
+    function upstreamRequest(message) {
+        const sequence = cseq(message);
+        if (message.method !== 'BYE' || sequence?.method !== 'BYE' || !call?.answered || call.id !== message.callId
+            || message.from?.getParam('tag') !== call.remoteTag || message.to?.getParam('tag') !== call.localTag
+            || message.to?.uri?.user !== grant.user || message.to?.uri?.host !== grant.realm
+            || flowContact(message.ruri) !== call.clientContact || message.body) return false;
+        call.remoteEnding = sequence.id;
+        return true;
+    }
+
+    function clientResponse(message) {
+        const sequence = cseq(message);
+        if (!call?.remoteEnding || sequence?.method !== 'BYE' || sequence.id !== call.remoteEnding
+            || call.id !== message.callId || message.from?.getParam('tag') !== call.remoteTag
+            || message.to?.getParam('tag') !== call.localTag || message.body || message.statusCode !== 200) return false;
+        call = undefined;
+        return true;
+    }
+
+    function disconnectRequests() {
+        if (!call || call.ending || call.remoteEnding || call.failed || call.challenged) return [];
+        const request = (method, target, sequence, to, via) => [
+            method + ' ' + target + ' SIP/2.0', 'Via: ' + via, 'Max-Forwards: 70',
+            'From: ' + call.from, 'To: ' + to, 'Call-ID: ' + call.id, 'CSeq: ' + sequence + ' ' + method,
+            'Content-Length: 0', '', '',
+        ].join('\r\n');
+
+        if (!call.answered) {
+            if (call.cancelling) return [];
+            call.cancelling = true;
+            return [request('CANCEL', call.target, call.sequence, call.to, call.via)];
+        }
+
+        const freshVia = () => call.via.replace(/;branch=[^;\s]+/i, ';branch=z9hG4bK' + randomBytes(12).toString('hex'));
+        const closing = [];
+        if (!call.acked) {
+            closing.push(request('ACK', call.contact, call.sequence, call.dialogTo, freshVia()));
+            call.acked = true;
+        }
+        call.ending = String(Number(call.sequence) + 1);
+        closing.push(request('BYE', call.contact, call.ending, call.dialogTo, freshVia()));
+        return closing;
+    }
+
+    return { register, clientRequest, response, upstreamRequest, clientResponse, disconnectRequests };
+}
+
+module.exports = { createDialing };

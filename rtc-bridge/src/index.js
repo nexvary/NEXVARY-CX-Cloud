@@ -36,11 +36,13 @@ if (require.main === module) {
   const tls = process.env.RTC_TLS === 'true' && fs.existsSync(cert)
     ? { cert: fs.readFileSync(cert), key: fs.readFileSync(key) }
     : undefined;
-  const registration = process.env.RTC_BROWSER_REGISTRATION === 'true'
+  const browserMode = process.env.RTC_BROWSER_REGISTRATION;
+  const registration = ['true', 'outbound'].includes(browserMode)
     ? require('./registration').createRegistration({
       key: process.env.RTC_REGISTRATION_SIGNING_KEY,
       origin: process.env.RTC_BROWSER_ORIGIN,
       upstream: process.env.RTC_SIP_UPSTREAM_WSS,
+      allowCalls: browserMode === 'outbound',
       ca: process.env.RTC_SIP_UPSTREAM_CA ? fs.readFileSync(process.env.RTC_SIP_UPSTREAM_CA) : undefined,
     }) : undefined;
   const server = createBridgeServer(tls, registration);
@@ -48,7 +50,7 @@ if (require.main === module) {
   const bindAddress = process.env.RTC_BIND_ADDRESS ?? '127.0.0.1';
 
   server.listen(port, bindAddress, () => {
-    process.stdout.write('RTC health service ready. Browser calling is disabled.\n');
+    process.stdout.write('RTC service ready.\n');
   });
 
   for (const signal of ['SIGTERM', 'SIGINT']) {

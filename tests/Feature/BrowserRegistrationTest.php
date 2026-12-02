@@ -32,6 +32,7 @@ it('issues a private time-limited browser registration cookie only for the assig
         ->assertJsonPath('socket', 'wss://console.example.test:7443/rtc/register')
         ->assertJsonPath('address', 'sip:1101@'.$tenant->sipDomain())
         ->assertJsonPath('ice_servers', [])
+        ->assertJsonPath('calls_enabled', false)
         ->assertJsonMissingPath('ticket');
     $cookie = $issued->getCookie('__Host-nexvary-rtc', decrypt: false);
     expect($cookie->isSecure())->toBeTrue()->and($cookie->isHttpOnly())->toBeTrue()
@@ -39,6 +40,7 @@ it('issues a private time-limited browser registration cookie only for the assig
     [$body, $signature] = explode('.', $cookie->getValue());
     $claims = json_decode(base64_decode(strtr($body, '-_', '+/')), true, flags: JSON_THROW_ON_ERROR);
     expect($claims['extension'])->toBe($extension->id)->and($claims['tenant'])->toBe($tenant->id)
+        ->and($claims['calls'])->toBeFalse()
         ->and($claims['exp'] - now()->timestamp)->toBeGreaterThan(0)->toBeLessThanOrEqual(120);
     expect(base64_decode(strtr($signature, '-_', '+/')))
         ->toBe(hash_hmac('sha256', $body, config('nexvary.webrtc.registration_signing_key'), true));
@@ -56,6 +58,13 @@ it('issues a private time-limited browser registration cookie only for the assig
     expect($fresh)->not->toBe($turn['username']);
     config(['nexvary.webrtc.turn' => 'turns:relay.example.test:5349?transport=udp']);
     $this->postJson($url, ['extension_id' => $extension->id])->assertOk()->assertJsonPath('ice_servers', []);
+
+    config(['nexvary.webrtc.browser_calling' => true]);
+    $enabled = $this->postJson($url, ['extension_id' => $extension->id])->assertOk()
+        ->assertJsonPath('calls_enabled', true)->getCookie('__Host-nexvary-rtc', decrypt: false);
+    [$callClaims] = explode('.', $enabled->getValue());
+    expect(json_decode(base64_decode(strtr($callClaims, '-_', '+/')), true, flags: JSON_THROW_ON_ERROR)['calls'])
+        ->toBeTrue();
 
     $extension->update(['enabled' => false]);
     $this->postJson($url, ['extension_id' => $extension->id])->assertNotFound();

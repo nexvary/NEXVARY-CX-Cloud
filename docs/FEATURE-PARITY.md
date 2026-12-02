@@ -187,16 +187,16 @@ CX01–CX13 retains the requirement IDs and scoped engineering status. See the [
 
 | ID | Requirement | Status | Engineering checkpoint | Evidence | Remaining acceptance |
 | --- | --- | --- | --- | --- | --- |
-| CX09-001 | Browser calling | Partial | Browser registration accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-short-lived-turn-credentials) | Verify browser calling. |
-| CX09-002 | Secure signaling / media | Partial | Secure registration accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-short-lived-turn-credentials) | Verify secure calls and revocation. |
+| CX09-001 | Browser calling | Partial | Local outbound browser calls accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-outbound-browser-calling) | Verify inbound and browser-to-browser calls. |
+| CX09-002 | Secure signaling / media | Partial | Secure registration and outbound audio accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-outbound-browser-calling) | Verify broader call flows and immediate access revocation. |
 | CX09-003 | Opt-in transcription / translation | Missing | — | [T] | Implement and verify. |
 | CX09-004 | Voice assistance and analytics | Missing | — | [T] | Implement and verify. |
 | CX09-005 | Consent / retention controls | Missing | — | [T] | Implement and verify. |
 | CX09-006 | Provider abstraction | Missing | — | [T] | Implement and verify. |
 | CX09-007 | Core PBX without AI | Verified | Accepted for scoped tests | [D9] | — |
-| CX09-008 | SDP, ICE, STUN, TURN, DTLS and SRTP | Partial | Local browser relay accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-short-lived-turn-credentials) | Verify calls with SIP and external networks. |
+| CX09-008 | SDP, ICE, STUN, TURN, DTLS and SRTP | Partial | Local browser relay accepted | [R1], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-outbound-browser-calling) | Verify external network compatibility. |
 | CX09-009 | Microphone permissions and audio device selection | Missing | — | [T] | Implement and verify. |
-| CX09-010 | Browser incoming/outgoing, hold, mute, transfer and hangup | Partial | In progress | [T] | Complete acceptance. |
+| CX09-010 | Browser incoming/outgoing, hold, mute, transfer and hangup | Partial | Outbound call and hangup accepted | [T], [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m13-outbound-browser-calling) | Verify incoming calls and additional controls. |
 | CX09-011 | Browser reconnection, registration and call quality metrics | Missing | — | [T] | Implement and verify. |
 | CX09-012 | Optional AI speech output, summaries and agent assistance | Missing | — | [T] | Implement and verify. |
 | CX09-013 | Optional AI isolation, secure credentials, cost and usage limits | Missing | — | [T] | Implement and verify. |

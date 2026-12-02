@@ -133,3 +133,7 @@ Verified registration and disconnect in Chromium in both languages. The browser 
 ## M13 Short-lived TURN credentials
 
 Verified temporary credential issuance and expiry. Two Chromium contexts exchanged protected audio over a local TCP relay. PHP passed 390 tests and 3,506 assertions, including 46 focused assertions. RTC and frontend checks passed. SIP calls, external networks and immediate revocation remain open.
+
+## M13 Outbound browser calling
+
+Opt-in outbound calls and hangup passed in an isolated Chromium and switch lab. The browser exchanged protected two-way audio over a local relay. The switch cleared the call after browser transport loss. Local PHP passed 390 tests and 3,511 assertions. RTC and frontend checks passed. Inbound calls, additional call controls, external networks and immediate access revocation remain open.

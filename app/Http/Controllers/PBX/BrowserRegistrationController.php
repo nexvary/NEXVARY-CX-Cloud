@@ -39,6 +39,7 @@ class BrowserRegistrationController extends Controller
 
         $expiry = now()->addMinutes(2);
         $id = (string) Str::uuid();
+        $calls = (bool) config('nexvary.webrtc.browser_calling');
         $payload = $this->encode(json_encode([
             'aud' => 'nexvary-sip-register',
             'sub' => $actor->id,
@@ -48,6 +49,7 @@ class BrowserRegistrationController extends Controller
             'realm' => $realm,
             'exp' => $expiry->timestamp,
             'jti' => $id,
+            'calls' => $calls,
         ], JSON_THROW_ON_ERROR));
         $signature = $this->encode(hash_hmac('sha256', $payload, $key, true));
         $cookie = new Cookie('__Host-nexvary-rtc', $payload.'.'.$signature, $expiry, '/', null, true, true, false, Cookie::SAMESITE_STRICT);
@@ -57,6 +59,7 @@ class BrowserRegistrationController extends Controller
             'address' => 'sip:'.$extension->number.'@'.$realm,
             'expires_at' => $expiry->toIso8601String(),
             'ice_servers' => $this->iceServers($expiry->timestamp, $id),
+            'calls_enabled' => $calls,
         ])->header('Cache-Control', 'private, no-store')->withCookie($cookie);
     }
 

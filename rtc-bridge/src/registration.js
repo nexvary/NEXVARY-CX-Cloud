@@ -2,6 +2,7 @@
 
 const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
+const { createDialing } = require('./dialing');
 
 const cookieName = '__Host-nexvary-rtc';
 const maxFrame = 32768;
@@ -38,22 +39,28 @@ function readGrant(header, key, now) {
     }
 }
 
-async function matchingRegistration(frame, grant) {
+async function parseMessage(raw) {
     const { Parser } = await parser;
-    const raw = frame.toString('utf8');
+    return Parser.parseMessage(raw, silentLogger);
+}
+
+function matchingRegistration(raw, request, grant) {
     if (raw.indexOf('\r\n\r\n') !== raw.length - 4) return false;
-    const request = Parser.parseMessage(raw, silentLogger);
     if (request?.method !== 'REGISTER' || request.ruri?.host !== grant.realm || request.ruri?.user) return false;
     const ownership = [request.from?.uri, request.to?.uri].every(uri => uri?.user === grant.user && uri?.host === grant.realm);
     if (!ownership || request.getHeaders('Content-Length').length !== 1 || request.getHeader('Content-Length') !== '0') return false;
-    const transport = request.via?.transport?.toUpperCase();
-    if (request.getHeaders('Via').length !== 1 || !['WS', 'WSS'].includes(transport)) return false;
     if (request.getHeaders('Contact').length !== 1 || request.getHeaders('Route').length > 0 || request.getHeaders('Record-Route').length > 0) return false;
     const contact = request.parseHeader('Contact')?.uri;
     if (!contact || !contact.host?.endsWith('.invalid') || !['ws', 'wss'].includes(contact.getParam('transport'))
         || contact.hasParam('maddr') || contact.hasParam('ttl') || contact.hasParam('method')) return false;
-    const authorization = request.getHeaders('Authorization');
-    if (authorization.length > 1 || request.getHeaders('Proxy-Authorization').length > 0) return false;
+    return matchingAuthorization(request, grant);
+}
+
+function matchingAuthorization(request, grant) {
+    const proxyAuthorization = request.getHeaders('Proxy-Authorization');
+    if (request.method !== 'INVITE' && proxyAuthorization.length !== 0) return false;
+    const authorization = [...request.getHeaders('Authorization'), ...proxyAuthorization];
+    if (authorization.length > 1) return false;
     if (authorization.length === 1) {
         const digest = authorization[0];
         const users = [...digest.matchAll(/(?:^|,|\s)username\s*=\s*"([^"\\]+)"/gi)];
@@ -62,6 +69,12 @@ async function matchingRegistration(frame, grant) {
             || users[0][1] !== grant.user || realms[0][1] !== grant.realm) return false;
     }
 
+    return true;
+}
+
+function secureVia(raw, request) {
+    const transport = request?.via?.transport?.toUpperCase();
+    if (!request || request.getHeaders('Via').length !== 1 || !['WS', 'WSS'].includes(transport)) return false;
     // Sofia uses the Via transport to send replies on the secure upstream flow.
     if (transport === 'WS') {
         const secure = raw.replace(/^((?:Via|v)\s*:\s*SIP\/2\.0\/)WS(?=\s)/im, '$1WSS');
@@ -70,9 +83,7 @@ async function matchingRegistration(frame, grant) {
     return raw;
 }
 
-async function answerUpstreamRequest(raw) {
-    const { Parser } = await parser;
-    const request = Parser.parseMessage(raw, silentLogger);
+function answerUpstreamRequest(request) {
     if (!request?.method || request.method === 'ACK') return;
     const vias = request.getHeaders('Via');
     const from = request.getHeader('From');
@@ -137,25 +148,52 @@ function createRegistration(options) {
     }
 
     function connect(client, grant) {
+        const dialing = options.allowCalls && grant.calls === true ? createDialing(grant, matchingAuthorization) : null;
         const peer = new WebSocket(upstream, 'sip', {
             ca: options.ca, maxPayload: maxFrame, perMessageDeflate: false, handshakeTimeout: 5000,
             origin: upstream.origin.replace(/^wss:/, 'https:'),
         });
         let count = 0;
         let pending;
-        client.once('close', () => peer.terminate());
-        client.once('error', () => peer.terminate());
+        function finishCall() {
+            const requests = dialing?.disconnectRequests() ?? [];
+            for (const request of requests) {
+                if (peer.readyState === WebSocket.OPEN) peer.send(request);
+            }
+            return requests.length !== 0;
+        }
+        client.once('close', () => {
+            if (!finishCall()) return peer.terminate();
+            const deadline = setTimeout(() => peer.terminate(), 2000);
+            deadline.unref();
+            peer.once('close', () => clearTimeout(deadline));
+        });
+        client.once('error', () => client.terminate());
         peer.once('close', () => client.terminate());
         peer.once('error', () => client.terminate());
         peer.on('message', async (frame, binary) => {
             if (binary || client.bufferedAmount > maxFrame) return client.close(1008);
             const message = frame.toString('utf8');
             if (message.startsWith('SIP/2.0 ')) {
+                if (dialing) {
+                    try {
+                        const parsed = await parseMessage(message);
+                        if (!parsed || !dialing.response(parsed)) return client.close(1008);
+                    } catch {
+                        return client.close(1008);
+                    }
+                }
                 if (client.readyState === WebSocket.OPEN) client.send(message);
+                else finishCall();
                 return;
             }
             try {
-                const response = await answerUpstreamRequest(message);
+                const request = await parseMessage(message);
+                if (request && dialing?.upstreamRequest(request) && client.readyState === WebSocket.OPEN) {
+                    client.send(message);
+                    return;
+                }
+                const response = answerUpstreamRequest(request);
                 if (response && peer.readyState === WebSocket.OPEN) peer.send(response);
             } catch {
                 peer.close(1008);
@@ -171,8 +209,21 @@ function createRegistration(options) {
             if (binary || ++count > 30 || client.readyState !== WebSocket.OPEN) return client.close(1008);
             if (frame.toString('utf8') === '\r\n' || frame.toString('utf8') === '\r\n\r\n') return client.send('\r\n');
             try {
-                const message = await matchingRegistration(frame, grant);
+                const raw = frame.toString('utf8');
+                const request = await parseMessage(raw);
+                if (raw.startsWith('SIP/2.0 ') && request && dialing?.clientResponse(request)
+                    && peer.readyState === WebSocket.OPEN && peer.bufferedAmount <= maxFrame) {
+                    peer.send(raw);
+                    return;
+                }
+                const message = secureVia(raw, request);
                 if (!message || peer.bufferedAmount > maxFrame) return client.close(1008);
+                if (request.method === 'REGISTER') {
+                    if (!matchingRegistration(raw, request, grant)) return client.close(1008);
+                    dialing?.register(request);
+                } else if (!dialing?.clientRequest(request)) {
+                    return client.close(1008);
+                }
                 if (peer.readyState === WebSocket.OPEN) peer.send(message);
                 else if (peer.readyState === WebSocket.CONNECTING && !pending) pending = message;
                 else client.close(1008);

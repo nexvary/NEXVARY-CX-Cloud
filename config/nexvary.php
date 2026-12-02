@@ -28,7 +28,8 @@ return [
 
     // ── WebRTC Bridge ─────────────────────────────────────────────────────
     'webrtc' => [
-        'browser_registration' => env('RTC_BROWSER_REGISTRATION', false),
+        'browser_registration' => in_array(env('RTC_BROWSER_REGISTRATION'), [true, 'outbound'], true),
+        'browser_calling' => env('RTC_BROWSER_REGISTRATION') === 'outbound',
         'registration_signing_key' => env('RTC_REGISTRATION_SIGNING_KEY'),
         'turn_rest_secret' => env('RTC_TURN_REST_SECRET'),
         'bridge_url'  => env('RTC_BRIDGE_URL', 'ws://127.0.0.1:3000'),

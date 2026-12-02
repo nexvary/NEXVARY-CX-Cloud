@@ -620,7 +620,14 @@
     "connecting": "Registering the extension…",
     "registered": "Extension registered.",
     "disconnected": "The connection ended. Register again to reconnect.",
-    "failed": "Could not register the extension."
+    "failed": "Could not register the extension.",
+    "number": "Number",
+    "remote_audio": "Call audio",
+    "dial": "Call",
+    "hangup": "Hang up",
+    "call_calling": "Calling…",
+    "call_connected": "Call connected.",
+    "call_failed": "Could not complete the call."
   },
   "recordings": {
     "retention_days": "Recording retention in days",
