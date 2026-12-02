@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Models\BillingAccount;
 use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\Tenant;
@@ -50,7 +51,10 @@ class FreeSwitchCdrController extends Controller
         $destination = isset($vars->destination_number) ? rawurldecode((string) $vars->destination_number) : (string) $profile?->destination_number;
         $name = isset($vars->caller_id_name) ? rawurldecode((string) $vars->caller_id_name) : (string) $profile?->caller_id_name;
         $extension = Extension::forTenant($tenant->id)
-            ->where('number', $direction === 'outbound' ? $caller : $destination)->value('id');
+            ->where('number', $direction === 'outbound' ? $caller : $destination)->first(['id', 'billing_account_id']);
+        $account = $direction === 'outbound' && $extension?->billing_account_id
+            ? BillingAccount::forTenant($tenant->id)->where('enabled', true)->whereKey($extension->billing_account_id)->value('id')
+            : null;
         $gateway = (string) $vars->nexvary_gateway_id;
         $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
         $recording = rawurldecode((string) $vars->record_path);
@@ -70,7 +74,8 @@ class FreeSwitchCdrController extends Controller
             'billable_seconds' => $billsec,
             'billable' => $billsec > 0,
             'hangup_cause' => Str::substr((string) $vars->hangup_cause, 0, 50) ?: null,
-            'extension_id' => $extension,
+            'extension_id' => $extension?->id,
+            'billing_account_id' => $account,
             'trunk_id' => $trunk,
             'recording_path' => Str::substr(str_replace("\0", '', $recording), 0, 255) ?: null,
             'created_at' => now(),

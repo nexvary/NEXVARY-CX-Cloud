@@ -200,8 +200,12 @@ Bilingual account creation, editing and exact balances passed. Scoped contacts a
 
 ## M16 Call debits
 
-Opening balances and exact call debits passed scoped checks. Replayed calls did not charge again after record pruning. Bilingual browser checks passed. Continue with adjustments and reconciliation.
+Opening balances and exact call debits passed scoped checks. The debit survived source removal in a fixture and prevented a duplicate charge. Bilingual browser checks passed. Continue with adjustments and reconciliation.
 
 ## M16 Adjustments and reconciliation
 
 Exact adjustments, replay handling and mismatch detection passed. Bilingual browser checks passed. PHP passed 405 tests and 3,928 assertions. Continue with account assignment.
+
+## M16 Account assignment
+
+Scoped extension assignment and removal passed bilingual browser checks. A repeated call record kept its original account. Future outbound records used the updated assignment.

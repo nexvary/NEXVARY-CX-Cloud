@@ -35,6 +35,11 @@ class BillingAccount extends Model
         return $this->belongsTo(Contact::class);
     }
 
+    public function extensions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Extension::class);
+    }
+
     public function ledgerEntries(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(BillingLedgerEntry::class);

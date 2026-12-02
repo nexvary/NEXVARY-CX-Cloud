@@ -652,7 +652,13 @@
     "adjustment": "تسوية الرصيد",
     "adjustment_amount": "المبلغ الموقّع",
     "reason": "السبب",
-    "post_adjustment": "ترحيل التسوية"
+    "post_adjustment": "ترحيل التسوية",
+    "extensions": "الامتدادات المعيّنة",
+    "no_extensions": "لا توجد امتدادات معيّنة",
+    "extension": "الامتداد",
+    "choose_extension": "اختر امتدادًا",
+    "assign": "تعيين الامتداد",
+    "unassign": "إزالة التعيين"
   },
   "contacts": {
     "title": "جهات اتصال العملاء",

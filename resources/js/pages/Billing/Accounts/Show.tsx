@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import type { Account } from './Form';
@@ -7,12 +7,15 @@ interface Details extends Account { rate_table: { name: string } | null; contact
 interface Charge { id: string; amount: string; currency: string; rated_at: string }
 interface LedgerEntry { id: string; kind: string; amount: string; currency: string; balance_after: string; created_at: string; reason: string | null }
 
+interface Extension { id: string; number: string }
 interface Reconciliation { status: 'uninitialized' | 'balanced' | 'mismatch'; ledger_total: string; legacy_charges: number }
 
-export default function AccountDetails({ account, charges, ledger, reconciliation }: {
+export default function AccountDetails({ account, charges, ledger, reconciliation, extensions, assigned_extensions }: {
   account: Details; charges: Charge[]; ledger: LedgerEntry[]; reconciliation: Reconciliation;
+  extensions: Extension[]; assigned_extensions: Extension[];
 }) {
   const { t, i18n } = useTranslation();
+  const assignment = useForm({ extension_id: '', assigned: true });
   const adjustment = useForm({ amount: '', reason: '', operation_id: crypto.randomUUID() });
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const details = [
@@ -39,6 +42,40 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
             <div key={label}><dt className="text-sm text-nx-secondary">{label}</dt><dd dir="auto">{value}</dd></div>
           ))}
         </dl>
+        <section className="nx-card max-w-3xl space-y-3 p-6">
+          <h2 className="font-semibold">{t('billing_accounts.extensions')}</h2>
+          {assigned_extensions.length === 0 && <p>{t('billing_accounts.no_extensions')}</p>}
+          <ul className="space-y-2">
+            {assigned_extensions.map(extension => (
+              <li key={extension.id} className="flex items-center justify-between">
+                <bdi dir="ltr">{extension.number}</bdi>
+                <button type="button" className="nx-btn-secondary" onClick={() => {
+                  router.patch(`/billing/accounts/${account.id}/extensions`, { extension_id: extension.id, assigned: false });
+                }}>{t('billing_accounts.unassign')}</button>
+              </li>
+            ))}
+          </ul>
+          {account.enabled && (
+            <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
+              event.preventDefault();
+              assignment.patch(`/billing/accounts/${account.id}/extensions`, { onSuccess: () => assignment.reset() });
+            }}>
+              <label className="grid gap-1">
+                {t('billing_accounts.extension')}
+                <select dir="ltr" className="nx-input" required value={assignment.data.extension_id}
+                  onChange={event => assignment.setData('extension_id', event.target.value)}>
+                  <option value="">{t('billing_accounts.choose_extension')}</option>
+                  {extensions.filter(extension => !assigned_extensions.some(item => item.id === extension.id))
+                    .map(extension => <option key={extension.id} value={extension.id}>{extension.number}</option>)}
+                </select>
+              </label>
+              <button type="submit" className="nx-btn-primary" disabled={!assignment.data.extension_id || assignment.processing}>
+                {t('billing_accounts.assign')}
+              </button>
+              {assignment.errors.extension_id && <p role="alert" className="nx-error">{assignment.errors.extension_id}</p>}
+            </form>
+          )}
+        </section>
         <section className="nx-card max-w-3xl space-y-3 p-6">
           <h2 className="font-semibold">{t('billing_accounts.ledger')}</h2>
           <p role={reconciliation.status === 'mismatch' ? 'alert' : 'status'}>

@@ -652,7 +652,13 @@
     "adjustment": "Balance adjustment",
     "adjustment_amount": "Signed amount",
     "reason": "Reason",
-    "post_adjustment": "Post adjustment"
+    "post_adjustment": "Post adjustment",
+    "extensions": "Assigned extensions",
+    "no_extensions": "No extensions assigned",
+    "extension": "Extension",
+    "choose_extension": "Choose an extension",
+    "assign": "Assign extension",
+    "unassign": "Remove assignment"
   },
   "contacts": {
     "title": "CRM contacts",

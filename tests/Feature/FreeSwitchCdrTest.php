@@ -178,3 +178,58 @@ it('serves WAV media only to the owning tenant administrator and rejects a linke
         $files::deleteDirectory($root);
     }
 });
+
+it('assigns future outbound CDRs to the extension account without moving posted calls', function () {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.cdr_secret' => $secret = Str::random(28)]);
+    $credentials = 'Basic '.base64_encode('nexvary:'.$secret);
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $actor = \App\Models\User::factory()->create(['tenant_id' => $tenant->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $domain = Domain::create(['tenant_id' => $tenant->id, 'name' => 'assigned-cdr.example.test', 'type' => 'sip', 'enabled' => true]);
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1001', 'enabled' => true]);
+    $external = Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '1001', 'enabled' => true]);
+    $rate = \App\Models\RateTable::create(['name' => 'Synthetic assignment', 'currency' => 'USD']);
+    \Illuminate\Support\Facades\DB::table('rates')->insert([
+        'id' => (string) Str::uuid(), 'rate_table_id' => $rate->id, 'prefix' => '1202', 'rate_per_minute' => '0.060000',
+    ]);
+    $accounts = collect(['First account', 'Second account'])->map(fn ($name) => \App\Models\BillingAccount::create([
+        'tenant_id' => $tenant->id, 'name' => $name, 'currency' => 'USD', 'rate_table_id' => $rate->id, 'enabled' => true,
+    ]));
+    $this->actingAs($actor)->patch(route('billing.accounts.extensions', $accounts[0]), [
+        'extension_id' => $external->id, 'assigned' => true,
+    ])->assertSessionHasErrors('extension_id');
+    $this->patch(route('billing.accounts.extensions', $accounts[0]), [
+        'extension_id' => $extension->id, 'assigned' => true,
+    ])->assertRedirect();
+    expect($extension->refresh()->billing_account_id)->toBe($accounts[0]->id);
+    $this->get(route('billing.accounts.show', $accounts[0]))->assertInertia(fn ($page) => $page
+        ->has('assigned_extensions', 1)->where('assigned_extensions.0.id', $extension->id)->has('extensions', 1));
+
+    $build = fn ($uuid) => <<<XML
+    <cdr><variables>
+      <uuid>{$uuid}</uuid><direction>outbound</direction><domain_name>{$domain->name}</domain_name>
+      <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944958</end_epoch>
+      <duration>6</duration><billsec>6</billsec>
+    </variables><callflow><caller_profile><caller_id_number>1001</caller_id_number>
+      <destination_number>+12025550100</destination_number></caller_profile></callflow></cdr>
+    XML;
+    $old = (string) Str::uuid();
+    cdrPost($build($old), $credentials)->assertOk();
+    expect(CallRecord::forTenant($tenant->id)->where('uuid', $old)->sole()->billing_account_id)->toBe($accounts[0]->id);
+    expect(app(\App\Services\Billing\RatingEngine::class)->rateUnratedCalls($accounts[0]))->toBe(1);
+
+    $this->patch(route('billing.accounts.extensions', $accounts[1]), [
+        'extension_id' => $extension->id, 'assigned' => true,
+    ])->assertRedirect();
+    cdrPost($build($old), $credentials)->assertOk();
+    expect(CallRecord::forTenant($tenant->id)->where('uuid', $old)->sole()->billing_account_id)->toBe($accounts[0]->id);
+    $next = (string) Str::uuid();
+    cdrPost($build($next), $credentials)->assertOk();
+    expect(CallRecord::forTenant($tenant->id)->where('uuid', $next)->sole()->billing_account_id)->toBe($accounts[1]->id);
+
+    $this->patch(route('billing.accounts.extensions', $accounts[1]), [
+        'extension_id' => $extension->id, 'assigned' => false,
+    ])->assertRedirect();
+    expect($extension->refresh()->billing_account_id)->toBeNull();
+});

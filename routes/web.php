@@ -248,6 +248,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::resource('accounts', BillingAccountController::class);
         Route::post('/accounts/{account}/adjustments', [BillingAccountController::class, 'adjust'])
             ->whereUuid('account')->name('accounts.adjust');
+        Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
+            ->whereUuid('account')->name('accounts.extensions');
         Route::resource('rates', RateTableController::class);
         Route::get('/invoices', fn() => inertia('Billing/Invoices'))->name('invoices');
         Route::get('/reports',  UsageReportController::class)->name('reports');

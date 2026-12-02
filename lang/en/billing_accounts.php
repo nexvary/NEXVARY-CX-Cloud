@@ -10,4 +10,5 @@ return [
     'adjustment_conflict' => 'This operation was used for a different adjustment.',
     'balance_range' => 'The adjustment exceeds the supported balance precision.',
     'ledger_mismatch' => 'The account balance differs from its ledger.',
+    'extension_unavailable' => 'Choose an enabled extension in this organization.',
 ];

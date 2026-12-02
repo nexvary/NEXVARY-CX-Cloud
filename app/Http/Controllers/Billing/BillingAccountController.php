@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BillingAccount;
 use App\Models\CallRecord;
 use App\Models\Contact;
+use App\Models\Extension;
 use App\Models\RateTable;
 use App\Services\Billing\BillingLedger;
 use DomainException;
@@ -55,6 +56,10 @@ class BillingAccountController extends Controller
             return [
                 'account' => $current,
                 'reconciliation' => $ledger->reconcile($current),
+                'extensions' => Extension::forTenant($current->tenant_id)->where('enabled', true)
+                    ->orderBy('number')->get(['id', 'number']),
+                'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)
+                    ->orderBy('number')->get(['id', 'number']),
                 'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
                     ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason']),
                 'charges' => $current->charges()->latest('rated_at')->limit(20)
@@ -79,6 +84,27 @@ class BillingAccountController extends Controller
         } catch (DomainException $error) {
             throw ValidationException::withMessages(['amount' => $error->getMessage()]);
         }
+
+        return redirect()->route('billing.accounts.show', $account);
+    }
+
+    public function assignExtension(Request $request, BillingAccount $account): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $request->validate([
+            'extension_id' => ['required', 'uuid'],
+            'assigned' => ['required', 'boolean'],
+        ]);
+        DB::transaction(function () use ($account, $data): void {
+            $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
+            $extension = Extension::forTenant($current->tenant_id)->lockForUpdate()->find($data['extension_id']);
+            if (!$extension || ($data['assigned'] && (!$current->enabled || !$extension->enabled))) {
+                throw ValidationException::withMessages(['extension_id' => __('billing_accounts.extension_unavailable')]);
+            }
+            if ($data['assigned'] || $extension->billing_account_id === $current->id) {
+                $extension->forceFill(['billing_account_id' => $data['assigned'] ? $current->id : null])->saveOrFail();
+            }
+        });
 
         return redirect()->route('billing.accounts.show', $account);
     }
@@ -170,6 +196,7 @@ class BillingAccountController extends Controller
     private function hasUsage(BillingAccount $account): bool
     {
         return bccomp($account->balance ?? '0', '0', 6) !== 0 || $account->charges()->exists() || $account->ledgerEntries()->exists()
+            || $account->extensions()->where('tenant_id', $account->tenant_id)->exists()
             || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists();
     }
 
