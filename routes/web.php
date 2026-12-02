@@ -101,7 +101,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── PBX ───────────────────────────────────────────────────────────────
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
-        Route::get('/flows', fn () => inertia('PBX/Flows/Index'))->name('flows.index');
+        Route::get('/flows', fn (\Illuminate\Http\Request $request) => inertia('PBX/Flows/Index', [
+            'publicationCodeRequired' => (bool) $request->user()->mfa_enabled,
+        ]))->name('flows.index');
         Route::prefix('flow-data')->name('flow-data.')->middleware('throttle:60,1,pbx-flow-data:')->group(function () {
             $flows = \App\Http\Controllers\PBX\FlowController::class;
             Route::get('/', [$flows, 'index'])->name('index');

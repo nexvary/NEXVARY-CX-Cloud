@@ -72,7 +72,11 @@ class FlowController extends Controller
     {
         $draft = $this->find($request, $flow);
 
-        return $this->json($draft->revisions()->orderByDesc('version')->paginate(25, ['version', 'name', 'created_at']));
+        $history = $draft->revisions()->select(['pbx_flow_id', 'version', 'name', 'created_at'])
+            ->withExists(['publications as was_published' => fn ($query) => $query->where('state', 'applied')
+                ->whereColumn('pbx_flow_publications.version', 'pbx_flow_revisions.version')])->orderByDesc('version')->paginate(25);
+
+        return $this->json($history);
     }
 
     public function revision(Request $request, string $flow, int $version): JsonResponse
@@ -130,7 +134,9 @@ class FlowController extends Controller
 
     private function describe(PbxFlow $flow): array
     {
-        return $flow->only('id', 'name', 'draft', 'draft_version', 'applied_version', 'updated_at');
+        return $flow->only('id', 'name', 'draft', 'draft_version', 'applied_version', 'updated_at') + [
+            'draft_reviewed' => $flow->revisions()->where('version', $flow->draft_version)->exists(),
+        ];
     }
 
     private function json(mixed $data, int $status = 200): JsonResponse

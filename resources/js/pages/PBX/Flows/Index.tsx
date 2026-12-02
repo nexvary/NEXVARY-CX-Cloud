@@ -9,10 +9,11 @@ import FlowCanvas, { portsOf, positionOf } from './FlowCanvas';
 import type { FlowEdge, FlowGraph, FlowNode, FlowNodeType } from './FlowCanvas';
 
 interface DraftSummary { id: string; name: string; draft_version: number }
-interface Draft extends DraftSummary { draft: FlowGraph }
+interface Draft extends DraftSummary { draft: FlowGraph; applied_version: number | null; draft_reviewed: boolean }
 interface ResultPage<T> { data: T[]; current_page: number; last_page: number }
 interface Resource { id: string; label: string }
-interface Revision { version: number; name: string; graph: FlowGraph }
+interface Revision { version: number; name: string; graph: FlowGraph; was_published?: boolean }
+interface Publication { version: number; rollback: boolean; operation: string }
 interface Preview { path: string[]; destination: FlowNodeType; resource: string | null }
 const API = '/pbx/flow-data';
 const nodeTypes: FlowNodeType[] = ['extension', 'voicemail', 'ivr', 'ring_group', 'queue', 'schedule', 'hangup'];
@@ -26,7 +27,7 @@ function apiErrors(error: unknown, fallback: string): string[] {
   return [fallback];
 }
 
-export default function FlowsIndex() {
+export default function FlowsIndex({ publicationCodeRequired }: { publicationCodeRequired: boolean }) {
   const { t } = useTranslation();
   const [listing, setListing] = useState<ResultPage<DraftSummary>>();
   const [page, setPage] = useState(1);
@@ -65,7 +66,7 @@ export default function FlowsIndex() {
     <AppLayout title={t('pbx_flow.title')}>
       <Head title={t('pbx_flow.title')} />
       <header className="nx-page-header"><h1 className="nx-page-title">{t('pbx_flow.title')}</h1></header>
-      {opened ? <FlowEditor key={opened} id={opened} onBack={() => setOpened('')} /> : (
+      {opened ? <FlowEditor key={opened} id={opened} publicationCodeRequired={publicationCodeRequired} onBack={() => setOpened('')} /> : (
         <div className="mx-auto max-w-4xl space-y-5 p-4 md:p-6">
           <form className="nx-card space-y-3 p-5" onSubmit={create}>
             <h2 className="font-semibold">{t('pbx_flow.new')}</h2>
@@ -104,7 +105,7 @@ export default function FlowsIndex() {
   );
 }
 
-function FlowEditor({ id, onBack }: { id: string; onBack: () => void }) {
+function FlowEditor({ id, publicationCodeRequired, onBack }: { id: string; publicationCodeRequired: boolean; onBack: () => void }) {
   const { t } = useTranslation();
   const [saved, setSaved] = useState<Draft>();
   const [graph, setGraph] = useState<FlowGraph>();
@@ -116,6 +117,7 @@ function FlowEditor({ id, onBack }: { id: string; onBack: () => void }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [messages, setMessages] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
+  const [publication, setPublication] = useState<Publication>();
   const [revisions, setRevisions] = useState<ResultPage<Omit<Revision, 'graph'>>>();
   const [arrival, setArrival] = useState('');
   const [preview, setPreview] = useState<Preview>();
@@ -208,6 +210,25 @@ function FlowEditor({ id, onBack }: { id: string; onBack: () => void }) {
     setRevisions(data);
   }
 
+  function requestPublication(version: number, rollback: boolean) {
+    setMessages([]);
+    setNotice('');
+    setPublication({ version, rollback, operation: crypto.randomUUID() });
+  }
+
+  function submitPublication(password: string, code: string) {
+    if (!publication || pending || dirty) return;
+    void action(async () => {
+      const { data } = await axios.post<{ version: number }>(`${url}/publication`, {
+        ...publication, current_password: password, code: code || null,
+      });
+      setSaved(current => current && { ...current, applied_version: data.version });
+      setPublication(undefined);
+      setNotice(t(publication.rollback ? 'pbx_flow.rolled_back' : 'pbx_flow.published'));
+      await loadHistory().catch(() => setMessages([t('pbx_flow.load_error')]));
+    }, 'pbx_flow.publication_error');
+  }
+
   const canUseTemplate = graph?.nodes.length === 2 && graph.nodes.every(item => ['trigger', 'hangup'].includes(item.type));
   const branchOptions = graph?.nodes.filter(item => item.id !== node?.id && item.id !== graph.start) ?? [];
   return (
@@ -280,12 +301,19 @@ function FlowEditor({ id, onBack }: { id: string; onBack: () => void }) {
           </section>
           <section className="nx-card space-y-3 p-4">
             <h2 className="font-semibold">{t('pbx_flow.revisions')}</h2>
+            <p>{saved.applied_version === null ? t('pbx_flow.no_publication') : t('pbx_flow.applied_version', { number: saved.applied_version })}</p>
+            {publication && <PublicationForm key={publication.operation} request={publication} needsCode={publicationCodeRequired}
+              pending={pending} dirty={dirty} onCancel={() => setPublication(undefined)} onSubmit={submitPublication} />}
+
             <div className="flex flex-wrap gap-2">
               <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => void action(() => loadHistory(), 'pbx_flow.load_error')}>{t('pbx_flow.open_history')}</button>
+              <button type="button" className="nx-btn-primary" disabled={pending || dirty || !saved.draft_reviewed}
+                onClick={() => requestPublication(saved.draft_version, false)}>{t('pbx_flow.publish')}</button>
               <button type="button" className="nx-btn-secondary" disabled={pending || dirty} onClick={() => void action(async () => {
                 await axios.post(`${url}/revisions`, { version: saved.draft_version });
-                await loadHistory();
+                setSaved(current => current && { ...current, draft_reviewed: true });
                 setNotice(t('pbx_flow.revision_saved'));
+                await loadHistory().catch(() => setMessages([t('pbx_flow.load_error')]));
               }, 'pbx_flow.save_error')}>{t('pbx_flow.save_revision')}</button>
             </div>
             {revisions && <>
@@ -300,6 +328,9 @@ function FlowEditor({ id, onBack }: { id: string; onBack: () => void }) {
                     setSelected(data.graph.start);
                     setPreview(undefined);
                   }, 'pbx_flow.load_error')}>{t('pbx_flow.use_revision')}</button>
+                  {revision.was_published && revision.version !== saved.applied_version && <button type="button" className="nx-btn-secondary"
+                    disabled={pending || dirty} onClick={() => requestPublication(revision.version, true)}>{t('pbx_flow.rollback')}</button>}
+
                 </li>)}
               </ul>
               <Pagination value={revisions} onPage={page => void action(() => loadHistory(page), 'pbx_flow.load_error')} />
@@ -309,6 +340,37 @@ function FlowEditor({ id, onBack }: { id: string; onBack: () => void }) {
       </>}
     </div>
   );
+}
+
+function PublicationForm({ request, needsCode, pending, dirty, onCancel, onSubmit }: {
+  request: Publication; needsCode: boolean; pending: boolean; dirty: boolean; onCancel: () => void; onSubmit: (password: string, code: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  return <form className="space-y-3 rounded border border-nx p-3" onSubmit={event => {
+    event.preventDefault();
+    if (pending || dirty) return;
+    onSubmit(password, code);
+    setPassword('');
+    setCode('');
+  }}>
+    <h3 className="font-semibold">{t(request.rollback ? 'pbx_flow.confirm_rollback' : 'pbx_flow.confirm_publication', { number: request.version })}</h3>
+    <label className="grid gap-1">
+      {t('pbx_flow.current_password')}
+      <input className="nx-input" autoComplete="current-password" type="password" value={password} required disabled={pending}
+        onChange={event => setPassword(event.target.value)} />
+    </label>
+    {needsCode && <label className="grid gap-1">
+      {t('pbx_flow.authentication_code')}
+      <input className="nx-input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" dir="ltr" value={code}
+        required disabled={pending} maxLength={6} onChange={event => setCode(event.target.value)} />
+    </label>}
+    <div className="flex flex-wrap gap-2">
+      <button className="nx-btn-primary" disabled={pending || dirty}>{t('pbx_flow.apply_on_switch')}</button>
+      <button className="nx-btn-secondary" type="button" disabled={pending} onClick={onCancel}>{t('pbx_flow.cancel')}</button>
+    </div>
+  </form>;
 }
 
 function ResourceChooser({ type, value, labels, disabled, onLabel, onChange }: {

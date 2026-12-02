@@ -220,7 +220,7 @@ Scoped limit configuration and posted spending checks passed. Bilingual browser 
 
 ## M16 Mobile billing
 
-Scoped account, ledger, extension assignment, adjustment, limit and invoice operations passed mobile API checks. PHP passed 410 tests and Android passed 57 unit tests plus both debug builds. Bilingual enrollment UI passed browser checks. Hosted billing emulator results remain open.
+Scoped account, ledger, extension assignment, adjustment, limit and invoice operations passed mobile API checks. PHP passed 410 tests and Android passed 57 unit tests plus both debug builds. Bilingual enrollment UI passed browser checks. The hosted billing emulator passed. [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46816712479)
 
 ## M16 Managed call admission
 
@@ -237,3 +237,7 @@ Bilingual Chromium passed graph editing, movement, connections, scoped resources
 ## M17 Switch publication
 
 The isolated switch verified saved workflow revisions, a call followed the compiled schedule, and rollback preserved the newer draft. Recovery and rejected publication passed scoped API tests. Administrative switch connections now require a configured secret. Continue with publication controls and inbound integration.
+
+## M17 Web publication and inbound routing
+
+Bilingual Chromium and isolated SIP calls verified publication review, rollback, preservation of newer drafts and scoped inbound workflows. Continue with native workflow management.

@@ -35,6 +35,7 @@ interface Props {
   trunks: Trunk[];
   schedules?: { id: string; name: string }[];
   dayNightModes?: { id: string; name: string }[];
+  workflows?: { id: string; name: string }[];
   readonly?: boolean;
 }
 
@@ -46,7 +47,7 @@ const DESTINATION_TYPES = [
   { value: 'voicemail', label: 'Voicemail' },
 ];
 
-const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [] }) => {
+const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [], workflows = [] }) => {
   const { t } = useTranslation();
   const isInbound = type === 'inbound';
   const prefix    = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
@@ -69,9 +70,10 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
     trunk_prefix:     (route as OutboundRoute)?.trunk_prefix    ?? '',
   });
 
-  const temporalTarget = data.destination_type === 'business_hours' || data.destination_type === 'day_night';
-  const temporalChoices = data.destination_type === 'business_hours' ? schedules : dayNightModes;
-  const temporalLabel = t(data.destination_type === 'business_hours' ? 'nav.business_hours' : 'business_hours.day_night');
+  const temporalTarget = ['business_hours', 'day_night', 'workflow'].includes(data.destination_type);
+  const workflow = data.destination_type === 'workflow';
+  const temporalChoices = workflow ? workflows : data.destination_type === 'business_hours' ? schedules : dayNightModes;
+  const temporalLabel = t(workflow ? 'pbx_flow.title' : data.destination_type === 'business_hours' ? 'nav.business_hours' : 'business_hours.day_night');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,6 +140,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   ))}
                   <option value="business_hours">{t('nav.business_hours')}</option>
                   <option value="day_night">{t('business_hours.day_night')}</option>
+                  <option value="workflow">{t('pbx_flow.published_workflow')}</option>
                 </select>
                 {errors.destination_type && <p className="nx-error">{errors.destination_type}</p>}
               </div>
@@ -147,9 +150,9 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   <label className="nx-label" htmlFor="inbound-temporal-destination">{temporalLabel}</label>
                   <select id="inbound-temporal-destination" className="nx-input" value={data.destination} disabled={readonly}
                     onChange={e => setData('destination', e.target.value)}>
-                    <option value="">{t('business_hours.choose_temporal_destination')}</option>
+                    <option value="">{t(workflow ? 'pbx_flow.choose_published' : 'business_hours.choose_temporal_destination')}</option>
                     {data.destination && !temporalChoices.some(destination => destination.id === data.destination) && (
-                      <option value={data.destination}>{t('business_hours.unavailable_temporal_destination')}</option>
+                      <option value={data.destination}>{t(workflow ? 'pbx_flow.unavailable_workflow' : 'business_hours.unavailable_temporal_destination')}</option>
                     )}
                     {temporalChoices.map(destination => <option key={destination.id} value={destination.id}>{destination.name}</option>)}
                   </select>

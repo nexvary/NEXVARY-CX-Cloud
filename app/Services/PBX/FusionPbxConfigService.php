@@ -3,6 +3,7 @@
 namespace App\Services\PBX;
 
 use App\Models\Extension;
+use App\Services\PBX\Flow\FlowCompiler;
 use App\Models\InboundRoute;
 use App\Models\Trunk;
 use App\Models\SipProfile;
@@ -939,8 +940,13 @@ XML;
     private function renderInboundRouteXml(array $route): string
     {
         $target = $route['destination'] ?? '';
-        abort_unless(preg_match(self::EXTENSION_NUMBER_PATTERN, $target) || Str::isUuid($target), 422,
-            'Choose a single dialplan destination.');
+        if ($route['workflow'] ?? false) {
+            abort_unless(Str::isUuid($target), 422, 'Invalid workflow destination.');
+            $target = FlowCompiler::entry($target);
+        } else {
+            abort_unless(preg_match(self::EXTENSION_NUMBER_PATTERN, $target) || Str::isUuid($target), 422,
+                'Choose a single dialplan destination.');
+        }
         $did    = htmlspecialchars($route['did'] ?? '', ENT_XML1);
         $prefix = ($route['accept_e164_prefix'] ?? false) ? '\\+?' : '';
         $dest   = htmlspecialchars($target, ENT_XML1);

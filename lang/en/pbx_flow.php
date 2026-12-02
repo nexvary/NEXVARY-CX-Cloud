@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'unpublished_destination' => 'Choose a published workflow in this organization.',
     'publication_failed' => 'The switch could not apply and verify the requested workflow.',
     'operation_pending' => 'The current workflow change needs recovery before another change.',
     'operation_conflict' => 'This operation is already bound to a different workflow change.',
