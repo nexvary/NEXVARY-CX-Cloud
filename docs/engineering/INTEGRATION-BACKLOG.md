@@ -35,7 +35,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M14 | Messaging | Web messaging, dispatch, consent and limits passed. The native inbox passed on the hosted emulator. Authorized provider checks remain open. |
 | M15 | CRM | Contact workflows passed scoped web, API and hosted Android checks. |
 | M16 | Billing | Scoped web billing, mobile API and managed call admission passed. The Android emulator passed. Wider billing controls remain open. |
-| M17 | Visual PBX Builder | Bilingual publication, rollback and inbound routing passed against the isolated switch. Continue with Android. |
+| M17 | Visual PBX Builder | Bilingual web and isolated switch passed. Scoped Android API and local build checks passed. Hosted Android and broader node coverage remain open. |
 | M18 | Remaining communications | Verify the remaining call features, voicemail, conference, fax and email. |
 | M19 | Operations and product experience | Verify safe uninstall, recovery, auditing, diagnostics, mobile parity and support workflows. |
 | M20 | Optional AI | Verify consent, retention, cost controls, provider integration, handoff and fallback. |

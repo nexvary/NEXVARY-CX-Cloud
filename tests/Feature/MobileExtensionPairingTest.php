@@ -474,3 +474,78 @@ it('issues and revokes a tenant billing grant independently of switch management
     auth()->forgetGuards();
     $this->getJson('/api/mobile/v1/billing/accounts')->assertUnauthorized();
 });
+
+it('exchanges a scoped call-flow grant and applies the same draft and publication boundaries on mobile', function () {
+    $base = '/api/mobile/v1/call-flows';
+    $password = 'synthetic-web-password';
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/call-flows', [
+        'current_password' => $password, 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $mobile = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($mobile)->abilities)->toBe(['mobile', 'mobile.call-flows.manage']);
+    $standard = $this->admin->createToken('synthetic ordinary mobile scope', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($standard)->getJson($base)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($mobile);
+
+    $created = $this->postJson($base, ['name' => 'Native draft workflow'])->assertCreated()->json();
+    $url = $base.'/'.$created['id'];
+    $this->getJson($base)->assertOk()->assertJsonCount(1, 'data');
+    $this->postJson($url.'/preview')->assertOk()->assertJsonPath('destination', 'hangup');
+    $this->postJson($url.'/revisions', ['version' => 1])->assertOk();
+    $this->getJson($url.'/revisions/1')->assertOk()->assertJsonPath('graph.start', 'start');
+    $foreignAdmin = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id])
+        ->assignRole(Role::findOrCreate('admin', 'web'));
+    $foreign = app(\App\Services\PBX\Flow\FlowDrafts::class)->create($foreignAdmin->tenant_id, $foreignAdmin, 'Foreign flow');
+    $this->getJson($base.'/'.$foreign->id)->assertNotFound();
+    $request = ['version' => 1, 'rollback' => false, 'operation' => (string) \Illuminate\Support\Str::uuid(),
+        'current_password' => $password, 'code' => $this->otp->getCurrentOtp($this->secret)];
+    $this->postJson($url.'/publication', array_replace($request, ['current_password' => 'synthetic-invalid']))
+        ->assertUnprocessable()->assertJsonValidationErrors('current_password');
+    $this->postJson($url.'/publication', array_replace($request, ['code' => null]))
+        ->assertUnprocessable()->assertJsonValidationErrors('code');
+    $this->postJson($base.'/'.$foreign->id.'/publication', $request)->assertNotFound();
+
+    config(['nexvary.freeswitch.fusionpbx' => true]);
+    auth()->forgetGuards();
+    $this->getJson($base)->assertForbidden();
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $this->admin->forceFill(['mfa_enabled' => false])->save();
+    auth()->forgetGuards();
+    $this->getJson($base)->assertUnauthorized();
+});
+
+it('requires a tenant for mobile directory and communication reads and scopes every result', function () {
+    $base = '/api/mobile/v1';
+    $foreign = Tenant::factory()->create();
+    $ownExtension = Extension::factory()->create(['tenant_id' => $this->admin->tenant_id, 'number' => '4101', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '4101', 'enabled' => true]);
+    $records = collect([$this->admin->tenant_id, $foreign->id])->map(fn ($tenantId) => \App\Models\CallRecord::create([
+        'tenant_id' => $tenantId, 'uuid' => (string) \Illuminate\Support\Str::uuid(), 'direction' => 'internal',
+        'caller_id_number' => '4101', 'destination_number' => '4102', 'started_at' => now(),
+    ]));
+    $threads = collect([$this->admin->tenant_id, $foreign->id])->map(fn ($tenantId, $index) => \App\Models\SmsConversation::create([
+        'tenant_id' => $tenantId, 'did_number' => '+1202555013'.(6 + $index), 'contact_number' => '+12025550174', 'status' => 'open',
+    ]));
+    $this->mock(\App\Services\PBX\FreeSwitchService::class)->shouldReceive('getRegistrations')->once()->andReturn([]);
+    $member = $this->admin->createToken('synthetic tenant data reader', ['mobile'])->plainTextToken;
+    $this->withToken($member)->getJson($base.'/extensions')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $ownExtension->id)->assertHeader('Cache-Control', 'no-store, private');
+    $this->getJson($base.'/calls?per_page=0')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $records[0]->id)->assertJsonPath('per_page', 1);
+    $this->getJson($base.'/sms')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $threads[0]->id);
+    $this->getJson($base.'/sms/'.$threads[1]->id)->assertNotFound();
+    $this->getJson($base.'/sms/'.$threads[0]->id)->assertOk()->assertJsonPath('conversation.id', $threads[0]->id);
+
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $ownerToken = $owner->createToken('synthetic platform reader', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($ownerToken);
+    foreach (['/extensions', '/calls', '/calls/active', '/sms', '/sms/'.$threads[0]->id] as $endpoint) {
+        $this->getJson($base.$endpoint)->assertForbidden();
+    }
+});

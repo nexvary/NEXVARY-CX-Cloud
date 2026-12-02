@@ -322,6 +322,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.calls');
         Route::post('/devices/pair/recordings', [\App\Http\Controllers\API\MobileController::class, 'generateRecordingPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.recordings');
+        Route::post('/devices/pair/call-flows', [\App\Http\Controllers\API\MobileController::class, 'generateCallFlowPairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.call-flows');
         Route::post('/devices/pair/billing', [\App\Http\Controllers\API\MobileController::class, 'generateBillingPairingToken'])
              ->middleware('throttle:6,1')->name('devices.pair.billing');
         Route::get('/devices/inventory', [\App\Http\Controllers\API\MobileController::class, 'listDevices'])

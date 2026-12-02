@@ -241,3 +241,7 @@ The isolated switch verified saved workflow revisions, a call followed the compi
 ## M17 Web publication and inbound routing
 
 Bilingual Chromium and isolated SIP calls verified publication review, rollback, preservation of newer drafts and scoped inbound workflows. Continue with native workflow management.
+
+## M17 Native visual workflows
+
+Scoped mobile grants, draft editing, simulation, revisions and publication checks passed the API suite. Bilingual enrollment passed Chromium. Mobile directory and communication reads require an organization. PHP passed 419 tests. Android passed 57 unit tests and built both debug packages. Hosted emulator acceptance remains open. Continue with M18 voicemail.

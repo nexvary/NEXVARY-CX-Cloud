@@ -2,6 +2,7 @@ package com.nexvary.cx.di
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.nexvary.cx.data.BillingApiService
+import com.nexvary.cx.data.CallFlowApiService
 import com.nexvary.cx.data.CredentialRepository
 import com.nexvary.cx.data.CrmContactsApiService
 import com.nexvary.cx.data.CredentialStore
@@ -101,6 +102,11 @@ object NetworkModule {
     @Singleton
     fun provideBillingApiService(retrofit: Retrofit): BillingApiService =
         retrofit.create(BillingApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideCallFlowApiService(retrofit: Retrofit): CallFlowApiService =
+        retrofit.create(CallFlowApiService::class.java)
 
     @Provides
     @Singleton

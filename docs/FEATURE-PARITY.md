@@ -6,8 +6,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 | Status | Count |
 | --- | ---: |
-| Missing | 52 |
-| Partial | 113 |
+| Missing | 51 |
+| Partial | 114 |
 | Implemented | 0 |
 | Verified | 57 |
 | Blocked | 4 |
@@ -24,7 +24,7 @@ This public summary tracks the engineering status of the 226 stable requirement 
 | CX08 | CX08-008, CX08-009, CX08-011, CX08-013 | CX08-001, CX08-002, CX08-003, CX08-005, CX08-007, CX08-010, CX08-012, CX08-015, CX08-016 | — | CX08-004, CX08-006, CX08-014 | — |
 | CX09 | CX09-003, CX09-004, CX09-005, CX09-006, CX09-009, CX09-012, CX09-013 | CX09-001, CX09-002, CX09-008, CX09-010, CX09-011 | — | CX09-007 | — |
 | CX10 | CX10-016, CX10-022, CX10-024 | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-017, CX10-018, CX10-019, CX10-020, CX10-021, CX10-023, CX10-025 | — | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 | CX10-026 |
-| CX11 | CX11-002 | CX11-003, CX11-004, CX11-005, CX11-006, CX11-007, CX11-008, CX11-010, CX11-011, CX11-012, CX11-013 | — | CX11-001, CX11-009 | — |
+| CX11 | — | CX11-002, CX11-003, CX11-004, CX11-005, CX11-006, CX11-007, CX11-008, CX11-010, CX11-011, CX11-012, CX11-013 | — | CX11-001, CX11-009 | — |
 | CX12 | CX12-004 | CX12-001, CX12-002, CX12-003, CX12-005, CX12-006, CX12-008, CX12-011, CX12-012, CX12-013, CX12-014, CX12-015, CX12-016, CX12-017, CX12-018 | — | CX12-007, CX12-009, CX12-010 | — |
 | CX13 | CX13-006, CX13-007, CX13-011, CX13-012, CX13-014, CX13-017, CX13-018, CX13-019, CX13-020, CX13-022, CX13-023 | CX13-002, CX13-003, CX13-004, CX13-005, CX13-008, CX13-009, CX13-010, CX13-013, CX13-015, CX13-016, CX13-021, CX13-024 | — | CX13-001 | CX13-025 |
 
@@ -36,7 +36,7 @@ M15 web and native contact management passed scoped checks for CX08-001, CX08-00
 
 M16 scoped billing, mobile administration and switch admission advanced CX08 and CX10. [Current result](engineering/CURRENT-ACCEPTANCE.md#m16-managed-call-admission)
 
-M17 graphical editing, publication review and inbound switch acceptance advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-web-publication-and-inbound-routing)
+M17 web, isolated switch and scoped native workflow checks advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-native-visual-workflows)
 
 ## Historical evidence index
 

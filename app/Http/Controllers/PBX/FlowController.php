@@ -124,7 +124,7 @@ class FlowController extends Controller
 
     private function tenant(Request $request): string
     {
-        return TenantContext::id($request, __('pbx_flow.tenant'));
+        return TenantContext::id($request, __('pbx_flow.tenant'), allowPlatform: !$request->routeIs('mobile.call-flows.*'));
     }
 
     private function find(Request $request, string $id): PbxFlow

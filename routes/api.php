@@ -144,6 +144,23 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::get('/{record}/media', [CallRecordController::class, 'recordingMedia'])->whereUuid('record')->name('media');
     });
 
+    Route::prefix('call-flows')->name('call-flows.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::CallFlows->ability(), 'nexvary.admin', 'throttle:60,1,mobile-call-flow:',
+    ])->group(function () {
+        $flows = \App\Http\Controllers\PBX\FlowController::class;
+        Route::get('/', [$flows, 'index'])->name('index');
+        Route::post('/', [$flows, 'store'])->name('store');
+        Route::get('/resources', [$flows, 'resources'])->name('resources');
+        Route::get('/{flow}', [$flows, 'show'])->whereUuid('flow')->name('show');
+        Route::patch('/{flow}', [$flows, 'update'])->whereUuid('flow')->name('update');
+        Route::post('/{flow}/preview', [$flows, 'preview'])->whereUuid('flow')->name('preview');
+        Route::get('/{flow}/revisions', [$flows, 'revisions'])->whereUuid('flow')->name('revisions');
+        Route::post('/{flow}/revisions', [$flows, 'checkpoint'])->whereUuid('flow')->name('checkpoint');
+        Route::get('/{flow}/revisions/{version}', [$flows, 'revision'])->whereUuid('flow')->where('version', '[1-9][0-9]{0,9}')->name('revision');
+        Route::post('/{flow}/publication', [$flows, 'publish'])->whereUuid('flow')
+            ->middleware('throttle:6,1,mobile-call-flow-publication:')->name('publish');
+    });
+
     Route::prefix('billing')->name('billing.')->middleware([
         'mobile.token:'.ManagementScope::Billing->ability(), 'nexvary.admin', 'throttle:30,1',
     ])->group(function () {
@@ -161,7 +178,7 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
 
     // SMS — tenant isolation enforced via BelongsToTenant global scope
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');
-    Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->name('sms.messages');
+    Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->whereUuid('conversation')->name('sms.messages');
     Route::get('/crm/contacts', [ContactController::class, 'mobileIndex'])->name('contacts.index');
     Route::post('/crm/contacts', [ContactController::class, 'mobileStore'])->name('contacts.create');
     Route::get('/crm/contacts/{contact}', [ContactController::class, 'mobileShow'])->whereUuid('contact')->name('contacts.show');

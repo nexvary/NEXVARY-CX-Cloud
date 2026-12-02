@@ -528,6 +528,8 @@
   "mobile_pair_provisioning_active": "رمز الإقران لإدارة تهيئة الهواتف",
   "mobile_pair_calls": "التحكم في المكالمات للموظف",
   "mobile_pair_calls_active": "رمز الإقران للتحكم في المكالمات",
+  "mobile_pair_call_flows": "إدارة مسارات المكالمات المرئية",
+  "mobile_pair_call_flows_active": "رمز إقران إدارة مسارات المكالمات المرئية",
   "mobile_pair_billing": "إدارة الفوترة",
   "mobile_pair_billing_active": "رمز إقران إدارة الفوترة",
   "mobile_pair_recordings": "تشغيل تسجيلات المكالمات الخاصة",

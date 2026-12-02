@@ -90,6 +90,8 @@ class MobileController extends Controller
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Calls->ability()),
                 'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
                     && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Recordings->ability()),
+                'call_flow_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::CallFlows->ability()),
                 'billing_management' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin'])
                     && $user->tokenCan(ManagementScope::Billing->ability()),
                 'sms_inbox' => $user->tenant_id !== null,
@@ -130,12 +132,12 @@ class MobileController extends Controller
 
     public function extensions(Request $request): JsonResponse
     {
-        $extensions = Extension::latest()->get([
-            'id', 'tenant_id', 'number', 'description', 'enabled',
+        $tenant = Tenant::where('status', 'active')->findOrFail($this->mobileTenantId($request));
+        $domain = $tenant->sipDomain();
+        $extensions = Extension::forTenant($tenant->id)->latest()->get([
+            'id', 'number', 'description', 'enabled',
             'forward_enabled', 'forward_destination', 'follow_me_destinations',
         ]);
-        $domains = Tenant::whereKey($extensions->pluck('tenant_id')->filter()->unique()->values()->all())
-            ->get()->mapWithKeys(fn (Tenant $tenant) => [$tenant->id => $tenant->sipDomain()]);
         $registered = collect($this->pbx->getRegistrations())
             ->map(FreeSwitchService::registrationIdentity(...))->filter()->flip();
 
@@ -147,9 +149,8 @@ class MobileController extends Controller
             'forward_enabled' => $e->forward_enabled,
             'forward_destination' => $e->forward_destination,
             'follow_me_destinations' => $e->follow_me_destinations ?? [],
-            'registered'  => $e->enabled && isset($domains[$e->tenant_id])
-                && $registered->has($e->number . '@' . strtolower($domains[$e->tenant_id]))
-                && $this->pbx->hasSofiaContact($e->number, $domains[$e->tenant_id]) === true,
+            'registered'  => $e->enabled && $registered->has($e->number.'@'.strtolower($domain))
+                && $this->pbx->hasSofiaContact($e->number, $domain) === true,
         ]);
 
         $user = $request->user();
@@ -161,32 +162,30 @@ class MobileController extends Controller
             'total' => $result->count(),
             'can_manage' => $canManage,
             'can_manage_routing' => $canManage && config('nexvary.freeswitch.manage_tenant_xml'),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // ── Active Calls ──────────────────────────────────────────────────────────
 
     public function activeCalls(Request $request): JsonResponse
     {
-        $user = $request->user();
-        abort_unless($user->tenant_id !== null || $user->isPlatformAdministrator(), 403);
-        $calls = $this->calls->getCallsForTenant($user->tenant_id);
+        $calls = $this->calls->getCallsForTenant($this->mobileTenantId($request));
         return response()->json([
             'data'  => $calls,
             'total' => count($calls),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // ── Call History ──────────────────────────────────────────────────────────
 
     public function callHistory(Request $request): JsonResponse
     {
-        $perPage = min((int) ($request->query('per_page', 25)), 100);
-        $calls = CallRecord::latest('started_at')
+        $perPage = max(1, min($request->integer('per_page', 25), 100));
+        $calls = CallRecord::forTenant($this->mobileTenantId($request))->latest('started_at')->orderBy('id')
             ->paginate($perPage, ['id', 'caller_id_number', 'destination_number',
                                   'direction', 'duration_seconds', 'hangup_cause', 'started_at']);
 
-        return response()->json($calls);
+        return response()->json($calls)->header('Cache-Control', 'private, no-store');
     }
 
     // ── SMS Conversations ─────────────────────────────────────────────────────
@@ -195,25 +194,31 @@ class MobileController extends Controller
     {
         $perPage = max(1, min($request->integer('per_page', 25), 100));
 
-        // Tenant isolation is enforced by the BelongsToTenant global scope on SmsConversation
-        $conversations = SmsConversation::latest('last_message_at')
+        $conversations = SmsConversation::forTenant($this->mobileTenantId($request))->latest('last_message_at')->orderBy('id')
             ->paginate($perPage, ['id', 'did_number', 'contact_number', 'status', 'last_message_at']);
 
-        return response()->json($conversations);
+        return response()->json($conversations)->header('Cache-Control', 'private, no-store');
     }
 
-    public function smsMessages(SmsConversation $conversation): JsonResponse
+    public function smsMessages(Request $request, string $conversation): JsonResponse
     {
-        // Route model binding resolves through the BelongsToTenant global scope,
-        // so a conversation from another tenant triggers a 404 automatically.
-        $messages = $conversation->messages()->latest()->limit(100)->get(
+        $thread = SmsConversation::forTenant($this->mobileTenantId($request))->findOrFail($conversation);
+        $messages = $thread->messages()->latest()->limit(100)->get(
             ['id', 'direction', 'body', 'status', 'telnyx_message_id', 'sent_at', 'delivered_at']
         );
 
         return response()->json([
-            'conversation' => $conversation->only('id', 'did_number', 'contact_number', 'status'),
+            'conversation' => $thread->only('id', 'did_number', 'contact_number', 'status'),
             'messages'     => $messages,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function mobileTenantId(Request $request): string
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403);
+
+        return $tenantId;
     }
 
     // ── Alerts ────────────────────────────────────────────────────────────────
@@ -316,6 +321,7 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
+            'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_billing' => $request->user()->tenant_id !== null,
             'can_pair_organizations' => $request->user()->hasRole('superadmin'),
             'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
@@ -388,6 +394,11 @@ class MobileController extends Controller
     public function generateRecordingPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Recordings);
+    }
+
+    public function generateCallFlowPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::CallFlows);
     }
 
     public function generateBillingPairingToken(Request $request): JsonResponse

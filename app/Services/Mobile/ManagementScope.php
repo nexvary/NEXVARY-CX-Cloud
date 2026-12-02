@@ -15,6 +15,7 @@ enum ManagementScope: string
     case Calls = 'calls';
     case Recordings = 'recordings';
     case Billing = 'billing';
+    case CallFlows = 'call-flows';
 
     public function ability(): string
     {
@@ -33,7 +34,7 @@ enum ManagementScope: string
 
     public function requiresTenantPbx(): bool
     {
-        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning, self::Calls, self::Recordings], true);
+        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning, self::Calls, self::Recordings, self::CallFlows], true);
     }
 
     public static function tenantPbxAbilities(): array
