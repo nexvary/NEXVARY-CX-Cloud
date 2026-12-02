@@ -4,16 +4,24 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallAgent;
+use App\Models\CallQueue;
 use App\Models\Extension;
+use App\Services\PBX\QueueProvisioningService;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class CallAgentController extends Controller
 {
+    public function __construct(private readonly QueueProvisioningService $provisioning) {}
+
     public function index(Request $request): Response
     {
         $tenantId = $request->user()->tenant_id;
@@ -79,13 +87,13 @@ class CallAgentController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        $agent->update($data);
+        $this->mutate($agent, fn (CallAgent $current) => $current->update($data));
         return redirect()->route('pbx.agents.index')->with('success', 'Agent updated.');
     }
 
     public function destroy(CallAgent $agent): RedirectResponse
     {
-        $agent->delete();
+        $this->mutate($agent, fn (CallAgent $current) => $current->delete());
         return redirect()->route('pbx.agents.index')->with('success', 'Agent removed.');
     }
 
@@ -94,7 +102,42 @@ class CallAgentController extends Controller
         $data = $request->validate([
             'status' => ['required', 'in:available,unavailable,on_break'],
         ]);
-        $agent->update(['status' => $data['status']]);
+        $agent = $this->mutate($agent, fn (CallAgent $current) => $current->update(['status' => $data['status']]));
         return response()->json(['ok' => true, 'status' => $agent->status]);
+    }
+
+    private function mutate(CallAgent $agent, Closure $mutation): CallAgent
+    {
+        $applied = [];
+        try {
+            return DB::transaction(function () use ($agent, $mutation, &$applied) {
+                $queues = $agent->queues()->where('call_queues.tenant_id', $agent->tenant_id)
+                    ->wherePivot('tenant_id', $agent->tenant_id)
+                    ->where('call_queues.strategy', CallQueue::MANAGED_STRATEGY)->where('call_queues.enabled', true)
+                    ->orderBy('call_queues.id')->lockForUpdate()->get();
+                $current = CallAgent::forTenant($agent->tenant_id)->lockForUpdate()->findOrFail($agent->id);
+                $mutation($current);
+                foreach ($queues as $queue) {
+                    $this->provisioning->provision($queue);
+                    $applied[] = $queue->id;
+                }
+
+                return $current;
+            });
+        } catch (Throwable $failure) {
+            foreach ($applied as $queueId) {
+                try {
+                    DB::transaction(function () use ($agent, $queueId) {
+                        $queue = CallQueue::forTenant($agent->tenant_id)->lockForUpdate()->find($queueId);
+                        if ($queue?->usesManagedAgents()) {
+                            $this->provisioning->provision($queue);
+                        }
+                    });
+                } catch (Throwable) {
+                    Log::error('Unable to reconcile a managed queue after an agent update failed.');
+                }
+            }
+            throw $failure;
+        }
     }
 }

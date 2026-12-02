@@ -138,6 +138,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
         // Call Queues
         Route::resource('queues', CallQueueController::class);
+        Route::patch('queues/{queue}/agents/{agent}/availability', [CallQueueController::class, 'setAgentAvailability'])
+            ->whereUuid('queue')->whereUuid('agent')->name('queues.agent-availability');
 
         // Ring Groups
         Route::resource('ring-groups', RingGroupController::class)->parameters(['ring-groups' => 'ringGroup']);

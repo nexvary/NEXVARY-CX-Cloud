@@ -16,7 +16,6 @@ use App\Services\PBX\BusinessHoursService;
 use App\Services\PBX\MohService;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\RingGroupProvisioningService;
-use App\Services\PBX\QueueProvisioningService;
 use App\Services\PBX\PbxServiceMonitor;
 use App\Http\Controllers\Provision\ProvisionController;
 use App\Models\User;
@@ -42,7 +41,6 @@ class AppServiceProvider extends ServiceProvider
             app(FusionPbxConfigService::class), app(FreeSwitchService::class), app(RingGroupProvisioningService::class),
         ));
         $this->app->bind(RingGroupProvisioningService::class, fn() => new RingGroupProvisioningService(app(FusionPbxConfigService::class), app(FreeSwitchService::class)));
-        $this->app->bind(QueueProvisioningService::class, fn() => new QueueProvisioningService(app(FusionPbxConfigService::class), app(FreeSwitchService::class)));
         $this->app->bind(ProvisionController::class, fn() => new ProvisionController(app(DeviceProvisionService::class)));
     }
 

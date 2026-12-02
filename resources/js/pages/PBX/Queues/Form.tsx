@@ -1,5 +1,5 @@
 import React from 'react';
-import { Head, useForm, Link } from '@inertiajs/react';
+import { Head, useForm, Link, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { Save, ArrowLeft } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -11,9 +11,10 @@ interface Props {
   overflowExtensions: { number: string; description: string | null }[];
   agents: { id: string; name: string; enabled: boolean }[];
   assignedAgentIds: string[];
+  signedInAgentIds: string[];
 }
 
-const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, assignedAgentIds }) => {
+const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, assignedAgentIds, signedInAgentIds }) => {
   const { t } = useTranslation();
   const isEdit = Boolean(queue?.id);
   const { data, setData, post, patch, processing, errors } = useForm({
@@ -67,8 +68,11 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
                 <option value="round-robin">Round Robin</option>
                 <option value="least-calls">Least Calls</option>
                 <option value="random">Random</option>
+                <option value="managed-longest-idle">{t('management.queue_managed_strategy')}</option>
               </select>
-              <p id="queue-engine" className="mt-1 text-xs text-nx-muted">{t('management.queue_strategy_engine')}</p>
+              <p id="queue-engine" className="mt-1 text-xs text-nx-muted">
+                {t(data.strategy === 'managed-longest-idle' ? 'management.queue_managed_engine' : 'management.queue_strategy_engine')}
+              </p>
             </div>
             <div>
               <label className="nx-label">Timeout (seconds)</label>
@@ -125,6 +129,22 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             <Link href="/pbx/queues" className="nx-btn-ghost">Cancel</Link>
           </div>
         </form>
+        {queue?.id && queue.enabled && queue.strategy === 'managed-longest-idle' && !readonly && (
+          <section className="nx-card space-y-3 p-6">
+            <h2 className="nx-label">{t('management.queue_presence')}</h2>
+            {agents.filter(agent => assignedAgentIds.includes(agent.id)).map(agent => {
+              const available = signedInAgentIds.includes(agent.id);
+              return (
+                <label className="flex items-center gap-2 text-sm" key={agent.id}>
+                  <input type="checkbox" checked={available} disabled={!agent.enabled && !available}
+                    onChange={event => router.patch(`/pbx/queues/${queue.id}/agents/${agent.id}/availability`,
+                      { available: event.target.checked }, { preserveScroll: true })} />
+                  {agent.name}
+                </label>
+              );
+            })}
+          </section>
+        )}
       </div>
     </AppLayout>
   );

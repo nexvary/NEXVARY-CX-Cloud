@@ -12,6 +12,13 @@ class CallQueue extends Model
 {
     use HasFactory, HasUuids, BelongsToTenant;
 
+    public const MANAGED_STRATEGY = 'managed-longest-idle';
+
+    public function usesManagedAgents(): bool
+    {
+        return $this->strategy === self::MANAGED_STRATEGY;
+    }
+
     protected $fillable = [
         'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
         'announce_holdtime', 'enabled', 'overflow_extension',

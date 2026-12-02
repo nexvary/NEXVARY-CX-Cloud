@@ -66,6 +66,7 @@ class CallQueueController extends Controller
             'readonly' => $readonly,
             'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled']),
             'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
+            'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('number')->get(['number', 'description']),
         ]);
@@ -76,11 +77,12 @@ class CallQueueController extends Controller
         $validated = $this->validateQueue($request, $queue);
         DB::transaction(function () use ($queue, $validated) {
             $queue = CallQueue::query()->lockForUpdate()->findOrFail($queue->id);
+            $wasManaged = $queue->usesManagedAgents();
             $queue->update(Arr::except($validated, 'agent_ids'));
             if (array_key_exists('agent_ids', $validated)) {
                 $this->syncAgentAssignments($queue, $validated['agent_ids']);
             }
-            $this->provisioning->provision($queue);
+            $this->provisioning->provision($queue, $wasManaged);
         });
 
         return redirect()->route('pbx.queues.index')
@@ -97,6 +99,26 @@ class CallQueueController extends Controller
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_deleted'));
+    }
+
+    public function setAgentAvailability(Request $request, CallQueue $queue, CallAgent $agent): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($queue->tenant_id === $request->user()->tenant_id && $queue->tenant_id === $agent->tenant_id, 404);
+        $available = (bool) $request->validate(['available' => ['required', 'boolean']])['available'];
+        DB::transaction(function () use ($queue, $agent, $available) {
+            $current = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
+            abort_unless($current->enabled && $current->usesManagedAgents(), 409);
+            $member = $current->agents()->where('call_agents.tenant_id', $current->tenant_id)
+                ->wherePivot('tenant_id', $current->tenant_id)->findOrFail($agent->id);
+            if ($available) {
+                abort_unless($member->enabled && $member->status === 'available'
+                    && Extension::forTenant($current->tenant_id)->whereKey($member->extension_id)->where('enabled', true)->exists(), 409);
+            }
+            $current->agents()->updateExistingPivot($member->id, ['status' => $available ? 'available' : 'logged_out']);
+            $this->provisioning->provision($current);
+        });
+
+        return back();
     }
 
     private function syncAgentAssignments(CallQueue $queue, array $agentIds): void

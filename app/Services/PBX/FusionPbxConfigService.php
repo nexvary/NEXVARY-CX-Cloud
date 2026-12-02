@@ -216,6 +216,23 @@ class FusionPbxConfigService
             && is_string($digest) && $password !== '' && hash_equals($digest, hash('sha256', $password));
     }
 
+    public function ensureManagedExtensionIdentity(Extension $extension, string $domain): void
+    {
+        $this->withExtensionLock(function () use ($extension, $domain) {
+            abort_if($this->hasPendingExtensionOperation(), 503, 'The extension directory has an operation pending recovery.');
+            $snapshot = $this->snapshotExtensionConfig($extension, $domain);
+            abort_if($snapshot === null, 409, 'The agent extension must have a managed SIP directory entry.');
+            $document = new DOMDocument();
+            $document->loadXML($snapshot, LIBXML_NONET);
+            $xpath = new DOMXPath($document);
+            $identity = $xpath->evaluate('string(/include/user/variables/variable[@name="nexvary_extension_id"]/@value)');
+            abort_if($identity !== '' && $identity !== $extension->id, 409, 'The agent extension identity requires operator review.');
+            if ($identity === '') {
+                $this->updateExtensionVariables($extension, ['nexvary_extension_id' => $extension->id], $domain);
+            }
+        });
+    }
+
     public function restoreExtensionConfig(Extension $extension, string $domain, ?string $snapshot): void
     {
         if ($snapshot === null) {
@@ -841,6 +858,7 @@ XML;
       <variable name="accountcode" value="{$number}"/>
       <variable name="user_context" value="{$dom}"/>
       <variable name="domain_name" value="{$dom}"/>
+      <variable name="nexvary_extension_id" value="{$id}"/>
       <variable name="effective_caller_id_name" value="{$desc}"/>
       <variable name="effective_caller_id_number" value="{$number}"/>
       <variable name="outbound_caller_id_name" value="{$desc}"/>
@@ -1254,6 +1272,65 @@ XML;
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($queueId), 422, 'Invalid queue identity.');
         $path = "{$this->confDir}/dialplan/{$domain}/nexvary-queue-dp-{$queueId}.xml";
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'queue dialplan');
+    }
+
+    public function reconcileManagedQueue(string $domain, string $queueId, ?string $dialplan, array $definitions, Closure $reload): void
+    {
+        abort_unless(self::validExtensionIdentity('0', $domain) && Str::isUuid($queueId), 422, 'Invalid queue identity.');
+        $catalog = "{$this->confDir}/autoload_configs/callcenter.conf.xml";
+        $definitionsDirectory = dirname($catalog).'/nexvary-callcenter';
+        abort_if(is_link(dirname($catalog)) || is_link($catalog) || is_link($definitionsDirectory), 409,
+            'The call center configuration path is a symbolic link.');
+        $route = "{$this->confDir}/dialplan/{$domain}/nexvary-queue-dp-{$queueId}.xml";
+        $this->withConfigLock($catalog.'.nexvary.lock', function () use ($catalog, $definitionsDirectory, $route, $definitions, $queueId, $dialplan, $reload) {
+            $files = [];
+            if ($definitions !== []) {
+                $contents = $this->managedQueueCatalog($catalog, $definitionsDirectory);
+                if ($contents !== null) {
+                    $files[$catalog] = $contents;
+                }
+            }
+            $active = [];
+            foreach (['queues', 'agents', 'tiers'] as $section) {
+                $file = "{$definitionsDirectory}/{$section}/{$queueId}.xml";
+                $files[$file] = $definitions[$section] ?? null;
+                $active[$section] = $file;
+            }
+            $files[$route] = $dialplan;
+            $this->reconcileLocalConfig($route, $files, static fn () => $reload($active), 'managed call queue');
+        });
+    }
+
+    private function managedQueueCatalog(string $catalog, string $definitionsDirectory): ?string
+    {
+        abort_unless(is_file($catalog), 409, 'The call center configuration requires operator review.');
+        $document = new DOMDocument();
+        $document->preserveWhiteSpace = false;
+        $document->formatOutput = true;
+        abort_unless($document->loadXML(File::get($catalog), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+            && $document->doctype === null, 409, 'The call center configuration could not be read.');
+        $xpath = new DOMXPath($document);
+        $configuration = $xpath->query('/configuration[@name="callcenter.conf"]');
+        abort_unless($configuration->length === 1, 409, 'The call center configuration requires operator review.');
+
+        $changed = false;
+        foreach (['queues', 'agents', 'tiers'] as $name) {
+            $sections = $xpath->query($name, $configuration->item(0));
+            abort_unless($sections->length === 1, 409, 'The call center configuration requires operator review.');
+            $directory = "{$definitionsDirectory}/{$name}";
+            abort_if(is_link($directory), 409, 'The call center configuration path is a symbolic link.');
+            $this->ensureDir($directory);
+            $includePath = "nexvary-callcenter/{$name}/*.xml";
+            $includes = $xpath->query('X-PRE-PROCESS[@cmd="include" and @data="'.$includePath.'"]', $sections->item(0));
+            abort_if($includes->length > 1, 409, 'The call center configuration contains duplicate managed includes.');
+            if ($includes->length === 0) {
+                $include = $sections->item(0)->appendChild($document->createElement('X-PRE-PROCESS'));
+                $include->setAttribute('cmd', 'include');
+                $include->setAttribute('data', $includePath);
+                $changed = true;
+            }
+        }
+        return $changed ? $document->saveXML() : null;
     }
 
     public function reconcileRingGroupDialplan(string $domain, string $groupId, ?string $xml, Closure $reload): void

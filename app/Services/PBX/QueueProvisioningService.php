@@ -7,7 +7,7 @@ use App\Models\Extension;
 use App\Models\Tenant;
 
 /**
- * Publishes tenant dialplan entries for FreeSWITCH's dynamic FIFO queues.
+ * Publishes tenant dialplan entries for FIFO and managed agent queues.
  */
 class QueueProvisioningService
 {
@@ -16,20 +16,19 @@ class QueueProvisioningService
     public function __construct(
         private FusionPbxConfigService $config,
         private FreeSwitchService $fs,
+        private ManagedQueueProvisioningService $managed,
     ) {}
 
-    public function provision(CallQueue $queue): void
+    public function provision(CallQueue $queue, bool $wasManaged = false): void
     {
         PbxMode::requireLocalManagement();
-
-        if (!$queue->enabled) {
-            $this->deprovision($queue);
-
+        $domain = Tenant::findOrFail($queue->tenant_id)->sipDomain();
+        $dialplan = $queue->enabled ? $this->renderDialplanXml($queue, $domain) : null;
+        if ($queue->usesManagedAgents() || $wasManaged) {
+            $this->managed->reconcile($queue, $domain, $dialplan, $queue->usesManagedAgents() && $queue->enabled);
             return;
         }
-
-        $domain = Tenant::findOrFail($queue->tenant_id)->sipDomain();
-        $this->config->reconcileQueueDialplan($domain, $queue->id, $this->renderDialplanXml($queue, $domain), $this->fs->reloadDialplan(...));
+        $this->config->reconcileQueueDialplan($domain, $queue->id, $dialplan, $this->fs->reloadDialplan(...));
     }
 
     public function deprovision(CallQueue $queue): void
@@ -37,6 +36,10 @@ class QueueProvisioningService
         PbxMode::requireLocalManagement();
 
         $domain = Tenant::findOrFail($queue->tenant_id)->sipDomain();
+        if ($queue->usesManagedAgents()) {
+            $this->managed->reconcile($queue, $domain, null, false);
+            return;
+        }
         $this->config->reconcileQueueDialplan($domain, $queue->id, null, $this->fs->reloadDialplan(...));
     }
 
@@ -51,6 +54,7 @@ class QueueProvisioningService
         $destinationMatch = htmlspecialchars(implode('|', $destinations), ENT_XML1 | ENT_QUOTES);
         $timeout = max(1, (int) ($queue->timeout ?? 60));
         $moh = preg_match(self::MOH_PATTERN, (string) $queue->moh_sound) ? $queue->moh_sound : 'local_stream://default';
+        $managed = $queue->usesManagedAgents();
 
         $overflowNumber = $queue->overflow_extension === null ? null
             : Extension::forTenant($queue->tenant_id)->where('number', $queue->overflow_extension)
@@ -59,17 +63,34 @@ class QueueProvisioningService
         $overflow = '';
         if (preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, (string) $overflowNumber)) {
             $orbit = "nexvary-q-overflow-{$id}";
+            $timeoutGuard = $managed
+                ? '    <condition field="${cc_cancel_reason}" expression="^TIMEOUT$" break="on-false"/>'."\n" : '';
             $overflow = <<<XML
   <extension name="{$orbit}">
     <condition field="\${domain_name}" expression="^{$domainMatch}$" break="on-false"/>
     <condition field="destination_number" expression="^{$orbit}$" break="on-false"/>
-    <condition field="\${nexvary_fifo_overflow}" expression="^{$id}$">
+{$timeoutGuard}    <condition field="\${nexvary_fifo_overflow}" expression="^{$id}$">
       <action application="unset" data="nexvary_fifo_overflow"/>
       <action application="set" data="hangup_after_bridge=true"/>
       <action application="bridge" data="user/{$overflowNumber}@{$domain}"/>
       <action application="hangup" data="NORMAL_CLEARING"/>
     </condition>
   </extension>
+XML;
+        }
+
+        if ($managed) {
+            $transfer = $overflow === '' ? '' : "\n      <action application=\"transfer\" data=\"{$orbit} XML {$domain}\"/>";
+            $dispatch = <<<XML
+      <action application="unset" data="cc_cancel_reason"/>
+      <action application="callcenter" data="nexvary-q-{$id}@{$domain}"/>{$transfer}
+XML;
+        } else {
+            $dispatch = <<<XML
+      <action application="set" data="fifo_orbit_context={$domain}"/>
+      <action application="set" data="fifo_orbit_dialplan=XML"/>
+      <action application="set" data="fifo_orbit_exten={$orbit}:{$timeout}"/>
+      <action application="fifo" data="nexvary-q-{$id}@{$domain} in undef {$moh}"/>
 XML;
         }
 
@@ -80,10 +101,7 @@ XML;
     <condition field="\${domain_name}" expression="^{$domainMatch}$" break="on-false"/>
     <condition field="destination_number" expression="^(?:{$destinationMatch})$">
       <action application="set" data="nexvary_fifo_overflow={$id}"/>
-      <action application="set" data="fifo_orbit_context={$domain}"/>
-      <action application="set" data="fifo_orbit_dialplan=XML"/>
-      <action application="set" data="fifo_orbit_exten={$orbit}:{$timeout}"/>
-      <action application="fifo" data="nexvary-q-{$id}@{$domain} in undef {$moh}"/>
+{$dispatch}
       <action application="hangup" data="NORMAL_CLEARING"/>
     </condition>
   </extension>
