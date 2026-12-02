@@ -711,6 +711,7 @@
     "node_trigger": "مكالمة واردة",
     "node_hangup": "إنهاء المكالمة",
     "node_extension": "امتداد",
+    "node_announcement": "إعلان صوتي",
     "node_voicemail": "بريد صوتي",
     "node_ivr": "قائمة الرد الآلي",
     "node_ring_group": "مجموعة رنين",

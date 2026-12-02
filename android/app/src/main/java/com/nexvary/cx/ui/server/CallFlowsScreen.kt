@@ -59,7 +59,7 @@ import retrofit2.HttpException
 @HiltViewModel
 class CallFlowsViewModel @Inject constructor(internal val api: CallFlowApiService) : ViewModel()
 
-private val nodeKinds = listOf("extension", "voicemail", "ivr", "ring_group", "queue", "schedule", "hangup")
+private val nodeKinds = listOf("extension", "voicemail", "announcement", "ivr", "ring_group", "queue", "schedule", "hangup")
 private val resourceKinds = nodeKinds.filterNot { it == "hangup" }.toSet()
 private data class PublicationTarget(val version: Int, val rollback: Boolean, val operation: String = UUID.randomUUID().toString())
 
@@ -243,7 +243,7 @@ private fun CallFlowEditor(api: CallFlowApiService, opened: MobileCallFlow, onBa
             }
             val options = graph.nodes.filterNot { it.id == item.id || it.id == graph.start }
             val choices = options.associate { it.id to (stringResource(flowNodeLabel(it.type)) + " · " + it.id) }
-            if (item.type == "trigger" || item.type == "schedule") {
+            if (item.type == "trigger" || item.type == "schedule" || item.type == "announcement") {
                 Text(stringResource(R.string.call_flow_next_branch))
                 ManagementChoices(item.next?.let(choices::get) ?: stringResource(R.string.call_flow_choose_node), choices) { target ->
                     edit(item.id) { it.copy(next = target) }

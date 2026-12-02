@@ -711,6 +711,7 @@
     "node_trigger": "Incoming call",
     "node_hangup": "End call",
     "node_extension": "Extension",
+    "node_announcement": "Announcement",
     "node_voicemail": "Voicemail",
     "node_ivr": "IVR menu",
     "node_ring_group": "Ring group",

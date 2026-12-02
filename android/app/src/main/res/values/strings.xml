@@ -348,6 +348,7 @@
     <string name="call_flow_remove_node">Remove node</string>
     <string name="call_flow_trigger">Incoming call</string>
     <string name="call_flow_extension">Extension</string>
+    <string name="call_flow_announcement">Announcement</string>
     <string name="call_flow_voicemail">Voicemail</string>
     <string name="call_flow_ivr">IVR menu</string>
     <string name="call_flow_ring_group">Ring group</string>

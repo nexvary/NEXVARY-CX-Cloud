@@ -16,8 +16,8 @@ interface Revision { version: number; name: string; graph: FlowGraph; was_publis
 interface Publication { version: number; rollback: boolean; operation: string }
 interface Preview { path: string[]; destination: FlowNodeType; resource: string | null }
 const API = '/pbx/flow-data';
-const nodeTypes: FlowNodeType[] = ['extension', 'voicemail', 'ivr', 'ring_group', 'queue', 'schedule', 'hangup'];
-const resourceTypes = new Set<FlowNodeType>(['extension', 'voicemail', 'ivr', 'ring_group', 'queue', 'schedule']);
+const nodeTypes: FlowNodeType[] = ['extension', 'voicemail', 'announcement', 'ivr', 'ring_group', 'queue', 'schedule', 'hangup'];
+const resourceTypes = new Set<FlowNodeType>(['extension', 'voicemail', 'announcement', 'ivr', 'ring_group', 'queue', 'schedule']);
 
 function apiErrors(error: unknown, fallback: string): string[] {
   if (axios.isAxiosError<{ errors?: Record<string, string[]> }>(error)) {
@@ -253,7 +253,7 @@ function FlowEditor({ id, publicationCodeRequired, onBack }: { id: string; publi
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid grow gap-1 sm:grow-0">
                 {t('pbx_flow.node_type')}
-                <select className="nx-input" value={type} onChange={event => setType(event.target.value as FlowNodeType)}>
+                <select className="nx-input" aria-label={t('pbx_flow.node_type')} value={type} onChange={event => setType(event.target.value as FlowNodeType)}>
                   {nodeTypes.map(item => <option key={item} value={item}>{t(`pbx_flow.node_${item}`)}</option>)}
                 </select>
               </label>

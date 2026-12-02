@@ -53,6 +53,7 @@ internal fun flowNodeLabel(type: String): Int = when (type) {
     "trigger" -> R.string.call_flow_trigger
     "extension" -> R.string.call_flow_extension
     "voicemail" -> R.string.call_flow_voicemail
+    "announcement" -> R.string.call_flow_announcement
     "ivr" -> R.string.call_flow_ivr
     "ring_group" -> R.string.call_flow_ring_group
     "queue" -> R.string.call_flow_queue

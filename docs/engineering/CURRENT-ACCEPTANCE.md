@@ -269,3 +269,7 @@ An isolated switch accepted four authenticated SIP calls into two organization r
 ## M18 Announcement upload and preview
 
 Scoped uploads accepted bounded PCM WAV files and rejected malformed files. Protected preview verified byte ranges, content integrity and organization isolation. Bilingual Chromium uploaded and played synthetic media, and foreign requests returned 404. PHP passed 432 tests and 4,530 assertions. Preview requires a provisioned private announcements directory. Continue with announcement call routing.
+
+## M18 Announcement workflow playback
+
+Two published workflows played the expected synthetic audio over authenticated SIP and continued to the next node. The isolated switch kept organization audio separate. Scoped resource selection, simulation and missing-media rejection passed. PHP passed 433 tests and 4,548 assertions. Bilingual Chromium saved and simulated the announcement branch. The Android editor compiled and 57 unit tests passed. Continue with the remaining call features.

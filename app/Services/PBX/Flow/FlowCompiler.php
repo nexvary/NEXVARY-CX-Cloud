@@ -4,6 +4,8 @@ namespace App\Services\PBX\Flow;
 
 use App\Models\BusinessHours;
 use App\Models\Extension;
+use App\Models\PbxAnnouncement;
+use App\Services\PBX\AnnouncementMedia;
 use App\Services\PBX\BusinessHoursDialplan;
 use App\Services\PBX\FusionPbxConfigService;
 use DOMDocument;
@@ -13,7 +15,11 @@ use Illuminate\Validation\ValidationException;
 
 class FlowCompiler
 {
-    public function __construct(private readonly FlowGraph $graph, private readonly BusinessHoursDialplan $hours) {}
+    public function __construct(
+        private readonly FlowGraph $graph,
+        private readonly BusinessHoursDialplan $hours,
+        private readonly AnnouncementMedia $media,
+    ) {}
 
     public static function entry(string $id): string
     {
@@ -44,6 +50,15 @@ class FlowCompiler
                 }
                 $timezones[$schedule->timezone] = true;
                 $this->schedule($include, $name, $domain, $id, $entryName, $node, $schedule);
+            } elseif ($node['type'] === 'announcement') {
+                $condition = $this->extension($include, $name, $name, $id);
+                $announcement = PbxAnnouncement::forTenant($tenant)->where('enabled', true)->find($node['resource']);
+                if ($announcement === null) {
+                    $this->unavailable();
+                }
+                $this->action($condition, 'answer', '');
+                $this->action($condition, 'playback', $this->media->playback($announcement));
+                $this->transfer($condition, $entryName.'-'.$node['next'], $domain);
             } else {
                 $condition = $this->extension($include, $name, $name, $id);
                 $this->action($condition, 'unset', 'nexvary_flow_id');

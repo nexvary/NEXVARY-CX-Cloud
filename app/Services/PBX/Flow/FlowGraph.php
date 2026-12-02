@@ -6,6 +6,7 @@ use App\Models\BusinessHours;
 use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Models\IvrMenu;
+use App\Models\PbxAnnouncement;
 use App\Models\RingGroup;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
@@ -17,6 +18,7 @@ class FlowGraph
     public const DESTINATIONS = [
         'extension' => Extension::class,
         'voicemail' => Extension::class,
+        'announcement' => PbxAnnouncement::class,
         'ivr' => IvrMenu::class,
         'ring_group' => RingGroup::class,
         'queue' => CallQueue::class,
@@ -27,6 +29,7 @@ class FlowGraph
         'trigger' => ['next'],
         'extension' => ['resource'],
         'voicemail' => ['resource'],
+        'announcement' => ['resource', 'next'],
         'ivr' => ['resource'],
         'ring_group' => ['resource'],
         'queue' => ['resource'],
@@ -78,7 +81,7 @@ class FlowGraph
         $path = [];
         while (true) {
             $path[] = $node['id'];
-            if ($node['type'] === 'trigger') {
+            if (in_array($node['type'], ['trigger', 'announcement'], true)) {
                 $node = $nodes[$node['next']];
                 continue;
             }

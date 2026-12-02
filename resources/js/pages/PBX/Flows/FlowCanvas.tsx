@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export type FlowNodeType = 'trigger' | 'hangup' | 'extension' | 'voicemail' | 'ivr' | 'ring_group' | 'queue' | 'schedule';
+export type FlowNodeType = 'trigger' | 'hangup' | 'extension' | 'voicemail' | 'announcement' | 'ivr' | 'ring_group' | 'queue' | 'schedule';
 export type FlowEdge = 'next' | 'otherwise';
 export interface FlowNode { id: string; type: FlowNodeType; next?: string; otherwise?: string; resource?: string; x?: number; y?: number }
 export interface FlowGraph { version: 1; start: string; nodes: FlowNode[] }
@@ -19,7 +19,7 @@ export function positionOf(node: FlowNode, index: number): Point {
 
 export function portsOf(node: FlowNode): FlowEdge[] {
   if (node.type === 'schedule') return ['next', 'otherwise'];
-  return node.type === 'trigger' ? ['next'] : [];
+  return node.type === 'trigger' || node.type === 'announcement' ? ['next'] : [];
 }
 
 export default function FlowCanvas({ disabled, nodes, selected, labels, onSelect, onMove, onConnect }: {

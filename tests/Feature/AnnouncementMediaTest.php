@@ -3,6 +3,7 @@
 use App\Models\PbxAnnouncement;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\Flow\FlowCompiler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
@@ -80,4 +81,48 @@ it('rejects malformed audio, an unavailable root and cross-organization storage 
     config(['nexvary.freeswitch.announcements_dir' => $this->root.'/'.$this->tenant->id]);
     $this->postJson($route, ['name' => 'Missing storage', 'audio' => $audio])->assertServiceUnavailable();
     $this->assertDatabaseCount('pbx_announcements', 0);
+});
+
+
+it('selects announcements only within the tenant and compiles playback before the selected next action', function () {
+    $store = route('pbx.announcements.store');
+    $base = '/pbx/flow-data';
+    $this->actingAs($this->admin)->post($store, [
+        'name' => 'Own clip', 'audio' => UploadedFile::fake()->createWithContent('own.wav', $this->wave),
+    ])->assertRedirect();
+    $own = PbxAnnouncement::forTenant($this->tenant->id)->sole();
+    $this->actingAs($this->otherAdmin)->post($store, [
+        'name' => 'Foreign clip', 'audio' => UploadedFile::fake()->createWithContent('foreign.wav', $this->wave),
+    ])->assertRedirect();
+    $foreign = PbxAnnouncement::forTenant($this->foreign->id)->sole();
+    $this->actingAs($this->admin)->getJson($base.'/resources?type=announcement')->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id)->assertJsonPath('data.0.label', 'Own clip');
+    $flow = $this->postJson($base, ['name' => 'Announcement workflow'])->assertCreated()->json('id');
+    $graph = ['version' => 1, 'start' => 'start', 'nodes' => [
+        ['id' => 'start', 'type' => 'trigger', 'next' => 'clip'],
+        ['id' => 'clip', 'type' => 'announcement', 'resource' => $foreign->id, 'next' => 'end'],
+        ['id' => 'end', 'type' => 'hangup'],
+    ]];
+    $draft = fn (array $nodes) => ['version' => 1, 'name' => 'Announcement workflow', 'graph' => $nodes];
+    $this->patchJson($base.'/'.$flow, $draft($graph))->assertUnprocessable()
+        ->assertJsonValidationErrors('graph.nodes.1.resource');
+    $graph['nodes'][1]['resource'] = $own->id;
+    $this->patchJson($base.'/'.$flow, $draft($graph))->assertOk();
+    $this->postJson($base.'/'.$flow.'/preview', [])->assertOk()
+        ->assertJsonPath('path', ['start', 'clip', 'end'])->assertJsonPath('destination', 'hangup');
+
+    $domain = $this->tenant->sipDomain();
+    $operation = Str::uuid()->toString();
+    $compiler = app(FlowCompiler::class);
+    $xml = simplexml_load_string($compiler->compile($this->tenant->id, $domain, $flow, 2, $operation, $graph)['xml']);
+    $entry = FlowCompiler::entry($flow);
+    $media = "$this->root/{$this->tenant->id}/{$own->id}.wav";
+    $actions = $xml->xpath("//extension[@name='$entry-clip']/condition/action");
+    expect(array_map(fn ($a) => (string) $a['application'], $actions))->toBe(['answer', 'playback', 'transfer'])
+        ->and((string) $actions[1]['data'])->toBe($media)
+        ->and((string) $actions[2]['data'])->toBe("$entry-end XML $domain");
+
+    unlink($media);
+    expect(fn () => $compiler->compile($this->tenant->id, $domain, $flow, 2, $operation, $graph))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });

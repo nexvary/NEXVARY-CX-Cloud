@@ -38,7 +38,7 @@ M16 scoped billing, mobile administration and switch admission advanced CX08 and
 
 M17 web, isolated switch and scoped native workflow checks advanced CX11. [Current result](engineering/CURRENT-ACCEPTANCE.md#m17-native-visual-workflows)
 
-M18 protected web and scoped native voicemail advanced CX04 and CX10. Opt-in voicemail email notices advanced CX04-013 and isolated audio conferences advanced CX04-011. Protected announcement uploads advanced CX03-015. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-announcement-upload-and-preview)
+M18 protected web and scoped native voicemail advanced CX04 and CX10. Opt-in voicemail email notices advanced CX04-013 and isolated audio conferences advanced CX04-011. Protected announcement uploads and SIP workflow playback advanced CX03-015 and CX11-012. [Current result](engineering/CURRENT-ACCEPTANCE.md#m18-announcement-workflow-playback)
 
 ## Historical evidence index
 
