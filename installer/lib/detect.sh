@@ -67,7 +67,7 @@ nx_detect_os() {
       NX_PKG_MGR='apt'
       case "$NX_OS_VERSION" in
         24.04) NX_OS_CODENAME='noble';    NX_SUPPORTED='yes' ;;
-        22.04) NX_OS_CODENAME='jammy';    NX_SUPPORTED='yes' ;;
+        22.04) NX_OS_CODENAME='jammy';    NX_SUPPORTED='partial' ;;
         *)
           NX_SUPPORTED='partial'
           nx_warn "Ubuntu $NX_OS_VERSION is not an explicitly tested release."

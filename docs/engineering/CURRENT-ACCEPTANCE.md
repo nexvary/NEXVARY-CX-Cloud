@@ -80,3 +80,11 @@ CX06-002, CX06-005 and CX06-010 gained scoped webhook evidence. The exact Telnyx
 Local PHP/PostgreSQL passed 366 tests and 2,970 assertions, including 16 messaging tests and 49 assertions. A production-mode HTTP fixture in an isolated lab rejected unsigned, altered and expired callbacks, kept CSRF on browser login, and verified accepted finalized callbacks. Simultaneous signed requests visibly overlapped at PostgreSQL locks. Duplicate inbound requests stored one message and one receipt. Duplicate and competing terminal callbacks preserved delivery and stored one receipt per distinct event. No external messaging provider was called.
 
 Continue with M01 installer entry and compatibility evidence.
+
+## M01 Installer entry and compatibility reporting
+
+The bootstrap wrapper now accepts the documented `nexvary install` syntax. Debian 12, Debian 13 and Ubuntu 24.04 are the primary installer targets. Ubuntu 22.04 is a partial target outside installer CI. The bootstrap rejects distributions in the RHEL family before it changes packages. The CI report waits for all installer jobs and uses their per-platform results. Detection, package installation and native recovery have separate evidence.
+
+The generated wrapper and bundle entry were exercised inside a network-disabled Debian 12 container. Both displayed help, and the wrapper rejected an unknown option. Debian 12 detection, script syntax and the report fixture passed. The report also processed a real GitHub Actions run with a failed Debian 12 dependency job and preserved the distinction between passed, failed and untested rows. Hosted execution of the updated report follows on the draft PR. Existing V1 native installation and recovery evidence remains applicable at its tested revisions.
+
+Continue with M02 gateway reconnect and scoped switch recovery. Safe uninstall remains scheduled under M19.

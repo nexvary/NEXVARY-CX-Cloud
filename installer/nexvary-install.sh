@@ -45,6 +45,10 @@ fi
 unset _RELEASE_FILE _FILE_SHA
 
 # ── Parse arguments ───────────────────────────────────────────────────────────
+if [[ "${1:-}" == 'install' ]]; then
+  shift
+fi
+
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -59,6 +63,7 @@ for arg in "$@"; do
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
     --help|-h)
       printf "Usage: sudo nexvary install [OPTIONS]\n"
+      printf "Primary platforms: Debian 12, Debian 13 and Ubuntu 24.04 LTS.\n"
       printf "See https://nexvary.com/docs/install for full documentation.\n"
       exit 0
       ;;

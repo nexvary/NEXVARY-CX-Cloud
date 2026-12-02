@@ -20,14 +20,6 @@ on:
 permissions:
   contents: read
 
-# ── Supported Linux Matrix ─────────────────────────────────────────────────────
-# Platform              | Support   | Test method
-# ----------------------|-----------|-----------------------------
-# Debian 12 (Bookworm)  | Verified  | Docker — detection + deps
-# Debian 13 (Trixie)    | Verified  | Docker — detection + deps
-# Ubuntu 24.04 LTS      | Verified  | Docker — detection + deps
-# CentOS / RHEL (all)   | REMOVED   | Not supported — see STAGE-2 decision
-
 jobs:
   detect-and-unit:
     name: Detection tests — ${{ matrix.os }}
@@ -159,12 +151,18 @@ jobs:
             installer/lib/nginx.sh \
             installer/lib/systemd.sh \
             installer/tests/test-existing-certificate.sh \
+            installer/tests/test-install-command.sh \
             installer/tests/test-pinned-sha.sh \
             installer/tests/test-postgres-idempotency.sh \
             installer/tests/test-upgrade-recovery.sh \
             installer/tests/test-update-checksum.sh \
             installer/tests/test-update-signature.sh \
             installer/tests/test-postgres-repository-retry.sh
+
+      - name: Check installer entry and compatibility reporting
+        run: |
+          bash installer/tests/test-install-command.sh
+          python3 -B installer/tests/test-compatibility-report.py
 
       - name: Reject unverified update archives
         run: sudo bash installer/tests/test-update-checksum.sh
@@ -194,33 +192,23 @@ jobs:
   compatibility-matrix:
     name: Publish compatibility matrix
     runs-on: ubuntu-24.04
-    needs: [detect-and-unit, installer-script-lint, postgres-idempotency]
+    needs: [detect-and-unit, dependency-install, standalone-profile, existing-certificate, installer-script-lint, postgres-idempotency]
     if: always()
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Generate matrix report
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cat > /tmp/matrix.md <<'MD'
-          # NEXVARY CX Cloud — OS Compatibility Matrix
-
-          | Operating System     | Version | Support   | Test Status         |
-          |----------------------|---------|-----------|---------------------|
-          | Debian               | 13      | Verified  | CI tested           |
-          | Debian               | 12      | Verified  | CI tested           |
-          | Ubuntu               | 24.04   | Verified  | CI tested           |
-          | Ubuntu               | 22.04   | Compatible| Not CI tested       |
-          | CentOS / RHEL (all)  | any     | ❌ Removed | Not supported       |
-
-          ## Notes
-          - **Verified**: Tested in CI on each push (detection + dependency install)
-          - **Compatible**: Expected to work, not in automated matrix
-          - **Removed**: Owner decision — CentOS excluded from current release
-
-          Generated: $(date -Iseconds)
-          MD
-
+          set -o pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+            | jq -s '[.[].jobs[] | {name, status, conclusion}]' \
+            | python3 installer/compatibility-report.py > /tmp/matrix.md
           cat /tmp/matrix.md
 
       - name: Upload matrix report

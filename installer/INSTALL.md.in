@@ -10,7 +10,7 @@
 
 | Requirement | Minimum |
 |-------------|---------|
-| Operating system | Debian 13 (Trixie) or Ubuntu 24.04 LTS |
+| Operating system | Debian 12 (Bookworm), Debian 13 (Trixie) or Ubuntu 24.04 LTS |
 | RAM | 2 GB (4 GB recommended when building FreeSWITCH from source) |
 | Disk | 20 GB (add 2 GB if building FreeSWITCH from source) |
 | Root access | Required |
