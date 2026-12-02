@@ -14,6 +14,7 @@ use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Install\WizardController;
 use App\Http\Controllers\PBX\CallQueueController;
 use App\Http\Controllers\PBX\CallRecordController;
+use App\Http\Controllers\PBX\ConsultationController;
 use App\Http\Controllers\PBX\DidController;
 use App\Http\Controllers\PBX\ExtensionController;
 use App\Http\Controllers\PBX\IvrController;
@@ -191,6 +192,12 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::prefix('call-center')->name('call_center.')->group(function () {
         Route::get('/live',       [CallRecordController::class, 'live'])->middleware(RequireLocalPbx::class)->name('live');
         Route::delete('/live/{uuid}', [CallRecordController::class, 'hangup'])->middleware([RequireLocalPbx::class, 'nexvary.admin'])->name('hangup');
+        Route::prefix('live')->middleware([RequireLocalPbx::class, 'nexvary.admin', 'throttle:45,1'])->group(function () {
+            Route::post('/{uuid}/consultations', [ConsultationController::class, 'start'])->whereUuid('uuid')->name('consultation.start');
+            Route::get('/consultations/{consultation}', [ConsultationController::class, 'status'])->whereUuid('consultation')->name('consultation.status');
+            Route::post('/consultations/{consultation}/cancel', [ConsultationController::class, 'cancel'])->whereUuid('consultation')->name('consultation.cancel');
+            Route::post('/consultations/{consultation}/complete', [ConsultationController::class, 'complete'])->whereUuid('consultation')->name('consultation.complete');
+        });
         Route::get('/records/export', [CallRecordController::class, 'export'])->name('records.export');
         Route::get('/records',   [CallRecordController::class, 'index'])->name('records');
         Route::get('/recordings',[CallRecordController::class, 'recordings'])->name('recordings');

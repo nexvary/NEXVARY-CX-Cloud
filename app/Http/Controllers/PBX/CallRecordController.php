@@ -4,6 +4,7 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallRecord;
+use App\Models\Extension;
 use App\Services\PBX\ActiveCallService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -22,10 +23,14 @@ class CallRecordController extends Controller
     public function live(Request $request): Response
     {
         $user = $request->user();
+        $canManage = $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']);
 
         return Inertia::render('CallCenter/Live', [
             'active_calls' => $this->calls->getCallsForTenant($user->tenant_id),
-            'can_hangup' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']),
+            'can_hangup' => $canManage,
+            'consultation_extensions' => fn () => $canManage
+                ? Extension::forTenant($user->tenant_id)->where('enabled', true)->orderBy('number')->get(['id', 'number', 'description'])
+                : [],
         ]);
     }
 

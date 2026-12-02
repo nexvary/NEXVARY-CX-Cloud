@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
+use App\Http\Controllers\PBX\ConsultationController;
 use App\Http\Controllers\PBX\DeviceProvisionController;
 use App\Http\Controllers\PBX\ExtensionController;
 use App\Http\Controllers\PBX\IvrController;
@@ -36,6 +37,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/{uuid}/park', [ActiveCallController::class, 'park'])->whereUuid('uuid')->name('park');
         Route::get('/parking', [ActiveCallController::class, 'listParked'])->name('parking');
         Route::post('/parking/{slot}/pickup', [ActiveCallController::class, 'pickup'])->where('slot', '[0-9]{1,16}')->name('pickup');
+        Route::middleware(['nexvary.admin', 'throttle:45,1'])->group(function () {
+            Route::post('/{uuid}/consultations', [ConsultationController::class, 'start'])->whereUuid('uuid')->name('consultation.start');
+            Route::get('/consultations/{consultation}', [ConsultationController::class, 'status'])->whereUuid('consultation')->name('consultation.status');
+            Route::post('/consultations/{consultation}/cancel', [ConsultationController::class, 'cancel'])->whereUuid('consultation')->name('consultation.cancel');
+            Route::post('/consultations/{consultation}/complete', [ConsultationController::class, 'complete'])->whereUuid('consultation')->name('consultation.complete');
+        });
     });
 });
 

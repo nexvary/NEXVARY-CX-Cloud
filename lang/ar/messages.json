@@ -28,6 +28,23 @@
     "remove": "إزالة مسار الرقم",
     "save": "حفظ قائمة الرد الآلي"
   },
+  "live_consultation": {
+    "start": "بدء الاستشارة",
+    "operator": "الطرف الذي سيبدأ الاستشارة",
+    "calling_party": "الطرف المتصل {{number}}",
+    "called_party": "الطرف المطلوب {{number}}",
+    "destination": "امتداد الاستشارة",
+    "close": "إغلاق",
+    "starting": "بانتظار تأكيد المقسم",
+    "ringing": "الوجهة ترنّ",
+    "consulting": "اتصلت الاستشارة",
+    "completed": "اكتمل التحويل",
+    "restored": "استُعيدت المكالمة الأصلية",
+    "ended": "انتهت المكالمة",
+    "complete": "إتمام التحويل",
+    "cancel": "إلغاء الاستشارة",
+    "request_failed": "تعذّر إتمام طلب الاستشارة."
+  },
   "live_call_hangup_confirm": "هل تريد إنهاء هذه المكالمة؟",
   "live_call_hangup_failed": "تعذّر إنهاء المكالمة. حدّث القائمة وحاول مرة أخرى.",
   "live_call_hangup": "إنهاء المكالمة",

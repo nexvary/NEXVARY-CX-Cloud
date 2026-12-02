@@ -28,6 +28,23 @@
     "remove": "Remove digit route",
     "save": "Save IVR menu"
   },
+  "live_consultation": {
+    "start": "Start consultation",
+    "operator": "Party that will consult",
+    "calling_party": "Calling party {{number}}",
+    "called_party": "Called party {{number}}",
+    "destination": "Consultation extension",
+    "close": "Close",
+    "starting": "Waiting for switch confirmation",
+    "ringing": "Destination ringing",
+    "consulting": "Consultation connected",
+    "completed": "Transfer completed",
+    "restored": "Original call restored",
+    "ended": "Call ended",
+    "complete": "Complete transfer",
+    "cancel": "Cancel consultation",
+    "request_failed": "The consultation request could not be completed."
+  },
   "live_call_hangup_confirm": "End this call?",
   "live_call_hangup_failed": "Could not end the call. Refresh the list and try again.",
   "live_call_hangup": "End call",

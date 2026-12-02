@@ -580,6 +580,17 @@ class FreeSwitchService
         return false;
     }
 
+    public function queueConsultation(string $operator, string $destinationLeg, string $extension, string $domain): bool
+    {
+        if (!Str::isUuid($operator) || !Str::isUuid($destinationLeg) || !FusionPbxConfigService::validExtensionIdentity($extension, $domain)) {
+            return false;
+        }
+
+        $endpoint = "{origination_uuid={$destinationLeg},originate_timeout=20,ignore_early_media=true,domain_name={$domain}}user/{$extension}@{$domain}";
+
+        return trim((string) $this->api("uuid_broadcast {$operator} att_xfer::{$endpoint} aleg")) === '+OK Message sent';
+    }
+
     // ── Health ────────────────────────────────────────────────────────────────
 
     public function healthCheck(): array
