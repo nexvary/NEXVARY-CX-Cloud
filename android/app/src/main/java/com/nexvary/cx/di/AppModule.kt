@@ -4,6 +4,7 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
 import com.nexvary.cx.data.CredentialRepository
 import com.nexvary.cx.data.CredentialStore
 import com.nexvary.cx.data.DeviceApiService
+import com.nexvary.cx.data.IvrApiService
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.OrganizationApiService
 import com.nexvary.cx.data.GatewayApiService
@@ -53,6 +54,11 @@ object NetworkModule {
     @Singleton
     fun provideRingGroupApiService(retrofit: Retrofit): RingGroupApiService =
         retrofit.create(RingGroupApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideIvrApiService(retrofit: Retrofit): IvrApiService =
+        retrofit.create(IvrApiService::class.java)
 
     @Provides
     @Singleton

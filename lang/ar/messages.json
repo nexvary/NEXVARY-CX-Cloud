@@ -464,6 +464,8 @@
   "mobile_pair_devices_active": "رمز الإقران لإدارة الأجهزة",
   "mobile_pair_ring_groups": "إدارة مجموعات الرنين",
   "mobile_pair_ring_groups_active": "رمز الإقران لإدارة مجموعات الرنين",
+  "mobile_pair_ivr": "إدارة الرد الصوتي التفاعلي",
+  "mobile_pair_ivr_active": "رمز الإقران لإدارة الرد الصوتي التفاعلي",
   "device_inventory": {
     "title": "الأجهزة المقترنة",
     "refresh": "تحديث",

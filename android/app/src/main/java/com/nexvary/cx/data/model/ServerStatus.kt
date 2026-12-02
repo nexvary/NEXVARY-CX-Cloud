@@ -30,6 +30,7 @@ data class ServerCapabilities(
     @SerialName("organization_management") val organizationManagement: Boolean = false,
     @SerialName("device_management") val deviceManagement: Boolean = false,
     @SerialName("ring_group_management") val ringGroupManagement: Boolean = false,
+    @SerialName("ivr_management") val ivrManagement: Boolean = false,
     @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 

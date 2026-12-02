@@ -464,6 +464,8 @@
   "mobile_pair_devices_active": "Device management pairing code",
   "mobile_pair_ring_groups": "Ring group management",
   "mobile_pair_ring_groups_active": "Ring group management pairing code",
+  "mobile_pair_ivr": "IVR management",
+  "mobile_pair_ivr_active": "IVR management pairing code",
   "device_inventory": {
     "title": "Paired devices",
     "refresh": "Refresh",

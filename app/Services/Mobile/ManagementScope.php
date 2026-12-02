@@ -9,6 +9,7 @@ enum ManagementScope: string
     case Organizations = 'organizations';
     case Devices = 'devices';
     case RingGroups = 'ring-groups';
+    case Ivr = 'ivr';
 
     public function ability(): string
     {

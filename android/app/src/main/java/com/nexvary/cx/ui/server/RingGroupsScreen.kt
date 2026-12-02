@@ -1,7 +1,6 @@
 package com.nexvary.cx.ui.server
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,8 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -265,7 +262,7 @@ private fun RingGroupEditor(
                 OutlinedTextField(extension, { extension = it }, label = { Text(stringResource(R.string.ring_groups_extension)) }, singleLine = true)
                 OutlinedTextField(timeout, { timeout = it }, label = { Text(stringResource(R.string.ring_groups_timeout)) }, singleLine = true)
                 Text(stringResource(R.string.ring_groups_strategy))
-                RingGroupChoices(strategyLabels[strategy] ?: strategy, strategyLabels) { strategy = it }
+                ManagementChoices(strategyLabels[strategy] ?: strategy, strategyLabels) { strategy = it }
 
                 Text(stringResource(R.string.ring_groups_members))
                 members.forEachIndexed { index, number ->
@@ -279,20 +276,20 @@ private fun RingGroupEditor(
                         }
                     }
                 }
-                RingGroupChoices(
+                ManagementChoices(
                     stringResource(R.string.ring_groups_add_member),
                     options.extensions.filterNot { it.value in members }.associate { it.value to it.label },
                 ) { members = members + it }
 
                 Text(stringResource(R.string.ring_groups_fallback))
-                RingGroupChoices(fallbackLabels[destinationType.orEmpty()] ?: destinationType.orEmpty(), fallbackLabels) {
+                ManagementChoices(fallbackLabels[destinationType.orEmpty()] ?: destinationType.orEmpty(), fallbackLabels) {
                     if (destinationType.orEmpty() != it) {
                         destinationType = it.ifEmpty { null }
                         destination = null
                     }
                 }
                 if (destinationType != null) {
-                    RingGroupChoices(
+                    ManagementChoices(
                         fallbackChoices.firstOrNull { it.value == destination }?.label ?: stringResource(R.string.ring_groups_select_destination),
                         fallbackChoices.associate { it.value to it.label },
                     ) { destination = it }
@@ -320,26 +317,6 @@ private fun RingGroupEditor(
             TextButton(enabled = !pending, onClick = onClose) { Text(stringResource(R.string.ring_groups_cancel)) }
         },
     )
-}
-
-@Composable
-private fun RingGroupChoices(
-    label: String,
-    options: Map<String, String>,
-    onSelect: (String) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }, enabled = options.isNotEmpty()) { Text(label) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (value, title) ->
-                DropdownMenuItem(text = { Text(title) }, onClick = {
-                    open = false
-                    onSelect(value)
-                })
-            }
-        }
-    }
 }
 
 private fun ringGroupError(failure: Exception): Int {

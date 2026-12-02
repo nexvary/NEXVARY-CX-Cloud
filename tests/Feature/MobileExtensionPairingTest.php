@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\Extension;
+use App\Models\IvrMenu;
 use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\RingGroupProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -222,4 +224,62 @@ it('enrolls only ring-group management and scopes mobile publishing and destinat
     auth()->forgetGuards();
     $this->deleteJson($endpoint.'/'.$group['id'])->assertOk();
     $this->assertSoftDeleted('ring_groups', ['id' => $group['id']]);
+});
+
+it('pairs IVR administration and preserves prompts when publishing an eligible tenant menu', function () {
+    $tenantId = $this->admin->tenant_id;
+    $foreign = Tenant::factory()->create();
+    $foreignMenu = IvrMenu::factory()->create(['tenant_id' => $foreign->id]);
+    $destination = Extension::factory()->create(['tenant_id' => $tenantId, 'number' => '5721', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => '5722', 'enabled' => true]);
+    $provisioning = Mockery::mock(IvrProvisioningService::class);
+    $provisioning->shouldReceive('provision')->once()->withArgs(fn (IvrMenu $menu) => !$menu->enabled && $menu->tenant_id === $tenantId);
+    $provisioning->shouldReceive('provision')->once()->withArgs(fn (IvrMenu $menu) => $menu->enabled && $menu->tenant_id === $tenantId);
+    $provisioning->shouldReceive('deprovision')->once()->withArgs(fn (IvrMenu $menu) => $menu->tenant_id === $tenantId);
+    app()->instance(IvrProvisioningService::class, $provisioning);
+
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/ivr', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $token = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token)->abilities)->toBe(['mobile', 'mobile.ivr.manage']);
+
+    $endpoint = '/api/mobile/v1/ivr';
+    auth()->forgetGuards();
+    $this->withToken($token)->getJson($endpoint)->assertOk()->assertJsonCount(0, 'data')
+        ->assertJsonCount(0, 'options.menus')->assertJsonCount(1, 'options.extensions')
+        ->assertJsonPath('options.extensions.0.number', $destination->number);
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/ring-groups')->assertForbidden();
+
+    $payload = ['name' => 'Synthetic IVR', 'enabled' => false, 'prompt_locale' => 'ar',
+        'invalid_file' => 'ivr/invalid.wav', 'exit_file' => 'ivr/exit.wav'];
+    auth()->forgetGuards();
+    $this->postJson($endpoint, $payload)->assertUnprocessable()->assertJsonValidationErrors('greeting_file');
+    $payload['greeting_file'] = 'ivr/greeting.wav';
+    auth()->forgetGuards();
+    $this->postJson($endpoint, $payload + ['entries' => [['digit' => '1', 'action' => 'transfer', 'param' => '5722']]])
+        ->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    auth()->forgetGuards();
+    $menu = $this->postJson($endpoint, $payload + ['entries' => [['digit' => '1', 'action' => 'transfer', 'param' => '5721']]])
+        ->assertCreated()->assertJsonPath('enabled', false)->json();
+
+    $destination->update(['enabled' => false]);
+    auth()->forgetGuards();
+    $this->patchJson($endpoint.'/'.$menu['id'], ['enabled' => true])->assertUnprocessable()->assertJsonValidationErrors('entries.0.param');
+    $this->assertDatabaseHas('ivr_menus', ['id' => $menu['id'], 'enabled' => false]);
+    $destination->update(['enabled' => true]);
+    auth()->forgetGuards();
+    $this->patchJson($endpoint.'/'.$menu['id'], ['enabled' => true])->assertOk()->assertJsonPath('enabled', true)
+        ->assertJsonPath('prompt_locale', 'ar')->assertJsonPath('greeting_file', 'ivr/greeting.wav')
+        ->assertJsonPath('invalid_file', 'ivr/invalid.wav')->assertJsonPath('exit_file', 'ivr/exit.wav')
+        ->assertJsonPath('entries.0.param', $destination->number);
+    auth()->forgetGuards();
+    $this->deleteJson($endpoint.'/'.$foreignMenu->id)->assertNotFound();
+    auth()->forgetGuards();
+    $this->deleteJson($endpoint.'/'.$menu['id'])->assertOk()->assertJsonPath('id', $menu['id']);
+    $this->assertDatabaseMissing('ivr_menus', ['id' => $menu['id']]);
 });

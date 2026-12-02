@@ -11,6 +11,8 @@ use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\FusionPbxConfigService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -38,17 +40,34 @@ class IvrController extends Controller
         return $this->form($request);
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public function mobileIndex(Request $request): JsonResponse
     {
-        $validated = $this->validateMenu($request);
-        DB::transaction(function () use ($request, $validated) {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403);
+        $menus = IvrMenu::forTenant($tenantId)->with('entries')->latest()->orderBy('id')->paginate(25);
+        $menus->through($this->mobileMenu(...));
+
+        return response()->json($menus->toArray() + ['options' => $this->destinationOptions($tenantId)]);
+    }
+
+    public function store(Request $request): JsonResponse|RedirectResponse
+    {
+        $menu = DB::transaction(function () use ($request) {
+            abort_if($request->user()->tenant_id === null, 403);
             $tenant = Tenant::query()->lockForUpdate()->findOrFail($request->user()->tenant_id);
+            $validated = $this->validateMenu($request);
             $entries = Arr::pull($validated, 'entries', []);
             $menu = IvrMenu::create($validated);
             $this->validateDestinations($entries, $tenant->id, $menu->id);
             $menu->entries()->createMany($entries);
             $this->provisioning->provision($menu->refresh());
+
+            return $menu;
         });
+
+        if ($request->routeIs('mobile.ivr.*')) {
+            return response()->json($this->mobileMenu($menu->load('entries')), 201);
+        }
 
         return redirect()->route('pbx.ivr.index')
                          ->with('success', __('messages.ivr_created'));
@@ -72,6 +91,12 @@ class IvrController extends Controller
         return Inertia::render('PBX/IVR/Form', [
             'menu' => $menu?->load('entries'),
             'readonly' => $readonly,
+        ] + $this->destinationOptions($tenantId, $menu));
+    }
+
+    private function destinationOptions(string $tenantId, ?IvrMenu $menu = null): array
+    {
+        return [
             'extensions' => Extension::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('number')->get(['number', 'description']),
             'menus' => IvrMenu::forTenant($tenantId)->where('enabled', true)
@@ -81,33 +106,42 @@ class IvrController extends Controller
                 ->orderBy('name')->get(['id', 'name']),
             'queues' => CallQueue::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('name')->get(['id', 'name']),
-        ]);
+        ];
     }
 
-    public function update(Request $request, IvrMenu $ivr): \Illuminate\Http\RedirectResponse
+    public function update(Request $request, IvrMenu $ivr): JsonResponse|RedirectResponse
     {
-        $validated = $this->validateMenu($request, $ivr);
-        DB::transaction(function () use ($ivr, $validated) {
+        $mobile = $request->routeIs('mobile.ivr.*');
+        $menu = DB::transaction(function () use ($request, $ivr, $mobile) {
             Tenant::query()->lockForUpdate()->findOrFail($ivr->tenant_id);
             $menu = IvrMenu::query()->lockForUpdate()->findOrFail($ivr->id);
+            $validated = $this->validateMenu($request, $menu);
             $entries = Arr::pull($validated, 'entries');
             if (!(bool) ($validated['enabled'] ?? true)) {
                 $this->requireNoReferences($menu);
             }
-            $menu->update($validated);
             if ($entries !== null) {
                 $this->validateDestinations($entries, $menu->tenant_id, $menu->id);
                 $menu->entries()->delete();
                 $menu->entries()->createMany($entries);
+            } elseif ($mobile && ($validated['enabled'] ?? false) && !$menu->enabled) {
+                $this->validateDestinations($menu->entries()->get(['digit', 'action', 'param'])->toArray(), $menu->tenant_id, $menu->id);
             }
+            $menu->update($validated);
             $this->provisioning->provision($menu);
+
+            return $menu;
         });
+
+        if ($mobile) {
+            return response()->json($this->mobileMenu($menu->load('entries')));
+        }
 
         return redirect()->route('pbx.ivr.index')
                          ->with('success', __('messages.ivr_updated'));
     }
 
-    public function destroy(IvrMenu $ivr): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, IvrMenu $ivr): JsonResponse|RedirectResponse
     {
         DB::transaction(function () use ($ivr) {
             Tenant::query()->lockForUpdate()->findOrFail($ivr->tenant_id);
@@ -116,6 +150,10 @@ class IvrController extends Controller
             $this->provisioning->deprovision($menu);
             $menu->delete();
         });
+
+        if ($request->routeIs('mobile.ivr.*')) {
+            return response()->json(['id' => $ivr->id]);
+        }
 
         return redirect()->route('pbx.ivr.index')
                          ->with('success', __('messages.ivr_deleted'));
@@ -131,7 +169,7 @@ class IvrController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', $uniqueName],
+            'name' => [...($menu && $request->routeIs('mobile.ivr.*') ? ['sometimes'] : []), 'required', 'string', 'max:255', $uniqueName],
             'greeting_tts' => ['nullable', 'string'],
             'greeting_file' => ['nullable', 'string', 'max:255', 'regex:'.IvrProvisioningService::PROMPT_PATTERN],
             'prompt_locale' => ['sometimes', 'in:ar,en'],
@@ -166,6 +204,15 @@ class IvrController extends Controller
         }
 
         return $validated;
+    }
+
+    private function mobileMenu(IvrMenu $menu): array
+    {
+        return $menu->only(['id', 'name', 'enabled', 'prompt_locale', 'greeting_file', 'invalid_file', 'exit_file']) + [
+            'timeout_ms' => $menu->timeout === null ? (int) $menu->timeout_ms : $menu->timeout * 1000,
+            'max_retries' => $menu->max_failures ?? (int) $menu->max_retries,
+            'entries' => $menu->entries->map(fn (IvrEntry $entry) => $entry->only(['digit', 'action', 'param']))->values(),
+        ];
     }
 
     private function validateDestinations(array $entries, string $tenantId, string $menuId): void

@@ -12,8 +12,8 @@ Current execution reference: [2026-12-01 source review](engineering/SOURCE-AUDIT
 
 | Status | Count | Meaning |
 | --- | ---: | --- |
-| Missing | 71 | No usable implementation identified. |
-| Partial | 96 | Some behavior exists and acceptance has uncovered or untested requirements. |
+| Missing | 70 | No usable implementation identified. |
+| Partial | 97 | Some behavior exists and acceptance has uncovered or untested requirements. |
 | Implemented | 0 | The defined behavior appears implemented and still needs an acceptance run. |
 | Verified | 55 | Evidence exercises the behavior described in the row on a recorded revision. |
 | Blocked | 4 | An identified external prerequisite prevents acceptance. |
@@ -97,8 +97,8 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | ID | Requirement | Status | Implementation and tests | Acceptance evidence and environment | Remaining work or blocker |
 | --- | --- | --- | --- | --- | --- |
-| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across menus, [L28] RFC 4733 and [L46] live ring-group and FIFO routes with two-way RTP | [L100] native Arabic and English speech matched decoded RTP from separate IVR calls. Complete native Android controls and review the remaining prompt variants. |
-| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Http/Controllers/PBX/RingGroupController.php`, `scripts/qa-live-ring-group.sh` | [L20] simultaneous ring and SIP cancellation; [L31] no-answer progression and extension fallback; [L37] IVR and voicemail fallback, with tenant authorization | Complete the native Android workflow and its live acceptance. |
+| CX04-001 | IVR | Partial | `app/Services/PBX/IvrProvisioningService.php`, `resources/js/pages/PBX/IVR/Form.tsx`, `scripts/qa-live-ivr.sh` | [L16] tenant extension and failure cases, [L20] SIP INFO across menus, [L28] RFC 4733 and [L46] live ring-group and FIFO routes with two-way RTP | [L100] native Arabic and English speech matched decoded RTP from separate IVR calls. The Android prompt and digit-route editor is implemented. Follow the page below for live switch and device acceptance. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m07-native-ivr) |
+| CX04-002 | Ring groups | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Http/Controllers/PBX/RingGroupController.php`, `scripts/qa-live-ring-group.sh` | [L20] simultaneous ring and SIP cancellation; [L31] no-answer progression and extension fallback; [L37] IVR and voicemail fallback, with tenant authorization | The Android editor is implemented. The mobile API passed an isolated switch test. Hosted emulator and physical-device evidence are tracked separately. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m06-ring-group-api-checkpoint) |
 | CX04-003 | Queues | Partial | `app/Services/PBX/QueueProvisioningService.php`, `app/Http/Controllers/PBX/CallQueueController.php`, `scripts/qa-live-queue.sh` | [L15] tenant-isolated FIFO and timeout, [L25] live timeout overflow to a tenant extension and caller removed from the queue | [L32] SIP caller abandonment and [L52] application-owned assignments passed. Verify live distribution and restart recovery. |
 | CX04-004 | Agents | Partial | `app/Models/CallAgent.php`, `tests/Feature/PBX/CallAgentTest.php`, `tests/Feature/PBX/CallQueueMembershipMigrationTest.php` | [A8] administrator path, [A9] tenant-scope checks, [L41] PostgreSQL migration and unresolved-membership reporting, and [L52] tenant assignment editing | Verify real agent login, state and allocation. |
 | CX04-005 | Distribution strategies | Partial | `app/Services/PBX/RingGroupProvisioningService.php`, `app/Services/PBX/QueueProvisioningService.php` | [L17] ordered and [L20] simultaneous FreeSWITCH member ringing | Verify application-managed queue distribution, fairness and unavailable agents. |
@@ -229,7 +229,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | CX10-014 | Native extension lifecycle against Laravel and FreeSWITCH | Verified | `android/app/src/androidTest/java/com/nexvary/cx/LiveExtensionTest.kt`, `scripts/qa-android-live-pbx.sh` | [D7] real TLS pairing, enable/disable and SIP credential checks | Full CRUD tracked under CX10-003. |
 | CX10-015 | Native gateway lifecycle against Laravel and Sofia | Verified | `android/app/src/androidTest/java/com/nexvary/cx/LiveGatewayTest.kt`, `scripts/qa-android-live-pbx.sh` | [D9] edit, activate, disable, reactivate and delete in lab | Full carrier and peripheral flows tracked under CX10-003. |
 | CX10-016 | Native DIDs, routes and SIP profiles | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
-| CX10-017 | Native IVR, ring groups, queues and agents | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
+| CX10-017 | Native IVR, ring groups, queues and agents | Partial | `android/app/src/main/java/com/nexvary/cx/ui/server/IvrScreen.kt`, `android/app/src/main/java/com/nexvary/cx/ui/server/RingGroupsScreen.kt` | [C1] Native controls, scoped APIs and separate isolated switch checks for IVR and ring groups. | Complete native queue and agent controls and device-driven switch acceptance. |
 | CX10-018 | Native active calls and call records | Partial | `app/Http/Controllers/API/MobileController.php`, `android/app/src/main/` | Static inventory [T], endpoints and app surfaces | Verify active control and filtered reports on device. |
 | CX10-019 | Native recording, voicemail, fax and messaging | Partial | `app/Http/Controllers/API/MobileController.php`, `android/app/src/main/` | Static inventory [T], SMS-related API surface | Verify native parity for all four domains. |
 | CX10-020 | Native CRM and billing | Missing | — | Static inventory [T] | Implement and exercise this requirement. |
@@ -325,6 +325,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 
 | Source | Scope and environment | Checked revision | Evidence |
 | --- | --- | --- | --- |
+| <a id="c1"></a>C1 | Local application and Android checks with isolated FreeSWITCH acceptance for ring groups and IVR | [Draft PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#m06-ring-group-api-checkpoint) |
 | <a id="r1"></a>R1 | Targeted source review, dependency-free simulated/static fixtures and inspection of hosted CI; no new local PHP/SIP/device run | `4ecbf4089dbd54274a3c13bde1c0133d8720c0c8` | [Review, coverage, findings and checked CI](engineering/SOURCE-AUDIT-2026-12-01.md) |
 | <a id="t"></a>T | Static inspection, Observed code/test inventory on the three relevant feature branches | [`5083681d3aba66b9fce0bd72eb0e020e41ffee18`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5083681d3aba66b9fce0bd72eb0e020e41ffee18); [`09bc68226d35277ba4d91241e8b4a4dcbea00dbe`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/09bc68226d35277ba4d91241e8b4a4dcbea00dbe); [`0cdbe076b8a8d6bcaaabbc3366670d4618a4b49d`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/0cdbe076b8a8d6bcaaabbc3366670d4618a4b49d) | Repository inspection |
 | <a id="a7"></a>A7 | CI, Laravel/PHP with PostgreSQL; ESL stubbed where applicable | [`db14e964f6df92b0a6d14c4cab42f40bb5fd7426`](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/db14e964f6df92b0a6d14c4cab42f40bb5fd7426) | [Result](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46199164872) |
@@ -433,6 +434,7 @@ CI refers to tests of application or build behavior. Lab evidence exercises isol
 | <a id="l100"></a>L100 | Native Ubuntu created English and Arabic IVR menus over HTTPS. SIPp sent an allowed digit on each call. The decoded PCMU waveforms matched the selected speech clips, and both calls produced tenant CDRs. | [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Native bilingual IVR](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-native-bilingual-ivr) |
 | <a id="l101"></a>L101 | Native Ubuntu recorded a synthetic SIP call on FreeSWITCH. Authenticated HTTPS returned the same WAV and supported byte ranges. A tenant staff account and a foreign administrator could not retrieve the file. | [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) | [Native recording access](DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-native-recording-access) |
 
+[C1]: #c1
 [T]: #t
 [A7]: #a7
 [D7]: #d7

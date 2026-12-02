@@ -36,6 +36,7 @@ fun ServerScreen(
     onGateways: () -> Unit,
     onOrganizations: () -> Unit = {},
     onRingGroups: () -> Unit = {},
+    onIvr: () -> Unit = {},
     viewModel: ServerViewModel = hiltViewModel(),
 ) {
     val serverState by viewModel.serverState.collectAsState()
@@ -178,6 +179,11 @@ fun ServerScreen(
             if (capabilities?.ringGroupManagement == true) {
                 OutlinedButton(onClick = onRingGroups) {
                     Text(stringResource(R.string.ring_groups_title))
+                }
+            }
+            if (capabilities?.ivrManagement == true) {
+                OutlinedButton(onClick = onIvr) {
+                    Text(stringResource(R.string.ivr_title))
                 }
             }
             Spacer(Modifier.height(12.dp))

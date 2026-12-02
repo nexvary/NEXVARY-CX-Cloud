@@ -3,6 +3,7 @@
 use App\Http\Controllers\API\MobileController;
 use App\Http\Controllers\PBX\ActiveCallController;
 use App\Http\Controllers\PBX\ExtensionController;
+use App\Http\Controllers\PBX\IvrController;
 use App\Http\Controllers\PBX\RingGroupController;
 use App\Http\Controllers\API\StatusController;
 use App\Http\Controllers\Settings\OrganizationController;
@@ -79,6 +80,15 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::post('/', [RingGroupController::class, 'store'])->name('store');
         Route::patch('/{ringGroup}', [RingGroupController::class, 'update'])->whereUuid('ringGroup')->name('update');
         Route::delete('/{ringGroup}', [RingGroupController::class, 'destroy'])->whereUuid('ringGroup')->name('destroy');
+    });
+
+    Route::prefix('ivr')->name('ivr.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Ivr->ability(), 'nexvary.admin', 'throttle:30,1',
+    ])->group(function () {
+        Route::get('/', [IvrController::class, 'mobileIndex'])->name('index');
+        Route::post('/', [IvrController::class, 'store'])->name('store');
+        Route::patch('/{ivr}', [IvrController::class, 'update'])->whereUuid('ivr')->name('update');
+        Route::delete('/{ivr}', [IvrController::class, 'destroy'])->whereUuid('ivr')->name('destroy');
     });
 
     // SMS — tenant isolation enforced via BelongsToTenant global scope

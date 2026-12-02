@@ -78,4 +78,4 @@ Report CX IDs; desired versus observed behavior; source paths; tests actually ex
 
 A route, mock HTTP 200, compile or screenshot does not close a requirement. Native parity needs native controls, API authorization and device evidence; a browser link remains a browser link. Promote only the behavior actually accepted without deleting broader criteria; otherwise preserve Partial.
 
-**Next engineering task: G0.1 — tenant-safe emergency-freeze authorization.** Integration-branch repository containment passed. [G0.0 remains open](INTEGRATION-EVIDENCE.md#2026-12-02--g00-repository-containment) pending staging effective-key verification, retained artifact assessment, stale-branch disposition and GitGuardian correlation. Verify the shared administrator boundary with two tenant fixtures, preserve authorized state changes and record the evidence before proceeding to G0.2.
+**Next engineering task: M08 — number translation, then temporal routing.** See the [current acceptance](CURRENT-ACCEPTANCE.md) and [engineering handoff](../../AGENTS.md) for scoped results and the remaining hosted and physical-device checks. G0.0 remains open.
