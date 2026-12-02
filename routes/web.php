@@ -225,9 +225,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('sms')->name('sms.')->group(function () {
         Route::get('/',                      [SmsController::class, 'index'])->name('index');
-        Route::get('/{conversation}',        [SmsController::class, 'show'])->name('show');
-        Route::post('/{conversation}',       [SmsController::class, 'send'])->name('send');
         Route::post('/new',                  [SmsController::class, 'compose'])->name('compose');
+        Route::get('/{conversation}',         [SmsController::class, 'show'])->whereUuid('conversation')->name('show');
+        Route::post('/{conversation}',        [SmsController::class, 'send'])->whereUuid('conversation')->name('send');
     });
 
     // ── CRM ───────────────────────────────────────────────────────────────

@@ -157,3 +157,7 @@ Reconnect with a fresh grant and cancellation of a pending retry passed.
 ## M13 Browser session revocation
 
 Scoped session revocation passed. PHP passed 391 tests and 3,528 assertions. Four RTC checks passed. Continue with M14 messaging.
+
+## M14 Web messaging
+
+Arabic and English browser checks passed for sender selection, compose, message status and failed replies with a synthetic provider. PHP passed 392 tests and 3,587 assertions. Continue with durable dispatch and consent.

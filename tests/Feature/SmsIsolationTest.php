@@ -507,3 +507,50 @@ it('handles a legacy null-tenant conversation without creating a duplicate', fun
         'body'      => 'Hello',
     ]);
 });
+
+it('composes SMS from an eligible own number and reports the resulting status in the thread', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    [$otherTenant] = makeSmsAdmin();
+    $eligible = '+12025550101';
+    $disabled = '+12025550102';
+    $foreign = '+12025550103';
+    $recipient = '+12025550104';
+    seedDid($eligible, $tenant->id);
+    seedDid($disabled, $tenant->id);
+    seedDid($foreign, $otherTenant->id);
+    DB::table('dids')->where('number', $disabled)->update(['sms_enabled' => false]);
+
+    $this->actingAs($user)->get(route('sms.index'))->assertInertia(fn ($page) => $page
+        ->component('SMS/Index')->where('telnyx_available', false)->has('senders', 0));
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $provider = \Illuminate\Support\Facades\Http::class;
+    $provider::preventStrayRequests();
+    $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::sequence()
+        ->push(['data' => ['id' => (string) Str::uuid()]], 200)
+        ->push(['errors' => [['detail' => 'Synthetic refusal']]], 422)]);
+
+    $this->get(route('sms.index'))->assertInertia(fn ($page) => $page
+        ->where('telnyx_available', true)->where('senders', [$eligible]));
+    foreach ([$disabled, $foreign] as $from) {
+        $this->from(route('sms.index'))->post(route('sms.compose'), [
+            'from' => $from, 'to' => $recipient, 'body' => 'Fixture body',
+        ])->assertSessionHasErrors('from');
+    }
+    $provider::assertNothingSent();
+
+    $this->post(route('sms.compose'), ['from' => $eligible, 'to' => $recipient, 'body' => 'Fixture body'])
+        ->assertRedirect();
+    $conversation = SmsConversation::query()->where('contact_number', $recipient)->sole();
+    expect($conversation->tenant_id)->toBe($tenant->id);
+    $this->get(route('sms.show', $conversation))->assertInertia(fn ($page) => $page
+        ->where('senders', [$eligible])
+        ->where('active_conversation.messages.0.status', 'sent')
+        ->missing('active_conversation.messages.0.telnyx_message_id'));
+
+    $this->from(route('sms.show', $conversation))->post(route('sms.send', $conversation), ['body' => 'Fixture reply'])
+        ->assertSessionHasErrors('body');
+    $this->get(route('sms.show', $conversation))->assertInertia(fn ($page) => $page
+        ->where('active_conversation.messages.1.status', 'failed')
+        ->missing('active_conversation.messages.1.error_message'));
+    $provider::assertSentCount(2);
+});

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Scopes\TenantScope;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
+use App\Models\User;
 use App\Services\Telnyx\TelnyxService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
@@ -18,25 +20,30 @@ class SmsController extends Controller
 {
     // ── Web UI ────────────────────────────────────────────────────────────────
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return Inertia::render('SMS/Index', [
-            'conversations'    => SmsConversation::with('latestMessage')
-                ->latest('last_message_at')
-                ->paginate(30),
-            'telnyx_available' => TelnyxService::configured(),
-        ]);
+        return $this->page($request->user());
     }
 
-    public function show(SmsConversation $conversation): Response
+    public function show(Request $request, SmsConversation $conversation): Response
     {
-        $conversation->load('messages');
+        $conversation->load(['messages' => fn ($query) => $query
+            ->select(['id', 'conversation_id', 'body', 'direction', 'status', 'created_at'])
+            ->oldest('created_at')->orderBy('id')]);
         $conversation->update(['status' => 'read']);
 
+        return $this->page($request->user(), $conversation);
+    }
+
+    private function page(User $user, ?SmsConversation $conversation = null): Response
+    {
+        $available = TelnyxService::configured();
+
         return Inertia::render('SMS/Index', [
-            'conversations'       => SmsConversation::latest('last_message_at')->paginate(30),
+            'conversations' => SmsConversation::latest('last_message_at')->paginate(30),
             'active_conversation' => $conversation,
-            'telnyx_available'    => TelnyxService::configured(),
+            'telnyx_available' => $available,
+            'senders' => $available ? $this->sendableDids($user)->orderBy('number')->pluck('number')->all() : [],
         ]);
     }
 
@@ -162,31 +169,19 @@ class SmsController extends Controller
 
     // ── DID ownership verification ────────────────────────────────────────────
 
-    /**
-     * Verify that $user is authorized to send from $didNumber.
-     *
-     * - Regular tenant user: DID must exist and belong to their tenant.
-     * - Verified superadmin (tenant_id = null + superadmin role): DID must exist
-     *   in the system (tenant unrestricted — superadmin manages all tenants).
-     * - Any other null-tenant user: denied (no tenant context, not superadmin).
-     */
-    private function tenantOwnsDid(\App\Models\User $user, string $didNumber): bool
+    private function tenantOwnsDid(User $user, string $didNumber): bool
     {
-        $tenantId = $user->tenant_id;
+        return $this->sendableDids($user)->where('number', $didNumber)->exists();
+    }
 
-        if ($tenantId !== null) {
-            return DB::table('dids')
-                ->where('number', $didNumber)
-                ->where('tenant_id', $tenantId)
-                ->exists();
+    private function sendableDids(User $user): Builder
+    {
+        $query = DB::table('dids')->where('enabled', true)->where('sms_enabled', true);
+        if ($user->tenant_id !== null) {
+            return $query->where('tenant_id', $user->tenant_id);
         }
 
-        if ($user->hasRole('superadmin')) {
-            return DB::table('dids')->where('number', $didNumber)->exists();
-        }
-
-        // No tenant context and not superadmin: deny unconditionally.
-        return false;
+        return $user->isPlatformAdministrator() ? $query : $query->whereRaw('1 = 0');
     }
 
     // ── Webhook (Telnyx → server) ─────────────────────────────────────────────
