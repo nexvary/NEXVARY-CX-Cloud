@@ -138,6 +138,15 @@ class NativeHarnessTest(unittest.TestCase):
                 lab.check_encrypted_archive('lab-source', '/private/backups', '../foreign.tar.gpg')
         remote.assert_not_called()
 
+    def test_one_active_service_cannot_mask_a_failed_service(self):
+        revision = self.candidate[1]
+        with patch.object(lab, 'remote', side_effect=[
+            subprocess.CompletedProcess([], 0, revision + '\n'),
+            subprocess.CompletedProcess([], 0, 'active\ninactive\nactive\nactive\nactive\nactive\nactive\n'),
+        ]):
+            with self.assertRaisesRegex(ValueError, 'required services'):
+                lab.installed('approved-source', revision)
+
     def test_telephony_requires_both_directions_and_two_tenants(self):
         sample = dict(https=True, isolated=True, esl_allowed=True, esl_denied=True, tenants={})
         with self.assertRaisesRegex(ValueError, 'Both synthetic tenant'):

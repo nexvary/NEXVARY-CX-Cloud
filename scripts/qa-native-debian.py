@@ -145,8 +145,11 @@ def stage_bundle(host, bundle, name):
 def installed(host, revision):
     actual = remote(host, 'sudo', '-n', 'cat', '/etc/nexvary/installed_revision').stdout.strip()
     require(actual == revision, 'The installed revision differs from the candidate.')
-    remote(host, 'sudo', '-n', 'systemctl', 'is-active', 'postgresql', 'redis-server', 'php8.3-fpm',
-           'nginx', 'freeswitch', 'nexvary-queue', 'nexvary-scheduler.timer')
+    units = ('postgresql', 'redis-server', 'php8.3-fpm', 'nginx', 'freeswitch',
+             'nexvary-queue', 'nexvary-scheduler.timer')
+    result = remote(host, 'sudo', '-n', 'systemctl', 'is-active', *units)
+    require(result.stdout.splitlines() == ['active'] * len(units),
+            'One or more required services are not active.')
 
 
 def reboot(host):

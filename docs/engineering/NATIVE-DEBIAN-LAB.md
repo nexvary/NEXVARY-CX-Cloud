@@ -21,7 +21,7 @@ Run `python3 scripts/qa-native-debian.py /private/lab.json --dry-run` on a contr
 }
 ```
 
-Relative archive and hook paths resolve from the config directory. The runner uses the repository installer and backup commands, checks the revision and live services, observes both reboot IDs and a real systemd timer firing, checks source archive permissions, verifies both recovery manifests before restore, and requires a failed upgrade with identified cause and proven rollback. It provisions the application on the source guest. The hook prepares compatible runtime packages and applies the verified full restore on the blank guest. Credentials, log output and recovery material stay in the restricted lab record. The runner creates neither VMs nor cloud resources.
+Relative archive and hook paths resolve from the config directory. The runner uses the repository installer and backup commands, checks the revision and each required live service, observes both reboot IDs and a real systemd timer firing, checks source archive permissions, verifies both recovery manifests before restore, and requires a failed upgrade with identified cause and proven rollback. It provisions the application on the source guest. The hook prepares compatible runtime packages and applies the verified full restore on the blank guest. Credentials, log output and recovery material stay in the restricted lab record. The runner creates neither VMs nor cloud resources.
 
 ## Lab hook contract
 
@@ -39,4 +39,4 @@ The private executable receives the stage name as its only argument and a JSON o
 | `verify-upgrade-failure` | Correlate the actual installer exit status to the intended failure and return `expected_fault: true`. A certificate, SSH or unrelated installer failure supplies no rollback evidence. |
 | `rollback` | Apply the appropriate project rollback procedure. Return `method` as `automatic`, `operator-assisted` or `snapshot` and `data_preserved: true` after checking the baseline. |
 
-Run the harness unit fixtures with `python3 -B -m unittest discover -s scripts/tests -p test_native_debian_harness.py`. They use mocked SSH and hooks and exercise archive checks, dry run isolation, distinct host identities, receipt validation, failed timer observation and failed-upgrade gating. Native acceptance remains **BLOCKED — HOST ENVIRONMENT** until the full cycle has an actual host receipt. [Acceptance ledger](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md)
+Run the harness unit fixtures with `python3 -B -m unittest discover -s scripts/tests -p test_native_debian_harness.py`. They use mocked SSH and hooks and exercise archive checks, dry run isolation, distinct host identities, receipt validation, failed timer observation, individual service health and failed-upgrade gating. Native acceptance remains **BLOCKED — HOST ENVIRONMENT** until the full cycle has an actual host receipt. [Acceptance ledger](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md)
