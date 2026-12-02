@@ -7,4 +7,5 @@ if [[ ! -r "$active_stamp" || "$(<"$active_stamp")" != "$(< /proc/sys/kernel/ran
   exit 1
 fi
 
-exec /docker-entrypoint.sh "$@"
+# CI mounts the checked-out script, whose Git mode does not mark it executable.
+exec /bin/bash /docker-entrypoint.sh "$@"
