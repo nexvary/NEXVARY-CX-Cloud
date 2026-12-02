@@ -72,3 +72,11 @@ Local PHP/PostgreSQL passed 363 tests and 2,947 assertions on `a587d00`. Tests i
 An isolated FreeSWITCH 1.10.11 switch with the current managed configuration accepted authenticated outbound SIP calls for two synthetic tenants. Tenant freeze returned SIP 503 for new calls from the selected tenant and preserved both legs of an already bridged call while the other tenant continued. Gateway freeze denied the selected route while the other tenant continued. The gateway restriction persisted across a switch restart. Lifting the restrictions restored outbound calls. Scope is managed outbound signaling. Native freeze controls and real provider acceptance remain separate.
 
 Continue with G0.7 signed messaging callbacks.
+
+## G0.7 Signed messaging callbacks
+
+CX06-002, CX06-005 and CX06-010 gained scoped webhook evidence. The exact Telnyx callback path accepts signed requests without a browser CSRF token. Raw-body Ed25519 verification and the timestamp limit remain in effect. A database receipt and message changes commit together. The addressed recipient's `message.finalized` result advances delivery status without regressing stronger evidence. A terminal callback that arrives before its outbound message can be retried. The inbound handler prevents delivery into a prior tenant's conversation after DID reassignment. M14 still covers conversation lifecycle, native inbox and carrier acceptance.
+
+Local PHP/PostgreSQL passed 366 tests and 2,970 assertions, including 16 messaging tests and 49 assertions. A production-mode HTTP fixture in an isolated lab rejected unsigned, altered and expired callbacks, kept CSRF on browser login, and verified accepted finalized callbacks. Simultaneous signed requests visibly overlapped at PostgreSQL locks. Duplicate inbound requests stored one message and one receipt. Duplicate and competing terminal callbacks preserved delivery and stored one receipt per distinct event. No external messaging provider was called.
+
+Continue with M01 installer entry and compatibility evidence.

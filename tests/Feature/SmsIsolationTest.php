@@ -116,6 +116,17 @@ function statusPayload(string $eventType, string $messageId): array
     ];
 }
 
+function finalizedSmsPayload(string $messageId, string $number, string $status): array
+{
+    $payload = statusPayload('message.finalized', $messageId);
+    $payload['data']['payload']['to'] = [
+        ['phone_number' => '+15550000099', 'status' => 'delivered'],
+        ['phone_number' => $number, 'status' => $status],
+    ];
+
+    return $payload;
+}
+
 // ── Webhook signature verification ───────────────────────────────────────────
 
 it('rejects webhook when webhook_public_key is not configured', function () {
@@ -335,6 +346,91 @@ it('does not overwrite delivered status with a late sent event', function () {
         'telnyx_message_id' => $telnyxMessageId,
         'status'            => 'delivered',         // unchanged
     ]);
+});
+
+it('applies the addressed finalized result once and preserves stronger delivery evidence', function () {
+    $keys = sodium_crypto_sign_keypair();
+    $secretKey = sodium_crypto_sign_secretkey($keys);
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keys))]);
+
+    [$tenant] = makeSmsAdmin();
+    $conversation = SmsConversation::withoutGlobalScopes()->create([
+        'tenant_id' => $tenant->id, 'did_number' => '+10000000004', 'contact_number' => '+15550000004',
+    ]);
+    $message = $conversation->messages()->create([
+        'body' => 'Synthetic outgoing message', 'direction' => 'outbound', 'status' => 'sent',
+        'telnyx_message_id' => Str::uuid(),
+    ]);
+
+    $post = fn (array $payload) => postWebhook($this, buildWebhookRequest($payload, $secretKey));
+    $unconfirmed = finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'delivery_unconfirmed');
+    $post($unconfirmed)->assertOk();
+    expect($message->refresh()->status)->toBe('unconfirmed');
+
+    $failure = finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'delivery_failed');
+    $post($failure)->assertOk();
+    expect($message->refresh()->status)->toBe('failed');
+
+    $changedReplay = $unconfirmed;
+    $changedReplay['data']['payload']['to'][1]['status'] = 'delivered';
+    $post($changedReplay)->assertOk();
+    $post(statusPayload('message.sent', $message->telnyx_message_id))->assertOk();
+    expect($message->refresh()->status)->toBe('failed');
+
+    $delivered = finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'delivered');
+    $post($delivered)->assertOk();
+    $message->refresh();
+    expect($message->status)->toBe('delivered')->and($message->delivered_at)->not->toBeNull();
+    $firstDelivery = $message->delivered_at->toDateTimeString();
+
+    $this->travel(10)->seconds();
+    $post($delivered)->assertOk();
+    $post(finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'sending_failed'))->assertOk();
+    $post(statusPayload('message.delivered', $message->telnyx_message_id))->assertOk();
+    $message->refresh();
+    expect($message->status)->toBe('delivered')->and($message->delivered_at->toDateTimeString())->toBe($firstDelivery);
+    $this->assertDatabaseCount('telnyx_webhook_receipts', 6);
+});
+
+it('retries finalized events received before the outbound message is saved', function () {
+    $keys = sodium_crypto_sign_keypair();
+    $secretKey = sodium_crypto_sign_secretkey($keys);
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keys))]);
+
+    $messageId = (string) Str::uuid();
+    $payload = finalizedSmsPayload($messageId, '+15550000004', 'delivered');
+    postWebhook($this, buildWebhookRequest($payload, $secretKey))->assertServiceUnavailable();
+    $this->assertDatabaseCount('telnyx_webhook_receipts', 0);
+
+    [$tenant] = makeSmsAdmin();
+    $conversation = SmsConversation::withoutGlobalScopes()->create([
+        'tenant_id' => $tenant->id, 'did_number' => '+10000000004', 'contact_number' => '+15550000004',
+    ]);
+    $message = $conversation->messages()->create([
+        'body' => 'Synthetic outgoing message', 'direction' => 'outbound', 'status' => 'sent',
+        'telnyx_message_id' => $messageId,
+    ]);
+
+    postWebhook($this, buildWebhookRequest($payload, $secretKey))->assertOk();
+    expect($message->refresh()->status)->toBe('delivered');
+    $this->assertDatabaseCount('telnyx_webhook_receipts', 1);
+});
+
+it('keeps a reassigned DID webhook out of the previous tenant conversation', function () {
+    $keys = sodium_crypto_sign_keypair();
+    $secretKey = sodium_crypto_sign_secretkey($keys);
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keys))]);
+
+    [$oldTenant] = makeSmsAdmin();
+    [$currentTenant] = makeSmsAdmin();
+    seedDid('+10000000004', $currentTenant->id);
+    SmsConversation::withoutGlobalScopes()->create([
+        'tenant_id' => $oldTenant->id, 'did_number' => '+10000000004', 'contact_number' => '+15550000004',
+    ]);
+
+    $payload = inboundPayload('+10000000004', '+15550000004');
+    postWebhook($this, buildWebhookRequest($payload, $secretKey))->assertOk();
+    $this->assertDatabaseCount('sms_messages', 0);
 });
 
 // ── Cross-tenant isolation ────────────────────────────────────────────────────
