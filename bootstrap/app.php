@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-tenants')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
     })
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'current_password']);

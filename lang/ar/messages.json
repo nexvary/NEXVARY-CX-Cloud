@@ -608,6 +608,15 @@
     "freeze_activated": "تم تفعيل التجميد الطارئ. تم حظر المكالمات الصادرة.",
     "freeze_deactivated": "تم رفع التجميد. استُؤنفت المكالمات الصادرة."
   },
+  "recordings": {
+    "retention_days": "مدة الاحتفاظ بالتسجيلات بالأيام",
+    "retention_hint": "اترك الحقل فارغًا لتعطيل الحذف التلقائي.",
+    "save_retention": "حفظ مدة الاحتفاظ",
+    "confirm_delete": "هل تريد حذف تسجيل هذه المكالمة نهائيًا؟",
+    "delete": "حذف التسجيل",
+    "pending": "تسجيلات قيد الحذف ({{count}})",
+    "delete_failed": "تعذّر حذف التسجيل."
+  },
   "extensions": {
     "forward_calls": "تحويل كل المكالمات",
     "forward_destination": "امتداد الوجهة",

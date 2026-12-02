@@ -608,6 +608,15 @@
     "freeze_activated": "Emergency freeze activated. Outbound calls are now blocked.",
     "freeze_deactivated": "Freeze lifted. Outbound calls have resumed."
   },
+  "recordings": {
+    "retention_days": "Recording retention in days",
+    "retention_hint": "Leave blank to disable automatic deletion.",
+    "save_retention": "Save retention",
+    "confirm_delete": "Permanently delete this call recording?",
+    "delete": "Delete recording",
+    "pending": "Recordings pending deletion ({{count}})",
+    "delete_failed": "Could not delete this recording."
+  },
   "extensions": {
     "forward_calls": "Forward all calls",
     "forward_destination": "Destination extension",

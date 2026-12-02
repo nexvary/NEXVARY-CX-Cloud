@@ -52,12 +52,14 @@ x-app-common: &app-common
 
 # The app seeds the shared volumes and completes migrations before workers start.
 x-worker-volumes: &worker-volumes
-  - type: volume
+  - &worker-storage
+    type: volume
     source: app_storage
     target: /var/www/nexvary-cx/storage
     volume:
       nocopy: true
-  - type: volume
+  - &worker-cache
+    type: volume
     source: app_cache
     target: /var/www/nexvary-cx/bootstrap/cache
     volume:
@@ -108,7 +110,11 @@ services:
   # ── Scheduler ───────────────────────────────────────────────────────────────
   scheduler:
     <<: *app-common
-    volumes: *worker-volumes
+    volumes:
+      - *worker-storage
+      - *worker-cache
+      - fs_conf:/etc/freeswitch
+      - fs_recordings:/var/lib/freeswitch/recordings
     depends_on: *worker-dependencies
     entrypoint:
       - /bin/sh

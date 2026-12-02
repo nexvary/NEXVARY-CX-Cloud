@@ -1,0 +1,106 @@
+<?php
+
+use App\Models\CallRecord;
+use App\Models\RecordingDeletion;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->root = sys_get_temp_dir().'/nx-retention-'.Str::uuid();
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.recordings_dir' => $this->root]);
+    $this->tenant = Tenant::factory()->create();
+    $this->foreign = Tenant::factory()->create();
+    $this->owner = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->foreignOwner = User::factory()->create(['tenant_id' => $this->foreign->id]);
+    $this->staff = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $role = Role::findOrCreate('admin', 'web');
+    $this->owner->assignRole($role);
+    $this->foreignOwner->assignRole($role);
+
+    $this->makeRecording = function (Tenant $tenant, int $age) {
+        $uuid = Str::uuid()->toString();
+        $directory = "{$this->root}/{$tenant->id}";
+        File::ensureDirectoryExists($directory, 0700);
+        $path = "{$directory}/{$uuid}.wav";
+        file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+
+        return CallRecord::create([
+            'tenant_id' => $tenant->id,
+            'uuid' => $uuid,
+            'recording_path' => $path,
+            'direction' => 'inbound',
+            'caller_id_number' => '1001',
+            'destination_number' => '1002',
+            'started_at' => now()->subDays($age)->subMinute(),
+            'ended_at' => now()->subDays($age),
+        ]);
+    };
+});
+
+afterEach(function () {
+    File::deleteDirectory($this->root);
+});
+
+it('applies tenant retention before file cleanup and keeps an idempotent audit entry', function () {
+    $expired = ($this->makeRecording)($this->tenant, 40);
+    $recent = ($this->makeRecording)($this->tenant, 20);
+    $foreign = ($this->makeRecording)($this->foreign, 40);
+
+    $this->actingAs($this->staff)->patchJson(route('call_center.recordings.retention'), ['days' => 30])->assertForbidden();
+    $this->actingAs($this->owner)->patch(route('call_center.recordings.retention'), ['days' => 30])->assertRedirect();
+    $this->get(route('call_center.recordings.media', $expired))->assertNotFound();
+    $this->get(route('call_center.recordings.media', $recent))->assertOk();
+    $this->get(route('call_center.recordings.media', $recent), ['Range' => 'bytes=0-3'])
+        ->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-3/12');
+    expect(File::exists($expired->recording_path))->toBeTrue();
+
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    $audit = RecordingDeletion::sole();
+    expect(File::exists($expired->recording_path))->toBeFalse()
+        ->and(File::exists($recent->recording_path))->toBeTrue()
+        ->and(File::exists($foreign->recording_path))->toBeTrue()
+        ->and($expired->fresh()->recording_path)->toBeNull()
+        ->and($audit->record_id)->toBe($expired->id)
+        ->and($audit->reason)->toBe('retention')
+        ->and($audit->requested_by)->toBeNull()
+        ->and($audit->attempts)->toBe(1)
+        ->and($audit->completed_at)->not->toBeNull();
+});
+
+it('audits authorized deletion and retries safe removal without following a symlink', function () {
+    $record = ($this->makeRecording)($this->tenant, 0);
+    $path = $record->recording_path;
+    $outside = "{$this->root}/protected.wav";
+    rename($path, $outside);
+    symlink($outside, $path);
+    $url = route('call_center.recordings.delete', $record);
+
+    $this->actingAs($this->staff)->deleteJson($url)->assertForbidden();
+    $this->actingAs($this->foreignOwner)->deleteJson($url)->assertNotFound();
+    $this->actingAs($this->owner)->deleteJson($url)->assertAccepted()->assertJson(['status' => 'pending']);
+    $this->get(route('call_center.recordings.media', $record))->assertNotFound();
+    $this->artisan('nexvary:pbx:purge-recordings')->assertFailed();
+
+    $audit = RecordingDeletion::sole();
+    expect($audit->requested_by)->toBe($this->owner->id)
+        ->and($audit->reason)->toBe('manual')
+        ->and($audit->last_failed_at)->not->toBeNull()
+        ->and($audit->completed_at)->toBeNull()
+        ->and(File::exists($outside))->toBeTrue()
+        ->and($record->fresh()->recording_path)->toBe($path);
+
+    unlink($path);
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    $this->deleteJson($url)->assertOk()->assertJson(['status' => 'deleted']);
+    expect($audit->fresh()->attempts)->toBe(2)
+        ->and($audit->fresh()->completed_at)->not->toBeNull()
+        ->and(File::exists($outside))->toBeTrue()
+        ->and($record->fresh()->recording_path)->toBeNull();
+});

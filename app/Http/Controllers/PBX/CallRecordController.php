@@ -5,20 +5,27 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\CallRecord;
 use App\Models\Extension;
+use App\Models\RecordingDeletion;
+use App\Models\Tenant;
 use App\Services\PBX\ActiveCallService;
+use App\Services\PBX\RecordingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\File\Exception\FileNotFoundException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CallRecordController extends Controller
 {
-    public function __construct(private readonly ActiveCallService $calls) {}
+    public function __construct(
+        private readonly ActiveCallService $calls,
+        private readonly RecordingService $recordings,
+    ) {}
 
     public function live(Request $request): Response
     {
@@ -98,36 +105,29 @@ class CallRecordController extends Controller
 
     public function recordings(Request $request): Response
     {
-        $records = CallRecord::whereNotNull('recording_path')
-            ->latest('started_at')
-            ->paginate(50);
+        $tenant = $this->recordingTenant($request);
+        $canManage = $request->user()->hasAnyRole(['admin', 'superadmin']);
 
         return Inertia::render('CallCenter/Recordings', [
-            'records' => $records,
-            'can_access_media' => $request->user()->tenant_id !== null && $request->user()->hasAnyRole(['admin', 'superadmin']),
+            'records' => $this->recordings->availableFor($tenant)->latest('started_at')->paginate(50),
+            'can_access_media' => $canManage,
+            'recording_retention_days' => $canManage ? $this->recordings->retentionDays($tenant) : null,
+            'pending_deletions' => $canManage ? RecordingDeletion::where('tenant_id', $tenant->id)->whereNull('completed_at')->count() : 0,
         ]);
     }
 
     public function recordingMedia(Request $request, string $record): BinaryFileResponse
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_unless($tenantId !== null && Str::isUuid($tenantId), 404);
-        $call = CallRecord::forTenant($tenantId)->findOrFail($record);
-        abort_unless(Str::isUuid($call->uuid), 404);
-
-        $root = rtrim(config('nexvary.freeswitch.recordings_dir'), '/');
-        $file = "{$root}/{$tenantId}/{$call->uuid}.wav";
-        abort_unless($root !== '' && $call->recording_path === $file
-            && realpath($file) === $file && is_file($file) && is_readable($file), 404);
-
-        $header = file_get_contents($file, length: 12);
-        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
-
-        $response = response()->file($file, [
-            'Content-Type' => 'audio/wav',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        $call = $this->recordings->availableFor($this->recordingTenant($request))->findOrFail($record);
+        try {
+            $response = response()->file($this->recordings->pathForPlayback($call), [
+                'Content-Type' => 'audio/wav',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (FileNotFoundException) {
+            abort(404);
+        }
         $response->setPrivate();
         $response->setContentDisposition(
             $request->boolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
@@ -135,5 +135,30 @@ class CallRecordController extends Controller
         );
 
         return $response;
+    }
+
+    public function updateRecordingRetention(Request $request): RedirectResponse
+    {
+        $days = $request->validate(['days' => ['present', 'nullable', 'integer', 'between:1,3650']])['days'];
+        $this->recordings->saveRetention($this->recordingTenant($request), $days === null ? null : (int) $days);
+
+        return back();
+    }
+
+    public function deleteRecording(Request $request, string $record): RedirectResponse|JsonResponse
+    {
+        $deletion = $this->recordings->requestDeletion($this->recordingTenant($request)->id, $record, $request->user()->id);
+        if ($request->expectsJson()) {
+            $complete = $deletion->completed_at !== null;
+
+            return response()->json(['status' => $complete ? 'deleted' : 'pending'], $complete ? 200 : 202);
+        }
+
+        return back();
+    }
+
+    private function recordingTenant(Request $request): Tenant
+    {
+        return Tenant::query()->findOrFail($request->user()->tenant_id);
     }
 }

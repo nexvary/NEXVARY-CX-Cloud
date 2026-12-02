@@ -93,6 +93,11 @@ fi
 
 # ── Ensure required directories exist ─────────────────────────────────────────
 mkdir -p "${FS_LOG}" "${FS_DATA}/recordings" "${FS_DATA}/storage" "${FS_DATA}/db"
+if [ -L "${FS_DATA}/recordings" ]; then
+  printf '%s\n' 'The recordings directory must not be a symbolic link.' >&2
+  exit 1
+fi
+install -d -o root -g nexvary-pbx -m 2770 "${FS_DATA}/recordings"
 
 printf '[FS-INIT] Starting FreeSWITCH (domain=%s)...\n' "${DOMAIN}"
 exec freeswitch \

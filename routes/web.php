@@ -205,6 +205,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/recordings',[CallRecordController::class, 'recordings'])->name('recordings');
         Route::get('/recordings/{record}/media', [CallRecordController::class, 'recordingMedia'])
             ->middleware('nexvary.admin')->whereUuid('record')->name('recordings.media');
+        Route::patch('/recordings/retention', [CallRecordController::class, 'updateRecordingRetention'])
+            ->middleware('nexvary.admin')->name('recordings.retention');
+        Route::delete('/recordings/{record}', [CallRecordController::class, 'deleteRecording'])
+            ->middleware(['nexvary.admin', 'throttle:30,1'])->whereUuid('record')->name('recordings.delete');
     });
 
     Route::redirect('/reports', '/call-center/records')->name('reports');
