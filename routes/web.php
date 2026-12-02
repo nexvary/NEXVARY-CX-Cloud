@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\MfaController;
 use App\Http\Controllers\Auth\MfaSetupController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Billing\BillingAccountController;
+use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Billing\RateTableController;
 use App\Http\Controllers\Billing\UsageReportController;
 use App\Http\Controllers\CRM\ContactController;
@@ -251,7 +252,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
             ->whereUuid('account')->name('accounts.extensions');
         Route::resource('rates', RateTableController::class);
-        Route::get('/invoices', fn() => inertia('Billing/Invoices'))->name('invoices');
+        Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices');
+        Route::post('/invoices', [InvoiceController::class, 'draft'])->name('invoices.draft');
+        Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->whereUuid('invoice')->name('invoices.show');
         Route::get('/reports',  UsageReportController::class)->name('reports');
     });
 

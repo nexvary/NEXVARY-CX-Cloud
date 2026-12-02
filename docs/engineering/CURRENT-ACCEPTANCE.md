@@ -209,3 +209,7 @@ Exact adjustments, replay handling and mismatch detection passed. Bilingual brow
 ## M16 Account assignment
 
 Scoped extension assignment and removal passed bilingual browser checks. A repeated call record kept its original account. Future outbound records used the updated assignment.
+
+## M16 Draft invoices
+
+Scoped invoice drafts from posted call debits passed, including exact totals and duplicate prevention. Bilingual browser checks and 407 PHP tests passed. Continue with account limits and native administration.

@@ -1,0 +1,47 @@
+import { Head, Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
+import AppLayout from '@/layouts/AppLayout';
+import type { Invoice } from './Invoices';
+
+interface Details extends Invoice {
+  line_items: { kind: string; count: number; amount: string }[] | null;
+}
+
+export default function InvoiceDetails({ invoice }: { invoice: Details }) {
+  const { t } = useTranslation();
+  const items = Array.isArray(invoice.line_items) ? invoice.line_items.filter(item => item?.kind === 'call_debits') : [];
+  const states = ['draft', 'issued', 'paid', 'overdue', 'cancelled'];
+  return (
+    <AppLayout title={invoice.invoice_number}>
+      <Head title={invoice.invoice_number} />
+      <header className="nx-page-header flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 dir="ltr" className="nx-page-title break-all">{invoice.invoice_number}</h1>
+          {invoice.account && <p dir="auto">{invoice.account.name}</p>}
+        </div>
+        <Link href="/billing/invoices" className="nx-btn-secondary">{t('billing_accounts.invoices')}</Link>
+      </header>
+      <section className="nx-card m-6 max-w-3xl space-y-4 p-6">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="text-sm text-nx-secondary">{t('billing_accounts.status')}</dt>
+            <dd>{states.includes(invoice.status) ? t('billing_accounts.invoice_' + invoice.status) : invoice.status}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-nx-secondary">{t('billing_accounts.period')}</dt>
+            <dd dir="ltr">{invoice.period_from} – {invoice.period_to}</dd>
+          </div>
+        </dl>
+        <ul className="space-y-2">
+          {items.map((item, index) => (
+            <li key={index} className="flex flex-wrap justify-between gap-3">
+              <span>{t('billing_accounts.invoice_items', { count: item.count })}</span>
+              <bdi dir="ltr">{item.amount} {invoice.currency}</bdi>
+            </li>
+          ))}
+        </ul>
+        <p className="font-semibold">{t('billing_accounts.invoice_total')} <bdi dir="ltr">{invoice.total} {invoice.currency}</bdi></p>
+      </section>
+    </AppLayout>
+  );
+}

@@ -122,3 +122,51 @@ it('aggregates posted call usage by account, destination and currency for the se
     $this->get('/billing/reports?from=2026-11-28&to=2026-11-28')->assertInertia(fn ($page) => $page->has('usage.data', 0));
     $this->get('/billing/reports?from=2026-11-30&to=2026-11-29')->assertSessionHasErrors('to');
 });
+
+it('drafts one scoped invoice from unbilled posted call debits with aggregate rounding', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $admin = \App\Models\User::factory()->create(['tenant_id' => $tenant->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $otherAdmin = \App\Models\User::factory()->create(['tenant_id' => $foreign->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $table = RateTable::create(['name' => 'Invoice synthetic rate', 'currency' => 'USD', 'enabled' => true]);
+    DB::table('rates')->insert([
+        'id' => (string) Str::uuid(), 'rate_table_id' => $table->id, 'prefix' => '1202',
+        'rate_per_minute' => '0.060000', 'billing_increment' => 6,
+    ]);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Invoice source',
+        'currency' => 'USD', 'rate_table_id' => $table->id, 'enabled' => true]);
+    $outside = BillingAccount::create(['tenant_id' => $foreign->id, 'name' => 'Invoice foreign source',
+        'currency' => 'USD', 'rate_table_id' => $table->id, 'enabled' => true]);
+    foreach ([$account, $account, $outside] as $billed) {
+        CallRecord::create([
+            'tenant_id' => $billed->tenant_id, 'billing_account_id' => $billed->id, 'uuid' => (string) Str::uuid(),
+            'direction' => 'outbound', 'caller_id_number' => '1001', 'destination_number' => '+12025550100',
+            'started_at' => now()->subMinute(), 'ended_at' => now(), 'billable_seconds' => 6, 'duration_seconds' => 6,
+        ]);
+    }
+    $rating = app(RatingEngine::class);
+    expect($rating->rateUnratedCalls($account))->toBe(2)->and($rating->rateUnratedCalls($outside))->toBe(1);
+    app(\App\Services\Billing\BillingLedger::class)->postAdjustment(
+        $account, (string) Str::uuid(), $admin->id, '3.000000', 'Synthetic invoice-test credit',
+    );
+    $day = now()->toDateString();
+    $draft = ['account_id' => $account->id, 'period_from' => $day, 'period_to' => $day];
+    $this->actingAs($admin)->get(route('billing.invoices'))->assertInertia(fn ($page) => $page
+        ->component('Billing/Invoices')->has('accounts', 1)->where('accounts.0.id', $account->id));
+    $this->post(route('billing.invoices.draft'), array_replace($draft, ['account_id' => $outside->id]))->assertNotFound();
+    $this->post(route('billing.invoices.draft'), $draft)->assertRedirect();
+    $invoice = \App\Models\Invoice::query()->sole();
+    $this->post(route('billing.invoices.draft'), $draft)->assertRedirect(route('billing.invoices.show', $invoice));
+    $this->get(route('billing.invoices.show', $invoice))->assertInertia(fn ($page) => $page
+        ->component('Billing/Invoice')->where('invoice.total', '0.01')->where('invoice.status', 'draft')
+        ->where('invoice.line_items.0.count', 2));
+    $this->assertDatabaseCount('billing_invoice_entries', 2);
+    $this->post(route('billing.invoices.draft'), array_replace($draft, ['period_from' => now()->subDay()->toDateString()]))
+        ->assertSessionHasErrors('period_to');
+    expect($account->refresh()->balance)->toBe('2.988000');
+    $this->actingAs($otherAdmin)->get(route('billing.invoices.show', $invoice))->assertNotFound();
+    $this->get(route('billing.invoices'))->assertInertia(fn ($page) => $page->has('invoices.data', 0));
+});

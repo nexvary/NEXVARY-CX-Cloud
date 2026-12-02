@@ -658,7 +658,21 @@
     "extension": "الامتداد",
     "choose_extension": "اختر امتدادًا",
     "assign": "تعيين الامتداد",
-    "unassign": "إزالة التعيين"
+    "unassign": "إزالة التعيين",
+    "invoices": "الفواتير",
+    "choose_account": "اختر حسابًا",
+    "period_from": "القيود من",
+    "period_to": "القيود حتى",
+    "create_draft": "إنشاء مسودة فاتورة",
+    "no_invoices": "لا توجد فواتير",
+    "period": "فترة الترحيل",
+    "invoice_draft": "مسودة",
+    "invoice_issued": "صادرة",
+    "invoice_paid": "مدفوعة",
+    "invoice_overdue": "متأخرة",
+    "invoice_cancelled": "ملغاة",
+    "invoice_items": "عدد خصومات المكالمات المرحّلة {{count}}",
+    "invoice_total": "الإجمالي"
   },
   "contacts": {
     "title": "جهات اتصال العملاء",

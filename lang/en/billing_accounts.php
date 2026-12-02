@@ -11,4 +11,7 @@ return [
     'balance_range' => 'The adjustment exceeds the supported balance precision.',
     'ledger_mismatch' => 'The account balance differs from its ledger.',
     'extension_unavailable' => 'Choose an enabled extension in this organization.',
+    'no_invoice_debits' => 'No uninvoiced call debits were posted in that period.',
+    'invoice_range' => 'The draft total exceeds the supported range.',
+    'invoice_legacy_overlap' => 'An existing invoice covers this period without ledger links.',
 ];

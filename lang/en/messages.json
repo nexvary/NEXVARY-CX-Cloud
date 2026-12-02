@@ -658,7 +658,21 @@
     "extension": "Extension",
     "choose_extension": "Choose an extension",
     "assign": "Assign extension",
-    "unassign": "Remove assignment"
+    "unassign": "Remove assignment",
+    "invoices": "Invoices",
+    "choose_account": "Choose an account",
+    "period_from": "Postings from",
+    "period_to": "Postings through",
+    "create_draft": "Create draft invoice",
+    "no_invoices": "No invoices",
+    "period": "Posting period",
+    "invoice_draft": "Draft",
+    "invoice_issued": "Issued",
+    "invoice_paid": "Paid",
+    "invoice_overdue": "Overdue",
+    "invoice_cancelled": "Cancelled",
+    "invoice_items": "Posted call debits: {{count}}",
+    "invoice_total": "Total"
   },
   "contacts": {
     "title": "CRM contacts",
