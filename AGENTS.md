@@ -5,7 +5,7 @@
 - Keep the repository public and draft PR #10 open, unmerged and targeted at the current default branch. Use non-force integration pushes. Production, deployment and release actions require separate owner authorization.
 - G0.0 remains an open release gate. Publish concise, redacted evidence. Keep protected incident material in the owner's authorized storage. Follow the [acceptance blockers](docs/ACCEPTANCE-BLOCKERS.md).
 - G0.1 web authorization passed at `886b5d1`. G0.6 managed outbound SIP acceptance passed at `a587d00`. Native freeze controls remain open. See [current acceptance](docs/engineering/CURRENT-ACCEPTANCE.md).
-- G0.2–G0.7 and M01–M05 passed scoped local checks. Track M05 Android emulator confirmation on the draft PR. The M06 ring-group API and Android editor passed scoped build checks. Finish live switch and hosted emulator acceptance, then continue with M07–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
+- G0.2–G0.7 and M01–M06 passed scoped local checks. The M05 Android emulator run passed. Follow M06 hosted emulator results while continuing with M07 native IVR and M08–M21 in the [active queue](docs/engineering/INTEGRATION-BACKLOG.md). This handoff supplies the current checkpoint.
 
 ## Scope and delivery
 

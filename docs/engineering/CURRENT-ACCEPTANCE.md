@@ -133,7 +133,7 @@ Local PHP/PostgreSQL passed 373 tests and 3,048 assertions. Two independent brow
 
 The native server screen shows paired-device inventory only when the current server response grants that capability. Successful revocation refreshes the device's access. An expired or revoked bearer prompts a fresh pairing code. Successful pairing obtains fresh capabilities and keeps the existing protection against carrying a former account's SIP settings into a new pairing.
 
-Local SDK 35 and JDK 17 compiled the debug app and its instrumentation APK. All 57 Android JVM tests passed, including device revocation and the re-pair status. The Android workflow includes an emulator scenario for the new dialog. Exact-revision emulator execution remains a separate hosted check. Continue with M06 native ring groups.
+Local SDK 35 and JDK 17 compiled the debug app and its instrumentation APK. All 57 Android JVM tests passed, including device revocation and the re-pair status. The Android workflow includes an emulator scenario for the new dialog. The hosted Android emulator job passed at the exact [M05 native revision](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46783119826).
 
 ## M06 Ring-group API checkpoint
 
@@ -142,3 +142,5 @@ CX04-002 and CX10-017 gained a versioned ring-group API with a dedicated MFA pai
 Local PHP/PostgreSQL passed 374 tests and 3,070 assertions. Forty-seven focused tests and 349 assertions covered scoped pairing and edits, foreign group and member rejection, fallback choices, unrelated privilege denial and compatibility with the web workflow. These HTTP tests exercised the application with a simulated switch. Frontend build, type checking, lint and localization passed.
 
 The Android editor exposes the scoped list, create, edit, publish, disable and delete actions. It supports ordered membership and fallback selection with English and Arabic labels. All 57 JVM tests passed locally, and the debug app and instrumentation APKs built. The hosted emulator scenario exercises the editor lifecycle. Emulator and live switch evidence are recorded separately.
+
+An isolated FreeSWITCH and two synthetic tenants exercised the published mobile API. The API created a draft, published and edited its route, disabled it and removed it. SIP endpoints observed ordered busy and no-answer progression, simultaneous cancellation, extension fallback and bidirectional RTP. Tenant denial and continuity of an established call after disabling passed. The [M06 Android emulator run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46784459943) tracks the separate editor check. Physical device to switch acceptance remains open. Continue with M07 native IVR.
