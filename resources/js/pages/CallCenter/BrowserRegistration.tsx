@@ -7,7 +7,7 @@ import AppLayout from '@/layouts/AppLayout';
 
 type Phase = 'idle' | 'connecting' | 'registered' | 'disconnected' | 'failed';
 interface Extension { id: string; number: string }
-interface Grant { socket: string; address: string }
+interface Grant { socket: string; address: string; ice_servers?: RTCIceServer[] }
 
 export default function BrowserRegistration({ extensions }: { extensions: Extension[] }) {
   const { t } = useTranslation();
@@ -58,6 +58,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
         authorizationUsername: address.user,
         authorizationPassword: credential,
         transportOptions: { server: socket.toString() },
+        sessionDescriptionHandlerFactoryOptions: { peerConnectionConfiguration: { iceServers: data.ice_servers ?? [] } },
         logBuiltinEnabled: false,
         delegate: {
           onDisconnect: () => {

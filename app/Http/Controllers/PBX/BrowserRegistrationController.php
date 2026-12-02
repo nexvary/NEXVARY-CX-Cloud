@@ -38,6 +38,7 @@ class BrowserRegistrationController extends Controller
         abort_unless(FusionPbxConfigService::validExtensionIdentity($extension->number, $realm), 404);
 
         $expiry = now()->addMinutes(2);
+        $id = (string) Str::uuid();
         $payload = $this->encode(json_encode([
             'aud' => 'nexvary-sip-register',
             'sub' => $actor->id,
@@ -46,7 +47,7 @@ class BrowserRegistrationController extends Controller
             'user' => $extension->number,
             'realm' => $realm,
             'exp' => $expiry->timestamp,
-            'jti' => (string) Str::uuid(),
+            'jti' => $id,
         ], JSON_THROW_ON_ERROR));
         $signature = $this->encode(hash_hmac('sha256', $payload, $key, true));
         $cookie = new Cookie('__Host-nexvary-rtc', $payload.'.'.$signature, $expiry, '/', null, true, true, false, Cookie::SAMESITE_STRICT);
@@ -55,6 +56,7 @@ class BrowserRegistrationController extends Controller
             'socket' => 'wss://'.$authority.'/rtc/register',
             'address' => 'sip:'.$extension->number.'@'.$realm,
             'expires_at' => $expiry->toIso8601String(),
+            'ice_servers' => $this->iceServers($expiry->timestamp, $id),
         ])->header('Cache-Control', 'private, no-store')->withCookie($cookie);
     }
 
@@ -80,5 +82,24 @@ class BrowserRegistrationController extends Controller
     private function encode(string $bytes): string
     {
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    }
+
+    private function iceServers(int $expiry, string $id): array
+    {
+        $url = config('nexvary.webrtc.turn');
+        $secret = config('nexvary.webrtc.turn_rest_secret');
+        $pattern = '~\A(turns?):(?:[a-zA-Z0-9][a-zA-Z0-9.-]*|\[[a-fA-F0-9:]+\])(?::([0-9]{1,5}))?(?:\?transport=(udp|tcp))?\z~';
+        if (!is_string($secret) || strlen($secret) < 32 || !is_string($url) || !preg_match($pattern, $url, $parts)
+            || (isset($parts[2]) && $parts[2] !== '' && ((int) $parts[2] < 1 || (int) $parts[2] > 65535))
+            || ($parts[1] === 'turns' && ($parts[3] ?? null) === 'udp')) {
+            return [];
+        }
+        $username = "{$expiry}:{$id}";
+
+        return [[
+            'urls' => [$url],
+            'username' => $username,
+            'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true)),
+        ]];
     }
 }

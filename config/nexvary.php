@@ -30,6 +30,7 @@ return [
     'webrtc' => [
         'browser_registration' => env('RTC_BROWSER_REGISTRATION', false),
         'registration_signing_key' => env('RTC_REGISTRATION_SIGNING_KEY'),
+        'turn_rest_secret' => env('RTC_TURN_REST_SECRET'),
         'bridge_url'  => env('RTC_BRIDGE_URL', 'ws://127.0.0.1:3000'),
         'bridge_token'=> env('RTC_BRIDGE_TOKEN'),
         'stun'        => env('STUN_SERVER', 'stun:stun.l.google.com:19302'),
