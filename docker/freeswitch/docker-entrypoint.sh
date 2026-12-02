@@ -10,6 +10,50 @@ FS_DATA='/var/lib/freeswitch'
 FS_DEFAULT_CONF='/usr/share/nexvary/freeswitch-defaults'
 FS_OVERRIDE_CONF='/usr/share/nexvary/freeswitch-overrides'
 
+prepare_managed_callcenter() (
+  local autoload="$1/autoload_configs" catalog managed section staged
+  catalog="$autoload/callcenter.conf.xml"
+  managed="$autoload/nexvary-callcenter"
+  [[ ! -L "$autoload" && -f "$catalog" && ! -L "$catalog" && ! -L "$managed" ]]
+  staged=$(mktemp "$autoload/.callcenter.XXXXXXXX")
+  trap 'rm -f -- "$staged"' EXIT
+  if ! awk '
+    /^[[:space:]]*<(queues|agents|tiers)>[[:space:]]*$/ {
+      section = $0
+      gsub(/[^a-z]/, "", section)
+      opened[section]++
+    }
+    section && /^[[:space:]]*<X-PRE-PROCESS[[:space:]]/ && index($0, "data=\"nexvary-callcenter/" section "/*.xml\"") {
+      included[section]++
+    }
+    /^[[:space:]]*<\/(queues|agents|tiers)>[[:space:]]*$/ {
+      tag = $0
+      gsub(/[^a-z]/, "", tag)
+      if (tag != section || included[section] > 1) exit 1
+      if (!included[section])
+        printf "    <X-PRE-PROCESS cmd=\"include\" data=\"nexvary-callcenter/%s/*.xml\"/>\n", section
+      closed[section]++
+      section = ""
+    }
+    { print }
+    END {
+      split("queues agents tiers", tags)
+      for (i in tags) if (opened[tags[i]] != 1 || closed[tags[i]] != 1) exit 1
+    }
+  ' "$catalog" > "$staged"; then
+    printf '[FS-INIT] The call center catalog requires operator review.\n' >&2
+    return 1
+  fi
+  install -d -o root -g nexvary-pbx -m 2770 "$managed"
+  for section in queues agents tiers; do
+    [[ ! -L "$managed/$section" ]]
+    install -d -o root -g nexvary-pbx -m 2770 "$managed/$section"
+  done
+  chown root:nexvary-pbx "$staged"
+  chmod 0640 "$staged"
+  mv -fT -- "$staged" "$catalog"
+)
+
 # ── Initialise config volume on first run ─────────────────────────────────────
 if [[ ! -f "${FS_CONF}/freeswitch.xml" ]]; then
   printf '[FS-INIT] Populating %s from image defaults...\n' "${FS_CONF}"
@@ -74,6 +118,7 @@ for _dir in directory dialplan sip_profiles/external ivr_menus; do
 done
 
 if [[ "${FREESWITCH_MANAGE_TENANT_XML:-false}" == 'true' ]]; then
+  prepare_managed_callcenter "$FS_CONF"
   profile_dir="${FS_CONF}/sip_profiles/nexvary"
   profile_loader="${FS_CONF}/sip_profiles/90-nexvary-managed-profiles.xml"
   [[ ! -L "${FS_CONF}/sip_profiles" && ! -L "$profile_dir" && ! -L "$profile_loader" ]]

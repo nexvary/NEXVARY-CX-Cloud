@@ -381,3 +381,5 @@ The managed queue step failed before endpoint registration because fixture outpu
 ### Managed queue fixture follow-up
 
 Two controlled Laravel failures verified a nonzero exit and a redacted stage diagnostic. Five command-response fixtures verified empty, active and abandoned lists and rejected malformed or unacknowledged responses. FreeSWITCH retains abandoned rows temporarily. The live check now counts active callers, verifies the abandoned call channel ended and waits for both configured tiers after restart. Repeat the hosted two-agent test before advancing CX04-003.
+
+Docker's application UID could not create the previous managed queue lock in the root-owned autoload directory. Startup now prepares the call center includes and grants write access to the managed subtree. A regression with actual application UID and GID confirmed access to the new lock and queue files, read-only catalog access, protected neighboring configuration and idempotent startup preparation. The hosted multi-agent receipt remains pending.

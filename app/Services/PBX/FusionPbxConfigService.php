@@ -1372,7 +1372,7 @@ XML;
         abort_if(is_link(dirname($catalog)) || is_link($catalog) || is_link($definitionsDirectory), 409,
             'The call center configuration path is a symbolic link.');
         $route = "{$this->confDir}/dialplan/{$domain}/nexvary-queue-dp-{$queueId}.xml";
-        $this->withConfigLock($catalog.'.nexvary.lock', function () use ($catalog, $definitionsDirectory, $route, $definitions, $queueId, $dialplan, $reload) {
+        $this->withConfigLock($definitionsDirectory.'/.nexvary.lock', function () use ($catalog, $definitionsDirectory, $route, $definitions, $queueId, $dialplan, $reload) {
             $files = [];
             if ($definitions !== []) {
                 $contents = $this->managedQueueCatalog($catalog, $definitionsDirectory);

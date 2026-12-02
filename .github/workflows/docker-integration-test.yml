@@ -383,7 +383,7 @@ jobs:
           # Verify no world-writable directories exist
           WW=$(docker compose --env-file deploy/.env exec -T freeswitch \
             find /etc/freeswitch/directory /etc/freeswitch/dialplan \
-                 /etc/freeswitch/sip_profiles/external \
+                 /etc/freeswitch/sip_profiles/external /etc/freeswitch/autoload_configs/nexvary-callcenter \
             -type d -perm -o+w 2>/dev/null || echo '')
           if [[ -n "$WW" ]]; then
             echo "FAIL: World-writable directories found:"
@@ -402,6 +402,18 @@ jobs:
             exit 1
           fi
           echo "PASS: /etc/freeswitch/directory owned by GID 2000 (nexvary-pbx)"
+
+          docker compose --env-file deploy/.env exec -T app sh -ec '
+            autoload=/etc/freeswitch/autoload_configs
+            test -r "$autoload/callcenter.conf.xml"
+            test ! -w "$autoload"
+            test ! -w "$autoload/callcenter.conf.xml"
+            test ! -w "$autoload/event_socket.conf.xml"
+            for directory in . queues agents tiers; do
+              test -w "$autoload/nexvary-callcenter/$directory"
+            done
+          '
+          echo "PASS: Application writes are scoped to the managed call center files"
 
       # ── App functional tests ───────────────────────────────────────────────
       - name: Test — Laravel health endpoint
