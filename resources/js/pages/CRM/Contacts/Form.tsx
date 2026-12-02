@@ -12,7 +12,7 @@ export default function ContactForm({ contact }: { contact: Contact | null }) {
     phone: contact?.phone ?? '',
     company: contact?.company ?? '',
     notes: contact?.notes ?? '',
-    tags: contact?.tags?.join(', ') ?? '',
+    tags: Object.values(contact?.tags ?? []).filter(tag => typeof tag === 'string').join(', '),
     enabled: contact?.enabled ?? true,
   });
 
@@ -32,7 +32,7 @@ export default function ContactForm({ contact }: { contact: Contact | null }) {
         {([
           { name: 'name', type: 'text', maxLength: 255 },
           { name: 'email', type: 'email', maxLength: 255 },
-          { name: 'phone', type: 'tel', maxLength: 50 },
+          { name: 'phone', type: 'tel', maxLength: 30 },
           { name: 'company', type: 'text', maxLength: 255 },
         ] as const).map(field => (
           <label key={field.name} className="grid gap-1">

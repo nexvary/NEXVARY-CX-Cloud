@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\CRM;
 
 use App\Http\Controllers\Controller;
+use App\Models\CallRecord;
 use App\Models\Contact;
+use App\Models\SmsConversation;
 use App\Services\CRM\CrmTenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,15 +55,23 @@ class ContactController extends Controller
     public function show(Request $request, Contact $contact): Response
     {
         $this->authorizeContact($request, $contact);
-        $contact->load([
-            'tickets' => fn ($tickets) => $tickets->visibleTo($request->user())
-                ->where('tenant_id', $contact->tenant_id)->latest()->limit(20)
-                ->select(['id', 'contact_id', 'subject', 'status']),
-            'smsConversations' => fn ($threads) => $threads->where('tenant_id', $contact->tenant_id)
-                ->latest('last_message_at')->limit(20)->select(['id', 'contact_id', 'contact_number', 'status']),
-        ]);
+        $tenantId = $contact->tenant_id;
+        $phone = Contact::uniqueIdForPhone($tenantId, $contact->phone) === $contact->id ? $contact->phone : null;
+        $contact->load(['tickets' => fn ($tickets) => $tickets->visibleTo($request->user())
+            ->where('tenant_id', $tenantId)->latest()->limit(20)
+            ->select(['id', 'contact_id', 'subject', 'status'])]);
+        $threads = SmsConversation::forTenant($tenantId)->where(function ($query) use ($contact, $phone) {
+            $query->where('contact_id', $contact->id);
+            if ($phone !== null) {
+                $query->orWhere(fn ($unassigned) => $unassigned->whereNull('contact_id')->where('contact_number', $phone));
+            }
+        })->latest('last_message_at')->limit(20)->get(['id', 'contact_number', 'status']);
+        $contact->setRelation('smsConversations', $threads);
+        $calls = $phone === null ? [] : CallRecord::forTenant($tenantId)
+            ->where(fn ($q) => $q->where('caller_id_number', $phone)->orWhere('destination_number', $phone))
+            ->latest('started_at')->limit(20)->get(['id', 'direction', 'started_at', 'duration_seconds']);
 
-        return Inertia::render('CRM/Contacts/Show', compact('contact'));
+        return Inertia::render('CRM/Contacts/Show', ['contact' => $contact, 'related_calls' => $calls]);
     }
 
     public function edit(Request $request, Contact $contact): Response
@@ -103,7 +113,7 @@ class ContactController extends Controller
                         $this->csvEscape($contact->phone),
                         $this->csvEscape($contact->company),
                         $this->csvEscape($contact->notes),
-                        json_encode($contact->tags ?? [], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                        json_encode(array_values($contact->tags ?? []), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                         $contact->enabled ? '1' : '0',
                     ], ',', '"', '');
                 }
@@ -190,7 +200,7 @@ class ContactController extends Controller
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:30'],
             'company' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:10000'],
             'tags' => ['nullable', 'array', 'max:20'],

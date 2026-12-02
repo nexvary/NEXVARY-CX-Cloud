@@ -2,6 +2,7 @@
 
 namespace App\Services\SMS;
 
+use App\Models\Contact;
 use App\Models\Scopes\TenantScope;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
@@ -67,7 +68,10 @@ class SmsDispatchService
             }
             if ($message->wasRecentlyCreated) {
                 $this->enforceRate($tenant->id);
-                $conversation->update(['last_message_at' => now()]);
+                $conversation->update([
+                    'last_message_at' => now(),
+                    'contact_id' => $conversation->contact_id ?? Contact::uniqueIdForPhone($tenant->id, $to),
+                ]);
             }
 
             return $conversation;

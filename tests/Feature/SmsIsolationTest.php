@@ -701,3 +701,25 @@ it('lists mobile SMS threads and messages within the authenticated organization'
         ->assertJsonPath('messages.0.body', 'My synthetic message');
     $this->getJson('/api/mobile/v1/sms/'.$other->id)->assertNotFound();
 });
+
+it('links inbound and outgoing conversations only to the unique eligible contact in the same organization', function () {
+    [$tenant, $actor] = makeSmsAdmin();
+    [$foreign] = makeSmsAdmin();
+    $number = '+12025550181';
+    $own = \App\Models\Contact::create(['tenant_id' => $tenant->id, 'name' => 'Own fixture', 'phone' => $number]);
+    \App\Models\Contact::create(['tenant_id' => $foreign->id, 'name' => 'Foreign fixture', 'phone' => $number]);
+    $inbound = '+12025550182';
+    $outbound = '+12025550183';
+    seedDid($inbound, $tenant->id);
+    seedDid($outbound, $tenant->id);
+    $keyPair = sodium_crypto_sign_keypair();
+    config([
+        'nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keyPair)),
+    ]);
+    postWebhook($this, buildWebhookRequest(inboundPayload($inbound, $number), sodium_crypto_sign_secretkey($keyPair)))->assertOk();
+    $this->actingAs($actor)->post(route('sms.compose'), ['from' => $outbound, 'to' => $number, 'body' => 'Queued fixture'])
+        ->assertRedirect();
+    expect(SmsConversation::forTenant($tenant->id)->where('contact_number', $number)->pluck('contact_id')->all())
+        ->toBe([$own->id, $own->id]);
+});

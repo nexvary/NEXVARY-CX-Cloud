@@ -185,3 +185,7 @@ Bilingual contact forms, details, edits and search passed. Scoped activity and o
 ## M15 Contact CSV
 
 Bilingual browser CSV import and export passed for the selected organization. Invalid imports rolled back, and formula-like exported values were written as text. Continue with communication links.
+
+## M15 Contact history
+
+Scoped call and messaging links passed in both browser locales. Ambiguous phone matches were excluded. PHP passed 401 tests and 3,779 assertions.

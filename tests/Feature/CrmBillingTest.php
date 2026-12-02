@@ -291,3 +291,31 @@ it('imports contact CSV atomically and exports only its organization with spread
     expect(Contact::forTenant($tenant->id)->where('phone', '+12025550161')->pluck('name')->all())
         ->toBe(['=Synthetic formula text', '=Synthetic formula text']);
 });
+
+it('shows legacy messages and calls only for a unique phone within the contact organization', function () {
+    [$tenant, $actor] = crmAdmin();
+    [$foreign] = crmAdmin();
+    $phone = '+12025550171';
+    $contact = Contact::create(['tenant_id' => $tenant->id, 'name' => 'History fixture', 'phone' => $phone]);
+    Contact::create(['tenant_id' => $foreign->id, 'name' => 'Foreign fixture', 'phone' => $phone]);
+    $call = fn (string $tenantId) => \App\Models\CallRecord::create([
+        'tenant_id' => $tenantId, 'uuid' => (string) \Illuminate\Support\Str::uuid(), 'direction' => 'inbound',
+        'caller_id_number' => $phone, 'destination_number' => '1001', 'duration_seconds' => 12, 'started_at' => now(),
+    ]);
+    $own = $call($tenant->id);
+    $call($foreign->id);
+    $thread = \App\Models\SmsConversation::create([
+        'tenant_id' => $tenant->id, 'did_number' => '+12025550172', 'contact_number' => $phone, 'status' => 'open',
+    ]);
+    \App\Models\SmsConversation::create([
+        'tenant_id' => $foreign->id, 'did_number' => '+12025550173', 'contact_number' => $phone, 'status' => 'open',
+    ]);
+    $this->actingAs($actor)->get(route('crm.contacts.show', $contact))->assertInertia(fn ($page) => $page
+        ->has('related_calls', 1)->where('related_calls.0.id', $own->id)
+        ->has('contact.sms_conversations', 1)->where('contact.sms_conversations.0.id', $thread->id));
+    Contact::create(['tenant_id' => $tenant->id, 'name' => 'Ambiguous fixture', 'phone' => $phone]);
+    $this->get(route('crm.contacts.show', $contact))->assertInertia(fn ($page) => $page
+        ->has('related_calls', 0)->has('contact.sms_conversations', 0));
+    $this->patch(route('crm.contacts.update', $contact), ['name' => $contact->name, 'phone' => str_repeat('7', 31)])
+        ->assertSessionHasErrors('phone');
+});

@@ -9,7 +9,7 @@ export interface Contact {
   phone: string | null;
   company: string | null;
   notes: string | null;
-  tags: string[] | null;
+  tags: string[] | Record<string, string> | null;
   enabled: boolean;
 }
 
@@ -18,8 +18,12 @@ interface Details extends Contact {
   sms_conversations: { id: string; contact_number: string }[];
 }
 
-export default function ContactDetails({ contact }: { contact: Details }) {
-  const { t } = useTranslation();
+interface RelatedCall { id: string; direction: string; started_at: string | null; duration_seconds: number }
+
+export default function ContactDetails({ contact, related_calls }: { contact: Details; related_calls: RelatedCall[] }) {
+  const { t, i18n } = useTranslation();
+  const tags = Object.values(contact.tags ?? []).filter(tag => typeof tag === 'string');
+  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <AppLayout title={contact.name}>
       <Head title={contact.name} />
@@ -43,10 +47,10 @@ export default function ContactDetails({ contact }: { contact: Details }) {
               <dt className="text-sm text-nx-secondary">{t('contacts.status')}</dt>
               <dd>{t(contact.enabled ? 'contacts.active' : 'contacts.inactive')}</dd>
             </div>
-            {Boolean(contact.tags?.length) && (
+            {tags.length > 0 && (
               <div>
                 <dt className="text-sm text-nx-secondary">{t('contacts.tags')}</dt>
-                <dd dir="auto">{contact.tags?.join(', ')}</dd>
+                <dd dir="auto">{tags.join(', ')}</dd>
               </div>
             )}
             {contact.notes && (
@@ -59,7 +63,7 @@ export default function ContactDetails({ contact }: { contact: Details }) {
         </section>
         <section className="nx-card max-w-3xl space-y-3 p-6">
           <h2 className="font-semibold">{t('contacts.activity')}</h2>
-          {!contact.tickets.length && !contact.sms_conversations.length && <p>{t('contacts.no_activity')}</p>}
+          {!contact.tickets.length && !contact.sms_conversations.length && !related_calls.length && <p>{t('contacts.no_activity')}</p>}
           {contact.tickets.length > 0 && (
             <div>
               <h3 className="text-sm text-nx-secondary">{t('contacts.tickets')}</h3>
@@ -71,6 +75,24 @@ export default function ContactDetails({ contact }: { contact: Details }) {
                     </Link>
                   </li>
                 ))}
+              </ul>
+            </div>
+          )}
+          {related_calls.length > 0 && (
+            <div>
+              <h3 className="text-sm text-nx-secondary">{t('contacts.calls')}</h3>
+              <ul className="space-y-1">
+                {related_calls.map(call => {
+                  const date = call.started_at ? new Date(call.started_at) : null;
+                  const direction = ['inbound', 'outbound', 'internal'].includes(call.direction) ? call.direction : 'other';
+                  return (
+                    <li key={call.id} className="flex flex-wrap gap-2">
+                      <span>{t('contacts.call_' + direction)}</span>
+                      {date && Number.isFinite(date.getTime()) && <time dateTime={call.started_at ?? undefined}>{time.format(date)}</time>}
+                      <span>{t('contacts.call_duration', { count: call.duration_seconds })}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

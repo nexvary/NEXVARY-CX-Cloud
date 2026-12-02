@@ -633,7 +633,7 @@
     "cancel": "Cancel",
     "status": "Status",
     "activity": "Activity",
-    "no_activity": "No related tickets or messages.",
+    "no_activity": "No related tickets, calls or messages.",
     "tickets": "Tickets",
     "messages": "Text message conversations",
     "info": "Contact information",
@@ -646,7 +646,13 @@
     "import": "Import contacts",
     "csv_file": "CSV file",
     "import_help": "Use the columns from a CRM export. Import adds new contacts.",
-    "upload": "Upload contacts"
+    "upload": "Upload contacts",
+    "calls": "Recent calls",
+    "call_inbound": "Incoming call",
+    "call_outbound": "Outgoing call",
+    "call_internal": "Internal call",
+    "call_other": "Call",
+    "call_duration": "{{count}} seconds"
   },
   "sms": {
     "title": "SMS conversations",

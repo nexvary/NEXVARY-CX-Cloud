@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SMS;
 
 use App\Http\Controllers\Controller;
+use App\Models\Contact;
 use App\Models\Scopes\TenantScope;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
@@ -212,6 +213,10 @@ class SmsController extends Controller
         ]);
 
         $conversation->update(['last_message_at' => now(), 'status' => 'new']);
+        if ($conversation->contact_id === null && ($contact = Contact::uniqueIdForPhone($tenantId, $from))) {
+            SmsConversation::forTenant($tenantId)->whereKey($conversation->id)->whereNull('contact_id')
+                ->update(['contact_id' => $contact]);
+        }
         $this->dispatch->applyConsent($conversation, $text, $occurredAt);
     }
 
