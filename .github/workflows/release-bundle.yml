@@ -21,6 +21,7 @@ on:
       - "INSTALL-NEXVARY.sh"
       - "UPDATE-NEXVARY.sh"
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
+      - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
       - ".github/workflows/release-bundle.yml"
   pull_request:
     branches: [master, "feature/stage-1-foundation"]
@@ -38,6 +39,7 @@ on:
       - "composer.lock"
       - "scripts/check-runtime-sboms.mjs"
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
+      - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
       - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
@@ -128,7 +130,8 @@ jobs:
             docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md \
             docs/OPEN_SOURCE_COMPONENTS.md \
             "${BUNDLE_DIR}/docs/"
-          cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md "${BUNDLE_DIR}/docs/engineering/"
+          cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
+            docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md "${BUNDLE_DIR}/docs/engineering/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
           cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
@@ -253,6 +256,7 @@ jobs:
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
           for required in installer/RELEASE docs/OPEN_SOURCE_COMPONENTS.md \
             docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
+            docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md \
             resources/js/components/icons/assets/LICENSE resources/fonts/amiri/OFL.txt \
             docs/security/sbom/{web,rtc-bridge,php}.cdx.json; do
             if ! cut -c 67- bundle/SHA256SUMS | grep -Fx "./${required}" >/dev/null; then

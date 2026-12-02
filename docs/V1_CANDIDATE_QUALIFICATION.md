@@ -1,5 +1,12 @@
 # NEXVARY CX Cloud 1.0 candidate qualification
 
+## Candidate 716b716 — Source and archive acceptance
+
+The source at `716b7160c93dc3a059349041bb93ee48a02fc0a3` and the synthetic PR checkout `81e15040272c580370e6081fb2753be67299e5f8` shared tree `e652a0a2b00d946f393c3b63e26856eb00ac501c`. Twelve hosted workflows passed. The independently downloaded artifact matched the Actions ZIP digest, the published tarball digest, all 110 internal checksums and `installer/RELEASE`. Source notices and lockfile inventories matched and the extracted bundle returned no Gitleaks findings. [Bundle and tarball](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46966360768/artifacts/15654625347)
+
+An independent PostgreSQL recovery rehearsal passed with two fresh clusters and synthetic rows. Clean native installation, SIP/RTP/CDR after Debian reboot, real scheduled full backup, independent host restore and native upgrade rollback remain blocked on lab access. The later scheduling correction requires a separately verified archive. [Native Debian acceptance](engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md)
+
+
 ## Candidate c40b43e — Integration push and native resumption
 
 On December 2 the remote integration branch and draft PR #10 both resolved to `c40b43e485dbee73dc88d773bd40e651e42c7ea9`. The synthetic PR merge checkout `6ddfcb9416f607b5a8a303cbcf6ee9a8c6863121` matched the integration tree `f9822291899c4432476610b4c65b0bd1a2bee05d`. PR #10 remained open and draft against the default branch.

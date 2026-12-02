@@ -152,12 +152,15 @@ jobs:
           path: test-results.xml
           if-no-files-found: warn
 
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
+      - name: Retain PHP coverage in GitHub Actions
         if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
-          file: coverage.xml
-          fail_ci_if_error: false
+          name: laravel-test-coverage
+          path: coverage.xml
+          if-no-files-found: warn
+          retention-days: 7
 
   # ── Security Audit ──────────────────────────────────────────────────────
   security:

@@ -52,13 +52,19 @@ UNIT
 nx_backup_schedule_apply() (
   set -euo pipefail
   umask 077
-  local root=$1 installer=$2 key=$3 output=$4 file stage original
+  local root=$1 installer=$2 key=$3 output=$4 file stage original drop_ins
   local was_active=false was_enabled=false
   local -a files=(etc/nexvary-backup/nexvary-backup.sh etc/nexvary-backup/lib/detect.sh
     etc/nexvary-backup/recipient.asc etc/systemd/system/nexvary-backup.service etc/systemd/system/nexvary-backup.timer)
 
   [[ "$(realpath -m -- "$root/etc/nexvary-backup/lib")" == "$root/etc/nexvary-backup/lib" &&
     "$(realpath -e -- "$root/etc/systemd/system")" == "$root/etc/systemd/system" ]] || exit 1
+  for file in nexvary-backup.service nexvary-backup.timer; do
+    if ! drop_ins=$(systemctl show -p DropInPaths --value "$file") || [[ -n "$drop_ins" ]]; then
+      printf '%s\n' 'Could not confirm that the scheduled backup units have no overrides.' >&2
+      exit 1
+    fi
+  done
   mkdir -p -- "$root/etc/nexvary-backup/lib"
   [[ -O "$root/etc/nexvary-backup" && "$(stat -c %a -- "$root/etc/nexvary-backup")" == 700 ]] || exit 1
   stage=$(mktemp -d "$root/etc/nexvary-backup/.stage.XXXXXX")
@@ -80,9 +86,6 @@ nx_backup_schedule_apply() (
   if [[ -f "$root/etc/systemd/system/nexvary-backup.timer" ]]; then
     grep -Fxq 'Description=Schedule the NEXVARY CX Cloud encrypted recovery export' "$root/etc/systemd/system/nexvary-backup.timer" || exit 1
   fi
-  for file in nexvary-backup.service nexvary-backup.timer; do
-    [[ -z "$(systemctl show -p DropInPaths --value "$file")" ]] || exit 1
-  done
   systemctl is-active --quiet nexvary-backup.timer && was_active=true
   systemctl is-enabled --quiet nexvary-backup.timer && was_enabled=true
   if systemctl is-active --quiet nexvary-backup.service; then

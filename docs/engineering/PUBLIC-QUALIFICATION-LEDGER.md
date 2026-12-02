@@ -17,13 +17,15 @@ Record the full source SHA, checkout tree, environment, sanitized outcome, remai
 
 | Candidate | Classification | Observed outcome | Pending |
 | --- | --- | --- | --- |
+| `716b7160c93dc3a059349041bb93ee48a02fc0a3` | SOURCE VERIFIED | Twelve hosted workflows passed. The downloaded archive matched the pinned revision and all 110 manifest entries. | Exact native lifecycle and external closure. |
+| `716b7160c93dc3a059349041bb93ee48a02fc0a3` | CONTAINER VERIFIED | Two fresh PostgreSQL clusters completed encrypted synthetic recovery and matched rows after database restart. | Host configuration, live SIP/RTP/CDR after reboot, scheduled full backup and native rollback. |
 | `c40b43e485dbee73dc88d773bd40e651e42c7ea9` | SOURCE VERIFIED | Eight integration push workflows passed. The synthetic PR merge tree matched the source. The FreeSWITCH job built the image with publishing disabled. The pinned CI archive and checksum were verified by the previous lab. | Full PR-event workflow coverage on this revision and deployed G0.0 evidence. |
 | `c40b43e485dbee73dc88d773bd40e651e42c7ea9` | CONTAINER VERIFIED | Hosted live SIP/RTP, tenant routing and the isolated ESL boundary passed. Dedicated Android emulator checks passed. | Docker-to-live-PBX Android instrumentation is PR-only. Native host completion and external receipts remain open. |
 | `fba703848a761555ece2a56e5b61e9bf5d757823` | SOURCE VERIFIED | Source and synthetic PR merge trees matched. All 11 hosted workflows passed. The source guard, scans, dependency checks and pinned bundle verification passed. | Effective deployed APP_KEY and owner evidence. |
 | `fba703848a761555ece2a56e5b61e9bf5d757823` | CONTAINER VERIFIED | Live SIP/RTP and the allowed/denied ESL TCP boundary passed in hosted Docker. Debug and emulator checks passed in hosted Android CI. | Native reboot, host firewall failure, scheduled recovery, and signed physical-device checks. |
 | `8ae89306b3fe72425000f43a9378c0246c03247f` | CONTAINER VERIFIED | Scoped managed longest-idle offers and rollback on ESL loss. Encrypted PostgreSQL export restored into a fresh instance. | Full host recovery and scale/fairness across agent counts. |
 
-[Run IDs, package digests and prior candidates](../V1_CANDIDATE_QUALIFICATION.md) · [External gates E01–E09](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
+[Native Debian checkpoint](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md) · [Run IDs, package digests and prior candidates](../V1_CANDIDATE_QUALIFICATION.md) · [External gates E01–E09](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
 ## Reproduce scoped results
 

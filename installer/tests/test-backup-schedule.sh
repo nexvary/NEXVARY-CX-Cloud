@@ -20,7 +20,7 @@ cat > "$fixture/bin/systemctl" <<'STUB'
 set -euo pipefail
 printf '%s\n' "$*" >> "$NX_BACKUP_FIXTURE/control.log"
 case "$1" in
-  show) ;;
+  show) [[ ! -e "$NX_BACKUP_FIXTURE/fail-inspection" ]] || exit 7 ;;
   is-active)
     if [[ "$3" == nexvary-backup.service && -f "$NX_BACKUP_FIXTURE/busy" ]]; then exit 0; fi
     [[ "$3" == nexvary-backup.timer && -e "$NX_BACKUP_FIXTURE/active" ]] ;;
@@ -69,6 +69,14 @@ cmp "$fixture/recovery.txt" "$fixture/decrypted.txt"
 
 cp "$service" "$fixture/service.before"
 mkdir -m 0700 "$fixture/replacement"
+touch "$fixture/fail-inspection"
+if schedule "$fixture/public.asc" "$fixture/replacement" apply >/dev/null 2>&1; then
+  printf '%s\n' 'The scheduler accepted an unverified systemd unit state.' >&2
+  exit 1
+fi
+cmp "$service" "$fixture/service.before"
+[[ -e "$fixture/active" && -e "$fixture/enabled" ]]
+rm -- "$fixture/fail-inspection"
 touch "$fixture/busy"
 if schedule "$fixture/public.asc" "$fixture/replacement" apply >/dev/null 2>&1; then exit 1; fi
 cmp "$service" "$fixture/service.before"
@@ -82,4 +90,4 @@ schedule "$fixture/public.asc" "$fixture/replacement" apply
 grep -Fxq "ReadWritePaths=$fixture/replacement" "$service"
 bash "$base/nexvary-install.sh" backup --schedule --help | grep -q 'nexvary backup --schedule'
 
-printf 'Backup scheduling fixture passed plan, private key rejection, timer setup, encrypted round trip and rollback.\n'
+printf 'Backup scheduling fixture passed plan, private key rejection, timer setup, encrypted round trip, systemd inspection refusal and rollback.\n'

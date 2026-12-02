@@ -359,3 +359,7 @@ Organization and account management, platform pairing and the host restart route
 ## M19 Audit metadata checkpoints
 
 The operator command generated a monthly checkpoint for one organization and verified it against a trusted digest. The fixture detected changed and deleted event metadata. Foreign events and retention of detail fields preserved the digest. The command rejected an open UTC month and invalid inputs. PHP passed 450 tests and 5,048 assertions. Independent custody and verification on the pinned host remain open. [Operator guide](../V1_OPERATOR_GUIDE.md#audit-metadata-checkpoints)
+
+## Phase 0 Debian checkpoint
+
+Exact source, merge tree, CI and the 110-file archive passed at `716b716`. Synthetic PostgreSQL recovery passed across independent lab clusters, including a target restart. A new scheduler regression detects unavailable systemd inspection. Coverage still generates Clover XML and uses an optional GitHub Actions upload. The clean source and restore hosts remain the blocking dependency for integrated native acceptance. The acceptance totals are unchanged. [Native Debian acceptance](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md)
