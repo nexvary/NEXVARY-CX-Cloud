@@ -35,21 +35,29 @@ class BusinessHoursDialplan
         $this->set($entry, "timezone={$hours->timezone}", true);
         $this->set($entry, 'tod_tz_offset=', true);
 
-        foreach ($hours->holidays ?? [] as $date) {
-            [$year, $month, $day] = explode('-', $date);
-            $this->route($include, $hours, $domain, 'holiday-'.$date, false, [
-                'year' => $year, 'mon' => $month, 'mday' => $day,
-            ]);
+        foreach ($this->windows($hours) as $branch => [$open, $window]) {
+            $this->route($include, $hours, $domain, $branch, $open, $window);
         }
-        foreach ($hours->schedule as $index => $slot) {
-            $this->route($include, $hours, $domain, 'window-'.$index, true, [
-                'wday' => $slot['day'],
-                'time-of-day' => str_pad($slot['open_time'], 8, ':00').'-'.$this->lastOpenSecond($slot['close_time']),
-            ]);
-        }
-        $this->route($include, $hours, $domain, 'closed', false);
 
         return $this->xml($document);
+    }
+
+    public function windows(BusinessHours $hours): array
+    {
+        $conditions = [];
+        foreach ($hours->holidays ?? [] as $date) {
+            [$year, $month, $day] = explode('-', $date);
+            $conditions['holiday-'.$date] = [false, ['year' => $year, 'mon' => $month, 'mday' => $day]];
+        }
+        foreach ($hours->schedule ?? [] as $index => $slot) {
+            $conditions['window-'.$index] = [true, [
+                'wday' => $slot['day'],
+                'time-of-day' => str_pad($slot['open_time'], 8, ':00').'-'.$this->lastOpenSecond($slot['close_time']),
+            ]];
+        }
+        $conditions['closed'] = [false, []];
+
+        return $conditions;
     }
 
     private function route(DOMElement $include, BusinessHours $hours, string $domain, string $branch, bool $open, array $window = []): void

@@ -15,7 +15,12 @@ class PbxFlow extends Model
 
     protected function casts(): array
     {
-        return ['draft' => 'array', 'draft_version' => 'integer'];
+        return ['draft' => 'array', 'draft_version' => 'integer', 'applied_version' => 'integer'];
+    }
+
+    public function publications(): HasMany
+    {
+        return $this->hasMany(PbxFlowPublication::class);
     }
 
     public function revisions(): HasMany

@@ -2,11 +2,13 @@
 
 namespace App\Services\PBX;
 
+use App\Services\PBX\Flow\FlowCompiler;
 use DOMDocument;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use SimpleXMLElement;
 
 /**
  * FreeSWITCH ESL (Event Socket Library) integration service.
@@ -30,7 +32,7 @@ class FreeSwitchService
         return new static(
             host: config('nexvary.freeswitch.host', '127.0.0.1'),
             port: (int) config('nexvary.freeswitch.esl_port', 8021),
-            password: config('nexvary.freeswitch.esl_password', 'ClueCon'),
+            password: (string) config('nexvary.freeswitch.esl_password', ''),
             connectTimeout: $connectTimeout,
             readTimeout: $readTimeout,
         );
@@ -40,9 +42,7 @@ class FreeSwitchService
 
     public function connect(): bool
     {
-        if (PbxMode::fusionPbx() && (
-            $this->password === '' || $this->password === 'ClueCon' || preg_match('/[\r\n]/', $this->password)
-        )) {
+        if (strlen(trim($this->password)) < 8 || preg_match('/[\r\n\x00]/', $this->password)) {
             return false;
         }
 
@@ -299,13 +299,8 @@ class FreeSwitchService
 
     public function tenantDialplanMatches(string $domain, bool $suspended): bool
     {
-        if (!FusionPbxConfigService::validExtensionIdentity('0', $domain)) {
-            return false;
-        }
-
-        $raw = $this->api("xml_locate dialplan context name {$domain}");
-        $xml = is_string($raw) ? simplexml_load_string(trim($raw), options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) : false;
-        if ($xml === false || $xml->getName() !== 'context' || (string) $xml['name'] !== $domain) {
+        $xml = $this->tenantDialplan($domain);
+        if ($xml === null) {
             return false;
         }
 
@@ -317,6 +312,48 @@ class FreeSwitchService
         }
 
         return false;
+    }
+
+    public function flowDialplanMatches(string $domain, string $flow, ?int $version, ?string $operation): bool
+    {
+        if (!Str::isUuid($flow) || ($version !== null && !Str::isUuid($operation ?? ''))) {
+            return false;
+        }
+        $xml = $this->tenantDialplan($domain);
+        if ($xml === null) {
+            return false;
+        }
+        $name = FlowCompiler::entry($flow);
+        foreach ($xml->extension as $extension) {
+            if ((string) $extension['name'] !== $name) {
+                continue;
+            }
+            if ($version === null) {
+                return false;
+            }
+            $markers = [];
+            foreach ($extension->condition->action as $action) {
+                if ((string) $action['application'] === 'set') {
+                    $markers[] = (string) $action['data'];
+                }
+            }
+
+            return in_array('nexvary_flow_revision='.$version, $markers, true)
+                && in_array('nexvary_flow_operation='.$operation, $markers, true);
+        }
+
+        return $version === null;
+    }
+
+    private function tenantDialplan(string $domain): ?SimpleXMLElement
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity('0', $domain)) {
+            return null;
+        }
+        $raw = $this->api("xml_locate dialplan context name {$domain}");
+        $xml = is_string($raw) ? simplexml_load_string(trim($raw), options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) : false;
+
+        return $xml !== false && $xml->getName() === 'context' && (string) $xml['name'] === $domain ? $xml : null;
     }
 
     public function tenantRegistrationNumbers(string $domain): ?array

@@ -7,18 +7,22 @@ use App\Models\Extension;
 use App\Models\PbxFlow;
 use App\Services\PBX\Flow\FlowDrafts;
 use App\Services\PBX\Flow\FlowGraph;
+use App\Services\PBX\Flow\FlowPublisher;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use PragmaRX\Google2FA\Google2FA;
 
 class FlowController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
         return $this->json(PbxFlow::forTenant($this->tenant($request))->orderBy('name')->orderBy('id')
-            ->paginate(25, ['id', 'name', 'draft_version', 'updated_at']));
+            ->paginate(25, ['id', 'name', 'draft_version', 'applied_version', 'updated_at']));
     }
 
     public function store(Request $request, FlowDrafts $drafts): JsonResponse
@@ -79,6 +83,26 @@ class FlowController extends Controller
         return $this->json($revision->only('version', 'name', 'graph', 'created_at'));
     }
 
+    public function publish(Request $request, string $flow, FlowPublisher $publisher): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $user = $request->user();
+        $data = $request->validate([
+            'version' => ['required', 'integer', 'between:1,2147483647'],
+            'operation' => ['required', 'uuid'],
+            'rollback' => ['required', 'boolean'],
+            'current_password' => ['required', 'string', 'current_password'],
+            'code' => [Rule::requiredIf($user->mfa_enabled), 'nullable', 'digits:6'],
+        ]);
+        if ($user->mfa_enabled && (!filled($user->mfa_secret)
+            || !(new Google2FA())->verifyKey(Crypt::decryptString($user->mfa_secret), $data['code']))) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
+        $result = $publisher->publish($tenant, $user, $flow, $data['version'], $data['operation'], $data['rollback']);
+
+        return $this->json($result->only('id', 'state', 'version', 'kind'));
+    }
+
     public function resources(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -106,7 +130,7 @@ class FlowController extends Controller
 
     private function describe(PbxFlow $flow): array
     {
-        return $flow->only('id', 'name', 'draft', 'draft_version', 'updated_at');
+        return $flow->only('id', 'name', 'draft', 'draft_version', 'applied_version', 'updated_at');
     }
 
     private function json(mixed $data, int $status = 200): JsonResponse

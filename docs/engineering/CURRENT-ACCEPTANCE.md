@@ -233,3 +233,7 @@ Scoped API checks passed for draft versions, saved revisions, graph validation a
 ## M17 Visual web editor
 
 Bilingual Chromium passed graph editing, movement, connections, scoped resources, templates, simulation and saved revisions. Day and night themes passed. Continue with verified switch publication.
+
+## M17 Switch publication
+
+The isolated switch verified saved workflow revisions, a call followed the compiled schedule, and rollback preserved the newer draft. Recovery and rejected publication passed scoped API tests. Administrative switch connections now require a configured secret. Continue with publication controls and inbound integration.

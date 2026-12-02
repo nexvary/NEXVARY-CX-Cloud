@@ -102,7 +102,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
         Route::get('/flows', fn () => inertia('PBX/Flows/Index'))->name('flows.index');
-        Route::prefix('flow-data')->name('flow-data.')->middleware('throttle:60,1')->group(function () {
+        Route::prefix('flow-data')->name('flow-data.')->middleware('throttle:60,1,pbx-flow-data:')->group(function () {
             $flows = \App\Http\Controllers\PBX\FlowController::class;
             Route::get('/', [$flows, 'index'])->name('index');
             Route::post('/', [$flows, 'store'])->name('store');
@@ -110,6 +110,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             Route::get('/{flow}', [$flows, 'show'])->whereUuid('flow')->name('show');
             Route::patch('/{flow}', [$flows, 'update'])->whereUuid('flow')->name('update');
             Route::post('/{flow}/preview', [$flows, 'preview'])->whereUuid('flow')->name('preview');
+            Route::post('/{flow}/publication', [$flows, 'publish'])->whereUuid('flow')->middleware('throttle:6,1,pbx-flow-publication:')->name('publish');
             Route::get('/{flow}/revisions', [$flows, 'revisions'])->whereUuid('flow')->name('revisions');
             Route::post('/{flow}/revisions', [$flows, 'checkpoint'])->whereUuid('flow')->name('checkpoint');
             Route::get('/{flow}/revisions/{version}', [$flows, 'revision'])->whereUuid('flow')->where('version', '[1-9][0-9]{0,9}')->name('revision');

@@ -1439,6 +1439,28 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml, $legacy => null], $reload, 'blacklist dialplan');
     }
 
+    public function withFlowPublicationLock(string $domain, string $flow, Closure $operation): mixed
+    {
+        $file = $this->flowConfigPath($domain, $flow);
+        abort_if(is_link(dirname($file)), 409, 'The dialplan directory is a symbolic link.');
+
+        return $this->withConfigLock($file.'.publication', $operation);
+    }
+
+    public function reconcileFlow(string $domain, string $flow, ?string $xml, Closure $reload): void
+    {
+        $file = $this->flowConfigPath($domain, $flow);
+        $this->reconcileLocalConfig($file, [$file => $xml], $reload, 'call workflow');
+    }
+
+    private function flowConfigPath(string $domain, string $flow): string
+    {
+        PbxMode::requireLocalManagement();
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($flow), 422, 'Invalid workflow identity.');
+
+        return "{$this->confDir}/dialplan/{$domain}/nexvary-flow-{$flow}.xml";
+    }
+
     private function reconcileLocalConfig(string $lockPath, array $files, Closure $reload, string $feature, bool $skipUnchanged = false): void
     {
         abort_if(is_link(dirname($lockPath)), 409, 'The dialplan directory is a symbolic link.');

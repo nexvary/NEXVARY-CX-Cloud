@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'publication_failed' => 'The switch could not apply and verify the requested workflow.',
+    'operation_pending' => 'The current workflow change needs recovery before another change.',
+    'operation_conflict' => 'This operation is already bound to a different workflow change.',
     'tenant' => 'Select an active organization to manage call flows.',
     'trigger' => 'Choose one entry trigger.',
     'fields' => 'Complete the fields required by this node type.',
