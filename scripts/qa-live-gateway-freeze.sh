@@ -51,6 +51,7 @@ start_gateway() {
 start_call() {
     local site=$1 number=$2 caller_port=$3 media_port=$4 domain="ci-tenant-$1.pbx.test"
     local password=$CI_SIP_PASS_A
+    local call_id="nexvary-gateway-freeze-$run-$caller_port@fixture.test" candidates candidate
     local -a media_options
     if [[ "$site" == b ]]; then password=$CI_SIP_PASS_B; fi
     sed -e "s|__TONE__|$test_dir/660.ulaw|" \
@@ -60,7 +61,7 @@ start_call() {
         scripts/qa-ringing-pickup-uac.xml > "$test_dir/caller-$caller_port.xml"
     media_arguments "$media_port"
     "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$test_dir/caller-$caller_port.xml" -i "$client_ip" -mi "$client_ip" -bind_local \
-        -key caller 1001 -key domain "$domain" -s "$number" -au 1001 -ap "$password" \
+        -cid_str "$call_id" -key caller 1001 -key domain "$domain" -s "$number" -au 1001 -ap "$password" \
         -p "$caller_port" "${media_options[@]}" -m 1 -t u1 -timeout 100 -nostdin \
         -trace_err -error_file "$test_dir/caller-$caller_port.errors" \
         > "$test_dir/caller-$caller_port.log" 2>&1 &
@@ -77,13 +78,24 @@ start_call() {
         printf 'The authorized test call from tenant %s did not answer%s.\n' "$site" "${status:+ ($status)}" >&2
         return 1
     fi
-    caller=$(fs 'show channels as json' | jq -r --arg domain "$domain" --arg number "$number" '
-        .rows[]? | select(.direction == "inbound" and .context == $domain and .dest == $number) | .uuid')
-    [[ "$caller" =~ ^[a-f0-9-]{36}$ ]]
-    channels+=("$caller")
-    gateway=$(fs "uuid_getvar $caller signal_bond")
-    [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]]
-    channels+=("$gateway")
+    # The same destination number can be active in both tenants at once.
+    for _ in {1..30}; do
+        candidates=$(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
+        while IFS= read -r candidate; do
+            [[ "$candidate" =~ ^[a-f0-9-]{36}$ ]] || continue
+            [[ $(fs "uuid_getvar $candidate sip_call_id") == "$call_id" ]] || continue
+            [[ $(fs "uuid_getvar $candidate domain_name") == "$domain" ]]
+            gateway=$(fs "uuid_getvar $candidate signal_bond")
+            if [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]]; then
+                caller=$candidate
+                channels+=("$caller" "$gateway")
+                return
+            fi
+        done <<< "$candidates"
+        sleep .1
+    done
+    printf 'Gateway freeze check failed during channel correlation for tenant %s.\n' "$site" >&2
+    return 1
 }
 
 finish_call() {
