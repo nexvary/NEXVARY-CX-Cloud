@@ -27,6 +27,7 @@ Record the full source SHA, checkout tree, environment, sanitized outcome, remai
 | `876e32556edcfd006990426d89aec98437ccbf7d` | CONTAINER VERIFIED | The full hosted Docker job passed both pickup paths, two-agent managed distribution and restart, live Android gateway and extension controls, and the final ESL boundary after restart. | Integrated native qualification and independent release gates. [Completed Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46997503307/job/143880791408) |
 | `9092502f9a5ff5990163fa59e8b13d9dc9089872` | CONTAINER VERIFIED | Fourteen completed managed SIP calls had bidirectional RTP and matching CDRs. The job verified fairness, concurrent answers in one tenant, restart and tenant isolation. | Sustained capacity and native qualification. [Completed Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47032073102/job/143999091591) |
 | `af82dc2b3b88775a8c976b3a6492a2d372939b44` | CONTAINER VERIFIED | CX04-002 passed on matching merge tree `07752a73d402418ce13cdcff3b810245f4df6dab`. Android management and reopening, denied edits, and six live calls with bidirectional RTP and tenant-matched CDRs succeeded for two tenants. All eight PR workflows passed. | Native Debian and physical-device release qualification. [Completed Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47089814822/job/144195456428) |
+| `76d0e2e28359a10918ef0c01433c9c9e860e9182` | CONTAINER VERIFIED | CX04-001 passed on matching merge tree `6daaab63f66dc6b6aa416d10c1da113490dac802`. Two tenants passed Android IVR management and reopening, denied edits and eight live calls with decoded prompt fixtures, bidirectional RTP and matching CDRs. All eight PR workflows passed. | Native Debian and physical-device release qualification. [Completed Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47098091516/job/144224327193) |
 
 [Native Debian checkpoint](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md) · [Run IDs, package digests and prior candidates](../V1_CANDIDATE_QUALIFICATION.md) · [External gates E01–E09](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
@@ -46,13 +47,13 @@ From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS`
 
 ## Acceptance reconciliation
 
-The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **68/226 engineering (30.09%)** and **42/75 V1 (56.00%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **70/226 engineering (30.97%)** and **44/75 V1 (58.67%)**. This ledger records scoped acceptance and outstanding release evidence. The original acceptance definitions and historical receipts remain in their registers.
 
 | Acceptance IDs | Observed scope | Status and next action |
 | --- | --- | --- |
 | CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
 | CX03-005 | Hosted SIP/RTP at `45a5eaa` proved parking, scoped directed and group pickup, competing claims, stale/foreign denial and fresh pickup after restart. | VERIFIED. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707) |
-| CX04-001, CX04-002 | Existing IVR and ring-group lab evidence covers selected prompts and routes. | PARTIAL. Verify invalid input and exit paths, the remaining bilingual prompt variants, and native controls with live calls. |
+| CX04-001, CX04-002 | Android IVR and ring-group management passed against the live switch in two tenants. | VERIFIED for functional scope. [IVR acceptance](CURRENT-ACCEPTANCE.md#android-ivr-and-live-prompt-acceptance) · [Ring-group acceptance](CURRENT-ACCEPTANCE.md#android-ring-groups) |
 | CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
 | G0.0 / E01 | Source containment and CI passed. | BLOCKED. Obtain owner coverage of effective configuration, retained artifacts and the historical occurrence. |
 

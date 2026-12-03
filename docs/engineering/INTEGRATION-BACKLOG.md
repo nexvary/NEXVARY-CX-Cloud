@@ -25,7 +25,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M04 | Secure media | Scoped two-party calls verified in the lab |
 | M05 | Devices and sessions | Web and emulator acceptance recorded |
 | M06 | Ring groups | CX04-002 passed two-tenant Android management and live FreeSWITCH acceptance. [Evidence](CURRENT-ACCEPTANCE.md#android-ring-groups) |
-| M07 | IVR | Bilingual switch and emulator acceptance recorded |
+| M07 | IVR | CX04-001 passed two-tenant Android management and live FreeSWITCH prompt, routing and CDR checks. [Evidence](CURRENT-ACCEPTANCE.md#android-ivr-and-live-prompt-acceptance) |
 | M08 | Number and time routing | Scoped routing acceptance recorded |
 | M09 | SIP profiles and provisioning | Management and recovery acceptance recorded |
 | M10 | Contact-center call control | Scoped consultation and pickup acceptance recorded |
