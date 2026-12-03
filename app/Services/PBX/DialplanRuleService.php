@@ -2,8 +2,7 @@
 namespace App\Services\PBX;
 
 use App\Models\DialplanRule;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Renders DialplanRule records to FreeSWITCH dialplan XML.
@@ -11,10 +10,14 @@ use Illuminate\Support\Facades\Log;
  */
 class DialplanRuleService
 {
+    private readonly FusionPbxConfigService $config;
+
     public function __construct(
-        private readonly string $confDir,
+        string $confDir,
         private readonly FreeSwitchService $fs,
-    ) {}
+    ) {
+        $this->config = new FusionPbxConfigService($confDir);
+    }
 
     public static function make(): static
     {
@@ -26,50 +29,43 @@ class DialplanRuleService
 
     public function create(array $data, string $domain): DialplanRule
     {
-        $rule = DialplanRule::create($data)->refresh();
-        $this->write($rule, $domain);
-        $this->reloadDialplan();
-        return $rule;
+        return DB::transaction(function () use ($data, $domain) {
+            $rule = DialplanRule::create($data)->refresh();
+            $this->write($rule, $domain);
+
+            return $rule;
+        });
     }
 
     public function update(DialplanRule $rule, array $data, string $domain): DialplanRule
     {
-        $rule->update($data);
-        $this->write($rule->refresh(), $domain);
-        $this->reloadDialplan();
-        return $rule;
+        return DB::transaction(function () use ($rule, $data, $domain) {
+            $rule = DialplanRule::forTenant($rule->tenant_id)->lockForUpdate()->findOrFail($rule->id);
+            $rule->update($data);
+            $this->write($rule->refresh(), $domain);
+
+            return $rule;
+        });
     }
 
     public function delete(DialplanRule $rule, string $domain): void
     {
-        $this->deleteFile($rule, $domain);
-        $rule->delete();
-        $this->reloadDialplan();
+        DB::transaction(function () use ($rule, $domain) {
+            $rule = DialplanRule::forTenant($rule->tenant_id)->lockForUpdate()->findOrFail($rule->id);
+            $rule->delete();
+            $this->deleteFile($rule, $domain);
+        });
     }
 
     public function write(DialplanRule $rule, string $domain): void
     {
-        if (!$rule->enabled) {
-            $this->deleteFile($rule, $domain);
-            return;
-        }
-
-        $dir = "{$this->confDir}/dialplan/{$domain}";
-        if (!File::isDirectory($dir)) {
-            File::makeDirectory($dir, 0770, true);
-        }
-        $xml  = $this->render($rule, $domain);
-        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-rule-{$rule->id}.xml";
-        File::put($path, $xml);
-        Log::info("FreeSWITCH dialplan rule written: {$path}");
+        $xml = $rule->enabled ? $this->render($rule, $domain) : null;
+        $this->config->reconcileDialplanRule($domain, $rule->id, $xml, $this->fs->reloadDialplan(...));
     }
 
     public function deleteFile(DialplanRule $rule, string $domain): void
     {
-        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-rule-{$rule->id}.xml";
-        if (File::exists($path)) {
-            File::delete($path);
-        }
+        $this->config->reconcileDialplanRule($domain, $rule->id, null, $this->fs->reloadDialplan(...));
     }
 
     public function render(DialplanRule $rule, string $domain): string
@@ -118,13 +114,5 @@ class DialplanRuleService
     private function escapeXmlAttribute(string $value): string
     {
         return htmlspecialchars($value, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
-    }
-
-    private function reloadDialplan(): void
-    {
-        if ($this->fs->connect()) {
-            $this->fs->reloadDialplan();
-            $this->fs->disconnect();
-        }
     }
 }

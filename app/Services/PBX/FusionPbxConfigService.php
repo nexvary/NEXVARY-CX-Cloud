@@ -1448,6 +1448,13 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'ring group dialplan');
     }
 
+    public function reconcileDialplanRule(string $domain, string $ruleId, ?string $xml, Closure $reload): void
+    {
+        abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain) && Str::isUuid($ruleId), 422, 'Invalid dialplan rule identity.');
+        $path = "{$this->confDir}/dialplan/{$domain}/nexvary-rule-{$ruleId}.xml";
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'dialplan rule');
+    }
+
     public function reconcileBusinessHoursDialplan(string $domain, string $scheduleId, ?string $xml, Closure $reload): void
     {
         PbxMode::requireLocalManagement();

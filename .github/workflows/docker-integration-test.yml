@@ -32,6 +32,7 @@ on:
       - 'scripts/qa-live-android-sip-profiles.*'
       - 'scripts/qa-ivr-prompts.py'
       - 'scripts/qa-live-dialplan.*'
+      - 'scripts/qa-live-dialplan-publication.*'
       - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-live-ring-group-validation.*'
       - 'scripts/qa-live-android-ring-groups.*'
@@ -88,6 +89,7 @@ on:
       - 'scripts/qa-live-android-sip-profiles.*'
       - 'scripts/qa-ivr-prompts.py'
       - 'scripts/qa-live-dialplan.*'
+      - 'scripts/qa-live-dialplan-publication.*'
       - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-live-ring-group-validation.*'
       - 'scripts/qa-live-android-ring-groups.*'
@@ -1218,6 +1220,11 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/qa-live-dialplan.sh 2>&1 | tee /tmp/nexvary-live-dialplan.log
+
+      - name: Test — Dialplan condition validation and rollback after reload
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-live-dialplan-publication.sh
 
       - name: Upload live dialplan evidence
         if: ${{ !cancelled() && (steps.live-dialplan.outcome == 'success' || steps.live-dialplan.outcome == 'failure') }}
