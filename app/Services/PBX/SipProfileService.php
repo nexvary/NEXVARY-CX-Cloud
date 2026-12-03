@@ -390,7 +390,8 @@ class SipProfileService
     private function stop(string $name): void
     {
         $this->requireIdle($name);
-        $result = (string) $this->fs->api("sofia profile {$name} stop wait");
+        // Sofia's blocking stop can miss its shutdown flag and outlast the ESL read timeout.
+        $result = (string) $this->fs->api("sofia profile {$name} stop");
         abort_unless(str_contains($result, "Reload XML [Success]\n") && str_ends_with(trim($result), "stopping: {$name}"),
             409, 'FreeSWITCH did not stop the SIP profile. Retry shortly.');
         abort_unless($this->waitFor(fn () => $this->observe($name) === []), 503,

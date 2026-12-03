@@ -136,6 +136,10 @@ The Docker run for `997e57ca813c949fba5b0fe9b2b011eaf83461eb` used the matching 
 
 Both runs completed the six comparable queue calls and failed the next fallback agent's registration. That registration uses source UDP port 5353. The current workflow starts ADB in the earlier Android SIP profile step. In a disposable container, starting ADB opened UDP 5353 and SIPp reproduced the local bind failure. A source port outside that range bound with ADB running. The fixture moves its sequential source ports to start at 18540. Fairness, RTP, CDR and tenant assertions are the same. A complete hosted check on the new revision is pending.
 
+In a disposable FreeSWITCH 1.10.11 test, one of six idle listeners took 21 seconds to reply to `stop wait`. Sofia polls a shutdown flag that the worker clears during teardown. Missing that transition exceeds the application's 10-second ESL read timeout. This reproduced a mechanism for the Android timeout. The hosted artifact gives the assertion location and no ESL response. The service now uses `stop` with its existing idle guard, positive command acknowledgement and bounded observation of the stopped profile before removing XML and committing.
+
+The six direct `stop` requests returned in under a second and all six synthetic TCP listeners closed. The real Mobile API on a local PostgreSQL app and isolated switch deactivated the disposable profile in 0.21 seconds. It saved the disabled state, observed the listener down and removed the managed XML. The focused SIP profile suite passed eight tests and 93 assertions, including tenant denial and rollback. These checks used the public FreeSWITCH 1.10.11 binary with the current entrypoint. The full Docker job uses the current workflow image and Android instrumentation. [Docker run after the queue change](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47122770618)
+
 ## M10 Web operator consultation
 
 Web consultation passed completion, cancellation and busy recovery checks.

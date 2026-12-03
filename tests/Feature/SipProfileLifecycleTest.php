@@ -171,7 +171,7 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
 
             return "Reload XML [Success]\n".(str_ends_with($command, 'restart') ? "restarting: {$name}" : "{$name} started successfully");
         }
-        if ($command === "sofia profile {$name} stop wait") {
+        if ($command === "sofia profile {$name} stop") {
             $port = null;
 
             return "Reload XML [Success]\nstopping: {$name}";
