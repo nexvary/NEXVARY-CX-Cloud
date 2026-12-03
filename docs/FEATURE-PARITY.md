@@ -10,7 +10,7 @@ CX02-011 advances to Verified after Android administration and interrupted liste
 
 CX02-013 advances to Verified. Independent TLS registrations, SRTP on both call legs, received audio in both directions, trust rejection and mandatory media policy passed on an application-managed Sofia listener. [Secure call acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-013-managed-tls-and-two-party-srtp)
 
-CX13-002 advances to Verified after the generic gateway exercised UDP, TCP and TLS signaling against synthetic peers. CX02-016 remains Partial after live business-hours validation and isolation checks. [Gateway acceptance](engineering/CURRENT-ACCEPTANCE.md#cx13-002-generic-sip-transport-acceptance) · [Validation acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-016-live-validation-before-publication)
+CX13-002 advances to Verified after the generic gateway exercised UDP, TCP and TLS signaling against synthetic peers. CX02-016 remains Partial after live business-hours and ring group validation, tenant isolation and accepted updates. [Gateway acceptance](engineering/CURRENT-ACCEPTANCE.md#cx13-002-generic-sip-transport-acceptance) · [Business-hours acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-016-live-validation-before-publication) · [Ring group validation](engineering/CURRENT-ACCEPTANCE.md#cx02-016-ring-group-validation)
 
 | Status | Count |
 | --- | ---: |

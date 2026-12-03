@@ -104,6 +104,14 @@ The isolated lab loaded valid business-hours XML for two tenants through authent
 
 The live case and the existing business-hours suite passed 10 tests and 105 assertions. The live case checked the active context with ESL `xml_locate`. Existing fixture tests covered nested input validation and compensation after a declined switch reload. CX02-016 remains Partial pending live validation and compensation across the other provisioned resources. [Business-hours regression](../../tests/Feature/PBX/BusinessHoursTest.php)
 
+### CX02-016 ring group validation
+
+The December 3 isolated Docker lab used the ring group Mobile API and the provisioning code at `151e7605453c58836c5f51b009a37171b1bbac85` with PostgreSQL and FreeSWITCH 1.10.11. Separate synthetic tenant administrators each published a group at the same number with different members. The owning tenant's update with a nine-second timeout and duplicate members returned HTTP 422 with field errors. A foreign administrator's otherwise valid update returned HTTP 404. After each rejection, both groups and their ordered members, the XML file digests and the loaded tenant dialplans matched the baseline.
+
+SIPp called the prior destination after the rejections. An authorized update then changed the member and timeout and returned HTTP 200. PostgreSQL and the loaded dialplan matched the new values. The other tenant's snapshot matched its baseline. Two further SIP calls confirmed the updated route and the other tenant's route with bidirectional RTP. The existing validation and publication code passed the checks. Run the scenario with the isolated Compose SIP fixtures using `bash scripts/qa-live-ring-group-validation.sh`. [Live fixture](../../scripts/qa-live-ring-group-validation.sh)
+
+CX02-016 remains Partial. Live before-publication coverage is still needed for IVR entry destinations, managed queue membership and routing, and dialplan rule conditions and actions.
+
 ## M05 Web device inventory checkpoint
 
 Scoped web device inventory and revocation passed.

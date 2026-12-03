@@ -31,6 +31,7 @@ on:
       - 'scripts/qa-ivr-prompts.py'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-ring-group-validation.*'
       - 'scripts/qa-live-android-ring-groups.*'
       - 'scripts/qa-live-ringing-pickup.sh'
       - 'scripts/qa-ring-answer-endpoint.xml'
@@ -84,6 +85,7 @@ on:
       - 'scripts/qa-ivr-prompts.py'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-ring-group-validation.*'
       - 'scripts/qa-live-android-ring-groups.*'
       - 'scripts/qa-live-ringing-pickup.sh'
       - 'scripts/qa-ring-answer-endpoint.xml'
@@ -1226,6 +1228,11 @@ jobs:
           name: live-ring-group-results
           path: /tmp/nexvary-live-ring-group.log
           retention-days: 14
+
+      - name: Test — Ring group validation before FreeSWITCH publication
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: bash scripts/qa-live-ring-group-validation.sh
 
       - name: Test — Authenticated live ringing-group pickup
         id: live-ringing-pickup
