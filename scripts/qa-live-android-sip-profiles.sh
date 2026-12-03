@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# shellcheck source=scripts/qa-sip-call-fixture.sh
+source scripts/qa-sip-call-fixture.sh
+scheduler_paused=0
+cleanup_profile_test() {
+    local status=$?
+    cleanup_calls
+    if (( scheduler_paused )); then
+        "${compose[@]}" start scheduler >/dev/null || status=1
+    fi
+    return "$status"
+}
+trap cleanup_profile_test EXIT
+phase=profiles
+trap 'printf "Android SIP profile check failed during %s at line %s.\n" "$phase" "$LINENO" >&2' ERR
+
+fixture=scripts/qa-live-android-sip-profiles.php
+checkpoint() { run_app_fixture "$fixture" verify "$@"; }
+
+a=$(checkpoint a 15673)
+b=$(checkpoint b 15682)
+read -r profile_a digest_a <<< "$a"
+read -r profile_b digest_b <<< "$b"
+for name in "$profile_a" "$profile_b"; do
+    [[ $name =~ ^nexvary-internal-[a-f0-9-]{36}$ ]]
+done
+for digest in "$digest_a" "$digest_b"; do
+    [[ $digest =~ ^[a-f0-9]{64}$ ]]
+done
+run_app_fixture "$fixture" deny-tenant
+[[ $(checkpoint a 15673 "$digest_a") == "$a" ]]
+[[ $(checkpoint b 15682 "$digest_b") == "$b" ]]
+
+sip_port=5520
+media_port=10300
+open_call() {
+    local site=$1 profile=$2 listener=$3 password=$CI_SIP_PASS_A domain="ci-tenant-$1.pbx.test"
+    local callee_port=$((sip_port+1)) spec="$test_dir/profile-uac-$sip_port.xml"
+    local -a media_args=(-mp "$media_port")
+    if [[ "$site" == b ]]; then password=$CI_SIP_PASS_B; fi
+    if [[ "$sipp_help" == *-min_rtp_port* ]]; then
+        media_args=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port+3))")
+    fi
+    for number in 7871 7872; do
+        [[ $(fs "sofia profile $profile flush_inbound_reg $number@$domain") != -ERR* ]]
+    done
+    endpoint "$site" 7872 "$callee_port" "$((media_port+4))" 550 scripts/qa-parking-endpoint.xml "$listener"
+    uas_pid=${pids[-1]}
+    if ! "${client[@]}" sipp -aa "$SIP_TEST_IP:$listener" -i "$client_ip" -bind_local \
+        -sf "$test_dir/register-$site.xml" -s 7871 -ap "$password" \
+        -p "$sip_port" -m 1 -t u1 -timeout 10 -nostdin > "$test_dir/profile-registration.log" 2>&1; then
+        printf 'Caller registration failed on the managed profile for tenant %s.\n' "$site" >&2
+        return 1
+    fi
+    [[ $(fs "sofia_contact $profile/7871@$domain") == "sofia/$profile/"*":$sip_port"* ]]
+    [[ $(fs "sofia_contact $profile/7872@$domain") == "sofia/$profile/"*":$callee_port"* ]]
+
+    sed -e "s|__TONE__|$test_dir/660.ulaw|" \
+        -e "s|__ANSWERED__|$test_dir/answered-$sip_port|" \
+        -e "s|__REJECTED__|$test_dir/rejected-$sip_port|" \
+        -e 's/timeout="15000"/timeout="70000"/' \
+        scripts/qa-ringing-pickup-uac.xml > "$spec"
+    "${client[@]}" sipp "$SIP_TEST_IP:$listener" -sf "$spec" -i "$client_ip" -mi "$client_ip" -bind_local \
+        -key caller 7871 -key domain "$domain" -s 7872 -au 7871 -ap "$password" \
+        -p "$sip_port" "${media_args[@]}" -m 1 -t u1 -timeout 75 -nostdin > "$test_dir/profile-invite.log" 2>&1 &
+    uac_pid=$!
+    pids+=("$uac_pid")
+    caller=''
+    peer=''
+    for _ in {1..80}; do
+        if [[ -f "$test_dir/rejected-$sip_port" ]] || ! kill -0 "$uac_pid" 2>/dev/null; then break; fi
+        if [[ -f "$test_dir/answered-$sip_port" ]]; then
+            caller=$(fs 'show channels as json' | jq -r --arg prefix "sofia/$profile/" '
+                .rows[]? | select(.direction == "inbound" and (.name | startswith($prefix))) | .uuid
+            ')
+            if [[ $caller =~ ^[a-f0-9-]{36}$ ]]; then
+                peer=$(fs "uuid_getvar $caller signal_bond")
+                [[ $peer =~ ^[a-f0-9-]{36}$ ]] && break
+            fi
+        fi
+        sleep .15
+    done
+    if [[ ! $caller =~ ^[a-f0-9-]{36}$ || ! $peer =~ ^[a-f0-9-]{36}$ ]]; then
+        echo 'The authenticated SIP call did not bridge on the selected managed profile.' >&2
+        return 1
+    fi
+    channels+=("$caller" "$peer")
+    [[ $(fs "uuid_getvar $caller domain_name") == "$domain" ]]
+    [[ $(fs "uuid_getvar $peer dialed_user") == 7872 ]]
+    verify_media "$caller" "$peer" "$phase"
+    sip_port=$((sip_port+2))
+    media_port=$((media_port+8))
+}
+
+close_call() {
+    [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
+    wait "$uac_pid"
+    wait "$uas_pid"
+}
+
+phase='A call after Android edit'
+open_call a "$profile_a" 15673
+close_call
+
+phase='B call before interruption'
+open_call b "$profile_b" 15682
+b_caller=$caller b_peer=$peer b_uas=$uas_pid b_uac=$uac_pid
+
+phase='A worker interruption with active B call'
+# Keep the scheduled recovery from racing the observation of the durable journal.
+if [[ -z ${QA_SIP_FS_CONTAINER:-} && -n $("${compose[@]}" ps --status running -q scheduler) ]]; then
+    scheduler_paused=1
+    "${compose[@]}" stop scheduler >/dev/null
+fi
+exit_code=0
+run_app_fixture "$fixture" interrupt > "$test_dir/interrupt" 2>&1 || exit_code=$?
+if [[ "$exit_code" != 137 ]] || ! grep -Fxq 'Candidate listener observed before worker interruption.' "$test_dir/interrupt"; then
+    grep -E '^(Candidate listener observed|Android SIP profile fixture failed)' "$test_dir/interrupt" >&2 || true
+    echo "Expected a controlled worker interruption. Observed exit $exit_code." >&2
+    exit 1
+fi
+run_app_fixture "$fixture" pending "$digest_a"
+run_app_fixture "$fixture" blocked
+[[ $(checkpoint b 15682 "$digest_b") == "$b" ]]
+[[ $(fs "uuid_getvar $b_caller signal_bond") == "$b_peer" ]]
+verify_media "$b_caller" "$b_peer" 'Same B call while A has a pending operation'
+
+phase='A recovery with active B call'
+# Give the replacement Sofia listener time to become eligible for restart.
+sleep 11
+"${app[@]}" php artisan nexvary:pbx:recover-sip-profile --no-ansi
+"${app[@]}" php artisan nexvary:pbx:recover-sip-profile --no-ansi
+if (( scheduler_paused )); then
+    "${compose[@]}" start scheduler >/dev/null
+    scheduler_paused=0
+fi
+[[ $(checkpoint a 15673 "$digest_a") == "$a" ]]
+[[ $(checkpoint b 15682 "$digest_b") == "$b" ]]
+[[ $(fs "uuid_getvar $b_caller signal_bond") == "$b_peer" ]]
+verify_media "$b_caller" "$b_peer" 'Same B call after A recovery'
+caller=$b_caller uas_pid=$b_uas uac_pid=$b_uac
+close_call
+
+phase='A call on the recovered listener'
+open_call a "$profile_a" 15673
+close_call
+sleep 11
+
+phase='A retry and call on the requested listener'
+run_app_fixture "$fixture" retry
+[[ $(checkpoint a 15674) == "$profile_a "* ]]
+open_call a "$profile_a" 15674
+close_call
+[[ $(checkpoint b 15682 "$digest_b") == "$b" ]]
+echo 'PASS: Android SIP edits, isolated registration and calls, interrupted worker recovery and retry.'

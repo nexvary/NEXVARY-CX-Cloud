@@ -7,6 +7,7 @@ case "$scope" in
   trunks) test_class=LiveGatewayTest ;;
   ring-groups) test_class=LiveRingGroupsTest ;;
   ivr) test_class=LiveIvrTest ;;
+  sip-profiles) test_class=LiveSipProfilesTest ;;
   *) printf 'Unexpected live Android test scope: %s\n' "$scope" >&2; exit 2 ;;
 esac
 source scripts/qa-android-emulator.sh
@@ -52,6 +53,12 @@ elif [[ "$scope" == ivr ]]; then
   printf '::add-mask::%s\n' "$QA_IVR_SIP_PASS_A" "$QA_IVR_SIP_PASS_B"
   export QA_IVR_SIP_PASS_A QA_IVR_SIP_PASS_B
   bootstrap=$("${compose[@]}" exec -T -e QA_IVR_SIP_PASS_A -e QA_IVR_SIP_PASS_B app php /dev/stdin setup < scripts/qa-live-android-ivr.php)
+elif [[ "$scope" == sip-profiles ]]; then
+  QA_PROFILE_SIP_PASS_A=$(openssl rand -hex 16)
+  QA_PROFILE_SIP_PASS_B=$(openssl rand -hex 16)
+  printf '::add-mask::%s\n' "$QA_PROFILE_SIP_PASS_A" "$QA_PROFILE_SIP_PASS_B"
+  export QA_PROFILE_SIP_PASS_A QA_PROFILE_SIP_PASS_B
+  bootstrap=$("${compose[@]}" exec -T -e QA_PROFILE_SIP_PASS_A -e QA_PROFILE_SIP_PASS_B app php /dev/stdin setup < scripts/qa-live-android-sip-profiles.php)
 else
   bootstrap="$( "${compose[@]}" exec -T -e "NX_ANDROID_LIVE_SCOPE=$scope" app php <<'PHP'
 <?php
@@ -162,6 +169,10 @@ if [[ "$scope" == ring-groups ]]; then
 fi
 if [[ "$scope" == ivr ]]; then
   CI_SIP_PASS_A="$QA_IVR_SIP_PASS_A" CI_SIP_PASS_B="$QA_IVR_SIP_PASS_B" bash scripts/qa-live-android-ivr.sh
+  exit 0
+fi
+if [[ "$scope" == sip-profiles ]]; then
+  CI_SIP_PASS_A="$QA_PROFILE_SIP_PASS_A" CI_SIP_PASS_B="$QA_PROFILE_SIP_PASS_B" bash scripts/qa-live-android-sip-profiles.sh
   exit 0
 fi
 

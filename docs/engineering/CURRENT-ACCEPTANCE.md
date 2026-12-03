@@ -120,6 +120,8 @@ Interrupted SIP profile recovery passed.
 
 SIP profile management and scoped provisioning passed.
 
+CX02-011 remains Partial pending the hosted Android and FreeSWITCH run. The new scenario covers scoped create, activate, edit, reopen, deactivate and delete, authentication and media through two managed listeners, and refusal of a foreign edit. It interrupts the isolated worker after Sofia reports the candidate listener and before the database commits the edit. The scenario checks recovery of the previous listener, retry of the edit and live media on the other organization's existing call. The focused PHP suite passed 9 tests with 111 assertions.
+
 ## M10 Web operator consultation
 
 Web consultation passed completion, cancellation and busy recovery checks.
