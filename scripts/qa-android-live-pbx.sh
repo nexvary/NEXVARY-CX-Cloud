@@ -57,9 +57,7 @@ if [[ "$test_class" == LiveAuthenticationTest ]]; then
   adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/debug/app-debug.apk
   adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   adb -s "$ANDROID_SERIAL" shell pm clear com.nexvary.cx >/dev/null
-  if [[ "$scope" != sessions ]]; then
-    adb -s "$ANDROID_SERIAL" shell pm grant --user "$ANDROID_TEST_USER" com.nexvary.cx android.permission.CAMERA
-  fi
+  adb -s "$ANDROID_SERIAL" shell pm grant --user "$ANDROID_TEST_USER" com.nexvary.cx android.permission.CAMERA
   QA_AUTH_ANDROID_CERT="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)" \
     node scripts/qa-live-auth.mjs "$scope"
   exit

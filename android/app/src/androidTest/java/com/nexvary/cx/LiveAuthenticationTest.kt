@@ -41,34 +41,27 @@ class LiveAuthenticationTest {
     @Test
     fun enrollManagedDevice() {
         showServer()
-        pairCurrentGrant()
+        pairFromScreen()
         assertTrue(runBlocking { api.serverStatus().capabilities.deviceManagement })
     }
 
     @Test
     fun recoverRevokedManagedDevice() {
-        val old = checkNotNull(store.credentials.value).deviceToken
+        checkNotNull(store.credentials.value)
         showServer()
         val failure = runBlocking { runCatching { api.serverStatus() }.exceptionOrNull() }
         assertEquals(401, (failure as? HttpException)?.code())
         compose.waitUntil(20_000) { viewModel.serverState.value is ServerUiState.RePairRequired }
         compose.onNodeWithText(context.getString(R.string.devices_repair_required)).assertExists()
-        pairCurrentGrant()
-        assertTrue(store.credentials.value?.deviceToken != old)
+        pairFromScreen()
         val restored = runBlocking { api.serverStatus() }
         assertTrue(restored.capabilities.deviceManagement)
     }
 
     @Test
     fun enrollFromPairingScreen() {
-        val before = store.credentials.value?.deviceToken
         showServer()
-        compose.onNodeWithText("ربط عبر QR").performScrollTo().performClick()
-        compose.onNodeWithText("Paste manually", substring = true).performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement(pairingPayload())
-        compose.onNodeWithText("ربط", substring = false).performClick()
-        compose.waitUntil(20_000) { store.credentials.value?.deviceToken != before &&
-            viewModel.serverState.value is ServerUiState.Success }
+        pairFromScreen()
         val capabilities = runBlocking { api.serverStatus().capabilities }
         assertTrue(capabilities.deviceManagement && !capabilities.organizationManagement && !capabilities.ringGroupManagement)
     }
@@ -109,10 +102,15 @@ class LiveAuthenticationTest {
         put("server_url", lab.url)
     }.toString()
 
-    private fun pairCurrentGrant() {
-        val payload = pairingPayload()
-        compose.runOnIdle { viewModel.pair(payload) }
-        compose.waitUntil(20_000) { viewModel.serverState.value is ServerUiState.Success }
+    private fun pairFromScreen() {
+        val previous = store.credentials.value?.deviceToken
+        compose.onNodeWithText("ربط عبر QR").performScrollTo().performClick()
+        compose.onNodeWithText("Paste manually", substring = true).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement(pairingPayload())
+        compose.onNodeWithText("ربط", substring = false).performClick()
+        compose.waitUntil(20_000) {
+            store.credentials.value?.deviceToken != previous && viewModel.serverState.value is ServerUiState.Success
+        }
     }
 }
 
