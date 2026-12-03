@@ -39,9 +39,14 @@ route_call() {
     wait "$destination_pid"
 }
 
+case "${1:-validation}" in
+    validation) stage=reject; route_label='Owning tenant route after rejected updates' ;;
+    rollback) stage=fail-after-reload; route_label='Owning tenant route after rollback' ;;
+    *) exit 2 ;;
+esac
 validation setup
-validation reject
-route_call a 1001 1002 18740 12320 'Owning tenant route after rejected updates'
+validation "$stage"
+route_call a 1001 1002 18740 12320 "$route_label"
 validation update
 route_call a 1002 1001 18742 12328 'Owning tenant route after valid update'
 route_call b 1002 1001 18744 12336 'Other tenant route after valid update'

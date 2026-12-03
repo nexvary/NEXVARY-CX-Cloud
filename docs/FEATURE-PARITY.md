@@ -14,6 +14,8 @@ CX13-002 advances to Verified after the generic gateway exercised UDP, TCP and T
 
 CX02-017 remains Partial after an isolated IVR rollback restored the saved menu and its loaded switch configuration following an injected reload acknowledgement failure. A second tenant's bridged call continued through the failed update and successful retry. [IVR rollback acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-017-ivr-rollback-after-reload)
 
+A live ring group rollback restored the saved group and loaded bridge, then applied the intended route on retry. Both tenants' routes carried RTP. [Ring group rollback acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-017-ring-group-rollback-after-reload)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |

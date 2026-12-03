@@ -120,6 +120,10 @@ The API returned HTTP 503. The menu row and entry records, both XML file digests
 
 The failure is injected at the acknowledgement boundary after a valid configuration reached the lab switch. It exercises the existing publication and compensation path. Run `bash scripts/qa-live-ivr-rollback.sh` with the isolated Compose SIP fixtures. As in hosted Docker, disable the voicemail query on registration on the disposable Sofia profile. CX02-017 remains Partial pending live post-activation compensation for ring groups, managed queues and dialplan rules. [IVR rollback fixture](../../scripts/qa-live-ivr-rollback.sh) · [Prior SIP profile interruption evidence](#android-sip-profile-management-and-recovery)
 
+### CX02-017 ring group rollback after reload
+
+The two-tenant Docker fixture submitted a valid membership and timeout change through the Mobile ring group API. The genuine reload exposed the candidate bridge in `xml_locate` before the fixture returned a failed acknowledgement. HTTP 503 prompted a second genuine reload. Both tenants' saved rows and members, managed file digests and loaded contexts matched their baselines. A new SIPp call reached the previous member with bidirectional RTP. The same update returned HTTP 200 on retry, and subsequent calls reached the new member in the owning tenant and the unchanged member in the other tenant with bidirectional RTP. Run `bash scripts/qa-live-ring-group-validation.sh rollback`. [Docker workflow](../../.github/workflows/docker-integration-test.yml)
+
 ## M05 Web device inventory checkpoint
 
 Scoped web device inventory and revocation passed.

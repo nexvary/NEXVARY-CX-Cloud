@@ -22,7 +22,7 @@ set_exception_handler(static function (Throwable $failure) use (&$stage): never 
 abort_unless($app->environment('ci', 'testing'), 403);
 
 $operation = $argv[1] ?? '';
-abort_unless(in_array($operation, ['setup', 'reject', 'update', 'delete'], true), 422);
+abort_unless(in_array($operation, ['setup', 'reject', 'fail-after-reload', 'update', 'delete'], true), 422);
 $number = '5678';
 $name = 'Synthetic ring group validation';
 $tenants = [];
@@ -117,12 +117,50 @@ if ($operation === 'reject') {
     exit;
 }
 
+$changes = ['timeout' => 12, 'members' => ['1001']];
+$candidate = '[leg_timeout=12]user/1001@'.$tenants['a']->sipDomain();
+if ($operation === 'fail-after-reload') {
+    $stage = 'injected acknowledgement failure';
+    $fault = new class(
+        config('nexvary.freeswitch.host'), (int) config('nexvary.freeswitch.esl_port'),
+        config('nexvary.freeswitch.esl_password'),
+        static fn (): bool => $snapshot($tenants['a'])['bridge'] === $candidate,
+    ) extends FreeSwitchService {
+        public int $reloads = 0;
+        public bool $observedCandidate = false;
+
+        public function __construct(string $host, int $port, string $password, private readonly Closure $candidateIsLive)
+        {
+            parent::__construct($host, $port, $password);
+        }
+
+        public function reloadDialplan(string $context = ''): bool
+        {
+            $accepted = parent::reloadDialplan($context);
+            if (++$this->reloads === 1) {
+                $this->observedCandidate = $accepted && ($this->candidateIsLive)();
+
+                return false;
+            }
+
+            return $accepted;
+        }
+    };
+    $app->instance(FreeSwitchService::class, $fault);
+    $result = $request($tenants['a'], 'PATCH', $path, $changes);
+    $check($result->getStatusCode() === 503 && $fault->observedCandidate && $fault->reloads === 2);
+    $stage = 'restored group and switch state';
+    $check(array_map($snapshot, $tenants) === $before);
+    echo "The candidate bridge loaded before the injected failure. HTTP 503 restored both saved groups, published files and loaded dialplans.\n";
+    exit;
+}
+
 $stage = 'owning tenant update';
-$result = $request($tenants['a'], 'PATCH', $path, ['timeout' => 12, 'members' => ['1001']]);
+$result = $request($tenants['a'], 'PATCH', $path, $changes);
 $check($result->getStatusCode() === 200);
 $after = array_map($snapshot, $tenants);
 $check($after['a']['row']['timeout'] === 12 && array_column($after['a']['row']['members'], 'number') === ['1001']
     && $after['a']['file'] !== $before['a']['file']
-    && $after['a']['bridge'] === '[leg_timeout=12]user/1001@'.$tenants['a']->sipDomain()
+    && $after['a']['bridge'] === $candidate
     && $after['b'] === $before['b']);
 echo "HTTP 200 applied the new membership and timeout only to the owning tenant.\n";

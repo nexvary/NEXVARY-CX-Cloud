@@ -1241,6 +1241,11 @@ jobs:
         timeout-minutes: 2
         run: bash scripts/qa-live-ring-group-validation.sh
 
+      - name: Test — Ring group rollback after a live FreeSWITCH reload
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ring-group-validation.sh rollback
+
       - name: Test — Authenticated live ringing-group pickup
         id: live-ringing-pickup
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
