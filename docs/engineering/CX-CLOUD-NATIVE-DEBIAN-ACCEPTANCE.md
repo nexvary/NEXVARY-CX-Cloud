@@ -89,6 +89,8 @@ The branch and draft PR #10 resolved to `78004fa3fe7fd90087d8410a4c394391319bcb2
 
 The existing runner's `--dry-run` passed with the ancestor-ordered `d084cbd` → `78004fa` pair in a local archive-validation configuration. The system-call trace recorded zero network operations. That pair has no migration changes and serves only as an integrity check. The selected native install stays pinned to `78004fa`. The runner now validates a new systemd invocation and separate SIP/RTP/CDR receipts after a FreeSWITCH-only restart and before rebooting Debian.
 
+The integration descendants through `cde4d9d9d22bb5976dad41af1dbd1acd3bc8b73b` change the qualification runner, tests and acceptance records. They contain no migration delta from `78004fa`, so neither descendant qualifies as the forward upgrade target. The release owner still needs to select an exact descendant and supply its CI artifact and applicable migration for the approved failure rehearsal.
+
 | Stage | Expected | Actual and scope |
 | --- | --- | --- |
 | Archive and plan | Published digests, exact release markers, all internal files and the full ordered plan | Passed locally for both archive inputs above. |

@@ -32,6 +32,7 @@ on:
       - 'scripts/qa-ring-answer-endpoint.xml'
       - 'scripts/qa-ringing-pickup-uac.xml'
       - 'scripts/qa-live-transfer.*'
+      - 'scripts/qa-live-consultation.*'
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-live-moh*'
@@ -80,6 +81,7 @@ on:
       - 'scripts/qa-ring-answer-endpoint.xml'
       - 'scripts/qa-ringing-pickup-uac.xml'
       - 'scripts/qa-live-transfer.*'
+      - 'scripts/qa-live-consultation.*'
       - 'scripts/qa-live-hold.*'
       - 'scripts/qa-live-hold-endpoint.xml'
       - 'scripts/qa-live-moh*'
@@ -1211,6 +1213,11 @@ jobs:
           name: live-transfer-results
           path: /tmp/nexvary-live-transfer.log
           retention-days: 14
+
+      - name: Test — Operator consultation and destination failure recovery
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-live-consultation.sh
 
       - name: Test — Live hold and resume
         id: live-hold
