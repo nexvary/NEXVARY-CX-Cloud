@@ -70,7 +70,7 @@ The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX
 
 CX04-003 is Verified. Hosted Docker passed two-agent managed distribution, abandoned-call cleanup and restart recovery. Scoped regressions also rejected stale and malformed tier assignments. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#hosted-managed-queue-at-876e325)
 
-CX04-005 is Verified. The hosted two-tenant scenario measured longest-idle selection and priority ties across three comparable agents, availability changes and simultaneous distribution. Fourteen completed calls had bidirectional RTP and matching CDRs. Sustained capacity remains open. [Distribution acceptance](engineering/CURRENT-ACCEPTANCE.md#hosted-cx04-005-evidence-at-9092502)
+CX04-005 is Verified. The hosted two-tenant scenario measured longest-idle selection and priority ties across three comparable agents, availability changes and simultaneous distribution. Fourteen completed calls had bidirectional RTP and matching CDRs. Sustained capacity remains open. The Docker fixture now avoids ADB's mDNS port. [Distribution acceptance](engineering/CURRENT-ACCEPTANCE.md#hosted-cx04-005-evidence-at-9092502) · [Docker follow-up](engineering/CURRENT-ACCEPTANCE.md#docker-sip-profile-and-queue-fairness-follow-up)
 
 CX04-004 is Verified. The agent-state HTTP regression and live allocation evidence cover sign-in, status, sign-out, tenant boundaries and recovery. [Agent acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-004-managed-agent-state-and-allocation)
 

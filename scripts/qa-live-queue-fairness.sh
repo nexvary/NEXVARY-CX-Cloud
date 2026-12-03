@@ -49,7 +49,8 @@ start_receipts() {
 }
 
 declare -A callers endpoints peers
-sip_port=5340
+# Keep the sequential SIP source ports away from UDP 5353, used by ADB mDNS.
+sip_port=18540
 media_port=9200
 register() {
     endpoint "$1" "$2" "$sip_port" "$media_port" "$3" "${4:-scripts/qa-parking-endpoint.xml}"

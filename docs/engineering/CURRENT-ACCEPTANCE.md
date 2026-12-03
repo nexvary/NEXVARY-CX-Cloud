@@ -130,6 +130,12 @@ The first hosted run passed Android management, refused a foreign edit and carri
 
 The local application fixture used a disposable database and relayed its managed profile writes to the isolated switch. It verified a live candidate before worker termination, HTTP 503 during the pending operation, restoration of the previous listener, and a successful retry. The second organization kept its same SIP call and received and sent RTP during interruption and recovery. Calls through the restored and retried listeners also carried bidirectional RTP.
 
+### Docker SIP profile and queue fairness follow-up
+
+The Docker run for `997e57ca813c949fba5b0fe9b2b011eaf83461eb` used the matching source tree `ff79cfbba72a3b606f4276ab471f8ab4702a0fb4`. Its first failure was the Android assertion waiting for the disposable profile to show as disabled. The instrumentation artifact confirmed a 20-second timeout before the interrupted-worker scenario. The previous run completed Android and worker recovery. The timeout alone does not establish the response from Sofia or an application regression. [Current Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47116654995/job/144289328379) · [Previous Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47114220253/job/144280740168)
+
+Both runs completed the six comparable queue calls and failed the next fallback agent's registration. That registration uses source UDP port 5353. The current workflow starts ADB in the earlier Android SIP profile step. In a disposable container, starting ADB opened UDP 5353 and SIPp reproduced the local bind failure. A source port outside that range bound with ADB running. The fixture moves its sequential source ports to start at 18540. Fairness, RTP, CDR and tenant assertions are the same. A complete hosted check on the new revision is pending.
+
 ## M10 Web operator consultation
 
 Web consultation passed completion, cancellation and busy recovery checks.
