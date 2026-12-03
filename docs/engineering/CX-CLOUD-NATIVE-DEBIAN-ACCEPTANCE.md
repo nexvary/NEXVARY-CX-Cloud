@@ -77,4 +77,23 @@ The matching installer archive for the executable candidate `977c7a823d3597223ce
 
 The later package at `d084cbddd84b323fe1b003ff4a6f62a0ef9f7e7b` passed the same archive inspection, including the updated V1 scope and PHP inventory. Its tarball SHA-256 is `5005d5cd52d9cee4bfdcb46982206e48ea4f4d0233dd488fb1449a65f2239381`. [Verified continuation archive](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47034545406/artifacts/15685371733)
 
-**BLOCKED — HOST ENVIRONMENT.** The lab operator supplies two approved clean Debian guests, the private hook and a pinned upgrade bundle suitable for a controlled migration failure. The next executable stage is `--probe` against both authorized guests. After successful preflight, take the clean snapshots and start the pinned installation. Record SIP/RTP/CDR, reboot, scheduled backup, full restore, injected upgrade failure and rollback as live receipts. Keep draft PR #10 open and unmerged.
+### Selected candidate and archive-only run
+
+The branch and draft PR #10 resolved to `78004fa3fe7fd90087d8410a4c394391319bcb29` at selection. The PR merge and source trees both resolved to `11c4325dec6f4c6542be9e7cf6e8df338f68b61f`. All eight PR workflows passed. The matching CI ZIPs and all 111 internal tarball entries per archive passed verification. [Cloud CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47035793947) · [Docker](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47035793805) · [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47035793838)
+
+| Role | Source SHA and `installer/RELEASE` | Tarball SHA-256 | Artifact |
+| --- | --- | --- | --- |
+| Selected clean installation and baseline rollback | `78004fa3fe7fd90087d8410a4c394391319bcb29` | `aff34b33453dd3bba308fc91782de37f65b7e0a94da4c05b0f5c860490a108b4` | [CI archive](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47035793859/artifacts/15686161140) |
+| Historical predecessor used only for archive validation | `d084cbddd84b323fe1b003ff4a6f62a0ef9f7e7b` | `5005d5cd52d9cee4bfdcb46982206e48ea4f4d0233dd488fb1449a65f2239381` | [CI archive](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47034545406/artifacts/15685371733) |
+| Actual upgrade target | Pending a pinned descendant with an applicable migration | Pending | Release owner and lab operator |
+
+The existing runner's `--dry-run` passed with the ancestor-ordered `d084cbd` → `78004fa` pair in a local archive-validation configuration. The system-call trace recorded zero network operations. That pair has no migration changes and serves only as an integrity check. The selected native install stays pinned to `78004fa`. The runner now validates a new systemd invocation and separate SIP/RTP/CDR receipts after a FreeSWITCH-only restart and before rebooting Debian.
+
+| Stage | Expected | Actual and scope |
+| --- | --- | --- |
+| Archive and plan | Published digests, exact release markers, all internal files and the full ordered plan | Passed locally for both archive inputs above. |
+| Host preflight | Two independently bootable Debian 12 systemd hosts, verified SSH identities, source/restore roles and backup preconditions | Pending. The available Cloud executor is Debian 13 and supplies no approved native pair. |
+| Install, switch restart, host reboot, and calls | Owner login, live services, distinct switch invocation and boot ID, isolated SIP and ESL, RTP and tenant-matched CDR | Pending on the selected native candidate. |
+| Scheduled backup, restore and upgrade recovery | Journal-matched encrypted backup, full recovery on the second host and proven rollback after the intended migration failure | Pending the approved pair, private hook and forward archive. |
+
+**BLOCKED — HOST ENVIRONMENT AND UPGRADE TARGET.** The lab operator supplies the approved source and restore guests with SSH settings, test peers, snapshots and the restricted hook. The release owner identifies the pinned forward upgrade and migration. After those prerequisites are available, run `--probe` with the approved configuration, then take the clean snapshots and start the pinned installation. Keep draft PR #10 open and unmerged.

@@ -85,7 +85,11 @@ class NativeHarnessTest(unittest.TestCase):
                 reply = ''
             if command == ('sudo', '-n', 'nexvary', 'backup', self.config['backup_recipient'], self.config['backup_dir']):
                 reply = 'Encrypted recovery export written to /var/tmp/lab/backup/nexvary-backup-20261203T005000Z.fixture1'
-            if command[:4] == ('sudo', '-n', 'systemctl', 'show'):
+            if command == ('sudo', '-n', 'systemctl', 'restart', 'freeswitch.service'):
+                events.append('restart-switch')
+            if command == ('sudo', '-n', 'systemctl', 'show', '--property=InvocationID', '--value', 'freeswitch.service'):
+                reply = ('2' if 'restart-switch' in events else '1') * 32
+            if command[:4] == ('sudo', '-n', 'systemctl', 'show') and command[-1] == 'nexvary-backup.service':
                 reply = 'Result=success\nExecMainStatus=0\n' if service_ok else 'Result=exit-code\nExecMainStatus=1\n'
             if command[:3] == ('sudo', '-n', 'journalctl'):
                 reply = json.dumps({'MESSAGE': 'Encrypted recovery export written to /var/tmp/lab/backup/'
@@ -124,6 +128,9 @@ class NativeHarnessTest(unittest.TestCase):
     def test_cycle_requires_real_timer_progress_and_expected_failure(self):
         error, events = self.execute_fixture(iter((0, 5)), 1)
         self.assertIsNone(error)
+        self.assertLess(events.index('calls-initial'), events.index('restart-switch'))
+        self.assertLess(events.index('restart-switch'), events.index('calls-switch-restarted'))
+        self.assertLess(events.index('calls-switch-restarted'), events.index('calls-rebooted'))
         self.assertLess(events.index('scheduled-backup'), events.index('prepare-restore'))
         self.assertLess(events.index('prepare-restore'), events.index('full-restore'))
         self.assertLess(events.index('upgrade-attempt'), events.index('rollback'))
@@ -159,6 +166,14 @@ class NativeHarnessTest(unittest.TestCase):
         ]):
             with self.assertRaisesRegex(ValueError, 'required services'):
                 lab.installed('approved-source', revision)
+
+    def test_switch_restart_requires_a_new_invocation(self):
+        invocation = subprocess.CompletedProcess([], 0, 'a' * 32 + '\n')
+        with patch.object(lab, 'remote', side_effect=[invocation, subprocess.CompletedProcess([], 0, ''), invocation]) as remote:
+            with self.assertRaisesRegex(ValueError, 'new systemd invocation'):
+                lab.restart_switch('approved-source')
+            remote.assert_any_call('approved-source', 'sudo', '-n', 'systemctl', 'restart',
+                                   'freeswitch.service', timeout=180)
 
     def test_telephony_requires_both_directions_and_two_tenants(self):
         sample = dict(https=True, isolated=True, esl_allowed=True, esl_denied=True, tenants={})

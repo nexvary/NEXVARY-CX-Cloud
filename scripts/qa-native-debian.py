@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 
 STAGES = (
     'probe', 'snapshot-clean', 'install-source', 'setup', 'calls-initial',
+    'restart-switch', 'calls-switch-restarted',
     'reboot-source', 'calls-rebooted', 'backup', 'scheduled-backup',
     'prepare-restore', 'verify-restore-files', 'full-restore', 'calls-restored', 'reboot-restore',
     'calls-restore-rebooted', 'snapshot-before-upgrade', 'inject-upgrade-failure',
@@ -166,6 +167,20 @@ def reboot(host):
     raise RuntimeError('SSH did not return with a new boot ID.')
 
 
+def restart_switch(host):
+    def invocation():
+        return remote(host, 'sudo', '-n', 'systemctl', 'show', '--property=InvocationID',
+                      '--value', 'freeswitch.service').stdout.strip()
+
+    before = invocation()
+    require(re.fullmatch(r'[0-9a-f]{32}', before) and int(before, 16),
+            'FreeSWITCH has no systemd invocation ID before restart.')
+    remote(host, 'sudo', '-n', 'systemctl', 'restart', 'freeswitch.service', timeout=180)
+    after = invocation()
+    require(re.fullmatch(r'[0-9a-f]{32}', after) and int(after, 16) and after != before,
+            'FreeSWITCH did not report a new systemd invocation after restart.')
+
+
 def check_calls(receipt):
     require(all(receipt[key] is True for key in ('https', 'isolated', 'esl_allowed', 'esl_denied')),
             'HTTPS, tenant scope and both ESL probes are required.')
@@ -252,6 +267,9 @@ def cycle(config, candidate, upgrade, hook_path, mode):
     hook('setup')
     passed('setup')
     calls('calls-initial', source)
+    restart_switch(source)
+    passed('restart-switch')
+    calls('calls-switch-restarted', source)
     reboot(source)
     passed('reboot-source')
     calls('calls-rebooted', source)

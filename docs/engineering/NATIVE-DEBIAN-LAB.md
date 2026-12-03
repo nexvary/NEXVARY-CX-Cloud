@@ -21,7 +21,9 @@ Run `python3 scripts/qa-native-debian.py /private/lab.json --dry-run` on a contr
 }
 ```
 
-Relative archive and hook paths resolve from the config directory. The runner uses the repository installer and backup commands, checks the revision and each required live service, observes both reboot IDs and a real systemd timer firing, checks source archive permissions, verifies both recovery manifests before restore, and requires a failed upgrade with identified cause and proven rollback. It provisions the application on the source guest. The hook prepares compatible runtime packages and applies the verified full restore on the blank guest. Credentials, log output and recovery material stay in the restricted lab record. The runner creates neither VMs nor cloud resources.
+Relative archive and hook paths resolve from the config directory. The runner uses the repository installer and backup commands, checks the revision and each required live service, requires a new FreeSWITCH systemd invocation before the switch-only call retest, observes both host reboot IDs and a real systemd timer firing, checks source archive permissions, verifies both recovery manifests before restore, and requires a failed upgrade with identified cause and proven rollback. It provisions the application on the source guest. The hook prepares compatible runtime packages and applies the verified full restore on the blank guest. Credentials, log output and recovery material stay in the restricted lab record. The runner creates neither VMs nor cloud resources.
+
+A dry run checks archive integrity and displays the stage order. Before probing the approved guests, select the pinned clean-install revision and a distinct forward revision with an applicable migration for the controlled failure. Check their Git ancestry and the migration delta from the source. Record both in the restricted lab configuration. [Pinned package evidence](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md#next-resume-point)
 
 ## Lab hook contract
 
