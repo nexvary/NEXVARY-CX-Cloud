@@ -5,6 +5,7 @@ scope="${1:-extensions}"
 case "$scope" in
   extensions) test_class=LiveExtensionTest ;;
   trunks) test_class=LiveGatewayTest ;;
+  ring-groups) test_class=LiveRingGroupsTest ;;
   *) printf 'Unexpected live Android test scope: %s\n' "$scope" >&2; exit 2 ;;
 esac
 source scripts/qa-android-emulator.sh
@@ -23,6 +24,7 @@ cleanup_live_android() {
 trap cleanup_live_android EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' \
   -keyout "$tls_fixture/key.pem" -out "$tls_fixture/cert.pem" 2>/dev/null
+proxy_host=${DOMAIN:?Missing isolated proxy domain}
 cat > "$tls_fixture/proxy.conf" <<CONF
 server {
   listen 127.0.0.1:8443 ssl;
@@ -30,7 +32,7 @@ server {
   ssl_certificate_key /fixture/key.pem;
   location /api/mobile/v1/ {
     proxy_pass http://127.0.0.1:${HTTP_PORT:-8080};
-    proxy_set_header Host $DOMAIN;
+    proxy_set_header Host $proxy_host;
     proxy_set_header X-Forwarded-Proto https;
     access_log off;
   }
@@ -41,7 +43,10 @@ docker run --rm -d --network host --name nexvary-android-tls \
 adb -s "$ANDROID_SERIAL" reverse tcp:8443 tcp:8443
 curl --silent --show-error --cacert "$tls_fixture/cert.pem" --retry 6 --retry-connrefused https://localhost:8443/api/mobile/v1/status >/dev/null
 
-bootstrap="$( "${compose[@]}" exec -T -e "NX_ANDROID_LIVE_SCOPE=$scope" app php <<'PHP'
+if [[ "$scope" == ring-groups ]]; then
+  bootstrap=$("${compose[@]}" exec -T app php /dev/stdin setup < scripts/qa-live-android-ring-groups.php)
+else
+  bootstrap="$( "${compose[@]}" exec -T -e "NX_ANDROID_LIVE_SCOPE=$scope" app php <<'PHP'
 <?php
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
@@ -77,8 +82,9 @@ $foreign = App\Models\Trunk::create($settings + ['tenant_id' => $other->id, 'nam
 printf("\nNX_ANDROID_FIXTURE %s %s\n", $token->plainTextToken, $foreign->id);
 PHP
 )"
+fi
 fixture_record="$(printf '%s\n' "$bootstrap" | tr -d '\r' | sed -n 's/^NX_ANDROID_FIXTURE //p')"
-if [[ ! "$fixture_record" =~ ^([0-9]+\|[[:alnum:]]+)[[:space:]]([[:xdigit:]-]+)$ ]]; then
+if [[ ! "$fixture_record" =~ ^([0-9]+\|[[:alnum:]]+)[[:space:]]([[:alnum:]|.-]+)$ ]]; then
   echo 'The live Android fixture did not return a pairing token and scenario value.' >&2
   exit 1
 fi
@@ -93,10 +99,16 @@ if [[ "$scope" == extensions ]]; then
   printf '::add-mask::%s\n' "$old_password" "$replacement"
   fixture_key=pbxReplacement
   fixture_arg="$replacement"
-else
+elif [[ "$scope" == trunks ]]; then
   [[ "$fixture_value" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]
   fixture_key=pbxForeignGateway
   fixture_arg="$fixture_value"
+else
+  [[ "$fixture_value" =~ ^[0-9]+\|[[:alnum:]]+$ ]]
+  printf '::add-mask::%s\n' "$fixture_value"
+  fixture_key=pbxSecondPairingToken
+  fixture_arg="$(printf '%s' "$fixture_value" | base64 -w0)"
+  printf '::add-mask::%s\n' "$fixture_arg"
 fi
 pairing_payload="$(printf '%s' "$pairing" | base64 -w0)"
 printf '::add-mask::%s\n' "$pairing_payload"
@@ -127,6 +139,10 @@ if ! grep -Eq '^INSTRUMENTATION_CODE: -1$' "$android_results/instrumentation.txt
 fi
 if [[ "$scope" == trunks ]]; then
   echo "PASS: live Android gateway lifecycle and cross-tenant authorization"
+  exit 0
+fi
+if [[ "$scope" == ring-groups ]]; then
+  bash scripts/qa-live-android-ring-groups.sh
   exit 0
 fi
 

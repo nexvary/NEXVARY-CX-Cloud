@@ -24,7 +24,7 @@ internal class LivePbxFixture {
 
     inline fun <reified T : Any> pair(scope: String): T = pairedRetrofit(scope).create(T::class.java)
 
-    fun pairedRetrofit(scope: String): Retrofit {
+    fun pairedRetrofit(scope: String, tokenArgument: String = "pbxPairingToken"): Retrofit {
         assumeTrue("The isolated PBX is supplied by integration CI", arguments.containsKey("pbxUrl"))
         val url = argument("pbxUrl")
         val certificate = CertificateFactory.getInstance("X.509").generateCertificate(
@@ -44,7 +44,7 @@ internal class LivePbxFixture {
             override fun buildHttpClient() = trustedClient()
         }
 
-        val token = Base64.getDecoder().decode(argument("pbxPairingToken"))
+        val token = Base64.getDecoder().decode(argument(tokenArgument))
             .toString(Charsets.UTF_8)
         val paired = runBlocking {
             val result = pairing.exchange(url, token, "live-$scope-test")

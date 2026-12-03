@@ -28,6 +28,7 @@ on:
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-android-ring-groups.*'
       - 'scripts/qa-live-ringing-pickup.sh'
       - 'scripts/qa-ring-answer-endpoint.xml'
       - 'scripts/qa-ringing-pickup-uac.xml'
@@ -77,6 +78,7 @@ on:
       - 'scripts/qa-live-ivr.*'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-android-ring-groups.*'
       - 'scripts/qa-live-ringing-pickup.sh'
       - 'scripts/qa-ring-answer-endpoint.xml'
       - 'scripts/qa-ringing-pickup-uac.xml'
@@ -1718,6 +1720,20 @@ jobs:
         with:
           name: android-live-extension-results
           path: android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+
+      - name: Test — Android ring groups against live FreeSWITCH
+        id: live-android-ring-groups
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh ring-groups
+
+      - name: Upload live Android ring-group test results
+        if: ${{ !cancelled() && (steps.live-android-ring-groups.outcome == 'success' || steps.live-android-ring-groups.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-ring-group-results
+          path: android/app/build/outputs/androidTest-results/live-ring-groups/
           if-no-files-found: ignore
 
       - name: Verify TCP boundary and authorized ESL after switch and Docker restart

@@ -429,3 +429,7 @@ The answered consultation completed and ended the operator leg. The caller and d
 ### Live Android gateway instrumentation
 
 The `cde4d9d9d22bb5976dad41af1dbd1acd3bc8b73b` Docker job passed managed queue presence and fairness. Its first failure was the live Android gateway test. A Retrofit response resumed Compose snapshot processing on an OkHttp worker, where lazy layout could not obtain a Choreographer without a looper. The live gateway test now dispatches the UI-facing responses to the main looper, as the live extension test already does. This keeps the real HTTPS and FreeSWITCH checks. The local Android build is blocked by the unavailable offline Android Gradle plugin. Hosted gateway, extension and final ESL checks provide the next evidence. [Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47039752197/job/144024812862)
+
+### Android ring groups
+
+The existing Compose test covers management with a substitute API. The existing Docker SIP scenario creates switch configuration directly through PHP. The new hosted test uses the Android management screen and the real Mobile API to save, edit, publish and reopen groups in two test organizations, with disable and delete on a disposable group. It then checks the published XML, the effects of denied Mobile API edits and the SIP, RTP and CDR results for the routes created by Android. The focused PHP suite passed 9 tests and 61 assertions. CX04-002 stays Partial pending the combined hosted result.

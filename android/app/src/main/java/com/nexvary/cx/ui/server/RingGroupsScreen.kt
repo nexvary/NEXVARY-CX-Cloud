@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -149,7 +150,7 @@ fun RingGroupsScreen(
         if (page != null && page.data.isEmpty()) Text(stringResource(R.string.ring_groups_empty))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(page?.data.orEmpty(), key = { it.id }) { group ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.testTag("ring-group-${group.extension}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(group.name, style = MaterialTheme.typography.titleMedium)
                     val status = if (group.enabled) R.string.ring_groups_published else R.string.ring_groups_disabled
                     Text(stringResource(R.string.ring_groups_number_status, group.extension, stringResource(status)))
