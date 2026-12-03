@@ -76,8 +76,10 @@ for hz in (440, 550, 660, 770):
     (Path(sys.argv[1]) / f'{hz}.ulaw').write_bytes(pcmu)
 PY
 
-sed 's/ci-tenant-a\.pbx\.test/ci-tenant-b.pbx.test/g' "$register_scenario" >"$test_dir/register-b.xml"
-cp "$register_scenario" "$test_dir/register-a.xml"
+register_domain_a=${QA_SIP_REGISTER_DOMAIN_A:-ci-tenant-a.pbx.test}
+register_domain_b=${QA_SIP_REGISTER_DOMAIN_B:-ci-tenant-b.pbx.test}
+sed "s/ci-tenant-a\.pbx\.test/$register_domain_a/g" "$register_scenario" >"$test_dir/register-a.xml"
+sed "s/ci-tenant-a\.pbx\.test/$register_domain_b/g" "$register_scenario" >"$test_dir/register-b.xml"
 
 endpoint() {
     local tenant=$1 number=$2 sip_port=$3 media_port=$4 frequency=$5 password=$CI_SIP_PASS_A

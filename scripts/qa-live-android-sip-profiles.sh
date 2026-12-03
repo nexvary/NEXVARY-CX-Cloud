@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+QA_SIP_REGISTER_DOMAIN_A=ci-sip-profile-a.pbx
+QA_SIP_REGISTER_DOMAIN_B=ci-sip-profile-b.pbx
 
 # shellcheck source=scripts/qa-sip-call-fixture.sh
 source scripts/qa-sip-call-fixture.sh
@@ -36,10 +39,14 @@ run_app_fixture "$fixture" deny-tenant
 sip_port=5520
 media_port=10300
 open_call() {
-    local site=$1 profile=$2 listener=$3 password=$CI_SIP_PASS_A domain="ci-tenant-$1.pbx.test"
+    local site=$1 profile=$2 listener=$3 password=$CI_SIP_PASS_A domain=$QA_SIP_REGISTER_DOMAIN_A
     local callee_port=$((sip_port+1)) spec="$test_dir/profile-uac-$sip_port.xml"
+    local errors="$test_dir/profile-uac-$sip_port-errors.log" deadline
     local -a media_args=(-mp "$media_port")
-    if [[ "$site" == b ]]; then password=$CI_SIP_PASS_B; fi
+    if [[ "$site" == b ]]; then
+        password=$CI_SIP_PASS_B
+        domain=$QA_SIP_REGISTER_DOMAIN_B
+    fi
     if [[ "$sipp_help" == *-min_rtp_port* ]]; then
         media_args=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port+3))")
     fi
@@ -62,14 +69,17 @@ open_call() {
         -e "s|__REJECTED__|$test_dir/rejected-$sip_port|" \
         -e 's/timeout="15000"/timeout="70000"/' \
         scripts/qa-ringing-pickup-uac.xml > "$spec"
-    "${client[@]}" sipp "$SIP_TEST_IP:$listener" -sf "$spec" -i "$client_ip" -mi "$client_ip" -bind_local \
+    # This registered caller can receive an unsolicited Sofia MWI NOTIFY.
+    "${client[@]}" sipp -aa "$SIP_TEST_IP:$listener" -sf "$spec" -i "$client_ip" -mi "$client_ip" -bind_local \
         -key caller 7871 -key domain "$domain" -s 7872 -au 7871 -ap "$password" \
-        -p "$sip_port" "${media_args[@]}" -m 1 -t u1 -timeout 75 -nostdin > "$test_dir/profile-invite.log" 2>&1 &
+        -p "$sip_port" "${media_args[@]}" -m 1 -t u1 -timeout 75 -nostdin \
+        -trace_err -error_file "$errors" > "$test_dir/profile-invite.log" 2>&1 &
     uac_pid=$!
     pids+=("$uac_pid")
     caller=''
     peer=''
-    for _ in {1..80}; do
+    deadline=$((SECONDS+22))
+    while (( SECONDS < deadline )); do
         if [[ -f "$test_dir/rejected-$sip_port" ]] || ! kill -0 "$uac_pid" 2>/dev/null; then break; fi
         if [[ -f "$test_dir/answered-$sip_port" ]]; then
             caller=$(fs 'show channels as json' | jq -r --arg prefix "sofia/$profile/" '
@@ -83,7 +93,15 @@ open_call() {
         sleep .15
     done
     if [[ ! $caller =~ ^[a-f0-9-]{36}$ || ! $peer =~ ^[a-f0-9-]{36}$ ]]; then
-        echo 'The authenticated SIP call did not bridge on the selected managed profile.' >&2
+        local outcome='no final answer observed' reported_status
+        if [[ -f "$test_dir/answered-$sip_port" ]]; then
+            outcome='answered without the expected bridge'
+        elif [[ -f "$test_dir/rejected-$sip_port" ]]; then
+            outcome='rejected'
+        fi
+        reported_status=$(grep -Eo 'SIP/2\.0 [3-6][0-9]{2}' "$errors" 2>/dev/null | head -1 || true)
+        printf 'The authenticated SIP call for tenant %s did not bridge (%s%s).\n' \
+            "$site" "$outcome" "${reported_status:+, $reported_status}" >&2
         return 1
     fi
     channels+=("$caller" "$peer")

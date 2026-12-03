@@ -122,6 +122,9 @@ SIP profile management and scoped provisioning passed.
 
 CX02-011 remains Partial pending the hosted Android and FreeSWITCH run. The new scenario covers scoped create, activate, edit, reopen, deactivate and delete, authentication and media through two managed listeners, and refusal of a foreign edit. It interrupts the isolated worker after Sofia reports the candidate listener and before the database commits the edit. The scenario checks recovery of the previous listener, retry of the edit and live media on the other organization's existing call. The focused PHP suite passed 9 tests with 111 assertions.
 
+The first hosted run passed Android management, refused a foreign edit and carried bidirectional RTP on the first tenant's call. The second tenant registered but its call did not reach the expected bridge. The recovery phase did not run. The fixture now creates two dedicated organizations to isolate call routing from the state left by other scenarios. The call check records a sanitized SIP outcome if the expected bridge is missing. [First hosted run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47105429940/job/144249850872)
+
+
 ## M10 Web operator consultation
 
 Web consultation passed completion, cancellation and busy recovery checks.

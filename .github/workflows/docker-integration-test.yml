@@ -1717,6 +1717,20 @@ jobs:
           path: android/app/build/outputs/androidTest-results/
           if-no-files-found: ignore
 
+      - name: Test — Android SIP profiles and interrupted worker recovery
+        id: live-android-sip-profiles
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh sip-profiles
+
+      - name: Upload live Android SIP profile test results
+        if: ${{ !cancelled() && (steps.live-android-sip-profiles.outcome == 'success' || steps.live-android-sip-profiles.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-sip-profile-results
+          path: android/app/build/outputs/androidTest-results/live-sip-profiles/instrumentation.txt
+          if-no-files-found: ignore
+
       - name: Test — Android extension controls against live FreeSWITCH
         id: live-android-extension
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
@@ -1757,20 +1771,6 @@ jobs:
         with:
           name: android-live-ivr-results
           path: android/app/build/outputs/androidTest-results/live-ivr/instrumentation.txt
-          if-no-files-found: ignore
-
-      - name: Test — Android SIP profiles and interrupted worker recovery
-        id: live-android-sip-profiles
-        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
-        timeout-minutes: 18
-        run: bash scripts/qa-android-live-pbx.sh sip-profiles
-
-      - name: Upload live Android SIP profile test results
-        if: ${{ !cancelled() && (steps.live-android-sip-profiles.outcome == 'success' || steps.live-android-sip-profiles.outcome == 'failure') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-live-sip-profile-results
-          path: android/app/build/outputs/androidTest-results/live-sip-profiles/instrumentation.txt
           if-no-files-found: ignore
 
       - name: Verify TCP boundary and authorized ESL after switch and Docker restart

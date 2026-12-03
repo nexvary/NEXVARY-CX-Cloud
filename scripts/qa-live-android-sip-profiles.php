@@ -26,7 +26,10 @@ abort_unless($app->environment('ci', 'testing'), 403);
 $stage = 'synthetic principals';
 $tenants = [];
 foreach (['a', 'b'] as $site) {
-    $tenants[$site] = Tenant::where('slug', 'ci-tenant-'.$site)->sole();
+    $slug = 'ci-sip-profile-'.$site;
+    $tenants[$site] = $operation === 'setup'
+        ? Tenant::create(['slug' => $slug, 'name' => 'Synthetic SIP profile '.$site, 'status' => 'active'])
+        : Tenant::where('slug', $slug)->sole();
 }
 $email = static fn (string $site) => "android-sip-profile-{$site}@example.test";
 if ($operation === 'setup') {
