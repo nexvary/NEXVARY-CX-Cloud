@@ -47,11 +47,12 @@ From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS`
 
 ## Acceptance reconciliation
 
-The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **70/226 engineering (30.97%)** and **44/75 V1 (58.67%)**. This ledger records scoped acceptance and outstanding release evidence. The original acceptance definitions and historical receipts remain in their registers.
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **71/226 engineering (31.42%)** and **45/75 V1 (60.00%)**. This ledger records scoped acceptance and outstanding release evidence. The original acceptance definitions and historical receipts remain in their registers.
 
 | Acceptance IDs | Observed scope | Status and next action |
 | --- | --- | --- |
 | CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
+| CX02-011 | Android-managed SIP profiles, isolated SIP and two-way RTP, and recovery of the prior Sofia listener after worker interruption. | VERIFIED. [SIP profile acceptance](CURRENT-ACCEPTANCE.md#android-sip-profile-management-and-recovery) |
 | CX03-005 | Hosted SIP/RTP at `45a5eaa` proved parking, scoped directed and group pickup, competing claims, stale/foreign denial and fresh pickup after restart. | VERIFIED. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707) |
 | CX04-001, CX04-002 | Android IVR and ring-group management passed against the live switch in two tenants. | VERIFIED for functional scope. [IVR acceptance](CURRENT-ACCEPTANCE.md#android-ivr-and-live-prompt-acceptance) · [Ring-group acceptance](CURRENT-ACCEPTANCE.md#android-ring-groups) |
 | CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
