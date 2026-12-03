@@ -401,3 +401,15 @@ The Composer audit for `9092502` reported one advisory in the locked Laravel 12.
 ### V1 deferred status reconciliation
 
 The audit at `977c7a8` found 35 stale statuses among 151 deferred requirements. The deferred table now follows the engineering register. The matrix check validates each derived status, group ownership, uniqueness, and coverage across all 226 IDs. The 75 required V1 IDs and both verification totals retain their recorded acceptance status.
+
+### Hosted CX04-005 evidence at 9092502
+
+The Docker workflow tested source `9092502f9a5ff5990163fa59e8b13d9dc9089872` on matching merge tree `17b0f1d5bf40354e9eedb37474e0d72aa74036f5`. It asserted initial priority order, either ordering for equal tier position and idle history, and the measured oldest-idle order once wrap-up elapsed. The functional run completed 14 calls with bidirectional RTP and matching switch CDRs, including two simultaneous bridges to different agents in one tenant. It confirmed that busy, logged-out and unavailable agents were excluded as applicable, each tenant used its own agent, a waiting caller could abandon the queue, and both tenants recovered after the restart interrupted a waiter. [Docker evidence](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47032073102/job/143999091591)
+
+| Agent | Offers | Answers | Offer wait (ms) | Answer wait (ms) |
+| --- | ---: | ---: | --- | --- |
+| A1 | 2 | 2 | 0, 39 | 20, 60 |
+| A2 | 2 | 2 | 19, 99 | 39, 119 |
+| A3 | 2 | 2 | 79, 80 | 99, 100 |
+
+The six comparable calls produced the counts above. In the separate rejection case, FreeSWITCH observed SIP busy at 1,480 ms and the fallback agent answered 119 ms later. CX04-005 advances to Verified in both matrices. Sustained capacity remains an independent release gate, and current-candidate native qualification remains blocked.

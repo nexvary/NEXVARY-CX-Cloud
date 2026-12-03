@@ -25,6 +25,7 @@ Record the full source SHA, checkout tree, environment, sanitized outcome, remai
 | `fba703848a761555ece2a56e5b61e9bf5d757823` | CONTAINER VERIFIED | Live SIP/RTP and the allowed/denied ESL TCP boundary passed in hosted Docker. Debug and emulator checks passed in hosted Android CI. | Native reboot, host firewall failure, scheduled recovery, and signed physical-device checks. |
 | `8ae89306b3fe72425000f43a9378c0246c03247f` | CONTAINER VERIFIED | Scoped managed longest-idle offers and rollback on ESL loss. Encrypted PostgreSQL export restored into a fresh instance. | Full host recovery and scale/fairness across agent counts. |
 | `876e32556edcfd006990426d89aec98437ccbf7d` | CONTAINER VERIFIED | The full hosted Docker job passed both pickup paths, two-agent managed distribution and restart, live Android gateway and extension controls, and the final ESL boundary after restart. | Integrated native qualification and independent release gates. [Completed Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46997503307/job/143880791408) |
+| `9092502f9a5ff5990163fa59e8b13d9dc9089872` | CONTAINER VERIFIED | Fourteen completed managed SIP calls had bidirectional RTP and matching CDRs. The job verified fairness, concurrent answers in one tenant, restart and tenant isolation. | Sustained capacity and native qualification. [Completed Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47032073102/job/143999091591) |
 
 [Native Debian checkpoint](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md) · [Run IDs, package digests and prior candidates](../V1_CANDIDATE_QUALIFICATION.md) · [External gates E01–E09](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
@@ -44,14 +45,13 @@ From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS`
 
 ## Acceptance reconciliation
 
-The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **65/226 engineering (28.76%)** and **39/75 V1 (52.00%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **66/226 engineering (29.20%)** and **40/75 V1 (53.33%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
 
 | Acceptance IDs | Observed scope | Status and next action |
 | --- | --- | --- |
 | CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
 | CX03-005 | Hosted SIP/RTP at `45a5eaa` proved parking, scoped directed and group pickup, competing claims, stale/foreign denial and fresh pickup after restart. | VERIFIED. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707) |
 | CX04-001, CX04-002 | Existing IVR and ring-group lab evidence covers selected prompts and routes. | PARTIAL. Verify invalid input and exit paths, the remaining bilingual prompt variants, and native controls with live calls. |
-| CX04-005 | Scoped two-agent allocation and restart have application and hosted-switch evidence. | PARTIAL. Measure distribution fairness and behavior under concurrent load with unavailable agents. |
 | CX04-004 | Existing FIFO waiting and scoped live media evidence. | PARTIAL. Record wait and media behavior across abandonment, timeout, overflow and restart. |
 | CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
 | G0.0 / E01 | Source containment and CI passed. | BLOCKED. Obtain owner coverage of effective configuration, retained artifacts and the historical occurrence. |
