@@ -7,11 +7,15 @@ cleanup() {
     run_app_fixture scripts/qa-live-gateway-edits.php delete >/dev/null
 }
 trap cleanup EXIT
-for config in 'udp UDP 5291 synthetic' 'tcp TCP 5292 15555550100'; do
+configs=('udp UDP 5291 synthetic' 'tcp TCP 5292 15555550100')
+if [[ -n ${QA_SIP_GATEWAY_TLS_CERT:-} ]]; then
+    configs+=('tls TLS 5293 15555550100')
+fi
+for config in "${configs[@]}"; do
     read -r setting transport port caller <<<"$config"
     id=$(run_app_fixture scripts/qa-live-gateway-edits.php "$setting")
     [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo 'Gateway fixture setup did not return a UUID.'; exit 1; }
-    "${client[@]}" python3 "$PWD/scripts/qa-gateway-transport.py" "$transport" "$port" "$caller" > "$test_dir/gateway-$port.log" 2>&1 &
+    "${client[@]}" python3 "$PWD/scripts/qa-gateway-transport.py" "$transport" "$port" "$caller" "${QA_SIP_GATEWAY_TLS_CERT:-}" > "$test_dir/gateway-$port.log" 2>&1 &
     watcher=$!
     pids+=("$watcher")
     for i in {1..25}; do

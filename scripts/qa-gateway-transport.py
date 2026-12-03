@@ -1,18 +1,26 @@
 """Receive one synthetic SIP INVITE and report its transport and From user."""
 
 import socket
+import ssl
 import sys
 
 mode, port, caller = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-with socket.socket(socket.AF_INET, socket.SOCK_STREAM if mode == 'TCP' else socket.SOCK_DGRAM) as listener:
+stream = mode in ('TCP', 'TLS')
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM if stream else socket.SOCK_DGRAM) as listener:
     listener.settimeout(9)
     listener.bind(('127.0.0.1', port))
-    if mode == 'TCP':
+    if stream:
         listener.listen(1)
     print('ready', flush=True)
-    if mode == 'TCP':
+    if stream:
         channel, address = listener.accept()
         channel.settimeout(4)
+        if mode == 'TLS':
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            context.load_cert_chain(sys.argv[4])
+            channel = context.wrap_socket(channel, server_side=True)
+            print(f'Negotiated {channel.version()}.', flush=True)
         data = channel.recv(8192)
         while b'\r\n\r\n' not in data:
             chunk = channel.recv(8192)
@@ -32,8 +40,16 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM if mode == 'TCP' else sock
     response = ('SIP/2.0 486 Busy Here\r\n' + ''.join(
         f'{header}: {headers[header.lower()]}' + (';tag=synthetic-lab' if header == 'To' else '') + '\r\n'
         for header in ('Via', 'From', 'To', 'Call-ID', 'CSeq')) + 'Content-Length: 0\r\n\r\n').encode('ascii')
-    if mode == 'TCP':
+    if stream:
         channel.sendall(response)
+        if mode == 'TLS':
+            # Leave the TLS socket open until Sofia acknowledges the final response.
+            reply = b''
+            while not any(line.startswith(b'ACK ') for line in reply.split(b'\r\n')):
+                chunk = channel.recv(8192)
+                if not chunk or len(reply) >= 16384:
+                    raise RuntimeError('The gateway did not acknowledge the TLS response.')
+                reply += chunk
         channel.close()
     else:
         listener.sendto(response, address)

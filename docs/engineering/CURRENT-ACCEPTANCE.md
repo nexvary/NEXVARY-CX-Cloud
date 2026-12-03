@@ -60,6 +60,16 @@ Installer entry and compatibility reporting passed.
 
 Gateway reconnection passed.
 
+### CX13-002 generic SIP transport acceptance
+
+CX02-016 validation still spans several provisioning resources. CX13-002 was selected as the additional V1 criterion because the existing real IP-authentication and Digest tests left a specific transport gap. The existing gateway edit fixture now accepts a disposable TLS peer certificate for an additional live case. With no certificate path, it exercises the original UDP and TCP cases.
+
+Both variants passed in the isolated PostgreSQL and FreeSWITCH 1.10.11 lab. Three runs of the TLS variant negotiated TLS 1.3 and delivered the expected caller identity in an INVITE. The peer sent SIP 486, received the ACK, and Sofia returned `USER_BUSY`. UDP and TCP produced the corresponding responses. Edits through the application changed the transport and proxy while preserving the encrypted credential. The lab used TLS on Sofia's external profile with disposable certificate material. The standard external profile in the public image required that lab configuration before the TLS gateway could send a call.
+
+To repeat, use the existing isolated gateway fixture with the provisioned test tenants. Prepare an external Sofia profile with the lab TLS certificate and observe its TLS listener. On the switch host, run `bash scripts/qa-live-gateway-edits.sh` with `QA_SIP_GATEWAY_TLS_CERT` set to the synthetic peer's certificate and private key in a PEM file readable by the peer process. Keep the PEM and raw traces in private lab storage. [Gateway fixture](../../scripts/qa-live-gateway-edits.sh) · [Prior IP-authentication and Digest acceptance](../FEATURE-PARITY.md#d9)
+
+CX13-002 advances to Verified for isolated generic SIP interoperability. The carrier account, destinations and release acceptance under CX13-025 remain open.
+
 ## M03 Forwarding and Follow Me
 
 Forwarding and Follow Me passed scoped checks.
@@ -87,6 +97,12 @@ The earlier [secure media test](../DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-s
 To repeat in the isolated stack, issue switch and peer certificates from a disposable CA and prepare Sofia's certificate directory. Give the two call endpoints independent tenant extensions, enable TLS and mandatory SRTP through the scoped Mobile API and observe the activated listener. Use separate Baresip configurations with `sip_verify_server yes`, the lab CA, `mediaenc=srtp-mand`, PCMU and a TLS proxy. Use the `ausine` source at 48 kHz and the `aufile` player to check each peer's captured remote tone after hangup. Use the third TLS registration without media encryption to check the 488 result. Retain credentials, certificates, captures and raw logs in the private lab.
 
 CX02-013 advances to Verified in V1 and engineering. This receipt covers isolated softphone interoperability. Public DNS and certificate renewal, external carrier service, signed Android and physical-device qualification are separate release gates.
+
+### CX02-016 live validation before publication
+
+The isolated lab loaded valid business-hours XML for two tenants through authenticated application requests. An update with reversed days and a closing time before its opening time returned HTTP 422 with both field errors. A foreign administrator's update returned 404. Both stored schedules, both managed files and both loaded dialplan contexts matched their pre-request state. The same owning administrator submitted a valid update. PostgreSQL and the loaded FreeSWITCH context reflected the change for that tenant, and the other context kept its previous configuration.
+
+Four focused tests passed with 65 assertions. The new live case checked the active context with ESL `xml_locate`. Existing fixture tests covered nested input validation and compensation after a declined switch reload. CX02-016 remains Partial pending live validation and compensation across the other provisioned resources. [Business-hours regression](../../tests/Feature/PBX/BusinessHoursTest.php)
 
 ## M05 Web device inventory checkpoint
 
@@ -150,11 +166,11 @@ The local application fixture used a disposable database and relayed its managed
 
 The Docker run for `997e57ca813c949fba5b0fe9b2b011eaf83461eb` used the matching source tree `ff79cfbba72a3b606f4276ab471f8ab4702a0fb4`. Its first failure was the Android assertion waiting for the disposable profile to show as disabled. The instrumentation artifact confirmed a 20-second timeout before the interrupted-worker scenario. The previous run completed Android and worker recovery. The timeout alone does not establish the response from Sofia or an application regression. [Current Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47116654995/job/144289328379) · [Previous Docker job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47114220253/job/144280740168)
 
-Both runs completed the six comparable queue calls and failed the next fallback agent's registration. That registration uses source UDP port 5353. The current workflow starts ADB in the earlier Android SIP profile step. In a disposable container, starting ADB opened UDP 5353 and SIPp reproduced the local bind failure. A source port outside that range bound with ADB running. The fixture moves its sequential source ports to start at 18540. Fairness, RTP, CDR and tenant assertions are the same. A complete hosted check on the new revision is pending.
+Both runs completed the six comparable queue calls and failed the next fallback agent's registration. That registration uses source UDP port 5353. The workflow starts ADB in the earlier Android SIP profile step. In a disposable container, starting ADB opened UDP 5353 and SIPp reproduced the local bind failure. The fixture moves its sequential source ports to start at 18540. With ADB still using 5353, the isolated full fairness fixture passed all 14 calls, bidirectional RTP, matching CDRs, abandonment and switch restart. The `a233b69` run repeated the same Android deactivation timeout before the Sofia fix.
 
 In a disposable FreeSWITCH 1.10.11 test, one of six idle listeners took 21 seconds to reply to `stop wait`. Sofia polls a shutdown flag that the worker clears during teardown. Missing that transition exceeds the application's 10-second ESL read timeout. This reproduced a mechanism for the Android timeout. The hosted artifact gives the assertion location and no ESL response. The service now uses `stop` with its existing idle guard, positive command acknowledgement and bounded observation of the stopped profile before removing XML and committing.
 
-The six direct `stop` requests returned in under a second and all six synthetic TCP listeners closed. The real Mobile API on a local PostgreSQL app and isolated switch deactivated the disposable profile in 0.21 seconds. It saved the disabled state, observed the listener down and removed the managed XML. The focused SIP profile suite passed eight tests and 93 assertions, including tenant denial and rollback. These checks used the public FreeSWITCH 1.10.11 binary with the current entrypoint. The full Docker job uses the current workflow image and Android instrumentation. [Docker run after the queue change](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47122770618)
+The six direct `stop` requests returned in under a second and all six synthetic TCP listeners closed. The real Mobile API on a local PostgreSQL app and isolated switch deactivated the disposable profile in 0.21 seconds. It saved the disabled state, observed the listener down and removed the managed XML. The focused SIP profile suite passed eight tests and 93 assertions, including tenant denial and rollback. These checks used the public FreeSWITCH 1.10.11 binary with the current entrypoint. The hosted Android SIP profile and interrupted-worker recovery step passed at `2cecafb2df1d8aedcaa1d37732d672a1392fabb9` on the matching PR merge tree `acb742149b424e4a0df0f31e49ce6341031c682f`. The fairness step in that run is pending. [Queue-only run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47122770618) · [Hosted Docker after both fixes](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47123667976/job/144314091012)
 
 ## M10 Web operator consultation
 

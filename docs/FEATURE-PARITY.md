@@ -2,7 +2,7 @@
 
 This public summary tracks the engineering status of the 226 stable requirement IDs. See the [versioned requirement register](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md), [current acceptance](engineering/CURRENT-ACCEPTANCE.md) and [release gates](ACCEPTANCE-BLOCKERS.md).
 
-**72 / 226 = 31.86%** engineering verification.
+**73 / 226 = 32.30%** engineering verification.
 
 The December 2 integration recovery verified the push workflow results for `c40b43e`. The integrated native Debian 12 sequence, independent custody and the G0.0 effective APP_KEY evidence remain open. No stable requirement status changed in this batch. [Exact-source evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-c40b43e--integration-push-and-native-resumption)
 
@@ -10,12 +10,14 @@ CX02-011 advances to Verified after Android administration and interrupted liste
 
 CX02-013 advances to Verified. Independent TLS registrations, SRTP on both call legs, received audio in both directions, trust rejection and mandatory media policy passed on an application-managed Sofia listener. [Secure call acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-013-managed-tls-and-two-party-srtp)
 
+CX13-002 advances to Verified after the generic gateway exercised UDP, TCP and TLS signaling against synthetic peers. CX02-016 remains Partial after live business-hours validation and isolation checks. [Gateway acceptance](engineering/CURRENT-ACCEPTANCE.md#cx13-002-generic-sip-transport-acceptance) · [Validation acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-016-live-validation-before-publication)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |
-| Partial | 113 |
+| Partial | 112 |
 | Implemented | 0 |
-| Verified | 72 |
+| Verified | 73 |
 | Blocked | 4 |
 
 | Group | Missing | Partial | Implemented | Verified | Blocked |
@@ -32,7 +34,7 @@ CX02-013 advances to Verified. Independent TLS registrations, SRTP on both call 
 | CX10 | CX10-016, CX10-022, CX10-024 | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-017, CX10-018, CX10-019, CX10-020, CX10-021, CX10-023, CX10-025 | — | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 | CX10-026 |
 | CX11 | — | CX11-003, CX11-004, CX11-005, CX11-006, CX11-007, CX11-008, CX11-010, CX11-011, CX11-012, CX11-013 | — | CX11-001, CX11-002, CX11-009 | — |
 | CX12 | CX12-004 | CX12-001, CX12-002, CX12-003, CX12-005, CX12-006, CX12-008, CX12-011, CX12-012, CX12-013, CX12-014, CX12-015, CX12-016, CX12-017, CX12-018 | — | CX12-007, CX12-009, CX12-010 | — |
-| CX13 | CX13-006, CX13-007, CX13-011, CX13-012, CX13-014, CX13-017, CX13-018, CX13-019, CX13-020, CX13-022, CX13-023 | CX13-002, CX13-003, CX13-004, CX13-005, CX13-008, CX13-009, CX13-010, CX13-013, CX13-015, CX13-016, CX13-021, CX13-024 | — | CX13-001 | CX13-025 |
+| CX13 | CX13-006, CX13-007, CX13-011, CX13-012, CX13-014, CX13-017, CX13-018, CX13-019, CX13-020, CX13-022, CX13-023 | CX13-003, CX13-004, CX13-005, CX13-008, CX13-009, CX13-010, CX13-013, CX13-015, CX13-016, CX13-021, CX13-024 | — | CX13-001, CX13-002 | CX13-025 |
 
 M13 scoped browser calling and session revocation passed. CX09-002 remains partial pending external network acceptance. [Current result](engineering/CURRENT-ACCEPTANCE.md#m13-browser-session-revocation)
 

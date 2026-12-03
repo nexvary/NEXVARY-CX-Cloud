@@ -11,7 +11,7 @@ require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 $operation = $argv[1] ?? null;
-if (!$app->environment('testing', 'ci') || !in_array($operation, ['udp', 'tcp', 'delete'], true)) {
+if (!$app->environment('testing', 'ci') || !in_array($operation, ['udp', 'tcp', 'tls', 'delete'], true)) {
     throw new RuntimeException('Isolated call fixture required.');
 }
 $tenant = Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
@@ -39,9 +39,10 @@ if ($operation === 'udp') {
     $service->update($trunk, ['enabled' => true], bin2hex(random_bytes(12)));
 } else {
     $before = $trunk->fresh()->getRawOriginal('sip_secret');
+    $port = $operation === 'tls' ? 5293 : 5292;
     $request = Request::create('/pbx/trunks/'.$trunk->id, 'PATCH', [
         'name' => $trunk->name, 'auth_mode' => 'ip_acl', 'sip_host' => '127.0.0.1',
-        'sip_port' => 5291, 'proxy' => '127.0.0.1:5292', 'transport' => 'tcp', 'caller_id_in_from' => true,
+        'sip_port' => 5291, 'proxy' => '127.0.0.1:'.$port, 'transport' => $operation, 'caller_id_in_from' => true,
     ]);
     $request->setUserResolver(fn () => $actor);
     $app->make(TrunkController::class)->update($request, $trunk);

@@ -47,12 +47,15 @@ From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS`
 
 ## Acceptance reconciliation
 
-The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **71/226 engineering (31.42%)** and **45/75 V1 (60.00%)**. This ledger records scoped acceptance and outstanding release evidence. The original acceptance definitions and historical receipts remain in their registers.
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **73/226 engineering (32.30%)** and **47/75 V1 (62.67%)**. This ledger records scoped acceptance and outstanding release evidence. The original acceptance definitions and historical receipts remain in their registers.
 
 | Acceptance IDs | Observed scope | Status and next action |
 | --- | --- | --- |
 | CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
 | CX02-011 | Android-managed SIP profiles, isolated SIP and two-way RTP, and recovery of the prior Sofia listener after worker interruption. | VERIFIED. [SIP profile acceptance](CURRENT-ACCEPTANCE.md#android-sip-profile-management-and-recovery) |
+| CX02-013 | Two independent TLS registrations, protected PCMU in both directions and SIP 488 for plain RTP. | VERIFIED in the isolated lab. [Managed TLS and SRTP](CURRENT-ACCEPTANCE.md#cx02-013-managed-tls-and-two-party-srtp) |
+| CX02-016 | Two live business-hours contexts retained saved and applied configuration after a 422 rejection and a foreign 404. A valid edit applied in its tenant. | PARTIAL. Repeat live validation and compensation across the other resources. [Validation acceptance](CURRENT-ACCEPTANCE.md#cx02-016-live-validation-before-publication) |
+| CX13-002 | Synthetic generic gateway sent UDP, TCP and TLS INVITEs and handled the peer's final SIP response. Earlier IP-authentication and Digest cases passed. | VERIFIED in the isolated lab. Carrier qualification is tracked under CX13-025. [Gateway transports](CURRENT-ACCEPTANCE.md#cx13-002-generic-sip-transport-acceptance) |
 | CX03-005 | Hosted SIP/RTP at `45a5eaa` proved parking, scoped directed and group pickup, competing claims, stale/foreign denial and fresh pickup after restart. | VERIFIED. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707) |
 | CX04-001, CX04-002 | Android IVR and ring-group management passed against the live switch in two tenants. | VERIFIED for functional scope. [IVR acceptance](CURRENT-ACCEPTANCE.md#android-ivr-and-live-prompt-acceptance) · [Ring-group acceptance](CURRENT-ACCEPTANCE.md#android-ring-groups) |
 | CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
