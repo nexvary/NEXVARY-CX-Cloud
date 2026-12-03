@@ -24,7 +24,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M03 | Forwarding and Follow Me | Scoped routing verified in the lab |
 | M04 | Secure media | Scoped two-party calls verified in the lab |
 | M05 | Devices and sessions | Web and emulator acceptance recorded |
-| M06 | Ring groups | Switch and emulator acceptance recorded |
+| M06 | Ring groups | CX04-002 passed two-tenant Android management and live FreeSWITCH acceptance. [Evidence](CURRENT-ACCEPTANCE.md#android-ring-groups) |
 | M07 | IVR | Bilingual switch and emulator acceptance recorded |
 | M08 | Number and time routing | Scoped routing acceptance recorded |
 | M09 | SIP profiles and provisioning | Management and recovery acceptance recorded |

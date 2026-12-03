@@ -89,7 +89,7 @@ The branch and draft PR #10 resolved to `78004fa3fe7fd90087d8410a4c394391319bcb2
 
 The existing runner's `--dry-run` passed with the ancestor-ordered `d084cbd` → `78004fa` pair in a local archive-validation configuration. The system-call trace recorded zero network operations. That pair has no migration changes and serves only as an integrity check. The selected native install stays pinned to `78004fa`. The runner now validates a new systemd invocation and separate SIP/RTP/CDR receipts after a FreeSWITCH-only restart and before rebooting Debian.
 
-The integration descendants through `cde4d9d9d22bb5976dad41af1dbd1acd3bc8b73b` change the qualification runner, tests and acceptance records. They contain no migration delta from `78004fa`, so neither descendant qualifies as the forward upgrade target. The release owner still needs to select an exact descendant and supply its CI artifact and applicable migration for the approved failure rehearsal.
+The integration descendants through `af82dc2b3b88775a8c976b3a6492a2d372939b44` change the qualification runner, tests and acceptance records. The branch review found no migration delta from `78004fa`. The release owner still needs to approve an exact forward revision with a CI artifact and applicable migration for the failure rehearsal.
 
 | Stage | Expected | Actual and scope |
 | --- | --- | --- |
@@ -98,4 +98,4 @@ The integration descendants through `cde4d9d9d22bb5976dad41af1dbd1acd3bc8b73b` c
 | Install, switch restart, host reboot, and calls | Owner login, live services, distinct switch invocation and boot ID, isolated SIP and ESL, RTP and tenant-matched CDR | Pending on the selected native candidate. |
 | Scheduled backup, restore and upgrade recovery | Journal-matched encrypted backup, full recovery on the second host and proven rollback after the intended migration failure | Pending the approved pair, private hook and forward archive. |
 
-**BLOCKED — HOST ENVIRONMENT AND UPGRADE TARGET.** The lab operator supplies the approved source and restore guests with SSH settings, test peers, snapshots and the restricted hook. The release owner identifies the pinned forward upgrade and migration. After those prerequisites are available, run `--probe` with the approved configuration, then take the clean snapshots and start the pinned installation. Keep draft PR #10 open and unmerged.
+**BLOCKED — HOST ENVIRONMENT AND UPGRADE TARGET.** The lab operator supplies the approved source and restore guests with SSH settings, test peers, snapshots and the restricted hook. The release owner identifies the pinned forward upgrade and migration. After those prerequisites are available, run `--dry-run` for the actual archive pair, then `--probe` with the approved configuration. Take the clean snapshots and start the pinned installation after both checks pass. Keep draft PR #10 open and unmerged.
