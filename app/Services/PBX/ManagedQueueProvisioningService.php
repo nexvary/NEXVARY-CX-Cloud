@@ -147,7 +147,7 @@ class ManagedQueueProvisioningService
         }
 
         foreach (array_keys(array_diff_key($previous, $expectedTiers)) as $agent) {
-            if (!$this->command("tier del {$queue} {$agent}") || !$this->command("agent set status {$agent} Logged Out")) {
+            if (!$this->command("tier del {$queue} {$agent}") || !$this->command("agent set status {$agent} 'Logged Out'")) {
                 return false;
             }
         }

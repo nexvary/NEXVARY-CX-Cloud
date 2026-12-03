@@ -21,6 +21,7 @@ on:
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-managed-queue.*'
+      - 'scripts/qa-live-managed-queue-publication.*'
       - 'scripts/qa-live-queue-fairness.sh'
       - 'scripts/qa-queue-fairness-*'
       - 'scripts/qa-fifo-abandon-endpoint.xml'
@@ -76,6 +77,7 @@ on:
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-managed-queue.*'
+      - 'scripts/qa-live-managed-queue-publication.*'
       - 'scripts/qa-live-queue-fairness.sh'
       - 'scripts/qa-queue-fairness-*'
       - 'scripts/qa-fifo-abandon-endpoint.xml'
@@ -1540,6 +1542,11 @@ jobs:
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 3
         run: bash scripts/qa-live-managed-queue.sh
+
+      - name: Test — Managed queue validation and rollback after activation
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-live-managed-queue-publication.sh
 
       - name: Test — Managed queue fairness and tenant-scoped CDR
         id: queue-fairness

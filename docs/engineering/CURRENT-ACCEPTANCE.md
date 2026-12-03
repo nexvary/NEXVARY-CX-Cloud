@@ -126,6 +126,12 @@ The failure is injected at the acknowledgement boundary after a valid configurat
 
 The two-tenant Docker fixture submitted a valid membership and timeout change through the Mobile ring group API. The genuine reload exposed the candidate bridge in `xml_locate` before the fixture returned a failed acknowledgement. HTTP 503 prompted a second genuine reload. Both tenants' saved rows and members, managed file digests and loaded contexts matched their baselines. A new SIPp call reached the previous member with bidirectional RTP. The same update returned HTTP 200 on retry, and subsequent calls reached the new member in the owning tenant and the unchanged member in the other tenant with bidirectional RTP. Run `bash scripts/qa-live-ring-group-validation.sh rollback`. [Docker workflow](../../.github/workflows/docker-integration-test.yml)
 
+### CX02-016 and CX02-017 managed queue publication
+
+Before publication, the queue controller rejected a foreign agent, duplicate membership, an unknown overflow destination and a malformed route number. The fixture compared both queue rows and memberships, four managed file digests per queue, loaded dialplans, and native tiers and statuses. An ESL counter recorded zero commands from the rejected edits. A call reached the original agent with two-way RTP.
+
+The valid change moved the queue route and retained only the alternate agent. The real FreeSWITCH queue reload exposed the new route, overflow action and available tier before the fixture returned a failed acknowledgement. HTTP 503 restored both saved and loaded queues. Calls reached the original agent after recovery, the alternate after retry, and the unchanged agent in the second tenant with two-way RTP. The initial exercise found that `mod_callcenter` rejected the unquoted multiword agent status when removing a tier. The publisher now quotes `Logged Out`, and the live fixture covers removal, compensation and retry. Run `bash scripts/qa-live-managed-queue-publication.sh`. [Docker workflow](../../.github/workflows/docker-integration-test.yml)
+
 ## M05 Web device inventory checkpoint
 
 Scoped web device inventory and revocation passed.

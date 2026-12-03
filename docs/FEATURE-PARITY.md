@@ -18,6 +18,8 @@ CX02-017 remains Partial after an isolated IVR rollback restored the saved menu 
 
 A live ring group rollback restored the saved group and loaded bridge, then applied the intended route on retry. Both tenants' routes carried RTP. [Ring group rollback acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-017-ring-group-rollback-after-reload)
 
+The live managed queue check covers membership and routing rejection, compensation after the new tier loaded and SIP delivery after retry. Dialplan rules are the remaining resource under CX02-016 and CX02-017. [Managed queue publication](engineering/CURRENT-ACCEPTANCE.md#cx02-016-and-cx02-017-managed-queue-publication)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |

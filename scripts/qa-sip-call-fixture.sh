@@ -169,3 +169,28 @@ verify_media() {
         "$3" "$((after_in-before_in))" "$((after_out-before_out))" "$((peer_after_in-peer_before_in))" "$((peer_after_out-peer_before_out))"
     ((after_in > before_in && after_out > before_out && peer_after_in > peer_before_in && peer_after_out > peer_before_out))
 }
+
+verify_sip_route() {
+    local tenant=$1 route=$2 caller_number=$3 destination=$4 port=$5 media_port=$6 label=$7
+    local domain="ci-tenant-$tenant.pbx.test" caller peer caller_pid destination_pid
+    endpoint_with_current_contact "$tenant" "$caller_number" "$port" "$media_port" 440
+    caller_pid=${pids[-1]}
+    caller=$(originate "$tenant" "$caller_number")
+    channels+=("$caller")
+    endpoint_with_current_contact "$tenant" "$destination" "$((port+1))" "$((media_port+4))" 550
+    destination_pid=${pids[-1]}
+    [[ "$(fs "uuid_transfer $caller $route XML $domain")" == +OK ]]
+    for _ in {1..60}; do
+        peer=$(fs "uuid_getvar $caller signal_bond")
+        [[ "$peer" =~ ^[0-9a-f-]{36}$ ]] && break
+        sleep .2
+    done
+    [[ "$peer" =~ ^[0-9a-f-]{36}$ ]]
+    channels+=("$peer")
+    [[ "$(fs "uuid_getvar $peer dialed_user")" == "$destination" ]]
+    [[ "$(fs "uuid_getvar $peer dialed_domain")" == "$domain" ]]
+    verify_media "$caller" "$peer" "$label"
+    [[ "$(fs "uuid_kill $caller NORMAL_CLEARING")" == +OK ]]
+    wait "$caller_pid"
+    wait "$destination_pid"
+}
