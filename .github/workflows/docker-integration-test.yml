@@ -1135,7 +1135,7 @@ jobs:
           ln -s "$RUNNER_TEMP/auth-qa-node/node_modules/playwright-core" node_modules/playwright-core
           node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
           set -o pipefail
-          bash scripts/qa-android-live-pbx.sh auth 2>&1 | tee >(grep -E '^(Installed authentication lab|Authentication acceptance failed during|Expected [0-9]+; received [0-9]+|Android (passed|test device)|HTTPS cookie policy|Least-privilege enrollment|Warning: An error occurred while preparing SDK package)' > "$RUNNER_TEMP/authentication-acceptance.txt")
+          bash scripts/qa-android-live-pbx.sh auth 2>&1 | tee >(grep -E '^(Installed authentication lab|Authentication (check|acceptance failed during)|Expected [0-9]+; received [0-9]+|Android (passed|test device)|HTTPS cookie policy|Least-privilege enrollment|Warning: An error occurred while preparing SDK package)' > "$RUNNER_TEMP/authentication-acceptance.txt")
 
       - name: Upload sanitized authentication acceptance receipt
         if: ${{ !cancelled() && (steps.live-auth.outcome == 'success' || steps.live-auth.outcome == 'failure') }}

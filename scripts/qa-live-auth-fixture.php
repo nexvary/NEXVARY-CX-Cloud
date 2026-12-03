@@ -71,6 +71,18 @@ if ($operation === 'delete') {
     }
     exit;
 }
-abort_unless($operation === 'abilities' && $tenant, 422);
+abort_unless(in_array($operation, ['abilities', 'state'], true) && $tenant, 422);
 $user = User::where('email', $email)->where('tenant_id', $tenant->id)->sole();
+if ($operation === 'state') {
+    echo json_encode([
+        'active' => (bool) $user->active,
+        'tenant_active' => $tenant->status === 'active',
+        'email_verified' => $user->email_verified_at !== null,
+        'mfa_enabled' => (bool) $user->mfa_enabled,
+        'has_recovery_code' => count($user->mfa_recovery_codes ?? []) > 0,
+        'generation' => (int) $user->mfa_generation,
+        'issued_tokens' => $user->tokens()->count(),
+    ], JSON_THROW_ON_ERROR);
+    exit;
+}
 echo json_encode($user->tokens()->where('name', 'like', 'device-%')->pluck('abilities')->values(), JSON_THROW_ON_ERROR);

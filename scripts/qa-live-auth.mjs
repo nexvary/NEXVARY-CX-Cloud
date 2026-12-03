@@ -14,6 +14,22 @@ const useAndroid = Boolean(process.env.QA_AUTH_ANDROID_CERT);
 const fixtures = [];
 const installationFixture = `ci-auth-${randomBytes(7).toString('hex')}`;
 let phase = 'initializing lab';
+const knownPaths = new Set(['/', '/login', '/mfa', '/dashboard', '/setup', '/settings/mfa/recovery']);
+
+function safePath(value) {
+  if (!value) return 'none';
+  try {
+    const url = new URL(value, base);
+    const path = knownPaths.has(url.pathname) ? url.pathname : 'other';
+    return url.origin === base.origin ? path : `cross-origin:${path}`;
+  } catch {
+    return 'invalid';
+  }
+}
+
+function trace(check, fields) {
+  console.log(`Authentication check ${check} ${JSON.stringify(fields)}`);
+}
 
 function fixture(action, slug) {
   const target = process.env.QA_AUTH_CONTAINER;
@@ -70,11 +86,23 @@ async function sessionCookie(context, name) {
 async function verifyCookie(response, config) {
   const header = (await response.headersArray()).find(entry => entry.name.toLowerCase() === 'set-cookie'
     && entry.value.startsWith(`${config.cookie}=`));
-  assert.ok(header, 'Expected a Set-Cookie header on the real HTTPS response.');
-  const attributes = new Map(header.value.split(';').slice(1).map(attribute => {
+  const attributes = new Map((header?.value ?? '').split(';').slice(1).map(attribute => {
     const [name, value] = attribute.trim().split('=', 2);
     return [name.toLowerCase(), value];
   }));
+  const remaining = Number(attributes.get('max-age')) - config.lifetime * 60;
+  trace('session-cookie policy', {
+    present: Boolean(header), redis: config.driver === 'redis',
+    secureConfigured: config.secure === true, secure: attributes.has('secure'),
+    httpOnlyConfigured: config.http_only === true, httpOnly: attributes.has('httponly'),
+    laxConfigured: String(config.same_site).toLowerCase() === 'lax',
+    lax: attributes.get('samesite')?.toLowerCase() === 'lax',
+    pathMatches: attributes.get('path') === config.path,
+    domainMatches: (attributes.get('domain') ?? null) === config.domain,
+    expiresMatches: attributes.has('expires') === !config.expire_on_close,
+    maxAgeDifferenceSeconds: Number.isFinite(remaining) ? remaining : null,
+  });
+  assert.ok(header, 'Expected a Set-Cookie header on the real HTTPS response.');
   assert.equal(config.secure, true);
   assert.equal(config.driver, 'redis');
   assert.equal(config.http_only, true);
@@ -86,7 +114,6 @@ async function verifyCookie(response, config) {
   assert.equal(attributes.get('domain') ?? null, config.domain);
   assert.equal(attributes.has('expires'), !config.expire_on_close);
   if (!config.expire_on_close) {
-    const remaining = Number(attributes.get('max-age')) - config.lifetime * 60;
     assert.ok(Math.abs(remaining) <= 2, 'The session lifetime matches the HTTPS response.');
   }
 }
@@ -100,13 +127,28 @@ async function post(context, path, data, json = false) {
   });
 }
 
-async function signIn(context, user, code) {
+async function signIn(context, user, code, label) {
+  phase = `${label} opens login`;
   const page = await context.newPage();
   const login = await page.goto('/login');
+  trace(phase, { status: login?.status() ?? null, path: safePath(page.url()),
+    account: fixture('state', user.slug),
+    csrf: (await context.cookies()).some(cookie => cookie.name === 'XSRF-TOKEN') });
   assert.ok(login?.ok(), 'The real login page is available.');
-  redirect(await post(context, '/login', { email: user.email, password: user.password }), '/mfa');
-  redirect(await post(context, '/mfa', { code }), '/dashboard');
-  assert.ok((await page.goto('/dashboard'))?.ok(), 'The authenticated dashboard is available.');
+  assert.equal(safePath(page.url()), '/login');
+  phase = `${label} submits password`;
+  const password = await post(context, '/login', { email: user.email, password: user.password });
+  trace(phase, { status: password.status(), redirect: safePath(password.headers().location) });
+  redirect(password, '/mfa');
+  phase = `${label} submits MFA`;
+  const mfa = await post(context, '/mfa', { code });
+  trace(phase, { status: mfa.status(), redirect: safePath(mfa.headers().location),
+    retryAfterSeconds: mfa.status() === 429 ? Number(mfa.headers()['retry-after']) || null : null });
+  redirect(mfa, '/dashboard');
+  phase = `${label} opens dashboard`;
+  const dashboard = await page.goto('/dashboard');
+  trace(phase, { status: dashboard?.status() ?? null, path: safePath(page.url()) });
+  assert.ok(dashboard?.ok(), 'The authenticated dashboard is available.');
   assert.equal(new URL(page.url()).pathname, '/dashboard');
   return login;
 }
@@ -151,6 +193,7 @@ function android(method, token = '') {
     for (const line of output.split('\n').filter(item => /^(FAILURES!!!|INSTRUMENTATION_STATUS: (test=|stack=)|\s+at )/.test(item))) {
       console.error(token ? line.replaceAll(token, '[fixture]').replaceAll(encoded, '[fixture]') : line);
     }
+    trace('Android instrumentation failure', { method, status: result.status, outputPresent: Boolean(output) });
     throw new Error(`Android instrumentation did not pass ${method}.`);
   }
   console.log(`Android passed ${method} against the live HTTPS application.`);
@@ -159,10 +202,11 @@ function android(method, token = '') {
 async function verifySessions(browser, options) {
   const user = syntheticUser();
   const [owner, previous] = await Promise.all([browser.newContext(options), browser.newContext(options)]);
-  phase = 'two browser sign-ins';
-  const httpsLogin = await signIn(owner, user, user.recovery);
+  const httpsLogin = await signIn(owner, user, user.recovery, 'replacement browser');
+  phase = 'initial HTTPS cookie policy';
   await verifyCookie(httpsLogin, user.cookie);
-  await signIn(previous, user, otp(user.secret));
+  await signIn(previous, user, otp(user.secret), 'concurrent browser');
+  phase = 'independent browser cookies';
   const ownerCookie = await sessionCookie(owner, user.cookie.cookie);
   const previousCookie = await sessionCookie(previous, user.cookie.cookie);
   assert.ok(ownerCookie.value !== previousCookie.value, 'The two browser sessions are distinct.');
@@ -198,7 +242,7 @@ async function verifySessions(browser, options) {
   matches(await mobile(owner, 'status', standard), 200);
   await exchange(owner, oldGrant, 'Invalidated pairing grant', 401);
   if (managed) matches(await mobile(owner, 'status', managed), 401);
-  await signIn(previous, user, otp(replacement));
+  await signIn(previous, user, otp(replacement), 'recovery browser');
   const replacementGrant = await grant(previous, user, replacement);
   if (useAndroid) android('recoverRevokedManagedDevice', replacementGrant);
   else {
@@ -218,8 +262,9 @@ async function verifyDevices(browser, options) {
   const owner = syntheticUser();
   const other = syntheticUser();
   const [a, b] = await Promise.all([browser.newContext(options), browser.newContext(options)]);
-  await signIn(a, owner, otp(owner.secret));
-  await signIn(b, other, otp(other.secret));
+  await signIn(a, owner, otp(owner.secret), 'owner browser');
+  await signIn(b, other, otp(other.secret), 'other tenant browser');
+  phase = 'enroll devices in two organizations';
   const regular = await exchange(a, await grant(a, owner, owner.secret, false), 'Synthetic ordinary phone');
   const manager = await exchange(a, await grant(a, owner, owner.secret), 'Synthetic inventory owner');
   const foreign = await exchange(b, await grant(b, other, other.secret), 'Synthetic other organization phone');
@@ -269,6 +314,14 @@ async function verifyDevices(browser, options) {
   await Promise.all([a.close(), b.close()]);
 }
 
+function reportFailure(error) {
+  console.error(`Authentication acceptance failed during ${phase} (${error.name}).`);
+  if (error.code === 'ERR_ASSERTION' && typeof error.actual === 'number' && typeof error.expected === 'number') {
+    console.error(`Expected ${error.expected}; received ${error.actual}.`);
+  }
+  process.exitCode = 1;
+}
+
 let browser;
 try {
   fixture('prepare', installationFixture);
@@ -276,14 +329,19 @@ try {
   browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH,
     args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const options = { baseURL: base.href, ignoreHTTPSErrors: true };
-  if (scope === 'sessions' || scope === 'auth') await verifySessions(browser, options);
-  if (scope === 'devices' || scope === 'auth') await verifyDevices(browser, options);
-} catch (error) {
-  console.error(`Authentication acceptance failed during ${phase} (${error.name}).`);
-  if (error.code === 'ERR_ASSERTION' && typeof error.actual === 'number') {
-    console.error(`Expected ${error.expected}; received ${error.actual}.`);
+  const scenarios = { sessions: verifySessions, devices: verifyDevices };
+  for (const name of scope === 'auth' ? Object.keys(scenarios) : [scope]) {
+    phase = `${name} fixtures`;
+    try {
+      await scenarios[name](browser, options);
+      trace('scenario result', { name, passed: true });
+    } catch (error) {
+      reportFailure(error);
+      trace('scenario result', { name, passed: false });
+    }
   }
-  process.exitCode = 1;
+} catch (error) {
+  reportFailure(error);
 } finally {
   try {
     await browser?.close();
