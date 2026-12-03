@@ -8,6 +8,7 @@ case "$scope" in
   ring-groups) test_class=LiveRingGroupsTest ;;
   ivr) test_class=LiveIvrTest ;;
   sip-profiles) test_class=LiveSipProfilesTest ;;
+  sessions) test_class=LiveAuthenticationTest ;;
   *) printf 'Unexpected live Android test scope: %s\n' "$scope" >&2; exit 2 ;;
 esac
 source scripts/qa-android-emulator.sh
@@ -27,14 +28,21 @@ trap cleanup_live_android EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' \
   -keyout "$tls_fixture/key.pem" -out "$tls_fixture/cert.pem" 2>/dev/null
 proxy_host=${DOMAIN:?Missing isolated proxy domain}
+proxy_path=/api/mobile/v1/
+forwarded_host=''
+if [[ "$scope" == sessions ]]; then
+  proxy_path=/
+  forwarded_host='proxy_set_header X-Forwarded-Host $http_host;'
+fi
 cat > "$tls_fixture/proxy.conf" <<CONF
 server {
   listen 127.0.0.1:8443 ssl;
   ssl_certificate /fixture/cert.pem;
   ssl_certificate_key /fixture/key.pem;
-  location /api/mobile/v1/ {
+  location $proxy_path {
     proxy_pass http://127.0.0.1:${HTTP_PORT:-8080};
     proxy_set_header Host $proxy_host;
+    $forwarded_host
     proxy_set_header X-Forwarded-Proto https;
     access_log off;
   }
@@ -44,6 +52,15 @@ docker run --rm -d --network host --name nexvary-android-tls \
   -v "$tls_fixture:/fixture:ro" -v "$tls_fixture/proxy.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine >/dev/null
 adb -s "$ANDROID_SERIAL" reverse tcp:8443 tcp:8443
 curl --silent --show-error --cacert "$tls_fixture/cert.pem" --retry 6 --retry-connrefused https://localhost:8443/api/mobile/v1/status >/dev/null
+
+if [[ "$scope" == sessions ]]; then
+  adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+  adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb -s "$ANDROID_SERIAL" shell pm clear com.nexvary.cx >/dev/null
+  QA_AUTH_ANDROID_CERT="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)" \
+    node scripts/qa-live-auth.mjs "$scope"
+  exit
+fi
 
 if [[ "$scope" == ring-groups ]]; then
   bootstrap=$("${compose[@]}" exec -T app php /dev/stdin setup < scripts/qa-live-android-ring-groups.php)

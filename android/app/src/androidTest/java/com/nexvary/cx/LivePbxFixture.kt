@@ -24,9 +24,11 @@ internal class LivePbxFixture {
 
     inline fun <reified T : Any> pair(scope: String): T = pairedRetrofit(scope).create(T::class.java)
 
-    fun pairedRetrofit(scope: String, tokenArgument: String = "pbxPairingToken"): Retrofit {
+    val url: String get() = argument("pbxUrl")
+    val json = Json { ignoreUnknownKeys = true }
+
+    private val trust by lazy {
         assumeTrue("The isolated PBX is supplied by integration CI", arguments.containsKey("pbxUrl"))
-        val url = argument("pbxUrl")
         val certificate = CertificateFactory.getInstance("X.509").generateCertificate(
             Base64.getDecoder().decode(argument("pbxCertificate")).inputStream(),
         )
@@ -38,14 +40,23 @@ internal class LivePbxFixture {
             init(store)
         }.trustManagers.single() as X509TrustManager
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(manager), null) }
-        fun trustedClient() = OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, manager)
-        val json = Json { ignoreUnknownKeys = true }
-        val pairing = object : PairingClient(json) {
-            override fun buildHttpClient() = trustedClient()
-        }
+        tls.socketFactory to manager
+    }
 
-        val token = Base64.getDecoder().decode(argument(tokenArgument))
-            .toString(Charsets.UTF_8)
+    private fun trustedClient() = OkHttpClient.Builder().sslSocketFactory(trust.first, trust.second)
+
+    fun pairingClient(): PairingClient = object : PairingClient(json) {
+        override fun buildHttpClient() = trustedClient()
+    }
+
+    fun pairingToken(tokenArgument: String = "pbxPairingToken"): String =
+        Base64.getDecoder().decode(argument(tokenArgument)).toString(Charsets.UTF_8)
+
+    fun pairedRetrofit(scope: String, tokenArgument: String = "pbxPairingToken"): Retrofit {
+        assumeTrue("The isolated PBX is supplied by integration CI", arguments.containsKey("pbxUrl"))
+        val pairing = pairingClient()
+
+        val token = pairingToken(tokenArgument)
         val paired = runBlocking {
             val result = pairing.exchange(url, token, "live-$scope-test")
             try {
@@ -56,13 +67,15 @@ internal class LivePbxFixture {
             }
             result
         }
-        return Retrofit.Builder().baseUrl(url)
+        return retrofit { paired.token }
+    }
+
+    fun retrofit(token: () -> String?): Retrofit = Retrofit.Builder().baseUrl(url)
             .client(trustedClient().addInterceptor { chain ->
                 chain.proceed(chain.request().newBuilder()
-                    .header("Authorization", "Bearer ${paired.token}")
+                    .apply { token()?.let { header("Authorization", "Bearer $it") } }
                     .header("Accept", "application/json").build())
             }.build())
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
-    }
 }

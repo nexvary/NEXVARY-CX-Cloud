@@ -20,6 +20,8 @@ A live ring group rollback restored the saved group and loaded bridge, then appl
 
 CX02-016 advances to Verified with live validation of business hours, ring groups, IVR destinations, managed queues and dialplan conditions and actions. CX02-017 advances to Verified with live restoration and retry for IVR, ring groups, managed queues and dialplan rules. Both criteria used tenant-scoped application, loaded switch and SIP/RTP evidence. [Managed queue publication](engineering/CURRENT-ACCEPTANCE.md#cx02-016-and-cx02-017-managed-queue-publication) · [Dialplan rule publication](engineering/CURRENT-ACCEPTANCE.md#cx02-016-and-cx02-017-dialplan-rule-publication)
 
+CX07-018 has live HTTPS evidence for authenticator replacement and concurrent web session expiry. The Android emulator receipt is pending. [Session acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-018-https-sessions-after-authenticator-replacement)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |

@@ -146,6 +146,12 @@ Scoped web device inventory and revocation passed.
 
 Concurrent authenticator replacement passed.
 
+### CX07-018 HTTPS sessions after authenticator replacement
+
+The live loopback HTTPS fixture uses two Chromium contexts, PostgreSQL, Redis sessions and a disposable test administrator. It checks the session response header against the configured `Secure`, `HttpOnly`, `SameSite`, path, domain and lifetime settings. Recovery sign-in authorizes replacement. The requesting browser keeps access under a rotated session, its former cookie and the other browser's session are rejected on their next protected requests, and signing in with the new authenticator restores access. The ordinary mobile token stays valid, while the outstanding management pairing grant and the existing management device token are rejected on their next requests.
+
+The first live run returned HTTP 429 on MFA recovery after issuing management pairing grants. MFA verification now uses a distinct throttle bucket with its existing six-attempt limit. The rerun proved recovery without crossing that limit. The Docker test also enrolls and persists an actual Android management device, asserts its next HTTP 401 and re-pair prompt after replacement, and uses a fresh grant to restore device management. The Android emulator receipt completes this criterion. [Live fixture](../../scripts/qa-live-auth.mjs) · [Docker workflow](../../.github/workflows/docker-integration-test.yml)
+
 ## M05 Android device inventory and recovery
 
 Native device inventory and recovery passed on an emulator.

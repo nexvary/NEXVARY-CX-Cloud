@@ -60,7 +60,7 @@ Route::middleware(['installed'])->group(function () {
 
     // MFA
     Route::get('/mfa',  [MfaController::class, 'show'])->middleware(['auth', AuthenticateBrowserSession::class])->name('mfa');
-    Route::post('/mfa', [MfaController::class, 'verify'])->middleware(['auth', AuthenticateBrowserSession::class, 'throttle:6,1'])->name('mfa.verify');
+    Route::post('/mfa', [MfaController::class, 'verify'])->middleware(['auth', AuthenticateBrowserSession::class, 'throttle:6,1,mfa-verify:'])->name('mfa.verify');
 
     // Password reset
     Route::get('/forgot-password',         [PasswordResetController::class, 'showForgotForm'])->name('password.request');
