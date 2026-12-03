@@ -95,6 +95,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('/call-freeze/gateway',                  [CallFreezeController::class, 'activateGateway'])->middleware(RequireLocalPbx::class)->name('call_freeze.gateway');
         Route::post('/call-freeze/{freeze}/deactivate',      [CallFreezeController::class, 'deactivate'])->whereUuid('freeze')->middleware(RequireLocalPbx::class)->name('call_freeze.deactivate');
 
+        Route::patch('/fraud-protection/policy', [\App\Http\Controllers\Admin\OutboundPolicyController::class, 'update'])
+            ->middleware(RequireLocalPbx::class)->name('fraud_protection.policy');
+
         Route::get('/maintenance/export', [\App\Http\Controllers\Admin\GuideController::class, 'exportDiagnostics'])
             ->middleware('throttle:6,1,diagnostics-export:')->name('diagnostics.export');
         Route::patch('/security/retention', [\App\Http\Controllers\Admin\AuditRetentionController::class, 'update'])
@@ -417,4 +420,6 @@ Route::prefix('webhooks')->name('webhooks.')->group(function () {
     Route::post('/telnyx', [SmsController::class, 'webhook'])->name('telnyx');
     Route::post('/freeswitch/cdr', [\App\Http\Controllers\Webhooks\FreeSwitchCdrController::class, 'store'])
         ->name('freeswitch.cdr');
+    Route::post('/freeswitch/outbound-admission', \App\Http\Controllers\Webhooks\OutboundAdmissionController::class)
+        ->name('freeswitch.outbound_admission');
 });

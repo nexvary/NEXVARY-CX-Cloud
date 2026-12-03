@@ -26,7 +26,7 @@ CX07-005 advances to Verified. Hosted Android pairing, inventory, revocation and
 
 CX07-003 remains Partial. The operator consultation API requires its explicit bearer ability and verifies the current role and tenant. The isolated switch maintained the active bridge after denied requests. Focused PostgreSQL checks cover platform service controls, user and role management, and tenant audit operations. Broader per-action ACL acceptance remains open. [Role and token acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-003-operator-role-ownership-and-token-scope)
 
-CX07-016 and CX13-008 remain Partial. The isolated switch blocked one managed gateway and continued the same tenant's alternate route and the other tenant's active call. A fresh TOTP authorized the lift and the selected route carried media again. [Gateway freeze acceptance](engineering/CURRENT-ACCEPTANCE.md#selective-gateway-freeze-and-authorized-lift)
+CX07-016 and CX13-008 remain Partial. The isolated switch blocked one managed gateway and continued the same tenant's alternate route and the other tenant's active call. A fresh TOTP authorized the lift and the selected route carried media again. Managed destination rules, concurrent admission and spend reservations have live SIP and CDR evidence. [Managed admission](engineering/CURRENT-ACCEPTANCE.md#managed-outbound-admission-and-spending-reservations) · [Gateway freeze acceptance](engineering/CURRENT-ACCEPTANCE.md#selective-gateway-freeze-and-authorized-lift)
 
 | Status | Count |
 | --- | ---: |

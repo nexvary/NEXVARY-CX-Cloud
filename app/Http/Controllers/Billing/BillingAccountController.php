@@ -236,7 +236,9 @@ class BillingAccountController extends Controller
     {
         return bccomp($account->balance ?? '0', '0', 6) !== 0 || $account->charges()->exists() || $account->ledgerEntries()->exists()
             || $account->extensions()->where('tenant_id', $account->tenant_id)->exists()
-            || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists();
+            || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists()
+            || DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+                ->where('billing_account_id', $account->id)->whereNull('hold_released_at')->exists();
     }
 
     private function tenantId(Request $request): string

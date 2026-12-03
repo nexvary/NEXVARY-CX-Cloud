@@ -756,18 +756,31 @@ XML;
         return File::isFile($file) && str_contains(File::get($file), 'nexvary_managed_outbound=true');
     }
 
-    public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload, bool $skipUnchanged = false): void
+    public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload, bool $skipUnchanged = false, ?array $admission = null): void
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid outbound route domain.');
         $directory = "{$this->confDir}/dialplan/{$domain}";
         $path = "{$directory}/nexvary-outbound-routes.xml";
+        $script = "{$directory}/nexvary-outbound-admission.lua";
+        $protected = $admission !== null;
+        $scriptContents = null;
+        if ($protected && $routes !== []) {
+            abort_unless(Str::isUuid($admission['tenant']), 422, 'Invalid outbound admission tenant.');
+            if ($admission['endpoint'] !== null && $admission['credential'] !== null) {
+                $scriptContents = strtr(File::get(resource_path('pbx/outbound-admission.lua')), [
+                    '__TENANT__' => $admission['tenant'],
+                    '__ENDPOINT__' => $admission['endpoint'],
+                    '__CREDENTIAL__' => $admission['credential'],
+                ]);
+            }
+        }
         $extensions = [];
         $hasFallback = count($routes) > 1;
         foreach ($routes as $route) {
             abort_unless(Str::isUuid($route['id']), 422, 'Invalid outbound route identity.');
-            $extensions[] = $this->renderOutboundExtension($route, $hasFallback);
+            $extensions[] = $this->renderOutboundExtension($route, $hasFallback, $protected ? $script : null);
         }
-        $files = [$path => $extensions === [] ? null : $this->wrapOutboundExtensions(implode("\n", $extensions))];
+        $files = [$script => $scriptContents, $path => $extensions === [] ? null : $this->wrapOutboundExtensions(implode("\n", $extensions))];
         foreach ($legacyIds as $id) {
             abort_unless(Str::isUuid($id), 422, 'Invalid outbound route identity.');
             $filename = "nexvary-outbound-{$id}.xml";
@@ -1013,7 +1026,7 @@ XML;
 XML;
     }
 
-    private function renderOutboundExtension(array $route, bool $fallback = false): string
+    private function renderOutboundExtension(array $route, bool $fallback = false, ?string $admissionScript = null): string
     {
         $rawPattern = $route['pattern'] ?? '.*';
         $pattern    = htmlspecialchars($rawPattern, ENT_XML1 | ENT_QUOTES);
@@ -1052,11 +1065,21 @@ XML;
         $billing = $this->renderOutboundBillingGuards($id, $rawPattern, $limits);
         $billingMarker = $limits === [] ? '' : '      <action application="set" data="nexvary_managed_outbound=true"/>'."\n";
 
+        $dialActions = '      <action application="bridge" data="sofia/gateway/'.$gateway.'/'.$prefix.$dialTarget.'"/>';
+        if ($admissionScript !== null) {
+            $script = htmlspecialchars($admissionScript, ENT_XML1 | ENT_QUOTES);
+            $dialActions = <<<XML
+      <action application="set" data="nexvary_outbound_destination={$prefix}{$dialTarget}"/>
+      <action application="set" data="nexvary_outbound_target=sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
+      <action application="lua" data="{$script}"/>
+XML;
+        }
+
         return <<<XML
 {$billing}  <extension name="nexvary-outbound-{$id}"{$continue}>
     <condition field="destination_number" expression="^{$pattern}$">
       <action application="set" data="effective_caller_id_number=\${caller_id_number}"/>
-{$billingMarker}{$bridgePolicy}      <action application="bridge" data="sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
+{$billingMarker}{$bridgePolicy}{$dialActions}
     </condition>
   </extension>
 XML;

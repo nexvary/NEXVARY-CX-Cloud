@@ -4,6 +4,7 @@ namespace App\Services\PBX;
 
 use App\Models\CallFreeze;
 use App\Models\OutboundRoute;
+use App\Models\Tenant;
 use App\Services\Billing\OutboundBillingLimits;
 use Illuminate\Support\Facades\DB;
 
@@ -31,7 +32,14 @@ class OutboundRouteProvisioningService
         $tenantFrozen = $freezes->contains('scope', 'tenant');
         $frozenTrunks = $freezes->where('scope', 'gateway')->whereNotNull('trunk_id')->pluck('trunk_id')->flip();
 
-        $limits = $routes->contains('enabled', true) && !$tenantFrozen ? $this->billingLimits->forTenant($tenantId) : [];
+        $policy = Tenant::query()->findOrFail($tenantId)->settings[OutboundAdmission::POLICY] ?? null;
+        $limits = $routes->contains('enabled', true) && !$tenantFrozen && !($policy['reserve_spending'] ?? false)
+            ? $this->billingLimits->forTenant($tenantId) : [];
+        $admission = $policy === null ? null : [
+            'tenant' => $tenantId,
+            'endpoint' => OutboundAdmission::url(),
+            'credential' => OutboundAdmission::credential($tenantId),
+        ];
         $enabled = $routes->where('enabled', true)->map(fn (OutboundRoute $route) => [
             'id' => $route->id,
             'pattern' => $route->dial_pattern,
@@ -41,6 +49,6 @@ class OutboundRouteProvisioningService
         ] + ($limits === [] ? [] : ['billing_limits' => $limits + ['realm' => $domain]]))->values()->all();
         $legacyIds = array_unique([...$routes->modelKeys(), ...$removedRoutes]);
 
-        $this->config->reconcileOutboundRoutes($domain, $enabled, $legacyIds, $this->switch->reloadDialplan(...), $skipUnchanged);
+        $this->config->reconcileOutboundRoutes($domain, $enabled, $legacyIds, $this->switch->reloadDialplan(...), $skipUnchanged, $admission);
     }
 }

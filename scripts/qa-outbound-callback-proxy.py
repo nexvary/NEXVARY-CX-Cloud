@@ -1,0 +1,42 @@
+"""TLS termination for the disposable FreeSWITCH admission and CDR callbacks."""
+
+import ssl
+import sys
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class CallbackProxy(BaseHTTPRequestHandler):
+    def do_POST(self):
+        paths = ('/webhooks/freeswitch/cdr', '/webhooks/freeswitch/outbound-admission')
+        if self.path.partition('?')[0] not in paths:
+            self.send_error(404)
+            return
+        length = int(self.headers.get('Content-Length', '0'))
+        if not 0 < length <= 1024 * 1024:
+            self.send_error(413)
+            return
+        data = self.rfile.read(length)
+        headers = {key: self.headers[key] for key in ('Content-Type', 'Authorization') if key in self.headers}
+        connection = HTTPConnection(sys.argv[1], int(sys.argv[2]), timeout=4)
+        try:
+            connection.request('POST', self.path, data, headers)
+            result = connection.getresponse()
+            body = result.read()
+            self.send_response(result.status)
+            self.send_header('Content-Type', result.headers.get('Content-Type', 'text/plain'))
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        finally:
+            connection.close()
+
+    def log_message(self, *_args):
+        pass
+
+
+server = ThreadingHTTPServer(('127.0.0.1', int(sys.argv[3])), CallbackProxy)
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(sys.argv[4], sys.argv[5])
+server.socket = tls.wrap_socket(server.socket, server_side=True)
+server.serve_forever()

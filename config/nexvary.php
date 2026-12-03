@@ -35,6 +35,8 @@ return [
         'fax_email_enabled' => env('NEXVARY_FAX_EMAIL_ENABLED', false),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),
+        'admission_secret' => env('NEXVARY_OUTBOUND_ADMISSION_SECRET'),
+        'admission_url' => env('NEXVARY_OUTBOUND_ADMISSION_URL'),
     ],
 
     'billing' => [

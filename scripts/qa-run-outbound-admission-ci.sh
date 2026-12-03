@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+: "${GITHUB_ACTIONS:?Requires an isolated Docker CI runner}"
+compose=(docker compose --env-file deploy/.env)
+app_id=$("${compose[@]}" ps -q app)
+switch_id=$("${compose[@]}" ps -q freeswitch)
+app_ip=$(docker inspect --format '{{with index .NetworkSettings.Networks "nexvary_net"}}{{.IPAddress}}{{end}}' "$app_id")
+[[ -n "$app_ip" && -n "$switch_id" ]]
+fs() {
+    # shellcheck disable=SC2016
+    docker exec "$switch_id" sh -c 'fs_cli -H 127.0.0.1 -p "$FREESWITCH_ESL_PASSWORD" -x "$1"' sh "$1" | tr -d '\r'
+}
+
+private=$(mktemp -d)
+ssl_port=18446
+backend_port=18111
+certificate_path=$(fs 'global_getvar certs_dir')/cacert.pem
+[[ "$certificate_path" == /*/cacert.pem && "$certificate_path" != *[[:space:]]* ]]
+cdr_target=/etc/freeswitch/autoload_configs/xml_cdr.conf.xml
+stage="/tmp/nexvary-outbound-admission-$(openssl rand -hex 8)"
+proxy_pid=''
+restore_cert=false
+install_cert=false
+restore_cdr=false
+curl_was_loaded=$(fs 'module_exists mod_curl')
+cdr_was_loaded=$(fs 'module_exists mod_xml_cdr')
+cleanup() {
+    if [[ -n "$proxy_pid" ]]; then kill "$proxy_pid" 2>/dev/null || true; fi
+    docker exec "$app_id" sh -c 'if [ -f "$1/server.pid" ]; then kill "$(cat "$1/server.pid")" 2>/dev/null || true; fi' sh "$stage" >/dev/null 2>&1 || true
+    if [[ "$restore_cdr" == true ]]; then
+        docker exec "$switch_id" cp -p "$stage/xml_cdr.bak" "$cdr_target" >/dev/null 2>&1 || true
+        if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null 2>&1 || true; fi
+    fi
+    if [[ "$cdr_was_loaded" != true ]]; then fs 'unload mod_xml_cdr' >/dev/null 2>&1 || true; fi
+    if [[ "$curl_was_loaded" != true ]]; then fs 'unload mod_curl' >/dev/null 2>&1 || true; fi
+    if [[ "$restore_cert" == true ]]; then
+        docker exec "$switch_id" cp -p "$stage/ca.bak" "$certificate_path" >/dev/null 2>&1 || true
+    elif [[ "$install_cert" == true ]]; then
+        docker exec "$switch_id" rm -f "$certificate_path" >/dev/null 2>&1 || true
+    fi
+    docker exec "$switch_id" rm -rf "$stage" >/dev/null 2>&1 || true
+    docker exec "$app_id" rm -rf "$stage" >/dev/null 2>&1 || true
+    rm -rf "$private"
+}
+trap cleanup EXIT
+
+export NEXVARY_OUTBOUND_ADMISSION_URL="https://127.0.0.1:$ssl_port"
+export APP_CONFIG_CACHE="$stage/fixture-config.php"
+NEXVARY_OUTBOUND_ADMISSION_SECRET=$(openssl rand -hex 32)
+NEXVARY_CDR_SECRET=$(openssl rand -hex 32)
+export NEXVARY_OUTBOUND_ADMISSION_SECRET NEXVARY_CDR_SECRET
+printf '::add-mask::%s\n' "$NEXVARY_OUTBOUND_ADMISSION_SECRET" "$NEXVARY_CDR_SECRET"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$private/key.pem" -out "$private/ca.pem" >/dev/null 2>&1
+chmod 644 "$private/ca.pem"
+docker exec "$switch_id" install -m 0755 -d "$stage"
+"${compose[@]}" exec -T app mkdir -m 755 "$stage"
+if docker exec "$switch_id" test -f "$certificate_path"; then
+    docker exec "$switch_id" cp -p "$certificate_path" "$stage/ca.bak"
+    restore_cert=true
+fi
+install_cert=true
+docker cp "$private/ca.pem" "$switch_id:$certificate_path"
+docker exec "$switch_id" chmod 644 "$certificate_path"
+docker cp "$private/ca.pem" "$switch_id:$stage/ca.pem"
+docker cp "$private/ca.pem" "$app_id:$stage/ca.pem"
+"${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_CDR_SECRET -e "APP_URL=$NEXVARY_OUTBOUND_ADMISSION_URL" \
+    -e "FREESWITCH_CONF_DIR=$stage" app php artisan nexvary:pbx:write-cdr-config --ca-file="$stage/ca.pem"
+docker exec "$switch_id" cp -p "$cdr_target" "$stage/xml_cdr.bak"
+restore_cdr=true
+docker exec -u nexvary "$app_id" cat "$stage/autoload_configs/xml_cdr.conf.xml" | docker exec -i "$switch_id" \
+    sh -ec 'umask 077; cat >"$1/cdr.xml"; install -o 0 -g 2000 -m 0640 "$1/cdr.xml" "$2"' sh "$stage" "$cdr_target"
+
+if [[ "$curl_was_loaded" != true ]]; then fs 'load mod_curl' >/dev/null; fi
+if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null; else fs 'load mod_xml_cdr' >/dev/null; fi
+[[ $(fs 'module_exists mod_curl') == true && $(fs 'module_exists mod_xml_cdr') == true ]]
+"${compose[@]}" exec -d -T -e APP_CONFIG_CACHE -e NEXVARY_CDR_SECRET -e NEXVARY_OUTBOUND_ADMISSION_SECRET \
+    -e NEXVARY_OUTBOUND_ADMISSION_URL -e PHP_CLI_SERVER_WORKERS=4 app \
+    sh -c 'echo "$$" > "$1/server.pid"; exec php -S "0.0.0.0:$2" -t public public/index.php' sh "$stage" "$backend_port"
+python3 scripts/qa-outbound-callback-proxy.py "$app_ip" "$backend_port" "$ssl_port" "$private/ca.pem" "$private/key.pem" &
+proxy_pid=$!
+for _ in {1..25}; do
+    status=$(curl --silent --max-time 2 --cacert "$private/ca.pem" --output /dev/null --write-out '%{http_code}' \
+        --data 'check=ready' "$NEXVARY_OUTBOUND_ADMISSION_URL/webhooks/freeswitch/outbound-admission" || true)
+    [[ "$status" != 401 ]] || break
+    sleep .25
+done
+[[ "$status" == 401 ]]
+bash scripts/qa-live-outbound-admission.sh

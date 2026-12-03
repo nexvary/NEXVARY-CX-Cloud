@@ -8,6 +8,7 @@ use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\Trunk;
+use App\Services\Billing\RatingEngine;
 use App\Services\PBX\FaxInbox;
 use App\Services\PBX\FaxOutbox;
 use App\Services\PBX\FusionPbxConfigService;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 
 class FreeSwitchCdrController extends Controller
 {
-    public function store(Request $request, FaxInbox $fax, FaxOutbox $outbox): Response
+    public function store(Request $request, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating): Response
     {
         $secret = (string) config('nexvary.freeswitch.cdr_secret');
         abort_if($secret === '', 503, 'CDR ingestion is disabled.');
@@ -70,7 +71,7 @@ class FreeSwitchCdrController extends Controller
         $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
         $recording = rawurldecode((string) $vars->record_path);
 
-        DB::table('call_records')->insertOrIgnore([
+        $record = [
             'id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
             'uuid' => strtolower($uuid),
@@ -91,7 +92,34 @@ class FreeSwitchCdrController extends Controller
             'recording_path' => Str::substr(str_replace("\0", '', $recording), 0, 255) ?: null,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+
+        if ($managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
+            $heldAccount = DB::transaction(function () use ($tenant, $record, $billsec) {
+                Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+                $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+                    ->where('call_uuid', $record['uuid']);
+                $held = $reservations->first();
+                if ($held !== null) {
+                    $record['extension_id'] = Extension::forTenant($tenant->id)->whereKey($held->extension_id)->value('id');
+                    $record['destination_number'] = $held->destination;
+                    $record['billing_account_id'] = $held->billing_account_id ?? $record['billing_account_id'];
+                    $final = ['ended_at' => $record['ended_at']];
+                    if ($held->billing_account_id === null || $billsec === 0) {
+                        $final['hold_released_at'] = now();
+                    }
+                    $reservations->whereNull('ended_at')->update($final);
+                }
+                DB::table('call_records')->insertOrIgnore($record);
+
+                return $billsec > 0 && $held?->hold_released_at === null ? $held?->billing_account_id : null;
+            });
+            if ($heldAccount !== null) {
+                $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
+            }
+        } else {
+            DB::table('call_records')->insertOrIgnore($record);
+        }
 
         if ($direction === 'outbound') {
             $outbox->finish($tenant, $uuid, $end, $vars);

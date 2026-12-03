@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# shellcheck source=scripts/qa-sip-call-fixture.sh
+source scripts/qa-sip-call-fixture.sh
+if [[ -z ${QA_SIP_FS_CONTAINER:-} ]]; then
+    app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e NEXVARY_CDR_SECRET app)
+fi
+run=$(openssl rand -hex 6)
+fixture() { run_app_fixture scripts/qa-live-outbound-admission.php "$1" "$run" "${2:-}"; }
+gateways() { run_app_fixture scripts/qa-live-gateway-freeze.php "$1" "$run"; }
+cleanup() {
+    cleanup_calls
+    fixture cleanup >/dev/null
+    gateways cleanup >/dev/null
+}
+trap cleanup EXIT
+stage=prepare
+trap 'printf "Outbound admission failed during %s at line %s.\n" "$stage" "$LINENO" >&2' ERR
+
+gateways setup
+fixture prepare
+
+peer() {
+    local port=$1 media=$2 count=$3 scenario="$test_dir/endpoint-$1.xml"
+    local -a endpoint_command=("${client[@]}" sipp)
+    if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
+        endpoint_command=("${client[@]}" sh -c 'echo "$$" > "$1"; shift; exec "$@"' sh "$test_dir/endpoint-$port.pid" sipp)
+    fi
+    sed "s|__TONE__|$test_dir/550.ulaw|" "$4" > "$scenario"
+    "${endpoint_command[@]}" -aa -sf "$scenario" -i 127.0.0.1 -mi 127.0.0.1 -bind_local \
+        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" -m "$count" -t u1 -timeout 130 -nostdin \
+        >"$test_dir/peer-$port.log" 2>&1 &
+    pids+=("$!")
+    for _ in {1..30}; do
+        [[ -z $("${client[@]}" ss -Hlun "sport = :$port") ]] || return 0
+        sleep .1
+    done
+    return 1
+}
+
+call() {
+    local site=$1 number=$2 port=$3 media=$4 result=$5 domain="ci-tenant-$1.pbx.test" password=$CI_SIP_PASS_A
+    local scenario="$test_dir/caller-$port.xml"
+    [[ "$site" == a ]] || password=$CI_SIP_PASS_B
+    if [[ "$result" == bridge ]]; then
+        sed -e "s|__TONE__|$test_dir/660.ulaw|" -e "s|__ANSWERED__|$test_dir/answered-$port|" \
+            -e "s|__REJECTED__|$test_dir/denied-$port|" -e 's/timeout="15000"/timeout="80000"/' \
+            -e '/<recv response="404"/i\  <recv response="403" optional="true" response_txn="authenticated" next="rejected" />' \
+            -e '/<recv response="\(404\|408\|480\)"/d' \
+            scripts/qa-ringing-pickup-uac.xml > "$scenario"
+    else
+        sed -e "s/response=\"603\"/response=\"$result\"/" \
+            -e '/<recv response="100" optional="true" response_txn="authenticated"/a\  <recv response="180" optional="true" response_txn="authenticated" />' \
+            scripts/qa-blacklist-uac.xml > "$scenario"
+    fi
+    "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
+        -cid_str "nexvary-admission-$run-$port@fixture.test" -key caller 1001 -key domain "$domain" -s "$number" \
+        -au 1001 -ap "$password" -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" \
+        -m 1 -t u1 -timeout 90 -nostdin -trace_err -error_file "$test_dir/caller-$port.errors" >"$test_dir/caller-$port.log" 2>&1 &
+    call_pid=$!
+    pids+=("$call_pid")
+    if [[ "$result" != bridge ]]; then
+        wait "$call_pid"
+    fi
+}
+
+wait_for() {
+    local attempt
+    for attempt in {1..35}; do
+        if "$@"; then return 0; fi
+        sleep .2
+    done
+    return 1
+}
+
+find_caller() {
+    local id channel
+    id="nexvary-admission-$run-$1@fixture.test"
+    while read -r channel; do
+        if [[ $(fs "uuid_getvar $channel sip_call_id") == "$id" ]]; then
+            caller=$channel
+            gateway=$(fs "uuid_getvar $caller signal_bond")
+            [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]] || return 1
+            channels+=("$caller" "$gateway")
+            return 0
+        fi
+    done < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
+    return 1
+}
+
+race_decided() {
+    [[ -f "$test_dir/answered-5670" && -f "$test_dir/denied-5672" ]] ||
+    [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
+}
+
+peer 5610 9700 2 scripts/qa-parking-endpoint.xml
+peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
+peer 5614 9708 1 scripts/qa-parking-endpoint.xml
+stage=destination
+call a 5842 5668 9712 403
+echo 'Outbound admission denied the blocked destination with SIP 403.'
+
+stage=simultaneous
+call a 5841 5670 9716 bridge
+first_pid=$call_pid
+call a 5841 5672 9720 bridge
+second_pid=$call_pid
+wait_for race_decided
+winner=5670
+if [[ -f "$test_dir/answered-5672" ]]; then winner=5672; fi
+wait_for find_caller "$winner"
+selected=$caller selected_gateway=$gateway
+verify_media "$selected" "$selected_gateway" 'Admitted caller after concurrent attempts'
+fixture retry-same
+echo 'Concurrent attempts admitted one caller and rejected one; same-call retry preserved a single spending hold.'
+
+stage=spending-and-isolation
+fixture raise-limit
+call a 5841 5674 9724 403
+call b 5841 5676 9728 bridge
+other_pid=$call_pid
+wait_for test -f "$test_dir/answered-5676"
+wait_for find_caller 5676
+foreign=$caller foreign_gateway=$gateway
+verify_media "$foreign" "$foreign_gateway" 'Other tenant while the first holds funds'
+[[ $(fs "uuid_kill $selected NORMAL_CLEARING") == +OK* ]]
+wait "$first_pid" "$second_pid"
+wait_for fixture completed 1
+echo 'Spending denied another call with a free slot and released after the admitted call posted its CDR debit.'
+
+stage=unanswered-release
+call a 5843 5678 9732 486
+wait_for fixture failed
+stage=fresh-retry
+call a 5841 5680 9736 bridge
+retry_pid=$call_pid
+wait_for test -f "$test_dir/answered-5680"
+wait_for find_caller 5680
+verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
+[[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
+wait "$retry_pid"
+wait_for fixture completed 2
+[[ $(fs "uuid_kill $foreign NORMAL_CLEARING") == +OK* ]]
+wait "$other_pid"
+echo 'The unanswered CDR released the hold without a debit; a fresh call carried RTP and settled once.'

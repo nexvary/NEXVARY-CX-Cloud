@@ -36,7 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        $middleware->validateCsrfTokens(except: ['webhooks/freeswitch/cdr', 'webhooks/telnyx']);
+        $middleware->validateCsrfTokens(except: ['webhooks/freeswitch/cdr', 'webhooks/freeswitch/outbound-admission', 'webhooks/telnyx']);
 
         $middleware->alias([
             'installed'     => EnsureInstalled::class,

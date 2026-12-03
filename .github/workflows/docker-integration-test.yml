@@ -51,6 +51,9 @@ on:
       - 'scripts/qa-blacklist-uac.xml'
       - 'scripts/qa-live-gateway-edits.*'
       - 'scripts/qa-live-gateway-freeze.*'
+      - 'scripts/qa-live-outbound-admission.*'
+      - 'scripts/qa-run-outbound-admission-ci.sh'
+      - 'scripts/qa-outbound-callback-proxy.py'
       - 'scripts/qa-gateway-transport.py'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ivr-rtp-endpoint.xml'
@@ -110,6 +113,9 @@ on:
       - 'scripts/qa-blacklist-uac.xml'
       - 'scripts/qa-live-gateway-edits.*'
       - 'scripts/qa-live-gateway-freeze.*'
+      - 'scripts/qa-live-outbound-admission.*'
+      - 'scripts/qa-run-outbound-admission-ci.sh'
+      - 'scripts/qa-outbound-callback-proxy.py'
       - 'scripts/qa-gateway-transport.py'
       - 'scripts/qa-ivr-endpoint.xml'
       - 'scripts/qa-ivr-rtp-endpoint.xml'
@@ -803,6 +809,11 @@ jobs:
           name: gateway-freeze-results
           path: ${{ runner.temp }}/gateway-freeze-results.txt
           if-no-files-found: ignore
+
+      - name: Test — Outbound call admission and spending reservations
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-run-outbound-admission-ci.sh
 
       # ── Real SIP call test: 1001 → 1002 through FreeSWITCH routing ──────────
       # Two sipp instances: one UAC (1001) and one UAS (1002).
