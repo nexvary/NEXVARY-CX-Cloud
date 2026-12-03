@@ -397,3 +397,7 @@ The V1 requirement covers managed distribution, strategy-appropriate fairness an
 The comparable second round waits for wrap-up to expire between calls. It must follow actual idle history while all three agents are eligible. A separate case holds two simultaneous bridges to different agents in the same tenant. CI preserves the Android and ESL results when the queue step fails, then applies the recorded queue outcome to the overall result.
 
 The Composer audit for `9092502` reported one advisory in the locked Laravel 12.73.0 framework. The corrective batch updates Laravel alone to 12.74.0 and synchronizes the PHP runtime inventory. The locked Composer audit and all three runtime inventory comparisons pass locally. [Hosted advisory check](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47032072985/job/143999091759)
+
+### V1 deferred status reconciliation
+
+The audit at `977c7a8` found 35 stale statuses among 151 deferred requirements. The deferred table now follows the engineering register. The matrix check validates each derived status, group ownership, uniqueness, and coverage across all 226 IDs. The 75 required V1 IDs and both verification totals retain their recorded acceptance status.

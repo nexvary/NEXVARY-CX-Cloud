@@ -6,7 +6,7 @@ const baseline = [18, 25, 15, 17, 9, 12, 19, 16, 13, 26, 13, 18, 25];
 const statuses = ['Missing', 'Partial', 'Implemented', 'Verified', 'Blocked'];
 const matrix = readFileSync(new URL('../docs/FEATURE-PARITY.md', import.meta.url), 'utf8');
 const lines = matrix.split('\n');
-const requirements = new Set();
+const requirements = new Map();
 const groups = new Set();
 const counts = new Map(statuses.map(status => [status, 0]));
 
@@ -23,7 +23,7 @@ for (const line of lines.filter(line => /^\| CX\d{2} \|/.test(line))) {
             const id = entry.trim();
             assert.ok(/^CX\d{2}-\d{3}$/.test(id) && id.startsWith(group + '-'), `Invalid identifier ${id} in ${group}`);
             assert.ok(!requirements.has(id), `Duplicate requirement identifier ${id}`);
-            requirements.add(id);
+            requirements.set(id, status);
             counts.set(status, counts.get(status) + 1);
         }
     }
@@ -58,3 +58,22 @@ for (const line of release.split('\n').filter(line => /^\| CX\d{2}-\d{3} \|/.tes
 assert.equal(releaseIds.size, 75, 'The V1 matrix must preserve all 75 required rows.');
 assert.ok(release.includes(`${releaseCounts.Verified} Verified and ${releaseCounts.Partial} Partial`), 'V1 summary counts differ from the required rows.');
 console.log(`V1 matrix checked. ${releaseCounts.Verified} Verified and ${releaseCounts.Partial} Partial.`);
+
+const deferredHeading = '\n## Deferred from the standalone V1 gate\n';
+const deferredStart = release.indexOf(deferredHeading);
+assert.ok(deferredStart !== -1, 'Missing the deferred V1 requirements section.');
+const [deferredSection] = release.slice(deferredStart + deferredHeading.length).split('\n## ');
+const deferredIds = new Set();
+for (const line of deferredSection.split('\n').filter(row => /^\| CX\d{2} \|/.test(row))) {
+    const [group, status, ids] = line.split('|').slice(1, -1).map(column => column.trim());
+    assert.ok(groups.has(group) && statuses.includes(status) && ids, `Invalid deferred row for ${group}`);
+    for (const entry of ids.split(',')) {
+        const id = entry.trim();
+        assert.ok(requirements.has(id) && id.startsWith(`${group}-`), `Invalid deferred identifier ${id} in ${group}`);
+        assert.ok(!releaseIds.has(id) && !deferredIds.has(id), `Duplicate required or deferred identifier ${id}`);
+        assert.equal(status, requirements.get(id), `Deferred status differs from the engineering register for ${id}`);
+        deferredIds.add(id);
+    }
+}
+assert.equal(deferredIds.size + releaseIds.size, requirements.size, 'The V1 scope must account for all engineering requirements.');
+console.log(`Deferred V1 matrix checked. ${deferredIds.size} IDs match the engineering register.`);
