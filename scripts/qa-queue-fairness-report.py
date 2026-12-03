@@ -29,7 +29,7 @@ def report(root):
     counts = collections.defaultdict(lambda: collections.Counter(offers=0, answers=0))
     waits = collections.defaultdict(list)
     offer_waits = collections.defaultdict(list)
-    observed_busy = None
+    busy_waits = None
     rotations = []
     for label, tenant, call in cases:
         history = sorted(events[call])
@@ -65,21 +65,23 @@ def report(root):
             require(len(failures) == 1 and failures[0][4] == 'USER_BUSY'
                     and agents[tenant][failures[0][3]] == '1002' and len(offers) == 2,
                     'The first-choice busy offer did not fall back exactly once.')
-            observed_busy = (failures[0][0] - joined) // 1000
+            busy_waits = ((failures[0][0] - joined) // 1000, (answers[0][0] - failures[0][0]) // 1000)
+            require(busy_waits[1] >= 0, 'The fallback answer preceded the busy rejection.')
         else:
             require(len(offers) == 1, f'{label}: made an offer to a busy or unavailable agent.')
 
     expected = {'fair-1-1', 'fair-1-2', 'fair-1-3', 'fair-2-1', 'fair-2-2', 'fair-2-3',
-                'rejected', 'held', 'waiting', 'foreign', 'recovered', 'recovered-other'}
-    require(set(actual) == expected and len(cases) == len(expected) + 2 and observed_busy is not None,
+                'rejected', 'held', 'waiting', 'foreign', 'recovered', 'recovered-other', 'parallel-first', 'parallel-second'}
+    require(set(actual) == expected and len(cases) == len(expected) + 2 and busy_waits is not None,
             'The reproducible queue call batch is incomplete.')
+    require(actual['parallel-first'] != actual['parallel-second'], 'Simultaneous calls reached the same agent.')
     require(rotations[:3] == rotations[3:] and rotations[0] == '1002' and len(set(rotations)) == 3,
             'The comparable batches did not select by priority tie-break then oldest idle.')
     for number, label in [('1002', 'A1'), ('5296', 'A2'), ('5297', 'A3')]:
         print(f'{label}: {counts[number]["offers"]} offers, {counts[number]["answers"]} answers, '
               f'offer waits {offer_waits[number]} ms, answer waits {waits[number]} ms.')
-    print(f'Busy rejection observed at {observed_busy} ms, with one fallback answer.')
-    print('12 completed SIP/RTP/CDR calls, one abandonment and one interrupted waiter. Both tenants recovered.')
+    print(f'Busy rejection observed at {busy_waits[0]} ms, with one fallback answer after {busy_waits[1]} ms.')
+    print(f'{len(expected)} completed SIP/RTP/CDR calls, one abandonment and one interrupted waiter. Both tenants recovered.')
 
 
 if __name__ == '__main__':

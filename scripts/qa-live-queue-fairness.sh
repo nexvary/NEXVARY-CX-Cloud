@@ -163,6 +163,7 @@ for round in 1 2; do
         enqueue "$label" a
         answered "$label" a "$expect"
         completed "$label" a
+        if ((round == 2 && turn < 3)); then sleep 6; fi
     done
     sleep 6
 done
@@ -199,6 +200,7 @@ completed waiting a
 phase=outage-and-recovery
 fixture presence a 5297 logout
 enqueue interrupted a
+[[ $(fs "uuid_exists ${callers[interrupted]}") == true ]]
 if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
     docker restart "$QA_SIP_FS_CONTAINER" >/dev/null
 else
@@ -220,6 +222,21 @@ completed recovered a
 enqueue recovered-other b
 answered recovered-other b 1002
 completed recovered-other b
+
+phase=two-simultaneous-answers
+fixture status a 5296 available
+register a 1002 550
+register a 5296 660
+sleep 6
+enqueue parallel-first a
+answered parallel-first a '1002|5296'
+other=5296
+if [[ ${peers[parallel-first]} == 5296 ]]; then other=1002; fi
+enqueue parallel-second a
+answered parallel-second a "$other"
+[[ $(fs "uuid_exists ${callers[parallel-first]}") == true ]]
+completed parallel-second a
+completed parallel-first a
 
 phase=evidence
 python3 scripts/qa-queue-fairness-report.py "$test_dir"

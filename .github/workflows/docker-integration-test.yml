@@ -1450,7 +1450,9 @@ jobs:
         run: bash scripts/qa-live-managed-queue.sh
 
       - name: Test — Managed queue fairness and tenant-scoped CDR
+        id: queue-fairness
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        continue-on-error: true
         timeout-minutes: 7
         env:
           QA_QUEUE_FAIRNESS_LAB: isolated-ci
@@ -1747,3 +1749,9 @@ jobs:
           sudo systemctl restart docker
           wait_for_esl
           probe
+
+      - name: Require the managed queue fairness result
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        env:
+          QUEUE_FAIRNESS_OUTCOME: ${{ steps.queue-fairness.outcome }}
+        run: test "$QUEUE_FAIRNESS_OUTCOME" = success
