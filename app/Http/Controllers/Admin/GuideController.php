@@ -100,10 +100,10 @@ class GuideController extends Controller
                 $tenantId = $this->resolveEffectiveTenantId();
                 $query = DB::table('audit_logs');
                 if ($tenantId !== null) {
+                    $tenant = Tenant::where('status', 'active')->findOrFail($tenantId);
                     $query->where('tenant_id', $tenantId);
-                    $tenant = Tenant::where('status', 'active')->find($tenantId);
-                    $auditExportAvailable = $tenant !== null;
-                    if ($tenant !== null && $user->isPlatformAdministrator()) {
+                    $auditExportAvailable = true;
+                    if ($user->isPlatformAdministrator()) {
                         $auditRetention = ['hold' => $tenant->audit_details_hold, 'days' => $tenant->audit_details_days];
                     }
                 } else {
@@ -196,7 +196,7 @@ class GuideController extends Controller
         abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         $request->validate([
-            'tenant_id' => ['required', 'uuid', Rule::exists('tenants', 'id')],
+            'tenant_id' => ['required', 'uuid', Rule::exists('tenants', 'id')->where('status', 'active')->whereNull('deleted_at')],
         ]);
 
         session(['admin_selected_tenant_id' => $request->input('tenant_id')]);

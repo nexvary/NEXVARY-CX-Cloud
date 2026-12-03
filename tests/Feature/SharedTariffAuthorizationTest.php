@@ -55,7 +55,7 @@ it('allows tenant administrators to read shared tariffs and reserves standalone 
 });
 
 it('keeps public health available and restricts detailed PBX diagnostics to the platform', function () {
-    $this->mock(FreeSwitchService::class)->shouldReceive('healthCheck')->once()->andReturn([
+    $this->mock(FreeSwitchService::class)->shouldReceive('healthCheck')->twice()->andReturn([
         'status' => 'ok', 'version' => 'synthetic version', 'active_calls' => 7,
     ]);
     $this->getJson('/api/health')->assertOk()->assertJsonPath('status', 'ok');
@@ -64,4 +64,13 @@ it('keeps public health available and restricts detailed PBX diagnostics to the 
     $this->actingAs($this->tenantAdmin)->getJson('/api/pbx/status')->assertForbidden();
     $this->actingAs($this->owner)->getJson('/api/pbx/status')->assertOk()
         ->assertJsonPath('active_calls', 7);
+
+    auth()->forgetGuards();
+    foreach ([[$this->owner, ['mobile']], [$this->owner, ['*']], [$this->tenantAdmin, ['pbx.diagnostics.read']]] as [$actor, $abilities]) {
+        $token = $actor->createToken('diagnostics fixture', $abilities)->plainTextToken;
+        $this->withToken($token)->getJson('/api/pbx/status')->assertForbidden();
+        auth()->forgetGuards();
+    }
+    $token = $this->owner->createToken('scoped diagnostics fixture', ['pbx.diagnostics.read'])->plainTextToken;
+    $this->withToken($token)->getJson('/api/pbx/status')->assertOk()->assertJsonPath('active_calls', 7);
 });

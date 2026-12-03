@@ -7,6 +7,7 @@ use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class StatusController extends Controller
 {
@@ -22,7 +23,10 @@ class StatusController extends Controller
 
     public function pbxStatus(Request $request): JsonResponse
     {
-        abort_unless($request->user()->isPlatformAdministrator(), 403);
+        $user = $request->user();
+        abort_unless($user->isPlatformAdministrator(), 403);
+        $token = $user->currentAccessToken();
+        abort_if($token instanceof PersonalAccessToken && !in_array('pbx.diagnostics.read', $token->abilities ?? [], true), 403);
         abort_if($request->hasSession() && $request->session()->get('mfa_pending'), 403);
 
         return response()->json($this->pbx->healthCheck());

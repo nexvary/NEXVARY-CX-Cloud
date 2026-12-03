@@ -47,4 +47,11 @@ it('retains the organization recorded at the event and exports only safe metadat
         ->where('auditExportAvailable', false)->has('records.data', 1)->where('records.data.0.action', 'historical.event'));
     $this->get($export)->assertForbidden();
     $this->withSession(['admin_selected_tenant_id' => $first->id])->get($export)->assertOk();
+
+    $first->update(['status' => 'suspended']);
+    $this->get($view)->assertNotFound();
+    $this->get($export)->assertForbidden();
+    $this->postJson(route('admin.select_tenant'), ['tenant_id' => $first->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+    $this->assertDatabaseCount('audit_logs', 4);
 });

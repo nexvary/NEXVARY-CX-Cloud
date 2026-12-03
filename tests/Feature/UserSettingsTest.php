@@ -92,15 +92,26 @@ it('keeps equal group names and member changes isolated across organizations', f
 
     $group = TenantUserGroup::create(['tenant_id' => $tenant->id, 'name' => 'Dispatch', 'role' => 'agent']);
     $foreign = TenantUserGroup::create(['tenant_id' => $other->id, 'name' => 'Dispatch', 'role' => 'admin']);
+    $foreignMember = User::factory()->create(['tenant_id' => $other->id])->assignRole('admin');
     $this->actingAs($admin)->get('/settings/users')->assertInertia(fn ($page) => $page
         ->has('groups', 1)->where('groups.0.id', $group->id));
     $this->patch("/settings/users/{$admin->id}/membership", ['group_id' => $foreign->id])->assertForbidden();
+    $this->patch("/settings/users/{$foreignMember->id}/membership", ['tenant_role' => 'agent'])->assertForbidden();
+    $this->patch("/settings/users/groups/{$foreign->id}", ['name' => 'Renamed', 'role' => 'agent'])->assertForbidden();
+    $this->delete("/settings/users/groups/{$foreign->id}")->assertForbidden();
+
+    auth()->forgetGuards();
+    $token = $owner->createToken('unrelated mobile fixture', ['mobile'])->plainTextToken;
+    $this->withToken($token)->patchJson("/settings/users/{$admin->id}/membership", ['tenant_role' => 'agent'])->assertUnauthorized();
+    $this->deleteJson("/settings/users/groups/{$group->id}")->assertUnauthorized();
 
     $this->actingAs($owner)->patch("/settings/users/{$admin->id}/membership", ['group_id' => $foreign->id])
         ->assertSessionHasErrors('group_id');
     $this->patch("/settings/users/{$admin->id}/membership", ['tenant_role' => 'superadmin'])
         ->assertSessionHasErrors('tenant_role');
     expect($admin->fresh()->group_id)->toBeNull()->and($admin->fresh()->getRoleNames()->all())->toBe(['admin']);
+    expect($foreignMember->fresh()->getRoleNames()->all())->toBe(['admin'])
+        ->and($foreign->fresh()->name)->toBe('Dispatch')->and($foreign->fresh()->role)->toBe('admin');
 
     expect(fn () => $admin->forceFill(['group_id' => $foreign->id])->save())->toThrow(QueryException::class);
 });

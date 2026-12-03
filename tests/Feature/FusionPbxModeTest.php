@@ -181,19 +181,34 @@ it('shows unavailable instead of zero when ESL cannot be reached', function () {
         ->where('pbx.active_calls', null));
 });
 
-it('denies a tenant administrator the standalone host-wide restart', function () {
+it('gives tenant administrators availability without host details or restart authority', function () {
     config(['nexvary.freeswitch.fusionpbx' => false]);
     $tenantAdmin = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
     $tenantAdmin->assignRole(Role::findOrCreate('admin', 'web'));
+    $other = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $other->assignRole('admin');
+    $agent = User::factory()->create(['tenant_id' => $tenantAdmin->tenant_id]);
+    $agent->assignRole(Role::findOrCreate('agent', 'web'));
 
     $service = $this->mock(FreeSwitchService::class);
     $service->shouldNotReceive('bgapi');
-    $service->shouldReceive('getStatus')->once()->andReturn(['connected' => false]);
-    $service->shouldReceive('disconnect')->once();
+    $service->shouldReceive('getStatus')->twice()->andReturn([
+        'connected' => true, 'raw' => 'private switch status', 'current_sessions' => 5, 'version' => '1.10.11',
+    ]);
+    $service->shouldReceive('disconnect')->twice();
 
-    $this->actingAs($tenantAdmin)->get('/settings/server')->assertInertia(fn ($page) => $page
-        ->where('canRestart', false));
+    foreach ([$tenantAdmin, $other] as $actor) {
+        $this->actingAs($actor)->get('/settings/server')->assertInertia(fn ($page) => $page
+            ->where('canRestart', false)->where('pbx', ['connected' => true])->where('metrics.freeswitch', true)
+            ->missing('metrics.host')->where('monitoring', null));
+        $this->post('/settings/server/freeswitch/restart')->assertForbidden();
+    }
+    $this->actingAs($agent)->get('/settings/server')->assertForbidden();
     $this->post('/settings/server/freeswitch/restart')->assertForbidden();
+
+    auth()->forgetGuards();
+    $token = fusionPbxAdministrator()->createToken('diagnostics fixture', ['pbx.diagnostics.read'])->plainTextToken;
+    $this->withToken($token)->postJson('/settings/server/freeswitch/restart')->assertUnauthorized();
 });
 
 it('reports an acknowledged standalone restart request to the installation owner', function () {
