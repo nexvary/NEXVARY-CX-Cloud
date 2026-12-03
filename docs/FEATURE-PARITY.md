@@ -2,7 +2,7 @@
 
 This public summary tracks the engineering status of the 226 stable requirement IDs. See the [versioned requirement register](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md), [current acceptance](engineering/CURRENT-ACCEPTANCE.md) and [release gates](ACCEPTANCE-BLOCKERS.md).
 
-**75 / 226 = 33.19%** engineering verification.
+**77 / 226 = 34.07%** engineering verification.
 
 The December 2 integration recovery verified the push workflow results for `c40b43e`. The integrated native Debian 12 sequence, independent custody and the G0.0 effective APP_KEY evidence remain open. No stable requirement status changed in this batch. [Exact-source evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-c40b43e--integration-push-and-native-resumption)
 
@@ -20,16 +20,16 @@ A live ring group rollback restored the saved group and loaded bridge, then appl
 
 CX02-016 advances to Verified with live validation of business hours, ring groups, IVR destinations, managed queues and dialplan conditions and actions. CX02-017 advances to Verified with live restoration and retry for IVR, ring groups, managed queues and dialplan rules. Both criteria used tenant-scoped application, loaded switch and SIP/RTP evidence. [Managed queue publication](engineering/CURRENT-ACCEPTANCE.md#cx02-016-and-cx02-017-managed-queue-publication) · [Dialplan rule publication](engineering/CURRENT-ACCEPTANCE.md#cx02-016-and-cx02-017-dialplan-rule-publication)
 
-CX07-018 has live HTTPS evidence for authenticator replacement and concurrent web session expiry. The Android emulator receipt is pending. [Session acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-018-https-sessions-after-authenticator-replacement)
+CX07-018 advances to Verified. Hosted HTTPS proved authenticator replacement, cookie settings and concurrent session expiry. Android displayed the re-pair prompt and recovered through the pairing screen after the revoked bearer received HTTP 401. [Session acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-018-https-sessions-after-authenticator-replacement)
 
-CX07-005 has live two-tenant API evidence for least-privilege enrollment, scoped inventory, revocation and recovery. The Android pairing screen and inventory receipt is pending. [Device acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-005-live-paired-device-management)
+CX07-005 advances to Verified. Hosted Android pairing, inventory, revocation and re-enrollment matched the live two-tenant API evidence for scoped enrollment, ownership and isolation. [Device acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-005-live-paired-device-management)
 
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |
-| Partial | 110 |
+| Partial | 108 |
 | Implemented | 0 |
-| Verified | 75 |
+| Verified | 77 |
 | Blocked | 4 |
 
 | Group | Missing | Partial | Implemented | Verified | Blocked |
@@ -40,7 +40,7 @@ CX07-005 has live two-tenant API evidence for least-privilege enrollment, scoped
 | CX04 | CX04-015, CX04-016, CX04-017 | CX04-006, CX04-009, CX04-010, CX04-011, CX04-013, CX04-014 | — | CX04-001, CX04-002, CX04-003, CX04-004, CX04-005, CX04-007, CX04-008, CX04-012 | — |
 | CX05 | — | CX05-001, CX05-003, CX05-005, CX05-008, CX05-009 | — | CX05-002, CX05-004, CX05-006, CX05-007 | — |
 | CX06 | CX06-008, CX06-011 | CX06-001, CX06-002, CX06-003, CX06-004, CX06-005, CX06-006, CX06-007, CX06-009, CX06-010 | — | — | CX06-012 |
-| CX07 | CX07-006, CX07-007, CX07-008, CX07-012 | CX07-003, CX07-005, CX07-009, CX07-011, CX07-014, CX07-015, CX07-016, CX07-017, CX07-018, CX07-019 | — | CX07-001, CX07-002, CX07-004, CX07-010, CX07-013 | — |
+| CX07 | CX07-006, CX07-007, CX07-008, CX07-012 | CX07-003, CX07-009, CX07-011, CX07-014, CX07-015, CX07-016, CX07-017, CX07-019 | — | CX07-001, CX07-002, CX07-004, CX07-005, CX07-010, CX07-013, CX07-018 | — |
 | CX08 | CX08-008, CX08-009, CX08-011, CX08-013 | CX08-001, CX08-002, CX08-003, CX08-005, CX08-007, CX08-010, CX08-012, CX08-015, CX08-016 | — | CX08-004, CX08-006, CX08-014 | — |
 | CX09 | CX09-003, CX09-004, CX09-005, CX09-006, CX09-009, CX09-012, CX09-013 | CX09-001, CX09-002, CX09-008, CX09-010, CX09-011 | — | CX09-007 | — |
 | CX10 | CX10-016, CX10-022, CX10-024 | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-017, CX10-018, CX10-019, CX10-020, CX10-021, CX10-023, CX10-025 | — | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 | CX10-026 |
