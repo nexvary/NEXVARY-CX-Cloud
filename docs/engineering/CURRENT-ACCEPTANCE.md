@@ -156,6 +156,12 @@ The first live run returned HTTP 429 on MFA recovery after issuing management pa
 
 Native device inventory and recovery passed on an emulator.
 
+### CX07-005 Live paired device management
+
+The two-tenant HTTPS fixture issues server-generated grants with the current password and TOTP. Ordinary devices receive only `mobile`; inventory managers receive only `mobile` and `mobile.devices.manage`. The ordinary token is denied inventory access, and a device manager is denied organization management. Each inventory shows only the owner's devices. A request for a foreign device item is rejected, and revocation of the other tenant's device returns HTTP 404. The other browser session and device remain active after revocation in the owning tenant.
+
+The Android scenario uses the pairing screen's manual QR input, the real inventory dialog and its confirmation button, then requests status with the revoked bearer and expects HTTP 401. A newly issued grant restores device management. The initial API run reproduced a recovery grant hitting the shared request bucket after pairing and revocation. Device management grant issuance now has its own throttle bucket with the existing six-request limit. The focused Android receipt completes interface coverage. [Live fixture](../../scripts/qa-live-auth.mjs) · [Docker workflow](../../.github/workflows/docker-integration-test.yml)
+
 ## M06 Ring-group API checkpoint
 
 Ring-group editing passed scoped web and emulator checks.

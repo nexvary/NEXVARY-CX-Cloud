@@ -1124,16 +1124,16 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Test — HTTPS browser sessions and Android recovery after factor replacement
+      - name: Test — HTTPS sessions and live Android device management
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           playwright_version=$(node -p 'require("./package-lock.json").packages["node_modules/playwright-core"].version')
           npm install --prefix "$RUNNER_TEMP/auth-qa-node" --no-package-lock --ignore-scripts --no-audit --no-fund "playwright-core@$playwright_version"
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/auth-qa-node/node_modules/playwright-core" node_modules/playwright-core
           node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
-          bash scripts/qa-android-live-pbx.sh sessions
+          bash scripts/qa-android-live-pbx.sh auth
 
       - name: Test — Android SIP profiles and interrupted worker recovery
         id: live-android-sip-profiles

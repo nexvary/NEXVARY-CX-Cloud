@@ -355,7 +355,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('/devices/pair/organizations', [\App\Http\Controllers\API\MobileController::class, 'generateOrganizationPairingToken'])
              ->middleware('throttle:6,1')->name('devices.pair.organizations');
         Route::post('/devices/pair/devices', [\App\Http\Controllers\API\MobileController::class, 'generateDeviceManagementPairingToken'])
-             ->middleware('throttle:6,1')->name('devices.pair.devices');
+             ->middleware('throttle:6,1,mobile-device-pairing:')->name('devices.pair.devices');
         Route::post('/devices/pair/ring-groups', [\App\Http\Controllers\API\MobileController::class, 'generateRingGroupPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.ring-groups');
         Route::post('/devices/pair/ivr', [\App\Http\Controllers\API\MobileController::class, 'generateIvrPairingToken'])

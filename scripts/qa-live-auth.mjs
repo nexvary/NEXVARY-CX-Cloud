@@ -8,7 +8,7 @@ const base = new URL(process.env.QA_AUTH_URL ?? 'https://localhost:8443');
 assert.equal(base.protocol, 'https:');
 assert.ok(['localhost', '127.0.0.1'].includes(base.hostname), 'Use an isolated loopback HTTPS endpoint.');
 const scope = process.argv[2] ?? 'sessions';
-assert.equal(scope, 'sessions');
+assert.ok(['sessions', 'devices', 'auth'].includes(scope));
 const fixtureSource = readFileSync(new URL('./qa-live-auth-fixture.php', import.meta.url));
 const useAndroid = Boolean(process.env.QA_AUTH_ANDROID_CERT);
 const fixtures = [];
@@ -132,34 +132,30 @@ async function exchange(context, token, name, code = 200) {
   return code === 200 ? (await result.json()).token : undefined;
 }
 
-function android(method, token) {
+function android(method, token = '') {
   const encoded = Buffer.from(token).toString('base64');
-  if (process.env.GITHUB_ACTIONS === 'true') {
+  if (token && process.env.GITHUB_ACTIONS === 'true') {
     console.log(`::add-mask::${token}`);
     console.log(`::add-mask::${encoded}`);
   }
   const result = spawnSync('adb', ['-s', process.env.ANDROID_SERIAL, 'shell', 'am', 'instrument',
     '--user', process.env.ANDROID_TEST_USER, '-w', '-r', '-e', 'class', `com.nexvary.cx.LiveAuthenticationTest#${method}`,
     '-e', 'pbxUrl', base.href, '-e', 'pbxCertificate', process.env.QA_AUTH_ANDROID_CERT,
-    '-e', 'pbxPairingToken', encoded, 'com.nexvary.cx.test/androidx.test.runner.AndroidJUnitRunner'],
+    ...(token ? ['-e', 'pbxPairingToken', encoded] : []), 'com.nexvary.cx.test/androidx.test.runner.AndroidJUnitRunner'],
   { encoding: 'utf8', timeout: 120000 });
   const output = (result.stdout ?? '').replaceAll('\r', '');
   if (result.status !== 0 || !/^OK \(1 test\)$/m.test(output) || !/^INSTRUMENTATION_CODE: -1$/m.test(output)) {
     // Retain test failure names and stack frames while excluding Android request data.
     for (const line of output.split('\n').filter(item => /^(FAILURES!!!|INSTRUMENTATION_STATUS: (test=|stack=)|\s+at )/.test(item))) {
-      console.error(line.replaceAll(token, '[fixture]').replaceAll(encoded, '[fixture]'));
+      console.error(token ? line.replaceAll(token, '[fixture]').replaceAll(encoded, '[fixture]') : line);
     }
     throw new Error(`Android instrumentation did not pass ${method}.`);
   }
   console.log(`Android passed ${method} against the live HTTPS application.`);
 }
 
-let browser;
-try {
+async function verifySessions(browser, options) {
   const user = syntheticUser();
-  browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH,
-    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-  const options = { baseURL: base.href, ignoreHTTPSErrors: true };
   const [owner, previous] = await Promise.all([browser.newContext(options), browser.newContext(options)]);
   phase = 'two browser sign-ins';
   const httpsLogin = await signIn(owner, user, user.recovery);
@@ -208,6 +204,76 @@ try {
     matches(await mobile(previous, 'devices', fresh), 200);
   }
   console.log('HTTPS cookie policy, rotated owner session, expired concurrent browser and management access, retained ordinary mobile access, and authorized recovery passed.');
+  await Promise.all([owner.close(), previous.close()]);
+}
+
+async function inventory(context, token) {
+  return (await matches(await mobile(context, 'devices', token), 200).json()).data;
+}
+
+async function verifyDevices(browser, options) {
+  phase = 'enroll devices in two organizations';
+  const owner = syntheticUser();
+  const other = syntheticUser();
+  const [a, b] = await Promise.all([browser.newContext(options), browser.newContext(options)]);
+  await signIn(a, owner, otp(owner.secret));
+  await signIn(b, other, otp(other.secret));
+  const regular = await exchange(a, await grant(a, owner, owner.secret, false), 'Synthetic ordinary phone');
+  const manager = await exchange(a, await grant(a, owner, owner.secret), 'Synthetic inventory owner');
+  const foreign = await exchange(b, await grant(b, other, other.secret), 'Synthetic other organization phone');
+  const enrollment = await grant(a, owner, owner.secret);
+  let active;
+  if (useAndroid) android('enrollFromPairingScreen', enrollment);
+  else active = await exchange(a, enrollment, 'NEXVARY CX Android');
+  await exchange(a, enrollment, 'Already consumed grant', 401);
+
+  phase = 'least privilege and cross-tenant device requests';
+  const scopes = fixture('abilities', owner.slug).map(abilities => [...abilities].sort().join(','));
+  assert.deepEqual(scopes.sort(), ['mobile', 'mobile,mobile.devices.manage', 'mobile,mobile.devices.manage']);
+  assert.deepEqual(fixture('abilities', other.slug), [['mobile', 'mobile.devices.manage']]);
+  matches(await mobile(a, 'devices', regular), 403);
+  matches(await mobile(a, 'organizations', manager), 403);
+  const aDevices = await inventory(a, manager);
+  const bDevices = await inventory(b, foreign);
+  assert.equal(aDevices.length, 3);
+  assert.equal(bDevices.length, 1);
+  const target = aDevices.find(device => device.label === 'NEXVARY CX Android');
+  assert.ok(target);
+  assert.ok(aDevices.every(device => device.id !== bDevices[0].id));
+  assert.ok(bDevices.every(device => device.id !== target.id));
+  matches(await mobile(a, `devices/${bDevices[0].id}`, manager), 405);
+  matches(await mobile(a, `devices/${bDevices[0].id}`, manager, { method: 'DELETE' }), 404);
+
+  phase = 'revoke active device and recover through enrollment';
+  if (useAndroid) android('revokeCurrentDeviceFromInventory');
+  else {
+    matches(await mobile(a, `devices/${target.id}`, active, { method: 'DELETE' }), 200);
+    matches(await mobile(a, 'status', active), 401);
+  }
+  assert.deepEqual((await inventory(a, manager)).map(device => device.id),
+    aDevices.filter(device => device.id !== target.id).map(device => device.id));
+  assert.deepEqual((await inventory(b, foreign)).map(device => device.id), bDevices.map(device => device.id));
+  matches(await mobile(b, 'status', foreign), 200);
+  matches(await mobile(a, 'status', regular), 200);
+  matches(await b.request.get('/dashboard', { maxRedirects: 0 }), 200);
+  matches(await a.request.get('/dashboard', { maxRedirects: 0 }), 200);
+  const recovery = await grant(a, owner, owner.secret);
+  if (useAndroid) android('recoverRevokedManagedDevice', recovery);
+  else matches(await mobile(a, 'devices', await exchange(a, recovery, 'NEXVARY CX Android')), 200);
+  const repaired = (await inventory(a, manager)).filter(device => device.label === 'NEXVARY CX Android');
+  assert.equal(repaired.length, 1);
+  assert.notEqual(repaired[0].id, target.id);
+  console.log('Least-privilege enrollment, scoped inventory, foreign device denial, revocation on the next request, other organization continuity and authorized re-enrollment passed.');
+  await Promise.all([a.close(), b.close()]);
+}
+
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const options = { baseURL: base.href, ignoreHTTPSErrors: true };
+  if (scope === 'sessions' || scope === 'auth') await verifySessions(browser, options);
+  if (scope === 'devices' || scope === 'auth') await verifyDevices(browser, options);
 } catch (error) {
   console.error(`Authentication acceptance failed during ${phase} (${error.name}).`);
   if (error.code === 'ERR_ASSERTION' && typeof error.actual === 'number') {

@@ -22,6 +22,8 @@ CX02-016 advances to Verified with live validation of business hours, ring group
 
 CX07-018 has live HTTPS evidence for authenticator replacement and concurrent web session expiry. The Android emulator receipt is pending. [Session acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-018-https-sessions-after-authenticator-replacement)
 
+CX07-005 has live two-tenant API evidence for least-privilege enrollment, scoped inventory, revocation and recovery. The Android pairing screen and inventory receipt is pending. [Device acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-005-live-paired-device-management)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |

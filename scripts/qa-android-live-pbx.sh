@@ -8,7 +8,7 @@ case "$scope" in
   ring-groups) test_class=LiveRingGroupsTest ;;
   ivr) test_class=LiveIvrTest ;;
   sip-profiles) test_class=LiveSipProfilesTest ;;
-  sessions) test_class=LiveAuthenticationTest ;;
+  sessions|devices|auth) test_class=LiveAuthenticationTest ;;
   *) printf 'Unexpected live Android test scope: %s\n' "$scope" >&2; exit 2 ;;
 esac
 source scripts/qa-android-emulator.sh
@@ -30,7 +30,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 's
 proxy_host=${DOMAIN:?Missing isolated proxy domain}
 proxy_path=/api/mobile/v1/
 forwarded_host=''
-if [[ "$scope" == sessions ]]; then
+if [[ "$test_class" == LiveAuthenticationTest ]]; then
   proxy_path=/
   forwarded_host='proxy_set_header X-Forwarded-Host $http_host;'
 fi
@@ -53,10 +53,13 @@ docker run --rm -d --network host --name nexvary-android-tls \
 adb -s "$ANDROID_SERIAL" reverse tcp:8443 tcp:8443
 curl --silent --show-error --cacert "$tls_fixture/cert.pem" --retry 6 --retry-connrefused https://localhost:8443/api/mobile/v1/status >/dev/null
 
-if [[ "$scope" == sessions ]]; then
+if [[ "$test_class" == LiveAuthenticationTest ]]; then
   adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/debug/app-debug.apk
   adb -s "$ANDROID_SERIAL" install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   adb -s "$ANDROID_SERIAL" shell pm clear com.nexvary.cx >/dev/null
+  if [[ "$scope" != sessions ]]; then
+    adb -s "$ANDROID_SERIAL" shell pm grant --user "$ANDROID_TEST_USER" com.nexvary.cx android.permission.CAMERA
+  fi
   QA_AUTH_ANDROID_CERT="$(openssl x509 -in "$tls_fixture/cert.pem" -outform DER | base64 -w0)" \
     node scripts/qa-live-auth.mjs "$scope"
   exit
