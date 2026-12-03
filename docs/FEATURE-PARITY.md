@@ -6,6 +6,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 The December 2 integration recovery verified the push workflow results for `c40b43e`. The integrated native Debian 12 sequence, independent custody and the G0.0 effective APP_KEY evidence remain open. No stable requirement status changed in this batch. [Exact-source evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-c40b43e--integration-push-and-native-resumption)
 
+CX02-011 remains Partial while the combined Android and Sofia recovery evidence is gathered. [SIP profile evidence](engineering/CURRENT-ACCEPTANCE.md#m09-sip-profile-and-phone-provisioning-apis)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |

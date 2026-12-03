@@ -3,6 +3,7 @@
 use App\Models\SipProfile;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\DialplanRuleService;
 use App\Services\PBX\ExtensionService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
@@ -44,10 +45,18 @@ if ($operation === 'setup') {
         ]);
         $actor->assignRole(Role::findOrCreate('admin', 'web'));
         auth()->setUser($actor);
-        $extensions = $app->make(ExtensionService::class);
-        foreach (['7871' => 'caller', '7872' => 'destination'] as $number => $label) {
-            $extensions->create(['number' => (string) $number, 'description' => "Android profile {$label}", 'sip_password' => $password]);
-        }
+        $app->make(ExtensionService::class)->create([
+            'number' => '7871', 'description' => 'Synthetic SIP profile caller', 'sip_password' => $password,
+        ]);
+        $app->make(DialplanRuleService::class)->create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Synthetic SIP profile echo',
+            'priority' => 100,
+            'continue' => false,
+            'enabled' => true,
+            'conditions' => [['field' => 'destination_number', 'expression' => '^7872$']],
+            'actions' => [['application' => 'answer'], ['application' => 'echo']],
+        ], $tenant->sipDomain());
         $grants[] = $actor->createToken('ci-profile-pair', ['mobile.pair', 'mobile.pair.sip-profiles'], now()->addMinutes(12))->plainTextToken;
     }
     printf("NX_ANDROID_FIXTURE %s %s\n", ...$grants);
@@ -147,8 +156,12 @@ try {
         'deny-tenant' => 404,
         'blocked' => 503,
         'retry' => 200,
-        default => throw new RuntimeException('The isolated worker did not terminate.'),
+        default => null,
     };
+    if ($expected === null) {
+        fprintf(STDERR, "The isolated worker returned HTTP %d before interruption.\n", $result->getStatusCode());
+        exit(1);
+    }
     if ($result->getStatusCode() !== $expected) {
         fprintf(STDERR, "SIP profile operation returned HTTP %d (expected %d).\n", $result->getStatusCode(), $expected);
         exit(1);

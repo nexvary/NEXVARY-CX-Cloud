@@ -1075,6 +1075,59 @@ jobs:
           trap - EXIT
           echo "PASS: Bidirectional RTP verified — FS→sipp: ${RTP_OUT} pkts, sipp→FS: ${RTP_IN} pkts (echoed)"
 
+      - name: Set up Java for live Android acceptance
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up the Gradle cache for live Android acceptance
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Android instrumentation dependencies
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
+        working-directory: android
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          gradle_log="$(mktemp)"
+          trap 'rm -f "$gradle_log"' EXIT
+
+          for attempt in 1 2 3; do
+            if bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon 2>&1 | tee "$gradle_log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$gradle_log"; then
+              exit 1
+            fi
+            echo "Android package repository temporarily unavailable. Retrying dependency preparation."
+            sleep "$((attempt * 20))"
+          done
+
+      - name: Enable emulator access for live Android acceptance
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test — Android SIP profiles and interrupted worker recovery
+        id: live-android-sip-profiles
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh sip-profiles
+
+      - name: Upload live Android SIP profile test results
+        if: ${{ !cancelled() && (steps.live-android-sip-profiles.outcome == 'success' || steps.live-android-sip-profiles.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-sip-profile-results
+          path: android/app/build/outputs/androidTest-results/live-sip-profiles/instrumentation.txt
+          if-no-files-found: ignore
+
       - name: Test — Live tenant parking, pickup and bidirectional audio
         id: live-parking
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
@@ -1667,47 +1720,11 @@ jobs:
       - name: Test — Gateway re-registration against an isolated Digest registrar
         run: bash scripts/qa-registered-gateway.sh
 
-      - name: Set up Java for live Android acceptance
-        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up the Gradle cache for live Android acceptance
-        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Prepare Android instrumentation dependencies
-        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
-        working-directory: android
-        timeout-minutes: 12
-        run: |
-          set -euo pipefail
-          gradle_log="$(mktemp)"
-          trap 'rm -f "$gradle_log"' EXIT
-
-          for attempt in 1 2 3; do
-            if bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon 2>&1 | tee "$gradle_log"; then
-              exit 0
-            fi
-            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$gradle_log"; then
-              exit 1
-            fi
-            echo "Android package repository temporarily unavailable. Retrying dependency preparation."
-            sleep "$((attempt * 20))"
-          done
-
       - name: Test — Android gateway controls against live FreeSWITCH
         id: live-android-gateway
         if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
         timeout-minutes: 18
-        run: |
-          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
-            sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          bash scripts/qa-android-live-pbx.sh trunks
+        run: bash scripts/qa-android-live-pbx.sh trunks
 
       - name: Upload live Android gateway test results
         if: ${{ !cancelled() && (steps.live-android-gateway.outcome == 'success' || steps.live-android-gateway.outcome == 'failure') }}
@@ -1715,20 +1732,6 @@ jobs:
         with:
           name: android-live-gateway-results
           path: android/app/build/outputs/androidTest-results/
-          if-no-files-found: ignore
-
-      - name: Test — Android SIP profiles and interrupted worker recovery
-        id: live-android-sip-profiles
-        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
-        timeout-minutes: 18
-        run: bash scripts/qa-android-live-pbx.sh sip-profiles
-
-      - name: Upload live Android SIP profile test results
-        if: ${{ !cancelled() && (steps.live-android-sip-profiles.outcome == 'success' || steps.live-android-sip-profiles.outcome == 'failure') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-live-sip-profile-results
-          path: android/app/build/outputs/androidTest-results/live-sip-profiles/instrumentation.txt
           if-no-files-found: ignore
 
       - name: Test — Android extension controls against live FreeSWITCH

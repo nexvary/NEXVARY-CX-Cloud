@@ -83,7 +83,7 @@ sed "s/ci-tenant-a\.pbx\.test/$register_domain_b/g" "$register_scenario" >"$test
 
 endpoint() {
     local tenant=$1 number=$2 sip_port=$3 media_port=$4 frequency=$5 password=$CI_SIP_PASS_A
-    local scenario=${6:-scripts/qa-parking-endpoint.xml} listener_port=${7:-5060}
+    local scenario=${6:-scripts/qa-parking-endpoint.xml}
     local -a media_options=(-mp "$media_port")
     local -a sipp_endpoint=("${client[@]}" sipp)
     if [[ -n ${QA_SIP_CLIENT_CONTAINER:-} ]]; then
@@ -95,7 +95,7 @@ endpoint() {
         media_options=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port + 3))")
     fi
     if [[ "$tenant" == b ]]; then password=$CI_SIP_PASS_B; fi
-    "${client[@]}" sipp -aa "$SIP_TEST_IP:$listener_port" -i "$client_ip" -bind_local -sf "$test_dir/register-$tenant.xml" \
+    "${client[@]}" sipp -aa "$SIP_TEST_IP:5060" -i "$client_ip" -bind_local -sf "$test_dir/register-$tenant.xml" \
         -s "$number" -ap "$password" -p "$sip_port" -m 1 -t u1 -timeout 10 -nostdin >"$test_dir/register-$sip_port.log" 2>&1 || {
         echo "SIP registration failed for lab tenant $tenant extension $number." >&2
         return 1

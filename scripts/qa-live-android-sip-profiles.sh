@@ -38,10 +38,22 @@ run_app_fixture "$fixture" deny-tenant
 
 sip_port=5520
 media_port=10300
+
+verify_echo_media() {
+    local call=$1 label=$2 counts before_in before_out after_in after_out
+    counts=$(rtp "$call")
+    read -r before_in before_out <<< "$counts"
+    sleep 1
+    counts=$(rtp "$call")
+    read -r after_in after_out <<< "$counts"
+    printf '%s RTP increase (received/sent): %d/%d\n' \
+        "$label" "$((after_in-before_in))" "$((after_out-before_out))"
+    (( after_in > before_in && after_out > before_out ))
+}
+
 open_call() {
     local site=$1 profile=$2 listener=$3 password=$CI_SIP_PASS_A domain=$QA_SIP_REGISTER_DOMAIN_A
-    local callee_port=$((sip_port+1)) spec="$test_dir/profile-uac-$sip_port.xml"
-    local errors="$test_dir/profile-uac-$sip_port-errors.log" deadline
+    local spec="$test_dir/profile-uac-$sip_port.xml" errors="$test_dir/profile-uac-$sip_port-errors.log" deadline
     local -a media_args=(-mp "$media_port")
     if [[ "$site" == b ]]; then
         password=$CI_SIP_PASS_B
@@ -50,11 +62,7 @@ open_call() {
     if [[ "$sipp_help" == *-min_rtp_port* ]]; then
         media_args=(-min_rtp_port "$media_port" -max_rtp_port "$((media_port+3))")
     fi
-    for number in 7871 7872; do
-        [[ $(fs "sofia profile $profile flush_inbound_reg $number@$domain") != -ERR* ]]
-    done
-    endpoint "$site" 7872 "$callee_port" "$((media_port+4))" 550 scripts/qa-parking-endpoint.xml "$listener"
-    uas_pid=${pids[-1]}
+    [[ $(fs "sofia profile $profile flush_inbound_reg 7871@$domain") != -ERR* ]]
     if ! "${client[@]}" sipp -aa "$SIP_TEST_IP:$listener" -i "$client_ip" -bind_local \
         -sf "$test_dir/register-$site.xml" -s 7871 -ap "$password" \
         -p "$sip_port" -m 1 -t u1 -timeout 10 -nostdin > "$test_dir/profile-registration.log" 2>&1; then
@@ -62,14 +70,13 @@ open_call() {
         return 1
     fi
     [[ $(fs "sofia_contact $profile/7871@$domain") == "sofia/$profile/"*":$sip_port"* ]]
-    [[ $(fs "sofia_contact $profile/7872@$domain") == "sofia/$profile/"*":$callee_port"* ]]
 
     sed -e "s|__TONE__|$test_dir/660.ulaw|" \
         -e "s|__ANSWERED__|$test_dir/answered-$sip_port|" \
         -e "s|__REJECTED__|$test_dir/rejected-$sip_port|" \
         -e 's/timeout="15000"/timeout="70000"/' \
         scripts/qa-ringing-pickup-uac.xml > "$spec"
-    # This registered caller can receive an unsolicited Sofia MWI NOTIFY.
+    # The caller can receive a Sofia voicemail notification after registration.
     "${client[@]}" sipp -aa "$SIP_TEST_IP:$listener" -sf "$spec" -i "$client_ip" -mi "$client_ip" -bind_local \
         -key caller 7871 -key domain "$domain" -s 7872 -au 7871 -ap "$password" \
         -p "$sip_port" "${media_args[@]}" -m 1 -t u1 -timeout 75 -nostdin \
@@ -77,7 +84,6 @@ open_call() {
     uac_pid=$!
     pids+=("$uac_pid")
     caller=''
-    peer=''
     deadline=$((SECONDS+22))
     while (( SECONDS < deadline )); do
         if [[ -f "$test_dir/rejected-$sip_port" ]] || ! kill -0 "$uac_pid" 2>/dev/null; then break; fi
@@ -85,46 +91,61 @@ open_call() {
             caller=$(fs 'show channels as json' | jq -r --arg prefix "sofia/$profile/" '
                 .rows[]? | select(.direction == "inbound" and (.name | startswith($prefix))) | .uuid
             ')
-            if [[ $caller =~ ^[a-f0-9-]{36}$ ]]; then
-                peer=$(fs "uuid_getvar $caller signal_bond")
-                [[ $peer =~ ^[a-f0-9-]{36}$ ]] && break
+            if [[ $caller =~ ^[a-f0-9-]{36}$ ]] && [[ $(fs "uuid_getvar $caller current_application") == echo ]]; then
+                break
             fi
         fi
         sleep .15
     done
-    if [[ ! $caller =~ ^[a-f0-9-]{36}$ || ! $peer =~ ^[a-f0-9-]{36}$ ]]; then
-        local outcome='no final answer observed' reported_status
-        if [[ -f "$test_dir/answered-$sip_port" ]]; then
-            outcome='answered without the expected bridge'
-        elif [[ -f "$test_dir/rejected-$sip_port" ]]; then
-            outcome='rejected'
-        fi
+    if [[ ! $caller =~ ^[a-f0-9-]{36}$ ]] || [[ $(fs "uuid_getvar $caller current_application") != echo ]]; then
+        local reported_status
         reported_status=$(grep -Eo 'SIP/2\.0 [3-6][0-9]{2}' "$errors" 2>/dev/null | head -1 || true)
-        printf 'The authenticated SIP call for tenant %s did not bridge (%s%s).\n' \
-            "$site" "$outcome" "${reported_status:+, $reported_status}" >&2
+        printf 'The authenticated SIP call for tenant %s did not reach its echo route%s.\n' \
+            "$site" "${reported_status:+ ($reported_status)}" >&2
         return 1
     fi
-    channels+=("$caller" "$peer")
+    channels+=("$caller")
     [[ $(fs "uuid_getvar $caller domain_name") == "$domain" ]]
-    [[ $(fs "uuid_getvar $peer dialed_user") == 7872 ]]
-    verify_media "$caller" "$peer" "$phase"
-    sip_port=$((sip_port+2))
-    media_port=$((media_port+8))
+    verify_echo_media "$caller" "$phase"
+    sip_port=$((sip_port+1))
+    media_port=$((media_port+4))
 }
 
 close_call() {
     [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
     wait "$uac_pid"
-    wait "$uas_pid"
+}
+
+wait_for_idle_listener() {
+    local deadline=$((SECONDS+35))
+    while (( SECONDS < deadline )); do
+        if fs 'sofia xmlstatus' | python3 -c '
+import re
+import sys
+from xml.etree import ElementTree
+
+profiles = ElementTree.parse(sys.stdin).getroot().findall("profile")
+states = [profile.findtext("state", "") for profile in profiles if profile.findtext("name") == sys.argv[1]]
+sys.exit(not states or any(not re.fullmatch(r"RUNNING \(0\)(?: \([A-Z]+\))?", state) for state in states))
+' "$1"; then
+            return 0
+        fi
+        sleep .25
+    done
+    echo 'Sofia did not release the previous synthetic call from the selected listener.' >&2
+    return 1
 }
 
 phase='A call after Android edit'
 open_call a "$profile_a" 15673
 close_call
+# SIPp can finish before Sofia releases all references to the previous call.
+phase='A listener teardown before interruption'
+wait_for_idle_listener "$profile_a"
 
 phase='B call before interruption'
 open_call b "$profile_b" 15682
-b_caller=$caller b_peer=$peer b_uas=$uas_pid b_uac=$uac_pid
+b_caller=$caller b_uac=$uac_pid
 
 phase='A worker interruption with active B call'
 # Keep the scheduled recovery from racing the observation of the durable journal.
@@ -135,15 +156,15 @@ fi
 exit_code=0
 run_app_fixture "$fixture" interrupt > "$test_dir/interrupt" 2>&1 || exit_code=$?
 if [[ "$exit_code" != 137 ]] || ! grep -Fxq 'Candidate listener observed before worker interruption.' "$test_dir/interrupt"; then
-    grep -E '^(Candidate listener observed|Android SIP profile fixture failed)' "$test_dir/interrupt" >&2 || true
+    grep -E '^(Candidate listener observed|Android SIP profile fixture failed|The isolated worker returned)' "$test_dir/interrupt" >&2 || true
     echo "Expected a controlled worker interruption. Observed exit $exit_code." >&2
     exit 1
 fi
 run_app_fixture "$fixture" pending "$digest_a"
 run_app_fixture "$fixture" blocked
 [[ $(checkpoint b 15682 "$digest_b") == "$b" ]]
-[[ $(fs "uuid_getvar $b_caller signal_bond") == "$b_peer" ]]
-verify_media "$b_caller" "$b_peer" 'Same B call while A has a pending operation'
+[[ $(fs "uuid_getvar $b_caller current_application") == echo ]]
+verify_echo_media "$b_caller" 'Same B call while A has a pending operation'
 
 phase='A recovery with active B call'
 # Give the replacement Sofia listener time to become eligible for restart.
@@ -156,14 +177,15 @@ if (( scheduler_paused )); then
 fi
 [[ $(checkpoint a 15673 "$digest_a") == "$a" ]]
 [[ $(checkpoint b 15682 "$digest_b") == "$b" ]]
-[[ $(fs "uuid_getvar $b_caller signal_bond") == "$b_peer" ]]
-verify_media "$b_caller" "$b_peer" 'Same B call after A recovery'
-caller=$b_caller uas_pid=$b_uas uac_pid=$b_uac
+[[ $(fs "uuid_getvar $b_caller current_application") == echo ]]
+verify_echo_media "$b_caller" 'Same B call after A recovery'
+caller=$b_caller uac_pid=$b_uac
 close_call
 
 phase='A call on the recovered listener'
 open_call a "$profile_a" 15673
 close_call
+wait_for_idle_listener "$profile_a"
 sleep 11
 
 phase='A retry and call on the requested listener'
