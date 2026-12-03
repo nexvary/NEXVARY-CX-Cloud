@@ -12,6 +12,7 @@ assert.ok(['sessions', 'devices', 'auth'].includes(scope));
 const fixtureSource = readFileSync(new URL('./qa-live-auth-fixture.php', import.meta.url));
 const useAndroid = Boolean(process.env.QA_AUTH_ANDROID_CERT);
 const fixtures = [];
+const installationFixture = `ci-auth-${randomBytes(7).toString('hex')}`;
 let phase = 'initializing lab';
 
 function fixture(action, slug) {
@@ -75,6 +76,7 @@ async function verifyCookie(response, config) {
     return [name.toLowerCase(), value];
   }));
   assert.equal(config.secure, true);
+  assert.equal(config.driver, 'redis');
   assert.equal(config.http_only, true);
   assert.equal(String(config.same_site).toLowerCase(), 'lax');
   assert.equal(attributes.has('secure'), config.secure);
@@ -269,6 +271,8 @@ async function verifyDevices(browser, options) {
 
 let browser;
 try {
+  fixture('prepare', installationFixture);
+  console.log('Installed authentication lab prepared for live HTTPS requests.');
   browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH,
     args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const options = { baseURL: base.href, ignoreHTTPSErrors: true };
@@ -281,6 +285,10 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  await browser?.close();
-  for (const slug of fixtures) fixture('delete', slug);
+  try {
+    await browser?.close();
+    for (const slug of fixtures) fixture('delete', slug);
+  } finally {
+    fixture('restore', installationFixture);
+  }
 }

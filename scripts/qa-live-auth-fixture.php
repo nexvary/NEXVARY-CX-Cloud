@@ -2,6 +2,7 @@
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Install\Installation;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,23 @@ abort_unless($app->environment('ci'), 403);
 abort_unless(preg_match('/\Aci-auth-[a-f0-9]{14}\z/', $slug), 422);
 $email = "$slug@example.test";
 
+if ($operation === 'prepare' || $operation === 'restore') {
+    $path = storage_path('installed');
+    $marker = "Synthetic authentication fixture $slug\n";
+    if ($operation === 'prepare' && !Installation::finished()) {
+        $flag = fopen($path, 'x');
+        try {
+            abort_unless(fwrite($flag, $marker) === strlen($marker), 500);
+        } finally {
+            fclose($flag);
+        }
+    } elseif ($operation === 'restore' && !is_link($path) && is_file($path)
+        && file_get_contents($path) === $marker) {
+        unlink($path);
+    }
+    exit;
+}
+
 if ($operation === 'create') {
     $fixture = DB::transaction(static function () use ($slug, $email): array {
         $tenant = Tenant::create(['slug' => $slug, 'name' => 'Synthetic authentication lab', 'status' => 'active']);
@@ -36,7 +54,7 @@ if ($operation === 'create') {
         return compact('email', 'password', 'secret', 'recovery');
     });
     $fixture['cookie'] = collect(config('session'))->only(['cookie', 'secure', 'http_only', 'same_site',
-        'path', 'domain', 'expire_on_close', 'lifetime'])->all();
+        'path', 'domain', 'expire_on_close', 'lifetime', 'driver'])->all();
     echo json_encode($fixture, JSON_THROW_ON_ERROR);
     exit;
 }
