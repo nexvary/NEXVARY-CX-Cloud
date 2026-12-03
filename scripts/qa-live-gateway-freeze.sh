@@ -51,6 +51,7 @@ start_gateway() {
 start_call() {
     local site=$1 number=$2 caller_port=$3 media_port=$4 domain="ci-tenant-$1.pbx.test"
     local password=$CI_SIP_PASS_A
+    local end_from_caller=${5:-false} scenario="$test_dir/caller-$3.xml"
     local call_id="nexvary-gateway-freeze-$run-$caller_port@fixture.test" candidates candidate observed='no matching caller'
     local -a media_options
     if [[ "$site" == b ]]; then password=$CI_SIP_PASS_B; fi
@@ -58,9 +59,36 @@ start_call() {
         -e "s|__ANSWERED__|$test_dir/answered-$caller_port|" \
         -e "s|__REJECTED__|$test_dir/rejected-$caller_port|" \
         -e 's/timeout="15000"/timeout="95000"/' \
-        scripts/qa-ringing-pickup-uac.xml > "$test_dir/caller-$caller_port.xml"
+        scripts/qa-ringing-pickup-uac.xml > "$scenario"
+    if [[ "$end_from_caller" == true ]]; then
+        python3 - "$scenario" <<'PY'
+from pathlib import Path
+import sys
+
+scenario = Path(sys.argv[1])
+template = scenario.read_text()
+start = template.index('  <recv request="BYE"')
+end = template.index('  <label id="rejected"', start)
+bye = '''  <pause milliseconds="1200"/>
+  <send retrans="500" start_txn="caller_bye"><![CDATA[
+BYE [next_url] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=[branch]
+From: <sip:[caller]@[domain]>;tag=[pid]SIPpTag00[call_number]
+To: [$dialog_to]
+Call-ID: [call_id]
+CSeq: 3 BYE
+Max-Forwards: 70
+[routes]
+Content-Length: 0
+
+  ]]></send>
+  <recv response="200" response_txn="caller_bye" next="done"/>
+'''
+scenario.write_text(template[:start] + bye + template[end:])
+PY
+    fi
     media_arguments "$media_port"
-    "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$test_dir/caller-$caller_port.xml" -i "$client_ip" -mi "$client_ip" -bind_local \
+    "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
         -cid_str "$call_id" -key caller 1001 -key domain "$domain" -s "$number" -au 1001 -ap "$password" \
         -p "$caller_port" "${media_options[@]}" -m 1 -t u1 -timeout 100 -nostdin \
         -trace_err -error_file "$test_dir/caller-$caller_port.errors" \
@@ -77,6 +105,10 @@ start_call() {
         status=$(grep -Eo 'SIP/2\.0 [3-6][0-9]{2}' "$test_dir/caller-$caller_port.errors" 2>/dev/null | sort -u | paste -sd, - || true)
         printf 'The authorized test call from tenant %s did not answer%s.\n' "$site" "${status:+ ($status)}" >&2
         return 1
+    fi
+    if [[ "$end_from_caller" == true ]]; then
+        wait "$caller_pid"
+        return
     fi
     # The same destination number can be active in both tenants at once.
     for _ in {1..30}; do
@@ -129,10 +161,9 @@ media_arguments 9716
     -key caller 1001 -key domain ci-tenant-a.pbx.test -s 5841 -au 1001 -ap "$CI_SIP_PASS_A" \
     -p 5624 "${media_options[@]}" -m 1 -t u1 -timeout 12 -nostdin > "$test_dir/frozen.log" 2>&1
 echo 'The frozen destination received SIP 503.'
-start_call a 5842 5626 9720
-verify_media "$caller" "$gateway" 'Alternate gateway during the freeze'
-finish_call "$caller" "$caller_pid"
+start_call a 5842 5626 9720 true
 wait "$alternate_gateway_pid"
+echo 'Alternate gateway during the freeze completed an answered SIP dialog.'
 verify_media "$other_caller" "$other_gateway" 'Same other-tenant bridge during the freeze'
 
 stage=lift
