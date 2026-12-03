@@ -24,10 +24,10 @@ if (!$app->environment('ci', 'testing')) {
 
 $stage = 'tenant';
 [, $operation, $site] = $argv;
-if (!in_array($site, ['a', 'b'], true)) {
+if (!in_array($site, ['a', 'b', 'agent'], true)) {
     throw new InvalidArgumentException('Unknown synthetic tenant.');
 }
-$tenant = Tenant::where('slug', 'ci-tenant-'.$site)->sole();
+$tenant = Tenant::where('slug', $site === 'b' ? 'ci-tenant-b' : 'ci-tenant-a')->sole();
 $email = 'synthetic-consultation-'.$site.'@example.test';
 $label = 'Synthetic operator consultation';
 $actor = User::where('tenant_id', $tenant->id)->where('email', $email)->first();
@@ -35,7 +35,9 @@ $extensions = $app->make(ExtensionService::class);
 
 if (in_array($operation, ['setup', 'cleanup'], true)) {
     $stage = $operation;
-    $destination = Extension::forTenant($tenant->id)->where('number', '5295')->where('description', $label)->first();
+    $destination = $site === 'a'
+        ? Extension::forTenant($tenant->id)->where('number', '5295')->where('description', $label)->first()
+        : null;
     if ($operation === 'cleanup') {
         if ($destination && $actor) {
             auth()->setUser($actor);
@@ -54,7 +56,7 @@ if (in_array($operation, ['setup', 'cleanup'], true)) {
         'name' => $label, 'email' => $email, 'tenant_id' => $tenant->id,
         'password' => Hash::make(Str::random(40)), 'active' => true,
     ]);
-    $actor->assignRole(Role::findOrCreate('admin', 'web'));
+    $actor->assignRole(Role::findOrCreate($site === 'agent' ? 'agent' : 'admin', 'web'));
     if ($site === 'a') {
         auth()->setUser($actor);
         $extensions->create(['number' => '5295', 'description' => $label, 'sip_password' => $argv[3]]);
@@ -72,7 +74,13 @@ $path = match ($operation) {
     'status' => "/consultations/{$uuid}",
     default => "/consultations/{$uuid}/{$operation}",
 };
-$token = $actor->createToken('synthetic-consultation', ['calls.manage'], now()->addMinute());
+$ability = match ($argv[5] ?? 'manage') {
+    'manage' => 'calls.manage',
+    'read' => 'calls.read',
+    'wildcard' => '*',
+    default => throw new InvalidArgumentException('Unknown consultation test ability.'),
+};
+$token = $actor->createToken('synthetic-consultation', [$ability], now()->addMinute());
 try {
     $form = $operation === 'start' ? ['extension_id' => Extension::forTenant($tenant->id)
         ->where('number', '5295')->where('description', $label)->sole()->id] : [];

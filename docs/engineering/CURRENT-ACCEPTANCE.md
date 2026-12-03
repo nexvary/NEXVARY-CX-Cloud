@@ -6,6 +6,12 @@ These results apply to the scoped engineering checks. See the [feature matrix](.
 
 Web freeze and lift passed bilingual tenant-isolation checks. PHP passed 351 tests and 2,704 assertions.
 
+### CX07-003 Operator role, ownership and token scope
+
+The December 3 review matched F02 to the current freeze service and G0.1. Tenant administrators select and lift only their managed freezes and gateways. Platform-wide selection requires an unbound superadmin. F01 ticket ownership and F09 shared tariff writes already have G0.2 and G0.5 evidence. F10 pairing-only, revoked and role-downgraded tokens and tenant status disclosure have scoped PHP and CX07-005/CX07-018 evidence. The generic operator consultation API still accepted Sanctum's wildcard as its management permission. It now requires an explicit `calls.manage` ability, consistent with the other operator controls. The Mobile API retains its explicit consultation ability. [Source audit](SOURCE-AUDIT-2026-12-01.md) · [Session and device evidence](#cx07-018-https-sessions-after-authenticator-replacement)
+
+The isolated HTTP-kernel and FreeSWITCH fixture used two populated synthetic tenants, an administrator and an agent. It checked an authorized start and completion, denied starts from the agent and read-only or wildcard bearers with HTTP 403, and denied foreign status and completion with HTTP 404. The same agent and restricted bearers could not complete the live consultation. The original and consultation bridges carried bidirectional RTP after those denials. Cancellation and SIP 486 restored the original bridge. The focused PostgreSQL suite passed 68 tests and 770 assertions. The populated fixture covers consultation and the existing suites cover scoped diagnostics, tariffs, freeze administration and mobile token lifecycle. CX07-003 remains Partial for broader per-action ACL and tenant evidence across service management, user and role changes, and audit operations. [Live fixture](../../scripts/qa-live-consultation.sh)
+
 ## Security and branch reconciliation
 
 Repository protections were reconciled and the dedicated checks passed. G0.0 remains open.

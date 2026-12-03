@@ -24,6 +24,8 @@ CX07-018 advances to Verified. Hosted HTTPS proved authenticator replacement, co
 
 CX07-005 advances to Verified. Hosted Android pairing, inventory, revocation and re-enrollment matched the live two-tenant API evidence for scoped enrollment, ownership and isolation. [Device acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-005-live-paired-device-management)
 
+CX07-003 remains Partial. The operator consultation API requires its explicit bearer ability and verifies the current role and tenant. The isolated switch maintained the active bridge after denied requests. Broader area-by-area ACL acceptance remains open. [Role and token acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-003-operator-role-ownership-and-token-scope)
+
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |

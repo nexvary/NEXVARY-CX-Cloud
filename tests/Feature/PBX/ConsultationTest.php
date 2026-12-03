@@ -11,6 +11,25 @@ use Spatie\Permission\Models\Role;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
+it('requires the explicit consultation ability on the operator API before accessing the switch', function (array $abilities) {
+    $tenant = Tenant::factory()->create();
+    $operator = User::factory()->create(['tenant_id' => $tenant->id]);
+    $operator->assignRole(Role::findOrCreate('admin', 'web'));
+    $destination = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('connect');
+
+    $token = $operator->createToken('synthetic operator token', $abilities)->plainTextToken;
+    $call = Str::uuid();
+    $this->withToken($token)->postJson("/api/v1/calls/{$call}/consultations", ['extension_id' => $destination->id])
+        ->assertForbidden();
+    $this->getJson("/api/v1/calls/consultations/{$call}")->assertForbidden();
+    $this->postJson("/api/v1/calls/consultations/{$call}/cancel")->assertForbidden();
+    $this->postJson("/api/v1/calls/consultations/{$call}/complete")->assertForbidden();
+})->with([
+    'call read' => [['calls.read']],
+    'generic wildcard' => [['*']],
+]);
+
 it('scopes consultations, rejects completion when ringing and observes both cancel and transfer', function () {
     config(['nexvary.installed' => true]);
     $tenant = Tenant::factory()->create();

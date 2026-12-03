@@ -10,6 +10,7 @@ cleanup() {
     cleanup_calls
     consult cleanup a >/dev/null 2>&1 || true
     consult cleanup b >/dev/null 2>&1 || true
+    consult cleanup agent >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 phase=setup
@@ -17,6 +18,7 @@ trap 'printf "Consultation check failed during %s at line %s.\n" "$phase" "$LINE
 
 consult setup a "$CI_SIP_PASS_A"
 consult setup b
+consult setup agent
 
 wait_state() {
     local id=$1 expected=$2 state
@@ -49,6 +51,16 @@ for mode in complete cancel busy; do
     wait_var "$operator" signal_bond "$caller"
     verify_media "$caller" "$operator" "$mode original bridge"
 
+    if [[ "$mode" == complete ]]; then
+        phase=authorization
+        consult start agent "$operator" 403
+        consult start a "$operator" 403 read
+        consult start a "$operator" 403 wildcard
+        wait_var "$caller" signal_bond "$operator"
+        wait_var "$operator" signal_bond "$caller"
+        verify_media "$caller" "$operator" 'Original bridge after denied consultation starts'
+    fi
+
     phase="$mode-consultation"
     id=$(consult start a "$operator")
     [[ $id =~ ^[0-9a-f-]{36}$ ]]
@@ -58,6 +70,9 @@ for mode in complete cancel busy; do
             wait_state "$id" consulting
             consult status b "$id" 404
             consult complete b "$id" 404
+            consult complete agent "$id" 403
+            consult complete a "$id" 403 read
+            consult complete a "$id" 403 wildcard
             consult start a "$operator" 409
             verify_media "$operator" "$id" 'Operator and consultation destination'
             consult complete a "$id" >/dev/null
@@ -97,4 +112,5 @@ for mode in complete cancel busy; do
     port=$((port + 3))
     media=$((media + 12))
 done
+echo 'Consultation API denied another tenant, an unprivileged tenant role and bearers without the explicit ability. Media continued after the denied requests.'
 echo 'Consultation API completed the transfer, cancelled a ringing destination and restored the original media after SIP 486.'

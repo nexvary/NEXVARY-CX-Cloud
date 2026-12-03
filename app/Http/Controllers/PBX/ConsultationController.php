@@ -57,7 +57,7 @@ class ConsultationController extends Controller
         $user = $request->user();
         $token = $user->currentAccessToken();
         $ability = $request->routeIs('mobile.operator.*') ? ManagementScope::Calls->ability() : 'calls.manage';
-        abort_if($token instanceof PersonalAccessToken && !$token->can($ability), 403);
+        abort_if($token instanceof PersonalAccessToken && !in_array($ability, $token->abilities ?? [], true), 403);
 
         return $user;
     }
