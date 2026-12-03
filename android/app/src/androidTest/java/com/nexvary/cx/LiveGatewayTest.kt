@@ -7,9 +7,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.nexvary.cx.data.GatewayApiService
+import com.nexvary.cx.data.GatewaySettings
 import com.nexvary.cx.ui.server.GatewaysScreen
 import com.nexvary.cx.ui.server.GatewaysViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +34,31 @@ class LiveGatewayTest {
         }
         assertEquals("Android lab gateway", gateway.name)
 
-        compose.setContent { GatewaysScreen(onBack = {}, viewModel = GatewaysViewModel(api)) }
+        // Resume live Retrofit responses on the main looper before publishing Compose snapshots.
+        val uiApi = object : GatewayApiService {
+            override suspend fun gateways(page: Int) =
+                withContext(Dispatchers.Main.immediate) { api.gateways(page) }
+
+            override suspend fun create(settings: GatewaySettings) =
+                withContext(Dispatchers.Main.immediate) { api.create(settings) }
+
+            override suspend fun update(id: String, settings: GatewaySettings) =
+                withContext(Dispatchers.Main.immediate) { api.update(id, settings) }
+
+            override suspend fun delete(id: String) =
+                withContext(Dispatchers.Main.immediate) { api.delete(id) }
+
+            override suspend fun health(id: String) =
+                withContext(Dispatchers.Main.immediate) { api.health(id) }
+
+            override suspend fun activate(id: String) =
+                withContext(Dispatchers.Main.immediate) { api.activate(id) }
+
+            override suspend fun deactivate(id: String) =
+                withContext(Dispatchers.Main.immediate) { api.deactivate(id) }
+        }
+        val viewModel = GatewaysViewModel(uiApi)
+        compose.setContent { GatewaysScreen(onBack = {}, viewModel = viewModel) }
         awaitLabel(gateway.name)
         compose.onNodeWithText("Edit").performClick()
         compose.onNode(hasSetTextAction() and hasText("SIP port")).performTextReplacement("5099")
