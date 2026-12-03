@@ -72,6 +72,22 @@ Managed SIP profile startup passed.
 
 Protected two-party media passed.
 
+### CX02-013 managed TLS and two-party SRTP
+
+The earlier [secure media test](../DEVELOPMENT-LOG.md#2026-12-01--v1-mission-3-secure-media-and-device-provisioning) proved a protected call to a switch echo route. The December 3 test used source `2cecafb2df1d8aedcaa1d37732d672a1392fabb9`, PostgreSQL, the public FreeSWITCH 1.10.11 binary with the current entrypoint, and three separately addressed Baresip 1.1.0 peers on a private Docker bridge. It used a disposable CA and independently generated SIP credentials.
+
+| Check | Observed result |
+| --- | --- |
+| Application activation | The scoped Mobile API created the tenant's profile, activated it, and reported a matching listener. Mandatory SRTP and TLS-only were in effect. The plaintext TCP SIP port was closed. |
+| Registration and signaling | Both call endpoints received SIP 200 over TLS and appeared as distinct TLS contacts on the same managed Sofia profile. The TLS listener negotiated TLS 1.3 with a verified hostname and certificate chain. The same TLS probe failed with the lab CA absent. |
+| Protected media | Both call legs negotiated PCMU and SRTP. Sofia and Baresip reported AES_CM_128_HMAC_SHA1_80 on the initiating leg and AEAD_AES_256_GCM on the answering leg. |
+| Audio in both directions | The initiating endpoint recorded the answering endpoint's 660 Hz tone. The answering endpoint recorded the initiating endpoint's 440 Hz tone. Each remote tone exceeded the local tone component by at least a factor of ten in the sampled audio. |
+| Policy rejection | A third endpoint registered over TLS with its own identity. Its call offered plain RTP and received SIP 488 before the destination answered. |
+
+To repeat in the isolated stack, issue switch and peer certificates from a disposable CA and prepare Sofia's certificate directory. Give the two call endpoints independent tenant extensions, enable TLS and mandatory SRTP through the scoped Mobile API and observe the activated listener. Use separate Baresip configurations with `sip_verify_server yes`, the lab CA, `mediaenc=srtp-mand`, PCMU and a TLS proxy. Use the `ausine` source at 48 kHz and the `aufile` player to check each peer's captured remote tone after hangup. Use the third TLS registration without media encryption to check the 488 result. Retain credentials, certificates, captures and raw logs in the private lab.
+
+CX02-013 advances to Verified in V1 and engineering. This receipt covers isolated softphone interoperability. Public DNS and certificate renewal, external carrier service, signed Android and physical-device qualification are separate release gates.
+
 ## M05 Web device inventory checkpoint
 
 Scoped web device inventory and revocation passed.
