@@ -21,6 +21,8 @@ on:
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-managed-queue.*'
+      - 'scripts/qa-live-queue-fairness.sh'
+      - 'scripts/qa-queue-fairness-*'
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
@@ -67,6 +69,8 @@ on:
       - 'scripts/qa-live-parking.*'
       - 'scripts/qa-live-queue.*'
       - 'scripts/qa-live-managed-queue.*'
+      - 'scripts/qa-live-queue-fairness.sh'
+      - 'scripts/qa-queue-fairness-*'
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
@@ -1444,6 +1448,13 @@ jobs:
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 3
         run: bash scripts/qa-live-managed-queue.sh
+
+      - name: Test — Managed queue fairness and tenant-scoped CDR
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 7
+        env:
+          QA_QUEUE_FAIRNESS_LAB: isolated-ci
+        run: bash scripts/qa-live-queue-fairness.sh
 
       - name: Test — SIP extension lifecycle and interrupted worker recovery
         run: |

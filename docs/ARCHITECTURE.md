@@ -112,7 +112,9 @@ The IVR web editor saves digit routes to an enabled extension, another enabled I
 
 ESL must listen on a private interface and remain accessible only to authorized application components. The Compose deployment uses the restricted internal path described in its configuration.
 
-The queue editor can send a timed-out FIFO caller to an enabled extension number in the same tenant. FreeSWITCH transfers the caller into a tenant- and queue-scoped overflow dialplan after removing the caller from FIFO. The queue can also end the call at timeout. The distribution strategy setting remains stored for future agent distribution support.
+The queue editor can send a timed-out FIFO caller to an enabled extension number in the same tenant. FreeSWITCH transfers the caller into a tenant- and queue-scoped overflow dialplan after removing the caller from FIFO. The queue can also end the call at timeout.
+
+Managed queues use FreeSWITCH `longest-idle-agent`. Its eligible agents are ordered by tier level, oldest last bridge end, then tier position. NEXVARY publishes one tier level and maps lower membership priority numbers to earlier positions. Position breaks an idle-time tie. FreeSWITCH does not promise a specific winner when all ordering fields are equal. Queue presence, agent status, minimum skill, extension availability and FreeSWITCH's running state and wrap-up window determine eligibility for a given offer.
 
 يستطيع محرر الطوابير توجيه المتصل إلى رقم امتداد مفعّل في نطاق العميل عند انتهاء المهلة. يخرج المتصل من الطابور قبل التحويل. يمكن إنهاء المكالمة بدلًا من التحويل عند انتهاء المهلة.
 

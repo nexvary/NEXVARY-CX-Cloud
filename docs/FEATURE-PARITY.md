@@ -68,6 +68,8 @@ The two-host Debian runner advances acceptance preparation for CX01, CX02 and CX
 
 CX04-003 is Verified. Hosted Docker passed two-agent managed distribution, abandoned-call cleanup and restart recovery. Scoped regressions also rejected stale and malformed tier assignments. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#hosted-managed-queue-at-876e325)
 
+CX04-005 remains Partial pending the hosted three-agent measurement of the longest-idle ordering, availability and tenant isolation with SIP, RTP and CDRs. [Distribution acceptance](engineering/CURRENT-ACCEPTANCE.md#cx04-005-distribution-acceptance)
+
 The Docker app publishes managed queue files and locks directory-local changes within its restricted write scope. The hosted permission check prevents app writes to the catalog and ESL configuration. [Docker permission check](../.github/workflows/docker-integration-test.yml)
 
 The CX07-013 native acceptance runner requires both an advanced systemd timer timestamp and a successful service journal entry for the returned archive. Mocked acceptance covers failed services and stale journal entries. Current-candidate native acceptance remains blocked. [Native lab runbook](engineering/NATIVE-DEBIAN-LAB.md)
