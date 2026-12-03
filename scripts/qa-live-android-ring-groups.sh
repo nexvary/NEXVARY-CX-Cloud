@@ -19,6 +19,14 @@ fi
 cdr_dir=$(fs 'global_getvar log_dir')
 [[ $cdr_dir =~ ^/[a-zA-Z0-9/_-]+$ ]]
 
+ring_endpoint() {
+    local password=$CI_SIP_PASS_A
+    if [[ "$1/$2" == a/1001 ]]; then
+        password=${QA_RING_SIP_PASS_A_1001:-$password}
+    fi
+    CI_SIP_PASS_A="$password" endpoint "$@"
+}
+
 verify_cdr() {
     local uuid=$1 domain=$2 group=$3
     # XML CDR can arrive after the SIP endpoints exit and the channel releases.
@@ -77,12 +85,12 @@ while read -r site number group <&3; do
         [[ $(fs "sofia profile internal flush_inbound_reg $extension@$domain") != -ERR* ]]
     done
     start_pids=${#pids[@]}
-    endpoint "$site" 1001 "$port" "$media" 440
+    ring_endpoint "$site" 1001 "$port" "$media" 440
     caller=$(originate "$site" 1001); channels+=("$caller")
     [[ $(fs "uuid_setvar $caller force_process_cdr true") == +OK* ]]
     [[ $(fs "sofia profile internal flush_inbound_reg 1001@$domain") != -ERR* ]]
-    endpoint "$site" "$first" "$((port+1))" "$((media+4))" 550 scripts/qa-ring-cancel-endpoint.xml
-    endpoint "$site" "$second" "$((port+2))" "$((media+8))" 660 "$answer"
+    ring_endpoint "$site" "$first" "$((port+1))" "$((media+4))" 550 scripts/qa-ring-cancel-endpoint.xml
+    ring_endpoint "$site" "$second" "$((port+2))" "$((media+8))" 660 "$answer"
     started=$(date +%s%3N)
     [[ $(fs "uuid_transfer $caller $number XML $domain") == +OK* ]]
     for _ in {1..110}; do

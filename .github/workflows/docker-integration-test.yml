@@ -1578,6 +1578,9 @@ jobs:
           register /tmp/register_expect_403.xml "$interrupted"
           register /tmp/register_ext.xml "$replacement"
           echo "PASS: worker recovery restored the committed SIP credential after a real reload"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" == feature/cx-engineering-integration ]]; then
+            (umask 077; printf '%s\n' "$replacement" > "$RUNNER_TEMP/nexvary-ring-groups-sip-credential")
+          fi
 
       - name: Test — Apply a SIP gateway edit without changing its credential
         run: |

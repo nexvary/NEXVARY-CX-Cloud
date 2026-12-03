@@ -142,6 +142,14 @@ if [[ "$scope" == trunks ]]; then
   exit 0
 fi
 if [[ "$scope" == ring-groups ]]; then
+  credential_file="$RUNNER_TEMP/nexvary-ring-groups-sip-credential"
+  if ! IFS= read -r QA_RING_SIP_PASS_A_1001 < "$credential_file" ||
+     [[ ! "$QA_RING_SIP_PASS_A_1001" =~ ^[[:xdigit:]]{32}$ ]]; then
+    echo 'Missing current credential for the synthetic extension rotated by the lifecycle test.' >&2
+    exit 1
+  fi
+  rm -f -- "$credential_file"
+  export QA_RING_SIP_PASS_A_1001
   bash scripts/qa-live-android-ring-groups.sh
   exit 0
 fi
