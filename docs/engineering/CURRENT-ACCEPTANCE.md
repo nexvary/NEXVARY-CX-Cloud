@@ -92,6 +92,10 @@ Ring-group editing passed scoped web and emulator checks.
 
 Bilingual IVR and native editing passed scoped checks.
 
+### Android IVR and live prompt acceptance
+
+The Android IVR editor and Mobile API support locale, greeting, invalid-entry and exit WAV paths, retries, timeout, and destination settings. The combined acceptance uses the actual Android editor, the tenant-scoped API and an isolated FreeSWITCH instance. It installs distinct synthetic WAV markers under the existing Arabic and English prompt trees. The caller-side probe decodes the received PCMU frames to identify the selected WAVs and their order. Earlier bilingual speech evidence covers the greeting variants. The focused PHP suite passed 8 tests and 126 assertions. CX04-001 stays Partial pending the combined hosted result.
+
 ## M08 Number translation
 
 Number translation and recovery passed.

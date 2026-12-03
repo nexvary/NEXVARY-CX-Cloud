@@ -93,12 +93,13 @@ def verify(port, seconds, frequency, forbidden_frequency=None, onset_limit=0):
         raise SystemExit(1)
 
 
-mode = sys.argv[1]
-if mode == 'generate':
-    generate(sys.argv[2], int(sys.argv[3]))
-elif mode == 'verify-hold':
-    verify(int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), onset_limit=0.5)
-elif mode == 'verify':
-    verify(int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else None)
-else:
-    raise SystemExit('Expected generate, verify, or verify-hold.')
+if __name__ == '__main__':
+    mode = sys.argv[1]
+    if mode == 'generate':
+        generate(sys.argv[2], int(sys.argv[3]))
+    elif mode == 'verify-hold':
+        verify(int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), onset_limit=0.5)
+    elif mode == 'verify':
+        verify(int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else None)
+    else:
+        raise SystemExit('Expected generate, verify, or verify-hold.')

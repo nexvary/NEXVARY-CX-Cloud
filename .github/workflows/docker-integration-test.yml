@@ -26,6 +26,8 @@ on:
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-android-ivr.*'
+      - 'scripts/qa-ivr-prompts.py'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-live-android-ring-groups.*'
@@ -76,6 +78,8 @@ on:
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-android-ivr.*'
+      - 'scripts/qa-ivr-prompts.py'
       - 'scripts/qa-live-dialplan.*'
       - 'scripts/qa-live-ring-group.*'
       - 'scripts/qa-live-android-ring-groups.*'
@@ -1737,6 +1741,20 @@ jobs:
         with:
           name: android-live-ring-group-results
           path: android/app/build/outputs/androidTest-results/live-ring-groups/
+          if-no-files-found: ignore
+
+      - name: Test — Android IVR against live FreeSWITCH
+        id: live-android-ivr
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh ivr
+
+      - name: Upload live Android IVR test results
+        if: ${{ !cancelled() && (steps.live-android-ivr.outcome == 'success' || steps.live-android-ivr.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-ivr-results
+          path: android/app/build/outputs/androidTest-results/live-ivr/instrumentation.txt
           if-no-files-found: ignore
 
       - name: Verify TCP boundary and authorized ESL after switch and Docker restart
