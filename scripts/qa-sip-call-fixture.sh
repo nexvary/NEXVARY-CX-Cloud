@@ -114,6 +114,19 @@ endpoint() {
     return 1
 }
 
+endpoint_with_current_contact() {
+    local tenant=$1 number=$2 port=$3 domain
+    domain="ci-tenant-$tenant.pbx.test"
+    [[ $(fs "sofia profile internal flush_inbound_reg $number@$domain") == +OK* ]]
+    endpoint "$@"
+    for _ in {1..20}; do
+        if [[ $(fs "sofia_contact internal/$number@$domain") == sofia/*":$port"* ]]; then return 0; fi
+        sleep .1
+    done
+    echo 'Sofia did not select the current synthetic endpoint.' >&2
+    return 1
+}
+
 originate() {
     local tenant=$1 number=$2 domain output cause
     domain="ci-tenant-$tenant.pbx.test"

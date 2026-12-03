@@ -112,6 +112,14 @@ SIPp called the prior destination after the rejections. An authorized update the
 
 CX02-016 remains Partial. Live before-publication coverage is still needed for IVR entry destinations, managed queue membership and routing, and dialplan rule conditions and actions.
 
+### CX02-017 IVR rollback after reload
+
+The December 3 isolated lab used PostgreSQL, FreeSWITCH 1.10.11 and the Mobile IVR API at `bad9eda1253dab0ab5079a05d9a4656e4c0e3349`. A valid update changed the selected extension and the timeout. The fixture forwarded the first reload to the real switch, checked that the candidate entry was visible in the loaded configuration, then reported an unsuccessful acknowledgement to the application. The second reload followed the normal ESL path during compensation.
+
+The API returned HTTP 503. The menu row and entry records, both XML file digests, the loaded menu and the loaded dialplan context matched the saved baseline. A SIP INFO call through the restored menu reached the previous destination and carried bidirectional RTP. The same update returned HTTP 200 on retry, applied the requested destination and carried bidirectional RTP on a new call. The other tenant's saved and loaded snapshots matched throughout. The same other-tenant SIP bridge carried RTP before the fault, after compensation and after retry.
+
+The failure is injected at the acknowledgement boundary after a valid configuration reached the lab switch. It exercises the existing publication and compensation path. Run `bash scripts/qa-live-ivr-rollback.sh` with the isolated Compose SIP fixtures. As in hosted Docker, disable the voicemail query on registration on the disposable Sofia profile. CX02-017 remains Partial pending live post-activation compensation for ring groups, managed queues and dialplan rules. [IVR rollback fixture](../../scripts/qa-live-ivr-rollback.sh) · [Prior SIP profile interruption evidence](#android-sip-profile-management-and-recovery)
+
 ## M05 Web device inventory checkpoint
 
 Scoped web device inventory and revocation passed.

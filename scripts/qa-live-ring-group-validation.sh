@@ -18,10 +18,10 @@ trap 'printf "Ring group validation lab failed at line %s.\n" "$LINENO" >&2' ERR
 route_call() {
     local tenant=$1 caller_number=$2 destination=$3 port=$4 media_port=$5 label=$6
     local domain="ci-tenant-$tenant.pbx.test" caller peer caller_pid destination_pid
-    endpoint "$tenant" "$caller_number" "$port" "$media_port" 440
+    endpoint_with_current_contact "$tenant" "$caller_number" "$port" "$media_port" 440
     caller_pid=${pids[-1]}
     caller=$(originate "$tenant" "$caller_number"); channels+=("$caller")
-    endpoint "$tenant" "$destination" "$((port+1))" "$((media_port+4))" 550
+    endpoint_with_current_contact "$tenant" "$destination" "$((port+1))" "$((media_port+4))" 550
     destination_pid=${pids[-1]}
     [[ "$(fs "uuid_transfer $caller 5678 XML $domain")" == +OK ]]
     for _ in {1..35}; do

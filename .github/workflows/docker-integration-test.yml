@@ -26,6 +26,7 @@ on:
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-ivr-rollback.*'
       - 'scripts/qa-live-android-ivr.*'
       - 'scripts/qa-live-android-sip-profiles.*'
       - 'scripts/qa-ivr-prompts.py'
@@ -80,6 +81,7 @@ on:
       - 'scripts/qa-fifo-abandon-endpoint.xml'
       - 'scripts/qa-live-fifo-abandonment.sh'
       - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-ivr-rollback.*'
       - 'scripts/qa-live-android-ivr.*'
       - 'scripts/qa-live-android-sip-profiles.*'
       - 'scripts/qa-ivr-prompts.py'
@@ -1196,6 +1198,11 @@ jobs:
           name: live-ivr-results
           path: /tmp/nexvary-live-ivr.log
           retention-days: 14
+
+      - name: Test — IVR rollback after a live FreeSWITCH reload
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ivr-rollback.sh
 
       - name: Test — Live two-tenant dialplan publishing
         id: live-dialplan
