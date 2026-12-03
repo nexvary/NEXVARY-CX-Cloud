@@ -10,7 +10,7 @@ Web freeze and lift passed bilingual tenant-isolation checks. PHP passed 351 tes
 
 The December 3 review matched F02 to the current freeze service and G0.1. Tenant administrators select and lift only their managed freezes and gateways. Platform-wide selection requires an unbound superadmin. F01 ticket ownership and F09 shared tariff writes already have G0.2 and G0.5 evidence. F10 pairing-only, revoked and role-downgraded tokens and tenant status disclosure have scoped PHP and CX07-005/CX07-018 evidence. The generic operator consultation API still accepted Sanctum's wildcard as its management permission. It now requires an explicit `calls.manage` ability, consistent with the other operator controls. The Mobile API retains its explicit consultation ability. [Source audit](SOURCE-AUDIT-2026-12-01.md) · [Session and device evidence](#cx07-018-https-sessions-after-authenticator-replacement)
 
-The isolated HTTP-kernel and FreeSWITCH fixture used two populated synthetic tenants, an administrator and an agent. It checked an authorized start and completion, denied starts from the agent and read-only or wildcard bearers with HTTP 403, and denied foreign status and completion with HTTP 404. The same agent and restricted bearers could not complete the live consultation. The original and consultation bridges carried bidirectional RTP after those denials. Cancellation and SIP 486 restored the original bridge. The focused PostgreSQL suite passed 68 tests and 770 assertions. The populated fixture covers consultation and the existing suites cover scoped diagnostics, tariffs, freeze administration and mobile token lifecycle. CX07-003 remains Partial for broader per-action ACL and tenant evidence across service management, user and role changes, and audit operations. [Live fixture](../../scripts/qa-live-consultation.sh)
+The isolated HTTP-kernel and FreeSWITCH fixture used two populated synthetic tenants, an administrator and an agent. It checked an authorized start and completion, denied starts from the agent and read-only or wildcard bearers with HTTP 403, and denied foreign status and completion with HTTP 404. The agent and restricted bearers also received HTTP 403 when completing the live consultation. The original and consultation bridges carried bidirectional RTP after those denials. Cancellation and SIP 486 restored the original bridge. The focused PostgreSQL suite passed 68 tests and 770 assertions. The populated fixture covers consultation and the existing suites cover scoped diagnostics, tariffs, freeze administration and mobile token lifecycle. CX07-003 remains Partial for broader per-action ACL and tenant evidence across service management, user and role changes, and audit operations. [Live fixture](../../scripts/qa-live-consultation.sh) · [Cloud CI at f0145dc](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47194276023)
 
 ## Security and branch reconciliation
 
@@ -53,6 +53,14 @@ Shared tariff calculation and scoped mobile checks passed.
 ## G0.6 Managed outbound freeze
 
 Outbound freeze and lift passed scoped checks.
+
+### Selective gateway freeze and authorized lift
+
+G0.1 covers ownership and workflow authorization. The G0.6 lab receipt at `019ecd9` covers tenant and gateway freezes, an existing bridge, restart and lift. The remaining selective case was a second gateway serving a different destination in the same tenant. The December 3 isolated FreeSWITCH harness provisions that second route and verifies it under a gateway-scoped freeze. [Prior live receipt](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/019ecd97aec825da7bb2a65b290c1db5b7a7b404)
+
+Both tenants initially completed the same dialed number through their own gateways with bidirectional RTP. After the operator froze one gateway, PostgreSQL recorded the active freeze and the published and loaded XML showed the fixed denial. Its destination returned SIP 503. The same tenant's alternate gateway answered and carried RTP. The other tenant retained the same bridge and bidirectional media throughout. The controller lifted the freeze with a fresh TOTP and recorded both audit actions. The next call through the selected gateway completed with bidirectional RTP. PostgreSQL route rows matched their baselines, and the alternate and foreign routing actions matched through both changes. [Live fixture](../../scripts/qa-live-gateway-freeze.sh)
+
+CX07-016 and CX13-008 remain Partial. General destination rules, concurrent-call enforcement and spending reservations remain open. CX13-008 also needs fraud alert workflows, and native freeze controls remain open.
 
 ## G0.7 Signed messaging callbacks
 
