@@ -189,8 +189,11 @@ jobs:
           # APP_ENV=ci is added explicitly — .env.docker.example has APP_ENV=production
           # which would cause CiSipSetup to refuse to run (production guard). The override
           # must come first so a later match for the same key does not undo it.
+          # This lab supplies the database and Redis settings and runs migrations at startup.
+          # Mark it installed before Laravel caches the installer's file-session defaults.
           sed \
             -e "s|^APP_ENV=.*|APP_ENV=ci|" \
+            -e "s|^NEXVARY_INSTALLED=.*|NEXVARY_INSTALLED=true|" \
             -e "s|DOMAIN_PLACEHOLDER|${DOMAIN}|g" \
             -e "s|^APP_KEY=.*|APP_KEY=${APP_KEY}|" \
             -e "s|^APP_URL=.*|APP_URL=https://${DOMAIN}|" \
