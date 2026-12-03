@@ -1,12 +1,17 @@
 <?php
 
+use App\Models\CallQueue;
+use App\Models\Extension;
 use App\Models\IvrMenu;
+use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\IvrProvisioningService;
+use App\Services\PBX\RingGroupProvisioningService;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,8 +27,9 @@ set_exception_handler(static function (Throwable $failure) use (&$stage): never 
 abort_unless($app->environment('ci', 'testing'), 403);
 
 $operation = $argv[1] ?? '';
-abort_unless(in_array($operation, ['setup', 'fail-after-reload', 'retry', 'delete'], true), 422);
+abort_unless(in_array($operation, ['setup', 'reject-destinations', 'publish-destination', 'fail-after-reload', 'retry', 'delete'], true), 422);
 $name = 'Synthetic IVR rollback';
+$ringName = 'Synthetic IVR destination validation';
 $tenants = [];
 foreach (['a', 'b'] as $site) {
     $tenants[$site] = Tenant::where('slug', 'ci-tenant-'.$site)->sole();
@@ -43,6 +49,12 @@ if ($operation === 'delete') {
             $publisher->deprovision($menu);
             $menu->delete();
         }
+    }
+    $group = RingGroup::forTenant($tenants['a']->id)->where('name', $ringName)->where('extension', '5679')->first();
+    if ($group) {
+        $app->make(RingGroupProvisioningService::class)->deprovision($group);
+        $group->members()->delete();
+        $group->forceDelete();
     }
     exit;
 }
@@ -113,6 +125,60 @@ $before = array_map($snapshot, $tenants);
 $id = $before['a']['row']['id'];
 $domain = $tenants['a']->sipDomain();
 $changes = ['timeout_ms' => 5000, 'entries' => [['digit' => '1', 'action' => 'transfer', 'param' => '1001']]];
+$destination = static fn (string $action, string $param): array => [
+    'entries' => [['digit' => '1', 'action' => $action, 'param' => $param]],
+];
+
+if ($operation === 'reject-destinations') {
+    $stage = 'invalid IVR destinations';
+    $countedSwitch = new class(config('nexvary.freeswitch.host'), (int) config('nexvary.freeswitch.esl_port'),
+        config('nexvary.freeswitch.esl_password')) extends FreeSwitchService {
+        public int $reloads = 0;
+
+        public function reloadDialplan(string $context = ''): bool
+        {
+            $this->reloads++;
+
+            return parent::reloadDialplan($context);
+        }
+    };
+    $app->instance(FreeSwitchService::class, $countedSwitch);
+    DB::beginTransaction();
+    try {
+        $foreign = $tenants['b']->id;
+        $extension = Extension::create(['tenant_id' => $foreign, 'number' => '5680',
+            'description' => $ringName, 'sip_password' => Hash::make(bin2hex(random_bytes(24))), 'enabled' => true]);
+        $ring = RingGroup::create(['tenant_id' => $foreign, 'name' => $ringName, 'extension' => '5680', 'enabled' => true]);
+        $queue = CallQueue::create(['tenant_id' => $foreign, 'name' => $ringName, 'extension' => '5680', 'enabled' => true]);
+        $disabled = IvrMenu::create(['tenant_id' => $tenants['a']->id, 'name' => $ringName, 'enabled' => false]);
+        foreach ([['transfer', $extension->number], ['ring_group', $ring->id], ['queue', $queue->id],
+            ['ivr', $before['b']['row']['id']], ['ivr', $disabled->id], ['ivr', $id], ['queue', 'not-a-uuid']] as [$action, $param]) {
+            $result = $request($tenants['a'], 'PATCH', '/'.$id, $destination($action, $param));
+            $errors = json_decode($result->getContent(), true)['errors'] ?? [];
+            $check($result->getStatusCode() === 422 && isset($errors['entries.0.param']));
+            $check($countedSwitch->reloads === 0 && array_map($snapshot, $tenants) === $before);
+        }
+    } finally {
+        DB::rollBack();
+    }
+    echo "Seven ineligible IVR destinations returned HTTP 422 before a reload. Both saved menus and live contexts matched their baselines.\n";
+    exit;
+}
+
+if ($operation === 'publish-destination') {
+    $stage = 'authorized IVR destination';
+    $group = RingGroup::create(['tenant_id' => $tenants['a']->id, 'name' => $ringName,
+        'extension' => '5679', 'strategy' => 'simultaneous', 'timeout' => 10, 'enabled' => true]);
+    $group->members()->create(['number' => '1001', 'priority' => 1]);
+    $result = $request($tenants['a'], 'PATCH', '/'.$id, $destination('ring_group', $group->id));
+    $after = array_map($snapshot, $tenants);
+    $entry = $after['a']['row']['entries'][0];
+    $check($result->getStatusCode() === 200 && $entry['action'] === 'ring_group' && $entry['param'] === $group->id
+        && $after['a']['files'][0] !== $before['a']['files'][0]
+        && str_contains($after['a']['menu'], "transfer {$group->id} XML {$domain}") && $after['b'] === $before['b']);
+    echo "A valid IVR destination returned HTTP 200 and published the owning tenant's ring group.\n";
+    exit;
+}
 
 if ($operation === 'fail-after-reload') {
     $stage = 'injected failure after live reload';

@@ -110,7 +110,9 @@ The December 3 isolated Docker lab used the ring group Mobile API and the provis
 
 SIPp called the prior destination after the rejections. An authorized update then changed the member and timeout and returned HTTP 200. PostgreSQL and the loaded dialplan matched the new values. The other tenant's snapshot matched its baseline. Two further SIP calls confirmed the updated route and the other tenant's route with bidirectional RTP. The existing validation and publication code passed the checks. Run the scenario with the isolated Compose SIP fixtures using `bash scripts/qa-live-ring-group-validation.sh`. [Live fixture](../../scripts/qa-live-ring-group-validation.sh)
 
-CX02-016 remains Partial. Live before-publication coverage is still needed for IVR entry destinations, managed queue membership and routing, and dialplan rule conditions and actions.
+### CX02-016 IVR destination validation
+
+The two-tenant Mobile IVR fixture rejected foreign extensions, ring groups, queues and submenus, a disabled submenu, a self-cycle and a malformed queue ID. Each request returned HTTP 422 for the destination. An ESL counter recorded zero reloads. Both saved menus and their entries, published files and loaded configurations matched the initial snapshots after each attempt. An authorized update routed a new SIP call through the owning tenant's ring group. Three calls proved the retained route after rejection, the accepted route and the other tenant's retained route with bidirectional RTP. Run `bash scripts/qa-live-ivr-rollback.sh validation`. [Docker workflow](../../.github/workflows/docker-integration-test.yml)
 
 ### CX02-017 IVR rollback after reload
 

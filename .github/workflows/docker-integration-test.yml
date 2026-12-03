@@ -1204,6 +1204,11 @@ jobs:
         timeout-minutes: 3
         run: bash scripts/qa-live-ivr-rollback.sh
 
+      - name: Test — IVR destinations validated before publication
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ivr-rollback.sh validation
+
       - name: Test — Live two-tenant dialplan publishing
         id: live-dialplan
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}

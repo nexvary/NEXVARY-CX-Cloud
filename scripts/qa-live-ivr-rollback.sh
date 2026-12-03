@@ -49,6 +49,21 @@ mapfile -t menus <<< "$setup"
 [[ ${#menus[@]} == 2 && "${menus[0]}" =~ ^[0-9a-f-]{36}$ && "${menus[1]}" =~ ^[0-9a-f-]{36}$ ]]
 sed 's/__DIGIT__/1/' scripts/qa-ivr-endpoint.xml > "$test_dir/ivr-digit.xml"
 
+if [[ ${1:-rollback} == validation ]]; then
+    rollback reject-destinations
+    open_call a "${menus[0]}" 1001 1002 18752 12408
+    verify_media "$caller" "$peer" 'IVR baseline route after destination rejection'
+    close_call "$caller" "${call_pids[@]}"
+    rollback publish-destination
+    open_call a "${menus[0]}" 1002 1001 18754 12416
+    verify_media "$caller" "$peer" 'IVR call routed to the accepted ring group destination'
+    close_call "$caller" "${call_pids[@]}"
+    open_call b "${menus[1]}" 1001 1002 18750 12400
+    verify_media "$caller" "$peer" 'Other tenant IVR retained its destination'
+    close_call "$caller" "${call_pids[@]}"
+    exit
+fi
+
 open_call b "${menus[1]}" 1001 1002 18750 12400
 other_caller=$caller other_peer=$peer other_pids=("${call_pids[@]}")
 verify_media "$other_caller" "$other_peer" 'Other tenant IVR bridge before failure'

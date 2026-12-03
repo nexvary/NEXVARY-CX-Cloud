@@ -12,6 +12,8 @@ CX02-013 advances to Verified. Independent TLS registrations, SRTP on both call 
 
 CX13-002 advances to Verified after the generic gateway exercised UDP, TCP and TLS signaling against synthetic peers. CX02-016 remains Partial after live business-hours and ring group validation, tenant isolation and accepted updates. [Gateway acceptance](engineering/CURRENT-ACCEPTANCE.md#cx13-002-generic-sip-transport-acceptance) · [Business-hours acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-016-live-validation-before-publication) · [Ring group validation](engineering/CURRENT-ACCEPTANCE.md#cx02-016-ring-group-validation)
 
+Live IVR destination validation rejected seven ineligible entries without a reload and reached the accepted ring group in the owning tenant. [IVR destination validation](engineering/CURRENT-ACCEPTANCE.md#cx02-016-ivr-destination-validation)
+
 CX02-017 remains Partial after an isolated IVR rollback restored the saved menu and its loaded switch configuration following an injected reload acknowledgement failure. A second tenant's bridged call continued through the failed update and successful retry. [IVR rollback acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-017-ivr-rollback-after-reload)
 
 A live ring group rollback restored the saved group and loaded bridge, then applied the intended route on retry. Both tenants' routes carried RTP. [Ring group rollback acceptance](engineering/CURRENT-ACCEPTANCE.md#cx02-017-ring-group-rollback-after-reload)
