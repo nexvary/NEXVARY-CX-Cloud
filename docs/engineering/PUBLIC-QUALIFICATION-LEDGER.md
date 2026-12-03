@@ -45,14 +45,13 @@ From an extracted installer archive, run `sha256sum --check --strict SHA256SUMS`
 
 ## Acceptance reconciliation
 
-The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **66/226 engineering (29.20%)** and **40/75 V1 (53.33%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
+The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1](../V1_RELEASE_SCOPE.md) contains 75. Verified totals are **67/226 engineering (29.65%)** and **41/75 V1 (54.67%)**. This ledger records scoped evidence for open criteria. The original acceptance definitions and historical receipts remain in their registers.
 
 | Acceptance IDs | Observed scope | Status and next action |
 | --- | --- | --- |
 | CX01-003, CX01-004 | Earlier native cross-revision recovery and isolated public-CA simulation are recorded in V1. | PARTIAL. Repeat recovery on the pinned host and obtain the prior-release and authorized public DNS/TLS receipts. |
 | CX03-005 | Hosted SIP/RTP at `45a5eaa` proved parking, scoped directed and group pickup, competing claims, stale/foreign denial and fresh pickup after restart. | VERIFIED. [Exact Docker run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46993346707) |
 | CX04-001, CX04-002 | Existing IVR and ring-group lab evidence covers selected prompts and routes. | PARTIAL. Verify invalid input and exit paths, the remaining bilingual prompt variants, and native controls with live calls. |
-| CX04-004 | Existing FIFO waiting and scoped live media evidence. | PARTIAL. Record wait and media behavior across abandonment, timeout, overflow and restart. |
 | CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
 | G0.0 / E01 | Source containment and CI passed. | BLOCKED. Obtain owner coverage of effective configuration, retained artifacts and the historical occurrence. |
 

@@ -413,3 +413,9 @@ The Docker workflow tested source `9092502f9a5ff5990163fa59e8b13d9dc9089872` on 
 | A3 | 2 | 2 | 79, 80 | 99, 100 |
 
 The six comparable calls produced the counts above. In the separate rejection case, FreeSWITCH observed SIP busy at 1,480 ms and the fallback agent answered 119 ms later. CX04-005 advances to Verified in both matrices. Sustained capacity remains an independent release gate, and current-candidate native qualification remains blocked.
+
+### CX04-004 managed agent state and allocation
+
+The focused HTTP suite passed 16 tests and 127 assertions. The full PHP suite passed 467 tests and 5,152 assertions. The new two-tenant case used the real Laravel routes with a simulated provisioning boundary. It proved sign-in, break, return and sign-out, rejected sign-in while on break, and denied state and presence changes from an unrelated tenant and from a user without the admin role. The authorized mutations passed the expected persisted agent and membership state to provisioning.
+
+The hosted Docker job at `78004fa3fe7fd90087d8410a4c394391319bcb29` tested the matching PR merge tree `11c4325dec6f4c6542be9e7cf6e8df338f68b61f`. Its managed presence scenario offered calls only to signed-in agents and restored configuration and availability after switch restart. Its fairness scenario passed allocation across two tenants, agent unavailability, simultaneous offers, and 14 completed calls with two-way RTP and matching switch CDRs. The same application, routes, lockfile and live fixtures support this acceptance update. CX04-004 advances to Verified. Skills-based allocation under CX04-014, sustained capacity, and native qualification remain open. [Managed queue job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47035793805/job/144011518644)
