@@ -1151,9 +1151,20 @@ jobs:
           if-no-files-found: ignore
 
       - name: Test — Selective gateway freeze and authorized lift
+        id: live-gateway-freeze
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 3
-        run: bash scripts/qa-live-gateway-freeze.sh
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-gateway-freeze.sh 2>&1 | tee >(grep -E '^(Other tenant before the freeze|Selected gateway |Alternate gateway during the freeze|Same other-tenant bridge |The frozen destination received SIP 503|Gateway freeze (and MFA-authorized lift|fixture (failed at|prepared)|check failed during|peer did not listen|SIPp diagnostic)|The authorized test call from tenant )' > "$RUNNER_TEMP/gateway-freeze-results.txt")
+
+      - name: Upload sanitized gateway freeze receipt
+        if: ${{ !cancelled() && (steps.live-gateway-freeze.outcome == 'success' || steps.live-gateway-freeze.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateway-freeze-results
+          path: ${{ runner.temp }}/gateway-freeze-results.txt
+          if-no-files-found: ignore
 
       - name: Test — Android SIP profiles and interrupted worker recovery
         id: live-android-sip-profiles

@@ -38,7 +38,14 @@ start_gateway() {
         [[ -n $("${client[@]}" ss -Hlun "sport = :$gateway_port") ]] && break
         sleep .1
     done
-    [[ -n $("${client[@]}" ss -Hlun "sport = :$gateway_port") ]]
+    if [[ -z $("${client[@]}" ss -Hlun "sport = :$gateway_port") ]]; then
+        local state=running
+        kill -0 "$gateway_pid" 2>/dev/null || state=exited
+        printf 'Gateway freeze peer did not listen on the synthetic port %s (SIPp %s).\n' "$gateway_port" "$state" >&2
+        grep -Eio 'invalid option|unknown option|unable to bind|address already in use|cannot assign requested address|permission denied|no such file or directory' \
+            "$test_dir/peer-$gateway_port.log" | sort -u | sed 's/^/Gateway freeze SIPp diagnostic: /' >&2 || true
+        return 1
+    fi
 }
 
 start_call() {
@@ -91,6 +98,7 @@ alternate_gateway_pid=$gateway_pid
 start_gateway 5614 9704 1
 other_gateway_pid=$gateway_pid
 fixture setup
+echo 'Gateway freeze fixture prepared and verified initial routing.'
 stage=baseline
 start_call b 5841 5620 9700
 other_caller=$caller other_gateway=$gateway other_caller_pid=$caller_pid
