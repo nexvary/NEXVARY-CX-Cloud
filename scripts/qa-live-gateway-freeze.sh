@@ -51,7 +51,7 @@ start_gateway() {
 start_call() {
     local site=$1 number=$2 caller_port=$3 media_port=$4 domain="ci-tenant-$1.pbx.test"
     local password=$CI_SIP_PASS_A
-    local call_id="nexvary-gateway-freeze-$run-$caller_port@fixture.test" candidates candidate
+    local call_id="nexvary-gateway-freeze-$run-$caller_port@fixture.test" candidates candidate observed='no matching caller'
     local -a media_options
     if [[ "$site" == b ]]; then password=$CI_SIP_PASS_B; fi
     sed -e "s|__TONE__|$test_dir/660.ulaw|" \
@@ -85,6 +85,7 @@ start_call() {
             [[ "$candidate" =~ ^[a-f0-9-]{36}$ ]] || continue
             [[ $(fs "uuid_getvar $candidate sip_call_id") == "$call_id" ]] || continue
             [[ $(fs "uuid_getvar $candidate domain_name") == "$domain" ]]
+            observed='caller matched, gateway leg absent'
             gateway=$(fs "uuid_getvar $candidate signal_bond")
             if [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]]; then
                 caller=$candidate
@@ -94,7 +95,8 @@ start_call() {
         done <<< "$candidates"
         sleep .1
     done
-    printf 'Gateway freeze check failed during channel correlation for tenant %s.\n' "$site" >&2
+    if ! kill -0 "$caller_pid" 2>/dev/null; then observed="$observed, SIPp exited"; fi
+    printf 'Gateway freeze check failed during channel correlation for tenant %s (%s).\n' "$site" "$observed" >&2
     return 1
 }
 
@@ -112,12 +114,12 @@ other_gateway_pid=$gateway_pid
 fixture setup
 echo 'Gateway freeze fixture prepared and verified initial routing.'
 stage=baseline
-start_call b 5841 5620 9700
-other_caller=$caller other_gateway=$gateway other_caller_pid=$caller_pid
-verify_media "$other_caller" "$other_gateway" 'Other tenant before the freeze'
 start_call a 5841 5622 9708
 verify_media "$caller" "$gateway" 'Selected gateway before the freeze'
 finish_call "$caller" "$caller_pid"
+start_call b 5841 5620 9700
+other_caller=$caller other_gateway=$gateway other_caller_pid=$caller_pid
+verify_media "$other_caller" "$other_gateway" 'Other tenant before the freeze'
 
 stage=freeze
 fixture freeze
@@ -135,11 +137,11 @@ verify_media "$other_caller" "$other_gateway" 'Same other-tenant bridge during t
 
 stage=lift
 fixture lift
+verify_media "$other_caller" "$other_gateway" 'Same other-tenant bridge after the authorized lift'
+finish_call "$other_caller" "$other_caller_pid"
+wait "$other_gateway_pid"
 start_call a 5841 5628 9728
 verify_media "$caller" "$gateway" 'Selected gateway after the authorized lift'
 finish_call "$caller" "$caller_pid"
 wait "$selected_gateway_pid"
-verify_media "$other_caller" "$other_gateway" 'Same other-tenant bridge after the authorized lift'
-finish_call "$other_caller" "$other_caller_pid"
-wait "$other_gateway_pid"
 echo 'Gateway freeze and MFA-authorized lift matched saved policy and loaded routing in both tenants.'
