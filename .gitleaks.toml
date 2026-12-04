@@ -1,0 +1,30 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "laravel-app-key"
+description = "Laravel base64-encoded AES application key"
+regex = '''base64:(?:[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{22}==)'''
+keywords = ["base64:"]
+
+[[rules]]
+id = "laravel-raw-app-key"
+description = "Laravel literal AES application key"
+regex = '''(?:\bAPP_KEY\s*=\s*|\bname\s*=\s*["']APP_KEY["']\s+value\s*=\s*)["']?([A-Za-z0-9_+/@#%^.*!:-]{16}|[A-Za-z0-9_+/@#%^.*!:-]{32})(?:["'\s]|$)'''
+secretGroup = 1
+keywords = ["APP_KEY"]
+
+[[rules]]
+id = "telephony-provider-credential"
+description = "Hardcoded telephony provider credential"
+regex = '''(?i)\b(?:TELNYX|TWILIO|SIGNALWIRE|VONAGE|PLIVO|BANDWIDTH|FLOWROUTE|SINCH|DIDWW)_(?:API_KEY|API_SECRET|AUTH_TOKEN|API_TOKEN|AUTH_ID|ACCESS_TOKEN|SECRET)\s*["']?\s*[:=]\s*["']?([A-Za-z0-9_+/.=-]{20,})'''
+secretGroup = 1
+entropy = 3.0
+keywords = ["telnyx_", "twilio_", "signalwire_", "vonage_", "plivo_", "bandwidth_", "flowroute_", "sinch_", "didww_"]
+
+[[rules]]
+id = "laravel-app-key-assignment"
+description = "Laravel application key assignment with a base64 literal"
+regex = '''(?:\bAPP_KEY\s*=\s*|\bname\s*=\s*["']APP_KEY["']\s+value\s*=\s*)["']?(base64:[A-Za-z0-9+/]{20,}={0,2})'''
+secretGroup = 1
+keywords = ["APP_KEY"]
