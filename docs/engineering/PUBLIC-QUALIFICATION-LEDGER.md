@@ -1,6 +1,6 @@
 # Public qualification ledger
 
-**Release decision:** Phase 0 OPEN · G0.0 APP_KEY BLOCKED — EXTERNAL EVIDENCE · Production NO-GO.
+**Release decision:** Phase 0 OPEN · G0.0 APP_KEY closed for the known demo deployment · Production NO-GO.
 
 ## Evidence rules
 
@@ -68,7 +68,7 @@ The stable [engineering register](../FEATURE-PARITY.md) contains 226 IDs and [V1
 | CX07-011 | Scoped metadata checkpoint generation and comparison verified. | PARTIAL. Verify through an independent custodian. |
 | CX07-016, CX13-008 | Selective gateway freeze returned SIP 503. The same-tenant alternate route and the other tenant's existing bridge carried RTP. The selected route carried media after a TOTP-authorized lift. | PARTIAL. General destination rules, concurrent-call limits, spending reservations, native controls and fraud alerts remain open. [Selective freeze](CURRENT-ACCEPTANCE.md#selective-gateway-freeze-and-authorized-lift) |
 | CX07-018 | Two browser contexts and live HTTPS proved replacement, session rotation, cookie settings and scope-specific bearer revocation. Hosted Android recovered through the pairing screen. | VERIFIED. [Session evidence](CURRENT-ACCEPTANCE.md#cx07-018-https-sessions-after-authenticator-replacement) |
-| G0.0 / E01 | Source containment and CI passed. | BLOCKED. Obtain owner coverage of effective configuration, retained artifacts and the historical occurrence. |
+| G0.0 / E01 | Source containment and CI passed. The incident owner accepted the demo rotation receipt. | CLOSED for the known demo deployment. [Evidence and limits](../SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04) |
 
 For queue qualification, exercise 2, 5 and 10 agents with concurrent calls, status changes, abandonment, timeout and restart on the same application source. Record offered, answered, rejected and abandoned calls, average and p95 wait, offers by agent, duplicate offers, availability and recovery time. Measure both RTP legs for answered calls and correlate CDRs to the synthetic tenant. Agree the workload and fairness criteria before making an acceptance decision.
 

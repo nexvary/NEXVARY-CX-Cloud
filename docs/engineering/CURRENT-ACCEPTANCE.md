@@ -17,7 +17,7 @@ The service and administrative follow-up ran 33 PostgreSQL tests with 759 assert
 
 ## Security and branch reconciliation
 
-Repository protections were reconciled and the dedicated checks passed. G0.0 remains open.
+Repository protections were reconciled and the dedicated checks passed. The incident owner closed G0.0 for the demo deployment and lifted the development freeze. See the [redacted decision](../SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04).
 
 ## Phase 0 CI repair
 
