@@ -1,6 +1,5 @@
 # NEXVARY CX Cloud
 
-**نظام اتصالات موحدة ذاتي الاستضافة**
 **Self-Hosted Unified Communications Platform**
 
 [![CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml/badge.svg)](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/workflows/ci.yml)
@@ -16,21 +15,21 @@ NEXVARY CX Cloud is a professional, self-hosted unified communications platform 
 
 ---
 
-## واجهة المشروع | Interface screenshots
+## Interface screenshots
 
-لقطات من نسخة التطوير في بيئة اختبار. Screenshots from a development build in a test environment.
+Screenshots from a development build in a test environment.
 
-**لوحة التحكم بالعربية | Arabic dashboard**
+**Desktop dashboard**
 
-![لوحة تحكم NEXVARY CX Cloud بالعربية على سطح المكتب](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-ar-desktop-day.png)
+![NEXVARY CX Cloud desktop dashboard in light mode](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-en-desktop-day.png)
 
-**إدارة الاتصالات بالإنجليزية | Administration**
+**Telephony administration**
 
-![CX Cloud administration with SIP trunks, extensions, routing, IVR and queues](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/pbx-management-en-desktop-night.png)
+![CX Cloud administration with SIP trunks, extensions, routing, voice menus, and call queues](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/pbx-management-en-desktop-night.png)
 
-**لوحة التحكم على الهاتف | Mobile dashboard**
+**Mobile dashboard**
 
-<img src="https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-ar-mobile-night.png" alt="لوحة تحكم NEXVARY CX Cloud على الهاتف بالوضع الداكن" width="360">
+<img src="https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-en-mobile-night.png" alt="NEXVARY CX Cloud mobile dashboard in dark mode" width="360">
 
 ---
 
