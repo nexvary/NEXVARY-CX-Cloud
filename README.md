@@ -29,6 +29,22 @@ The Arabic and English captures demonstrate the application's language, layout a
 
 </details>
 
+## Interface screenshots
+
+Screenshots from a development build in a test environment.
+
+**Desktop dashboard**
+
+![NEXVARY CX Cloud desktop dashboard in light mode](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-en-desktop-day.png)
+
+**Telephony administration**
+
+![CX Cloud administration with SIP trunks, extensions, routing, voice menus, and call queues](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/pbx-management-en-desktop-night.png)
+
+**Mobile dashboard**
+
+<img src="https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-en-mobile-night.png" alt="NEXVARY CX Cloud mobile dashboard in dark mode" width="360">
+
 ## Why NEXVARY CX Cloud
 
 - **Control your deployment.** Run the application and PBX on your own Linux infrastructure, with documented installation, backup and recovery procedures.
