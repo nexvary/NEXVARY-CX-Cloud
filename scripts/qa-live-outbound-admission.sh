@@ -77,14 +77,16 @@ wait_for() {
 find_caller() {
     local id channel
     id="nexvary-admission-$run-$1@fixture.test"
+    correlation='no matching inbound Call-ID'
     while read -r channel; do
-        if [[ $(fs "uuid_getvar $channel sip_call_id") == "$id" ]]; then
-            caller=$channel
-            gateway=$(fs "uuid_getvar $caller signal_bond")
-            [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]] || return 1
-            channels+=("$caller" "$gateway")
-            return 0
-        fi
+        [[ $(fs "uuid_getvar $channel sip_call_id") == "$id" ]] || continue
+        correlation='inbound Call-ID matched, no active bridged leg'
+        caller=$channel
+        # bridge_uuid identifies the opposite leg of an established bridge.
+        gateway=$(fs "uuid_getvar $caller bridge_uuid")
+        [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]] || return 1
+        channels+=("$caller" "$gateway")
+        return 0
     done < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
     return 1
 }
@@ -121,7 +123,10 @@ call a 5841 5674 9724 403
 call b 5841 5676 9728 bridge
 other_pid=$call_pid
 wait_for test -f "$test_dir/answered-5676"
-wait_for find_caller 5676
+if ! wait_for find_caller 5676; then
+    printf '::error::Other tenant answered, but FreeSWITCH correlation failed (%s).\n' "$correlation"
+    exit 1
+fi
 foreign=$caller foreign_gateway=$gateway
 verify_media "$foreign" "$foreign_gateway" 'Other tenant while the first holds funds'
 [[ $(fs "uuid_kill $selected NORMAL_CLEARING") == +OK* ]]
