@@ -76,9 +76,12 @@ wait_for() {
 
 find_caller() {
     local id channel
+    local -a inbound_channels
     id="nexvary-admission-$run-$1@fixture.test"
     correlation='no matching inbound Call-ID'
-    while read -r channel; do
+    # Snapshot the UUIDs before calling Compose, which can consume stdin.
+    mapfile -t inbound_channels < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
+    for channel in "${inbound_channels[@]}"; do
         [[ $(fs "uuid_getvar $channel sip_call_id") == "$id" ]] || continue
         correlation='inbound Call-ID matched, no active bridged leg'
         caller=$channel
@@ -87,7 +90,7 @@ find_caller() {
         [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]] || return 1
         channels+=("$caller" "$gateway")
         return 0
-    done < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
+    done
     return 1
 }
 
