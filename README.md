@@ -16,6 +16,24 @@ NEXVARY CX Cloud is a professional, self-hosted unified communications platform 
 
 ---
 
+## واجهة المشروع | Interface screenshots
+
+لقطات من نسخة التطوير في بيئة اختبار. Screenshots from a development build in a test environment.
+
+**لوحة التحكم بالعربية | Arabic dashboard**
+
+![لوحة تحكم NEXVARY CX Cloud بالعربية على سطح المكتب](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-ar-desktop-day.png)
+
+**إدارة الاتصالات بالإنجليزية | Administration**
+
+![CX Cloud administration with SIP trunks, extensions, routing, IVR and queues](https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/pbx-management-en-desktop-night.png)
+
+**لوحة التحكم على الهاتف | Mobile dashboard**
+
+<img src="https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/c369523ba46e6f395cde82d7ff1d00f2acf94835/docs/design/evidence/dashboard-ar-mobile-night.png" alt="لوحة تحكم NEXVARY CX Cloud على الهاتف بالوضع الداكن" width="360">
+
+---
+
 ## Quick Install
 
 ```bash
