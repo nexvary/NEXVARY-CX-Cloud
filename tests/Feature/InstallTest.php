@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -12,6 +13,16 @@ beforeEach(function () {
 
 it('redirects the login page to setup when not installed', function () {
     $this->get('/login')->assertRedirect('/setup');
+});
+
+it('keeps post-install login attempts separate from guest setup requests', function () {
+    for ($request = 0; $request < 8; $request++) {
+        $this->get('/setup')->assertOk();
+    }
+
+    config(['nexvary.installed' => true]);
+    $admin = User::factory()->create();
+    $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/dashboard');
 });
 
 it('renders the wizard without exposing provisioned passwords', function () {

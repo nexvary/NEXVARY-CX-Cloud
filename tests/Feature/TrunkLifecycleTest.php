@@ -1,11 +1,14 @@
 <?php
 
+use App\Models\BillingAccount;
+use App\Models\CallRecord;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -552,4 +555,47 @@ it('scopes native gateway edits to an elevated token and its tenant', function (
         ->assertJsonMissingPath('data.0.sip_secret')->assertJsonMissingPath('data.0.password');
     $this->deleteJson("$endpoint/{$foreign->id}")->assertNotFound();
     expect(Trunk::withoutGlobalScopes()->findOrFail($id)->sip_secret)->toBe('synthetic-native-secret');
+});
+
+it('reports a gateway’s observed state, scoped completed calls and posted charges', function () {
+    [$tenant, $admin] = makeTrunkAdmin();
+    [$foreign, $foreignAdmin] = makeTrunkAdmin();
+    [$pbx] = mockPbxServices();
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Usage gateway', 'sip_host' => 'gateway.example.test', 'enabled' => true,
+    ]);
+    $fixture = fn ($owner, array $overrides = []) => CallRecord::create($overrides + [
+        'tenant_id' => $owner->id, 'trunk_id' => $trunk->id, 'uuid' => (string) Str::uuid(),
+        'caller_id_number' => '1001', 'destination_number' => '1002', 'direction' => 'outbound',
+        'started_at' => now()->subHour(), 'answered_at' => now()->subHour(), 'ended_at' => now()->subMinutes(59),
+        'billable_seconds' => 30,
+    ]);
+    $call = $fixture($tenant);
+    $fixture($tenant, ['answered_at' => null, 'billable_seconds' => 0]);
+    $fixture($tenant, ['ended_at' => now()->subDays(2)]);
+    $fixture($tenant, ['ended_at' => null]);
+    $foreignRecord = $fixture($foreign);
+
+    foreach ([[$call, $tenant, 'USD', '0.125000'], [$foreignRecord, $foreign, 'EUR', '9.000000']] as [$record, $owner, $currency, $amount]) {
+        $account = BillingAccount::create([
+            'tenant_id' => $owner->id, 'name' => 'Synthetic billing', 'type' => 'prepaid', 'currency' => $currency,
+        ]);
+        DB::table('call_charges')->insert([
+            'id' => (string) Str::uuid(), 'call_record_id' => $record->id, 'billing_account_id' => $account->id,
+            'rate_table_id' => (string) Str::uuid(), 'rate_id' => (string) Str::uuid(), 'destination' => '1002',
+            'prefix_matched' => '1', 'duration_seconds' => 60, 'billable_seconds' => 30, 'rate_per_minute' => '0.25',
+            'amount' => $amount, 'currency' => $currency, 'rated_at' => now(),
+        ]);
+    }
+
+    $url = "/pbx/trunks/{$trunk->id}";
+    $pbx->shouldReceive('api')->twice()->with("sofia status gateway nexvary-{$trunk->id}")
+        ->andReturn("State\tREGED\n", false);
+    $this->actingAs($foreignAdmin)->get($url)->assertNotFound();
+    $this->actingAs($admin)->get($url)
+        ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Show')->where('state', 'REGED')
+            ->where('metrics.calls', 2)->where('metrics.answered', 1)->where('metrics.billable_seconds', 30)
+            ->has('metrics.charges', 1)->where('metrics.charges.0.currency', 'USD')
+            ->where('metrics.charges.0.amount', fn ($amount) => bccomp($amount, '0.125', 6) === 0));
+    $this->get($url)->assertInertia(fn ($page) => $page->where('state', null)->where('metrics.calls', 2));
 });

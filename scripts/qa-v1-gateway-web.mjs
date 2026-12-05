@@ -12,13 +12,16 @@ const labels = {
     ar: { direction: 'rtl', delete: 'حذف خط SIP', cancel: 'إلغاء', retry: 'إعادة محاولة الحذف', available: 'غير متاح' },
 };
 
-const browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH ?? process.env.QA_CHROMIUM, args: ['--no-sandbox'] });
 
 async function login(page, user) {
     await page.goto('/login');
     await page.locator('input[name=email]').fill(`${user}@example.test`);
     await page.locator('input[name=password]').fill(password);
+    const posted = page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
     await page.locator('form button[type=submit]').click();
+    assert.equal((await posted).status(), 302, 'Synthetic login should redirect after authentication.');
     await page.waitForURL('**/dashboard');
 }
 
@@ -48,6 +51,17 @@ try {
         await page.locator('nav').getByRole('link', { name: strings.nav.trunks, exact: true }).click();
         await page.waitForURL('**/pbx/trunks');
         assert.equal(await page.locator('nav a[href="/pbx/trunks"]').getAttribute('aria-current'), 'page');
+        const details = page.getByRole('link', { name: 'Synthetic gateway', exact: true });
+        await details.click();
+        await page.getByRole('heading', { name: strings.trunk_list.statistics }).waitFor();
+        await page.getByText(strings.trunk_list.no_charges, { exact: true }).waitFor();
+        await page.getByText(strings.trunk_list.no_quality, { exact: true }).waitFor();
+        for (const width of [390, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await checkViewport(page);
+        }
+        await page.getByRole('link', { name: strings.trunk_list.back }).click();
+        await page.waitForURL('**/pbx/trunks');
         const trigger = page.getByRole('button', { name: copy.delete, exact: true });
         await trigger.waitFor();
         for (const width of [390, 1440]) {
@@ -88,12 +102,12 @@ try {
                 await checkViewport(page);
             }
         }
-        console.log(`PASS ${locale}: ${copy.direction}, six web routes at 390/1440 px, navigation search, keyboard cancel, synthetic 503 and successful retry.`);
+        console.log(`PASS ${locale}: ${copy.direction}, seven web routes at 390/1440 px, navigation search, keyboard cancel, synthetic 503 and successful retry.`);
         await context.close();
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });
     await login(restricted, 'v1-operator');
-    await restricted.getByRole('searchbox', { name: 'Search navigation' }).fill('SIP gateways');
+    await restricted.getByRole('searchbox', { name: 'Search navigation' }).fill(JSON.parse(readFileSync(new URL('../lang/en/messages.json', import.meta.url), 'utf8')).nav.trunks);
     await restricted.getByText('No matching pages.').waitFor();
     assert.equal(await restricted.locator('nav a[href="/pbx/trunks"]').count(), 0);
     assert.equal((await restricted.goto('/pbx/trunks'))?.status(), 403);

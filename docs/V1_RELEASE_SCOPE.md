@@ -94,7 +94,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX02-024 | Gateway reactivation with preserved Digest credentials | Verified | Credential rotation and carrier behavior tracked separately. | [D9](FEATURE-PARITY.md#d9) two real Sofia registrations around a separate deactivate/reactivate cycle |
 | CX02-025 | Gateway credential rotation and rejected Digest credentials | Verified | See CX13-025 for external carrier verification. | [L10](FEATURE-PARITY.md#l10) Sofia entered a failed state with the obsolete credential and registered after applying the encrypted replacement |
 | CX13-002 | Generic custom SIP | Verified | Isolated generic gateway interoperates over UDP, TCP and TLS. External carrier qualification remains under CX13-025. | [Gateway transport acceptance](engineering/CURRENT-ACCEPTANCE.md#cx13-002-generic-sip-transport-acceptance) and [D9](FEATURE-PARITY.md#d9) IP-authentication and Digest acceptance |
-| CX13-005 | Gateway Center (health, reconnect, stats) | Partial | Correct truthful reconnect/observed status; then extend statistics and health/cost/quality comparison. | [D9](FEATURE-PARITY.md#d9) real Sofia status and reconnect via lifecycle controls; [R1 source findings](engineering/SOURCE-AUDIT-2026-12-01.md) qualify this evidence. |
+| CX13-005 | Gateway Center (health, reconnect, stats) | Partial | Compare live gateway health, costs and measured media quality under the approved telephony profile. | [D9](FEATURE-PARITY.md#d9) real Sofia status and reconnect via lifecycle controls; [Gateway detail and scoped statistics](engineering/V1-ACCEPTANCE-CLOSURE.md#review-of-the-24-baseline-partial-requirements). |
 
 ### Call control, IVR, ring groups and queues
 

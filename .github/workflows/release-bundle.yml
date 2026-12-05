@@ -22,6 +22,7 @@ on:
       - "UPDATE-NEXVARY.sh"
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
+      - "docs/engineering/V1-ACCEPTANCE-CLOSURE.md"
       - ".github/workflows/release-bundle.yml"
   pull_request:
     branches: [master, "feature/stage-1-foundation"]
@@ -40,6 +41,7 @@ on:
       - "scripts/check-runtime-sboms.mjs"
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
+      - "docs/engineering/V1-ACCEPTANCE-CLOSURE.md"
       - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
@@ -131,6 +133,7 @@ jobs:
             docs/OPEN_SOURCE_COMPONENTS.md \
             "${BUNDLE_DIR}/docs/"
           cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
+            docs/engineering/V1-ACCEPTANCE-CLOSURE.md \
             docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md "${BUNDLE_DIR}/docs/engineering/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"

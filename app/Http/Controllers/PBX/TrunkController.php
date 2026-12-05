@@ -4,6 +4,7 @@ namespace App\Http\Controllers\PBX;
 
 use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
+use App\Models\CallRecord;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
@@ -102,9 +103,31 @@ class TrunkController extends Controller
 
     public function show(Trunk $trunk): Response
     {
+        $end = now();
+        $start = $end->copy()->subDay();
+        $records = CallRecord::forTenant($trunk->tenant_id)
+            ->where('trunk_id', $trunk->id)
+            ->where('ended_at', '>=', $start)->where('ended_at', '<', $end);
+        $totals = (clone $records)
+            ->selectRaw('COUNT(*) AS calls, COUNT(answered_at) AS answered, COALESCE(SUM(billable_seconds), 0) AS billable_seconds')
+            ->firstOrFail();
+        $charges = $records->join('call_charges', 'call_charges.call_record_id', '=', 'call_records.id')
+            ->join('billing_accounts', 'billing_accounts.id', '=', 'call_charges.billing_account_id')
+            ->where('billing_accounts.tenant_id', $trunk->tenant_id)
+            ->selectRaw('call_charges.currency, CAST(SUM(call_charges.amount) AS VARCHAR) AS amount')
+            ->groupBy('call_charges.currency')->orderBy('call_charges.currency')->get();
+        $observation = $trunk->enabled ? $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") : false;
+
         return Inertia::render('PBX/Trunks/Show', [
-            'trunk'   => $trunk,
-            'presets' => SipProviderPresets::all(),
+            'trunk' => $trunk->only('id', 'name', 'enabled', 'sip_host', 'sip_port'),
+            'state' => $observation === false ? null : $this->parseGatewayStatus($observation),
+            'metrics' => [
+                'from' => $start->toISOString(), 'until' => $end->toISOString(),
+                'calls' => (int) $totals->calls,
+                'answered' => (int) $totals->answered,
+                'billable_seconds' => (int) $totals->billable_seconds,
+                'charges' => $charges,
+            ],
         ]);
     }
 

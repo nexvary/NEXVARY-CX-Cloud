@@ -1,5 +1,18 @@
 {
   "trunk_list": {
+    "statistics": "Gateway statistics",
+    "completed": "Completed call records",
+    "answered": "Answered calls",
+    "billable_seconds": "Billable seconds",
+    "charges": "Posted charges",
+    "no_charges": "No posted charges",
+    "media_quality": "Media quality",
+    "no_quality": "Media quality measurement is unavailable.",
+    "administrative_state": "Administrative state",
+    "state_unavailable": "No switch observation",
+    "observed_state": "Observed switch state",
+    "back": "Back to gateways",
+
     "subtitle": "Manage SIP gateway connections",
     "add": "Add trunk",
     "name_provider": "Name / provider",

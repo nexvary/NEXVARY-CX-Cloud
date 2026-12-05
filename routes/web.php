@@ -55,7 +55,7 @@ Route::prefix('setup')->name('install.')->middleware([\App\Http\Middleware\Prote
 // ── Auth (accessible before install too) ─────────────────────────────────
 Route::middleware(['installed'])->group(function () {
     Route::get('/login',  [LoginController::class, 'show'])->name('login');
-    Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:8,1')->name('login.post');
+    Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:8,1,login:')->name('login.post');
     Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
     // MFA

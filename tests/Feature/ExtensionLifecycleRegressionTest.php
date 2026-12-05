@@ -7,6 +7,7 @@ use App\Services\PBX\ExtensionService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -517,4 +518,38 @@ it('recompiles existing Follow Me rules with bounded legs and preserves DND and 
 
     $routing->setDnd($this->extension, false);
     expect($dialString())->toBe("user/1003@{$this->domain}");
+});
+
+it('preserves legacy extension identity and routing through the billing-column migration', function () {
+    if (DB::getDriverName() !== 'pgsql') {
+        $this->markTestSkipped('The supported PostgreSQL migration is exercised in the PostgreSQL suite.');
+    }
+
+    $second = Tenant::factory()->create();
+    $migration = require database_path('migrations/2026_12_01_192000_assign_billing_accounts_to_extensions.php');
+    $migration->down();
+    $legacy = Extension::factory()->create([
+        'tenant_id' => $second->id,
+        'number' => $this->extension->number,
+        'forward_enabled' => true,
+        'forward_destination' => '1999',
+        'dnd_enabled' => true,
+        'enabled' => false,
+    ]);
+    $snapshot = fn () => DB::table('extensions')->whereIn('tenant_id', [$this->tenant->id, $second->id])
+        ->orderBy('id')->get(['id', 'tenant_id', 'number', 'forward_enabled', 'forward_destination', 'dnd_enabled', 'enabled'])
+        ->map(fn ($row) => (array) $row)->all();
+    $legacyRows = $snapshot();
+
+    $migration->up();
+    expect($snapshot())->toBe($legacyRows)
+        ->and(DB::table('extensions')->whereIn('id', [$this->extension->id, $legacy->id])->whereNull('billing_account_id')->count())->toBe(2);
+
+    $this->actingAs($this->admin)->get('/pbx/extensions')
+        ->assertInertia(fn ($page) => $page->component('PBX/Extensions/Index')
+            ->has('extensions.data', 1)->where('extensions.data.0.id', $this->extension->id));
+
+    $migration->down();
+    expect($snapshot())->toBe($legacyRows);
+    $migration->up();
 });

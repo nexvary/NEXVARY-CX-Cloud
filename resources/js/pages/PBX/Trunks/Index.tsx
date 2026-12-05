@@ -138,7 +138,9 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
               {trunks.data.map(trunk => (
                 <tr key={trunk.id}>
                   <td>
-                    <div className="font-medium text-nx-primary">{trunk.name}</div>
+                    <Link href={`/pbx/trunks/${trunk.id}`} className="font-medium text-nx-primary underline underline-offset-2">
+                      {trunk.name}
+                    </Link>
                     <div className="text-xs text-nx-muted mt-0.5">{trunk.provider}</div>
                   </td>
                   <td className="font-mono text-sm">

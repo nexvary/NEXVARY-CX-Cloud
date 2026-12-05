@@ -168,7 +168,7 @@ it('filters live call details across web, API and the scoped mobile client', fun
     $unassigned = (string) \Illuminate\Support\Str::uuid();
     $other = Tenant::factory()->create();
 
-    $this->fs->shouldReceive('getActiveCalls')->andReturn([
+    $this->fs->shouldReceive('readActiveCalls')->andReturn([
         ['uuid' => $own, 'caller_id_number' => '4101'],
         ['uuid' => $foreign, 'caller_id_number' => '5101'],
         ['uuid' => $unassigned, 'caller_id_number' => '6101'],

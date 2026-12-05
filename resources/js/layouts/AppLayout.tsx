@@ -528,7 +528,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       </aside>
 
       {/* ── Main Content ─────────────────────────────────────────── */}
-      <main className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen transition-all`}>
+      <main className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen`}>
         {/* Flash Messages */}
         {flash?.success && (
           <div className="mx-6 mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">

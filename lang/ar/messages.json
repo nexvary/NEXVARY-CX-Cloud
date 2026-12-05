@@ -1,5 +1,18 @@
 {
   "trunk_list": {
+    "statistics": "إحصاءات بوابة SIP",
+    "completed": "سجلات المكالمات المكتملة",
+    "answered": "المكالمات المُجابة",
+    "billable_seconds": "الثواني المحتسبة",
+    "charges": "الرسوم المسجّلة",
+    "no_charges": "لا توجد رسوم مسجّلة",
+    "media_quality": "جودة الصوت",
+    "no_quality": "قياس جودة الصوت غير متاح.",
+    "administrative_state": "الحالة الإدارية",
+    "state_unavailable": "لا تتوفر قراءة من المقسم",
+    "observed_state": "الحالة التي رصدها المقسم",
+    "back": "العودة إلى البوابات",
+
     "subtitle": "إدارة اتصالات بوابات SIP",
     "add": "إضافة خط SIP",
     "name_provider": "الاسم / المزوّد",
