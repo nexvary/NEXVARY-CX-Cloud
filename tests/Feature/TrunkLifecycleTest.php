@@ -684,3 +684,44 @@ it('guards individual gateway actions before changing a stored gateway or contac
         }
     }
 });
+
+it('keeps a synthetic gateway credential available during rotation and restores its earlier ciphertext', function () {
+    [$tenant] = makeTrunkAdmin();
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Rotation fixture', 'sip_host' => 'gateway.example.test',
+    ]);
+    $load = fn () => Trunk::withoutGlobalScopes()->findOrFail($trunk->id);
+    $originalEncrypter = Trunk::currentEncrypter();
+    $old = new \Illuminate\Encryption\Encrypter(random_bytes(32), 'AES-256-CBC');
+    $new = new \Illuminate\Encryption\Encrypter(random_bytes(32), 'AES-256-CBC');
+    $credential = Str::random(40);
+    $writer = app(FusionPbxConfigService::class);
+
+    try {
+        Trunk::encryptUsing($old);
+        $trunk->sip_secret = $credential;
+        $trunk->saveOrFail();
+        $before = $load()->getRawOriginal('sip_secret');
+
+        Trunk::encryptUsing($new);
+        expect(fn () => $writer->trunkPassword($load(), null))
+            ->toThrow(\Illuminate\Contracts\Encryption\DecryptException::class);
+
+        $new->previousKeys([$old->getKey()]);
+        $current = $load();
+        expect(hash_equals($credential, $writer->trunkPassword($current, null)))->toBeTrue();
+        $current->sip_secret = $current->sip_secret;
+        $current->saveOrFail();
+
+        $new->previousKeys([]);
+        expect($load()->getRawOriginal('sip_secret'))->not->toBe($before)
+            ->and(hash_equals($credential, $writer->trunkPassword($load(), null)))->toBeTrue();
+
+        // Recover the saved ciphertext and its corresponding key together.
+        DB::table('trunks')->where('id', $trunk->id)->update(['sip_secret' => $before]);
+        Trunk::encryptUsing($old);
+        expect(hash_equals($credential, $writer->trunkPassword($load(), null)))->toBeTrue();
+    } finally {
+        Trunk::encryptUsing($originalEncrypter);
+    }
+});
