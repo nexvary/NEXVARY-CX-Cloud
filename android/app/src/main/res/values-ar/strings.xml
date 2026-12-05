@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="channel_name">مكالمات NEXVARY</string>
+    <string name="channel_description">إشعار مكالمة SIP نشطة</string>
+    <string name="notification_title">NEXVARY — مكالمة نشطة</string>
+    <string name="action_hangup">إنهاء المكالمة</string>
+
     <!-- Arabic pairing error messages -->
     <string name="pairing_error_malformed_qr">رمز QR غير صالح</string>
     <string name="pairing_error_https_required">يلزم HTTPS للإقران</string>

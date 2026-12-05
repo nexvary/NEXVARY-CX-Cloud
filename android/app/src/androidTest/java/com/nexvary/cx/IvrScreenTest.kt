@@ -1,5 +1,13 @@
 package com.nexvary.cx
 
+import android.content.res.Configuration
+import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -16,7 +24,10 @@ import com.nexvary.cx.data.IvrSettings
 import com.nexvary.cx.data.MobileIvrMenu
 import com.nexvary.cx.ui.server.IvrScreen
 import com.nexvary.cx.ui.server.IvrViewModel
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -47,6 +58,35 @@ class IvrScreenTest {
             assertEquals("ivr/invalid.wav", api.menu?.invalidFile)
             assertEquals("ivr/exit.wav", api.menu?.exitFile)
         }
+    }
+
+    @Test
+    fun rendersTheNativeArabicMenuAndCallNotificationCopy() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val configuration = Configuration(context.resources.configuration).apply {
+            setLocale(Locale.forLanguageTag("ar"))
+        }
+        val arabicContext = context.createConfigurationContext(configuration)
+        assertEquals(View.LAYOUT_DIRECTION_RTL, arabicContext.resources.configuration.layoutDirection)
+        assertEquals("إنهاء المكالمة", arabicContext.getString(R.string.action_hangup))
+        assertEquals("NEXVARY CX", arabicContext.getString(R.string.app_name))
+        val viewModel = IvrViewModel(IvrFixture())
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalContext provides arabicContext,
+                LocalConfiguration provides arabicContext.resources.configuration,
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                IvrScreen(onBack = {}, viewModel = viewModel)
+            }
+        }
+        val empty = arabicContext.getString(R.string.ivr_empty)
+        awaitLabel(empty)
+        assertEquals("لا توجد قوائم رد صوتي.", empty)
+        compose.onNodeWithText(empty).assertIsDisplayed()
+        val back = compose.onNodeWithText(arabicContext.getString(R.string.ring_groups_back)).fetchSemanticsNode()
+        val refresh = compose.onNodeWithText(arabicContext.getString(R.string.ring_groups_refresh)).fetchSemanticsNode()
+        assertTrue(back.boundsInRoot.center.x > refresh.boundsInRoot.center.x)
     }
 
     private fun enterText(label: String, value: String) {

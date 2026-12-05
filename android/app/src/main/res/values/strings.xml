@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NEXVARY CX</string>
+    <string name="app_name" translatable="false">NEXVARY CX</string>
 
     <!-- Pairing error messages — English; Arabic equivalents in values-ar/strings.xml -->
     <string name="pairing_error_malformed_qr">Invalid QR code (malformed QR payload)</string>
