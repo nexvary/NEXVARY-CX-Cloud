@@ -78,7 +78,8 @@ if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null; els
 "${compose[@]}" exec -d -T -e APP_CONFIG_CACHE -e NEXVARY_CDR_SECRET -e NEXVARY_OUTBOUND_ADMISSION_SECRET \
     -e NEXVARY_OUTBOUND_ADMISSION_URL -e PHP_CLI_SERVER_WORKERS=4 app \
     sh -c 'echo "$$" > "$1/server.pid"; exec php -S "0.0.0.0:$2" -t public public/index.php' sh "$stage" "$backend_port"
-python3 scripts/qa-outbound-callback-proxy.py "$app_ip" "$backend_port" "$ssl_port" "$private/ca.pem" "$private/key.pem" &
+export QA_CDR_INTERRUPTION_DIR="$private"
+python3 scripts/qa-outbound-callback-proxy.py "$app_ip" "$backend_port" "$ssl_port" "$private/ca.pem" "$private/key.pem" "$private" &
 proxy_pid=$!
 for _ in {1..25}; do
     status=$(curl --silent --max-time 2 --cacert "$private/ca.pem" --output /dev/null --write-out '%{http_code}' \

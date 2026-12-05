@@ -132,10 +132,21 @@ if ! wait_for find_caller 5676; then
 fi
 foreign=$caller foreign_gateway=$gateway
 verify_media "$foreign" "$foreign_gateway" 'Other tenant while the first holds funds'
+stage=cdr-interruption
+if [[ -n ${QA_CDR_INTERRUPTION_DIR:-} ]]; then
+    printf '%s' "$selected" >"$QA_CDR_INTERRUPTION_DIR/.uuid"
+    mv "$QA_CDR_INTERRUPTION_DIR/.uuid" "$QA_CDR_INTERRUPTION_DIR/interrupted-uuid"
+fi
 [[ $(fs "uuid_kill $selected NORMAL_CLEARING") == +OK* ]]
 wait "$first_pid" "$second_pid"
+if [[ -n ${QA_CDR_INTERRUPTION_DIR:-} ]]; then
+    wait_for test -f "$QA_CDR_INTERRUPTION_DIR/interruption-observed"
+    wait_for test -f "$QA_CDR_INTERRUPTION_DIR/retry-and-replay-observed"
+fi
 wait_for fixture completed 1
-echo 'Spending denied another call with a free slot and released after the admitted call posted its CDR debit.'
+[[ $(fs "uuid_getvar $foreign bridge_uuid") == "$foreign_gateway" ]]
+verify_media "$foreign" "$foreign_gateway" 'Other tenant after admitted-call CDR recovery'
+echo 'Spending was denied with a free slot. The admitted call settled once after CDR delivery resumed.'
 
 stage=unanswered-release
 call a 5843 5678 9732 486

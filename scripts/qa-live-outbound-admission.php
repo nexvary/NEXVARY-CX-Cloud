@@ -98,8 +98,10 @@ if ($stage === 'retry-same') {
         && $held->count() === 1 && (string) $row->reserved_amount === '0.600000', 500);
 } elseif ($stage === 'completed') {
     $expected = (int) ($argv[3] ?? 1);
-    abort_unless((clone $held)->whereNotNull('hold_released_at')->where('destination', '5841')->count() === $expected
-        && $charged->count() === $expected, 500);
+    $settled = (clone $held)->whereNotNull('hold_released_at')->where('destination', '5841')->pluck('call_uuid');
+    abort_unless($settled->count() === $expected && $charged->count() === $expected
+        && DB::table('call_records')->where('tenant_id', $tenant->id)->whereIn('uuid', $settled)->count() === $expected
+        && !DB::table('call_records')->where('tenant_id', $other->id)->whereIn('uuid', $settled)->exists(), 500);
 } elseif ($stage === 'failed') {
     $failed = (clone $held)->where('destination', '5843')->whereNotNull('hold_released_at')->sole();
     $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $failed->call_uuid)->sole();
