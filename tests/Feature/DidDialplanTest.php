@@ -213,3 +213,31 @@ it('restores the previous DID file and record after the running engine rejects a
         File::deleteDirectory($dir);
     }
 });
+
+it('guards individual DID actions without changing routes or their configured destination', function (string $method, string $suffix) {
+    [$tenant] = makeDidAdmin();
+    [, $foreignAdmin] = makeDidAdmin();
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
+    $did = Did::create([
+        'tenant_id' => $tenant->id, 'number' => '12025550180', 'enabled' => true,
+        'destination_type' => 'extension', 'destination_id' => $extension->id,
+    ]);
+    $before = Did::withoutGlobalScopes()->findOrFail($did->id)->getRawOriginal();
+    mockDidServices();
+
+    $uri = "/pbx/dids/{$did->id}$suffix";
+    $payload = $method === 'PATCH' ? [
+        'number' => '12025550181', 'enabled' => false,
+        'destination_type' => 'extension', 'destination_id' => $extension->id,
+    ] : [];
+    $this->actingAs($member)->json($method, $uri, $payload)->assertForbidden();
+    $this->actingAs($foreignAdmin)->json($method, $uri, $payload)->assertNotFound();
+
+    expect(Did::withoutGlobalScopes()->findOrFail($did->id)->getRawOriginal())->toEqual($before);
+})->with([
+    'detail' => ['GET', ''],
+    'edit form' => ['GET', '/edit'],
+    'update' => ['PATCH', ''],
+    'delete' => ['DELETE', ''],
+]);

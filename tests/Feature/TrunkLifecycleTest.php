@@ -626,3 +626,61 @@ it('shows the legacy unassigned gateway without reading unscoped metrics', funct
         ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Show')
             ->where('trunk.id', $trunk->id)->where('metrics', null)->where('state', null));
 });
+
+it('guards individual gateway actions before changing a stored gateway or contacting the switch', function (
+    string $surface, string $method, string $suffix, string $actor, int $status,
+) {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    [$tenant, $admin] = makeTrunkAdmin();
+    [, $foreignAdmin] = makeTrunkAdmin();
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Owned gateway', 'enabled' => true,
+        'auth_mode' => 'ip_acl', 'sip_host' => 'trunk.example.test',
+    ]);
+    $trunk->sip_secret = 'synthetic-retained-credential';
+    $trunk->save();
+    $before = Trunk::withoutGlobalScopes()->findOrFail($trunk->id)->getRawOriginal();
+
+    // Any attempted FreeSWITCH command or configuration access fails the test.
+    app()->instance(FreeSwitchService::class, Mockery::mock(FreeSwitchService::class));
+    app()->instance(FusionPbxConfigService::class, Mockery::mock(FusionPbxConfigService::class));
+
+    if ($surface === 'web') {
+        $this->actingAs($actor === 'member' ? $member : $foreignAdmin);
+        $prefix = '/pbx/trunks';
+    } else {
+        $tokenOwner = $actor === 'foreign' ? $foreignAdmin : $admin;
+        $ability = $actor === 'foreign' ? 'mobile.trunks.manage' : 'mobile.extensions.manage';
+        $this->withToken($tokenOwner->createToken('gateway-acl-fixture', ['mobile', $ability])->plainTextToken);
+        $prefix = '/api/mobile/v1/trunks';
+    }
+
+    $payload = $method === 'PATCH' ? [
+        'name' => 'Edited gateway', 'auth_mode' => 'ip_acl', 'sip_host' => 'replacement.example.test',
+    ] : [];
+    $this->json($method, "$prefix/{$trunk->id}$suffix", $payload)->assertStatus($status);
+
+    $snapshot = Trunk::withoutGlobalScopes()->findOrFail($trunk->id);
+    expect($snapshot->getRawOriginal())->toEqual($before);
+})->with(function () {
+    $actions = [
+        'detail' => ['GET', '', false],
+        'edit form' => ['GET', '/edit', false],
+        'update' => ['PATCH', '', true],
+        'delete' => ['DELETE', '', true],
+        'reload' => ['POST', '/reload', false],
+        'activate' => ['POST', '/activate', true],
+        'deactivate' => ['POST', '/deactivate', true],
+        'health' => ['GET', '/health', true],
+    ];
+
+    foreach ($actions as $name => [$method, $suffix, $mobile]) {
+        yield "web $name by a member" => ['web', $method, $suffix, 'member', 403];
+        yield "web $name for a foreign record" => ['web', $method, $suffix, 'foreign', 404];
+        if ($mobile) {
+            yield "mobile $name with an unrelated grant" => ['mobile', $method, $suffix, 'limited', 403];
+            yield "mobile $name for a foreign record" => ['mobile', $method, $suffix, 'foreign', 404];
+        }
+    }
+});
