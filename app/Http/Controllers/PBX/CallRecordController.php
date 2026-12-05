@@ -36,12 +36,20 @@ class CallRecordController extends Controller
         $canManage = $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']);
 
         return Inertia::render('CallCenter/Live', [
-            'active_calls' => $this->calls->getCallsForTenant($user->tenant_id),
+            'active_calls' => $this->calls->readCallsForTenant($user->tenant_id),
             'can_hangup' => $canManage,
             'consultation_extensions' => fn () => $canManage
                 ? Extension::forTenant($user->tenant_id)->where('enabled', true)->orderBy('number')->get(['id', 'number', 'description'])
                 : [],
         ]);
+    }
+
+    public function liveSnapshot(Request $request): JsonResponse
+    {
+        $calls = $this->calls->readCallsForTenant($request->user()->tenant_id);
+
+        return response()->json(['active_calls' => $calls], $calls === null ? 503 : 200)
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function hangup(Request $request, string $uuid): JsonResponse

@@ -268,7 +268,7 @@
 
   .nx-btn-danger {
     color: #fff;
-    background: var(--nx-error);
+    background: var(--nx-crimson-dark);
     border: 1px solid #dc2626;
   }
 

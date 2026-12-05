@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FC } from 'react';
+import { useRef, useState, type FC } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
 import { Plus, Server, RefreshCw, Trash2, Edit } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface Trunk {
   id: string;
@@ -36,21 +37,15 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
   const [reloading, setReloading] = useState(false);
   const [feedback, setFeedback] = useState<{ failed: boolean; text: string }>();
 
-  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [pending, setPending] = useState<Trunk>();
   const [deleting, setDeleting] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
 
-  useEffect(() => {
-    const dialog = deleteDialog.current;
-    if (pending && dialog && !dialog.open) {
-      dialog.showModal();
-    }
-  }, [pending]);
-
-  const closeDelete = () => {
-    deleteDialog.current?.close();
+  const cancelDelete = () => {
+    setPending(undefined);
+    requestAnimationFrame(() => deleteTrigger.current?.focus());
   };
 
   const handleDelete = async () => {
@@ -59,7 +54,7 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
     setDeleteFailed(false);
     try {
       await axios.delete(`/pbx/trunks/${pending.id}`, { headers: { Accept: 'application/json' } });
-      closeDelete();
+      setPending(undefined);
       setFeedback({ failed: false, text: t('messages.trunk_deleted') });
       router.reload({ only: ['trunks'], onFinish: () => heading.current?.focus() });
     } catch {
@@ -178,7 +173,11 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                       <button
-                        onClick={() => setPending(trunk)}
+                        onClick={event => {
+                          deleteTrigger.current = event.currentTarget;
+                          setDeleteFailed(false);
+                          setPending(trunk);
+                        }}
                         className="nx-btn-ghost p-1.5 text-red-400 hover:text-red-300"
                         title={t('trunk_list.delete')}
                         aria-label={t('trunk_list.delete')}
@@ -200,31 +199,14 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
           )}
         </div>
       </div>
-      <dialog
-        ref={deleteDialog}
-        aria-labelledby="trunk-delete-title"
-        aria-describedby="trunk-delete-description"
-        className="nx-card m-auto w-[calc(100%-2rem)] max-w-md p-5 text-nx-primary backdrop:bg-black/60"
-        onCancel={(event) => {
-          if (deleting) event.preventDefault();
-        }}
-        onClose={() => {
-          setPending(undefined);
-          setDeleteFailed(false);
-        }}
-      >
-        <h2 id="trunk-delete-title" className="text-lg font-semibold">{t('trunk_list.delete_title')}</h2>
-        <p id="trunk-delete-description" className="mt-2 text-sm text-nx-secondary">
-          {t('trunk_list.delete_description', { name: pending?.name })}
-        </p>
-        {deleteFailed && <p role="alert" className="mt-3 text-sm text-nx-primary">{t('trunk_list.delete_failed')}</p>}
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={closeDelete} disabled={deleting} className="nx-btn-ghost">{t('trunk_list.cancel')}</button>
-          <button type="button" onClick={handleDelete} disabled={deleting} className="nx-btn-primary">
-            {t(deleting ? 'trunk_list.deleting' : deleteFailed ? 'trunk_list.retry' : 'trunk_list.delete')}
-          </button>
-        </div>
-      </dialog>
+      {pending && (
+        <DestructiveActionDialog title={t('trunk_list.delete_title')}
+          body={t('trunk_list.delete_description', { name: pending.name })}
+          cancelLabel={t('trunk_list.cancel')} confirmLabel={t('trunk_list.delete')}
+          workingLabel={t('trunk_list.deleting')} retryLabel={t('trunk_list.retry')} working={deleting}
+          error={deleteFailed ? t('trunk_list.delete_failed') : undefined}
+          onCancel={cancelDelete} onConfirm={() => void handleDelete()} />
+      )}
     </AppLayout>
   );
 };

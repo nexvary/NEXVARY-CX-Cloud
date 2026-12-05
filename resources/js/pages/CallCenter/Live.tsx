@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Head } from '@inertiajs/react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { PhoneCall, PhoneOff, Clock, RefreshCw } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface ActiveCall {
   uuid: string;
@@ -18,7 +19,7 @@ interface ActiveCall {
 }
 
 interface Props {
-  active_calls: ActiveCall[];
+  active_calls: ActiveCall[] | null;
   can_hangup: boolean;
   consultation_extensions: { id: string; number: string; description?: string }[];
 }
@@ -28,10 +29,17 @@ interface Consultation { id: string; state: ConsultationState; destination: stri
 const OPEN_CONSULTATIONS: ConsultationState[] = ['starting', 'ringing', 'consulting'];
 
 const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup, consultation_extensions }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [hangupError, setHangupError] = useState(false);
-  const [calls, setCalls] = useState(active_calls);
-  const [lastRefresh, setLastRefresh] = useState(new Date());
+  const [hangupTarget, setHangupTarget] = useState<ActiveCall | null>(null);
+  const [hangingUp, setHangingUp] = useState(false);
+  const hangupTrigger = useRef<HTMLButtonElement | null>(null);
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  const [calls, setCalls] = useState(active_calls ?? []);
+  const [snapshotFailed, setSnapshotFailed] = useState(active_calls === null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(active_calls === null ? null : new Date());
+  const snapshot = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState<ActiveCall | null>(null);
   const [operator, setOperator] = useState('');
   const [destination, setDestination] = useState('');
@@ -40,16 +48,34 @@ const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup, consultation_ext
   const [consultationError, setConsultationError] = useState<string>();
   const consultationId = consultation && OPEN_CONSULTATIONS.includes(consultation.state) ? consultation.id : null;
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      router.reload({ only: ['active_calls'], onSuccess: (page) => {
-        const props = page.props as unknown as Props;
-        setCalls(props.active_calls);
-        setLastRefresh(new Date());
-      }});
-    }, 5000);
-    return () => clearInterval(interval);
+  const refresh = useCallback(async () => {
+    if (snapshot.current) return;
+    const controller = new AbortController();
+    snapshot.current = controller;
+    setRefreshing(true);
+    try {
+      const { data } = await axios.get<{ active_calls: ActiveCall[] }>('/call-center/live/snapshot', { signal: controller.signal });
+      setCalls(data.active_calls);
+      setLastRefresh(new Date());
+      setSnapshotFailed(false);
+    } catch (error) {
+      if (!axios.isCancel(error)) setSnapshotFailed(true);
+    } finally {
+      if (snapshot.current === controller) {
+        snapshot.current = null;
+        setRefreshing(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => { void refresh(); }, 5000);
+    return () => {
+      clearInterval(interval);
+      snapshot.current?.abort();
+      snapshot.current = null;
+    };
+  }, [refresh]);
 
   useEffect(() => {
     if (!consultationId || working) return;
@@ -84,41 +110,63 @@ const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup, consultation_ext
     }
   };
 
-  const handleHangup = async (uuid: string) => {
-    if (!confirm(t('live_call_hangup_confirm'))) return;
+  const readNumber = (call: ActiveCall) => call.caller_id_number ?? call.cid_num ?? t('live_calls.unknown');
+  const closeHangup = (ended = false) => {
+    setHangupTarget(null);
+    requestAnimationFrame(() => {
+      (ended ? heading.current : hangupTrigger.current ?? heading.current)?.focus();
+    });
+  };
+
+  const handleHangup = async () => {
+    if (!hangupTarget || hangingUp) return;
     setHangupError(false);
+    setHangingUp(true);
 
     try {
-      await axios.delete(`/call-center/live/${encodeURIComponent(uuid)}`);
-      setCalls(prev => prev.filter(call => call.uuid !== uuid));
+      await axios.delete(`/call-center/live/${encodeURIComponent(hangupTarget.uuid)}`);
+      snapshot.current?.abort();
+      snapshot.current = null;
+      setRefreshing(false);
+      setCalls(prev => prev.filter(call => call.uuid !== hangupTarget.uuid));
+      closeHangup(true);
     } catch {
       setHangupError(true);
+    } finally {
+      setHangingUp(false);
     }
   };
 
   return (
-    <AppLayout title="Live Calls">
-      <Head title="Live Calls" />
+    <AppLayout title={t('live_calls.title')}>
+      <Head title={t('live_calls.title')} />
 
-      <div className="nx-page-header flex items-center justify-between">
+      <div className="nx-page-header flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="nx-page-title">Live Calls</h1>
+          <h1 ref={heading} tabIndex={-1} className="nx-page-title">{t('live_calls.title')}</h1>
           <p className="nx-page-subtitle">
-            <span
-              className="nx-dot nx-dot-green me-1.5 inline-block"
-              style={{ animation: 'pulse 2s infinite' }}
-            />
-            {calls.length} active call{calls.length !== 1 ? 's' : ''} — auto-refreshes every 5s
+            {snapshotFailed ? t('live_calls.unavailable') : t('live_calls.count', { count: calls.length })}
           </p>
+          {lastRefresh && <p className="text-xs text-nx-secondary">
+            {t('live_calls.updated', { time: lastRefresh.toLocaleTimeString(i18n.language) })}
+          </p>}
         </div>
-        <div className="flex items-center gap-2 text-xs text-nx-muted">
-          <RefreshCw className="w-3.5 h-3.5" />
-          Last: {lastRefresh.toLocaleTimeString()}
-        </div>
+        <button type="button" className="nx-btn-secondary" disabled={refreshing} onClick={() => void refresh()}>
+          <RefreshCw aria-hidden="true" className="w-3.5 h-3.5" />
+          {t(refreshing ? 'live_calls.refreshing' : snapshotFailed ? 'live_calls.retry' : 'live_calls.refresh')}
+        </button>
       </div>
 
-      <div className="p-6 nx-animate-in">
-        {hangupError && <p role="alert" className="nx-error mb-4">{t('live_call_hangup_failed')}</p>}
+      <div className="p-4 sm:p-6 nx-animate-in" aria-busy={refreshing}>
+        {snapshotFailed && <p role="alert" className="nx-card mb-4 p-3 text-sm text-nx-primary">{t('live_calls.read_failed')}</p>}
+        {hangupTarget && (
+          <DestructiveActionDialog title={t('live_call_hangup_confirm')}
+            body={t('live_calls.end_body', { caller: readNumber(hangupTarget) })}
+            cancelLabel={t('common.cancel')} confirmLabel={t('live_call_hangup')} workingLabel={t('live_calls.ending')}
+            retryLabel={t('live_calls.retry_end')} working={hangingUp}
+            error={hangupError ? t('live_call_hangup_failed') : undefined}
+            onCancel={() => closeHangup()} onConfirm={() => void handleHangup()} />
+        )}
         {consultationError && <p role="alert" className="nx-error mb-4">{consultationError}</p>}
         {selected && (
           <form className="nx-card mb-4 space-y-3 p-4" onSubmit={event => {
@@ -143,7 +191,7 @@ const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup, consultation_ext
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="nx-btn-primary" disabled={working || !destination}>{t('live_consultation.start')}</button>
+              <button type="submit" className="nx-btn-primary" disabled={working || snapshotFailed || !destination}>{t('live_consultation.start')}</button>
               <button type="button" className="nx-btn-secondary" disabled={working} onClick={() => setSelected(null)}>{t('live_consultation.close')}</button>
             </div>
           </form>
@@ -164,15 +212,15 @@ const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup, consultation_ext
             </div>
           </section>
         )}
-        {calls.length === 0 ? (
+        {calls.length === 0 ? (!snapshotFailed && (
           <div className="nx-card p-16 text-center">
             <PhoneCall className="w-12 h-12 mx-auto mb-4 opacity-20" />
-            <p className="text-nx-muted text-sm">No active calls at this moment</p>
+            <p className="text-nx-muted text-sm">{t('live_calls.empty')}</p>
           </div>
-        ) : (
+        )) : (
           <div className="grid gap-3">
             {calls.map(call => (
-              <div key={call.uuid} className="nx-card p-4 flex items-center gap-4">
+              <div key={call.uuid} className="nx-card p-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                 <div
                   className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
                   style={{ background: 'var(--nx-green-muted)' }}
@@ -181,35 +229,41 @@ const LiveCalls: React.FC<Props> = ({ active_calls, can_hangup, consultation_ext
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2 break-all">
                     <span className="font-mono font-semibold text-nx-primary">
-                      {call.caller_id_number ?? 'Unknown'}
+                      <bdi>{readNumber(call)}</bdi>
                     </span>
                     {call.caller_id_name && (
                       <span className="text-sm text-nx-secondary">({call.caller_id_name})</span>
                     )}
                     <span className="text-nx-muted text-sm">→</span>
-                    <span className="font-mono text-nx-primary">{call.destination_number ?? '—'}</span>
+                    <span className="font-mono text-nx-primary"><bdi>{call.destination_number ?? call.dest ?? '—'}</bdi></span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-xs text-nx-muted">
                     <Clock className="w-3 h-3" />
-                    <span>{call.created ?? 'connecting'}</span>
+                    <span>{call.created ?? t('live_calls.connecting')}</span>
                     <span className="nx-badge nx-badge-green nx-call-active">
-                      {call.state ?? 'ACTIVE'}
+                      {call.state ?? t('live_calls.active')}
                     </span>
                   </div>
                 </div>
 
                 {can_hangup && (
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="col-span-full flex flex-wrap justify-end gap-2 sm:col-span-1">
                     {call.b_uuid && consultation_extensions.length > 0 && (
-                      <button type="button" className="nx-btn-secondary" disabled={working || consultation !== null}
+                      <button type="button" className="nx-btn-secondary" disabled={working || snapshotFailed || consultation !== null}
                         onClick={() => { setSelected(call); setOperator(call.b_uuid ?? ''); setDestination(''); setConsultationError(undefined); }}>
                         {t('live_consultation.start')}
                       </button>
                     )}
                   <button
-                    onClick={() => handleHangup(call.uuid)}
+                    type="button"
+                    disabled={snapshotFailed || hangupTarget !== null}
+                    onClick={event => {
+                      hangupTrigger.current = event.currentTarget;
+                      setHangupError(false);
+                      setHangupTarget(call);
+                    }}
                     className="nx-btn-danger gap-1.5 text-xs py-1.5"
                     title={t('live_call_hangup')}
                   >

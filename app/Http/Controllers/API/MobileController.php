@@ -71,7 +71,7 @@ class MobileController extends Controller
             }
         }
 
-        $dbOk = DB::connection()->getDatabaseName() !== null;
+        $dbOk = $monitor->databaseHealthy();
         $details = $request->query('include') === 'details' ? [
             'capabilities' => [
                 'organization_management' => $platform

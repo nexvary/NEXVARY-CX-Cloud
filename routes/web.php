@@ -259,6 +259,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('call-center')->name('call_center.')->group(function () {
         Route::get('/live',       [CallRecordController::class, 'live'])->middleware(RequireLocalPbx::class)->name('live');
+        Route::get('/live/snapshot', [CallRecordController::class, 'liveSnapshot'])
+            ->middleware([RequireLocalPbx::class, 'throttle:60,1,web-live-snapshot:'])->name('live.snapshot');
         Route::delete('/live/{uuid}', [CallRecordController::class, 'hangup'])->middleware([RequireLocalPbx::class, 'nexvary.admin'])->name('hangup');
         Route::prefix('live')->middleware([RequireLocalPbx::class, 'nexvary.admin', 'throttle:45,1'])->group(function () {
             Route::post('/{uuid}/consultations', [ConsultationController::class, 'start'])->whereUuid('uuid')->name('consultation.start');

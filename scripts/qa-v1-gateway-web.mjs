@@ -46,6 +46,22 @@ async function checkViewport(page) {
     }
 }
 
+async function checkButtonContrast(button) {
+    const ratio = await button.evaluate(element => {
+        const style = getComputedStyle(element);
+        const luminance = color => {
+            const components = color.match(/\d+/g).map(channel => {
+                const normalized = Number(channel) / 255;
+                return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+            });
+            return components[0] * 0.2126 + components[1] * 0.7152 + components[2] * 0.0722;
+        };
+        const samples = [luminance(style.color), luminance(style.backgroundColor)];
+        return (Math.max(...samples) + 0.05) / (Math.min(...samples) + 0.05);
+    });
+    assert.ok(ratio >= 4.5, `Dialog button contrast ${ratio.toFixed(2)} must be at least 4.5:1.`);
+}
+
 try {
     for (const [locale, copy] of Object.entries(labels)) {
         const context = await browser.newContext({ baseURL: base.origin });
@@ -57,6 +73,88 @@ try {
         assert.ok(await page.getByText(copy.available, { exact: true }).first().isVisible());
 
         const strings = JSON.parse(readFileSync(new URL(`../lang/${locale}/messages.json`, import.meta.url), 'utf8'));
+        const live = strings.live_calls;
+        const syntheticCalls = Array.from({ length: 14 }, (_, index) => ({
+            uuid: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+            cid_num: String(4100 + index),
+            dest: String(4200 + index),
+            caller_id_name: locale === 'ar' ? 'خدمةالمؤسسةالتجريبية'.repeat(3) : 'SyntheticTenantOperator'.repeat(3),
+            b_uuid: `00000000-0000-4000-8001-${String(index + 1).padStart(12, '0')}`,
+        }));
+        let snapshotStatus = 503;
+        let visibleCalls = syntheticCalls;
+        await page.route('**/call-center/live/snapshot', async route => {
+            await new Promise(resolve => setTimeout(resolve, 250));
+            await route.fulfill({ status: snapshotStatus, json: { active_calls: visibleCalls } });
+        });
+        const switchRead = () => page.waitForResponse(response =>
+            new URL(response.url()).pathname === '/call-center/live/snapshot');
+        await page.goto('/call-center/live');
+        const unavailable = page.getByRole('alert').filter({ hasText: live.read_failed });
+        const refresh = page.locator('.nx-page-header button').filter({
+            hasText: new RegExp(`^${[live.refresh, live.retry, live.refreshing].join('|')}$`),
+        });
+        async function refreshAs(status) {
+            snapshotStatus = status;
+            await page.waitForFunction(loading => !document.querySelector('.nx-page-header button')?.textContent?.includes(loading), live.refreshing);
+            const response = switchRead();
+            await refresh.click();
+            await response;
+        }
+        await refreshAs(503);
+        await unavailable.waitFor();
+        assert.equal(await page.getByText(live.empty, { exact: true }).count(), 0);
+        await refreshAs(200);
+        await unavailable.waitFor({ state: 'hidden' });
+        const triggers = page.getByRole('button', { name: strings.live_call_hangup, exact: true });
+        await triggers.nth(13).waitFor();
+        const first = triggers.first();
+        for (const width of [320, 390, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await checkViewport(page);
+        }
+        await first.focus();
+        await page.keyboard.press('Enter');
+        const liveDialog = page.getByRole('dialog', { name: strings.live_call_hangup_confirm });
+        await liveDialog.waitFor();
+        const cancel = liveDialog.getByRole('button', { name: strings.common.cancel, exact: true });
+        const confirmEnd = liveDialog.getByRole('button', { name: strings.live_call_hangup, exact: true });
+        assert.match(await liveDialog.ariaSnapshot(), /dialog/);
+        await page.waitForFunction(name => document.activeElement?.textContent?.trim() === name, strings.common.cancel);
+        await checkButtonContrast(cancel);
+        await checkButtonContrast(confirmEnd);
+        await page.keyboard.press('Tab');
+        await page.waitForFunction(name => document.activeElement?.textContent?.trim() === name, strings.live_call_hangup);
+        await page.keyboard.press('Escape');
+        await liveDialog.waitFor({ state: 'hidden' });
+        await page.waitForFunction(name => document.activeElement?.getAttribute('title') === name, strings.live_call_hangup);
+        const currentTheme = await page.locator('html').getAttribute('data-nx-theme');
+        const nextTheme = currentTheme === 'day' ? 'night' : 'day';
+        await page.getByRole('button', { name: strings.common[`switch_to_${nextTheme}`], exact: true }).click();
+        await page.waitForFunction(theme => document.documentElement.dataset.nxTheme === theme, nextTheme);
+        await first.click();
+        await checkButtonContrast(cancel);
+        await checkButtonContrast(confirmEnd);
+        let attempt = 0;
+        await page.route('**/call-center/live/00000000-0000-4000-8000-000000000001', async route => {
+            assert.equal(route.request().method(), 'DELETE');
+            if (++attempt === 1) await route.fulfill({ status: 503, json: { ok: false } });
+            else {
+                visibleCalls = syntheticCalls.slice(1);
+                await route.fulfill({ status: 200, json: { ok: true } });
+            }
+        });
+        assert.ok(await cancel.isVisible());
+        await liveDialog.getByRole('button', { name: strings.live_call_hangup, exact: true }).click();
+        await liveDialog.getByRole('alert').waitFor();
+        await liveDialog.getByRole('button', { name: live.retry_end, exact: true }).click();
+        await liveDialog.waitFor({ state: 'hidden' });
+        assert.equal(attempt, 2);
+        await page.getByText('4100', { exact: true }).waitFor({ state: 'detached' });
+        visibleCalls = [];
+        await refreshAs(200);
+        await page.getByText(live.empty, { exact: true }).waitFor();
+
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.getByRole('searchbox', { name: strings.common.search_navigation }).fill(strings.nav.trunks);
         await page.locator('nav').getByRole('link', { name: strings.nav.trunks, exact: true }).click();
@@ -140,7 +238,7 @@ try {
         assert.equal(await agentStatus.inputValue(), 'on_break');
         await page.setViewportSize({ width: 1440, height: 900 });
         await checkViewport(page);
-        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, gateway and agent workflows, navigation search, keyboard cancel, synthetic 503 and successful retry.`);
+        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, gateway, agent and live-call workflows, navigation search, keyboard focus, modal contrast and synthetic failure recovery.`);
         await context.close();
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });

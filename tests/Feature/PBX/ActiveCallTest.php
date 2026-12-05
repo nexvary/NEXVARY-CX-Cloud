@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->tenant  = Tenant::factory()->create();
@@ -333,3 +334,23 @@ it('blocks foreign administrators and unbound platform sessions from mutating a 
     }
     $this->actingAs($user)->postJson("/api/v1/calls/{$uuid}/hold")->assertStatus($platform ? 403 : 422);
 })->with([true, false]);
+
+it('keeps observed empty and unavailable live snapshots distinct for the signed-in tenant', function () {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.mode' => 'standalone']);
+    $own = (string) Str::uuid();
+    $foreign = (string) Str::uuid();
+    $tenant = Tenant::findOrFail($this->user->tenant_id);
+    $this->fs->shouldReceive('readActiveCalls')->times(3)->andReturn(null, [], [
+        ['uuid' => $own, 'cid_num' => '1101'],
+        ['uuid' => $foreign, 'cid_num' => '9981'],
+    ]);
+    $this->fs->shouldReceive('api')->with("uuid_getvar $own domain_name")->once()->andReturn($tenant->sipDomain());
+    $this->fs->shouldReceive('api')->with("uuid_getvar $foreign domain_name")->once()->andReturn('other.example.test');
+    $this->app->instance(FreeSwitchService::class, $this->fs);
+
+    $this->actingAs($this->user)->getJson('/call-center/live/snapshot')->assertStatus(503)
+        ->assertJsonPath('active_calls', null);
+    $this->getJson('/call-center/live/snapshot')->assertOk()->assertJsonPath('active_calls', []);
+    $this->getJson('/call-center/live/snapshot')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonCount(1, 'active_calls')->assertJsonPath('active_calls.0.uuid', $own);
+});

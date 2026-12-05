@@ -24,7 +24,7 @@ class PbxServiceMonitor
             $services = $mode === ($previous['mode'] ?? null) ? $previous['services'] : [];
             $results = [
                 'freeswitch' => $this->check($this->switchReachable(...)),
-                'postgresql' => $this->check($this->databaseReachable(...)),
+                'postgresql' => $this->databaseHealthy(),
                 'redis' => $this->check($this->redisReachable(...)),
             ];
             $time = now();
@@ -62,6 +62,11 @@ class PbxServiceMonitor
             'stale' => $age === null || $age < 0 || $age >= self::STALE_AFTER,
             'services' => $matchingMode ? $sample['services'] : (object) [],
         ];
+    }
+
+    public function databaseHealthy(): bool
+    {
+        return $this->check($this->databaseReachable(...));
     }
 
     protected function databaseReachable(): bool

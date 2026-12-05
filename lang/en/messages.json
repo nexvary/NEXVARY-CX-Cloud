@@ -87,6 +87,23 @@
     "remove": "Remove digit route",
     "save": "Save IVR menu"
   },
+  "live_calls": {
+    "title": "Live calls",
+    "unavailable": "Live call data unavailable",
+    "count": "Active calls: {{count}}",
+    "updated": "Last updated {{time}}",
+    "refresh": "Refresh calls",
+    "refreshing": "Refreshing calls",
+    "retry": "Retry loading calls",
+    "read_failed": "The switch could not be read. Any calls shown are from the last successful update.",
+    "empty": "No active calls at this moment",
+    "unknown": "Unknown caller",
+    "connecting": "Connecting",
+    "active": "Active",
+    "end_body": "End the call from {{caller}}?",
+    "ending": "Ending call",
+    "retry_end": "Retry ending call"
+  },
   "live_consultation": {
     "start": "Start consultation",
     "operator": "Party that will consult",

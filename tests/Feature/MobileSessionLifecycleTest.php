@@ -76,3 +76,16 @@ it('enforces current role and device ownership for management and rejects the re
     auth()->forgetGuards();
     $this->withToken($foreign->plainTextToken)->getJson('/api/user')->assertOk();
 });
+
+it('reports observed PostgreSQL failure and recovery in Android status', function () {
+    config(['nexvary.freeswitch.fusionpbx' => true]);
+    $monitor = Mockery::mock(App\Services\PBX\PbxServiceMonitor::class);
+    $monitor->shouldReceive('databaseHealthy')->twice()->andReturn(false, true);
+    $this->app->instance(App\Services\PBX\PbxServiceMonitor::class, $monitor);
+    $device = $this->admin->createToken('health-only', ['mobile']);
+
+    $this->withToken($device->plainTextToken)->getJson('/api/mobile/v1/status')
+        ->assertOk()->assertJsonPath('services.postgresql', 'down');
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('services.postgresql', 'up');
+});

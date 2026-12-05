@@ -144,3 +144,49 @@ it('saves trunk and extension drafts without enabling SIP', function () {
     $this->assertDatabaseHas('extensions', ['number' => '1001', 'enabled' => false, 'tenant_id' => $tenant->id]);
     $this->post('/admin/extensions/draft', ['number' => '1001'])->assertSessionHasErrors('number');
 });
+
+it('reconciles selected organization metrics with persisted records and marks a failed live reading', function () {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $this->travelTo(now()->startOfDay()->addHours(12));
+    $selected = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $platform = User::factory()->create(['tenant_id' => null]);
+    $platform->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin', 'web'));
+
+    foreach ([$selected, $other] as $organization) {
+        $tenant = $organization->id;
+        \App\Models\Extension::factory()->create(['tenant_id' => $tenant]);
+        \App\Models\Trunk::create(['tenant_id' => $tenant, 'name' => 'Enabled synthetic route', 'sip_host' => 'lab.example.test', 'enabled' => true]);
+        \App\Models\Ticket::create(['tenant_id' => $tenant, 'subject' => 'Synthetic conversation', 'description' => 'Fixture', 'created_by' => $platform->id, 'status' => 'open']);
+        \App\Models\SmsConversation::create(['tenant_id' => $tenant, 'did_number' => $organization->is($selected) ? '2025550180' : '2025550181',
+            'contact_number' => '2025550175', 'status' => 'new']);
+        \App\Models\CallRecord::create(['tenant_id' => $tenant, 'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+            'duration_seconds' => 120, 'started_at' => now()->subMinutes(15), 'answered_at' => now()->subMinutes(15)]);
+    }
+    \App\Models\Trunk::create(['tenant_id' => $selected->id, 'name' => 'Disabled synthetic route', 'sip_host' => 'lab.example.test', 'enabled' => false]);
+    \App\Models\Ticket::create(['tenant_id' => $selected->id, 'subject' => 'Closed synthetic conversation', 'description' => 'Fixture', 'created_by' => $platform->id, 'status' => 'closed']);
+
+    $switch = Mockery::mock(\App\Services\PBX\FreeSwitchService::class);
+    $switch->shouldReceive('getStatus')->twice()->andReturn(['connected' => true]);
+    $switch->shouldReceive('disconnect')->twice();
+    $calls = Mockery::mock(\App\Services\PBX\ActiveCallService::class);
+    $calls->shouldReceive('readCallsForTenant')->with($selected->id)->twice()->andReturn(null, []);
+    $this->app->instance(\App\Services\PBX\FreeSwitchService::class, $switch);
+    $this->app->instance(\App\Services\PBX\ActiveCallService::class, $calls);
+
+    $this->actingAs($platform)->post('/admin/select-tenant', ['tenant_id' => $selected->id])->assertRedirect();
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('stats.extensions', 1)
+        ->where('stats.trunks', 2)
+        ->where('stats.available_trunks', 1)
+        ->where('stats.open_tickets', 1)
+        ->where('stats.unread_sms', 1)
+        ->where('stats.calls_today', 1)
+        ->where('stats.today_call_minutes', 2)
+        ->where('stats.active_calls', null)
+        ->where('call_volume_chart.11.answered', 1)
+        ->has('recent_calls', 1));
+    $this->getJson('/dashboard/metrics')->assertOk()->assertJsonPath('active_calls', 0)
+        ->assertJsonPath('calls_1h', 1);
+});

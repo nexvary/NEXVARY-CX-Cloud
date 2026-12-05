@@ -817,6 +817,11 @@ jobs:
         timeout-minutes: 4
         run: bash scripts/qa-run-outbound-admission-ci.sh
 
+      - name: Test — Inbound DID to queue, consultation and CDR
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 5
+        run: bash scripts/qa-live-inbound-journey.sh
+
       # ── Real SIP call test: 1001 → 1002 through FreeSWITCH routing ──────────
       # Two sipp instances: one UAC (1001) and one UAS (1002).
       # Flow: 1001 registers → 1002 registers → UAS starts on 1002's port
@@ -1369,11 +1374,6 @@ jobs:
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 4
         run: bash scripts/qa-live-consultation.sh
-
-      - name: Test — Inbound DID to queue, consultation and CDR
-        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
-        timeout-minutes: 5
-        run: bash scripts/qa-live-inbound-journey.sh
 
       - name: Test — Live hold and resume
         id: live-hold
