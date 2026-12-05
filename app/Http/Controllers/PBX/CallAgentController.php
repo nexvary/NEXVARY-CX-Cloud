@@ -64,6 +64,11 @@ class CallAgentController extends Controller
         return redirect()->route('pbx.agents.index')->with('success', 'Agent created.');
     }
 
+    public function show(Request $request, CallAgent $agent): Response
+    {
+        return $this->edit($request, $agent);
+    }
+
     public function edit(Request $request, CallAgent $agent): Response
     {
         $extensions = Extension::where('tenant_id', $request->user()->tenant_id)

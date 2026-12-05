@@ -66,6 +66,11 @@ class DeviceProvisionController extends Controller
             ->with('success', __('messages.provision_created'));
     }
 
+    public function show(DeviceProvision $deviceProvision): \Inertia\Response
+    {
+        return $this->edit($deviceProvision);
+    }
+
     public function edit(DeviceProvision $deviceProvision): \Inertia\Response
     {
         return Inertia::render('PBX/DeviceProvisions/Form', [

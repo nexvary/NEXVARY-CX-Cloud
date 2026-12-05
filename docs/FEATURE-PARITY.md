@@ -2,7 +2,7 @@
 
 This public summary tracks the engineering status of the 226 stable requirement IDs. See the [versioned requirement register](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md), [current acceptance](engineering/CURRENT-ACCEPTANCE.md) and [release gates](ACCEPTANCE-BLOCKERS.md).
 
-**78 / 226 = 34.51%** engineering verification.
+**79 / 226 = 34.96%** engineering verification.
 
 The V1 continuation obtained hosted connected SIP, RTP and CDR evidence for CX02-007 and a bounded operator profile for CX04-006 at `eae3392`. Both remain Partial pending their remaining acceptance conditions. [V1 continuation evidence](engineering/V1-ACCEPTANCE-CLOSURE.md#hosted-connected-journey)
 
@@ -26,16 +26,18 @@ CX07-018 advances to Verified. Hosted HTTPS proved authenticator replacement, co
 
 CX07-005 advances to Verified. Hosted Android pairing, inventory, revocation and re-enrollment matched the live two-tenant API evidence for scoped enrollment, ownership and isolation. [Device acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-005-live-paired-device-management)
 
-CX07-003 remains Partial. The operator consultation API requires its explicit bearer ability and verifies the current role and tenant. The isolated switch maintained the active bridge after denied requests. Focused PostgreSQL checks cover platform service controls, user and role management, and tenant audit operations. Call control now checks the exact ability before validation. Consultation ownership and device provisioning mutations have additional PostgreSQL checks. Extension controls, queue assignment and recording administration have focused PostgreSQL evidence. The bound administrator can update the organization's profile. Other settings still need per-action evidence. [Recordings and organization profile](engineering/V1-RECORDING-ACTIONS.md) · [Call control](engineering/V1-OPERATOR-AUTHORIZATION.md) · [Provisioning](engineering/V1-PROVISIONING-ACTIONS.md) · [Role and token acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-003-operator-role-ownership-and-token-scope)
+CX12-013 is Verified. The dashboard reconciled the live call count and persisted organization totals against an isolated two-tenant FreeSWITCH and PostgreSQL journey. PostgreSQL and bilingual Chromium checks covered date bounds, selected organization, unavailable reads and observed zero. [Dashboard sources and evidence](engineering/V1-DASHBOARD-SOURCES.md)
+
+CX07-003 remains Partial. The operator consultation API requires its explicit bearer ability and verifies the current role and tenant. The isolated switch maintained the active bridge after denied requests. Focused PostgreSQL checks cover platform service controls, user and role management, and tenant audit operations. Call control now checks the exact ability before validation. Consultation ownership and device provisioning mutations have additional PostgreSQL checks. Extension controls, queue assignment and recording administration have focused PostgreSQL evidence. The bound administrator can update the organization's profile. Seven web resources have positive and denial evidence for both view URLs. Remaining configuration writes and other settings still need per-action evidence. [Resource views](engineering/V1-ACL-ROUTES.md#resource-view-regression) · [Recordings and organization profile](engineering/V1-RECORDING-ACTIONS.md) · [Call control](engineering/V1-OPERATOR-AUTHORIZATION.md) · [Provisioning](engineering/V1-PROVISIONING-ACTIONS.md) · [Role and token acceptance](engineering/CURRENT-ACCEPTANCE.md#cx07-003-operator-role-ownership-and-token-scope)
 
 CX07-016 and CX13-008 remain Partial. The isolated switch blocked one managed gateway and continued the same tenant's alternate route and the other tenant's active call. A fresh TOTP authorized the lift and the selected route carried media again. Managed destination rules, concurrent admission and spend reservations have live SIP and CDR evidence. [Managed admission](engineering/CURRENT-ACCEPTANCE.md#managed-outbound-admission-and-spending-reservations) · [Gateway freeze acceptance](engineering/CURRENT-ACCEPTANCE.md#selective-gateway-freeze-and-authorized-lift)
 
 | Status | Count |
 | --- | ---: |
 | Missing | 37 |
-| Partial | 107 |
+| Partial | 106 |
 | Implemented | 0 |
-| Verified | 78 |
+| Verified | 79 |
 | Blocked | 4 |
 
 | Group | Missing | Partial | Implemented | Verified | Blocked |
@@ -51,7 +53,7 @@ CX07-016 and CX13-008 remain Partial. The isolated switch blocked one managed ga
 | CX09 | CX09-003, CX09-004, CX09-005, CX09-006, CX09-009, CX09-012, CX09-013 | CX09-001, CX09-002, CX09-008, CX09-010, CX09-011 | — | CX09-007 | — |
 | CX10 | CX10-016, CX10-022, CX10-024 | CX10-003, CX10-004, CX10-006, CX10-007, CX10-008, CX10-009, CX10-012, CX10-013, CX10-017, CX10-018, CX10-019, CX10-020, CX10-021, CX10-023, CX10-025 | — | CX10-001, CX10-002, CX10-005, CX10-010, CX10-011, CX10-014, CX10-015 | CX10-026 |
 | CX11 | — | CX11-003, CX11-004, CX11-005, CX11-006, CX11-007, CX11-008, CX11-010, CX11-011, CX11-012, CX11-013 | — | CX11-001, CX11-002, CX11-009 | — |
-| CX12 | CX12-004 | CX12-001, CX12-002, CX12-003, CX12-005, CX12-006, CX12-008, CX12-011, CX12-012, CX12-013, CX12-014, CX12-015, CX12-016, CX12-017, CX12-018 | — | CX12-007, CX12-009, CX12-010 | — |
+| CX12 | CX12-004 | CX12-001, CX12-002, CX12-003, CX12-005, CX12-006, CX12-008, CX12-011, CX12-012, CX12-014, CX12-015, CX12-016, CX12-017, CX12-018 | — | CX12-007, CX12-009, CX12-010, CX12-013 | — |
 | CX13 | CX13-006, CX13-007, CX13-011, CX13-012, CX13-014, CX13-017, CX13-018, CX13-019, CX13-020, CX13-022, CX13-023 | CX13-003, CX13-004, CX13-005, CX13-008, CX13-009, CX13-010, CX13-013, CX13-015, CX13-016, CX13-021, CX13-024 | — | CX13-001, CX13-002 | CX13-025 |
 
 M13 scoped browser calling and session revocation passed. CX09-002 remains partial pending external network acceptance. [Current result](engineering/CURRENT-ACCEPTANCE.md#m13-browser-session-revocation)

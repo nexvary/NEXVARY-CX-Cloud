@@ -67,6 +67,11 @@ class RingGroupController extends Controller
                          ->with('success', 'Ring group created.');
     }
 
+    public function show(RingGroup $ringGroup): Response
+    {
+        return $this->edit($ringGroup);
+    }
+
     public function edit(RingGroup $ringGroup): Response
     {
         return Inertia::render('PBX/RingGroups/Form', [

@@ -1,6 +1,6 @@
 # V1 web follow-up
 
-CX12-005, CX12-006, CX12-013, CX12-014, CX12-016 and CX12-017 remain Partial.
+CX12-005, CX12-006, CX12-014, CX12-016 and CX12-017 remain Partial. CX12-013 is Verified against the hosted two-tenant receipt. [Dashboard evidence](V1-DASHBOARD-SOURCES.md)
 
 At implementation revision `efd3c861c4435b1cd7304cd4dc9cd233b75d03de`, the existing Chromium acceptance passed in Arabic and English. Its call agent fixture exercised keyboard cancellation, return focus, the error state after one rejected deletion, retry through the application's actual DELETE endpoint, and persistence after reload. The layout check ran at 390 and 1440 pixels. Type checking, lint and the production build passed. This covers the web agent workflow. Other destructive actions, device evidence and the full accessibility matrix remain open with their respective QA owners.
 

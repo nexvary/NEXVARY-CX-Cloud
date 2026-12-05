@@ -85,3 +85,19 @@ Intake route definitions at `e56d9ff501058946051c19770a2d7afcf73ce36f`, enumerat
 ## Verified in this continuation
 
 The PostgreSQL HTTP cases compare Android extension flags with the response to denied writes and verify that the organization rows stay unchanged and that the switch-writing extension service is not invoked. The existing positive forward test uses the explicit extension grant. Call-control and consultation regressions run alongside these checks. Remaining work includes per-action controller policies, cross-tenant and same-tenant foreign-owner cases, and observation of the loaded FreeSWITCH state in the live lab.
+
+## Resource view regression
+
+The route inventory exposed seven declared web resource views with no controller handler. The views now use the existing authorized resource form. The same tenant and administrator checks apply to both URLs.
+
+| Web named routes | Allowed actor and data | Denial and side effects |
+| --- | --- | --- |
+| `pbx.agents.show`, `pbx.agents.edit` | Tenant administrator, own agent | Member 403 and foreign administrator 404. |
+| `pbx.blacklist.show`, `pbx.blacklist.edit` | Tenant administrator, own blacklist entry | Member 403 and foreign administrator 404. |
+| `pbx.device-provisions.show`, `pbx.device-provisions.edit` | Tenant administrator, own provisioning record | Member 403 and foreign administrator 404. |
+| `pbx.dialplan-rules.show`, `pbx.dialplan-rules.edit` | Tenant administrator, own dialplan rule | Member 403 and foreign administrator 404. |
+| `pbx.number-translations.show`, `pbx.number-translations.edit` | Tenant administrator, own number translation | Member 403 and foreign administrator 404. |
+| `pbx.ring-groups.show`, `pbx.ring-groups.edit` | Tenant administrator, own ring group | Member 403 and foreign administrator 404. |
+| `pbx.sip-profiles.show`, `pbx.sip-profiles.edit` | Tenant administrator, own SIP profile | Member 403 and foreign administrator 404. |
+
+The owner read returned HTTP 200 and the expected resource ID for every view. No view invoked FreeSWITCH or the configuration writer. The local PostgreSQL regression suite passed 553 tests and 6,388 assertions. Android continues to use the separate scoped mobile routes above. CX07-003 remains Partial pending the remaining administrative action cases.

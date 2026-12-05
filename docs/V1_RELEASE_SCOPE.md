@@ -2,7 +2,7 @@
 
 See the [V1 acceptance review](engineering/V1-ACCEPTANCE-CLOSURE.md) for the baseline partial items, current evidence and external test owners.
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 52 Verified and 23 Partial. The engineering register contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria. [Pinned candidate evidence](V1_CANDIDATE_QUALIFICATION.md)
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 53 Verified and 22 Partial. The engineering register contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria. [Pinned candidate evidence](V1_CANDIDATE_QUALIFICATION.md)
 
 **Primary installation target:** Debian 12 (Bookworm), one standalone native source host with an independent restore host for qualification.
 
@@ -123,7 +123,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX12-005 | Responsive desktop / mobile | Partial | Extend responsive checks to remaining surfaces. | [Q8](FEATURE-PARITY.md#q8) four setup/dashboard cases and [Q5](FEATURE-PARITY.md#q5) catalog at 390/1440 px |
 | CX12-006 | Bilingual Arabic / English RTL / LTR | Partial | Verify all page strings and native RTL layouts. | [L21](FEATURE-PARITY.md#l21) locale persisted by account, bilingual views and no loss of the guide search while switching language |
 | CX12-007 | Guided setup | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [Q8](FEATURE-PARITY.md#q8) bilingual Chromium wizard with connection failure and retry |
-| CX12-013 | Real operational data in dashboard | Partial | Confirm runtime totals and rendered metrics for the exact candidate. | [A9](FEATURE-PARITY.md#a9) dashboard tests with application data and [L24](FEATURE-PARITY.md#l24) tenant-only live count, private status redaction and unavailable-state rendering · [Operational sources](engineering/V1-DASHBOARD-SOURCES.md) |
+| CX12-013 | Real operational data in dashboard | Verified | Selected-organization live and persisted counters reconciled before and after hangup. Failed reads appear as unavailable and future CDRs are excluded. | [Dashboard sources, PostgreSQL and Chromium checks, and hosted receipt](engineering/V1-DASHBOARD-SOURCES.md) |
 | CX12-014 | Empty / loading / error states | Partial | Verify consistent loading, empty and error states across modules. | [Q8](FEATURE-PARITY.md#q8) wizard failure and empty states; [D9](FEATURE-PARITY.md#d9) native state transitions |
 | CX12-015 | Navigation order, roles, breadcrumbs and search | Partial | Verify agreed order, search, breadcrumbs and role visibility across web/mobile. | [Q8](FEATURE-PARITY.md#q8) administration/navigation visibly exercised |
 | CX12-016 | Keyboard navigation, focus and non-color cues | Partial | Complete keyboard, screen reader and contrast checks. | [Q8](FEATURE-PARITY.md#q8) browser coverage for common forms |

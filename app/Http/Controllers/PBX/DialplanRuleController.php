@@ -41,6 +41,11 @@ class DialplanRuleController extends Controller
             ->with('success', __('messages.dialplan_rule_created'));
     }
 
+    public function show(DialplanRule $dialplanRule): \Inertia\Response
+    {
+        return $this->edit($dialplanRule);
+    }
+
     public function edit(DialplanRule $dialplanRule): \Inertia\Response
     {
         return Inertia::render('PBX/DialplanRules/Form', ['rule' => $dialplanRule]);

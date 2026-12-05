@@ -43,6 +43,11 @@ class BlacklistController extends Controller
         return redirect()->route('pbx.blacklist.index')->with('success', 'Entry added.');
     }
 
+    public function show(CallBlacklist $entry): Response
+    {
+        return $this->edit($entry);
+    }
+
     public function edit(CallBlacklist $entry): Response
     {
         return Inertia::render('PBX/Blacklist/Form', ['entry' => $entry]);

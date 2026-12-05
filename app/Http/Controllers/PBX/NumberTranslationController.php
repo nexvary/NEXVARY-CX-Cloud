@@ -41,6 +41,11 @@ class NumberTranslationController extends Controller
             ->with('success', __('messages.number_translation_created'));
     }
 
+    public function show(NumberTranslation $numberTranslation): Response
+    {
+        return $this->edit($numberTranslation);
+    }
+
     public function edit(NumberTranslation $numberTranslation): Response
     {
         return Inertia::render('PBX/NumberTranslations/Form', [

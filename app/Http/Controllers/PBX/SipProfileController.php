@@ -57,6 +57,11 @@ class SipProfileController extends Controller
             ->with('success', __('messages.sip_profile_created'));
     }
 
+    public function show(SipProfile $sipProfile): Response
+    {
+        return $this->edit($sipProfile);
+    }
+
     public function edit(SipProfile $sipProfile): Response
     {
         return Inertia::render('PBX/SipProfiles/Form', [
