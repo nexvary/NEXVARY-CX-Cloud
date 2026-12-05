@@ -57,7 +57,7 @@ Signal=__DIGIT__
 Duration=160
   ]]></send>
   <recv response="200" response_txn="digit"/>
-  <recv request="BYE" timeout="90000"><action><exec rtp_stream="pause"/></action></recv>
+  <recv request="BYE" timeout="120000"><action><exec rtp_stream="pause"/></action></recv>
   <send><![CDATA[
 SIP/2.0 200 OK
 [last_Via:]

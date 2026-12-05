@@ -53,7 +53,7 @@ incoming() {
         scripts/qa-live-inbound-journey-uac.xml > "$scenario"
     "${command[@]}" "$external_ip:5080" -i "$client_ip" -mi "$client_ip" -bind_local \
         -s "$did" -sf "$scenario" -cid_str "$name" -p "$port" "${rtp_options[@]}" \
-        -m 1 -t u1 -timeout 95 -nostdin > "$test_dir/caller-$site.log" 2>&1 &
+        -m 1 -t u1 -timeout 135 -nostdin > "$test_dir/caller-$site.log" 2>&1 &
     incoming_pid=$!
     pids+=("$incoming_pid")
     incoming_uuid=''
@@ -158,6 +158,10 @@ bridged_extension "$caller_b" b 1002
 agent_b=$peer
 verify_media "$caller_b" "$agent_b" 'Tenant b DID and IVR alternate'
 
+# Bounded functional load profile. Two bridged calls, one per tenant,
+# must overlap for 60 seconds. Every sample requires RTP in both directions.
+# The first interval includes a denied request and an authorized transfer.
+load_start=$SECONDS
 phase=denial-and-transfer
 consult start agent "$agent_a" 403
 consult start a "$agent_a" 403 read
@@ -175,6 +179,20 @@ wait_var "$caller_a" signal_bond "$id"
 wait_var "$id" signal_bond "$caller_a"
 verify_media "$caller_a" "$id" 'Tenant a caller and destination after transfer'
 wait_var "$caller_b" signal_bond "$agent_b"
+
+phase=sustained-operator-samples
+for sample in 15 30 45 60; do
+    remaining=$((load_start + sample - SECONDS))
+    if ((remaining > 0)); then sleep "$remaining"; fi
+    [[ $(fs "uuid_getvar $caller_a signal_bond") == "$id" ]]
+    [[ $(fs "uuid_getvar $id signal_bond") == "$caller_a" ]]
+    [[ $(fs "uuid_getvar $caller_b signal_bond") == "$agent_b" ]]
+    [[ $(fs "uuid_getvar $agent_b signal_bond") == "$caller_b" ]]
+    verify_media "$caller_a" "$id" "Load sample $sample s tenant a"
+    verify_media "$caller_b" "$agent_b" "Load sample $sample s tenant b"
+done
+((SECONDS - load_start >= 60))
+echo 'Observed two concurrent calls across two tenants for at least 60 seconds with four bidirectional RTP samples.'
 
 phase=cdr
 [[ $(fs "uuid_kill $caller_a NORMAL_CLEARING") == +OK* ]]

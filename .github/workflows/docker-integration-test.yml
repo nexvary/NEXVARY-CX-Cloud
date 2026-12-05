@@ -408,6 +408,30 @@ jobs:
             sleep 5
           done
 
+      - name: Verify — distribution identity and bundled notices
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file deploy/.env)
+          label='{{ index .Config.Labels "org.opencontainers.image.vendor" }}'
+          app_id="$("${compose[@]}" ps -q app)"
+          freeswitch_id="$("${compose[@]}" ps -q freeswitch)"
+          test "$(docker inspect --format "$label" "$app_id")" = 'NEXVARY'
+          test "$(docker inspect --format "$label" "$freeswitch_id")" = 'NEXVARY'
+          notices=(
+            docs/OPEN_SOURCE_COMPONENTS.md
+            resources/fonts/amiri/OFL.txt
+            resources/js/components/icons/assets/LICENSE
+          )
+          diff -u <(sha256sum "${notices[@]}") \
+            <("${compose[@]}" exec -T app sha256sum "${notices[@]}")
+          "${compose[@]}" exec -T freeswitch test -s /usr/share/doc/freeswitch/LICENSE
+          for name in local-audio-hold freeswitch-pgsql-chunked-rows; do
+            expected="$(sha256sum "docker/freeswitch/patches/$name.patch" | cut -d ' ' -f 1)"
+            actual="$("${compose[@]}" exec -T freeswitch sha256sum "/usr/share/doc/freeswitch/nexvary-$name.patch" | cut -d ' ' -f 1)"
+            test "$actual" = "$expected"
+          done
+          echo 'Verified NEXVARY image vendor and expected bundled notices.'
+
       # ── Verify config volume + permissions ────────────────────────────────
       - name: Verify — secure config directory permissions
         run: |
