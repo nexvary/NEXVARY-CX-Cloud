@@ -80,3 +80,41 @@ XML;
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()
         ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe(1);
 });
+
+it('records one tenant-scoped policy denial per call and reason without retaining dialing details', function () {
+    config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
+    $policy = ['outbound_policy' => ['denied_prefixes' => ['998'], 'maximum_seconds' => 60]];
+    $tenant = Tenant::factory()->create(['settings' => $policy]);
+    $other = Tenant::factory()->create(['settings' => $policy]);
+    foreach ([$tenant, $other] as $owner) {
+        Extension::factory()->create(['tenant_id' => $owner->id, 'number' => '4101', 'enabled' => true]);
+    }
+
+    $call = (string) Str::uuid();
+    $post = fn (Tenant $owner, array $overrides = []) => $this->call('POST',
+        route('webhooks.freeswitch.outbound_admission'), $overrides + [
+            'tenant' => $owner->id, 'token' => OutboundAdmission::credential($owner->id),
+            'realm' => $owner->sipDomain(), 'extension' => '4101', 'call' => $call, 'destination' => '+99821',
+        ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $events = DB::table('audit_logs')->where('action', 'like', 'outbound.policy.denied.%');
+
+    $post($tenant, ['token' => OutboundAdmission::credential($other->id)])->assertUnauthorized();
+    $post($tenant, ['realm' => $other->sipDomain()])->assertForbidden()->assertContent('NX-UNAVAILABLE');
+    expect((clone $events)->count())->toBe(0);
+
+    $post($tenant)->assertForbidden()->assertContent('NX-DENY:destination');
+    $post($tenant)->assertForbidden()->assertContent('NX-DENY:destination');
+    $post($other)->assertForbidden()->assertContent('NX-DENY:destination');
+    $post($tenant, ['call' => (string) Str::uuid(), 'destination' => '+99123'])->assertOk();
+
+    foreach ([$tenant, $other] as $owner) {
+        $event = (clone $events)->where('tenant_id', $owner->id)->sole();
+        expect($event->action)->toBe('outbound.policy.denied.destination')
+            ->and($event->model_id)->toBeNull()
+            ->and($event->new_values)->toBeNull()
+            ->and($event->old_values)->toBeNull()
+            ->and($event->ip_address)->toBeNull();
+    }
+    expect((clone $events)->count())->toBe(2)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $call)->count())->toBe(0);
+});

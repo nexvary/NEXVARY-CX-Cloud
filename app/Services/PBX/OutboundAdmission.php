@@ -9,6 +9,7 @@ use App\Services\Billing\BillingBudget;
 use App\Services\Billing\RatingEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Ramsey\Uuid\Uuid;
 
 class OutboundAdmission
 {
@@ -58,11 +59,11 @@ class OutboundAdmission
             $digits = ltrim($destination, '+');
             $allowed = $policy['allowed_prefixes'] ?? [];
             if ($this->startsWithPrefix($digits, $policy['denied_prefixes'] ?? []) || ($allowed !== [] && !$this->startsWithPrefix($digits, $allowed))) {
-                return 'destination';
+                return $this->recordPolicyDenial($tenantId, $uuid, 'destination');
             }
             $limit = $policy['concurrent_limit'] ?? null;
             if ($limit !== null && (clone $reservations)->whereNull('ended_at')->count() >= $limit) {
-                return 'concurrency';
+                return $this->recordPolicyDenial($tenantId, $uuid, 'concurrency');
             }
             $seconds = (int) $policy['maximum_seconds'];
             $account = null;
@@ -74,7 +75,7 @@ class OutboundAdmission
                 $quote = $table?->enabled && $table->currency === $account->currency
                     ? $this->rating->quote($account, $destination, $seconds) : null;
                 if ($quote === null || !$this->funded($account, $quote['amount'])) {
-                    return 'spending';
+                    return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
             }
 
@@ -92,6 +93,24 @@ class OutboundAdmission
 
             return $seconds;
         });
+    }
+
+    private function recordPolicyDenial(string $tenantId, string $callId, string $reason): string
+    {
+        // The switch may retry a policy decision. Record each reason once per tenant and call.
+        $action = 'outbound.policy.denied.'.$reason;
+        $eventId = Uuid::uuid5($tenantId, $action.':'.$callId)->toString();
+        $now = now();
+
+        DB::table('audit_logs')->insertOrIgnore([
+            'id' => $eventId,
+            'tenant_id' => $tenantId,
+            'action' => $action,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return $reason;
     }
 
     private function startsWithPrefix(string $number, array $prefixes): bool
