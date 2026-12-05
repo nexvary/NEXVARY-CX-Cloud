@@ -623,3 +623,54 @@ it('uses the same isolated mailbox, read, playback and deletion policy with a de
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }
 });
+
+it('matches Android management controls to explicit grants and preserves extensions on denied writes', function (
+    array $abilities, bool $admin, bool $canManage, int $status
+) {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $tenant = $this->admin->tenant_id;
+    $local = Extension::factory()->create(['tenant_id' => $tenant, 'number' => '1101', 'forward_enabled' => false]);
+    $other = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'forward_enabled' => false]);
+    if (!$admin) {
+        $this->admin->removeRole('admin');
+    }
+    $token = $this->admin->createToken('synthetic-device', $abilities);
+    $service = Mockery::mock(App\Services\PBX\ExtensionService::class);
+    $service->shouldNotReceive('setForward');
+    $this->app->instance(App\Services\PBX\ExtensionService::class, $service);
+    $pbx = Mockery::mock(App\Services\PBX\FreeSwitchService::class);
+    $pbx->shouldReceive('getRegistrations')->zeroOrMoreTimes()->andReturn([]);
+    $pbx->shouldReceive('healthCheck')->zeroOrMoreTimes()->andReturn(['status' => 'up']);
+    $this->app->instance(App\Services\PBX\FreeSwitchService::class, $pbx);
+
+    $list = $this->withToken($token->plainTextToken)->getJson('/api/mobile/v1/extensions');
+    $list->assertStatus($status);
+    if ($status === 200) {
+        $list->assertJsonPath('can_manage', $canManage)->assertJsonPath('can_manage_routing', $canManage)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $local->id);
+        auth()->forgetGuards();
+        $this->getJson('/api/mobile/v1/status?include=details')->assertOk()
+            ->assertJsonPath('capabilities.call_management', false)
+            ->assertJsonPath('capabilities.billing_management', false)
+            ->assertJsonPath('capabilities.device_management', in_array('mobile.admin', $abilities, true));
+    }
+
+    auth()->forgetGuards();
+    $this->postJson("/api/mobile/v1/extensions/{$other->id}/forward", ['enabled' => true, 'number' => '1102'])
+        ->assertStatus($status === 401 ? 401 : 404);
+    auth()->forgetGuards();
+    if (!$canManage) {
+        $this->postJson("/api/mobile/v1/extensions/{$local->id}/forward", ['enabled' => true, 'number' => '1102'])
+            ->assertStatus($status === 401 ? 401 : 403);
+    }
+    $this->assertDatabaseHas('extensions', ['id' => $local->id, 'forward_enabled' => false]);
+    $this->assertDatabaseHas('extensions', ['id' => $other->id, 'forward_enabled' => false]);
+})->with([
+    'unscoped bearer' => [['*'], true, false, 403],
+    'read-only pairing' => [['mobile'], true, false, 200],
+    'read-only pairing with wildcard' => [['mobile', '*'], true, false, 200],
+    'scoped device with an unrelated grant' => [['mobile', 'mobile.trunks.manage'], true, false, 200],
+    'downgraded role' => [['mobile', 'mobile.extensions.manage'], false, false, 401],
+    'explicit extension scope' => [['mobile', 'mobile.extensions.manage'], true, true, 200],
+    'explicit legacy mobile administrator' => [['mobile', 'mobile.admin'], true, true, 200],
+]);

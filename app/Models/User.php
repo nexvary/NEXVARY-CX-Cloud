@@ -11,6 +11,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use Laravel\Sanctum\NewAccessToken;
+use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
@@ -57,6 +58,13 @@ class User extends Authenticatable
     public function isPlatformAdministrator(): bool
     {
         return $this->tenant_id === null && $this->hasRole('superadmin');
+    }
+
+    public function tokenHasExplicitAbility(string $ability): bool
+    {
+        $token = $this->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken && in_array($ability, $token->abilities ?? [], true);
     }
 
     public function createToken(string $name, array $abilities = ['*'], ?DateTimeInterface $expiresAt = null): NewAccessToken

@@ -75,27 +75,27 @@ class MobileController extends Controller
         $details = $request->query('include') === 'details' ? [
             'capabilities' => [
                 'organization_management' => $platform
-                    && $user->tokenCan('mobile.organizations.manage'),
+                    && $user->tokenHasExplicitAbility('mobile.organizations.manage'),
                 'device_management' => $user->hasAnyRole(['admin', 'superadmin'])
-                    && ($user->tokenCan('mobile.devices.manage') || $user->tokenCan('mobile.admin')),
+                    && ($user->tokenHasExplicitAbility('mobile.devices.manage') || $user->tokenHasExplicitAbility('mobile.admin')),
                 'ring_group_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::RingGroups->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::RingGroups->ability()),
                 'ivr_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Ivr->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Ivr->ability()),
                 'sip_profile_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::SipProfiles->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::SipProfiles->ability()),
                 'provisioning_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Provisioning->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Provisioning->ability()),
                 'call_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Calls->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Calls->ability()),
                 'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Recordings->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Recordings->ability()),
                 'voicemail_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::Voicemail->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Voicemail->ability()),
                 'call_flow_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenCan(ManagementScope::CallFlows->ability()),
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::CallFlows->ability()),
                 'billing_management' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin'])
-                    && $user->tokenCan(ManagementScope::Billing->ability()),
+                    && $user->tokenHasExplicitAbility(ManagementScope::Billing->ability()),
                 'sms_inbox' => $user->tenant_id !== null,
                 'crm_contacts' => $user->tenant_id !== null,
                 'platform_diagnostics' => $platform,
@@ -157,7 +157,7 @@ class MobileController extends Controller
 
         $user = $request->user();
         $canManage = $user->hasAnyRole(['superadmin', 'admin'])
-            && ($user->tokenCan('mobile.extensions.manage') || $user->tokenCan('mobile.admin'));
+            && ($user->tokenHasExplicitAbility('mobile.extensions.manage') || $user->tokenHasExplicitAbility('mobile.admin'));
 
         return response()->json([
             'data' => $result,

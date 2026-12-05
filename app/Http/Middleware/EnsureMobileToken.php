@@ -4,7 +4,6 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -14,10 +13,10 @@ class EnsureMobileToken
 {
     public function handle(Request $request, Closure $next, string ...$abilities): Response
     {
-        $token = $request->user()?->currentAccessToken();
+        $user = $request->user();
         $abilities = $abilities ?: ['mobile'];
-        if (!$request->bearerToken() || !$token instanceof PersonalAccessToken
-            || !collect($abilities)->contains(fn (string $ability) => $token->can($ability))) {
+        if (!$request->bearerToken() || !$user
+            || !collect($abilities)->contains($user->tokenHasExplicitAbility(...))) {
             return response()->json([
                 'error'   => 'Unauthorized',
                 'message' => 'Token does not have the required ability.',

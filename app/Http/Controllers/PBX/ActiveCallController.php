@@ -82,7 +82,7 @@ class ActiveCallController extends Controller
     {
         $user = $request->user();
         $token = $user->currentAccessToken();
-        abort_if($token instanceof PersonalAccessToken && !in_array('calls.manage', $token->abilities ?? [], true), 403, 'Call management permission required.');
+        abort_if($token instanceof PersonalAccessToken && !$user->tokenHasExplicitAbility('calls.manage'), 403, 'Call management permission required.');
         $tenantId = $user->tenant_id;
         abort_if($tenantId === null, 403, 'A tenant context is required.');
 
