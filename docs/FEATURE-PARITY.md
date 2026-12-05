@@ -4,6 +4,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 **78 / 226 = 34.51%** engineering verification.
 
+The V1 continuation obtained hosted connected SIP, RTP and CDR evidence for CX02-007 and a bounded operator profile for CX04-006 at `eae3392`. Both remain Partial pending their remaining acceptance conditions. [V1 continuation evidence](engineering/V1-ACCEPTANCE-CLOSURE.md#hosted-connected-journey)
+
 The December 2 integration recovery verified the push workflow results for `c40b43e`. The integrated native Debian 12 sequence and independent custody remain open. The incident owner closed G0.0 for the known demo deployment. [Decision and evidence scope](SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04) No stable requirement status changed in this batch. [Exact-source evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-c40b43e--integration-push-and-native-resumption)
 
 CX02-011 advances to Verified after Android administration and interrupted listener recovery in the two-tenant lab. The stop acknowledgement and observed listener checks passed a focused live API retest. [SIP profile evidence](engineering/CURRENT-ACCEPTANCE.md#android-sip-profile-management-and-recovery) · [Docker follow-up](engineering/CURRENT-ACCEPTANCE.md#docker-sip-profile-and-queue-fairness-follow-up)
