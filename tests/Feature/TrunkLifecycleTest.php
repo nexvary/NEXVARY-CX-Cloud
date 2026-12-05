@@ -599,3 +599,15 @@ it('reports a gateway’s observed state, scoped completed calls and posted char
             ->where('metrics.charges.0.amount', fn ($amount) => bccomp($amount, '0.125', 6) === 0));
     $this->get($url)->assertInertia(fn ($page) => $page->where('state', null)->where('metrics.calls', 2));
 });
+
+it('shows the legacy unassigned gateway without reading unscoped metrics', function () {
+    [$pbx] = mockPbxServices();
+    $pbx->shouldNotReceive('api');
+    $owner = User::factory()->create(['tenant_id' => null]);
+    $owner->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $trunk = Trunk::create(['name' => 'Unassigned legacy gateway', 'sip_host' => 'gateway.example.test']);
+
+    $this->actingAs($owner)->get("/pbx/trunks/{$trunk->id}")
+        ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Show')
+            ->where('trunk.id', $trunk->id)->where('metrics', null)->where('state', null));
+});

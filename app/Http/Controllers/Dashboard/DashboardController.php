@@ -11,6 +11,7 @@ use App\Models\Trunk;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,9 +29,9 @@ class DashboardController extends Controller
 
     public function index(Request $request): Response
     {
-        $pbx = PbxMode::fusionPbx() ? null : $this->pbxMetrics($request);
+        $tenantId = TenantContext::selectedId($request);
+        $pbx = PbxMode::fusionPbx() ? null : $this->pbxMetrics($tenantId);
 
-        $tenantId = $request->user()->tenant_id;
         $calls = $this->scopeToOrganization(CallRecord::query(), $tenantId);
         $trunkQuery = $this->scopeToOrganization(Trunk::query(), $tenantId);
         $today = now()->startOfDay();
@@ -129,19 +130,20 @@ class DashboardController extends Controller
 
     public function metrics(Request $request): JsonResponse
     {
+        $tenantId = TenantContext::selectedId($request);
         $metrics = [
-            'calls_1h' => $this->scopeToOrganization(CallRecord::query(), $request->user()->tenant_id)
+            'calls_1h' => $this->scopeToOrganization(CallRecord::query(), $tenantId)
                 ->where('started_at', '>=', now()->subHour())->count(),
         ];
 
         if (!PbxMode::fusionPbx()) {
-            $metrics += $this->pbxMetrics($request);
+            $metrics += $this->pbxMetrics($tenantId);
         }
 
         return response()->json($metrics);
     }
 
-    private function pbxMetrics(Request $request): array
+    private function pbxMetrics(?string $tenantId): array
     {
         try {
             $status = $this->pbx->getStatus();
@@ -149,7 +151,6 @@ class DashboardController extends Controller
             $this->pbx->disconnect();
         }
 
-        $tenantId = $request->user()->tenant_id;
         $connected = (bool) ($status['connected'] ?? false);
 
         $calls = $connected ? $this->calls->readCallsForTenant($tenantId) : null;

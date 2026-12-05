@@ -103,6 +103,15 @@ class TrunkController extends Controller
 
     public function show(Trunk $trunk): Response
     {
+        $summary = [
+            'trunk' => $trunk->only('id', 'name', 'enabled', 'sip_host', 'sip_port'),
+            'state' => null,
+            'metrics' => null,
+        ];
+        if ($trunk->tenant_id === null) {
+            return Inertia::render('PBX/Trunks/Show', $summary);
+        }
+
         $end = now();
         $start = $end->copy()->subDay();
         $records = CallRecord::forTenant($trunk->tenant_id)
@@ -118,17 +127,16 @@ class TrunkController extends Controller
             ->groupBy('call_charges.currency')->orderBy('call_charges.currency')->get();
         $observation = $trunk->enabled ? $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") : false;
 
-        return Inertia::render('PBX/Trunks/Show', [
-            'trunk' => $trunk->only('id', 'name', 'enabled', 'sip_host', 'sip_port'),
-            'state' => $observation === false ? null : $this->parseGatewayStatus($observation),
-            'metrics' => [
-                'from' => $start->toISOString(), 'until' => $end->toISOString(),
-                'calls' => (int) $totals->calls,
-                'answered' => (int) $totals->answered,
-                'billable_seconds' => (int) $totals->billable_seconds,
-                'charges' => $charges,
-            ],
-        ]);
+        $summary['state'] = $observation === false ? null : $this->parseGatewayStatus($observation);
+        $summary['metrics'] = [
+            'from' => $start->toISOString(), 'until' => $end->toISOString(),
+            'calls' => (int) $totals->calls,
+            'answered' => (int) $totals->answered,
+            'billable_seconds' => (int) $totals->billable_seconds,
+            'charges' => $charges,
+        ];
+
+        return Inertia::render('PBX/Trunks/Show', $summary);
     }
 
     public function edit(Trunk $trunk): Response

@@ -9,6 +9,7 @@
     "media_quality": "Media quality",
     "no_quality": "Media quality measurement is unavailable.",
     "administrative_state": "Administrative state",
+    "organization_required": "Statistics require a gateway assigned to an organization.",
     "state_unavailable": "No switch observation",
     "observed_state": "Observed switch state",
     "back": "Back to gateways",

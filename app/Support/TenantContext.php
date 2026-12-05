@@ -10,23 +10,32 @@ final class TenantContext
 {
     public static function id(Request $request, string $message, bool $allowPlatform = true): string
     {
+        $tenantId = self::selectedId($request, $allowPlatform);
+        abort_if($tenantId === null, 403, $message);
+
+        return $tenantId;
+    }
+
+    public static function selectedId(Request $request, bool $allowPlatform = true): ?string
+    {
         $actor = $request->user();
-        if ($actor->tenant_id !== null) {
+        if ($actor?->tenant_id !== null) {
             return $actor->tenant_id;
         }
 
-        abort_unless($allowPlatform && $actor->isPlatformAdministrator() && $request->hasSession(), 403, $message);
+        if (!$allowPlatform || !$actor?->isPlatformAdministrator() || !$request->hasSession()) {
+            return null;
+        }
+
         $selection = $request->session()->get('admin_selected_tenant_id');
         $active = Tenant::query()->where('status', 'active');
         if ($selection === null) {
             $available = $active->limit(2)->pluck('id');
-            abort_unless($available->count() === 1, 403, $message);
 
-            return $available->sole();
+            return $available->count() === 1 ? $available->sole() : null;
         }
 
-        abort_unless(is_string($selection) && Str::isUuid($selection) && $active->whereKey($selection)->exists(), 403, $message);
-
-        return $selection;
+        return is_string($selection) && Str::isUuid($selection) && $active->whereKey($selection)->exists()
+            ? $selection : null;
     }
 }

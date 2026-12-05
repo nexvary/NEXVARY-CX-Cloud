@@ -80,6 +80,15 @@ it('counts calls once at hour boundaries and keeps organization data out of an u
         ->has('recent_calls', 0)
         ->has('trunks', 0));
     $this->getJson('/dashboard/metrics')->assertJsonPath('calls_1h', 0);
+
+    $this->post('/admin/select-tenant', ['tenant_id' => $tenant->id])->assertRedirect();
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('organization_selected', true)->where('stats.calls_today', 1)->has('recent_calls', 1));
+    $this->getJson('/dashboard/metrics')->assertJsonPath('calls_1h', 1);
+
+    $tenant->update(['status' => 'suspended']);
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('organization_selected', false)->where('stats.calls_today', null));
 });
 
 it('enforces administrator permissions on configuration pages and writes', function () {

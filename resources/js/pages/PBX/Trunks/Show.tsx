@@ -12,7 +12,7 @@ interface Props {
         answered: number;
         billable_seconds: number;
         charges: { currency: string; amount: string }[];
-    };
+    } | null;
 }
 
 export default function TrunkStatistics({ trunk, state, metrics }: Props) {
@@ -30,28 +30,30 @@ export default function TrunkStatistics({ trunk, state, metrics }: Props) {
             </div>
             <div className="p-6">
                 <h2 className="text-lg font-semibold">{t('trunk_list.statistics')}</h2>
-                <p className="mb-4 flex flex-wrap items-center gap-x-2 text-sm text-nx-secondary">
-                    <time dateTime={metrics.from}><bdi>{date.format(new Date(metrics.from))}</bdi></time>
-                    <span aria-hidden="true">–</span>
-                    <time dateTime={metrics.until}><bdi>{date.format(new Date(metrics.until))}</bdi></time>
-                    <span>UTC</span>
-                </p>
-                <dl className="nx-card grid gap-4 p-4 sm:grid-cols-2">
-                    <div><dt>{t('trunk_list.administrative_state')}</dt><dd>{t(trunk.enabled ? 'extensions.enabled' : 'extensions.disabled')}</dd></div>
-                    <div><dt>{t('trunk_list.observed_state')}</dt><dd><bdi>{state ?? t('trunk_list.state_unavailable')}</bdi></dd></div>
-                    <div><dt>{t('trunk_list.completed')}</dt><dd>{count.format(metrics.calls)}</dd></div>
-                    <div><dt>{t('trunk_list.answered')}</dt><dd>{count.format(metrics.answered)}</dd></div>
-                    <div><dt>{t('trunk_list.billable_seconds')}</dt><dd>{count.format(metrics.billable_seconds)}</dd></div>
-                    <div>
-                        <dt>{t('trunk_list.charges')}</dt>
-                        {metrics.charges.length === 0 ? <dd>{t('trunk_list.no_charges')}</dd> : (
-                            <dd><ul>{metrics.charges.map(charge => (
-                                <li key={charge.currency}><bdi>{charge.amount} {charge.currency}</bdi></li>
-                            ))}</ul></dd>
-                        )}
-                    </div>
-                    <div><dt>{t('trunk_list.media_quality')}</dt><dd>{t('trunk_list.no_quality')}</dd></div>
-                </dl>
+                {metrics === null ? <p className="mt-4 text-nx-secondary">{t('trunk_list.organization_required')}</p> : <>
+                    <p className="mb-4 flex flex-wrap items-center gap-x-2 text-sm text-nx-secondary">
+                        <time dateTime={metrics.from}><bdi>{date.format(new Date(metrics.from))}</bdi></time>
+                        <span aria-hidden="true">–</span>
+                        <time dateTime={metrics.until}><bdi>{date.format(new Date(metrics.until))}</bdi></time>
+                        <span>UTC</span>
+                    </p>
+                    <dl className="nx-card grid gap-4 p-4 sm:grid-cols-2">
+                        <div><dt>{t('trunk_list.administrative_state')}</dt><dd>{t(trunk.enabled ? 'extensions.enabled' : 'extensions.disabled')}</dd></div>
+                        <div><dt>{t('trunk_list.observed_state')}</dt><dd><bdi>{state ?? t('trunk_list.state_unavailable')}</bdi></dd></div>
+                        <div><dt>{t('trunk_list.completed')}</dt><dd>{count.format(metrics.calls)}</dd></div>
+                        <div><dt>{t('trunk_list.answered')}</dt><dd>{count.format(metrics.answered)}</dd></div>
+                        <div><dt>{t('trunk_list.billable_seconds')}</dt><dd>{count.format(metrics.billable_seconds)}</dd></div>
+                        <div>
+                            <dt>{t('trunk_list.charges')}</dt>
+                            {metrics.charges.length === 0 ? <dd>{t('trunk_list.no_charges')}</dd> : (
+                                <dd><ul>{metrics.charges.map(charge => (
+                                    <li key={charge.currency}><bdi>{charge.amount} {charge.currency}</bdi></li>
+                                ))}</ul></dd>
+                            )}
+                        </div>
+                        <div><dt>{t('trunk_list.media_quality')}</dt><dd>{t('trunk_list.no_quality')}</dd></div>
+                    </dl>
+                </>}
             </div>
         </AppLayout>
     );
