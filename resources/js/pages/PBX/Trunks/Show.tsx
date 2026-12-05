@@ -5,6 +5,7 @@ import AppLayout from '@/layouts/AppLayout';
 interface Props {
     trunk: { id: string; name: string; enabled: boolean; sip_host: string; sip_port: number };
     state: string | null;
+    reachability: 'UP' | 'DOWN' | null;
     metrics: {
         from: string;
         until: string;
@@ -15,7 +16,7 @@ interface Props {
     } | null;
 }
 
-export default function TrunkStatistics({ trunk, state, metrics }: Props) {
+export default function TrunkStatistics({ trunk, state, reachability, metrics }: Props) {
     const { t, i18n } = useTranslation();
     const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
     const count = new Intl.NumberFormat(i18n.language);
@@ -40,6 +41,10 @@ export default function TrunkStatistics({ trunk, state, metrics }: Props) {
                     <dl className="nx-card grid gap-4 p-4 sm:grid-cols-2">
                         <div><dt>{t('trunk_list.administrative_state')}</dt><dd>{t(trunk.enabled ? 'extensions.enabled' : 'extensions.disabled')}</dd></div>
                         <div><dt>{t('trunk_list.observed_state')}</dt><dd><bdi>{state ?? t('trunk_list.state_unavailable')}</bdi></dd></div>
+                        <div>
+                            <dt>{t('trunk_list.observed_reachability')}</dt>
+                            <dd>{t(reachability === 'UP' ? 'trunk_list.reachable' : reachability === 'DOWN' ? 'trunk_list.unreachable' : 'trunk_list.state_unavailable')}</dd>
+                        </div>
                         <div><dt>{t('trunk_list.completed')}</dt><dd>{count.format(metrics.calls)}</dd></div>
                         <div><dt>{t('trunk_list.answered')}</dt><dd>{count.format(metrics.answered)}</dd></div>
                         <div><dt>{t('trunk_list.billable_seconds')}</dt><dd>{count.format(metrics.billable_seconds)}</dd></div>

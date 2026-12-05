@@ -106,6 +106,7 @@ class TrunkController extends Controller
         $summary = [
             'trunk' => $trunk->only('id', 'name', 'enabled', 'sip_host', 'sip_port'),
             'state' => null,
+            'reachability' => null,
             'metrics' => null,
         ];
         if ($trunk->tenant_id === null) {
@@ -128,6 +129,7 @@ class TrunkController extends Controller
         $observation = $trunk->enabled ? $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") : false;
 
         $summary['state'] = $observation === false ? null : $this->parseGatewayStatus($observation);
+        $summary['reachability'] = $this->parseGatewayReachability($observation);
         $summary['metrics'] = [
             'from' => $start->toISOString(), 'until' => $end->toISOString(),
             'calls' => (int) $totals->calls,
@@ -204,9 +206,7 @@ class TrunkController extends Controller
 
         $observed = $result['observed'];
         $status = $observed === false ? 'UNAVAILABLE' : $this->parseGatewayStatus($observed);
-        $reachability = preg_match('/^Status[ \t]+(UP|DOWN)[ \t]*\r?$/m', $observed ?: '', $matches)
-            ? $matches[1]
-            : null;
+        $reachability = $this->parseGatewayReachability($observed);
         $ok = $result['acknowledged'] && !in_array($status, ['UNAVAILABLE', 'UNKNOWN', 'MISSING'], true);
 
         return response()->json([
@@ -298,6 +298,13 @@ class TrunkController extends Controller
     }
 
     /** Extract the state token from a "sofia status gateway" response. */
+    private function parseGatewayReachability(string|false $raw): ?string
+    {
+        return $raw !== false && preg_match('/^Status[ \t]+(UP|DOWN)[ \t]*\r?$/m', $raw, $matches)
+            ? $matches[1]
+            : null;
+    }
+
     private function parseGatewayStatus(string $raw): string
     {
         if (str_contains(strtolower($raw), 'invalid gateway') || str_contains(strtolower($raw), 'no such gateway')) {

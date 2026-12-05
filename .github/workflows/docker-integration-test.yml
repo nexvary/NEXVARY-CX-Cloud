@@ -842,9 +842,23 @@ jobs:
         run: bash scripts/qa-run-outbound-admission-ci.sh
 
       - name: Test — Inbound DID to queue, consultation and CDR
+        id: live-inbound-journey
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 5
-        run: bash scripts/qa-live-inbound-journey.sh
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-inbound-journey.sh 2>&1 | tee >(
+            grep -E '^(Inbound journey (phase|failed|fixture failed) |Synthetic consultation [a-z]+ returned HTTP [0-9]+, expected [0-9]+\.|Consultation fixture failed at [a-z]+\.|Tenant [ab]: switch UUID correlated|Observed two concurrent calls|Two-tenant inbound journey passed)' \
+              > "$RUNNER_TEMP/inbound-journey-results.txt"
+          )
+
+      - name: Upload sanitized inbound journey receipt
+        if: ${{ !cancelled() && (steps.live-inbound-journey.outcome == 'success' || steps.live-inbound-journey.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: inbound-journey-results
+          path: ${{ runner.temp }}/inbound-journey-results.txt
+          if-no-files-found: ignore
 
       # ── Real SIP call test: 1001 → 1002 through FreeSWITCH routing ──────────
       # Two sipp instances: one UAC (1001) and one UAS (1002).

@@ -564,6 +564,9 @@ it('reports a gateway’s observed state, scoped completed calls and posted char
     $trunk = Trunk::create([
         'tenant_id' => $tenant->id, 'name' => 'Usage gateway', 'sip_host' => 'gateway.example.test', 'enabled' => true,
     ]);
+    $alternate = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Alternate gateway', 'sip_host' => 'alternate.example.test', 'enabled' => true,
+    ]);
     $fixture = fn ($owner, array $overrides = []) => CallRecord::create($overrides + [
         'tenant_id' => $owner->id, 'trunk_id' => $trunk->id, 'uuid' => (string) Str::uuid(),
         'caller_id_number' => '1001', 'destination_number' => '1002', 'direction' => 'outbound',
@@ -575,8 +578,9 @@ it('reports a gateway’s observed state, scoped completed calls and posted char
     $fixture($tenant, ['ended_at' => now()->subDays(2)]);
     $fixture($tenant, ['ended_at' => null]);
     $foreignRecord = $fixture($foreign);
+    $alternateCall = $fixture($tenant, ['trunk_id' => $alternate->id, 'billable_seconds' => 45]);
 
-    foreach ([[$call, $tenant, 'USD', '0.125000'], [$foreignRecord, $foreign, 'EUR', '9.000000']] as [$record, $owner, $currency, $amount]) {
+    foreach ([[$call, $tenant, 'USD', '0.125000'], [$foreignRecord, $foreign, 'EUR', '9.000000'], [$alternateCall, $tenant, 'USD', '0.250000']] as [$record, $owner, $currency, $amount]) {
         $account = BillingAccount::create([
             'tenant_id' => $owner->id, 'name' => 'Synthetic billing', 'type' => 'prepaid', 'currency' => $currency,
         ]);
@@ -589,15 +593,26 @@ it('reports a gateway’s observed state, scoped completed calls and posted char
     }
 
     $url = "/pbx/trunks/{$trunk->id}";
-    $pbx->shouldReceive('api')->twice()->with("sofia status gateway nexvary-{$trunk->id}")
-        ->andReturn("State\tREGED\n", false);
+    $pbx->shouldReceive('api')->times(4)->with("sofia status gateway nexvary-{$trunk->id}")
+        ->andReturn("State\tREGED\nStatus\tUP\n", "State\tFAIL_WAIT\nStatus\tDOWN\n", false, "State\tREGED\nStatus\tUP\n");
+    $pbx->shouldReceive('api')->once()->with("sofia status gateway nexvary-{$alternate->id}")
+        ->andReturn("State\tREGED\nStatus\tUP\n");
     $this->actingAs($foreignAdmin)->get($url)->assertNotFound();
     $this->actingAs($admin)->get($url)
-        ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Show')->where('state', 'REGED')
+        ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Show')->where('trunk.enabled', true)->where('state', 'REGED')->where('reachability', 'UP')
             ->where('metrics.calls', 2)->where('metrics.answered', 1)->where('metrics.billable_seconds', 30)
             ->has('metrics.charges', 1)->where('metrics.charges.0.currency', 'USD')
             ->where('metrics.charges.0.amount', fn ($amount) => bccomp($amount, '0.125', 6) === 0));
-    $this->get($url)->assertInertia(fn ($page) => $page->where('state', null)->where('metrics.calls', 2));
+    $this->get($url)->assertInertia(fn ($page) => $page->where('trunk.enabled', true)
+        ->where('state', 'FAIL_WAIT')->where('reachability', 'DOWN')->where('metrics.calls', 2));
+    $this->get("/pbx/trunks/{$alternate->id}")->assertInertia(fn ($page) => $page->where('reachability', 'UP')
+        ->where('metrics.calls', 1)->where('metrics.billable_seconds', 45)->has('metrics.charges', 1)
+        ->where('metrics.charges.0.amount', fn ($amount) => bccomp($amount, '0.25', 6) === 0));
+    $this->get($url)->assertInertia(fn ($page) => $page->where('trunk.enabled', true)
+        ->where('state', null)->where('reachability', null)->where('metrics.calls', 2));
+    $this->get($url)->assertInertia(fn ($page) => $page->where('trunk.enabled', true)
+        ->where('state', 'REGED')->where('reachability', 'UP')->where('metrics.calls', 2));
+    $this->assertDatabaseHas('trunks', ['id' => $trunk->id, 'enabled' => true]);
 });
 
 it('shows the legacy unassigned gateway without reading unscoped metrics', function () {

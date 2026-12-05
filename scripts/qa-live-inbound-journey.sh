@@ -7,6 +7,7 @@ journey() { run_app_fixture scripts/qa-live-inbound-journey.php "$@"; }
 consult() { run_app_fixture scripts/qa-live-consultation.php "$@"; }
 
 phase=setup
+printf "Inbound journey phase %s.\n" "$phase"
 cdr_app_file=''
 cleanup() {
     cleanup_calls
@@ -134,6 +135,7 @@ PY
 }
 
 phase=register
+printf "Inbound journey phase %s.\n" "$phase"
 endpoint_with_current_contact a 1002 5530 9860 550
 agent_a_pid=${pids[-1]}
 endpoint_with_current_contact a 5295 5531 9864 660
@@ -142,6 +144,7 @@ endpoint_with_current_contact b 1002 5532 9868 770
 agent_b_pid=${pids[-1]}
 
 phase=inbound-to-managed-queue
+printf "Inbound journey phase %s.\n" "$phase"
 incoming a "$did_a" 2 5533 9872 "$menu_a"
 caller_a=$incoming_uuid
 caller_a_pid=$incoming_pid
@@ -151,6 +154,7 @@ wait_var "$caller_a" cc_queue "nexvary-q-$queue_a@ci-tenant-a.pbx.test"
 verify_media "$caller_a" "$agent_a" 'Tenant a DID, IVR and queue delivery'
 
 phase=alternate-inbound
+printf "Inbound journey phase %s.\n" "$phase"
 incoming b "$did_b" 1 5534 9876 "$menu_b"
 caller_b=$incoming_uuid
 caller_b_pid=$incoming_pid
@@ -163,6 +167,7 @@ verify_media "$caller_b" "$agent_b" 'Tenant b DID and IVR alternate'
 # The first interval includes a denied request and an authorized transfer.
 load_start=$SECONDS
 phase=denial-and-transfer
+printf "Inbound journey phase %s.\n" "$phase"
 consult start agent "$agent_a" 403
 consult start a "$agent_a" 403 read
 wait_var "$caller_a" signal_bond "$agent_a"
@@ -181,6 +186,7 @@ verify_media "$caller_a" "$id" 'Tenant a caller and destination after transfer'
 wait_var "$caller_b" signal_bond "$agent_b"
 
 phase=sustained-operator-samples
+printf "Inbound journey phase %s.\n" "$phase"
 for sample in 15 30 45 60; do
     remaining=$((load_start + sample - SECONDS))
     if ((remaining > 0)); then sleep "$remaining"; fi
@@ -195,6 +201,7 @@ done
 echo 'Observed two concurrent calls across two tenants for at least 60 seconds with four bidirectional RTP samples.'
 
 phase=cdr
+printf "Inbound journey phase %s.\n" "$phase"
 [[ $(fs "uuid_kill $caller_a NORMAL_CLEARING") == +OK* ]]
 [[ $(fs "uuid_kill $caller_b NORMAL_CLEARING") == +OK* ]]
 wait "$caller_a_pid" "$caller_b_pid" "$agent_a_pid" "$agent_b_pid" "$destination_pid"
