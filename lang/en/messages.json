@@ -1090,8 +1090,7 @@
   },
   "recordings": {
     "title": "Call recordings",
-    "stored_count": "{{count}} recording stored",
-    "stored_count_other": "{{count}} recordings stored",
+    "stored_count": "Recordings stored: {{count}}",
     "caller": "Caller",
     "destination": "Destination",
     "duration": "Duration",
@@ -1103,7 +1102,6 @@
     "page": "Page {{current}} / {{total}}",
     "deleting": "Deleting recording…",
     "retry_delete": "Retry deletion",
-    "stored_count_one": "{{count}} recording stored",
     "retention_days": "Recording retention in days",
     "retention_hint": "Leave blank to disable automatic deletion.",
     "save_retention": "Save retention",
