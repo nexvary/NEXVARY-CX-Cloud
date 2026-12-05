@@ -10,9 +10,17 @@ consult() { run_app_fixture scripts/qa-live-consultation.php "$@"; }
 phase=setup
 printf "Inbound journey phase %s.\n" "$phase"
 cdr_app_file=''
+cdr_dir=''
+cdr_loaded_by_fixture=false
 cleanup() {
     cleanup_calls
     if [[ -n "$cdr_app_file" ]]; then "${app[@]}" rm -f -- "$cdr_app_file" >/dev/null || true; fi
+    if [[ -n "$cdr_dir" ]]; then
+        "${freeswitch[@]}" rm -rf -- "$cdr_dir" >/dev/null || true
+    fi
+    if [[ "$cdr_loaded_by_fixture" == true ]]; then
+        fs 'unload mod_xml_cdr' >/dev/null || true
+    fi
     journey cleanup a >/dev/null 2>&1 || true
     journey cleanup b >/dev/null 2>&1 || true
     consult cleanup a >/dev/null 2>&1 || true
@@ -34,10 +42,23 @@ external_ip=$(awk '$1 == "SIP-IP" { print $2; exit }' <<< "$external")
 [[ "$external_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
 if [[ $(fs 'module_exists mod_xml_cdr') == false ]]; then
     [[ $(fs 'load mod_xml_cdr') == +OK* ]]
+    cdr_loaded_by_fixture=true
 fi
 [[ $(fs 'module_exists mod_xml_cdr') == true ]]
-cdr_dir=$(fs 'global_getvar log_dir')
-[[ "$cdr_dir" =~ ^/[a-zA-Z0-9/_-]+$ ]]
+capture_dir=$("${freeswitch[@]}" mktemp -d /tmp/nexvary-inbound-cdr.XXXXXXXX)
+[[ "$capture_dir" =~ ^/tmp/nexvary-inbound-cdr[.][a-zA-Z0-9]+$ ]]
+cdr_dir=$capture_dir
+# Give the switch process exclusive access to its temporary CDR directory.
+switch_uid=$("${freeswitch[@]}" stat -c '%u' /proc/1)
+[[ "$switch_uid" =~ ^[0-9]+$ ]]
+"${freeswitch[@]}" chown -- "$switch_uid" "$cdr_dir"
+
+capture_inbound_channel() {
+    local uuid=$1
+    # Capture these two synthetic channels even if the transfer changes their leg classification.
+    [[ $(fs "uuid_setvar $uuid force_process_cdr true") == +OK* ]]
+    [[ $(fs "uuid_setvar $uuid xml_cdr_base $cdr_dir") == +OK* ]]
+}
 
 incoming() {
     local site=$1 did=$2 digit=$3 port=$4 media=$5 menu=$6
@@ -68,6 +89,7 @@ incoming() {
             if [[ $(fs "uuid_getvar $uuid sip_call_id") == "$name" ]]; then
                 incoming_uuid=$uuid
                 channels+=("$uuid")
+                capture_inbound_channel "$uuid"
                 wait_var "$uuid" nexvary_inbound_did "$did" &&
                     wait_var "$uuid" domain_name "ci-tenant-$site.pbx.test" &&
                     wait_var "$uuid" current_application_data "nexvary-ivr-$menu" || {
@@ -112,7 +134,7 @@ verify_cdr() {
     for _ in {1..45}; do
         # shellcheck disable=SC2016
         if "${freeswitch[@]}" sh -ec '
-            for name in "$1/xml_cdr/a_$2.cdr.xml" "$1/xml_cdr/$2.cdr.xml"; do
+            for name in "$1/a_$2.cdr.xml" "$1/$2.cdr.xml"; do
                 if [ -s "$name" ]; then cat "$name"; exit; fi
             done
             exit 1
