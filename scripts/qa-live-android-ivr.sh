@@ -122,8 +122,6 @@ while read -r site locale menu <&3; do
         start_pids=${#pids[@]}
         endpoint "$site" 7754 "$port" "$media" 440 "$caller_xml"
         wait_contact 7754 "$domain" "$port"
-        caller=$(originate "$site" 7754); channels+=("$caller")
-        [[ $(fs "uuid_setvar $caller force_process_cdr true") == +OK* ]]
         if [[ "$scenario" == route ]]; then
             endpoint "$site" 7755 "$((port+1))" "$((media+4))" 550
             wait_contact 7755 "$domain" "$((port+1))"
@@ -140,6 +138,10 @@ while read -r site locale menu <&3; do
             echo 'The caller RTP probe could not start.' >&2
             exit 1
         fi
+        # SIPp schedules its INFO digit from the caller's ACK. Prepare the
+        # destination contact and RTP capture before starting that timer.
+        caller=$(originate "$site" 7754); channels+=("$caller")
+        [[ $(fs "uuid_setvar $caller force_process_cdr true") == +OK* ]]
         [[ $(fs "uuid_transfer $caller $menu XML $domain") == +OK* ]]
         wait_var "$caller" current_application_data "nexvary-ivr-$menu"
 
