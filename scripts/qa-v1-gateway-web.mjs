@@ -12,6 +12,17 @@ const labels = {
     ar: { direction: 'rtl', delete: 'حذف خط SIP', cancel: 'إلغاء', retry: 'إعادة محاولة الحذف', available: 'غير متاح' },
 };
 
+const routes = [
+    '/dashboard', '/admin', '/admin/call-freeze',
+    '/pbx/extensions', '/pbx/queues', '/pbx/dids', '/pbx/inbound-routes', '/pbx/outbound-routes',
+    '/pbx/ivr', '/pbx/ring-groups', '/pbx/agents', '/pbx/voicemail', '/pbx/sip-profiles',
+    '/pbx/dialplan-rules', '/pbx/flows', '/pbx/business-hours', '/pbx/moh', '/pbx/blacklist', '/pbx/blacklist/create',
+    '/call-center/live', '/call-center/records', '/call-center/recordings',
+    '/billing/accounts', '/billing/rates', '/billing/reports',
+    '/settings/organization', '/settings/users', '/settings/security', '/settings/integrations',
+    '/crm/contacts', '/crm/tickets', '/sms', '/info/help',
+];
+
 const browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH ?? process.env.QA_CHROMIUM, args: ['--no-sandbox'] });
 
 async function login(page, user) {
@@ -94,15 +105,42 @@ try {
         await dialog.waitFor({ state: 'hidden' });
         await trigger.waitFor({ state: 'detached' });
         await page.getByRole('status').filter({ hasText: locale === 'en' ? 'SIP gateway removed' : 'حذف' }).waitFor();
-        for (const path of ['/dashboard', '/pbx/extensions', '/pbx/queues', '/call-center/live', '/billing/accounts']) {
-            for (const width of [390, 1440]) {
-                await page.setViewportSize({ width, height: 900 });
+        for (const width of [390, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            for (const path of routes) {
                 assert.equal((await page.goto(path))?.status(), 200, path);
-                await page.locator('main h1').first().waitFor();
+                assert.equal(new URL(page.url()).pathname, path);
+                await page.getByRole('main').waitFor();
+                await page.waitForFunction(direction => document.documentElement.dir === direction, copy.direction);
                 await checkViewport(page);
             }
         }
-        console.log(`PASS ${locale}: ${copy.direction}, seven web routes at 390/1440 px, navigation search, keyboard cancel, synthetic 503 and successful retry.`);
+        await page.setViewportSize({ width: 390, height: 900 });
+        await page.goto('/pbx/agents');
+        await page.getByRole('heading', { name: strings.agents_page.title }).waitFor();
+        await checkViewport(page);
+        await page.getByRole('link', { name: strings.agents_page.add }).click();
+        await page.getByRole('heading', { name: strings.agents_page.new_title }).waitFor();
+        await checkViewport(page);
+        await page.getByLabel(strings.agents_page.name, { exact: true }).fill('Synthetic agent');
+        await page.getByRole('button', { name: strings.agents_page.save }).click();
+        await page.waitForURL('**/pbx/agents');
+        const agentStatus = page.getByRole('combobox', {
+            name: strings.agents_page.agent_status.replace('{{name}}', 'Synthetic agent'),
+        });
+        assert.equal(await agentStatus.inputValue(), 'available');
+        await page.route('**/pbx/agents/*/set-status', route => route.fulfill({ status: 503 }), { times: 1 });
+        await agentStatus.selectOption('on_break');
+        await page.getByRole('alert').filter({ hasText: strings.agents_page.status_failed }).waitFor();
+        assert.equal(await agentStatus.inputValue(), 'available', 'A failed change must keep the observed status.');
+        const statusUpdated = page.waitForResponse(response => response.url().endsWith('/set-status') && response.ok());
+        await agentStatus.selectOption('on_break');
+        await statusUpdated;
+        await page.reload();
+        assert.equal(await agentStatus.inputValue(), 'on_break');
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await checkViewport(page);
+        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, gateway and agent workflows, navigation search, keyboard cancel, synthetic 503 and successful retry.`);
         await context.close();
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });

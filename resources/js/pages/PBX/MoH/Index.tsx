@@ -20,10 +20,10 @@ export default function MohIndex({ classes }: { classes: MohClass[] }) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    post(route('pbx.moh.store'), { onSuccess: () => { setAdding(false); reset(); } });
+    post('/pbx/moh', { onSuccess: () => { setAdding(false); reset(); } });
   };
 
-  const del = (id: string) => { if (confirm('Delete MoH class?')) router.delete(route('pbx.moh.destroy', { moh: id }), { preserveScroll: true }); };
+  const del = (id: string) => { if (confirm('Delete MoH class?')) router.delete(`/pbx/moh/${id}`, { preserveScroll: true }); };
 
   return (
     <AppLayout>

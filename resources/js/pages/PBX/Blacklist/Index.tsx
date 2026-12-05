@@ -18,7 +18,7 @@ export default function BlacklistIndex({ entries }: Props) {
 
   const remove = (id: string) => {
     if (!confirm(t('common.confirm_delete'))) return;
-    router.delete(route('pbx.blacklist.destroy', { entry: id }), { preserveScroll: true });
+    router.delete(`/pbx/blacklist/${id}`, { preserveScroll: true });
   };
 
   const dirBadge = (d: string) =>
@@ -31,7 +31,7 @@ export default function BlacklistIndex({ entries }: Props) {
       <div className="p-6 max-w-5xl mx-auto space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold text-white">{t('nav.blacklist')}</h1>
-          <Link href={route('pbx.blacklist.create')} className="nx-btn-primary text-sm px-4 py-2">
+          <Link href="/pbx/blacklist/create" className="nx-btn-primary text-sm px-4 py-2">
             + {t('common.add')}
           </Link>
         </div>
@@ -68,7 +68,7 @@ export default function BlacklistIndex({ entries }: Props) {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right space-x-3">
-                      <Link href={route('pbx.blacklist.edit', { entry: e.id })} className="text-blue-400 hover:text-blue-300 text-xs">Edit</Link>
+                      <Link href={`/pbx/blacklist/${e.id}/edit`} className="text-blue-400 hover:text-blue-300 text-xs">Edit</Link>
                       <button onClick={() => remove(e.id)} className="text-red-400 hover:text-red-300 text-xs">Delete</button>
                     </td>
                   </tr>

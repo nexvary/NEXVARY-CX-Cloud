@@ -1,4 +1,26 @@
 {
+  "agents_page": {
+    "title": "Call agents",
+    "add": "Add agent",
+    "empty": "No agents configured.",
+    "name": "Name",
+    "extension": "Extension",
+    "status": "Status",
+    "skill": "Skill (1–10)",
+    "edit": "Edit",
+    "delete": "Delete",
+    "delete_prompt": "Delete {{name}}?",
+    "agent_status": "Status for {{name}}",
+    "status_failed": "Status could not be saved. Try again.",
+    "available": "Available",
+    "unavailable": "Unavailable",
+    "on_break": "On break",
+    "edit_title": "Edit call agent",
+    "new_title": "New call agent",
+    "none": "None",
+    "save": "Save",
+    "saving": "Saving…"
+  },
   "trunk_list": {
     "statistics": "Gateway statistics",
     "completed": "Completed call records",

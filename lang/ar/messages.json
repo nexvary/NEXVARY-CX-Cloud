@@ -1,4 +1,26 @@
 {
+  "agents_page": {
+    "title": "وكلاء المكالمات",
+    "add": "إضافة وكيل",
+    "empty": "لا يوجد وكلاء مهيّؤون.",
+    "name": "الاسم",
+    "extension": "الامتداد",
+    "status": "الحالة",
+    "skill": "المهارة (1–10)",
+    "edit": "تعديل",
+    "delete": "حذف",
+    "delete_prompt": "حذف {{name}}؟",
+    "agent_status": "حالة {{name}}",
+    "status_failed": "تعذّر حفظ الحالة. أعد المحاولة.",
+    "available": "متاح",
+    "unavailable": "غير متاح",
+    "on_break": "في استراحة",
+    "edit_title": "تعديل وكيل المكالمات",
+    "new_title": "وكيل مكالمات جديد",
+    "none": "بلا امتداد",
+    "save": "حفظ",
+    "saving": "جارٍ الحفظ…"
+  },
   "trunk_list": {
     "statistics": "إحصاءات بوابة SIP",
     "completed": "سجلات المكالمات المكتملة",
