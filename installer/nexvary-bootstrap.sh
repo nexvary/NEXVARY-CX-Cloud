@@ -58,39 +58,25 @@ source /etc/os-release
 
 OS_ID="${ID:-unknown}"
 OS_VERSION="${VERSION_ID:-unknown}"
-SUPPORTED=true
 
 case "$OS_ID" in
   debian)
     case "$OS_VERSION" in
       12|13) ok "Debian $OS_VERSION — Supported" ;;
       11) warn "Debian 11 is nearing end-of-life. Proceeding with partial support." ;;
-      *) SUPPORTED=false; fail "Debian $OS_VERSION is not supported. Use Debian 12 or 13." ;;
+      *) fail "Debian $OS_VERSION is not supported. Use Debian 12 or 13." ;;
     esac
-    PKG_MGR='apt'
     ;;
   ubuntu)
     case "$OS_VERSION" in
-      22.04|24.04) ok "Ubuntu $OS_VERSION — Supported" ;;
-      *) warn "Ubuntu $OS_VERSION is not explicitly tested." ;;
+      24.04) ok "Ubuntu $OS_VERSION — Supported" ;;
+      *) warn "Ubuntu $OS_VERSION is outside the installer CI matrix. Proceeding with partial support." ;;
     esac
-    PKG_MGR='apt'
     ;;
-  centos)
-    case "$OS_VERSION" in
-      9|10) ok "CentOS Stream $OS_VERSION — Supported" ;;
-      8) SUPPORTED=false; fail "CentOS Stream 8 reached end-of-life. Use CentOS Stream 9 or 10." ;;
-      7|6) SUPPORTED=false; fail "CentOS Linux $OS_VERSION is end-of-life. Use CentOS Stream 9 or 10." ;;
-      *) warn "CentOS $OS_VERSION is not explicitly tested." ;;
-    esac
-    PKG_MGR='dnf'
-    ;;
-  rhel|rocky|almalinux)
-    warn "$OS_ID $OS_VERSION may work but is not an explicitly tested platform."
-    PKG_MGR='dnf'
+  centos|rhel|rocky|almalinux|fedora)
+    fail "Unsupported OS: $OS_ID $OS_VERSION. Use Debian 12, Debian 13 or Ubuntu 24.04 LTS."
     ;;
   *)
-    SUPPORTED=false
     fail "Unsupported OS: $OS_ID $OS_VERSION"
     ;;
 esac
@@ -123,15 +109,8 @@ fi
 # ── Install minimal prerequisites ────────────────────────────────────────────
 info "Installing prerequisites (git, curl, gnupg)…"
 
-case "$PKG_MGR" in
-  apt)
-    DEBIAN_FRONTEND=noninteractive apt-get -y -q update >/dev/null 2>&1
-    DEBIAN_FRONTEND=noninteractive apt-get -y -q install git curl gnupg ca-certificates >/dev/null 2>&1
-    ;;
-  dnf)
-    dnf -y -q install git curl gnupg2 ca-certificates >/dev/null 2>&1
-    ;;
-esac
+DEBIAN_FRONTEND=noninteractive apt-get -y -q update >/dev/null 2>&1
+DEBIAN_FRONTEND=noninteractive apt-get -y -q install git curl gnupg ca-certificates >/dev/null 2>&1
 
 ok "Prerequisites installed"
 
@@ -150,7 +129,7 @@ else
 fi
 
 # ── Verify installer integrity ────────────────────────────────────────────────
-info "Verifying installer integrity…"
+info "Checking the downloaded installer entry point…"
 
 INSTALLER_SCRIPT="${INSTALLER_DIR}/installer/nexvary-install.sh"
 if [[ ! -f "$INSTALLER_SCRIPT" ]]; then
@@ -161,7 +140,7 @@ fi
 chmod +x "$INSTALLER_SCRIPT"
 chmod +x "${INSTALLER_DIR}/installer/lib/"*.sh 2>/dev/null || true
 
-ok "Installer downloaded and verified"
+ok "Installer entry point found"
 
 # ── Install nexvary command ────────────────────────────────────────────────────
 info "Installing 'nexvary' command to $BIN_PATH…"

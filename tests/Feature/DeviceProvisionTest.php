@@ -85,3 +85,38 @@ it('cross-tenant admin cannot access another tenant provision', function () {
     ]);
     $this->actingAs($userA)->delete('/pbx/device-provisions/' . $prov->id)->assertNotFound();
 });
+
+it('serves scoped generic SIP settings privately and revokes the previous URL', function () {
+    [$tenant, $owner] = makeProvAdmin();
+    [$otherTenant, $outsider] = makeProvAdmin();
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '9771', 'enabled' => true]);
+    $foreignExtension = Extension::factory()->create(['tenant_id' => $otherTenant->id, 'enabled' => true]);
+    $token = DeviceProvision::generateToken();
+    $provision = DeviceProvision::create([
+        'tenant_id' => $tenant->id,
+        'extension_id' => $extension->id,
+        'device_type' => 'generic',
+        'provision_token_hash' => $token['hash'],
+        'enabled' => true,
+    ]);
+    $base = '/pbx/device-provisions/'.$provision->id;
+    $url = '/provision/'.$token['raw'];
+
+    $this->get($url)->assertOk()->assertSee('<username>9771</username>', false)
+        ->assertSee('<domain>'.$tenant->sipDomain().'</domain>', false)
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->actingAs($outsider)->postJson($base.'/regenerate-token')->assertNotFound();
+    $rotation = $this->actingAs($owner)->postJson($base.'/regenerate-token')->assertOk();
+    $replacement = '/provision/'.$rotation->json('token');
+    $this->get($url)->assertNotFound();
+    $this->get($replacement)->assertOk();
+    $this->patchJson($base, ['extension_id' => $foreignExtension->id, 'device_type' => 'generic'])
+        ->assertUnprocessable()->assertJsonValidationErrors('extension_id');
+
+    $provision->update(['extension_id' => $foreignExtension->id]);
+    $this->get($replacement)->assertNotFound();
+    $provision->update(['extension_id' => $extension->id]);
+    $extension->update(['enabled' => false]);
+    $this->get($replacement)->assertNotFound();
+});

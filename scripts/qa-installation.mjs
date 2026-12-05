@@ -35,6 +35,11 @@ const record = async (name, result = 'pass') => {
 };
 
 const checkDashboardCards = async () => {
+    await page.getByRole('heading', { name: locale === 'ar' ? 'منصة الاتصالات المتكاملة' : 'Integrated Communications Platform', exact: true }).waitFor();
+    const icons = page.getByTestId('dashboard-modules').locator('img[data-product-icon]');
+    await icons.last().waitFor();
+    assert.equal(await icons.count(), 8);
+    assert.ok(await icons.evaluateAll(images => images.every(image => image.complete && image.naturalWidth === 24 && image.alt === '')));
     const headings = page.getByTestId('dashboard-modules').getByRole('heading', { level: 2 });
     assert.equal(await headings.count(), 8, 'Dashboard module titles are missing');
     const clipped = await headings.evaluateAll(items => items.filter(heading => {
@@ -185,6 +190,86 @@ try {
         await page.locator('main a[href="/admin"]').first().click();
         await page.waitForURL('**/admin');
     }
+    await page.goto(base + '/settings/integrations');
+    const catalog = page.getByRole('region', {
+        name: locale === 'ar' ? 'كتالوج مزوّدي SIP (25)' : 'SIP provider catalog (25)',
+    });
+    await catalog.waitFor();
+    const providerLinks = await catalog.getByRole('link').evaluateAll(links => links.map(link => link.href));
+    assert.equal(providerLinks.length, 25);
+    assert.ok(providerLinks.every(url => new URL(url).protocol === 'https:'));
+    for (const provider of ['Telnyx', 'Sinch']) {
+        const label = locale === 'ar' ? `وثائق ${provider}` : `${provider} documentation`;
+        await catalog.getByRole('link', { name: label, exact: true }).waitFor();
+    }
+    await record('22-sip-provider-catalog');
+
+    const openInformation = async (slug) => {
+        if (view === 'mobile') {
+            const toggle = page.locator('button[aria-controls="app-navigation"]');
+            if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        }
+        const navigation = page.locator('#app-navigation');
+        await navigation.waitFor({ state: 'visible' });
+        const group = navigation.locator('button[aria-expanded]').filter({
+            hasText: locale === 'ar' ? 'معلومات' : 'Info',
+        });
+        if (await group.getAttribute('aria-expanded') === 'false') await group.click();
+        await navigation.locator(`a[href="/info/${slug}"]`).click();
+        await page.waitForURL(`**/info/${slug}`);
+    };
+
+    await openInformation('about');
+    const searchGuide = page.getByRole('textbox', { name: locale === 'ar' ? 'ابحث في الدليل' : 'Search the guide' });
+    const systemQuestion = page.getByRole('button', {
+        name: locale === 'ar' ? 'ما متطلبات الخادم؟' : 'What are the server requirements?',
+    });
+    await searchGuide.fill(locale === 'ar' ? 'متطلبات الخادم' : 'server requirements');
+    await systemQuestion.focus();
+    await systemQuestion.press('Enter');
+    assert.equal(await systemQuestion.getAttribute('aria-expanded'), 'true');
+    await page.getByText(/Debian 13.*Ubuntu 24.04/).waitFor();
+    const language = page.locator('header select').filter({ has: page.locator('option[value="ar"]') });
+    const otherLocale = locale === 'ar' ? 'en' : 'ar';
+    const savePreference = (languageCode) => Promise.all([
+        page.waitForResponse(response => response.url().endsWith('/settings/preferences/locale') && response.ok()),
+        language.selectOption(languageCode),
+    ]);
+    await savePreference(otherLocale);
+    await page.locator(`html[lang="${otherLocale}"]`).waitFor();
+    assert.equal(await searchGuide.inputValue(), locale === 'ar' ? 'متطلبات الخادم' : 'server requirements');
+    await savePreference(locale);
+    await page.locator(`html[lang="${locale}"]`).waitFor();
+    await record('23-about-system-night');
+    await switchToDay.click();
+    await record('23-about-system-day');
+
+    await openInformation('developer');
+    await page.getByRole('heading', { name: locale === 'ar' ? 'حول المطور' : 'About the Developer' }).waitFor();
+    await page.getByText(locale === 'ar' ? 'ملكية خاصة' : 'Proprietary', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'nexvary.com', exact: true }).getAttribute('href'), 'https://nexvary.com');
+    await record('24-about-developer-day');
+    await switchToNight.click();
+    await record('24-about-developer-night');
+
+    await openInformation('contact-developer');
+    await page.getByRole('heading', { name: locale === 'ar' ? 'التواصل مع المطور' : 'Contact Developer' }).waitFor();
+    const website = page.getByRole('link', { name: locale === 'ar' ? 'موقع NEXVARY الرسمي' : 'Official NEXVARY website' });
+    assert.equal(await website.getAttribute('href'), 'https://nexvary.com');
+    await page.getByText(locale === 'ar' ? 'لم يُضبط بريد دعم لهذا التثبيت.' : 'Support email has not been configured for this installation.').waitFor();
+    if (locale === 'ar') {
+        const families = await page.evaluate(async () => {
+            const regular = await document.fonts.load('400 16px Amiri', 'التواصل');
+            const bold = await document.fonts.load('700 16px Amiri', 'المطور');
+            return [getComputedStyle(document.documentElement).fontFamily, regular.length, bold.length];
+        });
+        assert.match(families[0], /^Amiri\b/);
+        assert.ok(families[1] > 0 && families[2] > 0, 'Regular and bold Amiri must both load');
+    }
+    await record('25-contact-developer');
+    await page.getByRole('link', { name: locale === 'ar' ? 'الرجوع إلى صفحة المطور' : 'Back to About Developer' }).click();
+    await page.waitForURL('**/info/developer');
+
     if (view === 'mobile') {
         const toggle = page.locator('button[aria-controls="app-navigation"]');
         if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();

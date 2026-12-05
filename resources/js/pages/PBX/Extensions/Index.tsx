@@ -6,12 +6,11 @@ import AppLayout from '@/layouts/AppLayout';
 interface Extension {
   id: string;
   number: string;
-  name: string;
+  description: string | null;
   dnd_enabled: boolean;
-  call_forward_enabled: boolean;
-  call_forward_number: string | null;
+  forward_enabled: boolean;
+  forward_destination: string | null;
   enabled: boolean;
-  context: string;
 }
 
 interface Props {
@@ -51,7 +50,6 @@ const ExtensionsIndex: React.FC<Props> = ({ extensions }) => {
               <tr>
                 <th>Extension</th>
                 <th>Name</th>
-                <th>Context</th>
                 <th>Flags</th>
                 <th>Status</th>
                 <th className="text-end pe-4">Actions</th>
@@ -60,7 +58,7 @@ const ExtensionsIndex: React.FC<Props> = ({ extensions }) => {
             <tbody>
               {extensions.data.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-nx-muted">
+                  <td colSpan={5} className="text-center py-12 text-nx-muted">
                     <Phone className="w-10 h-10 mx-auto mb-3 opacity-30" />
                     <p>No extensions configured yet.</p>
                     <Link href="/pbx/extensions/create" className="nx-btn-primary mt-4 inline-flex">
@@ -76,8 +74,7 @@ const ExtensionsIndex: React.FC<Props> = ({ extensions }) => {
                       {ext.number}
                     </span>
                   </td>
-                  <td className="font-medium text-nx-primary">{ext.name}</td>
-                  <td className="text-nx-muted text-sm font-mono">{ext.context || 'default'}</td>
+                  <td className="font-medium text-nx-primary">{ext.description}</td>
                   <td>
                     <div className="flex items-center gap-1.5">
                       {ext.dnd_enabled && (
@@ -85,8 +82,8 @@ const ExtensionsIndex: React.FC<Props> = ({ extensions }) => {
                           <MicOff className="w-3 h-3 me-1" /> DND
                         </span>
                       )}
-                      {ext.call_forward_enabled && (
-                        <span className="nx-badge nx-badge-blue" title={`Forward to ${ext.call_forward_number}`}>
+                      {ext.forward_enabled && (
+                        <span className="nx-badge nx-badge-blue" title={`Forward to ${ext.forward_destination}`}>
                           <PhoneForwarded className="w-3 h-3 me-1" /> FWD
                         </span>
                       )}
@@ -95,7 +92,7 @@ const ExtensionsIndex: React.FC<Props> = ({ extensions }) => {
                   <td>
                     <span className={`nx-badge ${ext.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
                       <span className={`nx-dot me-1.5 ${ext.enabled ? 'nx-dot-green' : 'nx-dot-red'}`} />
-                      {ext.enabled ? 'Active' : 'Disabled'}
+                      {ext.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   </td>
                   <td>

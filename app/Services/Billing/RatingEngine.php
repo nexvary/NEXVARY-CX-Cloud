@@ -6,18 +6,19 @@ use App\Models\CallRecord;
 use App\Models\RateTable;
 use App\Models\BillingAccount;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
  * Telecom call rating engine.
  * Rates completed calls against configured rate tables.
- * Never modifies call records — only produces charge records.
+ * Computes charges from answered time and marks each successfully posted call.
  */
 class RatingEngine
 {
     public function __construct(
         private readonly CurrencyService $currency,
+        private readonly BillingLedger $ledger = new BillingLedger(),
     ) {}
 
     /**
@@ -26,57 +27,68 @@ class RatingEngine
      */
     public function rateCall(CallRecord $call, BillingAccount $account): array
     {
-        if (!$call->billable) {
+        if (!$call->billable || $account->tenant_id === null || $call->tenant_id !== $account->tenant_id) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency];
         }
 
-        if ($call->duration_seconds < 1) {
+        if ($call->billable_seconds < 1) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'zero_duration'];
         }
 
-        $rateTable = $account->rateTable;
-        if (!$rateTable) {
-            throw new RuntimeException("No rate table assigned to account {$account->id}");
+        $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
+        $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
+        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds)
+            : $this->price($snapshot, min($call->billable_seconds, $snapshot['maximum_seconds']));
+        if ($quote === null) {
+            return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
         }
-
-        $rate = $this->findRate($rateTable, $call->destination_number);
-        if (!$rate) {
-            return [
-                'billable' => false,
-                'amount'   => '0.000000',
-                'currency' => $account->currency,
-                'reason'   => 'no_matching_rate',
-            ];
-        }
-
-        $billableSeconds = $this->computeBillableSeconds(
-            $call->duration_seconds,
-            $rate['billing_increment'],
-            $rate['minimum_duration']
-        );
-
-        $amount = $this->computeAmount(
-            $billableSeconds,
-            $rate['rate_per_minute'],
-            $rate['connection_fee']
-        );
 
         return [
             'billable'          => true,
             'call_record_id'    => $call->id,
             'billing_account_id'=> $account->id,
-            'rate_table_id'     => $rateTable->id,
-            'rate_id'           => $rate['id'],
+            'rate_table_id'     => $quote['rate_table_id'],
+            'rate_id'           => $quote['id'],
             'destination'       => $call->destination_number,
-            'prefix_matched'    => $rate['prefix'],
+            'prefix_matched'    => $quote['prefix'],
             'duration_seconds'  => $call->duration_seconds,
-            'billable_seconds'  => $billableSeconds,
-            'rate_per_minute'   => $rate['rate_per_minute'],
-            'connection_fee'    => $rate['connection_fee'],
-            'amount'            => $amount,
+            'billable_seconds'  => $quote['billable_seconds'],
+            'rate_per_minute'   => $quote['rate_per_minute'],
+            'connection_fee'    => $quote['connection_fee'],
+            'amount'            => $quote['amount'],
             'currency'          => $account->currency,
             'rated_at'          => now()->toDateTimeString(),
         ];
+    }
+
+    public function quote(BillingAccount $account, string $destination, int $seconds): ?array
+    {
+        $table = $account->rateTable;
+        if (!$table?->enabled || $table->currency !== $account->currency) {
+            throw new RuntimeException("No enabled rate table in the account currency for {$account->id}");
+        }
+        $rate = $this->findRate($table, $destination);
+
+        return $rate === null ? null : $this->price($rate + ['maximum_seconds' => $seconds], $seconds);
+    }
+
+    private function price(array $rate, int $seconds): array
+    {
+        $rate['billable_seconds'] = $this->computeBillableSeconds($seconds, $rate['billing_increment'], $rate['minimum_duration']);
+        $rate['amount'] = $this->computeAmount($rate['billable_seconds'], $rate['rate_per_minute'], $rate['connection_fee']);
+
+        return $rate;
+    }
+
+    public function settleReservation(string $tenantId, string $accountId, string $uuid): void
+    {
+        DB::transaction(function () use ($tenantId, $accountId, $uuid) {
+            $account = BillingAccount::forTenant($tenantId)->whereKey($accountId)->lockForUpdate()->firstOrFail();
+            $call = CallRecord::forTenant($tenantId)->where('uuid', $uuid)->where('billing_account_id', $accountId)
+                ->whereNotNull('ended_at')->where('billable', true)->lockForUpdate()->firstOrFail();
+            $this->post($account, $call);
+        });
     }
 
     /**
@@ -85,47 +97,76 @@ class RatingEngine
      */
     public function rateUnratedCalls(BillingAccount $account): int
     {
-        $calls = CallRecord::where('billing_account_id', $account->id)
-            ->where('rated', false)
-            ->where('billable', true)
-            ->get();
+        if ($account->tenant_id === null) {
+            return 0;
+        }
 
-        $count = 0;
-        DB::transaction(function () use ($calls, $account, &$count) {
-            foreach ($calls as $call) {
-                $charge = $this->rateCall($call, $account);
-
-                if ($charge['billable']) {
-                    DB::table('call_charges')->insert(array_merge($charge, [
-                        'id' => \Illuminate\Support\Str::uuid()->toString(),
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]));
-
-                    $call->update(['rated' => true, 'rated_at' => now()]);
-                    $count++;
-                }
+        return DB::transaction(function () use ($account) {
+            $fresh = BillingAccount::forTenant($account->tenant_id)->whereKey($account->id)->lockForUpdate()->first();
+            if (!$fresh?->enabled) {
+                return 0;
             }
-        });
 
-        return $count;
+            $count = 0;
+            CallRecord::forTenant($fresh->tenant_id)
+                ->where('billing_account_id', $fresh->id)
+                ->where('rated', false)
+                ->where('billable', true)
+                ->whereNotNull('ended_at')
+                ->lockForUpdate()
+                ->eachById(function (CallRecord $call) use ($fresh, &$count) {
+                    $count += $this->post($fresh, $call);
+                }, 200);
+
+            return $count;
+        });
+    }
+
+    private function post(BillingAccount $account, CallRecord $call): int
+    {
+        $inserted = 0;
+        if (!$this->ledger->alreadyPosted($account, $call->uuid)) {
+            $charge = $this->rateCall($call, $account);
+            if (!$charge['billable']) {
+                return 0;
+            }
+            unset($charge['billable']);
+            $chargeId = (string) Str::uuid();
+            $inserted = DB::table('call_charges')->insertOrIgnore($charge + [
+                'id' => $chargeId, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            if ($inserted === 0 && !DB::table('call_charges')->where('call_record_id', $call->id)
+                ->where('billing_account_id', $account->id)->exists()) {
+                throw new RuntimeException('The existing charge belongs to a different billing account.');
+            }
+            if ($inserted === 1) {
+                $this->ledger->postCallDebit($account, $chargeId, $call->uuid, $charge['amount']);
+            }
+        }
+        $call->forceFill(['rated' => true, 'rated_at' => now()])->save();
+        DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)
+            ->whereNotNull('ended_at')->whereNull('hold_released_at')->update(['hold_released_at' => now()]);
+
+        return $inserted;
     }
 
     // ── Rate Lookup ───────────────────────────────────────────────────────────
 
     private function findRate(RateTable $table, string $number): ?array
     {
-        $number = preg_replace('/[^0-9+]/', '', $number);
-        if (str_starts_with($number, '+')) {
-            $number = ltrim($number, '+');
+        $number = preg_replace('/[^0-9]/', '', $number);
+        $prefixes = [''];
+        for ($length = 1, $maximum = min(strlen($number), 20); $length <= $maximum; $length++) {
+            $prefixes[] = substr($number, 0, $length);
         }
 
-        // Find longest matching prefix
         $rate = DB::table('rates')
             ->where('rate_table_id', $table->id)
             ->where('enabled', true)
-            ->whereRaw("? LIKE CONCAT(prefix, '%')", [$number])
+            ->whereIn('prefix', $prefixes)
             ->orderByRaw('LENGTH(prefix) DESC')
+            ->orderBy('id')
             ->first();
 
         return $rate ? (array) $rate : null;
@@ -147,7 +188,7 @@ class RatingEngine
         }
 
         // Round up to nearest billing increment
-        return (int) ceil($actualSeconds / $increment) * $increment;
+        return (intdiv($actualSeconds - 1, $increment) + 1) * $increment;
     }
 
     private function computeAmount(
@@ -155,12 +196,11 @@ class RatingEngine
         string $ratePerMinute,
         string $connectionFee
     ): string {
-        $minutes = bcdiv((string) $billableSeconds, '60', 10);
-        $callCost = bcmul($minutes, $ratePerMinute, 10);
-        $total = bcadd($callCost, $connectionFee, 10);
+        $usage = bcmul((string) $billableSeconds, $ratePerMinute, 6);
+        $fee = bcmul($connectionFee, '60', 6);
+        $total = bcdiv(bcadd($usage, $fee, 6), '60', 7);
 
-        // Round to 6 decimal places (standard telecom billing precision)
-        return number_format((float) $total, 6, '.', '');
+        return $this->currency->format($total);
     }
 
     // ── Balance Management ────────────────────────────────────────────────────

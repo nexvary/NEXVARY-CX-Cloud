@@ -1,0 +1,13 @@
+mod_sofia
+mod_event_socket
+mod_dialplan_xml
+mod_spandsp
+mod_dptools
+mod_fifo
+mod_valet_parking
+mod_callcenter
+mod_conference
+mod_voicemail
+mod_sndfile
+mod_local_stream
+mod_tone_stream

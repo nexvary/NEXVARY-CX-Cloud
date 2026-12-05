@@ -2,32 +2,107 @@
 
 namespace App\Http\Controllers\Server;
 
+use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
 use App\Services\PBX\FreeSwitchService;
-use Illuminate\Http\JsonResponse;
+use App\Services\PBX\PbxMode;
+use App\Services\PBX\PbxServiceMonitor;
+use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use Redis;
 
 class ServerController extends Controller
 {
     public function __construct(private readonly FreeSwitchService $pbx) {}
 
-    public function index(): Response
+    public function index(Request $request, PbxServiceMonitor $monitor): Response
     {
-        $pbxStatus = $this->pbx->getStatus();
-        $metrics   = $this->collectMetrics();
+        $fusionPbx = PbxMode::fusionPbx();
+        $platform = $request->user()->isPlatformAdministrator();
+        abort_unless($platform || $request->user()->tenant_id !== null, 403);
+
+        try {
+            $pbxStatus = $this->pbx->getStatus();
+            if (!$platform) {
+                $pbxStatus = ['connected' => $pbxStatus['connected']];
+            } elseif ($fusionPbx) {
+                unset($pbxStatus['raw']);
+                $pbxStatus['active_calls'] = $pbxStatus['connected'] ? $this->pbx->readActiveCallCount() : null;
+            }
+        } finally {
+            $this->pbx->disconnect();
+        }
+
+        $metrics = $this->serviceAvailability($pbxStatus['connected']);
+        if ($platform) {
+            $metrics['host'] = $this->collectHostMetrics();
+        }
 
         return Inertia::render('Settings/Server', [
+            'fusionPbx' => $fusionPbx,
+            'canRestart' => !$fusionPbx && $platform,
             'pbx'     => $pbxStatus,
             'metrics' => $metrics,
+            'monitoring' => $platform ? $monitor->latest() : null,
         ]);
     }
 
-    private function collectMetrics(): array
+    public function integrations(): Response
+    {
+        $fusionPbx = PbxMode::fusionPbx();
+        $url = filter_var(config('nexvary.freeswitch.fusionpbx_admin_url'), FILTER_VALIDATE_URL);
+        $parts = $url ? parse_url($url) : [];
+
+        return Inertia::render('Settings/Integrations', [
+            'telnyx_configured' => TelnyxService::configured(),
+            'sipProviders' => array_values(array_map(
+                static fn (array $preset): array => [
+                    'key' => $preset['key'],
+                    'label' => $preset['label'],
+                    'docsUrl' => $preset['docs_url'],
+                ],
+                SipProviderPresets::documented(),
+            )),
+            'fusionPbx' => $fusionPbx,
+            'fusionPbxAdminUrl' => $fusionPbx && ($parts['scheme'] ?? null) === 'https'
+                && !isset($parts['user']) && !isset($parts['query']) && !isset($parts['fragment'])
+                ? $url : null,
+        ]);
+    }
+
+    public function email(): Response
+    {
+        return Inertia::render('Settings/Email', [
+            'fusionPbx' => PbxMode::fusionPbx(),
+        ]);
+    }
+
+    private function serviceAvailability(bool $pbxConnected): array
+    {
+        $pgOk = false;
+        try {
+            $pgOk = (int) DB::scalar('SELECT 1') === 1;
+        } catch (\Throwable) {}
+
+        $redisOk = false;
+        try {
+            \Illuminate\Support\Facades\Redis::ping();
+            $redisOk = true;
+        } catch (\Throwable) {}
+
+        return [
+            'postgresql' => $pgOk,
+            'redis' => $redisOk,
+            'freeswitch' => $pbxConnected,
+            'timestamp' => now()->toIso8601String(),
+        ];
+    }
+
+    private function collectHostMetrics(): array
     {
         $isWindows = PHP_OS_FAMILY === 'Windows';
 
@@ -75,20 +150,6 @@ class ServerController extends Controller
             $diskPercent = (int) round((1 - $freeSpace / $totalSpace) * 100);
         }
 
-        // PostgreSQL connectivity
-        $pgOk = false;
-        try {
-            DB::connection()->getPdo();
-            $pgOk = true;
-        } catch (\Throwable) {}
-
-        // Redis connectivity
-        $redisOk = false;
-        try {
-            \Illuminate\Support\Facades\Redis::ping();
-            $redisOk = true;
-        } catch (\Throwable) {}
-
         return [
             'cpu_percent'   => $cpuPercent,
             'load_avg'      => array_map(fn($v) => round($v, 2), $loadAvg),
@@ -98,12 +159,8 @@ class ServerController extends Controller
             'disk_total_gb' => $diskTotal,
             'disk_used_gb'  => $diskUsed,
             'disk_percent'  => $diskPercent,
-            'postgresql'    => $pgOk,
-            'redis'         => $redisOk,
-            'freeswitch'    => $pbxStatus['connected'] ?? false,
             'php_version'   => PHP_VERSION,
             'os'            => php_uname('s') . ' ' . php_uname('r'),
-            'timestamp'     => now()->toIso8601String(),
         ];
     }
 
@@ -118,12 +175,26 @@ class ServerController extends Controller
         return $m ? array_map('intval', explode(' ', trim($m[1]))) : false;
     }
 
-    public function restartFreeswitch(): RedirectResponse
+    public function restartFreeswitch(Request $request): RedirectResponse
     {
-        $this->pbx->bgapi('fsctl restart');
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
-        return redirect()->route('settings.server')
-                         ->with('success', 'FreeSWITCH restart command sent.');
+        try {
+            $reply = $this->pbx->bgapi('fsctl shutdown restart');
+        } finally {
+            $this->pbx->disconnect();
+        }
+
+        $accepted = is_string($reply)
+            && preg_match('/^Reply-Text:[ \t]*\+OK Job-UUID:[ \t]*([0-9a-f-]+)[ \t]*\r?$/mi', $reply, $match)
+            && Str::isUuid($match[1]);
+
+        return redirect()->route('settings.server')->with(
+            $accepted ? 'success' : 'error',
+            $accepted
+                ? __('FreeSWITCH accepted the restart request.')
+                : __('FreeSWITCH did not acknowledge the restart request. Check service status before retrying.')
+        );
     }
 
     public function saveOrganization(Request $request): RedirectResponse

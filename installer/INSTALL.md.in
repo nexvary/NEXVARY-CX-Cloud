@@ -10,7 +10,7 @@
 
 | Requirement | Minimum |
 |-------------|---------|
-| Operating system | Debian 13 (Trixie) or Ubuntu 24.04 LTS |
+| Operating system | Debian 12 (Bookworm), Debian 13 (Trixie) or Ubuntu 24.04 LTS |
 | RAM | 2 GB (4 GB recommended when building FreeSWITCH from source) |
 | Disk | 20 GB (add 2 GB if building FreeSWITCH from source) |
 | Root access | Required |
@@ -73,19 +73,29 @@ The installer will:
 
 ## Upgrading an existing installation
 
-Re-run the installer with the **new** bundle, passing the SHA that is currently
-installed as `--upgrade-from`:
+Use the updater from a trusted checkout. Obtain the new archive's SHA-256 from
+the release publisher or approved build record and pass the currently installed
+Git revision as `--upgrade-from`.
 
 ```bash
 # Find the currently installed SHA:
 cat /etc/nexvary/installed_revision
 
-# Then run the new bundle's installer:
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com --upgrade-from=<installed-sha>
+# Verify and run the update:
+sudo bash UPDATE-NEXVARY.sh --bundle=<new-bundle.tar.gz> --sha256=<trusted-digest> \
+  --domain=your.domain.com --upgrade-from=<installed-sha>
 ```
 
 The installer will fail with a clear version-mismatch error if the installed
 SHA does not match what `--upgrade-from` specifies, or if the flag is omitted.
+
+An existing installation with local PostgreSQL is backed up before package or configuration changes.
+The installer prints the private snapshot path under `/var/backups/nexvary`.
+If a migration fails, keep that snapshot and record the database migration state
+before attempting recovery. The configuration rollback helper in
+`installer/lib/detect.sh` restores the application and FreeSWITCH files from the
+specified snapshot. Verify its PostgreSQL archive and restore to an isolated
+database before changing the live deployment. Validate application and telephony services after restoring.
 
 ## Post-install verification
 
@@ -102,6 +112,14 @@ Verify the services:
 ```bash
 systemctl status nexvary-queue nexvary-scheduler.timer nginx postgresql redis-server freeswitch
 ```
+
+## Detaching the native installation
+
+Run `sudo nexvary uninstall --dry-run` to review the managed systemd units and Nginx configuration. Run `sudo nexvary uninstall --apply` to detach them and retain a protected configuration snapshot. The application tree, database, media, backups, certificates and shared services stay in place. Use the native installer to recreate the managed units when reinstalling.
+
+## Encrypted native backup schedule
+
+Use `sudo nexvary backup --schedule --dry-run <public-recovery-key> <private-backup-directory>` to validate the recipient and destination. Apply the daily schedule with `--apply`. The destination must be an administrator-owned directory with mode 0700. Keep the corresponding private key off the server. Use `sudo nexvary backup <public-recovery-key> <private-backup-directory>` for an immediate encrypted export.
 
 ## Android APK
 

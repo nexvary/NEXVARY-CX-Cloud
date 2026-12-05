@@ -3,25 +3,53 @@
 return [
     // ── Installation State ────────────────────────────────────────────────
     'installed' => env('NEXVARY_INSTALLED', false),
+    'developer_contact_email' => env('NEXVARY_DEVELOPER_CONTACT_EMAIL'),
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
     'version' => env('NEXVARY_VERSION', '1.0.0'),
 
     // ── FreeSWITCH ────────────────────────────────────────────────────────
     'freeswitch' => [
+        'fusionpbx'    => env('FREESWITCH_FUSIONPBX', false),
+        'fusionpbx_admin_url' => env('FUSIONPBX_ADMIN_URL'),
         'host'         => env('FREESWITCH_HOST', '127.0.0.1'),
         'esl_port'     => (int) env('FREESWITCH_ESL_PORT', 8021),
-        'esl_password' => env('FREESWITCH_ESL_PASSWORD', 'ClueCon'),
+        'esl_password' => env('FREESWITCH_ESL_PASSWORD', ''),
         'sip_host'     => env('FREESWITCH_SIP_HOST', '127.0.0.1'),
         'sip_port'     => (int) env('FREESWITCH_SIP_PORT', 5060),
         'tls_port'     => (int) env('FREESWITCH_TLS_PORT', 5061),
         'conf_dir'     => env('FREESWITCH_CONF_DIR', '/etc/freeswitch'),
+        'manage_tenant_xml' => env('FREESWITCH_MANAGE_TENANT_XML', false),
         'log_dir'      => env('FREESWITCH_LOG_DIR', '/var/log/freeswitch'),
+        'recordings_dir' => env('FREESWITCH_RECORDINGS_DIR',
+            env('FREESWITCH_CONF_DIR') === '/usr/local/freeswitch/conf'
+                ? '/usr/local/freeswitch/recordings' : '/var/lib/freeswitch/recordings'),
+        'voicemail_dir' => env('FREESWITCH_VOICEMAIL_DIR',
+            env('FREESWITCH_CONF_DIR') === '/usr/local/freeswitch/conf'
+                ? '/usr/local/freeswitch/storage/voicemail/default' : '/var/lib/freeswitch/storage/voicemail/default'),
+        'voicemail_email' => env('NEXVARY_VOICEMAIL_EMAIL', false),
+        'announcements_dir' => env('FREESWITCH_ANNOUNCEMENTS_DIR'),
+        'fax_dir' => env('FREESWITCH_FAX_DIR'),
+        'fax_pdf_binary' => env('NEXVARY_FAX_PDF_BINARY'),
+        'fax_pdf_renderer' => env('NEXVARY_FAX_PDF_RENDERER'),
+        'fax_outbox_enabled' => env('NEXVARY_FAX_OUTBOX_ENABLED', false),
+        'fax_email_enabled' => env('NEXVARY_FAX_EMAIL_ENABLED', false),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)
         'cdr_secret'   => env('NEXVARY_CDR_SECRET'),
+        'admission_secret' => env('NEXVARY_OUTBOUND_ADMISSION_SECRET'),
+        'admission_url' => env('NEXVARY_OUTBOUND_ADMISSION_URL'),
+    ],
+
+    'billing' => [
+        'enforce_outbound_limits' => env('NEXVARY_BILLING_OUTBOUND_LIMITS', false),
     ],
 
     // ── WebRTC Bridge ─────────────────────────────────────────────────────
     'webrtc' => [
+        'browser_registration' => in_array(env('RTC_BROWSER_REGISTRATION'), [true, 'outbound', 'calling'], true),
+        'browser_calling' => in_array(env('RTC_BROWSER_REGISTRATION'), ['outbound', 'calling'], true),
+        'browser_receiving' => env('RTC_BROWSER_REGISTRATION') === 'calling',
+        'registration_signing_key' => env('RTC_REGISTRATION_SIGNING_KEY'),
+        'turn_rest_secret' => env('RTC_TURN_REST_SECRET'),
         'bridge_url'  => env('RTC_BRIDGE_URL', 'ws://127.0.0.1:3000'),
         'bridge_token'=> env('RTC_BRIDGE_TOKEN'),
         'stun'        => env('STUN_SERVER', 'stun:stun.l.google.com:19302'),
@@ -38,6 +66,7 @@ return [
         'messaging_profile_id' => env('TELNYX_MESSAGING_PROFILE_ID'),
         'webhook_secret'       => env('TELNYX_WEBHOOK_SECRET'),
         'sip_trunk_id'         => env('TELNYX_SIP_TRUNK_ID'),
+        'sms_per_tenant_minute' => (int) env('TELNYX_SMS_PER_TENANT_MINUTE', 60),
     ],
 
     // ── Voice AI ──────────────────────────────────────────────────────────

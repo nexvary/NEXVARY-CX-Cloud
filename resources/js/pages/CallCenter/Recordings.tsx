@@ -1,6 +1,7 @@
-import React from 'react';
-import { Head } from '@inertiajs/react';
-import { Mic, Play, Download } from 'lucide-react';
+import React, { useState } from 'react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
+import { Mic, Play, Download, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Recording {
@@ -8,11 +9,14 @@ interface Recording {
   caller_id_number: string;
   destination_number: string;
   duration_seconds: number;
-  recording_path: string;
   started_at: string;
 }
 
 interface Props {
+  can_access_media: boolean;
+  recording_retention_days: number | null;
+  pending_deletions: number;
+  recording_consent: ConsentOptions | null;
   records: {
     data: Recording[];
     current_page: number;
@@ -21,13 +25,72 @@ interface Props {
   };
 }
 
+interface ConsentOptions {
+  extension_id: string | null;
+  active: boolean;
+  extensions: { id: string; number: string }[];
+}
+
+function RecordingConsent({ options }: { options: ConsentOptions }) {
+  const { t } = useTranslation();
+  const policy = useForm<{ extension_id: string; notice: File | null }>({ extension_id: options.extension_id ?? '', notice: null });
+
+  return (
+    <form className="nx-card p-4 space-y-3" onSubmit={event => {
+      event.preventDefault();
+      policy.post('/call-center/recordings/consent', { preserveScroll: true, forceFormData: true, onSuccess: () => policy.reset('notice') });
+    }}>
+      <label className="nx-label">
+        {t('recordings.consent_extension')}
+        <select className="nx-input" value={policy.data.extension_id} onChange={event => policy.setData('extension_id', event.target.value)}>
+          <option value="">{t('recordings.consent_disabled')}</option>
+          {options.extension_id && !options.extensions.some(extension => extension.id === options.extension_id) && (
+            <option value={options.extension_id}>{t('recordings.consent_unavailable')}</option>
+          )}
+          {options.extensions.map(extension => <option key={extension.id} value={extension.id}>{extension.number}</option>)}
+        </select>
+      </label>
+      {policy.data.extension_id && (
+        <label className="nx-label">
+          {t('recordings.consent_notice')}
+          <input className="nx-input" type="file" accept="audio/wav,.wav" required={!options.extension_id}
+            onChange={event => policy.setData('notice', event.target.files?.[0] ?? null)} />
+          <span className="text-sm text-nx-muted">{t('recordings.consent_notice_hint')}</span>
+        </label>
+      )}
+      {(policy.errors.notice || policy.errors.extension_id) && <p role="alert" className="nx-error">{policy.errors.notice ?? policy.errors.extension_id}</p>}
+      {options.extension_id && <p role="status" className="text-sm text-nx-muted">
+        {t(options.active ? 'recordings.consent_active' : 'recordings.consent_pending')}
+      </p>}
+      <button className="nx-btn-secondary" type="submit" disabled={policy.processing}>{t('recordings.save_consent')}</button>
+    </form>
+  );
+}
+
 const fmtDuration = (s: number) => {
   const m = Math.floor(s / 60);
   const sec = s % 60;
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records }) => {
+const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
+  const { t } = useTranslation();
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [failure, setFailure] = useState('');
+  const policy = useForm<{ days: string | null }>({ days: recording_retention_days?.toString() ?? null });
+
+  function remove(record: string) {
+    if (!window.confirm(t('recordings.confirm_delete'))) return;
+    setFailure('');
+    setRemoving(record);
+    router.delete(`/call-center/recordings/${record}`, {
+      preserveScroll: true,
+      onError: errors => setFailure(errors.recording ?? t('recordings.delete_failed')),
+      onFinish: () => setRemoving(null),
+    });
+  }
+
   return (
     <AppLayout title="Call Recordings">
       <Head title="Call Recordings" />
@@ -39,7 +102,25 @@ const RecordingsPage: React.FC<Props> = ({ records }) => {
         </div>
       </div>
 
-      <div className="p-6 nx-animate-in">
+      <div className="p-6 nx-animate-in space-y-4">
+        {recording_consent && <RecordingConsent options={recording_consent} />}
+        {can_access_media && (
+          <form className="nx-card p-4 flex flex-wrap items-end gap-4" onSubmit={event => {
+            event.preventDefault();
+            policy.patch('/call-center/recordings/retention', { preserveScroll: true });
+          }}>
+            <label className="nx-label">
+              {t('recordings.retention_days')}
+              <input className="nx-input" type="number" min="1" max="3650" value={policy.data.days ?? ''}
+                onChange={event => policy.setData('days', event.target.value || null)} />
+              <span className="text-sm text-nx-muted">{t('recordings.retention_hint')}</span>
+            </label>
+            <button className="nx-btn-secondary" type="submit" disabled={policy.processing}>{t('recordings.save_retention')}</button>
+            {policy.errors.days && <p role="alert" className="nx-error">{policy.errors.days}</p>}
+          </form>
+        )}
+        {failure && <p role="alert" className="nx-error">{failure}</p>}
+        {pending_deletions > 0 && <p role="status" className="text-sm text-nx-muted">{t('recordings.pending', { count: pending_deletions })}</p>}
         <div className="nx-card overflow-hidden">
           <table className="nx-table">
             <thead>
@@ -67,18 +148,24 @@ const RecordingsPage: React.FC<Props> = ({ records }) => {
                   <td className="text-nx-secondary">{fmtDuration(r.duration_seconds)}</td>
                   <td className="text-xs text-nx-muted">{r.started_at}</td>
                   <td>
-                    <div className="flex items-center justify-end gap-2 pe-2">
-                      <button className="nx-btn-ghost p-1.5" title="Play recording">
-                        <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
-                      </button>
-                      <a
-                        href={`/recordings/${r.id}/download`}
-                        className="nx-btn-ghost p-1.5"
-                        title="Download"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
+                    {can_access_media && (
+                      <div className="flex items-center justify-end gap-2 pe-2">
+                        {playing === r.id
+                          ? <audio controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label="Call recording" />
+                          : (
+                            <button className="nx-btn-ghost p-1.5" title="Play recording" onClick={() => setPlaying(r.id)}>
+                              <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
+                            </button>
+                          )}
+                        <a href={`/call-center/recordings/${r.id}/media?download=1`} className="nx-btn-ghost p-1.5" title="Download">
+                          <Download className="w-3.5 h-3.5" />
+                        </a>
+                        <button className="nx-btn-ghost p-1.5" type="button" disabled={removing === r.id}
+                          aria-label={t('recordings.delete')} title={t('recordings.delete')} onClick={() => remove(r.id)}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

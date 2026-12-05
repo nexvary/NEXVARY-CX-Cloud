@@ -1,0 +1,12 @@
+--- a/src/mod/databases/mod_pgsql/mod_pgsql.c
++++ b/src/mod/databases/mod_pgsql/mod_pgsql.c
+@@ -767,6 +767,9 @@
+ 		case PGRES_SINGLE_TUPLE:
+ 			/* Added in PostgreSQL 9.2 */
+ #endif
++#if PG_VERSION_NUM >= 170000
++		case PGRES_TUPLES_CHUNK:
++#endif
+ 		case PGRES_TUPLES_OK:
+ 		{
+ 			res->rows = PQntuples(res->result);

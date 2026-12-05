@@ -7,13 +7,24 @@ use App\Models\CallRecord;
 use App\Models\Extension;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
+use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\Trunk;
+use App\Models\User;
+use App\Services\Mobile\ManagementScope;
+use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\PbxMode;
+use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\NewAccessToken;
+use PragmaRX\Google2FA\Google2FA;
 
 /**
  * REST API for the NEXVARY CX Manager Android application.
@@ -30,18 +41,20 @@ use Illuminate\Support\Facades\DB;
  */
 class MobileController extends Controller
 {
-    public function __construct(private readonly FreeSwitchService $pbx) {}
+    public function __construct(private readonly FreeSwitchService $pbx, private readonly ActiveCallService $calls) {}
 
     // ── Server Status ─────────────────────────────────────────────────────────
 
-    public function serverStatus(): JsonResponse
+    public function serverStatus(Request $request, PbxServiceMonitor $monitor): JsonResponse
     {
-        $pbxHealth = $this->pbx->healthCheck();
+        $user = $request->user();
+        $platform = $user->isPlatformAdministrator();
+        $pbxHealth = PbxMode::fusionPbx() ? ['status' => 'managed'] : $this->pbx->healthCheck();
 
         $ram_percent = 0;
         $disk_percent = 0;
         $load_avg = null;
-        if (PHP_OS_FAMILY !== 'Windows') {
+        if ($platform && PHP_OS_FAMILY !== 'Windows') {
             $memInfo = @file_get_contents('/proc/meminfo');
             if ($memInfo) {
                 preg_match('/MemTotal:\s+(\d+)/', $memInfo, $mt);
@@ -58,102 +71,161 @@ class MobileController extends Controller
             }
         }
 
-        $dbOk = DB::connection()->getDatabaseName() !== null;
+        $dbOk = $monitor->databaseHealthy();
+        $details = $request->query('include') === 'details' ? [
+            'capabilities' => [
+                'organization_management' => $platform
+                    && $user->tokenHasExplicitAbility('mobile.organizations.manage'),
+                'device_management' => $user->hasAnyRole(['admin', 'superadmin'])
+                    && ($user->tokenHasExplicitAbility('mobile.devices.manage') || $user->tokenHasExplicitAbility('mobile.admin')),
+                'ring_group_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::RingGroups->ability()),
+                'ivr_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Ivr->ability()),
+                'sip_profile_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::SipProfiles->ability()),
+                'provisioning_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Provisioning->ability()),
+                'call_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Calls->ability()),
+                'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Recordings->ability()),
+                'voicemail_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Voicemail->ability()),
+                'call_flow_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
+                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::CallFlows->ability()),
+                'billing_management' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin'])
+                    && $user->tokenHasExplicitAbility(ManagementScope::Billing->ability()),
+                'sms_inbox' => $user->tenant_id !== null,
+                'crm_contacts' => $user->tenant_id !== null,
+                'platform_diagnostics' => $platform,
+            ],
+            'monitoring' => $platform ? $monitor->latest() : [
+                'mode' => PbxMode::fusionPbx() ? 'managed' : 'standalone',
+                'services' => (object) [],
+                'stale' => false,
+            ],
+        ] : [];
 
         return response()->json([
             'server' => [
                 'ram_percent'  => $ram_percent,
                 'disk_percent' => $disk_percent,
                 'load_avg'     => $load_avg,
-                'uptime'       => @file_get_contents('/proc/uptime')
+                'uptime'       => $platform && @file_get_contents('/proc/uptime')
                                       ? (int) explode(' ', (string) @file_get_contents('/proc/uptime'))[0]
                                       : null,
             ],
             'services' => [
                 'postgresql'  => $dbOk ? 'up' : 'down',
                 'freeswitch'  => $pbxHealth['status'] ?? 'unknown',
-                'freeswitch_version' => $pbxHealth['version'] ?? null,
+                'freeswitch_version' => $platform ? ($pbxHealth['version'] ?? null) : null,
             ],
             'pbx' => [
-                'active_calls'  => $pbxHealth['active_calls'] ?? 0,
-                'registrations' => $pbxHealth['registrations'] ?? 0,
+                'active_calls'  => $platform ? ($pbxHealth['active_calls'] ?? 0) : 0,
+                'registrations' => $platform ? ($pbxHealth['registrations'] ?? 0) : 0,
             ],
             'checked_at' => now()->toIso8601String(),
+            ...$details,
         ]);
     }
 
     // ── Extensions ────────────────────────────────────────────────────────────
 
-    public function extensions(): JsonResponse
+    public function extensions(Request $request): JsonResponse
     {
-        $extensions = Extension::latest()->get(['id', 'number', 'description', 'enabled']);
-        $registrations = $this->pbx->getRegistrations();
-        $registeredNumbers = collect($registrations)->pluck('user')->flip();
+        $tenant = Tenant::where('status', 'active')->findOrFail($this->mobileTenantId($request));
+        $domain = $tenant->sipDomain();
+        $extensions = Extension::forTenant($tenant->id)->latest()->get([
+            'id', 'number', 'description', 'enabled',
+            'forward_enabled', 'forward_destination', 'follow_me_destinations',
+        ]);
+        $registered = collect($this->pbx->getRegistrations())
+            ->map(FreeSwitchService::registrationIdentity(...))->filter()->flip();
 
         $result = $extensions->map(fn($e) => [
             'id'          => $e->id,
             'number'      => $e->number,
             'description' => $e->description,
             'enabled'     => $e->enabled,
-            'registered'  => $registeredNumbers->has($e->number),
+            'forward_enabled' => $e->forward_enabled,
+            'forward_destination' => $e->forward_destination,
+            'follow_me_destinations' => $e->follow_me_destinations ?? [],
+            'registered'  => $e->enabled && $registered->has($e->number.'@'.strtolower($domain))
+                && $this->pbx->hasSofiaContact($e->number, $domain) === true,
         ]);
 
-        return response()->json(['data' => $result, 'total' => $result->count()]);
+        $user = $request->user();
+        $canManage = $user->hasAnyRole(['superadmin', 'admin'])
+            && ($user->tokenHasExplicitAbility('mobile.extensions.manage') || $user->tokenHasExplicitAbility('mobile.admin'));
+
+        return response()->json([
+            'data' => $result,
+            'total' => $result->count(),
+            'can_manage' => $canManage,
+            'can_manage_routing' => $canManage && config('nexvary.freeswitch.manage_tenant_xml'),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // ── Active Calls ──────────────────────────────────────────────────────────
 
-    public function activeCalls(): JsonResponse
+    public function activeCalls(Request $request): JsonResponse
     {
-        $calls = $this->pbx->getActiveCalls();
+        $calls = $this->calls->getCallsForTenant($this->mobileTenantId($request));
         return response()->json([
             'data'  => $calls,
             'total' => count($calls),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // ── Call History ──────────────────────────────────────────────────────────
 
     public function callHistory(Request $request): JsonResponse
     {
-        $perPage = min((int) ($request->query('per_page', 25)), 100);
-        $calls = CallRecord::latest('started_at')
+        $perPage = max(1, min($request->integer('per_page', 25), 100));
+        $calls = CallRecord::forTenant($this->mobileTenantId($request))->latest('started_at')->orderBy('id')
             ->paginate($perPage, ['id', 'caller_id_number', 'destination_number',
                                   'direction', 'duration_seconds', 'hangup_cause', 'started_at']);
 
-        return response()->json($calls);
+        return response()->json($calls)->header('Cache-Control', 'private, no-store');
     }
 
     // ── SMS Conversations ─────────────────────────────────────────────────────
 
     public function smsInbox(Request $request): JsonResponse
     {
-        $perPage = min((int) ($request->query('per_page', 25)), 100);
+        $perPage = max(1, min($request->integer('per_page', 25), 100));
 
-        // Tenant isolation is enforced by the BelongsToTenant global scope on SmsConversation
-        $conversations = SmsConversation::latest('last_message_at')
+        $conversations = SmsConversation::forTenant($this->mobileTenantId($request))->latest('last_message_at')->orderBy('id')
             ->paginate($perPage, ['id', 'did_number', 'contact_number', 'status', 'last_message_at']);
 
-        return response()->json($conversations);
+        return response()->json($conversations)->header('Cache-Control', 'private, no-store');
     }
 
-    public function smsMessages(SmsConversation $conversation): JsonResponse
+    public function smsMessages(Request $request, string $conversation): JsonResponse
     {
-        // Route model binding resolves through the BelongsToTenant global scope,
-        // so a conversation from another tenant triggers a 404 automatically.
-        $messages = $conversation->messages()->latest()->limit(100)->get(
+        $thread = SmsConversation::forTenant($this->mobileTenantId($request))->findOrFail($conversation);
+        $messages = $thread->messages()->latest()->limit(100)->get(
             ['id', 'direction', 'body', 'status', 'telnyx_message_id', 'sent_at', 'delivered_at']
         );
 
         return response()->json([
-            'conversation' => $conversation->only('id', 'did_number', 'contact_number', 'status'),
+            'conversation' => $thread->only('id', 'did_number', 'contact_number', 'status'),
             'messages'     => $messages,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function mobileTenantId(Request $request): string
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403);
+
+        return $tenantId;
     }
 
     // ── Alerts ────────────────────────────────────────────────────────────────
 
-    public function alerts(): JsonResponse
+    public function alerts(Request $request): JsonResponse
     {
         $alerts = [];
         $pbxHealth = $this->pbx->healthCheck();
@@ -162,7 +234,10 @@ class MobileController extends Controller
             $alerts[] = ['severity' => 'critical', 'message' => 'FreeSWITCH is not responding', 'since' => now()->toIso8601String()];
         }
 
-        $openTickets = Ticket::where('status', 'open')->count();
+        $actor = $request->user();
+        $openTickets = $actor->tenant_id === null
+            ? 0
+            : Ticket::forTenant($actor->tenant_id)->visibleTo($actor)->where('status', 'open')->count();
         if ($openTickets > 0) {
             $alerts[] = ['severity' => 'info', 'message' => "{$openTickets} open support ticket(s)", 'since' => null];
         }
@@ -174,25 +249,40 @@ class MobileController extends Controller
 
     public function listDevices(Request $request): JsonResponse
     {
+        $current = $request->user()->currentAccessToken()?->getKey();
         $devices = $request->user()->tokens()
             ->where('name', 'like', 'device-%')
-            ->get(['id', 'name', 'last_used_at', 'expires_at', 'created_at']);
+            ->latest('created_at')->orderByDesc('id')
+            ->get(['id', 'name', 'last_used_at', 'expires_at', 'created_at'])
+            ->map(fn ($device) => [
+                'id' => $device->id,
+                'name' => $device->name,
+                'label' => str_contains($device->name, ': ') ? Str::after($device->name, ': ') : $device->name,
+                'current' => $device->id === $current,
+                'last_used_at' => $device->last_used_at,
+                'expires_at' => $device->expires_at,
+                'created_at' => $device->created_at,
+            ]);
 
-        return response()->json(['data' => $devices]);
+        return response()->json(['data' => $devices])->header('Cache-Control', 'no-store');
     }
 
     public function revokeDevice(Request $request, int $tokenId): JsonResponse
     {
-        $deleted = $request->user()->tokens()
-            ->where('id', $tokenId)
-            ->where('name', 'like', 'device-%')
-            ->delete();
+        $deleted = DB::transaction(function () use ($request, $tokenId) {
+            $deleted = $request->user()->tokens()->whereKey($tokenId)->where('name', 'like', 'device-%')->delete();
+            if ($deleted) {
+                $this->auditManagementPairing($request, 'mobile.device_revoked');
+            }
+
+            return $deleted;
+        });
 
         if (!$deleted) {
             return response()->json(['error' => 'Device token not found'], 404);
         }
 
-        return response()->json(['revoked' => true]);
+        return response()->json(['revoked' => true])->header('Cache-Control', 'no-store');
     }
 
     // ── Pairing flow ──────────────────────────────────────────────────────────
@@ -204,26 +294,14 @@ class MobileController extends Controller
      */
     public static function generatePairingToken(\Illuminate\Http\Request $request): JsonResponse
     {
-        $user = $request->user();
-
-        // Clean up expired pairing tokens only (do not revoke active device tokens)
-        $user->tokens()
-            ->where('name', 'like', 'pairing-%')
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '<', now()))
-            ->delete();
-
-        $token = $user->createToken(
-            name: 'pairing-' . now()->timestamp,
-            abilities: ['mobile.pair'],
-            expiresAt: now()->addMinutes(10),
-        );
+        $token = self::issueStandardPairingToken($request);
 
         return response()->json([
             'pairing_token' => $token->plainTextToken,
-            'expires_at'    => now()->addMinutes(10)->toIso8601String(),
+            'expires_at'    => $token->accessToken->expires_at->toIso8601String(),
             'server_url'    => config('app.url'),
             'api_version'   => 'v1',
-        ]);
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -232,49 +310,162 @@ class MobileController extends Controller
      * server-side SVG (via bacon/bacon-qr-code) and passes the base64 image to
      * the frontend so no external QR service ever receives the token.
      */
-    public static function renderPairingPage(\Illuminate\Http\Request $request): \Illuminate\Http\Response|\Inertia\Response
+    public static function renderPairingPage(Request $request): \Symfony\Component\HttpFoundation\Response
     {
-        $user = $request->user();
-
-        // Clean expired pairing tokens before issuing a new one
-        $user->tokens()
-            ->where('name', 'like', 'pairing-%')
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '<', now()))
-            ->delete();
-
-        $token = $user->createToken(
-            name: 'pairing-' . now()->timestamp,
-            abilities: ['mobile.pair'],
-            expiresAt: now()->addMinutes(10),
-        );
-
-        $expiresAt = now()->addMinutes(10)->toIso8601String();
+        $token = self::issueStandardPairingToken($request);
+        $expiresAt = $token->accessToken->expires_at->toIso8601String();
         $payload   = json_encode([
             'pairing_token' => $token->plainTextToken,
             'server_url'    => config('app.url'),
         ], JSON_UNESCAPED_SLASHES);
 
-        // Render QR as SVG using the already-required bacon/bacon-qr-code library.
-        // The SVG is base64-encoded and passed as a data URI so no external request
-        // is needed and the token never leaves the server boundary.
-        $qrDataUri = null;
+        return inertia('Settings/MobilePairing', [
+            'qr_data_uri' => self::pairingQr($payload),
+            'payload' => $payload,
+            'expires_at' => $expiresAt,
+            'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+            'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+            'can_pair_billing' => $request->user()->tenant_id !== null,
+            'can_pair_organizations' => $request->user()->isPlatformAdministrator(),
+            'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+            'can_pair_ivr' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+            'can_pair_pbx_provisioning' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+        ])->toResponse($request)->header('Cache-Control', 'no-store');
+    }
+
+    private static function issueStandardPairingToken(Request $request): NewAccessToken
+    {
+        return DB::transaction(function () use ($request) {
+            $user = User::query()->lockForUpdate()->findOrFail($request->user()->getKey());
+            abort_unless((int) $user->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
+
+            $user->tokens()->where('name', 'like', 'pairing-%')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '<=', now()))
+                ->delete();
+
+            return $user->createToken('pairing-'.now()->timestamp, ['mobile.pair'], now()->addMinutes(10));
+        });
+    }
+
+    public function generateExtensionPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Extensions);
+    }
+
+    public function generateTrunkPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Trunks);
+    }
+
+    public function generateOrganizationPairingToken(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
+
+        return $this->generateManagementPairingToken($request, ManagementScope::Organizations);
+    }
+
+    public function generateDeviceManagementPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Devices);
+    }
+
+    public function generateRingGroupPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::RingGroups);
+    }
+
+    public function generateIvrPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Ivr);
+    }
+
+    public function generateSipProfilePairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::SipProfiles);
+    }
+
+    public function generateProvisioningPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Provisioning);
+    }
+
+    public function generateCallManagementPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Calls);
+    }
+
+    public function generateRecordingPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Recordings);
+    }
+
+    public function generateVoicemailPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Voicemail);
+    }
+
+    public function generateCallFlowPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::CallFlows);
+    }
+
+    public function generateBillingPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Billing);
+    }
+
+    private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403, __('messages.mobile_pair_mfa_required'));
+        abort_unless(parse_url(config('app.url'), PHP_URL_SCHEME) === 'https', 409, __('messages.mobile_pair_https_required'));
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        $secret = Crypt::decryptString($user->mfa_secret);
+        if (!(new Google2FA())->verifyKey($secret, $validated['code'])) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
+
+        $expiresAt = now()->addMinutes(5);
+        $token = DB::transaction(function () use ($request, $user, $expiresAt, $scope) {
+            $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            abort_unless($this->canManagePairing($current, $scope)
+                && (int) $current->mfa_generation === (int) $user->mfa_generation
+                && hash_equals($current->password, $user->password), 403);
+            $token = $current->createToken('pairing-'.$scope->value, ['mobile.pair', $scope->pairingAbility()], $expiresAt);
+            $this->auditManagementPairing($request, 'mobile.'.$scope->value.'.pairing_issued');
+
+            return $token;
+        });
+        $payload = json_encode([
+            'pairing_token' => $token->plainTextToken,
+            'server_url' => config('app.url'),
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return response()->json([
+            'qr_data_uri' => self::pairingQr($payload),
+            'payload' => $payload,
+            'expires_at' => $expiresAt->toIso8601String(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    private static function pairingQr(string $payload): ?string
+    {
         try {
             $renderer = new \BaconQrCode\Renderer\ImageRenderer(
                 new \BaconQrCode\Renderer\RendererStyle\RendererStyle(280),
                 new \BaconQrCode\Renderer\Image\SvgImageBackEnd(),
             );
-            $qrDataUri = 'data:image/svg+xml;base64,' . base64_encode(
+
+            return 'data:image/svg+xml;base64,' . base64_encode(
                 (new \BaconQrCode\Writer($renderer))->writeString($payload)
             );
         } catch (\Throwable) {
-            // Graceful degradation: page renders without QR — user can copy the payload
+            return null;
         }
-
-        return inertia('Settings/MobilePairing', [
-            'qr_data_uri'    => $qrDataUri,
-            'payload'        => $payload,
-            'expires_at'     => $expiresAt,
-        ]);
     }
 
     /**
@@ -285,28 +476,73 @@ class MobileController extends Controller
     public function exchangePairingToken(Request $request): JsonResponse
     {
         $request->validate([
-            'device_name' => ['required', 'string', 'max:100'],
+            'device_name' => ['required', 'string', 'max:100', 'regex:/\A[^\p{Cc}]+\z/u'],
             'device_id'   => ['required', 'string', 'max:200'],
         ]);
 
-        $user        = $request->user();
-        $pairingToken = $request->bearerToken();
+        $user = $request->user();
+        $pairing = $user->currentAccessToken();
+        $scope = collect(ManagementScope::cases())
+            ->first(fn (ManagementScope $candidate) => in_array($candidate->pairingAbility(), $pairing->abilities, true));
+        $elevated = $scope !== null;
+        $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
+        $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {
+            $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            abort_if($elevated && !$this->canManagePairing($current, $scope), 403);
+            $consumed = $current->tokens()->whereKey($pairing->getKey())
+                ->where('expires_at', '>', now())->delete();
+            abort_unless($consumed === 1, 401);
 
-        // Create the durable device token with minimal required abilities
-        $deviceToken = $user->createToken(
-            name: 'device-' . substr(md5($request->input('device_id')), 0, 8),
-            abilities: ['mobile'],
-            expiresAt: now()->addDays(90),
-        );
+            $abilities = $scope === null ? ['mobile'] : ['mobile', $scope->ability()];
 
-        // Revoke the single-use pairing token immediately
-        $request->user()->currentAccessToken()->delete();
+            $deviceToken = $current->createToken(
+                'device-' . substr(md5($request->input('device_id')), 0, 8) . ': ' . Str::squish($request->input('device_name')),
+                $abilities,
+                $expiresAt,
+            );
+            if ($scope !== null) {
+                $this->auditManagementPairing($request, 'mobile.'.$scope->value.'.device_enrolled');
+            }
+
+            return $deviceToken;
+        });
 
         return response()->json([
-            'token'       => $deviceToken->plainTextToken,
-            'expires_at'  => now()->addDays(90)->toIso8601String(),
-            'server_url'  => config('app.url'),
+            'token' => $deviceToken->plainTextToken,
+            'expires_at' => $expiresAt->toIso8601String(),
+            'server_url' => config('app.url'),
             'api_version' => 'v1',
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    private function canManagePairing(User $user, ManagementScope $scope): bool
+    {
+        if (!$user->mfa_enabled || !$user->hasAnyRole(['admin', 'superadmin'])) {
+            return false;
+        }
+
+        if ($scope->requiresTenantPbx()) {
+            return $user->tenant_id !== null && !PbxMode::fusionPbx();
+        }
+
+        return match ($scope) {
+            ManagementScope::Organizations => $user->isPlatformAdministrator(),
+            ManagementScope::Billing => $user->tenant_id !== null,
+            default => true,
+        };
+    }
+
+    private function auditManagementPairing(Request $request, string $action): void
+    {
+        DB::table('audit_logs')->insert([
+            'tenant_id' => $request->user()->tenant_id,
+            'id' => Str::uuid(),
+            'user_id' => $request->user()->getKey(),
+            'action' => $action,
+            'new_values' => json_encode(['tenant_id' => $request->user()->tenant_id], JSON_THROW_ON_ERROR),
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 }

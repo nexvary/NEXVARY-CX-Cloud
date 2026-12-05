@@ -1,12 +1,21 @@
 import React from 'react';
-import { Head, useForm, Link } from '@inertiajs/react';
+import { Head, useForm, Link, router } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import { Save, ArrowLeft } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
-interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean }
-interface Props { queue?: CallQueue }
+interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; minimum_agent_skill?: number }
+interface Props {
+  queue?: CallQueue | null;
+  readonly?: boolean;
+  overflowExtensions: { number: string; description: string | null }[];
+  agents: { id: string; name: string; enabled: boolean; skill_level: number }[];
+  assignedAgentIds: string[];
+  signedInAgentIds: string[];
+}
 
-const QueueForm: React.FC<Props> = ({ queue }) => {
+const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, assignedAgentIds, signedInAgentIds }) => {
+  const { t } = useTranslation();
   const isEdit = Boolean(queue?.id);
   const { data, setData, post, patch, processing, errors } = useForm({
     name: queue?.name ?? '',
@@ -14,10 +23,14 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
     strategy: queue?.strategy ?? 'ring-all',
     timeout: queue?.timeout ?? 60,
     enabled: queue?.enabled ?? true,
+    overflow_extension: queue?.overflow_extension ?? '',
+    agent_ids: assignedAgentIds,
+    minimum_agent_skill: queue?.minimum_agent_skill ?? 1,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (readonly) return;
     if (isEdit) patch(`/pbx/queues/${queue!.id}`);
     else post('/pbx/queues');
   };
@@ -34,6 +47,7 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
         </div>
 
         <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
+          <fieldset disabled={readonly} className="space-y-5">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="nx-label">Queue Name</label>
@@ -49,13 +63,17 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="nx-label">Ring Strategy</label>
-              <select className="nx-select" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
+              <label className="nx-label" htmlFor="queue-strategy">{t('management.queue_strategy_setting')}</label>
+              <select id="queue-strategy" className="nx-select" aria-describedby="queue-engine" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
                 <option value="ring-all">Ring All</option>
                 <option value="round-robin">Round Robin</option>
                 <option value="least-calls">Least Calls</option>
                 <option value="random">Random</option>
+                <option value="managed-longest-idle">{t('management.queue_managed_strategy')}</option>
               </select>
+              <p id="queue-engine" className="mt-1 text-xs text-nx-muted">
+                {t(data.strategy === 'managed-longest-idle' ? 'management.queue_managed_engine' : 'management.queue_strategy_engine')}
+              </p>
             </div>
             <div>
               <label className="nx-label">Timeout (seconds)</label>
@@ -64,19 +82,80 @@ const QueueForm: React.FC<Props> = ({ queue }) => {
             </div>
           </div>
 
+          {data.strategy === 'managed-longest-idle' && (
+            <label className="nx-label">
+              {t('management.queue_minimum_agent_skill')}
+              <input className="nx-input" type="number" min={1} max={10} value={data.minimum_agent_skill}
+                onChange={event => setData('minimum_agent_skill', Number(event.target.value))} />
+              {errors.minimum_agent_skill && <p role="alert" className="nx-error">{errors.minimum_agent_skill}</p>}
+            </label>
+          )}
+
+          <div>
+            <label htmlFor="queue-overflow" className="nx-label">{t('management.queue_overflow')}</label>
+            <select id="queue-overflow" className="nx-input" value={data.overflow_extension}
+                    onChange={event => setData('overflow_extension', event.target.value)}>
+              <option value="">{t('management.queue_overflow_none')}</option>
+              {data.overflow_extension && !overflowExtensions.some(endpoint => endpoint.number === data.overflow_extension) &&
+                <option value={data.overflow_extension}>{t('ivr_editor.unavailable')}</option>}
+              {overflowExtensions.map(endpoint => <option key={endpoint.number} value={endpoint.number}>
+                {endpoint.number}{endpoint.description ? ` — ${endpoint.description}` : ''}
+              </option>)}
+            </select>
+            {errors.overflow_extension && <p role="alert" className="nx-error">{errors.overflow_extension}</p>}
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="nx-label">{t('management.queue_agents')}</legend>
+            {agents.length === 0 && <p className="text-sm text-nx-muted">{t('management.queue_agents_empty')}</p>}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {agents.map(agent => (
+                <label key={agent.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={data.agent_ids.includes(agent.id)} onChange={event => {
+                    const selected = event.target.checked
+                      ? [...data.agent_ids, agent.id]
+                      : data.agent_ids.filter(id => id !== agent.id);
+                    setData('agent_ids', selected);
+                  }} />
+                  <span>{agent.name}{!agent.enabled && ` · ${t('management.queue_agent_disabled')}`}</span>
+                </label>
+              ))}
+            </div>
+            {Object.entries(errors).filter(([key]) => key === 'agent_ids' || key.startsWith('agent_ids.'))
+              .map(([key, error]) => <p key={key} role="alert" className="nx-error">{error}</p>)}
+          </fieldset>
+
           <div className="flex items-center gap-2">
             <input type="checkbox" id="enabled" checked={data.enabled}
                    onChange={e => setData('enabled', e.target.checked)} className="rounded" />
             <label htmlFor="enabled" className="text-sm" style={{ color: 'var(--nx-silver)' }}>Enabled</label>
           </div>
 
+          </fieldset>
           <div className="flex gap-3 pt-2">
-            <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
+            {!readonly && <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
               <Save className="w-4 h-4" />{isEdit ? 'Update' : 'Create'} Queue
-            </button>
+            </button>}
             <Link href="/pbx/queues" className="nx-btn-ghost">Cancel</Link>
           </div>
         </form>
+        {queue?.id && queue.enabled && queue.strategy === 'managed-longest-idle' && !readonly && (
+          <section className="nx-card space-y-3 p-6">
+            <h2 className="nx-label">{t('management.queue_presence')}</h2>
+            {agents.filter(agent => assignedAgentIds.includes(agent.id)).map(agent => {
+              const available = signedInAgentIds.includes(agent.id);
+              const meetsSkill = agent.skill_level >= (queue.minimum_agent_skill ?? 1);
+              return (
+                <label className="flex items-center gap-2 text-sm" key={agent.id}>
+                  <input type="checkbox" checked={available} disabled={(!agent.enabled || !meetsSkill) && !available}
+                    onChange={event => router.patch(`/pbx/queues/${queue.id}/agents/${agent.id}/availability`,
+                      { available: event.target.checked }, { preserveScroll: true })} />
+                  {agent.name}{!meetsSkill && ` · ${t('management.queue_skill_unmet')}`}
+                </label>
+              );
+            })}
+          </section>
+        )}
       </div>
     </AppLayout>
   );

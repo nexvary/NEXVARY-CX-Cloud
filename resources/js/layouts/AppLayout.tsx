@@ -1,20 +1,24 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import axios from 'axios';
 import {
-  LayoutDashboard, Phone, Users, MessageSquare, Mail, Ticket,
-  CreditCard, BarChart3, Settings, Shield, Server, ChevronDown,
-  Bell, Search, LogOut, User, Mic, PhoneCall,
-  Menu, X, Radio, Voicemail, GitBranch, Layers, Building2,
-  Bot, FileText, Package, Hash, HelpCircle, Info, Code2, Smartphone,
+  Ticket, type LucideIcon,
+  ChevronDown,
+  Bell, Search, LogOut, User, PhoneCall,
+  Menu, X, Radio, Voicemail,
+  FileText, Package, Hash, HelpCircle, Info, Code2, Mail, Smartphone,
   Sun, Moon, ArrowLeftRight, ShieldOff, Clock, Music
 } from 'lucide-react';
+import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
 
 interface PageProps {
+  browserRegistration?: boolean;
   auth: {
     user: { id?: string; name: string; email?: string; role?: string };
     roles?: string[];
   };
+  fusionPbx?: boolean;
   pbxStatus?: {
     connected: boolean;
     active_calls: number;
@@ -35,7 +39,7 @@ interface PageProps {
 interface NavItem {
   label: string;
   href: string;
-  icon: React.ElementType;
+  icon: LucideIcon | ProductIconName;
   badge?: number;
   roles?: string[];
   children?: NavItem[];
@@ -69,115 +73,123 @@ const useTheme = (): [Theme, () => void] => {
 
 // ── Navigation Config ─────────────────────────────────────────────────────
 
-const useNavItems = (unread: { sms: number; email: number; tickets: number }): NavItem[] => {
+const useNavItems = (unread: { sms: number; email: number; tickets: number }, browserRegistration: boolean): NavItem[] => {
   const { t } = useTranslation();
   return [
     {
       label: t('nav.dashboard'),
       href: '/dashboard',
-      icon: LayoutDashboard,
+      icon: 'dashboard',
     },
     {
       label: t('nav.administration'),
       href: '/admin',
-      icon: Shield,
+      icon: 'security',
+      roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.call_freeze'),
       href: '/admin/call-freeze',
-      icon: Phone,
+      icon: 'telephony',
+      roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.pbx'),
       href: '#pbx',
-      icon: Phone,
+      icon: 'telephony',
+      roles: ['superadmin', 'admin'],
       children: [
-        { label: t('nav.extensions'), href: '/pbx/extensions', icon: Phone },
-        { label: t('nav.trunks'), href: '/pbx/trunks', icon: Server },
+        { label: t('nav.extensions'), href: '/pbx/extensions', icon: 'telephony' },
+        { label: t('nav.trunks'), href: '/pbx/trunks', icon: 'gateway' },
         { label: t('nav.did_numbers'), href: '/pbx/dids', icon: Hash },
-        { label: t('nav.inbound_routes'), href: '/pbx/inbound-routes', icon: GitBranch },
-        { label: t('nav.outbound_routes'), href: '/pbx/outbound-routes', icon: GitBranch },
-        { label: t('nav.ivr'), href: '/pbx/ivr', icon: Layers },
-        { label: t('nav.call_queues'), href: '/pbx/queues', icon: Users },
+        { label: t('nav.inbound_routes'), href: '/pbx/inbound-routes', icon: 'routing' },
+        { label: t('nav.outbound_routes'), href: '/pbx/outbound-routes', icon: 'routing' },
+        { label: t('nav.ivr'), href: '/pbx/ivr', icon: 'routing' },
+        { label: t('nav.call_queues'), href: '/pbx/queues', icon: 'agents' },
         { label: t('nav.ring_groups'), href: '/pbx/ring-groups', icon: Radio },
         { label: t('nav.voicemail'), href: '/pbx/voicemail', icon: Voicemail },
-        { label: t('nav.sip_profiles'), href: '/pbx/sip-profiles', icon: Settings },
-        { label: t('nav.dialplan_rules'), href: '/pbx/dialplan-rules', icon: GitBranch },
+        { label: t('nav.sip_profiles'), href: '/pbx/sip-profiles', icon: 'settings' },
+        { label: t('nav.dialplan_rules'), href: '/pbx/dialplan-rules', icon: 'routing' },
+        { label: t('pbx_flow.title'), href: '/pbx/flows', icon: 'routing' },
+        { label: t('conference.title'), href: '/pbx/conference', icon: 'telephony' },
+        { label: t('announcements.title'), href: '/pbx/announcements', icon: 'telephony' },
+        { label: t('fax.title'), href: '/pbx/fax', icon: 'messages' },
         { label: t('nav.number_translations'), href: '/pbx/number-translations', icon: ArrowLeftRight },
         { label: t('nav.device_provisions'), href: '/pbx/device-provisions', icon: Smartphone },
         { label: t('nav.blacklist'), href: '/pbx/blacklist', icon: ShieldOff },
         { label: t('nav.business_hours'), href: '/pbx/business-hours', icon: Clock },
         { label: t('nav.moh'), href: '/pbx/moh', icon: Music },
         { label: t('nav.feature_codes'), href: '/pbx/feature-codes', icon: Hash },
-        { label: t('nav.agents'), href: '/pbx/agents', icon: Users },
+        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents' },
       ],
     },
     {
       label: t('nav.call_center'),
       href: '#callcenter',
-      icon: Mic,
+      icon: 'contactCenter',
       children: [
-        { label: t('nav.live_calls'), href: '/call-center/live', icon: PhoneCall },
+        { label: t('nav.live_calls'), href: '/call-center/live', icon: 'telephony' },
+        ...(browserRegistration ? [{ label: t('rtc.title'), href: '/rtc/browser', icon: 'telephony' as const }] : []),
         { label: t('nav.call_records'), href: '/call-center/records', icon: FileText },
-        { label: t('nav.recordings'), href: '/call-center/recordings', icon: Mic },
-        { label: t('nav.agents'), href: '/call-center/agents', icon: Users },
+        { label: t('nav.recordings'), href: '/call-center/recordings', icon: 'recordings' },
+        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents', roles: ['superadmin', 'admin'] },
       ],
     },
     {
       label: t('nav.sms'),
       href: '/sms',
-      icon: MessageSquare,
+      icon: 'messages',
       badge: unread.sms,
     },
     {
       label: t('nav.email'),
       href: '/email',
-      icon: Mail,
-      badge: unread.email,
+      icon: 'email',
+      roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.crm'),
       href: '#crm',
-      icon: Building2,
+      icon: 'crm',
       children: [
-        { label: t('nav.contacts'), href: '/crm/contacts', icon: Users },
+        { label: t('nav.contacts'), href: '/crm/contacts', icon: 'agents' },
         { label: t('nav.tickets'), href: '/crm/tickets', icon: Ticket, badge: unread.tickets },
       ],
     },
     {
       label: t('nav.billing'),
       href: '#billing',
-      icon: CreditCard,
+      icon: 'billing',
       roles: ['superadmin', 'admin'],
       children: [
-        { label: t('nav.accounts'), href: '/billing/accounts', icon: CreditCard },
-        { label: t('nav.rate_tables'), href: '/billing/rates', icon: BarChart3 },
+        { label: t('nav.accounts'), href: '/billing/accounts', icon: 'billing' },
+        { label: t('nav.rate_tables'), href: '/billing/rates', icon: 'reports' },
         { label: t('nav.invoices'), href: '/billing/invoices', icon: FileText },
-        { label: t('nav.reports'), href: '/billing/reports', icon: BarChart3 },
+        { label: t('nav.reports'), href: '/billing/reports', icon: 'reports' },
       ],
     },
     {
       label: t('nav.voice_ai'),
       href: '/voice-ai',
-      icon: Bot,
+      icon: 'voiceAi',
       roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.reports'),
       href: '/reports',
-      icon: BarChart3,
+      icon: 'reports',
     },
     {
       label: t('nav.settings'),
       href: '#settings',
-      icon: Settings,
+      icon: 'settings',
       roles: ['superadmin', 'admin'],
       children: [
-        { label: t('nav.organization'), href: '/settings/organization', icon: Building2 },
-        { label: t('nav.users'), href: '/settings/users', icon: Users },
-        { label: t('nav.security'), href: '/settings/security', icon: Shield },
-        { label: t('nav.server'), href: '/settings/server', icon: Server },
-        { label: t('nav.mfa_setup'), href: '/settings/mfa/enroll', icon: Shield },
+        { label: t('nav.organization'), href: '/settings/organization', icon: 'crm' },
+        { label: t('nav.users'), href: '/settings/users', icon: 'agents' },
+        { label: t('nav.security'), href: '/settings/security', icon: 'security' },
+        { label: t('nav.server'), href: '/settings/server', icon: 'gateway' },
+        { label: t('nav.mfa_setup'), href: '/settings/mfa/enroll', icon: 'security' },
         { label: t('nav.mobile_pairing'), href: '/settings/devices/pair', icon: Smartphone },
         { label: t('nav.integrations'), href: '/settings/integrations', icon: Package },
         { label: t('nav.backup'), href: '/settings/backup', icon: FileText },
@@ -191,6 +203,7 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }): N
         { label: t('nav.about_system'), href: '/info/about', icon: Info },
         { label: t('nav.help_faq'), href: '/info/help', icon: HelpCircle },
         { label: t('nav.about_developer'), href: '/info/developer', icon: Code2 },
+        { label: t('nav.contact_developer'), href: '/info/contact-developer', icon: Mail },
       ],
     },
   ];
@@ -198,13 +211,14 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }): N
 
 // ── Sidebar NavItem Component ─────────────────────────────────────────────
 
-const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth = 0 }) => {
+const NavItemComp: React.FC<{ item: NavItem; depth?: number; showMatches?: boolean }> = ({ item, depth = 0, showMatches = false }) => {
   const { url } = usePage();
   const [expanded, setExpanded] = useState(() =>
     item.children?.some(c => url.startsWith(c.href)) ?? false
   );
 
-  const isActive = !item.children && url.startsWith(item.href);
+  const path = url.split('?')[0];
+  const isActive = !item.children && (path === item.href || path.startsWith(`${item.href}/`));
   const hasChildren = (item.children?.length ?? 0) > 0;
   const Icon = item.icon;
 
@@ -212,20 +226,23 @@ const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth 
     return (
       <div>
         <button
+          type="button"
+          aria-expanded={expanded || showMatches}
           onClick={() => setExpanded(!expanded)}
+          disabled={showMatches}
           className={`nx-nav-item w-full text-start ${expanded ? 'text-nx-primary' : ''}`}
           style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
         >
-          <Icon className="w-4 h-4 shrink-0" />
+          {typeof Icon === 'string' ? <ProductIcon name={Icon} size={20} /> : <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />}
           <span className="flex-1">{item.label}</span>
           <ChevronDown
             className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
           />
         </button>
-        {expanded && (
+        {(expanded || showMatches) && (
           <div className="mt-0.5">
             {item.children!.map(child => (
-              <NavItemComp key={child.href} item={child} depth={depth + 1} />
+              <NavItemComp key={child.href} item={child} depth={depth + 1} showMatches={showMatches} />
             ))}
           </div>
         )}
@@ -236,10 +253,11 @@ const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth 
   return (
     <Link
       href={item.href}
+      aria-current={isActive ? 'page' : undefined}
       className={`nx-nav-item ${isActive ? 'active' : ''}`}
       style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
     >
-      <Icon className="w-4 h-4 shrink-0" />
+      {typeof Icon === 'string' ? <ProductIcon name={Icon} size={20} /> : <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />}
       <span className="flex-1">{item.label}</span>
       {item.badge && item.badge > 0 ? (
         <span className="nx-badge nx-badge-red text-xs px-1.5 py-0 min-w-[18px] text-center">
@@ -292,12 +310,47 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const { auth, flash } = rawProps;
   const pbxStatus = rawProps.pbxStatus ?? { connected: false, active_calls: 0 };
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
-  const navItems = useNavItems(unread);
+  const navItems = useNavItems(unread, rawProps.browserRegistration === true);
+  const roles = auth.roles ?? [];
+  const canSee = (item: NavItem) => !item.roles || item.roles.some(role => roles.includes(role));
+  const permittedNavItems = navItems.filter(canSee).map(item => ({
+    ...item,
+    children: item.children?.filter(canSee),
+  }));
+  const visibleNavItems = rawProps.fusionPbx
+    ? permittedNavItems.filter(item => !['#pbx', '/admin/call-freeze'].includes(item.href)).map(item => ({
+        ...item,
+        children: item.children?.filter(child => !['/call-center/live', '/pbx/agents'].includes(child.href)),
+      }))
+    : permittedNavItems;
+  const [query, setQuery] = useState('');
+  const searchTerm = query.trim().toLocaleLowerCase();
+  const matches = (label: string) => label.toLocaleLowerCase().includes(searchTerm);
+  const filteredNavItems = visibleNavItems.flatMap(item => {
+    if (!searchTerm || matches(item.label)) return [item];
+    const children = item.children?.filter(child => matches(child.label));
+    return children?.length ? [{ ...item, children }] : [];
+  });
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [theme, toggleTheme] = useTheme();
+  const [savingLocale, setSavingLocale] = useState(false);
+  const [localeError, setLocaleError] = useState(false);
+  const saveLocale = async (value: string) => {
+    setSavingLocale(true);
+    setLocaleError(false);
+    try {
+      const { data } = await axios.patch<{ locale: 'ar' | 'en' }>('/settings/preferences/locale', { locale: value });
+      await i18n.changeLanguage(data.locale);
+      router.replaceProp('locale', data.locale);
+    } catch {
+      setLocaleError(true);
+    } finally {
+      setSavingLocale(false);
+    }
+  };
 
   // Set document direction from locale
   useEffect(() => {
@@ -309,37 +362,32 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const languages = [
     { code: 'ar', label: 'العربية' },
     { code: 'en', label: 'English' },
-    { code: 'tr', label: 'Türkçe' },
-    { code: 'es', label: 'Español' },
-    { code: 'fr', label: 'Français' },
-    { code: 'de', label: 'Deutsch' },
-    { code: 'fa', label: 'فارسی' },
-    { code: 'ur', label: 'اردو' },
   ];
 
   return (
     <div className="min-h-screen bg-nx-base">
       {title && <Head title={title} />}
       {/* ── Header ──────────────────────────────────────────────── */}
-      <header className="nx-app-header flex items-center px-4 gap-4">
+      <header className="nx-app-header flex items-center px-2 gap-1.5 sm:px-4 sm:gap-3">
         {/* Logo + Toggle */}
-        <div className="flex items-center gap-3 w-56">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 lg:w-56">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="nx-btn-ghost p-1.5 -ms-1.5"
+            className="nx-btn-ghost !p-1.5 sm:-ms-1.5"
+            aria-label={t('common.navigation')}
             aria-controls="app-navigation"
             aria-expanded={sidebarOpen}
           >
             {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
-          <Link href="/dashboard" className="flex items-center gap-2.5">
+          <Link href="/dashboard" className="flex items-center gap-1.5 sm:gap-2.5">
             <img
               src="/images/seal.webp"
               alt="NEXVARY Inc."
               className="w-8 h-8 rounded-full object-cover shrink-0"
               style={{ boxShadow: '0 0 10px rgba(200,165,80,0.4)' }}
             />
-            <span className="font-semibold text-sm tracking-wide" style={{ color: 'var(--nx-silver)' }}>
+            <span className="hidden min-[360px]:inline whitespace-nowrap font-semibold text-xs tracking-wide sm:text-sm" style={{ color: 'var(--nx-silver)' }}>
               NEXVARY <span style={{ color: 'var(--nx-green)' }}>CX</span>
             </span>
           </Link>
@@ -347,25 +395,14 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
 
         {/* PBX Status */}
         <div className="hidden md:flex">
-          <PbxStatusChip status={pbxStatus} />
+          {!rawProps.fusionPbx && <PbxStatusChip status={pbxStatus} />}
         </div>
 
         {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Search */}
-        <button
-          className="nx-btn-ghost gap-2 text-sm hidden md:flex"
-        >
-          <Search className="w-4 h-4" />
-          <span className="text-nx-muted text-xs">{t('common.search')}…</span>
-          <kbd className="text-xs px-1.5 py-0.5 rounded border border-nx bg-nx-elevated text-nx-muted">
-            /
-          </kbd>
-        </button>
-
         {/* Notifications */}
-        <button className="nx-btn-ghost p-2 relative">
+        <button className="nx-btn-ghost !p-1.5 sm:!p-2 relative">
           <Bell className="w-4 h-4" />
           {(unread.sms + unread.email + unread.tickets) > 0 && (
             <span
@@ -378,7 +415,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         {/* Day / Night theme toggle */}
         <button
           onClick={toggleTheme}
-          className="nx-btn-ghost p-2"
+          className="nx-btn-ghost !p-1.5 sm:!p-2"
           aria-label={theme === 'night' ? t('common.switch_to_day') : t('common.switch_to_night')}
           title={theme === 'night' ? t('common.switch_to_day') : t('common.switch_to_night')}
         >
@@ -388,22 +425,26 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         {/* Language */}
         <div className="relative">
           <select
-            className="nx-btn-ghost gap-1.5 text-sm text-xs bg-transparent border-0 cursor-pointer"
+            className="nx-btn-ghost gap-1.5 !px-1.5 sm:!px-3 text-xs bg-transparent border-0 cursor-pointer"
             value={i18n.language}
-            onChange={(e) => i18n.changeLanguage(e.target.value)}
+            disabled={savingLocale}
+            onChange={e => void saveLocale(e.target.value)}
             aria-label={t('common.language')}
           >
             {languages.map(lang => (
               <option key={lang.code} value={lang.code}>{lang.label}</option>
             ))}
           </select>
+          {localeError && <span role="alert" className="absolute end-0 top-full z-50 min-w-36 rounded-lg border border-nx-border bg-nx-card p-2 text-xs text-nx-primary">{t('common.language_save_error')}</span>}
         </div>
 
         {/* User Menu */}
         <div className="relative">
           <button
             onClick={() => setUserMenuOpen(!userMenuOpen)}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors hover:bg-nx-card"
+            aria-label={t('common.account_menu')}
+            aria-expanded={userMenuOpen}
+            className="flex items-center gap-2 px-1 sm:px-2 py-1.5 rounded-lg transition-colors hover:bg-nx-card"
           >
             <div
               className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold"
@@ -445,12 +486,26 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       {/* ── Sidebar ─────────────────────────────────────────────── */}
       <aside
         id="app-navigation"
-        className={`nx-sidebar overflow-y-auto transition-transform ${sidebarOpen ? '' : '-translate-x-full rtl:translate-x-full'}`}
+        className={`nx-sidebar overflow-y-auto transition-transform ${sidebarOpen ? '' : 'invisible -translate-x-full rtl:translate-x-full'}`}
       >
-        <nav className="py-3">
-          {navItems.map(item => (
-            <NavItemComp key={item.href} item={item} />
+        <nav aria-label={t('common.navigation')} className="py-3">
+          <div className="relative mx-3 mb-3">
+            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3.5 size-4 text-nx-muted" />
+            <input
+              type="search"
+              className="nx-input ps-9"
+              aria-label={t('common.search_navigation')}
+              placeholder={t('common.search_navigation')}
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </div>
+          {filteredNavItems.map(item => (
+            <NavItemComp key={item.href} item={item} showMatches={Boolean(searchTerm)} />
           ))}
+          {filteredNavItems.length === 0 && (
+            <p role="status" className="px-4 text-sm text-nx-muted">{t('common.no_navigation_results')}</p>
+          )}
         </nav>
 
         {/* Version + Logout */}
@@ -473,7 +528,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       </aside>
 
       {/* ── Main Content ─────────────────────────────────────────── */}
-      <main className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen transition-all`}>
+      <main className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen`}>
         {/* Flash Messages */}
         {flash?.success && (
           <div className="mx-6 mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">

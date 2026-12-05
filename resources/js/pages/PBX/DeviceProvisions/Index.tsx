@@ -1,5 +1,6 @@
-import React from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import React, { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import axios from 'axios';
 import { Plus, Smartphone, Edit, Trash2, RefreshCw, Copy } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -8,24 +9,36 @@ interface DeviceProvision {
   id: string; mac_address: string | null; device_type: string; enabled: boolean;
   last_provisioned_at: string | null; extension: Extension | null;
 }
-interface Props { provisions: DeviceProvision[]; }
+interface Props { provisions: DeviceProvision[]; provisionToken: string | null; }
 
-const DeviceProvisionsIndex: React.FC<Props> = ({ provisions }) => {
-  const { props } = usePage<{ flash?: { provision_token?: string } }>();
-  const token = props.flash?.provision_token;
+const DeviceProvisionsIndex: React.FC<Props> = ({ provisions, provisionToken }) => {
+  const [rotatedToken, setRotatedToken] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
+  const [error, setError] = useState(false);
+  const token = rotatedToken ?? provisionToken;
 
   const handleDelete = (id: string) => {
     if (!confirm('Delete this device provision?')) return;
     router.delete(`/pbx/device-provisions/${id}`);
   };
-  const regenerate = (id: string) => {
+  const regenerate = async (id: string) => {
     if (!confirm('Regenerate provision token? The old URL will stop working.')) return;
-    router.post(`/pbx/device-provisions/${id}/regenerate-token`, {}, { preserveScroll: true });
+    setRotating(true);
+    setError(false);
+    try {
+      const response = await axios.post<{ token: string }>(`/pbx/device-provisions/${id}/regenerate-token`);
+      setRotatedToken(response.data.token);
+    } catch {
+      setError(true);
+    } finally {
+      setRotating(false);
+    }
   };
 
   return (
     <AppLayout title="Device Provisioning">
       <Head title="Device Provisioning" />
+      {error && <p role="alert" className="mx-6 mt-4 text-sm text-red-400">Could not regenerate the provision token.</p>}
       {token && (
         <div className="mx-6 mt-6 p-4 rounded-lg border border-green-500/40 bg-green-500/10">
           <p className="text-sm font-medium text-green-400 mb-1">Provision URL — copy now, shown once only:</p>
@@ -90,7 +103,7 @@ const DeviceProvisionsIndex: React.FC<Props> = ({ provisions }) => {
                   </td>
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
-                      <button onClick={() => regenerate(p.id)} className="nx-btn-ghost p-1.5" title="Regenerate token">
+                      <button disabled={rotating} onClick={() => regenerate(p.id)} className="nx-btn-ghost p-1.5" title="Regenerate token">
                         <RefreshCw className="w-3.5 h-3.5" />
                       </button>
                       <Link href={`/pbx/device-provisions/${p.id}/edit`} className="nx-btn-ghost p-1.5">

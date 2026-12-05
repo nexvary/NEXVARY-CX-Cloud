@@ -2,9 +2,13 @@
 
 namespace App\Services\PBX;
 
+use App\Services\PBX\Flow\FlowCompiler;
+use DOMDocument;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use SimpleXMLElement;
 
 /**
  * FreeSWITCH ESL (Event Socket Library) integration service.
@@ -19,14 +23,18 @@ class FreeSwitchService
         private readonly string $host,
         private readonly int $port,
         private readonly string $password,
+        private readonly float $connectTimeout = 5.0,
+        private readonly int $readTimeout = 10,
     ) {}
 
-    public static function make(): static
+    public static function make(float $connectTimeout = 5.0, int $readTimeout = 10): static
     {
         return new static(
             host: config('nexvary.freeswitch.host', '127.0.0.1'),
             port: (int) config('nexvary.freeswitch.esl_port', 8021),
-            password: config('nexvary.freeswitch.esl_password', 'ClueCon'),
+            password: (string) config('nexvary.freeswitch.esl_password', ''),
+            connectTimeout: $connectTimeout,
+            readTimeout: $readTimeout,
         );
     }
 
@@ -34,13 +42,17 @@ class FreeSwitchService
 
     public function connect(): bool
     {
+        if (strlen(trim($this->password)) < 8 || preg_match('/[\r\n\x00]/', $this->password)) {
+            return false;
+        }
+
         try {
             $this->socket = @fsockopen(
                 hostname: $this->host,
                 port: $this->port,
                 error_code: $errCode,
                 error_message: $errMsg,
-                timeout: 5.0
+                timeout: $this->connectTimeout
             );
 
             if (!$this->socket) {
@@ -52,7 +64,7 @@ class FreeSwitchService
                 return false;
             }
 
-            stream_set_timeout($this->socket, 10);
+            stream_set_timeout($this->socket, $this->readTimeout);
             $greeting = $this->readResponse();
             if (!str_contains($greeting, 'auth/request')) {
                 $this->disconnect();
@@ -100,6 +112,10 @@ class FreeSwitchService
 
     public function api(string $command): string|false
     {
+        if (PbxMode::fusionPbx() && !in_array($command, ['status', 'show calls count'], true)) {
+            return false;
+        }
+
         if (!$this->ensureConnected()) {
             return false;
         }
@@ -110,7 +126,7 @@ class FreeSwitchService
 
     public function bgapi(string $command): string|false
     {
-        if (!$this->ensureConnected()) {
+        if (PbxMode::fusionPbx() || !$this->ensureConnected()) {
             return false;
         }
 
@@ -145,27 +161,43 @@ class FreeSwitchService
 
     public function getActiveCalls(): array
     {
+        return $this->readActiveCalls() ?? [];
+    }
+
+    public function readActiveCalls(): ?array
+    {
         $raw = $this->api('show calls as json');
         if (!$raw) {
-            return [];
+            return null;
         }
 
         try {
             $json = json_decode(trim($raw), true, 512, JSON_THROW_ON_ERROR);
-            return $json['rows'] ?? [];
         } catch (Exception) {
-            return [];
+            return null;
         }
+
+        if (is_array($json['rows'] ?? null) && array_is_list($json['rows'])) {
+            return $json['rows'];
+        }
+
+        return ($json['row_count'] ?? null) === 0 ? [] : null;
     }
 
     public function getActiveCallCount(): int
     {
         $raw = $this->api('show calls count');
-        if (!$raw) {
-            return 0;
-        }
-        preg_match('/(\d+)\s+total/', $raw, $m);
-        return isset($m[1]) ? (int) $m[1] : 0;
+
+        return $raw && preg_match('/(\d+)\s+total/', $raw, $matches) ? (int) $matches[1] : 0;
+    }
+
+    public function readActiveCallCount(): ?int
+    {
+        $raw = $this->api('show calls count');
+
+        return $raw !== false && preg_match('/^\s*(\d+)\s+total\.?\s*$/iD', $raw, $matches)
+            ? (int) $matches[1]
+            : null;
     }
 
     public function getRegistrations(): array
@@ -181,6 +213,17 @@ class FreeSwitchService
         } catch (Exception) {
             return [];
         }
+    }
+
+    public static function registrationIdentity(array $registration): ?string
+    {
+        $user = $registration['reg_user'] ?? $registration['user'] ?? '';
+        $realm = $registration['realm'] ?? $registration['domain_name'] ?? '';
+        if (str_contains($user, '@')) {
+            [$user, $realm] = explode('@', $user, 2);
+        }
+
+        return $user !== '' && $realm !== '' ? $user . '@' . strtolower($realm) : null;
     }
 
     public function getRegistrationCount(): int
@@ -206,13 +249,19 @@ class FreeSwitchService
     public function holdCall(string $uuid): bool
     {
         $result = $this->api("uuid_hold {$uuid}");
-        return $result !== false && str_contains((string) $result, '+OK');
+
+        // FreeSWITCH 1.10 can return +OK when the session disappeared before the command.
+        return is_string($result) && str_starts_with(trim($result), '+OK ')
+            && trim((string) $this->api("uuid_exists {$uuid}")) === 'true';
     }
 
     public function resumeCall(string $uuid): bool
     {
         $result = $this->api("uuid_hold off {$uuid}");
-        return $result !== false && str_contains((string) $result, '+OK');
+
+        // FreeSWITCH 1.10 can return +OK when the session disappeared before the command.
+        return is_string($result) && str_starts_with(trim($result), '+OK ')
+            && trim((string) $this->api("uuid_exists {$uuid}")) === 'true';
     }
 
     public function sendDtmf(string $uuid, string $digits): bool
@@ -225,9 +274,225 @@ class FreeSwitchService
 
     public function reloadDialplan(string $context = ''): bool
     {
-        $cmd = $context ? "reloadxml" : "reloadxml";
-        $result = $this->api($cmd);
-        return $result !== false;
+        $result = $this->api('reloadxml');
+        return $result !== false && preg_match('/^\\+OK(?:\\s|$)/', trim($result)) === 1;
+    }
+
+    public function supportsTimezone(string $timezone): ?bool
+    {
+        if (!preg_match('~\A[A-Za-z0-9_+/-]{1,64}\z~', $timezone)) {
+            return false;
+        }
+
+        $result = $this->api("strftime_tz {$timezone} %Y-%m-%d");
+
+        return $result === false ? null : preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/', trim($result)) === 1;
+    }
+
+    public function extensionDirectoryContains(string $number, string $domain): ?bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return null;
+        }
+
+        $result = $this->api("user_exists id {$number} {$domain}");
+        if ($result === false) {
+            return null;
+        }
+
+        return match (trim($result)) {
+            'true'  => true,
+            'false' => false,
+            default => null,
+        };
+    }
+
+    public function tenantDialplanMatches(string $domain, bool $suspended): bool
+    {
+        $xml = $this->tenantDialplan($domain);
+        if ($xml === null) {
+            return false;
+        }
+
+        $expected = $suspended ? 'nexvary-tenant-suspended' : 'nexvary-local-extension';
+        return (!$suspended || count($xml->extension) === 1) && $this->tenantContextHasExtension($xml, $expected);
+    }
+
+    public function supportsConference(): bool
+    {
+        return trim((string) $this->api('module_exists mod_conference')) === 'true';
+    }
+
+    public function conferenceDialplanState(string $domain): ?bool
+    {
+        $context = $this->tenantDialplan($domain);
+        if ($context === null || !$this->tenantContextHasExtension($context, 'nexvary-local-extension')) {
+            return null;
+        }
+
+        foreach ($context->extension as $extension) {
+            if ((string) $extension['name'] !== 'nexvary-internal-conference') {
+                continue;
+            }
+            if (count($extension->condition) !== 4 || (string) $extension['continue'] === 'true') {
+                return null;
+            }
+            $conditions = [];
+            foreach ($extension->condition as $condition) {
+                if ((string) $condition['break'] !== 'on-false') {
+                    return null;
+                }
+                $actions = [];
+                foreach ($condition->action as $action) {
+                    $actions[] = [(string) $action['application'], (string) $action['data'], (string) $action['inline']];
+                }
+                $conditions[(string) $condition['field']] = [(string) $condition['expression'], $actions];
+            }
+
+            return $conditions === [
+                'destination_number' => ['^\*86([0-9]{4})$', [['set', 'nexvary_conference_number=$1', 'true']]],
+                '${sip_auth_realm}' => ['^'.preg_quote($domain).'$', []],
+                '${sip_auth_username}' => ['^[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}$', []],
+                '${user_exists(id ${sip_auth_username} '.$domain.')}' => ['^true$', [
+                    ['set', 'conference_max_members=12', ''],
+                    ['answer', '', ''],
+                    ['conference', 'nexvary-'.$domain.'-${nexvary_conference_number}@default', ''],
+                    ['hangup', 'NORMAL_CLEARING', ''],
+                ]],
+            ] ? true : null;
+        }
+
+        return false;
+    }
+
+    private function tenantContextHasExtension(SimpleXMLElement $context, string $name): bool
+    {
+        foreach ($context->extension as $extension) {
+            if ((string) $extension['name'] === $name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function flowDialplanMatches(string $domain, string $flow, ?int $version, ?string $operation): bool
+    {
+        if (!Str::isUuid($flow) || ($version !== null && !Str::isUuid($operation ?? ''))) {
+            return false;
+        }
+        $xml = $this->tenantDialplan($domain);
+        if ($xml === null) {
+            return false;
+        }
+        $name = FlowCompiler::entry($flow);
+        foreach ($xml->extension as $extension) {
+            if ((string) $extension['name'] !== $name) {
+                continue;
+            }
+            if ($version === null) {
+                return false;
+            }
+            $markers = [];
+            foreach ($extension->condition->action as $action) {
+                if ((string) $action['application'] === 'set') {
+                    $markers[] = (string) $action['data'];
+                }
+            }
+
+            return in_array('nexvary_flow_revision='.$version, $markers, true)
+                && in_array('nexvary_flow_operation='.$operation, $markers, true);
+        }
+
+        return $version === null;
+    }
+
+    private function tenantDialplan(string $domain): ?SimpleXMLElement
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity('0', $domain)) {
+            return null;
+        }
+        $raw = $this->api("xml_locate dialplan context name {$domain}");
+        $xml = is_string($raw) ? simplexml_load_string(trim($raw), options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) : false;
+
+        return $xml !== false && $xml->getName() === 'context' && (string) $xml['name'] === $domain ? $xml : null;
+    }
+
+    public function tenantRegistrationNumbers(string $domain): ?array
+    {
+        $raw = $this->api('show registrations as json');
+        $status = is_string($raw) ? json_decode(trim($raw), true) : null;
+        $rows = $status['rows'] ?? [];
+        if (!is_array($rows) || !isset($status['row_count']) || (int) $status['row_count'] !== count($rows)) {
+            return null;
+        }
+
+        $numbers = [];
+        foreach ($rows as $row) {
+            $identity = is_array($row) ? self::registrationIdentity($row) : null;
+            if ($identity === null) {
+                return null;
+            }
+
+            [$number, $realm] = explode('@', $identity, 2);
+            if ($realm === strtolower($domain)) {
+                $numbers[] = $number;
+            }
+        }
+
+        return array_values(array_unique($numbers));
+    }
+
+    public function hasSofiaContact(string $number, string $domain): ?bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return null;
+        }
+
+        $contact = $this->api("sofia_contact */{$number}@{$domain}");
+        if (!is_string($contact)) {
+            return null;
+        }
+        $contact = trim($contact);
+
+        return match (true) {
+            $contact === 'error/user_not_registered' => false,
+            str_starts_with($contact, 'sofia/') => true,
+            default => null,
+        };
+    }
+
+    public function revokeRegistrations(string $number, string $domain): bool
+    {
+        if (!FusionPbxConfigService::validExtensionIdentity($number, $domain)) {
+            return false;
+        }
+
+        $response = $this->api('sofia xmlstatus');
+        if ($response === false || trim($response) === '') {
+            return false;
+        }
+
+        $status = simplexml_load_string($response, options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        if ($status === false || $status->getName() !== 'profiles' || count($status->profile) === 0) {
+            return false;
+        }
+
+        // Sofia reports the same profile once per listening transport.
+        $profiles = array_unique(array_map(static fn ($profile) => (string) $profile->name, iterator_to_array($status->profile, false)));
+        foreach ($profiles as $profile) {
+            if (!preg_match('/\A[A-Za-z0-9_][A-Za-z0-9_.-]*\z/', $profile)) {
+                return false;
+            }
+        }
+        foreach ($profiles as $profile) {
+            $result = $this->api("sofia profile {$profile} flush_inbound_reg {$number}@{$domain}");
+            if ($result === false || !preg_match('/^\+OK(?:\s|$)/', trim($result))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function reloadSipProfiles(string $profile = 'external'): bool
@@ -238,9 +503,14 @@ class FreeSwitchService
 
     public function reloadGateway(string $gateway): bool
     {
-        $this->api("sofia profile external killgw {$gateway}");
+        $result = $this->api("sofia profile external killgw {$gateway}");
+        if ($result === false || (!preg_match('/^\+OK\b/', trim($result)) && trim($result) !== '-ERR no such gateway.')) {
+            return false;
+        }
+
         $result = $this->api("sofia profile external startgw {$gateway}");
-        return $result !== false;
+
+        return $result !== false && preg_match('/^\+OK start gateway\b/m', $result) === 1;
     }
 
 
@@ -250,27 +520,73 @@ class FreeSwitchService
      * Park a call in the valet parking lot.
      * Returns the slot number or empty string on failure.
      */
-    public function parkCall(string $uuid, string $slot = ''): string
+    public function parkCall(string $uuid, string $tenantId): string
     {
-        $slotArg = $slot ? " {$slot}" : '';
-        $result = $this->api("valet_park {$uuid}{$slotArg}");
-        if ($result === false) {
+        if (!Str::isUuid($uuid) || !Str::isUuid($tenantId)) {
             return '';
         }
-        // valet_park returns "+OK <slot>" on success
-        if (preg_match('/\+OK\s+(\d+)/', (string) $result, $m)) {
-            return $m[1];
+
+        $parked = $this->readParkingLot($tenantId);
+        if ($parked === null) {
+            return '';
         }
+        foreach ($parked as $call) {
+            if ($call['uuid'] === $uuid) {
+                return $call['slot'];
+            }
+        }
+
+        $lot = "nexvary-{$tenantId}";
+        if (count($parked) >= 100 || trim((string) $this->api('module_exists mod_valet_parking')) !== 'true') {
+            return '';
+        }
+
+        $result = $this->api("uuid_transfer {$uuid} 'set:valet_parking_timeout=120,valet_park:{$lot} auto in 700 799' inline");
+        if (trim((string) $result) !== '+OK') {
+            return '';
+        }
+
+        // The transfer acknowledgement arrives before the dialplan application runs.
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            $slot = trim((string) $this->api("uuid_getvar {$uuid} valet_lot_extension"));
+            foreach ($this->listParkedCalls($tenantId) as $call) {
+                if ($call['uuid'] === $uuid && $call['slot'] === $slot) {
+                    return $slot;
+                }
+            }
+
+            usleep(100_000);
+        }
+
         return '';
     }
 
     /**
-     * Retrieve a parked call from a valet slot by transferring the retriever.
+     * Bridge the observed parked UUID so a reused slot cannot substitute a different call.
      */
-    public function pickupParked(string $retrieveUuid, string $slot): bool
+    public function pickupParked(string $retrieveUuid, string $parkedUuid, string $tenantId): bool
     {
-        $result = $this->api("valet_park {$retrieveUuid} {$slot}");
-        return $result !== false && str_contains((string) $result, '+OK');
+        if (!Str::isUuid($retrieveUuid) || !Str::isUuid($parkedUuid) || !Str::isUuid($tenantId) || $retrieveUuid === $parkedUuid) {
+            return false;
+        }
+
+        $result = $this->api("uuid_bridge {$parkedUuid} {$retrieveUuid}");
+        if (trim((string) $result) !== "+OK {$retrieveUuid}") {
+            return false;
+        }
+
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            $parked = $this->readParkingLot($tenantId);
+            if (trim((string) $this->api("uuid_getvar {$parkedUuid} signal_bond")) === $retrieveUuid
+                && trim((string) $this->api("uuid_getvar {$retrieveUuid} signal_bond")) === $parkedUuid
+                && $parked !== null && !in_array($parkedUuid, array_column($parked, 'uuid'), true)) {
+                return true;
+            }
+
+            usleep(100_000);
+        }
+
+        return false;
     }
 
     /**
@@ -294,35 +610,84 @@ class FreeSwitchService
     /**
      * List active parked calls from valet parking.
      */
-    public function listParkedCalls(): array
+    public function listParkedCalls(string $tenantId): array
     {
-        $result = $this->api('valet_park list');
-        if ($result === false) {
-            return [];
+        return $this->readParkingLot($tenantId) ?? [];
+    }
+
+    private function readParkingLot(string $tenantId): ?array
+    {
+        if (!Str::isUuid($tenantId)) {
+            return null;
         }
+
+        $lot = "nexvary-{$tenantId}";
+        $result = $this->api("valet_info {$lot}");
+        $document = new DOMDocument();
+        if ($result === false || trim($result) === ''
+            || !$document->loadXML($result, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+            || $document->doctype !== null || $document->documentElement?->tagName !== 'lots') {
+            return null;
+        }
+
         $parked = [];
-        foreach (explode("\n", (string) $result) as $line) {
-            $line = trim($line);
-            if (preg_match('/^Slot:\s*(\d+)\s+UUID:\s*([\w-]+)/i', $line, $m)) {
-                $parked[] = ['slot' => $m[1], 'uuid' => $m[2]];
+        foreach ($document->documentElement->getElementsByTagName('lot') as $entry) {
+            if ($entry->getAttribute('name') !== $lot) {
+                continue;
+            }
+            foreach ($entry->getElementsByTagName('extension') as $extension) {
+                $slot = trim($extension->textContent);
+                $uuid = $extension->getAttribute('uuid');
+                if (preg_match('/^7\d{2}$/D', $slot) && Str::isUuid($uuid)) {
+                    $parked[] = ['slot' => $slot, 'uuid' => $uuid];
+                }
             }
         }
+
         return $parked;
     }
 
     /**
-     * Attended (consultative) transfer: bridge two active call legs together.
-     * $origUuid and $consultUuid are both live call legs.
+     * Bridge answered legs and wait for the switch to report the new bridge.
      */
     public function attendedTransfer(string $origUuid, string $consultUuid): bool
     {
-        $result = $this->api("uuid_transfer {$origUuid} -bleg {$consultUuid} inline");
-        if ($result === false || !str_contains((string) $result, '+OK')) {
-            // Try the bridge approach
-            $result = $this->api("uuid_bridge {$origUuid} {$consultUuid}");
-            return $result !== false && str_contains((string) $result, '+OK');
+        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || strcasecmp($origUuid, $consultUuid) === 0) {
+            return false;
         }
-        return true;
+
+        foreach ([$origUuid, $consultUuid] as $uuid) {
+            if (trim((string) $this->api("uuid_getvar {$uuid} endpoint_disposition")) !== 'ANSWER') {
+                return false;
+            }
+        }
+
+        if (trim((string) $this->api("uuid_bridge {$origUuid} {$consultUuid}")) !== "+OK {$consultUuid}") {
+            return false;
+        }
+
+        // uuid_bridge replies before the two channels finish rebridging.
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            if (trim((string) $this->api("uuid_getvar {$origUuid} signal_bond")) === $consultUuid
+                && trim((string) $this->api("uuid_getvar {$consultUuid} signal_bond")) === $origUuid) {
+                return true;
+            }
+
+            usleep(100_000);
+        }
+
+        return false;
+    }
+
+    public function queueConsultation(string $operator, string $destinationLeg, string $extension, string $domain): bool
+    {
+        if (!Str::isUuid($operator) || !Str::isUuid($destinationLeg) || !FusionPbxConfigService::validExtensionIdentity($extension, $domain)) {
+            return false;
+        }
+
+        $endpoint = "{origination_uuid={$destinationLeg},originate_timeout=20,ignore_early_media=true,domain_name={$domain}}user/{$extension}@{$domain}";
+
+        return trim((string) $this->api("uuid_broadcast {$operator} att_xfer::{$endpoint} aleg")) === '+OK Message sent';
     }
 
     // ── Health ────────────────────────────────────────────────────────────────

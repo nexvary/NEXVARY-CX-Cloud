@@ -23,9 +23,9 @@ export default function BlacklistForm({ entry }: { entry: Entry | null }) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (entry?.id) {
-      patch(route('pbx.blacklist.update', { entry: entry.id }));
+      patch(`/pbx/blacklist/${entry.id}`);
     } else {
-      post(route('pbx.blacklist.store'));
+      post('/pbx/blacklist');
     }
   };
 
@@ -75,7 +75,7 @@ export default function BlacklistForm({ entry }: { entry: Entry | null }) {
             <button type="submit" disabled={processing} className="nx-btn-primary px-6 py-2 text-sm">
               {processing ? 'Saving…' : 'Save'}
             </button>
-            <a href={route('pbx.blacklist.index')} className="nx-btn-secondary px-6 py-2 text-sm">Cancel</a>
+            <a href="/pbx/blacklist" className="nx-btn-secondary px-6 py-2 text-sm">Cancel</a>
           </div>
         </form>
       </div>

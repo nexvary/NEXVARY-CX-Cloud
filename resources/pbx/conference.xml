@@ -1,0 +1,15 @@
+<include>
+  <extension name="nexvary-internal-conference">
+    <condition field="destination_number" expression="^\*86([0-9]{4})$" break="on-false">
+      <action application="set" data="nexvary_conference_number=$1" inline="true"/>
+    </condition>
+    <condition field="${sip_auth_realm}" expression="^__REALM_PATTERN__$" break="on-false"/>
+    <condition field="${sip_auth_username}" expression="^[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}$" break="on-false"/>
+    <condition field="${user_exists(id ${sip_auth_username} __REALM__)}" expression="^true$" break="on-false">
+      <action application="set" data="conference_max_members=12"/>
+      <action application="answer"/>
+      <action application="conference" data="nexvary-__REALM__-${nexvary_conference_number}@default"/>
+      <action application="hangup" data="NORMAL_CLEARING"/>
+    </condition>
+  </extension>
+</include>

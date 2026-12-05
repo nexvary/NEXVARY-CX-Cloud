@@ -8,7 +8,7 @@
 #   --domain=FQDN          Required. The public hostname for this instance.
 #   --port=N               HTTP port for the app container (default: 8080).
 #   --skip-nginx           Skip automated Nginx configuration.
-#   --skip-firewall        Skip ufw rule management.
+#   --skip-firewall        Skip optional UFW rules for public services.
 #   --rotate-credentials   Explicitly rotate all service credentials.
 #                          DANGEROUS: existing encrypted data may become unreadable.
 #   --yes                  Non-interactive mode.
@@ -97,45 +97,34 @@ case "$OS_ID" in
   *)      nx_warn "OS '${OS_ID}' is not explicitly tested." ;;
 esac
 
-# ── Docker Engine ─────────────────────────────────────────────────────────────
-_install_docker() {
-  nx_info "Installing Docker Engine via get.docker.com..."
-  curl -fsSL https://get.docker.com | sh
-  systemctl enable --now docker
-}
-
+# ── Docker Engine and Compose v2 ──────────────────────────────────────────
+# shellcheck source=deploy/docker-packages.sh
+source "$REPO_DIR/deploy/docker-packages.sh"
 if ! command -v docker &>/dev/null; then
   nx_warn "Docker Engine not found."
-  if [[ "$AUTO_YES" == 'yes' ]]; then _install_docker
-  else
-    read -r -p "${YLW}Install Docker Engine now? [Y/n]${RST} " _ans
-    [[ "${_ans:-Y}" =~ ^[Yy]$ ]] && _install_docker || nx_fatal "Docker Engine is required."
+  if [[ "$AUTO_YES" != 'yes' ]]; then
+    read -r -p "${YLW}Install Docker Engine and Compose now? [Y/n]${RST} " _ans
+    [[ "${_ans:-Y}" =~ ^[Yy]$ ]] || nx_fatal "Docker Engine is required."
   fi
+  nx_install_docker_packages /etc/apt "$OS_ID" "${VERSION_CODENAME:-}" \
+    docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin ||
+    nx_fatal "Docker package installation failed. Resolve the APT error before retrying."
+  systemctl enable --now docker
 fi
-DOCKER_VERSION="$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo 'unknown')"
+DOCKER_VERSION="$(docker version --format '{{.Server.Version}}')" ||
+  nx_fatal "Docker Engine is unavailable. Start the daemon before retrying."
 nx_ok "Docker Engine ${DOCKER_VERSION}"
 
-# ── Docker Compose v2 ─────────────────────────────────────────────────────────
-_install_compose() {
-  nx_info "Installing Docker Compose v2 plugin..."
-  COMPOSE_VERSION='2.27.1'
-  COMPOSE_ARCH="$(uname -m)"
-  [[ "$COMPOSE_ARCH" == 'aarch64' ]] && COMPOSE_ARCH='aarch64' || COMPOSE_ARCH='x86_64'
-  mkdir -p /usr/local/lib/docker/cli-plugins
-  curl -SL "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-${COMPOSE_ARCH}" \
-    -o /usr/local/lib/docker/cli-plugins/docker-compose
-  chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
-}
-
 if ! docker compose version &>/dev/null; then
-  nx_warn "Docker Compose v2 plugin not found."
-  if [[ "$AUTO_YES" == 'yes' ]]; then _install_compose
-  else
-    read -r -p "${YLW}Install Docker Compose v2 now? [Y/n]${RST} " _ans
-    [[ "${_ans:-Y}" =~ ^[Yy]$ ]] && _install_compose || nx_fatal "Docker Compose v2 is required."
+  if [[ "$AUTO_YES" != 'yes' ]]; then
+    read -r -p "${YLW}Install Docker Compose v2 plugin now? [Y/n]${RST} " _ans
+    [[ "${_ans:-Y}" =~ ^[Yy]$ ]] || nx_fatal "Docker Compose v2 is required."
   fi
+  nx_install_docker_packages /etc/apt "$OS_ID" "${VERSION_CODENAME:-}" docker-compose-plugin ||
+    nx_fatal "Docker Compose package installation failed. Resolve the APT error before retrying."
 fi
-COMPOSE_VERSION="$(docker compose version --short 2>/dev/null || echo 'unknown')"
+COMPOSE_VERSION="$(docker compose version --short)" ||
+  nx_fatal "Docker Compose v2 is unavailable."
 nx_ok "Docker Compose v${COMPOSE_VERSION}"
 
 # ── DNS resolution check ───────────────────────────────────────────────────────
@@ -203,9 +192,7 @@ if [[ "$SKIP_FIREWALL" == 'no' ]] && command -v ufw &>/dev/null && ufw status | 
   ufw allow 16384:16484/udp comment 'NEXVARY RTP' 2>/dev/null || true
   ufw allow 80/tcp  comment 'NEXVARY HTTP'    2>/dev/null || true
   ufw allow 443/tcp comment 'NEXVARY HTTPS'   2>/dev/null || true
-  # ESL (8021) must NOT be open to the internet — ACL + ufw both block it
-  ufw deny  8021/tcp comment 'NEXVARY ESL (internal only)' 2>/dev/null || true
-  nx_ok "ufw rules applied (8021 blocked externally)"
+  nx_ok "Optional UFW rules for public services applied"
 fi
 
 # ── Determine installation mode ────────────────────────────────────────────────
@@ -280,14 +267,19 @@ fi
 
 # ── Pull FreeSWITCH image from GHCR ───────────────────────────────────────────
 # FreeSWITCH is NEVER built on the customer server.
-# The image is built by GitHub Actions and published to GHCR.
+# CI only builds images. Published images require independent release approval.
 # If the image is unavailable, the installation stops here.
 nx_step "Pulling FreeSWITCH image from GHCR"
-FS_IMAGE='ghcr.io/nexvary/nexvary-cx-freeswitch:1.10.11'
+FS_IMAGE="$(docker compose --env-file "$ENV_FILE" config --images freeswitch)" ||
+  nx_fatal "Cannot resolve the FreeSWITCH image from Compose configuration."
+if [[ "$FS_IMAGE" != ghcr.io/nexvary/nexvary-cx-freeswitch:1.10.11 &&
+      ! "$FS_IMAGE" =~ ^ghcr\.io/nexvary/nexvary-cx-freeswitch@sha256:[0-9a-f]{64}$ ]]; then
+  nx_fatal "Use the existing FreeSWITCH tag or an approved image digest from the NEXVARY registry."
+fi
 nx_info "Pulling ${FS_IMAGE} ..."
 if ! docker pull "${FS_IMAGE}"; then
   nx_error "Failed to pull FreeSWITCH image: ${FS_IMAGE}"
-  nx_error "The image must be published to GHCR by the GitHub Actions build workflow before installation."
+  nx_error "The image must be available in GHCR through the separately approved release process."
   nx_error "Check https://github.com/nexvary/NEXVARY-CX-Cloud/pkgs/container/nexvary-cx-freeswitch"
   exit 1
 fi
@@ -431,6 +423,33 @@ HOOK
 fi
 
 # ── Start the stack ────────────────────────────────────────────────────────────
+nx_step "Applying the FreeSWITCH ESL network boundary"
+if [[ ! -x /usr/sbin/nft ]]; then
+  apt-get update -qq
+  apt-get install -y nftables
+fi
+docker compose --env-file "$ENV_FILE" create --no-build --no-recreate
+bridge_driver="$(docker network inspect nexvary_net --format '{{.Driver}}')"
+[[ "$bridge_driver" == bridge ]] || nx_fatal "The NEXVARY network must use the Docker bridge driver."
+esl_bridge="$(docker network inspect nexvary_net --format '{{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}br-{{slice .Id 0 12}}{{end}}')"
+ip link show dev "$esl_bridge" >/dev/null
+mkdir -p /etc/nexvary
+esl_rules="$(mktemp /etc/nexvary/.esl-firewall.XXXXXX)"
+trap 'rm -f -- "$esl_rules"' EXIT
+bash deploy/esl-firewall.sh "$esl_bridge" > "$esl_rules"
+/usr/sbin/nft --check --file "$esl_rules"
+/usr/sbin/nft --file "$esl_rules"
+install -m 0644 "$esl_rules" /etc/nexvary/esl-firewall.nft
+rm -f -- "$esl_rules"
+trap - EXIT
+install -m 0644 deploy/nexvary-esl-firewall.service /etc/systemd/system/nexvary-esl-firewall.service
+systemctl daemon-reload
+systemctl enable nexvary-esl-firewall.service
+systemctl restart nexvary-esl-firewall.service
+if [[ "$SKIP_FIREWALL" == 'no' ]] && command -v ufw &>/dev/null && ufw status | grep -q 'Status: active'; then
+  ufw insert 1 allow in on "$esl_bridge" to any port 8021 proto tcp comment 'NEXVARY ESL (application bridge)'
+fi
+
 nx_step "Starting NEXVARY CX Cloud stack"
 docker compose --env-file "$ENV_FILE" up --detach --remove-orphans
 nx_ok "Stack started"

@@ -23,6 +23,8 @@ export FREESWITCH_ESL_PORT="${QA_ESL_PORT:-18021}"
 export FREESWITCH_ESL_PASSWORD="${QA_ESL_PASSWORD:-$(openssl rand -hex 24)}"
 
 qa_root="$(mktemp -d)"
+export FREESWITCH_CONF_DIR="$qa_root/freeswitch"
+mkdir -p "$FREESWITCH_CONF_DIR/sip_profiles/external"
 app_pid=''
 cleanup() {
   if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null; fi
@@ -95,6 +97,29 @@ for scenario in ${QA_SCENARIOS:-en-desktop en-mobile ar-desktop ar-mobile}; do
       exit 1
     fi
     echo "── Reboot simulation: PASSED ───────────────────────────────────────────"
+
+    export QA_V1_URL="$QA_BASE_URL" QA_V1_PASSWORD="$QA_ADMIN_PASSWORD"
+    php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+foreach (['en' => 'admin', 'ar' => 'admin', 'operator' => 'agent'] as $fixture => $role) {
+    $tenant = App\Models\Tenant::factory()->create(['slug' => "v1-browser-{$fixture}"]);
+    $user = App\Models\User::factory()->create([
+        'email' => "v1-{$fixture}@example.test", 'tenant_id' => $tenant->id,
+        'locale' => $fixture === 'ar' ? 'ar' : 'en', 'password' => getenv('QA_V1_PASSWORD'),
+    ]);
+    $user->assignRole(Spatie\Permission\Models\Role::findOrCreate($role, 'web'));
+    if ($role === 'admin') {
+        App\Models\Trunk::create([
+            'tenant_id' => $tenant->id, 'name' => 'Synthetic gateway',
+            'sip_host' => 'gateway.example.test', 'enabled' => false, 'register' => false,
+        ]);
+    }
+}
+PHP
+    node scripts/qa-v1-gateway-web.mjs
   fi
 
   kill "$app_pid"

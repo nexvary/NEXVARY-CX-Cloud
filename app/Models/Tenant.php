@@ -24,6 +24,8 @@ class Tenant extends Model
         'max_trunks'     => 'integer',
         'max_dids'       => 'integer',
         'max_users'      => 'integer',
+        'audit_details_hold' => 'boolean',
+        'audit_details_days' => 'integer',
     ];
 
     public function domains(): HasMany

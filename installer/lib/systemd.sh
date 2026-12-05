@@ -88,9 +88,12 @@ nx_verify_services() {
   local redis_svc; redis_svc="$(systemctl list-units 'redis*' --no-legend 2>/dev/null | awk '{print $1}' | head -1 || echo 'redis-server')"
   [[ -z "$pg_svc" ]]    && pg_svc='postgresql'
   [[ -z "$redis_svc" ]] && redis_svc='redis-server'
+  local php_svc='php8.3-fpm'
+  if [[ "${NX_PKG_MGR:-}" == dnf ]]; then php_svc='php-fpm'; fi
 
   # Essential services — installer cannot safely complete without them
-  for svc in nginx "$pg_svc" "$redis_svc"; do
+  local svc
+  for svc in nginx "$php_svc" "$pg_svc" "$redis_svc" nexvary-queue nexvary-scheduler.timer; do
     if systemctl is-active --quiet "$svc" 2>/dev/null; then
       nx_ok "$svc is active"
     else
@@ -99,20 +102,6 @@ nx_verify_services() {
     fi
   done
 
-  # Non-essential services — warn on failure (they may still be starting up)
-  local all_ok=true
-  for svc in nexvary-queue nexvary-scheduler.timer; do
-    if systemctl is-active --quiet "$svc" 2>/dev/null; then
-      nx_ok "$svc is active"
-    else
-      nx_warn "$svc is not active"
-      all_ok=false
-    fi
-  done
-
-  if [[ "$all_ok" == 'false' ]]; then
-    nx_warn "Some services are not active. Use 'systemctl status <service>' to investigate."
-  fi
 }
 
 # ── Print startup URL ─────────────────────────────────────────────────────────
@@ -121,16 +110,11 @@ nx_print_setup_url() {
   local domain="${NX_DOMAIN:-localhost}"
   local scheme='http'
   if systemctl is-active --quiet nginx 2>/dev/null && \
-     nginx -T 2>/dev/null | grep -q 'ssl_certificate'; then
+     nginx -T 2>/dev/null | grep 'ssl_certificate' >/dev/null; then
     scheme='https'
   fi
 
   local setup_url="${scheme}://${domain}/setup"
-  local setup_token=''
-  if [[ -f /etc/nexvary/setup_token ]]; then
-    setup_token="$(cat /etc/nexvary/setup_token)"
-  fi
-
   echo ""
   printf "${C_GREEN}${C_BOLD}╔══════════════════════════════════════════════════════╗${C_RESET}\n"
   printf "${C_GREEN}${C_BOLD}║      NEXVARY CX Cloud — Installation Complete!       ║${C_RESET}\n"
@@ -139,10 +123,9 @@ nx_print_setup_url() {
   printf "${C_BOLD}  Open your browser and go to:${C_RESET}\n"
   printf "  ${C_GREEN}${C_BOLD}%s${C_RESET}\n" "$setup_url"
   echo ""
-  if [[ -n "$setup_token" ]]; then
-    printf "${C_BOLD}  Setup token (required on first visit):${C_RESET}\n"
-    printf "  ${C_YELLOW}%s${C_RESET}\n" "$setup_token"
-    printf "${C_DIM}  (Also saved at /etc/nexvary/setup_token)${C_RESET}\n"
+  if [[ -s /etc/nexvary/setup_token ]]; then
+    printf "${C_BOLD}  Retrieve the first-visit setup token locally:${C_RESET}\n"
+    printf "${C_DIM}  sudo cat /etc/nexvary/setup_token${C_RESET}\n"
     echo ""
   fi
   printf "${C_DIM}  Logs:    ${NX_APP_DIR:-/var/www/nexvary-cx}/storage/logs/laravel.log${C_RESET}\n"

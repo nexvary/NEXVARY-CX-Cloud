@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { useTranslation } from 'react-i18next';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Smartphone, RefreshCw, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -7,10 +9,133 @@ interface Props {
     qr_data_uri: string | null;
     payload: string;
     expires_at: string;
+    can_pair_organizations?: boolean;
+    can_pair_billing?: boolean;
+    can_pair_call_flows?: boolean;
+    can_pair_voicemail?: boolean;
+    can_pair_ring_groups?: boolean;
+    can_pair_ivr?: boolean;
+    can_pair_pbx_provisioning?: boolean;
 }
 
-export default function MobilePairing({ qr_data_uri, payload, expires_at }: Props) {
+interface PairedDevice {
+    id: number;
+    label: string;
+    last_used_at: string | null;
+    expires_at: string | null;
+}
+
+function DeviceInventory() {
+    const { t, i18n } = useTranslation();
+    const [devices, setDevices] = useState<PairedDevice[] | null>(null);
+    const [revision, setRevision] = useState(0);
+    const [revoking, setRevoking] = useState(false);
+    const [message, setMessage] = useState<{ error: boolean; text: string }>();
+
+    useEffect(() => {
+        const controller = new AbortController();
+        axios.get<{ data: PairedDevice[] }>('/settings/devices/inventory', { signal: controller.signal })
+            .then(({ data }) => setDevices(data.data))
+            .catch(error => {
+                if (!axios.isCancel(error)) setMessage({ error: true, text: 'device_inventory.load_failed' });
+            });
+
+        return () => controller.abort();
+    }, [revision]);
+
+    async function revoke(device: PairedDevice) {
+        if (!window.confirm(t('device_inventory.confirm', { name: device.label }))) return;
+        setRevoking(true);
+        setMessage(undefined);
+        try {
+            await axios.delete(`/settings/devices/${device.id}`, { headers: { Accept: 'application/json' } });
+            setDevices(current => current?.filter(item => item.id !== device.id) ?? null);
+            setMessage({ error: false, text: 'device_inventory.revoked' });
+        } catch {
+            setMessage({ error: true, text: 'device_inventory.revoke_failed' });
+        } finally {
+            setRevoking(false);
+        }
+    }
+
+    const formatDate = (value: string) => new Date(value).toLocaleString(i18n.language);
+
+    return (
+        <section className="nx-card mt-5 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-nx-primary">{t('device_inventory.title')}</h2>
+                <button type="button" className="nx-btn-ghost" disabled={revoking} onClick={() => {
+                    setMessage(undefined);
+                    setDevices(null);
+                    setRevision(current => current + 1);
+                }}>{t('device_inventory.refresh')}</button>
+            </div>
+            {message && <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-red-400' : 'text-sm text-nx-secondary'}>{t(message.text)}</p>}
+            {devices === null && !message && <p role="status" className="text-sm text-nx-muted">{t('device_inventory.loading')}</p>}
+            {devices?.length === 0 && <p className="text-sm text-nx-muted">{t('device_inventory.empty')}</p>}
+            <ul className="divide-y divide-nx">
+                {devices?.map(device => (
+                    <li key={device.id} className="flex items-start justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                            <p className="break-words text-sm font-medium text-nx-primary">{device.label}</p>
+                            <p className="text-xs text-nx-muted">{device.last_used_at
+                                ? t('device_inventory.last_seen', { date: formatDate(device.last_used_at) })
+                                : t('device_inventory.never_used')}</p>
+                            {device.expires_at && <p className="text-xs text-nx-muted">{t('device_inventory.expires', { date: formatDate(device.expires_at) })}</p>}
+                        </div>
+                        <button type="button" className="nx-btn-ghost text-red-400" disabled={revoking} onClick={() => revoke(device)}>
+                            {t('device_inventory.revoke')}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+export default function MobilePairing(standard: Props) {
+    const { t, i18n } = useTranslation();
+    const { fusionPbx } = usePage<{ fusionPbx: boolean }>().props;
+    const [elevated, setElevated] = useState<Props | null>(null);
+    const [scope, setScope] = useState(fusionPbx ? 'devices' : 'extensions');
+    const [issuedScope, setIssuedScope] = useState('extensions');
+    const [password, setPassword] = useState('');
+    const [code, setCode] = useState('');
+    const [error, setError] = useState('');
+    const [pending, setPending] = useState(false);
+    const { qr_data_uri, payload, expires_at } = elevated ?? standard;
     const [copied, setCopied] = useState(false);
+    const organizations = i18n.language.startsWith('ar') ? 'إدارة المؤسسات' : 'Organization management';
+    const scopeTitles: Record<string, string> = {
+        extensions: t('mobile_pair_admin_active'),
+        trunks: t('mobile_pair_trunks_active'),
+        devices: t('mobile_pair_devices_active'),
+        organizations,
+        'ring-groups': t('mobile_pair_ring_groups_active'),
+        ivr: t('mobile_pair_ivr_active'),
+        'sip-profiles': t('mobile_pair_sip_profiles_active'),
+        provisioning: t('mobile_pair_provisioning_active'),
+        calls: t('mobile_pair_calls_active'),
+        recordings: t('mobile_pair_recordings_active'),
+        billing: t('mobile_pair_billing_active'),
+        'call-flows': t('mobile_pair_call_flows_active'),
+        voicemail: t('mobile_pair_voicemail_active'),
+    };
+    const scopeActions: Record<string, string> = {
+        extensions: t('mobile_pair_admin'),
+        trunks: t('mobile_pair_trunks_button'),
+        devices: t('mobile_pair_devices'),
+        organizations,
+        'ring-groups': t('mobile_pair_ring_groups'),
+        ivr: t('mobile_pair_ivr'),
+        'sip-profiles': t('mobile_pair_sip_profiles'),
+        provisioning: t('mobile_pair_provisioning'),
+        calls: t('mobile_pair_calls'),
+        recordings: t('mobile_pair_recordings'),
+        billing: t('mobile_pair_billing'),
+        'call-flows': t('mobile_pair_call_flows'),
+        voicemail: t('mobile_pair_voicemail'),
+    };
 
     const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
         hour: '2-digit',
@@ -18,7 +143,30 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
     });
 
     function refresh() {
+        setElevated(null);
         router.reload({ only: ['qr_data_uri', 'payload', 'expires_at'] });
+    }
+
+    async function createManagementPairing(event: React.FormEvent) {
+        event.preventDefault();
+        setPending(true);
+        setError('');
+        setElevated(null);
+        try {
+            const { data } = await axios.post<Props>(`/settings/devices/pair/${scope}`, {
+                current_password: password,
+                code,
+            }, { headers: { Accept: 'application/json' } });
+            setIssuedScope(scope);
+            setElevated(data);
+        } catch (failure) {
+            const response = axios.isAxiosError<{ message?: string }>(failure) ? failure.response : undefined;
+            setError(response?.data.message ?? t('mobile_pair_admin_failed'));
+        } finally {
+            setPassword('');
+            setCode('');
+            setPending(false);
+        }
     }
 
     async function copyPayload() {
@@ -52,6 +200,7 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
                     className="rounded-2xl p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
+                    {elevated && <strong>{scopeTitles[issuedScope]}</strong>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -84,6 +233,44 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
                         </button>
                     </div>
                 </div>
+
+                {(!fusionPbx || standard.can_pair_organizations || standard.can_pair_billing || scope === 'devices') && (
+                    <form className="nx-card mt-5 p-4 space-y-3" onSubmit={createManagementPairing}>
+                        <p className="text-sm text-nx-muted">{t('mobile_pair_admin_hint')}</p>
+                        <label className="block">
+                            <span className="nx-label">{t('mobile_pair_scope')}</span>
+                            <select className="nx-input" value={scope} onChange={event => setScope(event.target.value)}>
+                                {!fusionPbx && <option value="extensions">{t('mobile_pair_extensions')}</option>}
+                                {!fusionPbx && <option value="trunks">{t('mobile_pair_trunks')}</option>}
+                                {standard.can_pair_ring_groups && <option value="ring-groups">{t('mobile_pair_ring_groups')}</option>}
+                                {standard.can_pair_ivr && <option value="ivr">{t('mobile_pair_ivr')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="sip-profiles">{t('mobile_pair_sip_profiles')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="provisioning">{t('mobile_pair_provisioning')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="calls">{t('mobile_pair_calls')}</option>}
+                                {standard.can_pair_pbx_provisioning && <option value="recordings">{t('mobile_pair_recordings')}</option>}
+                                {standard.can_pair_voicemail && <option value="voicemail">{t('mobile_pair_voicemail')}</option>}
+                                {standard.can_pair_call_flows && <option value="call-flows">{t('mobile_pair_call_flows')}</option>}
+                                {standard.can_pair_billing && <option value="billing">{t('mobile_pair_billing')}</option>}
+                                <option value="devices">{t('mobile_pair_devices')}</option>
+                                {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
+                            </select>
+                        </label>
+                        <label className="block">
+                            <span className="nx-label">{t('mobile_pair_password')}</span>
+                            <input className="nx-input" type="password" autoComplete="current-password"
+                                value={password} onChange={event => setPassword(event.target.value)} required />
+                        </label>
+                        <label className="block">
+                            <span className="nx-label">{t('mobile_pair_code')}</span>
+                            <input className="nx-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                                value={code} onChange={event => setCode(event.target.value)} required />
+                        </label>
+                        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+                        <button type="submit" disabled={pending} className="nx-btn-primary">
+                            {scopeActions[scope]}
+                        </button>
+                    </form>
+                )}
 
                 {/* Instructions */}
                 <ol className="mt-5 space-y-2 text-sm" style={{ color: 'var(--nx-muted)' }}>
@@ -145,6 +332,7 @@ export default function MobilePairing({ qr_data_uri, payload, expires_at }: Prop
                         </button>
                     </div>
                 </div>
+                <DeviceInventory />
             </div>
         </AppLayout>
     );

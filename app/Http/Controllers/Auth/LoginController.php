@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -27,13 +28,21 @@ class LoginController extends Controller
         $credentials['email'] = strtolower($credentials['email']);
         $credentials['active'] = true;
         $credentials['deleted_at'] = null;
-        if (! Auth::attempt($credentials)) {
+        $generation = null;
+        if (!Auth::attemptWhen($credentials, function (User $user) use (&$generation): bool {
+            $generation = $user->tenantAccessGeneration();
+
+            return $generation !== null;
+        })) {
             return back()->withErrors(['email' => __('auth.failed')]);
         }
 
         $user = Auth::user();
 
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
+        $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
+        $request->session()->put('tenant_access_generation', $generation);
+        $request->session()->put('mfa_generation', (int) $user->mfa_generation);
 
         if ($user->mfa_enabled) {
             $request->session()->put('mfa_pending', true);
@@ -58,6 +67,7 @@ class LoginController extends Controller
     private function audit(Request $request, string $action): void
     {
         DB::table('audit_logs')->insert([
+            'tenant_id' => $request->user()->tenant_id,
             'id' => Str::uuid(),
             'user_id' => $request->user()->getKey(),
             'action' => $action,
