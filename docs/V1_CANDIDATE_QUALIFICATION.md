@@ -1,5 +1,7 @@
 # NEXVARY CX Cloud 1.0 candidate qualification
 
+The incident owner closed G0.0 for the known demo installation. The [V1 acceptance review](engineering/V1-ACCEPTANCE-CLOSURE.md) records the current candidate evidence and pending native and external qualification. Production remains NO-GO.
+
 ## Candidate 716b716 — Source and archive acceptance
 
 The source at `716b7160c93dc3a059349041bb93ee48a02fc0a3` and the synthetic PR checkout `81e15040272c580370e6081fb2753be67299e5f8` shared tree `e652a0a2b00d946f393c3b63e26856eb00ac501c`. Twelve hosted workflows passed. The independently downloaded artifact matched the Actions ZIP digest, the published tarball digest, all 110 internal checksums and `installer/RELEASE`. Source notices and lockfile inventories matched and the extracted bundle returned no Gitleaks findings. [Bundle and tarball](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/46966360768/artifacts/15654625347)
@@ -22,7 +24,7 @@ Local recovery checks passed the source APP_KEY guard, its 15 unit fixtures and 
 
 The latest [native checkpoint](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10#issuecomment-7353436182) shows the pinned `fba7038` installer still compiling FreeSWITCH on Debian 12.15. The checkpoint records restarts of PHP-FPM, PostgreSQL, Redis and Nginx. No completion receipt was found for authenticated setup, native SIP/CDR, scheduled backup, independent restore or upgrade rollback. The expired approval record itself was unavailable. Resume from the last verified checkpoint when the owner confirms access and scope for a disposable Debian host and independent restore target. Verify the pinned source and installer before continuing. Preserve the previous native and hosted results as separate receipts.
 
-**G0.0 remains BLOCKED — EXTERNAL EVIDENCE.** The incident owner still needs to provide redacted active and previous key outcomes for replicas and workers, retained-artifact disposition and alert correlation. **Production remains NO-GO.** [Gate register](ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
+**G0.0 was blocked at this checkpoint.** At that time the incident owner needed to provide redacted active and previous key outcomes for replicas and workers, retained-artifact disposition and alert correlation. **Production remains NO-GO.** [Gate register](ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
 ## Candidate fba7038 — Exact-Source Qualification
 
@@ -44,7 +46,7 @@ The 11 workflows ran on GitHub-hosted Linux runners. The bundle used Ubuntu 24.0
 - **SOURCE VERIFIED** — Git tree equivalence, hosted application checks and pinned bundle checks apply to this revision.
 - **CONTAINER VERIFIED** — Hosted Docker ESL, SIP/RTP and installer matrix results apply to their tested topology.
 - **NATIVE HOST VERIFIED** — Pending the end-to-end installation and recovery sequence, including post-reboot calls/CDRs and the Debian ESL boundary.
-- **EXTERNAL / OWNER VERIFIED** — Pending the applicable owner receipts. G0.0 remains **BLOCKED — EXTERNAL EVIDENCE**.
+- **EXTERNAL / OWNER VERIFIED** — Pending the applicable owner receipts. G0.0 was blocked at this checkpoint.
 
 **Phase 0 remains OPEN. Production remains NO-GO.** Older native runs remain historical evidence for their own revisions. [Public qualification ledger](engineering/PUBLIC-QUALIFICATION-LEDGER.md) · [Gate register](ACCEPTANCE-BLOCKERS.md)
 

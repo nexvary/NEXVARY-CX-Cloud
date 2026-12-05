@@ -156,7 +156,7 @@ class TrunkController extends Controller
     {
         $this->lifecycle->delete($trunk);
 
-        if ($request->routeIs('mobile.trunks.*')) {
+        if ($request->expectsJson() || $request->routeIs('mobile.trunks.*')) {
             return response()->json(['id' => $trunk->id], 200);
         }
 

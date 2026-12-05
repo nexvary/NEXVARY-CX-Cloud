@@ -12,9 +12,10 @@ interface Services { freeswitch: boolean; database: boolean; redis: boolean }
 
 interface Props {
     fusionPbx?: boolean;
+    organization_selected: boolean;
     stats: {
-        extensions: number; trunks: number; calls_today: number; open_tickets: number;
-        active_calls: number | null; available_trunks: number; unread_sms: number; today_call_minutes: number;
+        extensions: number | null; trunks: number | null; calls_today: number | null; open_tickets: number | null;
+        active_calls: number | null; available_trunks: number | null; unread_sms: number | null; today_call_minutes: number | null;
     };
     pbx_health: { connected: boolean; version?: string };
     trunks: Trunk[];
@@ -223,6 +224,9 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
                                 <Icon className="w-4 h-4" style={{ color: ok ? 'var(--nx-green)' : 'var(--nx-error)' }} />
                             </div>
                             <span className="flex-1 text-sm" style={{ color: 'var(--nx-text-primary)' }}>{label}</span>
+                            <span className="text-xs" style={{ color: 'var(--nx-text-secondary)' }}>
+                                {t(ok ? 'dashboard.service_available' : 'dashboard.service_unavailable')}
+                            </span>
                             <StatusDot ok={ok} />
                         </div>
                     ))}
@@ -285,7 +289,7 @@ const ModuleCard: React.FC<{
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 
-export default function Dashboard({ fusionPbx, stats, pbx_health, trunks = [], services }: Props) {
+export default function Dashboard({ fusionPbx, organization_selected, stats, pbx_health, trunks = [], services }: Props) {
     const { t } = useTranslation();
     const modules = useModules();
 
@@ -308,21 +312,22 @@ export default function Dashboard({ fusionPbx, stats, pbx_health, trunks = [], s
                             {' '}{t('dashboard.active_calls')} {stats.active_calls ?? t('dashboard.service_unavailable')}
                         </span>
                     </>}
+                    <span>{t('dashboard.today_calls')} {stats.calls_today ?? t('dashboard.service_unavailable')}</span>
                     <span>
                         <span style={{ color: 'var(--nx-pink)' }}>●</span>
-                        {' '}{stats.unread_sms} {t('dashboard.unread_sms')}
+                        {' '}{t('dashboard.unread_sms')} {stats.unread_sms ?? t('dashboard.service_unavailable')}
                     </span>
                     <span>
                         <span style={{ color: 'var(--nx-warning)' }}>●</span>
-                        {' '}{stats.open_tickets} {t('dashboard.open_tickets')}
+                        {' '}{t('dashboard.open_tickets')} {stats.open_tickets ?? t('dashboard.service_unavailable')}
                     </span>
                 </div>
             </div>
 
             {/* Two-column body */}
-            <div className="mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 xl:grid-cols-[260px_minmax(0,1fr)]">
+            <div className={`mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 ${!fusionPbx && organization_selected ? 'xl:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>
                 {/* LEFT: SIP + Services panel */}
-                {!fusionPbx && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
+                {!fusionPbx && organization_selected && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
 
                 {/* RIGHT: Module cards grid */}
                 <div data-testid="dashboard-modules" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

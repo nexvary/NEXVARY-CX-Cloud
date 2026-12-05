@@ -85,16 +85,19 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
       label: t('nav.administration'),
       href: '/admin',
       icon: 'security',
+      roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.call_freeze'),
       href: '/admin/call-freeze',
       icon: 'telephony',
+      roles: ['superadmin', 'admin'],
     },
     {
       label: t('nav.pbx'),
       href: '#pbx',
       icon: 'telephony',
+      roles: ['superadmin', 'admin'],
       children: [
         { label: t('nav.extensions'), href: '/pbx/extensions', icon: 'telephony' },
         { label: t('nav.trunks'), href: '/pbx/trunks', icon: 'gateway' },
@@ -129,7 +132,7 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
         ...(browserRegistration ? [{ label: t('rtc.title'), href: '/rtc/browser', icon: 'telephony' as const }] : []),
         { label: t('nav.call_records'), href: '/call-center/records', icon: FileText },
         { label: t('nav.recordings'), href: '/call-center/recordings', icon: 'recordings' },
-        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents' },
+        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents', roles: ['superadmin', 'admin'] },
       ],
     },
     {
@@ -208,13 +211,14 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
 
 // ── Sidebar NavItem Component ─────────────────────────────────────────────
 
-const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth = 0 }) => {
+const NavItemComp: React.FC<{ item: NavItem; depth?: number; showMatches?: boolean }> = ({ item, depth = 0, showMatches = false }) => {
   const { url } = usePage();
   const [expanded, setExpanded] = useState(() =>
     item.children?.some(c => url.startsWith(c.href)) ?? false
   );
 
-  const isActive = !item.children && url.startsWith(item.href);
+  const path = url.split('?')[0];
+  const isActive = !item.children && (path === item.href || path.startsWith(`${item.href}/`));
   const hasChildren = (item.children?.length ?? 0) > 0;
   const Icon = item.icon;
 
@@ -223,8 +227,9 @@ const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth 
       <div>
         <button
           type="button"
-          aria-expanded={expanded}
+          aria-expanded={expanded || showMatches}
           onClick={() => setExpanded(!expanded)}
+          disabled={showMatches}
           className={`nx-nav-item w-full text-start ${expanded ? 'text-nx-primary' : ''}`}
           style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
         >
@@ -234,10 +239,10 @@ const NavItemComp: React.FC<{ item: NavItem; depth?: number }> = ({ item, depth 
             className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
           />
         </button>
-        {expanded && (
+        {(expanded || showMatches) && (
           <div className="mt-0.5">
             {item.children!.map(child => (
-              <NavItemComp key={child.href} item={child} depth={depth + 1} />
+              <NavItemComp key={child.href} item={child} depth={depth + 1} showMatches={showMatches} />
             ))}
           </div>
         )}
@@ -306,12 +311,26 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const pbxStatus = rawProps.pbxStatus ?? { connected: false, active_calls: 0 };
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
   const navItems = useNavItems(unread, rawProps.browserRegistration === true);
+  const roles = auth.roles ?? [];
+  const canSee = (item: NavItem) => !item.roles || item.roles.some(role => roles.includes(role));
+  const permittedNavItems = navItems.filter(canSee).map(item => ({
+    ...item,
+    children: item.children?.filter(canSee),
+  }));
   const visibleNavItems = rawProps.fusionPbx
-    ? navItems.filter(item => !['#pbx', '/admin/call-freeze'].includes(item.href)).map(item => ({
+    ? permittedNavItems.filter(item => !['#pbx', '/admin/call-freeze'].includes(item.href)).map(item => ({
         ...item,
         children: item.children?.filter(child => !['/call-center/live', '/pbx/agents'].includes(child.href)),
       }))
-    : navItems;
+    : permittedNavItems;
+  const [query, setQuery] = useState('');
+  const searchTerm = query.trim().toLocaleLowerCase();
+  const matches = (label: string) => label.toLocaleLowerCase().includes(searchTerm);
+  const filteredNavItems = visibleNavItems.flatMap(item => {
+    if (!searchTerm || matches(item.label)) return [item];
+    const children = item.children?.filter(child => matches(child.label));
+    return children?.length ? [{ ...item, children }] : [];
+  });
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -349,25 +368,26 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
     <div className="min-h-screen bg-nx-base">
       {title && <Head title={title} />}
       {/* ── Header ──────────────────────────────────────────────── */}
-      <header className="nx-app-header flex items-center px-4 gap-4">
+      <header className="nx-app-header flex items-center px-2 gap-1.5 sm:px-4 sm:gap-3">
         {/* Logo + Toggle */}
-        <div className="flex items-center gap-3 w-56">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 lg:w-56">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="nx-btn-ghost p-1.5 -ms-1.5"
+            className="nx-btn-ghost !p-1.5 sm:-ms-1.5"
+            aria-label={t('common.navigation')}
             aria-controls="app-navigation"
             aria-expanded={sidebarOpen}
           >
             {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
-          <Link href="/dashboard" className="flex items-center gap-2.5">
+          <Link href="/dashboard" className="flex items-center gap-1.5 sm:gap-2.5">
             <img
               src="/images/seal.webp"
               alt="NEXVARY Inc."
               className="w-8 h-8 rounded-full object-cover shrink-0"
               style={{ boxShadow: '0 0 10px rgba(200,165,80,0.4)' }}
             />
-            <span className="font-semibold text-sm tracking-wide" style={{ color: 'var(--nx-silver)' }}>
+            <span className="hidden min-[360px]:inline whitespace-nowrap font-semibold text-xs tracking-wide sm:text-sm" style={{ color: 'var(--nx-silver)' }}>
               NEXVARY <span style={{ color: 'var(--nx-green)' }}>CX</span>
             </span>
           </Link>
@@ -381,19 +401,8 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Search */}
-        <button
-          className="nx-btn-ghost gap-2 text-sm hidden md:flex"
-        >
-          <Search className="w-4 h-4" />
-          <span className="text-nx-muted text-xs">{t('common.search')}…</span>
-          <kbd className="text-xs px-1.5 py-0.5 rounded border border-nx bg-nx-elevated text-nx-muted">
-            /
-          </kbd>
-        </button>
-
         {/* Notifications */}
-        <button className="nx-btn-ghost p-2 relative">
+        <button className="nx-btn-ghost !p-1.5 sm:!p-2 relative">
           <Bell className="w-4 h-4" />
           {(unread.sms + unread.email + unread.tickets) > 0 && (
             <span
@@ -406,7 +415,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         {/* Day / Night theme toggle */}
         <button
           onClick={toggleTheme}
-          className="nx-btn-ghost p-2"
+          className="nx-btn-ghost !p-1.5 sm:!p-2"
           aria-label={theme === 'night' ? t('common.switch_to_day') : t('common.switch_to_night')}
           title={theme === 'night' ? t('common.switch_to_day') : t('common.switch_to_night')}
         >
@@ -416,7 +425,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         {/* Language */}
         <div className="relative">
           <select
-            className="nx-btn-ghost gap-1.5 text-sm text-xs bg-transparent border-0 cursor-pointer"
+            className="nx-btn-ghost gap-1.5 !px-1.5 sm:!px-3 text-xs bg-transparent border-0 cursor-pointer"
             value={i18n.language}
             disabled={savingLocale}
             onChange={e => void saveLocale(e.target.value)}
@@ -433,7 +442,9 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         <div className="relative">
           <button
             onClick={() => setUserMenuOpen(!userMenuOpen)}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors hover:bg-nx-card"
+            aria-label={t('common.account_menu')}
+            aria-expanded={userMenuOpen}
+            className="flex items-center gap-2 px-1 sm:px-2 py-1.5 rounded-lg transition-colors hover:bg-nx-card"
           >
             <div
               className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold"
@@ -475,12 +486,26 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       {/* ── Sidebar ─────────────────────────────────────────────── */}
       <aside
         id="app-navigation"
-        className={`nx-sidebar overflow-y-auto transition-transform ${sidebarOpen ? '' : '-translate-x-full rtl:translate-x-full'}`}
+        className={`nx-sidebar overflow-y-auto transition-transform ${sidebarOpen ? '' : 'invisible -translate-x-full rtl:translate-x-full'}`}
       >
-        <nav className="py-3">
-          {visibleNavItems.map(item => (
-            <NavItemComp key={item.href} item={item} />
+        <nav aria-label={t('common.navigation')} className="py-3">
+          <div className="relative mx-3 mb-3">
+            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3.5 size-4 text-nx-muted" />
+            <input
+              type="search"
+              className="nx-input ps-9"
+              aria-label={t('common.search_navigation')}
+              placeholder={t('common.search_navigation')}
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </div>
+          {filteredNavItems.map(item => (
+            <NavItemComp key={item.href} item={item} showMatches={Boolean(searchTerm)} />
           ))}
+          {filteredNavItems.length === 0 && (
+            <p role="status" className="px-4 text-sm text-nx-muted">{t('common.no_navigation_results')}</p>
+          )}
         </nav>
 
         {/* Version + Logout */}

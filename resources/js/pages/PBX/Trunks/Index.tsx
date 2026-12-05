@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react';
+import { useEffect, useRef, useState, type FC } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
 import { Plus, Server, RefreshCw, Trash2, Edit } from 'lucide-react';
@@ -36,9 +36,37 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
   const [reloading, setReloading] = useState(false);
   const [feedback, setFeedback] = useState<{ failed: boolean; text: string }>();
 
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Delete trunk "${name}"?`)) return;
-    router.delete(`/pbx/trunks/${id}`);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [pending, setPending] = useState<Trunk>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+
+  useEffect(() => {
+    const dialog = deleteDialog.current;
+    if (pending && dialog && !dialog.open) {
+      dialog.showModal();
+    }
+  }, [pending]);
+
+  const closeDelete = () => {
+    deleteDialog.current?.close();
+  };
+
+  const handleDelete = async () => {
+    if (!pending || deleting) return;
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await axios.delete(`/pbx/trunks/${pending.id}`, { headers: { Accept: 'application/json' } });
+      closeDelete();
+      setFeedback({ failed: false, text: t('messages.trunk_deleted') });
+      router.reload({ only: ['trunks'], onFinish: () => heading.current?.focus() });
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleReload = async (trunk: Trunk) => {
@@ -63,17 +91,17 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
   };
 
   return (
-    <AppLayout title="SIP Trunks">
-      <Head title="SIP Trunks" />
+    <AppLayout title={t('nav.trunks')}>
+      <Head title={t('nav.trunks')} />
 
-      <div className="nx-page-header flex items-center justify-between">
+      <div className="nx-page-header flex flex-wrap items-start justify-between gap-3 sm:items-center">
         <div>
-          <h1 className="nx-page-title">SIP Trunks</h1>
-          <p className="nx-page-subtitle">Manage SIP gateway connections to your telephony providers</p>
+          <h1 ref={heading} tabIndex={-1} className="nx-page-title">{t('nav.trunks')}</h1>
+          <p className="nx-page-subtitle">{t('trunk_list.subtitle')}</p>
         </div>
         <Link href="/pbx/trunks/create" className="nx-btn-primary">
           <Plus className="w-4 h-4" />
-          Add Trunk
+          {t('trunk_list.add')}
         </Link>
       </div>
 
@@ -83,16 +111,16 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
             {feedback.text}
           </p>
         )}
-        <div className="nx-card overflow-hidden">
+        <div className="nx-card overflow-x-auto">
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Name / Provider</th>
-                <th>SIP Server</th>
-                <th>Username</th>
-                <th>Register</th>
-                <th>Status</th>
-                <th className="text-end pe-4">Actions</th>
+                <th>{t('trunk_list.name_provider')}</th>
+                <th>{t('trunk_list.server')}</th>
+                <th>{t('trunk_list.username')}</th>
+                <th>{t('trunk_list.register')}</th>
+                <th>{t('trunk_list.status')}</th>
+                <th className="text-end pe-4">{t('trunk_list.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -100,9 +128,9 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
                 <tr>
                   <td colSpan={6} className="text-center py-12 text-nx-muted">
                     <Server className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    <p>No SIP trunks configured yet.</p>
+                    <p>{t('trunk_list.empty')}</p>
                     <Link href="/pbx/trunks/create" className="nx-btn-primary mt-4 inline-flex">
-                      <Plus className="w-4 h-4" /> Add first trunk
+                      <Plus className="w-4 h-4" /> {t('trunk_list.add')}
                     </Link>
                   </td>
                 </tr>
@@ -119,7 +147,7 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
                   <td className="font-mono text-sm text-nx-secondary">{trunk.username}</td>
                   <td>
                     <span className={`nx-badge ${trunk.register ? 'nx-badge-green' : 'nx-badge-gray'}`}>
-                      {trunk.register ? 'Yes' : 'No'}
+                      {t(trunk.register ? 'trunk_list.yes' : 'trunk_list.no')}
                     </span>
                   </td>
                   <td>
@@ -142,14 +170,16 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
                       <Link
                         href={`/pbx/trunks/${trunk.id}/edit`}
                         className="nx-btn-ghost p-1.5"
-                        title="Edit"
+                        title={t('trunk_list.edit')}
+                        aria-label={t('trunk_list.edit')}
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                       <button
-                        onClick={() => handleDelete(trunk.id, trunk.name)}
+                        onClick={() => setPending(trunk)}
                         className="nx-btn-ghost p-1.5 text-red-400 hover:text-red-300"
-                        title="Delete"
+                        title={t('trunk_list.delete')}
+                        aria-label={t('trunk_list.delete')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -162,12 +192,37 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
 
           {trunks.last_page > 1 && (
             <div className="px-4 py-3 border-t border-nx flex items-center justify-between text-sm text-nx-muted">
-              <span>{trunks.total} trunks</span>
-              <span>Page {trunks.current_page} / {trunks.last_page}</span>
+              <span>{t('trunk_list.total', { count: trunks.total })}</span>
+              <span>{t('trunk_list.page', { current: trunks.current_page, total: trunks.last_page })}</span>
             </div>
           )}
         </div>
       </div>
+      <dialog
+        ref={deleteDialog}
+        aria-labelledby="trunk-delete-title"
+        aria-describedby="trunk-delete-description"
+        className="nx-card m-auto w-[calc(100%-2rem)] max-w-md p-5 text-nx-primary backdrop:bg-black/60"
+        onCancel={(event) => {
+          if (deleting) event.preventDefault();
+        }}
+        onClose={() => {
+          setPending(undefined);
+          setDeleteFailed(false);
+        }}
+      >
+        <h2 id="trunk-delete-title" className="text-lg font-semibold">{t('trunk_list.delete_title')}</h2>
+        <p id="trunk-delete-description" className="mt-2 text-sm text-nx-secondary">
+          {t('trunk_list.delete_description', { name: pending?.name })}
+        </p>
+        {deleteFailed && <p role="alert" className="mt-3 text-sm text-nx-primary">{t('trunk_list.delete_failed')}</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={closeDelete} disabled={deleting} className="nx-btn-ghost">{t('trunk_list.cancel')}</button>
+          <button type="button" onClick={handleDelete} disabled={deleting} className="nx-btn-primary">
+            {t(deleting ? 'trunk_list.deleting' : deleteFailed ? 'trunk_list.retry' : 'trunk_list.delete')}
+          </button>
+        </div>
+      </dialog>
     </AppLayout>
   );
 };

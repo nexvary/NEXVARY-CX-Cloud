@@ -23,15 +23,25 @@ class ActiveCallService
      */
     public function getCallsForTenant(?string $tenantId, bool $consultationCandidates = false): array
     {
+        return $this->readCallsForTenant($tenantId, $consultationCandidates) ?? [];
+    }
+
+    public function readCallsForTenant(?string $tenantId, bool $consultationCandidates = false): ?array
+    {
         $tenant = $tenantId === null ? null : Tenant::find($tenantId);
         if (!$tenant || !$this->fs->connect()) {
-            return [];
+            return null;
         }
 
         $domain = $tenant->sipDomain();
 
         try {
-            return array_values(array_filter($this->fs->getActiveCalls(), function ($call) use ($domain, $consultationCandidates) {
+            $calls = $this->fs->readActiveCalls();
+            if ($calls === null) {
+                return null;
+            }
+
+            return array_values(array_filter($calls, function ($call) use ($domain, $consultationCandidates) {
                 $uuid = $call['uuid'] ?? null;
                 if (!is_string($uuid) || !Str::isUuid($uuid) || !$this->callBelongsToDomain($uuid, $domain)) {
                     return false;

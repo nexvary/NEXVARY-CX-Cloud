@@ -1,6 +1,6 @@
 # CX Cloud native Debian 12 acceptance
 
-**Current decision:** Phase 0 OPEN · Production NO-GO · G0.0 BLOCKED — EXTERNAL EVIDENCE.
+**Current decision:** Phase 0 OPEN · Production NO-GO. G0.0 closed for the known demo deployment. [Current acceptance review](V1-ACCEPTANCE-CLOSURE.md)
 
 ## Exact source identification
 
@@ -67,7 +67,7 @@ Engineering remains **63/226 Verified** and V1 remains **38/75 Verified**. Zero 
 
 ## Remaining blockers and production decision
 
-The environment dependency is an approved, clean Debian 12 systemd source host with enough build and snapshot capacity, isolated SIP/RTP and lab TLS, plus a separate empty Debian target and controlled backup transfer. Engineering still needs the integrated post-reboot SIP/RTP/CDR proof, the timed full backup and independent host restore, and the failed-upgrade recovery on one pinned candidate. Owner and external release gates E01–E09 remain independently tracked. **Phase 0 OPEN · Production NO-GO.** [External gate register](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
+The environment dependency is an approved, clean Debian 12 systemd source host with enough build and snapshot capacity, isolated SIP/RTP and lab TLS, plus a separate empty Debian target and controlled backup transfer. Engineering still needs the integrated post-reboot SIP/RTP/CDR proof, the timed full backup and independent host restore, and the failed-upgrade recovery on one pinned candidate. The current state of the owner and external release gates is tracked separately. **Phase 0 OPEN · Production NO-GO.** [External gate register](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
 ## Next resume point
 
@@ -106,12 +106,12 @@ The Cloud executor again verified the published ZIP digests and ran the archive-
 
 The hosted ZIP digests, all 111 internal files per archive and both exact `installer/RELEASE` markers passed for `2cecafb2df1d8aedcaa1d37732d672a1392fabb9` and `e1a6188e55d784770fbcd43313847b1b37f9fa67`. The tarball SHA-256 for `2cecafb` is `e8d8cc0b0a6564e95c5dd825f2b779340ac9dc7326105e2c97b22e7d2af54a4a`. For `e1a6188` it is `6c0cfeab00dbc9c9e1b0c8727deb1407ccd46c4fab0199803f46bb30068a1db8`. Neither revision adds a migration relative to the clean-install baseline. [Archive at 2cecafb](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47123667952/artifacts/15730518164) · [Archive at e1a6188](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47126556295/artifacts/15732891125)
 
-The first pending stage is `--dry-run` with the actual approved pair. The lab operator still needs to provide two approved Debian 12 systemd guests, verified SSH settings and the private hook. The release owner still needs to supply a pinned descendant with an applicable migration for the failure rehearsal. The Cloud executor is Debian 13. The actual host probe, native installation and recovery stages are pending. G0.0 remains open pending the incident owner's redacted runtime and artifact decision. **Production NO-GO.**
+The first pending stage is `--dry-run` with the actual approved pair. The lab operator still needs to provide two approved Debian 12 systemd guests, verified SSH settings and the private hook. The release owner still needs to supply a pinned descendant with an applicable migration for the failure rehearsal. The Cloud executor is Debian 13. The actual host probe, native installation and recovery stages are pending. At this historical checkpoint, G0.0 was pending. See the [subsequent closure decision](../SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04). **Production NO-GO.**
 
 ### After the validation and rollback batches
 
 The nine native harness fixtures, the historical `d084cbd` → `78004fa` archive-only dry run, the encrypted backup schedule fixture and the installer rollback fixture passed again. At `bad9eda1253dab0ab5079a05d9a4656e4c0e3349`, the hosted artifact ZIP digest, all 111 manifest entries and the exact `installer/RELEASE` marker passed. The tarball SHA-256 is `2e3f79c049e9b28f56476c89ea0ab05691410ab0c5ce130be75fa35e4508ea2c`. [Hosted archive](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47148889100/artifacts/15748442861)
 
-The local switch receipts for ring groups and IVR use a disposable Docker bridge and PostgreSQL. The branch adds no migration relative to `78004fa`. The approved forward package and migration, the approved Debian 12 hosts and verified SSH settings are still required for the actual-pair dry run. G0.0 awaits the incident owner's redacted evidence through the protected channel. [External gate owners](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
+The local switch receipts for ring groups and IVR use a disposable Docker bridge and PostgreSQL. The branch adds no migration relative to `78004fa`. The approved forward package and migration, the approved Debian 12 hosts and verified SSH settings are still required for the actual-pair dry run. G0.0 evidence was pending at this checkpoint. See the [subsequent closure decision](../SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04). [External gate owners](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
 The subsequent ring group, IVR destination, managed queue and dialplan batches used the isolated Docker lab. The nine harness tests and the `d084cbd` → `78004fa` archive-only dry run passed again. The actual-pair `--dry-run` is the first outstanding step. The lab operator supplies two approved Debian 12 hosts, verified SSH settings and the private hook. The release owner supplies the pinned forward package and an applicable migration. [Native lab procedure](NATIVE-DEBIAN-LAB.md)

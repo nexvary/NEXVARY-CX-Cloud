@@ -11,6 +11,7 @@ use App\Models\Trunk;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,25 +30,32 @@ class DashboardController extends Controller
     {
         $pbx = PbxMode::fusionPbx() ? null : $this->pbxMetrics($request);
 
-        $totalExtensions = Extension::count();
-        $totalTrunks     = Trunk::count();
-        $enabledTrunks   = Trunk::where('enabled', true)->count();
-        $callsToday      = CallRecord::whereDate('started_at', today())->count();
-        $minutesToday    = (int) round(CallRecord::whereDate('started_at', today())->sum('duration_seconds') / 60);
-        $openTickets     = Ticket::where('status', 'open')->count();
-        $unreadSms       = SmsConversation::where('status', 'new')->count();
+        $tenantId = $request->user()->tenant_id;
+        $calls = $this->scopeToOrganization(CallRecord::query(), $tenantId);
+        $trunkQuery = $this->scopeToOrganization(Trunk::query(), $tenantId);
+        $today = now()->startOfDay();
+        $todayCalls = (clone $calls)->where('started_at', '>=', $today)
+            ->where('started_at', '<', $today->copy()->addDay());
+        $totalExtensions = $tenantId === null ? null : $this->scopeToOrganization(Extension::query(), $tenantId)->count();
+        $totalTrunks = $tenantId === null ? null : (clone $trunkQuery)->count();
+        $enabledTrunks = $tenantId === null ? null : (clone $trunkQuery)->where('enabled', true)->count();
+        $callsToday = $tenantId === null ? null : (clone $todayCalls)->count();
+        $minutesToday = $tenantId === null ? null : (int) round($todayCalls->sum('duration_seconds') / 60);
+        $openTickets = $tenantId === null ? null : $this->scopeToOrganization(Ticket::query(), $tenantId)->where('status', 'open')->count();
+        $unreadSms = $tenantId === null ? null : $this->scopeToOrganization(SmsConversation::query(), $tenantId)->where('status', 'new')->count();
 
         // 24-hour call volume chart (hourly buckets)
-        $callVolumeChart = collect(range(0, 23))->map(function ($h) {
-            $hour   = now()->startOfDay()->addHours($h);
-            $total  = CallRecord::whereBetween('started_at', [$hour, $hour->copy()->addHour()])->count();
-            $ans    = CallRecord::whereBetween('started_at', [$hour, $hour->copy()->addHour()])
-                        ->whereNotNull('answered_at')->count();
+        $callVolumeChart = $tenantId === null ? [] : collect(range(0, 23))->map(function ($h) use ($today, $calls) {
+            $hour = $today->copy()->addHours($h);
+            $calls = (clone $calls)->where('started_at', '>=', $hour)
+                ->where('started_at', '<', $hour->copy()->addHour());
+            $total = $calls->count();
+            $ans = $calls->whereNotNull('answered_at')->count();
             return ['hour' => $hour->format('H:00'), 'calls' => $total, 'answered' => $ans];
         })->toArray();
 
         // Recent calls formatted for the UI
-        $recentCalls = CallRecord::latest('started_at')
+        $recentCalls = $calls->latest('started_at')
             ->limit(10)
             ->get(['id', 'caller_id_number', 'caller_id_name', 'destination_number',
                    'duration_seconds', 'hangup_cause', 'started_at', 'answered_at'])
@@ -67,29 +75,7 @@ class DashboardController extends Controller
                 'started_at'         => $c->started_at?->format('Y-m-d H:i'),
             ]);
 
-        // Basic server metrics via sys calls (graceful fallback)
-        $cpuPercent  = 0;
-        $ramPercent  = 0;
-        $diskPercent = 0;
-        $loadAvg     = '—';
-        if (PHP_OS_FAMILY !== 'Windows') {
-            $la          = sys_getloadavg();
-            $loadAvg     = $la ? implode(', ', array_map(fn($v) => round($v, 2), $la)) : '—';
-            $memInfo     = @file_get_contents('/proc/meminfo');
-            if ($memInfo) {
-                preg_match('/MemTotal:\s+(\d+)/', $memInfo, $mt);
-                preg_match('/MemAvailable:\s+(\d+)/', $memInfo, $ma);
-                if ($mt && $ma) {
-                    $ramPercent = (int) round((1 - $ma[1] / $mt[1]) * 100);
-                }
-            }
-            $df = shell_exec('df -P / 2>/dev/null | tail -1');
-            if ($df && preg_match('/(\d+)%/', $df, $m)) {
-                $diskPercent = (int) $m[1];
-            }
-        }
-
-        $trunks = Trunk::select('id', 'name', 'sip_host', 'enabled')
+        $trunks = $trunkQuery->select('id', 'name', 'sip_host', 'enabled')
             ->limit(10)
             ->get()
             ->map(fn ($t) => [
@@ -103,6 +89,7 @@ class DashboardController extends Controller
         $redisHealthy = $this->probeRedis();
 
         return Inertia::render('Dashboard/Index', [
+            'organization_selected' => $tenantId !== null,
             'stats' => [
                 'extensions'             => $totalExtensions,
                 'trunks'                 => $totalTrunks,
@@ -114,15 +101,8 @@ class DashboardController extends Controller
                 'today_call_minutes'     => $minutesToday,
             ],
             'pbx_health' => $pbx['pbx_status'] ?? ['connected' => false],
-            'server' => [
-                'cpu_percent'  => $cpuPercent,
-                'ram_percent'  => $ramPercent,
-                'disk_percent' => $diskPercent,
-                'load_avg'     => $loadAvg,
-            ],
             'call_volume_chart' => $callVolumeChart,
             'recent_calls'      => $recentCalls,
-            'security_alerts'   => null,
             'trunks'            => $trunks,
             'services'          => [
                 'freeswitch' => $pbx['pbx_status']['connected'] ?? false,
@@ -130,6 +110,11 @@ class DashboardController extends Controller
                 'redis'      => $redisHealthy,
             ],
         ]);
+    }
+
+    private function scopeToOrganization(Builder $query, ?string $tenantId): Builder
+    {
+        return $query->whereIn('tenant_id', $tenantId === null ? [] : [$tenantId]);
     }
 
     private function probeDb(): bool
@@ -145,7 +130,8 @@ class DashboardController extends Controller
     public function metrics(Request $request): JsonResponse
     {
         $metrics = [
-            'calls_1h' => CallRecord::where('started_at', '>=', now()->subHour())->count(),
+            'calls_1h' => $this->scopeToOrganization(CallRecord::query(), $request->user()->tenant_id)
+                ->where('started_at', '>=', now()->subHour())->count(),
         ];
 
         if (!PbxMode::fusionPbx()) {
@@ -166,8 +152,10 @@ class DashboardController extends Controller
         $tenantId = $request->user()->tenant_id;
         $connected = (bool) ($status['connected'] ?? false);
 
+        $calls = $connected ? $this->calls->readCallsForTenant($tenantId) : null;
+
         return [
-            'active_calls' => $connected && $tenantId !== null ? count($this->calls->getCallsForTenant($tenantId)) : null,
+            'active_calls' => $calls === null ? null : count($calls),
             'pbx_status' => [
                 'connected' => $connected,
                 'version' => $status['version'] ?? null,

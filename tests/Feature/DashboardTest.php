@@ -47,6 +47,41 @@ it('includes call records from the migrated schema', function () {
         ->where('recent_calls.0.duration_seconds', 25));
 });
 
+it('counts calls once at hour boundaries and keeps organization data out of an unbound dashboard', function () {
+    $this->travelTo(now()->startOfDay()->addHours(12));
+    $tenant = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    foreach ([$tenant, $other] as $organization) {
+        \App\Models\CallRecord::withoutGlobalScopes()->create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'tenant_id' => $organization->id,
+            'direction' => 'internal',
+            'caller_id_number' => '1001',
+            'destination_number' => '1002',
+            'duration_seconds' => 25,
+            'started_at' => now()->startOfDay()->addHours(11),
+        ]);
+    }
+
+    $this->actingAs(User::factory()->create(['tenant_id' => $tenant->id]))
+        ->get('/dashboard')->assertInertia(fn ($page) => $page
+            ->where('organization_selected', true)
+            ->where('stats.calls_today', 1)
+            ->where('call_volume_chart.10.calls', 0)
+            ->where('call_volume_chart.11.calls', 1)
+            ->has('recent_calls', 1)
+            ->missing('server'));
+
+    $platform = User::factory()->create(['tenant_id' => null]);
+    $platform->assignRole(\Spatie\Permission\Models\Role::findOrCreate('superadmin', 'web'));
+    $this->actingAs($platform)->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('organization_selected', false)
+        ->where('stats.calls_today', null)
+        ->has('recent_calls', 0)
+        ->has('trunks', 0));
+    $this->getJson('/dashboard/metrics')->assertJsonPath('calls_1h', 0);
+});
+
 it('enforces administrator permissions on configuration pages and writes', function () {
     $user = User::factory()->create();
     $this->actingAs($user)->get('/admin')->assertForbidden();

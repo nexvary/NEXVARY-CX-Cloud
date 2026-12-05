@@ -119,3 +119,5 @@ The labels below correspond to the [versioned evidence index](https://github.com
 <a id="l67"></a>L67 <a id="l68"></a>L68 <a id="l69"></a>L69 <a id="l70"></a>L70 <a id="l71"></a>L71 <a id="l72"></a>L72 <a id="l73"></a>L73 <a id="l74"></a>L74 <a id="l75"></a>L75 <a id="l76"></a>L76 <a id="l77"></a>L77 <a id="l78"></a>L78
 <a id="l79"></a>L79 <a id="l80"></a>L80 <a id="l81"></a>L81 <a id="l82"></a>L82 <a id="l83"></a>L83 <a id="l84"></a>L84 <a id="l85"></a>L85 <a id="l86"></a>L86 <a id="l87"></a>L87 <a id="l88"></a>L88 <a id="l89"></a>L89 <a id="l90"></a>L90
 <a id="l91"></a>L91 <a id="l92"></a>L92 <a id="l93"></a>L93 <a id="l94"></a>L94 <a id="l95"></a>L95 <a id="l96"></a>L96 <a id="l97"></a>L97 <a id="l98"></a>L98 <a id="l99"></a>L99 <a id="l100"></a>L100 <a id="l101"></a>L101 <a id="r1"></a>R1
+
+See the [V1 acceptance review](engineering/V1-ACCEPTANCE-CLOSURE.md) for the baseline partial items, current evidence and external test owners.

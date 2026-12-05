@@ -161,17 +161,27 @@ class FreeSwitchService
 
     public function getActiveCalls(): array
     {
+        return $this->readActiveCalls() ?? [];
+    }
+
+    public function readActiveCalls(): ?array
+    {
         $raw = $this->api('show calls as json');
         if (!$raw) {
-            return [];
+            return null;
         }
 
         try {
             $json = json_decode(trim($raw), true, 512, JSON_THROW_ON_ERROR);
-            return $json['rows'] ?? [];
         } catch (Exception) {
-            return [];
+            return null;
         }
+
+        if (is_array($json['rows'] ?? null) && array_is_list($json['rows'])) {
+            return $json['rows'];
+        }
+
+        return ($json['row_count'] ?? null) === 0 ? [] : null;
     }
 
     public function getActiveCallCount(): int

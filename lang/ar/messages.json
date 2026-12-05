@@ -1,4 +1,27 @@
 {
+  "trunk_list": {
+    "subtitle": "إدارة اتصالات بوابات SIP",
+    "add": "إضافة خط SIP",
+    "name_provider": "الاسم / المزوّد",
+    "server": "خادم SIP",
+    "username": "اسم المستخدم",
+    "register": "التسجيل",
+    "status": "الحالة",
+    "actions": "الإجراءات",
+    "empty": "لم تُضبط خطوط SIP بعد.",
+    "yes": "نعم",
+    "no": "لا",
+    "edit": "تعديل خط SIP",
+    "delete": "حذف خط SIP",
+    "delete_title": "حذف خط SIP",
+    "delete_description": "هل تريد حذف خط SIP ‏{{name}}؟",
+    "delete_failed": "تعذّر حذف الخط. حاول مرة أخرى.",
+    "cancel": "إلغاء",
+    "deleting": "جارٍ حذف الخط…",
+    "retry": "إعادة محاولة الحذف",
+    "total": "عدد الخطوط: {{count}}",
+    "page": "الصفحة {{current}} / {{total}}"
+  },
   "ivr_editor": {
     "prompt_locale": "لغة المقاطع الصوتية",
     "english": "الإنجليزية",
@@ -436,6 +459,10 @@
     "success": "تمت العملية بنجاح",
     "confirm": "تأكيد",
     "close": "إغلاق",
+    "navigation": "التنقل",
+    "search_navigation": "البحث في التنقل",
+    "no_navigation_results": "لا توجد صفحات مطابقة.",
+    "account_menu": "قائمة الحساب",
     "switch_to_day": "التبديل إلى المظهر النهاري",
     "switch_to_night": "التبديل إلى المظهر الليلي"
   },
