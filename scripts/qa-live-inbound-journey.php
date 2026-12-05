@@ -1,0 +1,134 @@
+<?php
+
+use App\Http\Controllers\PBX\CallQueueController;
+use App\Http\Controllers\PBX\DidController;
+use App\Models\CallAgent;
+use App\Models\CallQueue;
+use App\Models\Did;
+use App\Models\Extension;
+use App\Models\IvrMenu;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\PBX\IvrProvisioningService;
+use App\Services\PBX\QueueProvisioningService;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$stage = 'environment';
+set_exception_handler(static function (Throwable $failure) use (&$stage): never {
+    fprintf(STDERR, "Inbound journey fixture failed during %s.\n", $stage);
+    exit(1);
+});
+
+abort_unless($app->environment('testing', 'ci') && DB::connection()->getDriverName() === 'pgsql', 403);
+[, $action, $site] = $argv;
+abort_unless(in_array($site, ['a', 'b'], true), 422);
+$stage = 'load';
+$tenant = Tenant::where('slug', 'ci-tenant-'.$site)->sole();
+$actor = new User(['tenant_id' => $tenant->id]);
+auth()->setUser($actor);
+$label = 'Synthetic inbound journey';
+$number = $site === 'a' ? '2025550189' : '2025550190';
+$menu = IvrMenu::forTenant($tenant->id)->where('name', $label)->first();
+$queue = CallQueue::forTenant($tenant->id)->where('name', $label)->first();
+$did = Did::forTenant($tenant->id)->where('number', $number)->where('description', $label)->first();
+$menus = $app->make(IvrProvisioningService::class);
+$queues = $app->make(QueueProvisioningService::class);
+$dids = $app->make(DidController::class);
+$request = static function (string $method, array $data) use ($actor): Request {
+    $request = Request::create('/synthetic-inbound', $method, $data);
+    $request->setUserResolver(static fn () => $actor);
+
+    return $request;
+};
+
+if ($action === 'cleanup') {
+    $stage = 'cleanup';
+    if ($did) {
+        $dids->destroy($did);
+    }
+    if ($menu) {
+        $menus->deprovision($menu);
+        $menu->delete();
+    }
+    if ($queue) {
+        $queues->deprovision($queue);
+        $queue->delete();
+    }
+    CallAgent::forTenant($tenant->id)->where('name', $label)->delete();
+    exit;
+}
+
+if ($action === 'setup') {
+    $stage = 'queue';
+    abort_if($menu || $queue || $did, 409);
+    $extension = Extension::forTenant($tenant->id)->where('number', '1002')->sole();
+    $queue = CallQueue::create([
+        'tenant_id' => $tenant->id, 'name' => $label, 'extension' => '5296',
+        'strategy' => CallQueue::MANAGED_STRATEGY, 'minimum_agent_skill' => 2, 'timeout' => 45, 'enabled' => true,
+    ]);
+    $agent = CallAgent::create([
+        'tenant_id' => $tenant->id, 'name' => $label, 'extension_id' => $extension->id,
+        'status' => 'available', 'skill_level' => 2, 'enabled' => true,
+    ]);
+    $queue->agents()->attach($agent->id, ['tenant_id' => $tenant->id, 'status' => 'logged_out', 'priority' => 1]);
+    $queues->provision($queue);
+    $app->make(CallQueueController::class)->setAgentAvailability($request('PATCH', ['available' => true]), $queue, $agent);
+
+    $stage = 'ivr';
+    $menu = IvrMenu::create([
+        'tenant_id' => $tenant->id, 'name' => $label, 'timeout_ms' => 4000, 'max_retries' => 2, 'enabled' => true,
+    ]);
+    $menu->entries()->createMany([
+        ['digit' => '1', 'action' => 'transfer', 'param' => $extension->number],
+        ['digit' => '2', 'action' => 'queue', 'param' => $queue->id],
+    ]);
+    $menus->provision($menu);
+
+    $stage = 'did';
+    $dids->store($request('POST', [
+        'number' => $number, 'description' => $label,
+        'destination_type' => 'ivr', 'destination_id' => $menu->id, 'enabled' => true,
+    ]));
+    echo $number, ' ', $menu->id, ' ', $queue->id, PHP_EOL;
+    exit;
+}
+
+$stage = 'cdr';
+$uuid = $argv[3] ?? '';
+$file = $argv[4] ?? '';
+abort_unless($action === 'verify-cdr' && $did && Str::isUuid($uuid)
+    && preg_match('~\A/tmp/nexvary-journey\.[a-zA-Z0-9]+\z~', $file), 422);
+try {
+    abort_unless(is_file($file) && !is_link($file) && filesize($file) <= 1048576, 422);
+    $xml = file_get_contents($file);
+    $cdr = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $vars = $cdr?->variables;
+    abort_unless($vars && (string) $vars->uuid === $uuid
+        && rawurldecode((string) $vars->domain_name) === $tenant->sipDomain()
+        && rawurldecode((string) $vars->nexvary_inbound_did) === $number
+        && (string) $vars->direction === 'inbound'
+        && (string) $vars->hangup_cause === 'NORMAL_CLEARING', 422);
+
+    // Exercise the normal authenticated parser with the switch's captured XML.
+    $secret = Str::random(40);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $webhook = Request::create('/webhooks/freeswitch/cdr', 'POST', server: [
+            'CONTENT_TYPE' => 'text/xml', 'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret,
+        ], content: $xml);
+        abort_unless($app->make(Kernel::class)->handle($webhook)->getStatusCode() === 200, 500);
+    }
+    $record = DB::table('call_records')->where('uuid', $uuid)->sole();
+    abort_unless($record->tenant_id === $tenant->id && $record->direction === 'inbound'
+        && $record->answered_at && $record->ended_at && (int) $record->billable_seconds > 0
+        && $record->hangup_cause === 'NORMAL_CLEARING', 500);
+    echo "Tenant {$site}: switch UUID correlated with one answered inbound PostgreSQL CDR after replay.\n";
+} finally {
+    unlink($file);
+}

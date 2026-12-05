@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scenario name="Synthetic inbound DID and IVR">
+  <send retrans="500" start_txn="inbound"><![CDATA[
+INVITE sip:[service]@[remote_ip]:[remote_port] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=[branch]
+From: <sip:2025550170@[local_ip]>;tag=nx-[pid]-[call_number]
+To: <sip:[service]@[remote_ip]:[remote_port]>
+Call-ID: [call_id]
+CSeq: 1 INVITE
+Contact: <sip:2025550170@[local_ip]:[local_port]>
+Max-Forwards: 70
+Content-Type: application/sdp
+Content-Length: [len]
+
+v=0
+o=nexvary 1 1 IN IP4 [local_ip]
+s=Nexvary synthetic intake
+c=IN IP4 [media_ip]
+t=0 0
+m=audio [media_port] RTP/AVP 0
+a=rtpmap:0 PCMU/8000
+a=sendrecv
+  ]]></send>
+  <recv response="100" optional="true" response_txn="inbound"/>
+  <recv response="180" optional="true" response_txn="inbound"/>
+  <recv response="183" optional="true" response_txn="inbound"/>
+  <recv response="200" response_txn="inbound" rrs="true" timeout="15000">
+    <action><ereg regexp=".*" search_in="hdr" header="To:" check_it="true" assign_to="dialog_to"/></action>
+  </recv>
+  <send ack_txn="inbound"><![CDATA[
+ACK [next_url] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=[branch]
+From: <sip:2025550170@[local_ip]>;tag=nx-[pid]-[call_number]
+To: [$dialog_to]
+Call-ID: [call_id]
+CSeq: 1 ACK
+Max-Forwards: 70
+[routes]
+Content-Length: 0
+
+  ]]></send>
+  <nop><action><exec rtp_stream="__TONE__,-1,0"/></action></nop>
+  <pause milliseconds="1000"/>
+  <send retrans="500" start_txn="digit"><![CDATA[
+INFO [next_url] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=[branch]
+From: <sip:2025550170@[local_ip]>;tag=nx-[pid]-[call_number]
+To: [$dialog_to]
+Call-ID: [call_id]
+CSeq: 2 INFO
+Max-Forwards: 70
+[routes]
+Content-Type: application/dtmf-relay
+Content-Length: [len]
+
+Signal=__DIGIT__
+Duration=160
+  ]]></send>
+  <recv response="200" response_txn="digit"/>
+  <recv request="BYE" timeout="90000"><action><exec rtp_stream="pause"/></action></recv>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+
+  ]]></send>
+  <timewait milliseconds="250"/>
+</scenario>
