@@ -223,6 +223,20 @@ done
 ((SECONDS - load_start >= 60))
 echo 'Observed two concurrent calls across two tenants for at least 60 seconds with four bidirectional RTP samples.'
 
+phase=dashboard-active
+printf "Inbound journey phase %s.\n" "$phase"
+for site in a b; do
+    active_count=0
+    while read -r channel; do
+        [[ "$channel" =~ ^[a-f0-9-]{36}$ ]] || continue
+        if [[ "$(fs "uuid_getvar $channel domain_name")" == "ci-tenant-$site.pbx.test" ]]; then
+            active_count=$((active_count + 1))
+        fi
+    done < <(fs 'show calls as json' | jq -r '.rows[]?.uuid')
+    [[ "$active_count" -gt 0 ]]
+    journey dashboard "$site" "$active_count"
+done
+
 phase=hangup
 printf "Inbound journey phase %s.\n" "$phase"
 [[ $(fs "uuid_kill $caller_a NORMAL_CLEARING") == +OK* ]]
@@ -236,4 +250,8 @@ printf "Inbound journey phase %s.\n" "$phase"
 for pid in "$caller_a_pid" "$caller_b_pid" "$agent_a_pid" "$agent_b_pid" "$destination_pid"; do
     wait "$pid"
 done
+phase=dashboard-idle
+printf "Inbound journey phase %s.\n" "$phase"
+journey dashboard a 0
+journey dashboard b 0
 echo 'Two-tenant inbound journey passed the published DID, IVR, queue and alternate, scoped transfer, bidirectional RTP and CDR correlation.'

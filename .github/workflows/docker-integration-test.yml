@@ -848,7 +848,7 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/qa-live-inbound-journey.sh 2>&1 | tee >(
-            grep -E '^(Inbound journey (phase|failed|fixture failed) |Synthetic consultation [a-z]+ returned HTTP [0-9]+, expected [0-9]+\.|Consultation fixture failed at [a-z]+\.|Tenant [ab]: switch UUID correlated|Observed two concurrent calls|Two-tenant inbound journey passed)' \
+            grep -E '^(Inbound journey (phase|failed|fixture failed) |Synthetic consultation [a-z]+ returned HTTP [0-9]+, expected [0-9]+\.|Consultation fixture failed at [a-z]+\.|Tenant [ab]: (switch UUID correlated|dashboard reconciled)|Observed two concurrent calls|Two-tenant inbound journey passed)' \
               > "$RUNNER_TEMP/inbound-journey-results.txt"
           )
 

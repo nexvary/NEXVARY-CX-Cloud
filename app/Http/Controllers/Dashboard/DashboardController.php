@@ -11,12 +11,12 @@ use App\Models\Trunk;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
+use App\Services\PBX\PbxServiceMonitor;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Redis;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,6 +25,7 @@ class DashboardController extends Controller
     public function __construct(
         private readonly FreeSwitchService $pbx,
         private readonly ActiveCallService $calls,
+        private readonly PbxServiceMonitor $services,
     ) {}
 
     public function index(Request $request): Response
@@ -32,9 +33,10 @@ class DashboardController extends Controller
         $tenantId = TenantContext::selectedId($request);
         $pbx = PbxMode::fusionPbx() ? null : $this->pbxMetrics($tenantId);
 
-        $calls = $this->scopeToOrganization(CallRecord::query(), $tenantId);
+        $now = now();
+        $calls = $this->scopeToOrganization(CallRecord::query(), $tenantId)->where('started_at', '<=', $now);
         $trunkQuery = $this->scopeToOrganization(Trunk::query(), $tenantId);
-        $today = now()->startOfDay();
+        $today = $now->copy()->startOfDay();
         $todayCalls = (clone $calls)->where('started_at', '>=', $today)
             ->where('started_at', '<', $today->copy()->addDay());
         $totalExtensions = $tenantId === null ? null : $this->scopeToOrganization(Extension::query(), $tenantId)->count();
@@ -87,7 +89,7 @@ class DashboardController extends Controller
             ])->toArray();
 
         $dbHealthy    = $this->probeDb();
-        $redisHealthy = $this->probeRedis();
+        $redisHealthy = $this->services->redisHealthy();
 
         return Inertia::render('Dashboard/Index', [
             'organization_selected' => $tenantId !== null,
@@ -121,11 +123,6 @@ class DashboardController extends Controller
     private function probeDb(): bool
     {
         try { return (int) DB::scalar('select 1') === 1; } catch (\Throwable) { return false; }
-    }
-
-    private function probeRedis(): bool
-    {
-        try { return (string) Redis::connection()->ping() === 'PONG'; } catch (\Throwable) { return false; }
     }
 
     public function metrics(Request $request): JsonResponse

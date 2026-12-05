@@ -170,11 +170,22 @@ it('reconciles selected organization metrics with persisted records and marks a 
     \App\Models\Trunk::create(['tenant_id' => $selected->id, 'name' => 'Disabled synthetic route', 'sip_host' => 'lab.example.test', 'enabled' => false]);
     \App\Models\Ticket::create(['tenant_id' => $selected->id, 'subject' => 'Closed synthetic conversation', 'description' => 'Fixture', 'created_by' => $platform->id, 'status' => 'closed']);
 
+    $future = \App\Models\CallRecord::create([
+        'tenant_id' => $selected->id, 'uuid' => (string) \Illuminate\Support\Str::uuid(),
+        'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+        'duration_seconds' => 999, 'started_at' => now()->addMinutes(30),
+    ]);
+    \App\Models\CallRecord::forTenant($other->id)->delete();
+    $serviceMonitor = Mockery::mock(\App\Services\PBX\PbxServiceMonitor::class);
+    $serviceMonitor->shouldReceive('redisHealthy')->twice()->andReturn(true, false);
+    $this->app->instance(\App\Services\PBX\PbxServiceMonitor::class, $serviceMonitor);
+
     $switch = Mockery::mock(\App\Services\PBX\FreeSwitchService::class);
-    $switch->shouldReceive('getStatus')->twice()->andReturn(['connected' => true]);
-    $switch->shouldReceive('disconnect')->twice();
+    $switch->shouldReceive('getStatus')->times(3)->andReturn(['connected' => true]);
+    $switch->shouldReceive('disconnect')->times(3);
     $calls = Mockery::mock(\App\Services\PBX\ActiveCallService::class);
     $calls->shouldReceive('readCallsForTenant')->with($selected->id)->twice()->andReturn(null, []);
+    $calls->shouldReceive('readCallsForTenant')->with($other->id)->once()->andReturn([['uuid' => (string) \Illuminate\Support\Str::uuid()]]);
     $this->app->instance(\App\Services\PBX\FreeSwitchService::class, $switch);
     $this->app->instance(\App\Services\PBX\ActiveCallService::class, $calls);
 
@@ -189,7 +200,18 @@ it('reconciles selected organization metrics with persisted records and marks a 
         ->where('stats.today_call_minutes', 2)
         ->where('stats.active_calls', null)
         ->where('call_volume_chart.11.answered', 1)
-        ->has('recent_calls', 1));
+        ->where('call_volume_chart.12.calls', 0)
+        ->where('services.redis', true)
+        ->has('recent_calls', 1)
+        ->where('recent_calls.0.id', fn ($id) => $id !== $future->id));
     $this->getJson('/dashboard/metrics')->assertOk()->assertJsonPath('active_calls', 0)
         ->assertJsonPath('calls_1h', 1);
+    $this->post('/admin/select-tenant', ['tenant_id' => $other->id])->assertRedirect();
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('stats.calls_today', 0)
+        ->where('stats.today_call_minutes', 0)
+        ->where('stats.trunks', 1)
+        ->where('stats.active_calls', 1)
+        ->where('services.redis', false)
+        ->has('recent_calls', 0));
 });

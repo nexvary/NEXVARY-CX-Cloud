@@ -25,7 +25,7 @@ class PbxServiceMonitor
             $results = [
                 'freeswitch' => $this->check($this->switchReachable(...)),
                 'postgresql' => $this->databaseHealthy(),
-                'redis' => $this->check($this->redisReachable(...)),
+                'redis' => $this->redisHealthy(),
             ];
             $time = now();
             $timestamp = $time->toIso8601String();
@@ -69,6 +69,11 @@ class PbxServiceMonitor
         return $this->check($this->databaseReachable(...));
     }
 
+    public function redisHealthy(): bool
+    {
+        return $this->check($this->redisReachable(...));
+    }
+
     protected function databaseReachable(): bool
     {
         $settings = DB::connection()->getConfig();
@@ -98,7 +103,7 @@ class PbxServiceMonitor
         try {
             $pong = $redis->ping();
 
-            return $pong === true || strtoupper((string) $pong) === 'PONG';
+            return $pong === true || in_array(strtoupper((string) $pong), ['PONG', '+PONG'], true);
         } finally {
             $redis->disconnect();
         }

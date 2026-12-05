@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\PBX\CallQueueController;
 use App\Http\Controllers\PBX\DidController;
 use App\Models\CallAgent;
@@ -96,6 +97,34 @@ if ($action === 'setup') {
         'destination_type' => 'ivr', 'destination_id' => $menu->id, 'enabled' => true,
     ]));
     echo $number, ' ', $menu->id, ' ', $queue->id, PHP_EOL;
+    exit;
+}
+
+if ($action === 'dashboard') {
+    $stage = 'dashboard-metrics';
+    $expected = $argv[3] ?? '';
+    abort_unless(ctype_digit($expected), 422);
+    $dashboard = $app->make(DashboardController::class);
+    $live = $dashboard->metrics($request('GET', []))->getData(true);
+    abort_unless($live['active_calls'] === (int) $expected && $live['pbx_status']['connected'], 500);
+
+    $stage = 'dashboard-persisted';
+    $observation = now();
+    $day = $observation->copy()->startOfDay();
+    $calls = DB::table('call_records')->where('tenant_id', $tenant->id)->where('started_at', '<=', $observation);
+    $expectedToday = (clone $calls)->where('started_at', '>=', $day)->count();
+    $expectedHour = (clone $calls)->where('started_at', '>=', $observation->copy()->subHour())->count();
+    $expectedTickets = DB::table('tickets')->where('tenant_id', $tenant->id)->where('status', 'open')->count();
+    $expectedSms = DB::table('sms_conversations')->where('tenant_id', $tenant->id)->where('status', 'new')->count();
+
+    $dashboardRequest = $request('GET', []);
+    $dashboardRequest->headers->set('X-Inertia', 'true');
+    $page = $dashboard->index($dashboardRequest)->toResponse($dashboardRequest)->getData(true);
+    $stats = $page['props']['stats'];
+    abort_unless($stats['active_calls'] === (int) $expected && $stats['calls_today'] === $expectedToday
+        && $stats['open_tickets'] === $expectedTickets && $stats['unread_sms'] === $expectedSms
+        && $live['calls_1h'] === $expectedHour, 500);
+    printf("Tenant %s: dashboard reconciled switch and PostgreSQL counters.\n", $site);
     exit;
 }
 
