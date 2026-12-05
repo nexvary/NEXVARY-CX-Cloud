@@ -329,7 +329,42 @@ try {
                 await page.getByText(deviceCopy.empty, { exact: true }).waitFor();
             }
         }
-        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, dashboard, gateway, agent, provisioning and live-call workflows, navigation search, keyboard focus, modal contrast and synthetic failure recovery.`);
+        await page.goto('/call-center/recordings');
+        const recording = strings.recordings;
+        const deleteRecording = page.getByRole('button', { name: recording.delete, exact: true });
+        const recordingDialog = page.getByRole('dialog', { name: recording.delete });
+        let recordingRequests = 0;
+        await page.route('**/call-center/recordings/*', async route => {
+            if (route.request().method() !== 'DELETE') return route.continue();
+            recordingRequests++;
+            if (recordingRequests === 1) return route.fulfill({ status: 503, json: { message: 'Synthetic recording failure' } });
+            return route.continue();
+        });
+        for (const width of [390, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await deleteRecording.focus();
+            await page.keyboard.press('Enter');
+            await recordingDialog.waitFor();
+            await checkViewport(page);
+            await page.keyboard.press('Escape');
+            await recordingDialog.waitFor({ state: 'hidden' });
+            assert.ok(await deleteRecording.evaluate(element => element === document.activeElement));
+        }
+        assert.equal(recordingRequests, 0);
+        await deleteRecording.click();
+        await recordingDialog.getByRole('button', { name: recording.delete, exact: true }).click();
+        await recordingDialog.getByRole('alert').filter({ hasText: recording.delete_failed }).waitFor();
+        assert.ok(await deleteRecording.isVisible());
+        const queued = page.waitForResponse(response => response.request().method() === 'DELETE' &&
+            new URL(response.url()).pathname.startsWith('/call-center/recordings/') && response.status() === 202);
+        await recordingDialog.getByRole('button', { name: recording.retry_delete }).click();
+        await queued;
+        await recordingDialog.waitFor({ state: 'hidden' });
+        await page.getByText(recording.empty, { exact: true }).waitFor();
+        await page.getByRole('status').filter({ hasText: recording.pending.replace('{{count}}', '1') }).waitFor();
+        assert.equal(recordingRequests, 2);
+
+        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, dashboard, gateway, agent, provisioning, recording and live-call workflows, navigation search, keyboard focus, modal contrast and synthetic failure recovery.`);
         await context.close();
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });

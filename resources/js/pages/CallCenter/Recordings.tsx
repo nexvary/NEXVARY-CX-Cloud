@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import axios from 'axios';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { Mic, Play, Download, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface Recording {
   id: string;
@@ -76,29 +78,36 @@ const fmtDuration = (s: number) => {
 const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [failure, setFailure] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const policy = useForm<{ days: string | null }>({ days: recording_retention_days?.toString() ?? null });
 
-  function remove(record: string) {
-    if (!window.confirm(t('recordings.confirm_delete'))) return;
-    setFailure('');
-    setRemoving(record);
-    router.delete(`/call-center/recordings/${record}`, {
-      preserveScroll: true,
-      onError: errors => setFailure(errors.recording ?? t('recordings.delete_failed')),
-      onFinish: () => setRemoving(null),
-    });
+  async function remove() {
+    if (!selected || removing) return;
+    setRemoving(true);
+    setFailed(false);
+    try {
+      await axios.delete(`/call-center/recordings/${selected}`, { headers: { Accept: 'application/json' } });
+      if (playing === selected) setPlaying(null);
+      setSelected(null);
+      router.reload({ only: ['records', 'pending_deletions'], onFinish: () => heading.current?.focus() });
+    } catch {
+      setFailed(true);
+    } finally {
+      setRemoving(false);
+    }
   }
 
   return (
-    <AppLayout title="Call Recordings">
-      <Head title="Call Recordings" />
+    <AppLayout title={t('recordings.title')}>
+      <Head title={t('recordings.title')} />
 
       <div className="nx-page-header flex items-center justify-between">
         <div>
-          <h1 className="nx-page-title">Call Recordings</h1>
-          <p className="nx-page-subtitle">{records.total} recordings stored</p>
+          <h1 ref={heading} tabIndex={-1} className="nx-page-title">{t('recordings.title')}</h1>
+          <p className="nx-page-subtitle">{t('recordings.stored_count', { count: records.total })}</p>
         </div>
       </div>
 
@@ -119,17 +128,16 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
             {policy.errors.days && <p role="alert" className="nx-error">{policy.errors.days}</p>}
           </form>
         )}
-        {failure && <p role="alert" className="nx-error">{failure}</p>}
         {pending_deletions > 0 && <p role="status" className="text-sm text-nx-muted">{t('recordings.pending', { count: pending_deletions })}</p>}
-        <div className="nx-card overflow-hidden">
+        <div className="nx-card overflow-x-auto">
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Caller</th>
-                <th>Destination</th>
-                <th>Duration</th>
-                <th>Date</th>
-                <th className="text-end pe-4">Play</th>
+                <th>{t('recordings.caller')}</th>
+                <th>{t('recordings.destination')}</th>
+                <th>{t('recordings.duration')}</th>
+                <th>{t('recordings.date')}</th>
+                <th className="text-end pe-4">{t('recordings.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -137,7 +145,7 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
                 <tr>
                   <td colSpan={5} className="text-center py-12 text-nx-muted">
                     <Mic className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    No recordings found.
+                    {t('recordings.empty')}
                   </td>
                 </tr>
               )}
@@ -151,17 +159,17 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
                     {can_access_media && (
                       <div className="flex items-center justify-end gap-2 pe-2">
                         {playing === r.id
-                          ? <audio controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label="Call recording" />
+                          ? <audio controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label={t('recordings.title')} />
                           : (
-                            <button className="nx-btn-ghost p-1.5" title="Play recording" onClick={() => setPlaying(r.id)}>
+                            <button className="nx-btn-ghost p-1.5" aria-label={t('recordings.play')} title={t('recordings.play')} onClick={() => setPlaying(r.id)}>
                               <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
                             </button>
                           )}
-                        <a href={`/call-center/recordings/${r.id}/media?download=1`} className="nx-btn-ghost p-1.5" title="Download">
+                        <a href={`/call-center/recordings/${r.id}/media?download=1`} className="nx-btn-ghost p-1.5" aria-label={t('recordings.download')} title={t('recordings.download')}>
                           <Download className="w-3.5 h-3.5" />
                         </a>
-                        <button className="nx-btn-ghost p-1.5" type="button" disabled={removing === r.id}
-                          aria-label={t('recordings.delete')} title={t('recordings.delete')} onClick={() => remove(r.id)}>
+                        <button className="nx-btn-ghost p-1.5" type="button"
+                          aria-label={t('recordings.delete')} title={t('recordings.delete')} onClick={() => { setFailed(false); setSelected(r.id); }}>
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -174,11 +182,16 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
 
           {records.last_page > 1 && (
             <div className="px-4 py-3 border-t border-nx flex items-center justify-between text-sm text-nx-muted">
-              <span>Page {records.current_page} / {records.last_page}</span>
+              <span>{t('recordings.page', { current: records.current_page, total: records.last_page })}</span>
             </div>
           )}
         </div>
       </div>
+      {selected && <DestructiveActionDialog title={t('recordings.delete')} body={t('recordings.confirm_delete')}
+        cancelLabel={t('common.cancel')} confirmLabel={t('recordings.delete')}
+        workingLabel={t('recordings.deleting')} retryLabel={t('recordings.retry_delete')}
+        working={removing} error={failed ? t('recordings.delete_failed') : undefined}
+        onCancel={() => setSelected(null)} onConfirm={() => void remove()} />}
     </AppLayout>
   );
 };

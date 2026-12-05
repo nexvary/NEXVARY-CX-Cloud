@@ -24,6 +24,7 @@ export FREESWITCH_ESL_PASSWORD="${QA_ESL_PASSWORD:-$(openssl rand -hex 24)}"
 
 qa_root="$(mktemp -d)"
 export FREESWITCH_CONF_DIR="$qa_root/freeswitch"
+export FREESWITCH_RECORDINGS_DIR="$qa_root/recordings"
 mkdir -p "$FREESWITCH_CONF_DIR/sip_profiles/external"
 app_pid=''
 cleanup() {
@@ -131,6 +132,16 @@ foreach (['en' => 'admin', 'ar' => 'admin', 'operator' => 'agent'] as $fixture =
         App\Models\Trunk::create([
             'tenant_id' => $tenant->id, 'name' => 'Synthetic gateway',
             'sip_host' => 'gateway.example.test', 'enabled' => false, 'register' => false,
+        ]);
+        $uuid = (string) Illuminate\Support\Str::uuid();
+        $directory = config('nexvary.freeswitch.recordings_dir').'/'.$tenant->id;
+        Illuminate\Support\Facades\File::ensureDirectoryExists($directory, 0700);
+        $recording = $directory.'/'.$uuid.'.wav';
+        file_put_contents($recording, 'RIFF'.pack('V', 4).'WAVE');
+        App\Models\CallRecord::create([
+            'tenant_id' => $tenant->id, 'uuid' => $uuid, 'recording_path' => $recording,
+            'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+            'duration_seconds' => 120, 'started_at' => now()->subDays(2),
         ]);
         App\Models\DeviceProvision::create([
             'tenant_id' => $tenant->id, 'device_type' => 'generic', 'enabled' => false,

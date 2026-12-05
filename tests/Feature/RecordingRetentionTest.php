@@ -84,6 +84,9 @@ it('audits authorized deletion and retries safe removal without following a syml
 
     $this->actingAs($this->staff)->deleteJson($url)->assertForbidden();
     $this->actingAs($this->foreignOwner)->deleteJson($url)->assertNotFound();
+    $this->assertDatabaseCount('recording_deletions', 0);
+    $this->assertDatabaseHas('call_records', ['id' => $record->id, 'recording_path' => $path]);
+    expect(is_link($path))->toBeTrue()->and(File::exists($outside))->toBeTrue();
     $this->actingAs($this->owner)->deleteJson($url)->assertAccepted()->assertJson(['status' => 'pending']);
     $this->get(route('call_center.recordings.media', $record))->assertNotFound();
     $this->artisan('nexvary:pbx:purge-recordings')->assertFailed();
@@ -103,4 +106,36 @@ it('audits authorized deletion and retries safe removal without following a syml
         ->and($audit->fresh()->completed_at)->not->toBeNull()
         ->and(File::exists($outside))->toBeTrue()
         ->and($record->fresh()->recording_path)->toBeNull();
+});
+
+
+it('matches web recording controls to media authorization without exposing storage paths', function () {
+    $record = ($this->makeRecording)($this->tenant, 0);
+    $foreign = ($this->makeRecording)($this->foreign, 0);
+    $listing = route('call_center.recordings');
+    $media = route('call_center.recordings.media', $record);
+    $before = $this->tenant->fresh()->settings;
+    $switch = $this->mock(\App\Services\PBX\FreeSwitchService::class);
+    $switch->shouldNotReceive('connect', 'api', 'bgapi');
+
+    $this->actingAs($this->staff)->get($listing)->assertInertia(fn ($page) => $page
+        ->where('can_access_media', false)->where('recording_retention_days', null)
+        ->where('recording_consent', null)->has('records.data', 1)
+        ->where('records.data.0.id', $record->id)->missing('records.data.0.recording_path'));
+    $this->getJson($media)->assertForbidden();
+    $this->patchJson(route('call_center.recordings.retention'), ['days' => 1])->assertForbidden();
+    $this->actingAs($this->foreignOwner)->getJson($media)->assertNotFound();
+    $this->assertTrue($this->tenant->fresh()->settings === $before);
+    $this->assertDatabaseCount('recording_deletions', 0);
+    expect(File::exists($record->recording_path))->toBeTrue()
+        ->and(File::exists($foreign->recording_path))->toBeTrue();
+
+    $this->actingAs($this->owner)->get($listing)->assertInertia(fn ($page) => $page
+        ->where('can_access_media', true)->has('records.data', 1)
+        ->where('records.data.0.id', $record->id)->missing('records.data.0.recording_path'));
+    $this->get($media, ['Range' => 'bytes=0-3'])->assertStatus(206)
+        ->assertHeader('Cache-Control', 'no-store, private');
+    $this->get(route('call_center.recordings.media', [$record, 'download' => 1]))->assertOk()
+        ->assertHeader('Content-Disposition', 'attachment; filename='.$record->uuid.'.wav');
+    $this->getJson(route('call_center.recordings.media', $foreign))->assertNotFound();
 });

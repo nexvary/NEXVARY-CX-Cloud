@@ -57,3 +57,29 @@ it('denies platform organization management to a tenant-bound mobile grant', fun
     auth()->forgetGuards();
     $this->withToken($authorized)->getJson('/api/mobile/v1/organizations')->assertOk()->assertJsonCount(2, 'data');
 });
+
+
+it('saves an organization profile only for the administrator bound to that organization', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create(['settings' => ['keep' => true]]);
+    $other = Tenant::factory()->create(['settings' => ['country' => 'CA']]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $platform = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('api', 'bgapi', 'connect');
+    $path = route('settings.organization.save');
+
+    $this->actingAs($member)->postJson($path, ['name' => 'Disallowed'])->assertForbidden();
+    $this->actingAs($platform)->withSession(['admin_selected_tenant_id' => $tenant->id])->postJson($path, [])
+        ->assertForbidden();
+    $this->assertDatabaseHas('tenants', ['id' => $tenant->id, 'name' => $tenant->name]);
+
+    $this->actingAs($admin)->post($path, [
+        'name' => 'Synthetic profile', 'tenant_id' => $other->id, 'country' => 'EG',
+        'timezone' => 'Africa/Cairo', 'locale' => 'ar',
+    ])->assertRedirect(route('settings.organization'));
+    $this->assertDatabaseHas('tenants', ['id' => $tenant->id, 'name' => 'Synthetic profile', 'timezone' => 'Africa/Cairo', 'locale' => 'ar']);
+    $this->assertDatabaseHas('tenants', ['id' => $other->id, 'name' => $other->name]);
+    expect($tenant->fresh()->settings)->toMatchArray(['country' => 'EG', 'keep' => true])
+        ->and($other->fresh()->settings)->toBe(['country' => 'CA']);
+});

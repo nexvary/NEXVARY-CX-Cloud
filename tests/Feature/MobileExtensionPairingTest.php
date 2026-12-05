@@ -448,6 +448,10 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         auth()->forgetGuards();
         $standard = $this->admin->createToken('synthetic-standard-mobile', ['mobile'])->plainTextToken;
         $this->withToken($standard)->getJson($endpoint)->assertForbidden();
+        auth()->forgetGuards();
+        $unrelatedGrant = $this->admin->createToken('synthetic-extension-grant', ['mobile', 'mobile.extensions.manage'])->plainTextToken;
+        $this->withToken($unrelatedGrant)->getJson($endpoint.'/'.$local->id.'/media')->assertForbidden();
+        expect(is_file($local->recording_path))->toBeTrue()->and(is_file($unrelated->recording_path))->toBeTrue();
     } finally {
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }

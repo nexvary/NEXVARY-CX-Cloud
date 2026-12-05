@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Server;
 
 use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
+use App\Models\Tenant;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
@@ -199,6 +200,8 @@ class ServerController extends Controller
 
     public function saveOrganization(Request $request): RedirectResponse
     {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403);
         $validated = $request->validate([
             'name'     => ['required', 'string', 'max:255'],
             'timezone' => ['nullable', 'string', 'max:100'],
@@ -206,22 +209,19 @@ class ServerController extends Controller
             'country'  => ['nullable', 'string', 'max:10'],
         ]);
 
-        $tenant = \App\Models\Tenant::find($request->user()->tenant_id);
-        if ($tenant) {
+        DB::transaction(function () use ($tenantId, $validated) {
+            $tenant = Tenant::query()->where('status', 'active')->lockForUpdate()->findOrFail($tenantId);
             $update = ['name' => $validated['name']];
-            if (!empty($validated['timezone'])) {
-                $update['timezone'] = $validated['timezone'];
-            }
-            if (!empty($validated['locale'])) {
-                $update['locale'] = $validated['locale'];
+            foreach (['timezone', 'locale'] as $field) {
+                if (!empty($validated[$field])) {
+                    $update[$field] = $validated[$field];
+                }
             }
             if (!empty($validated['country'])) {
-                $existing = $tenant->settings ?? [];
-                $existing['country'] = $validated['country'];
-                $update['settings'] = $existing;
+                $update['settings'] = array_replace($tenant->settings ?? [], ['country' => $validated['country']]);
             }
             $tenant->update($update);
-        }
+        });
 
         return redirect()->route('settings.organization')
                          ->with('success', 'Organization settings saved.');
