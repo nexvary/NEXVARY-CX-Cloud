@@ -39,7 +39,7 @@ it('restricts engine status to verified administrators', function () {
 
 it('keeps dashboard metrics available without exposing or querying live PBX data', function () {
     $service = $this->mock(FreeSwitchService::class);
-    foreach (['getStatus', 'readActiveCalls', 'readActiveCallCount', 'api', 'connect'] as $method) {
+    foreach (['getStatus', 'readChannels', 'readActiveCallCount', 'api', 'connect'] as $method) {
         $service->shouldNotReceive($method);
     }
 
@@ -54,12 +54,16 @@ it('limits live dashboard metrics to the current tenant and exports only safe sw
     $tenant = Tenant::factory()->create();
     $other = Tenant::factory()->create();
     $ownUuid = (string) Str::uuid();
+    $ownPeer = (string) Str::uuid();
     $foreignUuid = (string) Str::uuid();
     $service = $this->mock(FreeSwitchService::class);
     $service->shouldReceive('connect')->twice()->andReturn(true);
     $service->shouldReceive('disconnect')->times(4);
-    $service->shouldReceive('readActiveCalls')->twice()->andReturn([['uuid' => $ownUuid], ['uuid' => $foreignUuid]]);
+    $service->shouldReceive('readChannels')->twice()->andReturn([['uuid' => $ownUuid], ['uuid' => $ownPeer], ['uuid' => $foreignUuid]]);
     $service->shouldReceive('api')->with("uuid_getvar {$ownUuid} domain_name")->twice()->andReturn($tenant->sipDomain());
+    $service->shouldReceive('api')->with("uuid_getvar {$ownPeer} domain_name")->twice()->andReturn($tenant->sipDomain());
+    $service->shouldReceive('api')->with("uuid_getvar {$ownUuid} signal_bond")->twice()->andReturn($ownPeer);
+    $service->shouldReceive('api')->with("uuid_getvar {$ownPeer} signal_bond")->twice()->andReturn($ownUuid);
     $service->shouldReceive('api')->with("uuid_getvar {$foreignUuid} domain_name")->twice()->andReturn($other->sipDomain());
     $service->shouldReceive('getStatus')->twice()->andReturn([
         'connected' => true, 'version' => '1.10.11', 'raw' => 'private switch status', 'current_sessions' => 2,
@@ -76,7 +80,7 @@ it('limits live dashboard metrics to the current tenant and exports only safe sw
 it('reports unknown active calls while the PBX is offline', function () {
     config(['nexvary.freeswitch.fusionpbx' => false]);
     $service = $this->mock(FreeSwitchService::class);
-    $service->shouldReceive('connect', 'readActiveCalls')->never();
+    $service->shouldReceive('connect', 'readChannels')->never();
     $service->shouldReceive('disconnect')->once();
     $service->shouldReceive('getStatus')->once()->andReturn(['connected' => false]);
 
@@ -91,7 +95,7 @@ it('distinguishes an unavailable live call query from an observed idle switch', 
     $service->shouldReceive('connect')->twice()->andReturn(true);
     $service->shouldReceive('disconnect')->times(4);
     $service->shouldReceive('getStatus')->twice()->andReturn(['connected' => true]);
-    $service->shouldReceive('readActiveCalls')->twice()->andReturn(null, []);
+    $service->shouldReceive('readChannels')->twice()->andReturn(null, []);
 
     $this->actingAs(User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]));
     $this->getJson('/dashboard/metrics')->assertOk()->assertJsonPath('active_calls', null);

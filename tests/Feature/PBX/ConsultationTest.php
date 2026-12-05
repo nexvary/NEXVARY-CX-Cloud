@@ -31,7 +31,7 @@ it('requires the explicit consultation ability on the operator API before access
     'generic wildcard' => [['*']],
 ]);
 
-it('scopes consultations, rejects completion when ringing and observes both cancel and transfer', function () {
+it('scopes consultations, rejects completion when ringing and observes both cancel and transfer', function (string $surface) {
     config(['nexvary.installed' => true]);
     $tenant = Tenant::factory()->create();
     $other = Tenant::factory()->create();
@@ -97,12 +97,36 @@ it('scopes consultations, rejects completion when ringing and observes both canc
     });
     $this->app->instance(FreeSwitchService::class, $switch);
 
-    $start = "/call-center/live/{$operator}/consultations";
-    $this->actingAs($actor)->postJson($start, ['extension_id' => $foreign->id])->assertNotFound();
+    [$start, $prefix] = match ($surface) {
+        'web' => ["/call-center/live/{$operator}/consultations", '/call-center/live/consultations/'],
+        'api' => ["/api/v1/calls/{$operator}/consultations", '/api/v1/calls/consultations/'],
+        'mobile' => ["/api/mobile/v1/operator/calls/{$operator}/consultations", '/api/mobile/v1/operator/consultations/'],
+    };
+    $tokens = [];
+    $use = function (User $user) use ($surface, &$tokens): void {
+        if ($surface === 'web') {
+            $this->actingAs($user);
+            return;
+        }
+        if ($surface === 'mobile' && !$user->mfa_enabled) {
+            $user->update([
+                'mfa_enabled' => true,
+                'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString((new \PragmaRX\Google2FA\Google2FA)->generateSecretKey()),
+            ]);
+        }
+        $tokens[$user->id] ??= $user->createToken('consultation fixture', $surface === 'mobile'
+            ? ['mobile', 'mobile.calls.manage'] : ['calls.manage'])->plainTextToken;
+        auth()->forgetGuards();
+        $this->withToken($tokens[$user->id]);
+    };
+    $use($actor);
+    $this->postJson($start, ['extension_id' => $foreign->id])->assertNotFound();
     $pending = $this->postJson($start, ['extension_id' => $destination->id])->assertAccepted()->assertJsonPath('state', 'starting')->json('id');
-    $path = '/call-center/live/consultations/'.$pending;
-    $this->actingAs($outsider)->getJson($path)->assertNotFound();
-    $this->actingAs($actor)->getJson($path)->assertOk()->assertJsonPath('state', 'ringing');
+    $path = $prefix.$pending;
+    $use($outsider);
+    $this->getJson($path)->assertNotFound();
+    $use($actor);
+    $this->getJson($path)->assertOk()->assertJsonPath('state', 'ringing');
     $this->postJson($path.'/complete')->assertConflict();
     $this->postJson($start, ['extension_id' => $destination->id])->assertConflict();
     $answered = true;
@@ -113,12 +137,12 @@ it('scopes consultations, rejects completion when ringing and observes both canc
     $this->postJson($path.'/cancel')->assertOk()->assertJsonPath('state', 'restored');
 
     $pending = $this->postJson($start, ['extension_id' => $destination->id])->assertAccepted()->json('id');
-    $path = '/call-center/live/consultations/'.$pending;
+    $path = $prefix.$pending;
     $peers[$operator] = $target;
     $peers[$target] = $operator;
     $this->postJson($path.'/complete')->assertOk()->assertJsonPath('state', 'completed');
     expect($peers[$caller])->toBe($target)->and(Cache::has('pbx:consultation-start:'.$caller))->toBeFalse();
-});
+})->with(['web', 'api', 'mobile']);
 
 it('preserves an existing consultation across denied mutations by a different administrator', function (string $surface, bool $sameTenant) {
     config(['nexvary.installed' => true]);

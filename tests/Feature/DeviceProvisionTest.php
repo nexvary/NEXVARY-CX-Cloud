@@ -120,3 +120,66 @@ it('serves scoped generic SIP settings privately and revokes the previous URL', 
     $extension->update(['enabled' => false]);
     $this->get($replacement)->assertNotFound();
 });
+
+it('enforces ownership and capability before changing or deleting a provision', function (bool $mobile, string $action) {
+    [$tenant, $owner] = makeProvAdmin();
+    [, $foreign] = makeProvAdmin();
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    if ($mobile) {
+        foreach ([$owner, $foreign] as $admin) {
+            $admin->update([
+                'mfa_enabled' => true,
+                'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString((new \PragmaRX\Google2FA\Google2FA)->generateSecretKey()),
+            ]);
+        }
+    }
+    $record = DeviceProvision::create([
+        'tenant_id' => $tenant->id, 'device_type' => 'generic',
+        'provision_token_hash' => DeviceProvision::generateToken()['hash'],
+        'enabled' => true,
+    ]);
+    $this->mock(\App\Services\PBX\FreeSwitchService::class)->shouldNotReceive('connect');
+    $this->mock(\App\Services\PBX\FusionPbxConfigService::class);
+    $prefix = $mobile ? '/api/mobile/v1' : '/pbx';
+    $url = $prefix.'/device-provisions/'.$record->id.($action === 'rotate' ? '/regenerate-token' : '');
+    $before = DeviceProvision::withoutGlobalScopes()->findOrFail($record->id)->getRawOriginal();
+
+    $run = fn () => match ($action) {
+        'update' => $this->patchJson($url, ['device_type' => 'generic', 'enabled' => false]),
+        'delete' => $this->deleteJson($url),
+        'rotate' => $this->postJson($url),
+    };
+    if ($mobile) {
+        $this->withToken($owner->createToken('other module fixture', ['mobile', 'mobile.extensions.manage'])->plainTextToken);
+    } else {
+        $this->actingAs($member);
+    }
+    $run()->assertForbidden();
+    if ($mobile) {
+        auth()->forgetGuards();
+        $this->withToken($foreign->createToken('foreign provisioning fixture', ['mobile', 'mobile.provisioning.manage'])->plainTextToken);
+    } else {
+        $this->actingAs($foreign);
+    }
+    $run()->assertNotFound();
+    expect(DeviceProvision::withoutGlobalScopes()->findOrFail($record->id)->getRawOriginal())->toEqual($before);
+
+    if ($mobile) {
+        auth()->forgetGuards();
+        $this->withToken($owner->createToken('owner provisioning fixture', ['mobile', 'mobile.provisioning.manage'])->plainTextToken);
+    } else {
+        $this->actingAs($owner);
+    }
+    $response = $run();
+    if ($action === 'update') {
+        $response->assertStatus($mobile ? 200 : 302);
+        $this->assertDatabaseHas('device_provisions', ['id' => $record->id, 'enabled' => false]);
+    } elseif ($action === 'delete') {
+        $response->assertOk()->assertExactJson(['id' => $record->id]);
+        $this->assertDatabaseMissing('device_provisions', ['id' => $record->id]);
+    } else {
+        $response->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        expect(DeviceProvision::withoutGlobalScopes()->findOrFail($record->id)->getRawOriginal('provision_token_hash'))
+            ->not->toBe($before['provision_token_hash']);
+    }
+})->with([false, true])->with(['update', 'delete', 'rotate']);

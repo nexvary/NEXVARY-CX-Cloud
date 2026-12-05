@@ -60,6 +60,57 @@ class ActiveCallService
         }
     }
 
+    public function readCallCountForTenant(string $tenantId): ?int
+    {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
+            return null;
+        }
+
+        try {
+            $channels = $this->fs->readChannels();
+            if ($channels === null) {
+                return null;
+            }
+
+            $domain = $tenant->sipDomain();
+            $owned = [];
+            foreach ($channels as $channel) {
+                $uuid = $channel['uuid'] ?? null;
+                if (!is_string($uuid) || !Str::isUuid($uuid)) {
+                    return null;
+                }
+                $observedDomain = trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name"));
+                if ($observedDomain === '') {
+                    return null;
+                }
+                if ($observedDomain !== $domain) {
+                    continue;
+                }
+                $bond = trim((string) $this->fs->api("uuid_getvar {$uuid} signal_bond"));
+                if ($bond === '-ERR No such channel!') {
+                    continue;
+                }
+                if ($bond !== '_undef_' && !Str::isUuid($bond)) {
+                    return null;
+                }
+                $owned[$uuid] = $bond;
+            }
+
+            // Count a reciprocal bridge once, and a leg without an owned peer once.
+            $count = count($owned);
+            foreach ($owned as $uuid => $peer) {
+                if (strcmp($uuid, $peer) < 0 && ($owned[$peer] ?? null) === $uuid) {
+                    $count--;
+                }
+            }
+
+            return $count;
+        } finally {
+            $this->fs->disconnect();
+        }
+    }
+
     public function hangup(string $uuid, ?string $tenantId): bool
     {
         if ($tenantId === null || !Str::isUuid($uuid)) {

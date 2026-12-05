@@ -1,4 +1,27 @@
 {
+  "device_provision_list": {
+    "title": "Device provisioning",
+    "subtitle": "Manage SIP phone auto-provisioning",
+    "one_time_url": "Provision URL — shown once",
+    "empty": "No devices configured.",
+    "delete_title": "Delete device provisioning",
+    "delete_body": "This will also revoke the device’s provisioning URL.",
+    "rotate_title": "Regenerate token",
+    "rotate_body": "The previous provisioning URL will stop working.",
+    "working": "Applying…",
+    "retry": "Try again",
+    "failed": "The change could not be applied. Try again.",
+    "add": "Add device",
+    "add_first": "Add first device",
+    "mac": "MAC address",
+    "type": "Type",
+    "extension": "Extension",
+    "last_provisioned": "Last provisioned",
+    "status": "Status",
+    "actions": "Actions",
+    "copy": "Copy",
+    "never": "Never"
+  },
   "agents_page": {
     "title": "Call agents",
     "add": "Add agent",

@@ -90,7 +90,7 @@ class DeviceProvisionController extends Controller
     public function destroy(Request $request, DeviceProvision $deviceProvision): JsonResponse|RedirectResponse
     {
         $deviceProvision->delete();
-        if ($request->routeIs('mobile.device-provisions.*')) {
+        if ($request->expectsJson() || $request->routeIs('mobile.device-provisions.*')) {
             return response()->json(['id' => $deviceProvision->id]);
         }
         return redirect()->route('pbx.device-provisions.index')

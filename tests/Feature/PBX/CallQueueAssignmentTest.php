@@ -74,7 +74,16 @@ it('signs in only an eligible assigned agent and rolls back if allocation cannot
         ->andThrow(new Symfony\Component\HttpKernel\Exception\HttpException(503));
     $url = fn (CallAgent $member) => route('pbx.queues.agent-availability', [$queue, $member]);
 
-    $this->actingAs($admin)->patch($url($outside), ['available' => true])->assertNotFound();
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $outsideAdmin = User::factory()->create(['tenant_id' => $foreign->id]);
+    $outsideAdmin->assignRole(Role::findOrCreate('admin', 'web'));
+
+    $this->actingAs($member)->patchJson($url($agent), ['available' => true])->assertForbidden();
+    $this->actingAs($outsideAdmin)->patchJson($url($agent), ['available' => true])->assertNotFound();
+    $this->actingAs($admin);
+    expect($queue->agents()->findOrFail($agent->id)->pivot->status)->toBe('logged_out');
+
+    $this->patch($url($outside), ['available' => true])->assertNotFound();
     $this->patch($url($unassigned), ['available' => true])->assertNotFound();
     $this->patchJson($url($agent), ['available' => true])->assertStatus(409);
     $agent->update(['skill_level' => 4]);

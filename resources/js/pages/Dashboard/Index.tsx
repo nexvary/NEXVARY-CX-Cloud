@@ -18,7 +18,7 @@ interface Props {
         active_calls: number | null; available_trunks: number | null; unread_sms: number | null; today_call_minutes: number | null;
     };
     pbx_health: { connected: boolean; version?: string };
-    trunks: Trunk[];
+    trunks: Trunk[] | null;
     services: Services;
 }
 
@@ -124,7 +124,7 @@ const StatusDot: React.FC<{ ok: boolean }> = ({ ok }) => (
 
 // ── SIP Gateways Panel ────────────────────────────────────────────────────────
 
-const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, services }) => {
+const SipPanel: React.FC<{ trunks: Trunk[] | null; services: Services }> = ({ trunks, services }) => {
     const { t, i18n } = useTranslation();
     const isRtl = i18n.dir() === 'rtl';
     const NavArrow = isRtl ? ArrowLeft : ArrowRight;
@@ -150,7 +150,11 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
                     </Link>
                 </div>
 
-                {trunks.length === 0 ? (
+                {trunks === null ? (
+                    <p className="px-4 py-6 text-center text-xs" style={{ color: 'var(--nx-text-muted)' }}>
+                        {t('dashboard.service_unavailable')}
+                    </p>
+                ) : trunks.length === 0 ? (
                     <div className="px-4 py-6 text-center text-xs" style={{ color: 'var(--nx-text-muted)' }}>
                         {t('dashboard.not_configured')}
                     </div>

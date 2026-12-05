@@ -225,17 +225,10 @@ echo 'Observed two concurrent calls across two tenants for at least 60 seconds w
 
 phase=dashboard-active
 printf "Inbound journey phase %s.\n" "$phase"
-for site in a b; do
-    active_count=0
-    while read -r channel; do
-        [[ "$channel" =~ ^[a-f0-9-]{36}$ ]] || continue
-        if [[ "$(fs "uuid_getvar $channel domain_name")" == "ci-tenant-$site.pbx.test" ]]; then
-            active_count=$((active_count + 1))
-        fi
-    done < <(fs 'show calls as json' | jq -r '.rows[]?.uuid')
-    [[ "$active_count" -gt 0 ]]
-    journey dashboard "$site" "$active_count"
-done
+# The two known call pairs passed reciprocal-bridge and bidirectional RTP checks above.
+# Use those observations as the independent expected count instead of a second dashboard query.
+journey dashboard a 1
+journey dashboard b 1
 
 phase=hangup
 printf "Inbound journey phase %s.\n" "$phase"

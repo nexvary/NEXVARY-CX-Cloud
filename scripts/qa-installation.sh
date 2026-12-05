@@ -111,10 +111,30 @@ foreach (['en' => 'admin', 'ar' => 'admin', 'operator' => 'agent'] as $fixture =
         'locale' => $fixture === 'ar' ? 'ar' : 'en', 'password' => getenv('QA_V1_PASSWORD'),
     ]);
     $user->assignRole(Spatie\Permission\Models\Role::findOrCreate($role, 'web'));
+    if ($fixture === 'en') {
+        App\Models\Ticket::create([
+            'tenant_id' => $tenant->id, 'subject' => 'Synthetic open ticket', 'description' => 'Fixture',
+            'created_by' => $user->id, 'status' => 'open',
+        ]);
+        App\Models\SmsConversation::create([
+            'tenant_id' => $tenant->id, 'did_number' => '2025550180', 'contact_number' => '2025550175', 'status' => 'new',
+        ]);
+        foreach ([now(), now()->addHours(2)] as $startedAt) {
+            App\Models\CallRecord::create([
+                'tenant_id' => $tenant->id, 'uuid' => (string) Illuminate\Support\Str::uuid(),
+                'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+                'duration_seconds' => 120, 'started_at' => $startedAt,
+            ]);
+        }
+    }
     if ($role === 'admin') {
         App\Models\Trunk::create([
             'tenant_id' => $tenant->id, 'name' => 'Synthetic gateway',
             'sip_host' => 'gateway.example.test', 'enabled' => false, 'register' => false,
+        ]);
+        App\Models\DeviceProvision::create([
+            'tenant_id' => $tenant->id, 'device_type' => 'generic', 'enabled' => false,
+            'provision_token_hash' => App\Models\DeviceProvision::generateToken()['hash'],
         ]);
     }
 }

@@ -106,7 +106,11 @@ if ($action === 'dashboard') {
     abort_unless(ctype_digit($expected), 422);
     $dashboard = $app->make(DashboardController::class);
     $live = $dashboard->metrics($request('GET', []))->getData(true);
-    abort_unless($live['active_calls'] === (int) $expected && $live['pbx_status']['connected'], 500);
+    if ($live['active_calls'] !== (int) $expected || !$live['pbx_status']['connected']) {
+        fprintf(STDERR, "Inbound journey fixture failed dashboard observation for tenant %s: expected %d, observed %s.\n",
+            $site, (int) $expected, is_int($live['active_calls']) ? (string) $live['active_calls'] : 'unavailable');
+        exit(1);
+    }
 
     $stage = 'dashboard-persisted';
     $observation = now();

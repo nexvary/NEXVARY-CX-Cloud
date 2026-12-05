@@ -73,6 +73,15 @@ try {
         assert.ok(await page.getByText(copy.available, { exact: true }).first().isVisible());
 
         const strings = JSON.parse(readFileSync(new URL(`../lang/${locale}/messages.json`, import.meta.url), 'utf8'));
+        const observed = locale === 'en' ? 1 : 0;
+        for (const [label, value] of [
+            [`● ${strings.dashboard.active_calls}`, copy.available],
+            [strings.dashboard.today_calls, observed],
+            [`● ${strings.dashboard.unread_sms}`, observed],
+            [`● ${strings.dashboard.open_tickets}`, observed],
+        ]) {
+            await page.getByText(`${label} ${value}`, { exact: true }).waitFor();
+        }
         const live = strings.live_calls;
         const syntheticCalls = Array.from({ length: 14 }, (_, index) => ({
             uuid: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
@@ -273,7 +282,54 @@ try {
         await page.reload();
         await page.getByText(strings.agents_page.empty, { exact: true }).waitFor();
         assert.equal(deleteRequests, 2, 'A retry must make exactly one new request.');
-        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, gateway, agent and live-call workflows, navigation search, keyboard focus, modal contrast and synthetic failure recovery.`);
+        await page.goto('/pbx/device-provisions');
+        const deviceCopy = strings.device_provision_list;
+        for (const action of ['rotate', 'delete']) {
+            const title = deviceCopy[action + '_title'];
+            const opener = page.getByRole('button', { name: title, exact: true });
+            const dialog = page.getByRole('dialog', { name: title });
+            const method = action === 'rotate' ? 'POST' : 'DELETE';
+            const actionRoute = action === 'rotate'
+                ? '**/pbx/device-provisions/*/regenerate-token' : '**/pbx/device-provisions/*';
+            let requests = 0;
+            const routeAction = async route => {
+                if (route.request().method() !== method) return route.continue();
+                requests++;
+                if (requests === 1) return route.fulfill({ status: 503, json: { message: 'Synthetic provisioning failure' } });
+                return route.continue();
+            };
+            await page.route(actionRoute, routeAction);
+            for (const width of [390, 1440]) {
+                await page.setViewportSize({ width, height: 900 });
+                await opener.focus();
+                await page.keyboard.press('Enter');
+                await dialog.waitFor();
+                await checkViewport(page);
+                await page.keyboard.press('Escape');
+                await dialog.waitFor({ state: 'hidden' });
+                assert.ok(await opener.evaluate(el => el === document.activeElement), 'Cancel must restore focus.');
+            }
+            assert.equal(requests, 0);
+            await opener.click();
+            await dialog.getByRole('button', { name: action === 'rotate' ? title : strings.common.delete, exact: true }).click();
+            await dialog.getByRole('alert').filter({ hasText: deviceCopy.failed }).waitFor();
+            const retried = page.waitForResponse(response => response.request().method() === method &&
+                new URL(response.url()).pathname.startsWith('/pbx/device-provisions/') && response.ok());
+            await dialog.getByRole('button', { name: deviceCopy.retry }).click();
+            await retried;
+            await dialog.waitFor({ state: 'hidden' });
+            assert.equal(requests, 2);
+            await page.unroute(actionRoute, routeAction);
+            if (action === 'rotate') {
+                await page.getByText(deviceCopy.one_time_url, { exact: true }).waitFor();
+            } else {
+                await page.getByText(deviceCopy.empty, { exact: true }).waitFor();
+                await page.getByText(deviceCopy.one_time_url, { exact: true }).waitFor({ state: 'hidden' });
+                await page.reload();
+                await page.getByText(deviceCopy.empty, { exact: true }).waitFor();
+            }
+        }
+        console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, dashboard, gateway, agent, provisioning and live-call workflows, navigation search, keyboard focus, modal contrast and synthetic failure recovery.`);
         await context.close();
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });

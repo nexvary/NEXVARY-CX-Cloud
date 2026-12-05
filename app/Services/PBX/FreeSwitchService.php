@@ -166,7 +166,17 @@ class FreeSwitchService
 
     public function readActiveCalls(): ?array
     {
-        $raw = $this->api('show calls as json');
+        return $this->readRows('show calls as json');
+    }
+
+    public function readChannels(): ?array
+    {
+        return $this->readRows('show channels as json');
+    }
+
+    private function readRows(string $command): ?array
+    {
+        $raw = $this->api($command);
         if (!$raw) {
             return null;
         }

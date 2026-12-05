@@ -553,3 +553,48 @@ it('preserves legacy extension identity and routing through the billing-column m
     expect($snapshot())->toBe($legacyRows);
     $migration->up();
 });
+
+it('leaves extension state and switch configuration untouched when administration is denied', function (
+    string $method, string $surface, string $action, array $payload,
+) {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $owner = User::factory()->create(['tenant_id' => $this->tenant->id, 'mfa_enabled' => true]);
+    $owner->assignRole(Role::findOrCreate('admin', 'web'));
+    $member = User::factory()->create(['tenant_id' => $this->tenant->id, 'mfa_enabled' => true]);
+    $foreignTenant = Tenant::factory()->create();
+    $foreign = User::factory()->create(['tenant_id' => $foreignTenant->id, 'mfa_enabled' => true]);
+    $foreign->assignRole(Role::findOrCreate('admin', 'web'));
+    $prefix = $surface === 'mobile' ? '/api/mobile/v1/extensions' : '/pbx/extensions';
+    $url = $prefix.'/'.$this->extension->id.$action;
+    $snapshot = DB::table('extensions')->where('id', $this->extension->id)->first();
+    $xml = $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain);
+
+    // The controller may resolve the service but no denied request may invoke it.
+    $this->app->instance(ExtensionService::class, Mockery::mock(ExtensionService::class));
+    if ($surface === 'mobile') {
+        $grant = ['mobile', 'mobile.extensions.manage'];
+        $this->withToken($member->createToken('member-fixture', $grant)->plainTextToken)
+            ->json($method, $url, $payload)->assertUnauthorized();
+        auth()->forgetGuards();
+        $this->withToken($owner->createToken('unrelated-fixture', ['mobile', 'mobile.trunks.manage'])->plainTextToken)
+            ->json($method, $url, $payload)->assertForbidden();
+        auth()->forgetGuards();
+        $this->withToken($foreign->createToken('foreign-fixture', $grant)->plainTextToken)
+            ->json($method, $url, $payload)->assertNotFound();
+    } else {
+        $this->actingAs($member)->json($method, $url, $payload)->assertForbidden();
+        $this->actingAs($foreign)->json($method, $url, $payload)->assertNotFound();
+    }
+
+    $this->assertTrue($snapshot == DB::table('extensions')->where('id', $this->extension->id)->first());
+    $this->assertTrue($xml === $this->configWriter->snapshotExtensionConfig($this->extension, $this->domain));
+})->with([
+    'web edit' => ['PATCH', 'web', '', ['description' => 'Synthetic edited extension']],
+    'web remove' => ['DELETE', 'web', '', []],
+    'web enablement' => ['POST', 'web', '/enabled', ['enabled' => false]],
+    'web do not disturb' => ['POST', 'web', '/dnd', ['enabled' => true]],
+    'web forwarding' => ['POST', 'web', '/forward', ['enabled' => true, 'number' => '1102']],
+    'web registration status' => ['GET', 'web', '/status', []],
+    'mobile enablement' => ['POST', 'mobile', '/enabled', ['enabled' => false]],
+    'mobile forwarding' => ['POST', 'mobile', '/forward', ['enabled' => true, 'number' => '1102']],
+]);

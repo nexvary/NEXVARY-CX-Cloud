@@ -184,8 +184,8 @@ it('reconciles selected organization metrics with persisted records and marks a 
     $switch->shouldReceive('getStatus')->times(3)->andReturn(['connected' => true]);
     $switch->shouldReceive('disconnect')->times(3);
     $calls = Mockery::mock(\App\Services\PBX\ActiveCallService::class);
-    $calls->shouldReceive('readCallsForTenant')->with($selected->id)->twice()->andReturn(null, []);
-    $calls->shouldReceive('readCallsForTenant')->with($other->id)->once()->andReturn([['uuid' => (string) \Illuminate\Support\Str::uuid()]]);
+    $calls->shouldReceive('readCallCountForTenant')->with($selected->id)->twice()->andReturn(null, 0);
+    $calls->shouldReceive('readCallCountForTenant')->with($other->id)->once()->andReturn(1);
     $this->app->instance(\App\Services\PBX\FreeSwitchService::class, $switch);
     $this->app->instance(\App\Services\PBX\ActiveCallService::class, $calls);
 
@@ -214,4 +214,37 @@ it('reconciles selected organization metrics with persisted records and marks a 
         ->where('stats.active_calls', 1)
         ->where('services.redis', false)
         ->has('recent_calls', 0));
+});
+
+it('keeps unaffected cards readable when dashboard sources fail and restores their counts on retry', function () {
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    \App\Models\Ticket::create([
+        'tenant_id' => $tenant->id, 'subject' => 'Synthetic ticket', 'description' => 'Fixture',
+        'created_by' => $user->id, 'status' => 'open',
+    ]);
+    \App\Models\CallRecord::create([
+        'tenant_id' => $tenant->id, 'uuid' => (string) \Illuminate\Support\Str::uuid(),
+        'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+        'duration_seconds' => 120, 'started_at' => now(),
+    ]);
+    $connection = \Illuminate\Support\Facades\DB::connection();
+    $failing = true;
+    $connection->beforeExecuting(function (string $sql, array $bindings) use ($connection, &$failing): void {
+        if ($failing && (str_contains($sql, '"call_records"') || str_contains($sql, '"trunks"'))) {
+            throw new \Illuminate\Database\QueryException($connection->getName(), $sql, $bindings, new \PDOException('Synthetic read failure'));
+        }
+    });
+
+    $this->actingAs($user)->get('/dashboard')->assertOk()->assertInertia(fn ($page) => $page
+        ->where('stats.calls_today', null)->where('stats.today_call_minutes', null)
+        ->where('stats.open_tickets', 1)->where('stats.unread_sms', 0)
+        ->where('trunks', null)->has('recent_calls', 0)->has('call_volume_chart', 0));
+    $this->getJson('/dashboard/metrics')->assertOk()->assertJsonPath('calls_1h', null);
+
+    $failing = false;
+    $this->get('/dashboard')->assertInertia(fn ($page) => $page
+        ->where('stats.calls_today', 1)->where('stats.today_call_minutes', 2)
+        ->where('stats.open_tickets', 1)->has('trunks', 0)->has('recent_calls', 1));
+    $this->getJson('/dashboard/metrics')->assertOk()->assertJsonPath('calls_1h', 1);
 });
