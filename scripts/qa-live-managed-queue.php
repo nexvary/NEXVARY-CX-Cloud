@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\PBX\CallAgentController;
 use App\Http\Controllers\PBX\CallQueueController;
 use App\Models\CallAgent;
 use App\Models\CallQueue;
@@ -65,13 +66,13 @@ if ($argv[1] === 'setup') {
     $stage = 'create-queue';
     $queue = CallQueue::create([
         'tenant_id' => $tenant->id, 'name' => 'Synthetic managed allocation probe', 'extension' => '3291',
-        'strategy' => CallQueue::MANAGED_STRATEGY, 'timeout' => 30, 'enabled' => true,
+        'strategy' => CallQueue::MANAGED_STRATEGY, 'minimum_agent_skill' => 2, 'timeout' => 30, 'enabled' => true,
     ]);
     $stage = 'attach-agents';
     foreach ([$normal, $extra] as $index => $extension) {
         $agent = CallAgent::create([
             'tenant_id' => $tenant->id, 'name' => $names[$index], 'extension_id' => $extension->id,
-            'status' => 'available', 'enabled' => true,
+            'status' => 'available', 'skill_level' => $index + 1, 'enabled' => true,
         ]);
         $queue->agents()->attach($agent->id, [
             'tenant_id' => $tenant->id, 'status' => 'logged_out', 'priority' => $index + 1,
@@ -84,11 +85,38 @@ if ($argv[1] === 'setup') {
 }
 
 $stage = 'presence';
-if ($argv[1] !== 'presence' || !$queue || !in_array($argv[2] ?? '', ['0', '1'], true)
-    || !in_array($argv[3] ?? '', ['login', 'logout'], true)) {
+[$action, $index, $value] = array_slice($argv, 1);
+if (!$queue || !in_array($index, ['0', '1'], true)) {
     throw new InvalidArgumentException('Invalid managed queue fixture action.');
 }
-$agent = $queue->agents()->where('call_agents.name', $names[(int) $argv[2]])->sole();
-$request = Request::create('/synthetic-queue', 'PATCH', ['available' => $argv[3] === 'login']);
+$agent = $queue->agents()->where('call_agents.name', $names[(int) $index])->sole();
+if ($action === 'qualify' && $value === 'on_break') {
+    $request = Request::create('/synthetic-agent', 'PATCH', [
+        'name' => $agent->name, 'skill_level' => 2, 'status' => $value,
+    ]);
+    $request->setUserResolver(fn () => $actor);
+    $app->make(CallAgentController::class)->update($request, $agent);
+    exit;
+}
+if ($action === 'status' && $value === 'available') {
+    $request = Request::create('/synthetic-agent', 'PATCH', ['status' => $value]);
+    $request->setUserResolver(fn () => $actor);
+    $app->make(CallAgentController::class)->setStatus($request, $agent);
+    exit;
+}
+if ($action !== 'presence' || !in_array($value, ['login', 'logout', 'ineligible'], true)) {
+    throw new InvalidArgumentException('Invalid managed queue fixture action.');
+}
+$request = Request::create('/synthetic-queue', 'PATCH', ['available' => $value !== 'logout']);
 $request->setUserResolver(fn () => $actor);
-$app->make(CallQueueController::class)->setAgentAvailability($request, $queue, $agent);
+try {
+    $app->make(CallQueueController::class)->setAgentAvailability($request, $queue, $agent);
+} catch (HttpExceptionInterface $failure) {
+    if ($value !== 'ineligible' || $failure->getStatusCode() !== 409) {
+        throw $failure;
+    }
+    exit;
+}
+if ($value === 'ineligible') {
+    throw new RuntimeException('An ineligible agent was signed in.');
+}

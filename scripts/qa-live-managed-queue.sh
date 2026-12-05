@@ -73,6 +73,7 @@ primary_pid=${pids[-1]}
 endpoint a 5298 5271 6854 660
 alternate_pid=${pids[-1]}
 
+fixture presence 0 ineligible
 call_queue 5272 6858
 wait_members 1
 [[ ! "$(fs "uuid_getvar $caller signal_bond")" =~ ^[0-9a-f-]{36}$ ]]
@@ -82,6 +83,9 @@ expect_agent 5298
 wait "$caller_pid"
 wait "$alternate_pid"
 fixture presence 1 logout
+fixture qualify 0 on_break
+fixture presence 0 ineligible
+fixture status 0 available
 fixture presence 0 login
 
 call_queue 5273 6862
@@ -97,7 +101,7 @@ wait_members 1
 wait "$caller_pid"
 wait_members 0
 [[ "$(fs "uuid_exists $caller")" == false ]]
-echo 'Two managed agents received calls only when signed in. An abandoned caller left the queue.'
+echo 'Below-threshold and on-break agents were denied. Qualified, available agents received calls after sign-in. An abandoned caller left the queue.'
 
 fixture presence 0 login
 if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then

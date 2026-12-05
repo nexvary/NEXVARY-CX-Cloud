@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BillingAccount;
+use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\RateTable;
 use App\Models\Tenant;
@@ -15,7 +16,7 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
     config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
     $policy = ['outbound_policy' => ['allowed_prefixes' => ['99'], 'denied_prefixes' => ['998'],
         'concurrent_limit' => 1, 'maximum_seconds' => 60, 'reserve_spending' => true]];
-    $tenant = Tenant::factory()->create(['settings' => $policy]);
+    $tenant = Tenant::factory()->create(['settings' => $policy, 'slug' => 'synthetic-admission']);
     $foreign = Tenant::factory()->create(['settings' => $policy]);
     $rate = RateTable::create(['name' => 'Synthetic allowance', 'currency' => 'USD', 'enabled' => true]);
     $rate->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.25'])
@@ -47,4 +48,35 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
     expect($local->call_uuid)->toBe($uuid)->and($local->destination)->toBe('+9911')
         ->and((string) $local->reserved_amount)->toBe('0.350000');
     expect(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->count())->toBe(1);
+
+    $cdrSecret = Str::random(48);
+    $start = now()->subMinute()->timestamp;
+    $end = $start + 60;
+    $domain = $tenant->sipDomain();
+    Domain::create(['tenant_id' => $tenant->id, 'name' => $domain, 'type' => 'sip', 'enabled' => true]);
+    $xml = <<<XML
+<cdr><variables>
+  <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name>
+  <nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+  <nexvary_admission_attempted>true</nexvary_admission_attempted><sip_auth_realm>{$domain}</sip_auth_realm>
+  <sip_auth_username>Sales-01</sip_auth_username><destination_number>+9911</destination_number>
+  <start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch>
+  <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+</variables></cdr>
+XML;
+    $deliver = fn () => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $cdrSecret, 'CONTENT_TYPE' => 'application/xml',
+    ], content: $xml);
+    config(['nexvary.freeswitch.cdr_secret' => '']);
+    $deliver()->assertServiceUnavailable();
+    $post(['call' => (string) Str::uuid()])->assertForbidden()->assertContent('NX-DENY:concurrency');
+    expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->toBeNull();
+
+    config(['nexvary.freeswitch.cdr_secret' => $cdrSecret]);
+    $deliver()->assertOk();
+    $deliver()->assertOk();
+    expect(DB::table('call_records')->where('uuid', $uuid)->count())->toBe(1)
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()
+        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe(1);
 });
