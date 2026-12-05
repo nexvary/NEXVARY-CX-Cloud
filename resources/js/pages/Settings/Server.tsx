@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePoll } from '@inertiajs/react';
 import {
   Server, Cpu, HardDrive, Database, Activity, RefreshCw,
   CheckCircle, XCircle
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
-interface Metrics {
+interface HostMetrics {
   cpu_percent: number;
   load_avg: number[];
   ram_total_kb: number;
@@ -15,12 +16,16 @@ interface Metrics {
   disk_total_gb: number;
   disk_used_gb: number;
   disk_percent: number;
+  php_version: string;
+  os: string;
+}
+
+interface Metrics {
   postgresql: boolean;
   redis: boolean;
   freeswitch: boolean;
-  php_version: string;
-  os: string;
   timestamp: string;
+  host?: HostMetrics;
 }
 
 interface PbxStatus {
@@ -28,11 +33,19 @@ interface PbxStatus {
   version?: string;
   current_sessions?: number;
   peak_sessions?: number;
+  active_calls?: number | null;
 }
 
 interface Props {
+  fusionPbx: boolean;
+  canRestart: boolean;
   pbx: PbxStatus;
   metrics: Metrics;
+  monitoring: {
+    stale: boolean;
+    checked_at: string | null;
+    services: Record<string, { up: boolean; alert: { id: string; opened_at: string; recovered_at: string | null } | null }>;
+  } | null;
 }
 
 const GaugeBar: React.FC<{ label: string; value: number; total?: string }> = ({ label, value, total }) => {
@@ -74,7 +87,11 @@ const StatusChip: React.FC<{ ok: boolean; label: string }> = ({ ok, label }) => 
   </div>
 );
 
-const ServerHealth: React.FC<Props> = ({ pbx, metrics }) => {
+const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, monitoring }) => {
+  const { t, i18n } = useTranslation();
+  const arabic = i18n.language.startsWith('ar');
+  const serviceNames: Record<string, string> = { postgresql: 'PostgreSQL', redis: 'Redis', freeswitch: 'FreeSWITCH ESL' };
+  usePoll(5000, { only: ['pbx', 'metrics', 'monitoring'] }, { autoStart: fusionPbx });
   const [restarting, setRestarting] = useState(false);
 
   const handleRestart = () => {
@@ -85,8 +102,7 @@ const ServerHealth: React.FC<Props> = ({ pbx, metrics }) => {
     });
   };
 
-  const ramTotalGb = (metrics.ram_total_kb / 1048576).toFixed(1);
-  const ramUsedGb  = (metrics.ram_used_kb / 1048576).toFixed(1);
+  const host = metrics.host;
 
   return (
     <AppLayout title="Server Health">
@@ -96,7 +112,7 @@ const ServerHealth: React.FC<Props> = ({ pbx, metrics }) => {
         <div>
           <h1 className="nx-page-title">Server Health</h1>
           <p className="nx-page-subtitle">
-            Live system metrics — last updated {new Date(metrics.timestamp).toLocaleTimeString()}
+            {host ? 'Live system metrics' : 'Service availability'} — last updated {new Date(metrics.timestamp).toLocaleTimeString()}
           </p>
         </div>
         <button
@@ -120,44 +136,58 @@ const ServerHealth: React.FC<Props> = ({ pbx, metrics }) => {
             <StatusChip ok={metrics.redis} label="Redis" />
             <StatusChip ok={metrics.freeswitch} label="FreeSWITCH ESL" />
           </div>
+          {monitoring && <div className="mt-4 text-sm space-y-2" aria-live="polite">
+            {monitoring.stale && <p>{arabic ? 'قراءة المراقبة غير متاحة أو قديمة.' : 'The monitoring sample is unavailable or stale.'}</p>}
+            {Object.entries(monitoring.services).map(([key, service]) => {
+              if (!service.alert) return null;
+              const name = serviceNames[key] ?? key;
+              const recovered = service.alert.recovered_at;
+              return <p key={service.alert.id}>
+                {name} · {recovered ? (arabic ? 'عادت الخدمة' : 'Recovered') : (arabic ? 'انقطاع مرصود' : 'Outage detected')} ·{' '}
+                <time dateTime={recovered ?? service.alert.opened_at}>{new Date(recovered ?? service.alert.opened_at).toLocaleString()}</time>
+              </p>;
+            })}
+          </div>}
         </div>
 
         {/* Resource Gauges */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="nx-card p-5 space-y-5">
-            <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-              <Cpu className="w-4 h-4" style={{ color: 'var(--nx-info)' }} />
-              Compute
-            </h2>
-            <GaugeBar label="CPU Usage" value={metrics.cpu_percent} />
-            <div className="text-xs text-nx-muted">
-              Load avg: {metrics.load_avg.join(' / ')}
+          {host && <>
+            <div className="nx-card p-5 space-y-5">
+              <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
+                <Cpu className="w-4 h-4" style={{ color: 'var(--nx-info)' }} />
+                Compute
+              </h2>
+              <GaugeBar label="CPU Usage" value={host.cpu_percent} />
+              <div className="text-xs text-nx-muted">
+                Load avg: {host.load_avg.join(' / ')}
+              </div>
             </div>
-          </div>
 
-          <div className="nx-card p-5 space-y-5">
-            <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-              <Server className="w-4 h-4" style={{ color: 'var(--nx-warning)' }} />
-              Memory
-            </h2>
-            <GaugeBar
-              label="RAM"
-              value={metrics.ram_percent}
-              total={`${ramUsedGb} / ${ramTotalGb} GB`}
-            />
-          </div>
+            <div className="nx-card p-5 space-y-5">
+              <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
+                <Server className="w-4 h-4" style={{ color: 'var(--nx-warning)' }} />
+                Memory
+              </h2>
+              <GaugeBar
+                label="RAM"
+                value={host.ram_percent}
+                total={`${(host.ram_used_kb / 1048576).toFixed(1)} / ${(host.ram_total_kb / 1048576).toFixed(1)} GB`}
+              />
+            </div>
 
-          <div className="nx-card p-5 space-y-5">
-            <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-              <HardDrive className="w-4 h-4" style={{ color: 'var(--nx-info)' }} />
-              Storage
-            </h2>
-            <GaugeBar
-              label="Disk ( / )"
-              value={metrics.disk_percent}
-              total={`${metrics.disk_used_gb} / ${metrics.disk_total_gb} GB`}
-            />
-          </div>
+            <div className="nx-card p-5 space-y-5">
+              <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
+                <HardDrive className="w-4 h-4" style={{ color: 'var(--nx-info)' }} />
+                Storage
+              </h2>
+              <GaugeBar
+                label="Disk ( / )"
+                value={host.disk_percent}
+                total={`${host.disk_used_gb} / ${host.disk_total_gb} GB`}
+              />
+            </div>
+          </>}
 
           {/* FreeSWITCH Details */}
           <div className="nx-card p-5">
@@ -169,9 +199,15 @@ const ServerHealth: React.FC<Props> = ({ pbx, metrics }) => {
               <div className="flex justify-between">
                 <span className="text-nx-muted">Status</span>
                 <span className={pbx.connected ? 'text-green-400' : 'text-red-400'}>
-                  {pbx.connected ? 'Connected' : 'Unreachable'}
+                  {fusionPbx ? t(pbx.connected ? 'fusionpbx.connected' : 'fusionpbx.unreachable') : (pbx.connected ? 'Connected' : 'Unreachable')}
                 </span>
               </div>
+              {fusionPbx && host && (
+                <div className="flex justify-between">
+                  <span className="text-nx-muted">{t('fusionpbx.active_calls')}</span>
+                  <span className="text-nx-primary">{pbx.active_calls ?? t('fusionpbx.count_unavailable')}</span>
+                </div>
+              )}
               {pbx.version && (
                 <div className="flex justify-between">
                   <span className="text-nx-muted">Version</span>
@@ -191,33 +227,37 @@ const ServerHealth: React.FC<Props> = ({ pbx, metrics }) => {
                 </div>
               )}
             </div>
-            <div className="mt-4 pt-4 border-t border-nx">
-              <button
-                onClick={handleRestart}
-                disabled={restarting}
-                className="nx-btn-danger w-full text-xs py-1.5"
-              >
-                {restarting ? <span className="nx-spinner me-2" /> : null}
-                Restart FreeSWITCH
-              </button>
-            </div>
+            {fusionPbx ? (
+              <p className="mt-4 pt-4 border-t border-nx text-sm text-nx-muted">{t('fusionpbx.managed')}</p>
+            ) : canRestart ? (
+              <div className="mt-4 pt-4 border-t border-nx">
+                <button
+                  onClick={handleRestart}
+                  disabled={restarting}
+                  className="nx-btn-danger w-full text-xs py-1.5"
+                >
+                  {restarting ? <span className="nx-spinner me-2" /> : null}
+                  Restart FreeSWITCH
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
         {/* System Info */}
-        <div className="nx-card p-5">
+        {host && <div className="nx-card p-5">
           <h2 className="text-sm font-semibold text-nx-primary mb-3">System Information</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
             <div>
               <p className="text-nx-muted text-xs uppercase tracking-wider mb-1">OS</p>
-              <p className="text-nx-primary font-mono text-xs">{metrics.os}</p>
+              <p className="text-nx-primary font-mono text-xs">{host.os}</p>
             </div>
             <div>
               <p className="text-nx-muted text-xs uppercase tracking-wider mb-1">PHP Version</p>
-              <p className="text-nx-primary font-mono">{metrics.php_version}</p>
+              <p className="text-nx-primary font-mono">{host.php_version}</p>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
     </AppLayout>
   );

@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\SipProfile;
 use App\Services\PBX\SipProfileService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,16 +31,35 @@ class SipProfileController extends Controller
         ]);
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public function mobileIndex(Request $request): JsonResponse
+    {
+        $tenantId = $request->user()->tenant_id;
+        abort_if($tenantId === null, 403);
+        $profiles = SipProfile::forTenant($tenantId)->orderBy('name')->orderBy('id')->paginate(25);
+        $profiles->through($this->mobileProfile(...));
+
+        return response()->json($profiles->toArray() + ['default_codecs' => SipProfile::defaultCodecs()]);
+    }
+
+    public function store(Request $request): JsonResponse|RedirectResponse
     {
         $validated = $this->validateProfile($request);
         $validated['tenant_id'] = $request->user()->tenant_id;
         $validated['codecs'] = $validated['codecs'] ?? SipProfile::defaultCodecs();
+        $validated['enabled'] = false;
 
-        SipProfile::create($validated);
+        $profile = SipProfile::create($validated)->refresh();
+        if ($request->routeIs('mobile.sip-profiles.*')) {
+            return response()->json($this->mobileProfile($profile), 201);
+        }
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_created'));
+    }
+
+    public function show(SipProfile $sipProfile): Response
+    {
+        return $this->edit($sipProfile);
     }
 
     public function edit(SipProfile $sipProfile): Response
@@ -51,24 +70,24 @@ class SipProfileController extends Controller
         ]);
     }
 
-    public function update(Request $request, SipProfile $sipProfile): \Illuminate\Http\RedirectResponse
+    public function update(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse
     {
         $validated = $this->validateProfile($request);
-        $sipProfile->update($validated);
-
-        // Re-write the config file if the profile is active
-        if ($sipProfile->enabled) {
-            $this->profiles->write($sipProfile->fresh());
+        $this->profiles->update($sipProfile, $validated);
+        if ($request->routeIs('mobile.sip-profiles.*')) {
+            return response()->json($this->mobileProfile($sipProfile->refresh()));
         }
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_updated'));
     }
 
-    public function destroy(SipProfile $sipProfile): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse
     {
-        $this->profiles->deactivate($sipProfile);
-        $sipProfile->delete();
+        $this->profiles->delete($sipProfile);
+        if ($request->routeIs('mobile.sip-profiles.*')) {
+            return response()->json(['id' => $sipProfile->id]);
+        }
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_deleted'));
@@ -89,6 +108,15 @@ class SipProfileController extends Controller
     public function status(SipProfile $sipProfile): JsonResponse
     {
         return response()->json($this->profiles->getStatus($sipProfile));
+    }
+
+    private function mobileProfile(SipProfile $profile): array
+    {
+        return $profile->only([
+            'id', 'name', 'type', 'enabled', 'sip_port', 'sip_ip', 'rtp_ip', 'ext_sip_ip', 'ext_rtp_ip',
+            'nat_enabled', 'rtp_timeout', 'rtp_hold_timeout', 'codecs', 'tls_enabled', 'tls_port', 'srtp_mode',
+            'aggressive_nat_detection',
+        ]);
     }
 
     private function validateProfile(Request $request): array

@@ -5,6 +5,24 @@
 
 @import "tailwindcss";
 
+@font-face {
+  font-family: Amiri;
+  src: url('../fonts/amiri/regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: Amiri;
+  src: url('../fonts/amiri/bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 /* ── Design Tokens ─────────────────────────────────────────────────────────── */
 :root {
   /* Backgrounds — deep gloss black */
@@ -133,6 +151,10 @@
     font-family: var(--nx-font-arabic), var(--nx-font-sans);
   }
 
+  html:lang(ar) {
+    font-family: Amiri, var(--nx-font-sans);
+  }
+
   body { background-color: var(--nx-bg-base); color: var(--nx-text-primary); }
 
   ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -246,7 +268,7 @@
 
   .nx-btn-danger {
     color: #fff;
-    background: var(--nx-error);
+    background: var(--nx-crimson-dark);
     border: 1px solid #dc2626;
   }
 

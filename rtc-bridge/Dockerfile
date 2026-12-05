@@ -7,10 +7,10 @@ RUN useradd --system --uid 1002 --no-create-home --shell /sbin/nologin rtcbridge
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY --chown=rtcbridge package.json package-lock.json ./
 RUN npm ci --omit=dev --quiet
 
-COPY src/ ./src/
+COPY --chown=rtcbridge src/ ./src/
 
 # Simple Node.js healthcheck that hits the /health endpoint
 RUN printf 'import http from "node:http";\n\

@@ -35,6 +35,38 @@ function makeSuperadmin(): User
     return $user;
 }
 
+it('lets the installation owner provision distinct organizations and rename without changing the SIP scope', function () {
+    $this->actingAs(makeSuperadmin());
+    $this->post('/settings/organization/tenants', ['name' => 'First', 'slug' => 'first'])
+        ->assertRedirect('/settings/organization');
+    $this->post('/settings/organization/tenants', ['name' => 'Second', 'slug' => 'second', 'sip_domain' => 'Second.pbx.test'])
+        ->assertRedirect('/settings/organization');
+
+    $first = Tenant::where('slug', 'first')->sole();
+    $second = Tenant::where('slug', 'second')->sole();
+    expect($first->sipDomain())->toBe('first.pbx')->and($second->sipDomain())->toBe('second.pbx.test');
+    $this->post('/settings/organization/tenants', ['name' => 'Reserved', 'slug' => 'reserved', 'sip_domain' => 'first.pbx'])
+        ->assertSessionHasErrors('sip_domain');
+    $this->post('/settings/organization/tenants', ['name' => 'Duplicate', 'slug' => 'duplicate', 'sip_domain' => 'SECOND.pbx.test'])
+        ->assertSessionHasErrors('sip_domain');
+
+    $this->patch("/settings/organization/tenants/{$second->id}", ['name' => 'Renamed', 'slug' => 'first'])
+        ->assertRedirect('/settings/organization');
+    expect($second->fresh()->name)->toBe('Renamed')->and($second->fresh()->sipDomain())->toBe('second.pbx.test');
+});
+
+it('gives a tenant administrator only the associated organization and denies global changes', function () {
+    [$own, $admin] = makeTenantWithAdmin();
+    $other = Tenant::factory()->create(['name' => 'Other organization']);
+
+    $this->actingAs($admin)->get('/settings/organization')->assertInertia(fn ($page) => $page
+        ->component('Settings/Organization')->where('organization.name', $own->name)
+        ->where('canManageTenants', false)->has('tenants', 0));
+    $this->post('/settings/organization/tenants', ['name' => 'Blocked', 'slug' => 'blocked'])->assertForbidden();
+    $this->patch("/settings/organization/tenants/{$other->id}", ['name' => 'Blocked'])->assertForbidden();
+    expect($other->fresh()->name)->toBe('Other organization');
+});
+
 // ── Stage 4: multi-tenant extension uniqueness ────────────────────────────────
 
 it('allows two tenants to each create extension 1001 without conflict', function () {

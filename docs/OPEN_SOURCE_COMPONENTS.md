@@ -5,6 +5,10 @@ studied, adapted, or incorporated into NEXVARY CX Cloud.
 
 ---
 
+## Amiri
+
+The web interface serves the Amiri Arabic WOFF2 subsets at regular and bold weights from Google Fonts Amiri v30. The two local assets carry the SIL Open Font License 1.1. Preserve the bundled notice with redistributions. [Amiri project](https://github.com/aliftype/amiri) · [Bundled notice](../resources/fonts/amiri/OFL.txt)
+
 ## FusionPBX
 
 | Field | Value |
@@ -70,6 +74,8 @@ The following FreeSWITCH multi-tenancy patterns were studied from FusionPBX and 
 
 NEXVARY connects to FreeSWITCH via its native Event Socket Library (ESL) protocol.
 No FreeSWITCH source code is bundled in the NEXVARY application layer.
+
+The Docker image builds FIFO, valet parking and call center from [FreeSWITCH v1.10.11](https://github.com/signalwire/freeswitch/tree/f24064f7c9c2b939226712d3f498c17931386589/src/mod/applications). The source headers for `mod_fifo`, `mod_valet_parking` and `mod_callcenter` specify MPL 1.1. The image retains the upstream `LICENSE` file and builds the modules without local patches. FreeSWITCH names the loadable parking module `mod_valet_parking` and its dialplan application `valet_park`.
 The Docker image is built separately and published to GHCR.
 
 ---
@@ -86,3 +92,13 @@ The Docker image is built separately and published to GHCR.
 ---
 
 *Last updated: 2026-11-23*
+
+## Microsoft Fluent UI System Icons — Color
+
+The web dashboard cards and sidebar bundle selected original SVGs from version 1.1.347. The upstream MIT license and attribution are vendored with the assets. See the [icon design system](design/ICON-DESIGN-SYSTEM.md).
+
+## Default audio codecs
+
+The managed Docker profile advertises Opus and G.711 PCMU/PCMA. The FreeSWITCH integration code follows the upstream MPL 1.1 notices. The libopus implementation uses the three-clause BSD license and published patent terms. Preserve its notices and conditions with distributed binaries. [Opus licensing](https://opus-codec.org/license/), [FreeSWITCH v1.10.11 Opus module](https://github.com/signalwire/freeswitch/tree/v1.10.11/src/mod/codecs/mod_opus).
+
+See the [runtime software bill of materials and dependency review](security/DEPENDENCY-REVIEW.md) for the web, bridge and PHP component inventories and direct Android declarations.

@@ -16,9 +16,9 @@ export default function Mfa() {
                 {t('auth.mfa_code')}
                 <input className="nx-input" dir="ltr" name="code" autoComplete="one-time-code"
                     required value={form.data.code} onChange={event => form.setData('code', event.target.value)}
-                    placeholder="000000 or XXXX-XXXX-XXXX" />
+                    placeholder={t('mfa_settings.challenge_example')} />
                 <span className="text-xs" style={{ color: 'var(--nx-text-muted)' }}>
-                    Enter your 6-digit authenticator code, or a recovery code.
+                    {t('mfa_settings.challenge_help')}
                 </span>
             </label>
             {form.errors.code && <p role="alert" className="nx-notice nx-notice-error">{form.errors.code}</p>}

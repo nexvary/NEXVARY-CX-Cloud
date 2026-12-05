@@ -1,14 +1,17 @@
-import React from 'react';
+import { useRef, useState, type FC } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
+import axios from 'axios';
 import { Plus, Server, RefreshCw, Trash2, Edit } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface Trunk {
   id: string;
   name: string;
   provider: string;
   username: string;
-  sip_server: string;
+  sip_host: string;
   sip_port: number;
   register: boolean;
   enabled: boolean;
@@ -24,42 +27,95 @@ interface Props {
   };
 }
 
-const TrunksIndex: React.FC<Props> = ({ trunks }) => {
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Delete trunk "${name}"?`)) return;
-    router.delete(`/pbx/trunks/${id}`);
+interface ReconnectResult {
+  status: string;
+  reachability?: 'UP' | 'DOWN' | null;
+}
+
+const TrunksIndex: FC<Props> = ({ trunks }) => {
+  const { t } = useTranslation();
+  const [reloading, setReloading] = useState(false);
+  const [feedback, setFeedback] = useState<{ failed: boolean; text: string }>();
+
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [pending, setPending] = useState<Trunk>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+
+  const cancelDelete = () => {
+    setPending(undefined);
+    requestAnimationFrame(() => deleteTrigger.current?.focus());
   };
 
-  const handleReload = (id: string) => {
-    router.post(`/pbx/trunks/${id}/reload`);
+  const handleDelete = async () => {
+    if (!pending || deleting) return;
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await axios.delete(`/pbx/trunks/${pending.id}`, { headers: { Accept: 'application/json' } });
+      setPending(undefined);
+      setFeedback({ failed: false, text: t('messages.trunk_deleted') });
+      router.reload({ only: ['trunks'], onFinish: () => heading.current?.focus() });
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleReload = async (trunk: Trunk) => {
+    setReloading(true);
+    setFeedback(undefined);
+    try {
+      const { data } = await axios.post<ReconnectResult>(`/pbx/trunks/${trunk.id}/reload`, {}, {
+        headers: { Accept: 'application/json' },
+      });
+      const state = [data.status, data.reachability].filter(Boolean).join(' / ');
+      setFeedback({ failed: false, text: t('messages.trunk_reconnect_accepted', { name: trunk.name, state }) });
+    } catch (error) {
+      const data = axios.isAxiosError<ReconnectResult>(error) ? error.response?.data : undefined;
+      const state = [data?.status, data?.reachability].filter(Boolean).join(' / ');
+      const text = state
+        ? t('messages.trunk_reconnect_failed_state', { name: trunk.name, state })
+        : t('messages.trunk_reconnect_failed', { name: trunk.name });
+      setFeedback({ failed: true, text });
+    } finally {
+      setReloading(false);
+    }
   };
 
   return (
-    <AppLayout title="SIP Trunks">
-      <Head title="SIP Trunks" />
+    <AppLayout title={t('nav.trunks')}>
+      <Head title={t('nav.trunks')} />
 
-      <div className="nx-page-header flex items-center justify-between">
+      <div className="nx-page-header flex flex-wrap items-start justify-between gap-3 sm:items-center">
         <div>
-          <h1 className="nx-page-title">SIP Trunks</h1>
-          <p className="nx-page-subtitle">Manage SIP gateway connections to your telephony providers</p>
+          <h1 ref={heading} tabIndex={-1} className="nx-page-title">{t('nav.trunks')}</h1>
+          <p className="nx-page-subtitle">{t('trunk_list.subtitle')}</p>
         </div>
         <Link href="/pbx/trunks/create" className="nx-btn-primary">
           <Plus className="w-4 h-4" />
-          Add Trunk
+          {t('trunk_list.add')}
         </Link>
       </div>
 
       <div className="p-6 nx-animate-in">
-        <div className="nx-card overflow-hidden">
+        {feedback && (
+          <p role={feedback.failed ? 'alert' : 'status'} className={`mb-4 text-sm ${feedback.failed ? 'text-red-400' : 'text-nx-secondary'}`}>
+            {feedback.text}
+          </p>
+        )}
+        <div className="nx-card overflow-x-auto">
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Name / Provider</th>
-                <th>SIP Server</th>
-                <th>Username</th>
-                <th>Register</th>
-                <th>Status</th>
-                <th className="text-end pe-4">Actions</th>
+                <th>{t('trunk_list.name_provider')}</th>
+                <th>{t('trunk_list.server')}</th>
+                <th>{t('trunk_list.username')}</th>
+                <th>{t('trunk_list.register')}</th>
+                <th>{t('trunk_list.status')}</th>
+                <th className="text-end pe-4">{t('trunk_list.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -67,9 +123,9 @@ const TrunksIndex: React.FC<Props> = ({ trunks }) => {
                 <tr>
                   <td colSpan={6} className="text-center py-12 text-nx-muted">
                     <Server className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    <p>No SIP trunks configured yet.</p>
+                    <p>{t('trunk_list.empty')}</p>
                     <Link href="/pbx/trunks/create" className="nx-btn-primary mt-4 inline-flex">
-                      <Plus className="w-4 h-4" /> Add first trunk
+                      <Plus className="w-4 h-4" /> {t('trunk_list.add')}
                     </Link>
                   </td>
                 </tr>
@@ -77,44 +133,54 @@ const TrunksIndex: React.FC<Props> = ({ trunks }) => {
               {trunks.data.map(trunk => (
                 <tr key={trunk.id}>
                   <td>
-                    <div className="font-medium text-nx-primary">{trunk.name}</div>
+                    <Link href={`/pbx/trunks/${trunk.id}`} className="font-medium text-nx-primary underline underline-offset-2">
+                      {trunk.name}
+                    </Link>
                     <div className="text-xs text-nx-muted mt-0.5">{trunk.provider}</div>
                   </td>
                   <td className="font-mono text-sm">
-                    {trunk.sip_server}:{trunk.sip_port}
+                    {trunk.sip_host}:{trunk.sip_port}
                   </td>
                   <td className="font-mono text-sm text-nx-secondary">{trunk.username}</td>
                   <td>
                     <span className={`nx-badge ${trunk.register ? 'nx-badge-green' : 'nx-badge-gray'}`}>
-                      {trunk.register ? 'Yes' : 'No'}
+                      {t(trunk.register ? 'trunk_list.yes' : 'trunk_list.no')}
                     </span>
                   </td>
                   <td>
                     <span className={`nx-badge ${trunk.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
                       <span className={`nx-dot me-1.5 ${trunk.enabled ? 'nx-dot-green' : 'nx-dot-red'}`} />
-                      {trunk.enabled ? 'Active' : 'Disabled'}
+                      {trunk.enabled ? t('extensions.enabled') : t('extensions.disabled')}
                     </span>
                   </td>
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
                       <button
-                        onClick={() => handleReload(trunk.id)}
+                        onClick={() => handleReload(trunk)}
+                        disabled={reloading || !trunk.enabled}
                         className="nx-btn-ghost p-1.5"
-                        title="Reload gateway"
+                        title={t('messages.trunk_reconnect')}
+                        aria-label={t('messages.trunk_reconnect')}
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                       </button>
                       <Link
                         href={`/pbx/trunks/${trunk.id}/edit`}
                         className="nx-btn-ghost p-1.5"
-                        title="Edit"
+                        title={t('trunk_list.edit')}
+                        aria-label={t('trunk_list.edit')}
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                       <button
-                        onClick={() => handleDelete(trunk.id, trunk.name)}
+                        onClick={event => {
+                          deleteTrigger.current = event.currentTarget;
+                          setDeleteFailed(false);
+                          setPending(trunk);
+                        }}
                         className="nx-btn-ghost p-1.5 text-red-400 hover:text-red-300"
-                        title="Delete"
+                        title={t('trunk_list.delete')}
+                        aria-label={t('trunk_list.delete')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -127,12 +193,20 @@ const TrunksIndex: React.FC<Props> = ({ trunks }) => {
 
           {trunks.last_page > 1 && (
             <div className="px-4 py-3 border-t border-nx flex items-center justify-between text-sm text-nx-muted">
-              <span>{trunks.total} trunks</span>
-              <span>Page {trunks.current_page} / {trunks.last_page}</span>
+              <span>{t('trunk_list.total', { count: trunks.total })}</span>
+              <span>{t('trunk_list.page', { current: trunks.current_page, total: trunks.last_page })}</span>
             </div>
           )}
         </div>
       </div>
+      {pending && (
+        <DestructiveActionDialog title={t('trunk_list.delete_title')}
+          body={t('trunk_list.delete_description', { name: pending.name })}
+          cancelLabel={t('trunk_list.cancel')} confirmLabel={t('trunk_list.delete')}
+          workingLabel={t('trunk_list.deleting')} retryLabel={t('trunk_list.retry')} working={deleting}
+          error={deleteFailed ? t('trunk_list.delete_failed') : undefined}
+          onCancel={cancelDelete} onConfirm={() => void handleDelete()} />
+      )}
     </AppLayout>
   );
 };

@@ -3,15 +3,22 @@
 namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
+use App\Models\BusinessHours;
+use App\Models\DayNightMode;
 use App\Models\InboundRoute;
 use App\Models\OutboundRoute;
+use App\Models\PbxFlow;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
-use Illuminate\Database\Eloquent\Model;
+use App\Services\PBX\InboundNumberPolicy;
+use App\Services\PBX\OutboundRouteProvisioningService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,6 +34,7 @@ class RouteController extends Controller
     public function __construct(
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $pbx,
+        private readonly OutboundRouteProvisioningService $outbound,
     ) {}
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -74,6 +82,7 @@ class RouteController extends Controller
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $type,
             'trunks' => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
+            ...($type === 'inbound' ? $this->inboundChoices($request->user()->tenant_id) : []),
         ]);
     }
 
@@ -99,7 +108,7 @@ class RouteController extends Controller
                 Rule::unique('inbound_routes', 'did')->where('tenant_id', $tenantId),
             ],
             'name'             => ['required', 'string', 'max:100'],
-            'destination_type' => ['required', 'string', 'in:extension,ivr,queue,ring_group,voicemail'],
+            'destination_type' => ['required', 'string', 'in:extension,ivr,queue,ring_group,voicemail,business_hours,day_night,workflow'],
             'destination'      => ['required', 'string', 'max:100'],
             // Trunk must belong to the same tenant — prevents using another tenant's gateway
             'trunk_id'         => ['nullable', 'uuid',
@@ -109,15 +118,12 @@ class RouteController extends Controller
             'enabled'          => ['boolean'],
         ]);
 
-        $route = InboundRoute::create($validated);
-
-        $this->config->writeInboundRoute([
-            'id'          => $route->id,
-            'did'         => preg_replace('/\D/', '', $route->did ?? ''),
-            'destination' => $route->destination,
-            'domain'      => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($validated, $domain, $tenantId) {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $route = InboundRoute::create($validated)->refresh();
+            $this->validateInboundDestination($route, $domain);
+            $this->reconcileInbound($route, $domain, (bool) $route->enabled);
+        });
 
         return redirect()->route('pbx.inbound_routes.index')
                          ->with('success', __('messages.route_created'));
@@ -148,17 +154,11 @@ class RouteController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        $route = OutboundRoute::create($validated);
-
-        $gatewayName = $route->trunk_id ? "nexvary-{$route->trunk_id}" : '';
-        $this->config->writeOutboundRoute([
-            'id'      => $route->id,
-            'pattern' => $route->dial_pattern,
-            'gateway' => $gatewayName,
-            'prefix'  => $route->trunk_prefix ?? '',
-            'domain'  => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($validated, $domain) {
+            $this->outbound->lock($domain);
+            $route = OutboundRoute::create($validated);
+            $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
+        });
 
         return redirect()->route('pbx.outbound_routes.index')
                          ->with('success', __('messages.route_created'));
@@ -175,6 +175,7 @@ class RouteController extends Controller
             'route'    => $route->load('trunk'),
             'readonly' => true,
             'trunks'   => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
+            ...($route instanceof InboundRoute ? $this->inboundChoices($route->tenant_id) : []),
         ]);
     }
 
@@ -187,6 +188,7 @@ class RouteController extends Controller
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $this->routeType($request),
             'route'  => $route->load('trunk'),
+            ...($route instanceof InboundRoute ? $this->inboundChoices($route->tenant_id) : []),
             'trunks' => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
         ]);
     }
@@ -216,7 +218,7 @@ class RouteController extends Controller
                     ->ignore($route->id),
             ],
             'name'             => ['required', 'string', 'max:100'],
-            'destination_type' => ['required', 'string', 'in:extension,ivr,queue,ring_group,voicemail'],
+            'destination_type' => ['required', 'string', 'in:extension,ivr,queue,ring_group,voicemail,business_hours,day_night,workflow'],
             'destination'      => ['required', 'string', 'max:100'],
             'trunk_id'         => ['nullable', 'uuid',
                 Rule::exists('trunks', 'id')->where('tenant_id', $tenantId),
@@ -225,15 +227,13 @@ class RouteController extends Controller
             'enabled'          => ['boolean'],
         ]);
 
-        $route->update($validated);
-
-        $this->config->writeInboundRoute([
-            'id'          => $route->id,
-            'did'         => preg_replace('/\D/', '', $route->did ?? ''),
-            'destination' => $route->destination,
-            'domain'      => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($route, $validated, $domain) {
+            Tenant::query()->lockForUpdate()->findOrFail($route->tenant_id);
+            $route = InboundRoute::query()->lockForUpdate()->findOrFail($route->id);
+            $route->update($validated);
+            $this->validateInboundDestination($route, $domain);
+            $this->reconcileInbound($route, $domain, (bool) $route->enabled);
+        });
 
         return redirect()->route('pbx.inbound_routes.index')
                          ->with('success', __('messages.route_updated'));
@@ -264,17 +264,12 @@ class RouteController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        $route->update($validated);
-
-        $gatewayName = $route->trunk_id ? "nexvary-{$route->trunk_id}" : '';
-        $this->config->writeOutboundRoute([
-            'id'      => $route->id,
-            'pattern' => $route->dial_pattern,
-            'gateway' => $gatewayName,
-            'prefix'  => $route->trunk_prefix ?? '',
-            'domain'  => $domain,
-        ]);
-        $this->pbx->reloadDialplan();
+        DB::transaction(function () use ($route, $validated, $domain) {
+            $this->outbound->lock($domain);
+            $route = OutboundRoute::query()->lockForUpdate()->findOrFail($route->id);
+            $route->update($validated);
+            $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
+        });
 
         return redirect()->route('pbx.outbound_routes.index')
                          ->with('success', __('messages.route_updated'));
@@ -288,22 +283,76 @@ class RouteController extends Controller
         $domain = $this->tenantDomain($request);
         $route  = $this->findRoute($request, $id);
 
-        if ($type === 'inbound') {
-            $this->config->deleteInboundRoute(['id' => $route->id]);
-            $redirectRoute = 'pbx.inbound_routes.index';
-        } else {
-            $this->config->deleteOutboundRoute([
-                'id'     => $route->id,
-                'domain' => $domain,
-            ]);
-            $redirectRoute = 'pbx.outbound_routes.index';
+        DB::transaction(function () use ($route, $domain) {
+            if ($route instanceof OutboundRoute) {
+                $this->outbound->lock($domain);
+            }
+            $route = $route->newQuery()->lockForUpdate()->findOrFail($route->id);
+            $route->delete();
+            if ($route instanceof InboundRoute) {
+                $this->reconcileInbound($route, $domain, false);
+            } else {
+                $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
+            }
+        });
+
+        return redirect()->route("pbx.{$type}_routes.index")
+                         ->with('success', __('messages.route_deleted'));
+    }
+
+    private function reconcileInbound(InboundRoute $route, string $domain, bool $enabled): void
+    {
+        $did = preg_replace('/\D/', '', $route->did ?? '');
+        if ($enabled && $did !== '') {
+            InboundNumberPolicy::assertAvailable($did, $route->id, 'did');
         }
 
-        $route->delete();
-        $this->pbx->reloadDialplan();
+        $this->config->reconcileInboundRoute([
+            'id'          => $route->id,
+            'did'         => $did,
+            'destination' => $route->destination,
+            'domain'      => $domain,
+        ] + ($route->destination_type === 'workflow' ? ['workflow' => true] : []), $enabled, $this->pbx->reloadDialplan(...));
+    }
 
-        return redirect()->route($redirectRoute)
-                         ->with('success', __('messages.route_deleted'));
+    private function inboundChoices(?string $tenantId): array
+    {
+        if ($tenantId === null) {
+            return [];
+        }
+
+        return [
+            'schedules' => BusinessHours::forTenant($tenantId)->routable()->orderBy('name')->get(['id', 'name']),
+            'dayNightModes' => DayNightMode::forTenant($tenantId)->routable()->orderBy('name')->get(['id', 'name']),
+            'workflows' => PbxFlow::forTenant($tenantId)->routable(Tenant::findOrFail($tenantId)->sipDomain())
+                ->orderBy('name')->get(['id', 'name']),
+        ];
+    }
+
+    private function validateInboundDestination(InboundRoute $route, string $domain): void
+    {
+        $model = match ($route->destination_type) {
+            'business_hours' => BusinessHours::class,
+            'day_night' => DayNightMode::class,
+            'workflow' => PbxFlow::class,
+            default => null,
+        };
+        if ($model === null) {
+            return;
+        }
+
+        $destinations = $model::forTenant($route->tenant_id)->whereKey($route->destination);
+        if ($route->enabled) {
+            if ($model === PbxFlow::class) {
+                $destinations->routable($domain);
+            } else {
+                $destinations->routable();
+            }
+        }
+        if (!Str::isUuid($route->destination) || !$destinations->exists()) {
+            throw ValidationException::withMessages(['destination' => __($model === PbxFlow::class
+                ? 'pbx_flow.unpublished_destination' : 'business_hours.schedule_unavailable')]);
+        }
     }
 
     // ── Route model binding ───────────────────────────────────────────────────

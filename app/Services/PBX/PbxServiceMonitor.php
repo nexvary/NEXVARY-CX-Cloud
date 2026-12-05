@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Services\PBX;
+
+use Illuminate\Redis\RedisManager;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use PDO;
+use Throwable;
+
+class PbxServiceMonitor
+{
+    private const STALE_AFTER = 180;
+
+    public function __construct(private readonly FreeSwitchService $switch) {}
+
+    public function sample(): void
+    {
+        Cache::store('file')->lock('nexvary:pbx-health-monitor', 30)->get(function () {
+            $mode = $this->mode();
+            $previous = $this->read();
+            $services = $mode === ($previous['mode'] ?? null) ? $previous['services'] : [];
+            $results = [
+                'freeswitch' => $this->check($this->switchReachable(...)),
+                'postgresql' => $this->databaseHealthy(),
+                'redis' => $this->redisHealthy(),
+            ];
+            $time = now();
+            $timestamp = $time->toIso8601String();
+            foreach ($results as $name => $up) {
+                $alert = $services[$name]['alert'] ?? null;
+                if (!$up && ($alert === null || $alert['recovered_at'] !== null)) {
+                    $alert = ['id' => (string) Str::uuid(), 'opened_at' => $timestamp, 'recovered_at' => null];
+                } elseif ($up && $alert !== null && $alert['recovered_at'] === null) {
+                    $alert['recovered_at'] = $timestamp;
+                }
+                $services[$name] = ['up' => $up, 'alert' => $alert];
+            }
+
+            File::ensureDirectoryExists(dirname($this->path()), 0750);
+            File::replace($this->path(), json_encode([
+                'mode' => $mode,
+                'sampled_at' => $time->timestamp,
+                'checked_at' => $timestamp,
+                'services' => $services,
+            ], JSON_THROW_ON_ERROR), 0640);
+        });
+    }
+
+    public function latest(): array
+    {
+        $sample = $this->read();
+        $mode = $this->mode();
+        $matchingMode = $mode === ($sample['mode'] ?? null);
+        $age = $matchingMode ? now()->timestamp - $sample['sampled_at'] : null;
+
+        return [
+            'mode' => $mode,
+            'checked_at' => $matchingMode ? $sample['checked_at'] : null,
+            'stale' => $age === null || $age < 0 || $age >= self::STALE_AFTER,
+            'services' => $matchingMode ? $sample['services'] : (object) [],
+        ];
+    }
+
+    public function databaseHealthy(): bool
+    {
+        return $this->check($this->databaseReachable(...));
+    }
+
+    public function redisHealthy(): bool
+    {
+        return $this->check($this->redisReachable(...));
+    }
+
+    protected function databaseReachable(): bool
+    {
+        $settings = DB::connection()->getConfig();
+        unset($settings['name']);
+        $settings['options'][PDO::ATTR_TIMEOUT] = 2;
+        $connection = DB::build($settings);
+        try {
+            $connection->selectOne('SELECT 1');
+
+            return true;
+        } finally {
+            DB::purge($connection->getName());
+        }
+    }
+
+    protected function redisReachable(): bool
+    {
+        $settings = config('database.redis');
+        $client = $settings['client'];
+        $settings['default'] = array_replace($settings['default'], [
+            'timeout' => 2.0,
+            'read_timeout' => 2.0,
+            'read_write_timeout' => 2.0,
+            'max_retries' => 0,
+        ]);
+        $redis = (new RedisManager(app(), $client, $settings))->connection();
+        try {
+            $pong = $redis->ping();
+
+            return $pong === true || in_array(strtoupper((string) $pong), ['PONG', '+PONG'], true);
+        } finally {
+            $redis->disconnect();
+        }
+    }
+
+    private function check(callable $probe): bool
+    {
+        try {
+            return $probe();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function switchReachable(): bool
+    {
+        try {
+            return $this->switch->probe();
+        } finally {
+            $this->switch->disconnect();
+        }
+    }
+
+    private function mode(): string
+    {
+        return PbxMode::fusionPbx() ? 'managed' : 'standalone';
+    }
+
+    private function path(): string
+    {
+        return storage_path('app/private/pbx-service-health.json');
+    }
+
+    private function read(): array
+    {
+        try {
+            $data = json_decode(File::get($this->path()), true, flags: JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return isset($data['mode'], $data['sampled_at'], $data['checked_at'], $data['services']) ? $data : [];
+    }
+}

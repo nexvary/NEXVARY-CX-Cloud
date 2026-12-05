@@ -2,6 +2,11 @@
 !Dockerfile
 !docker-entrypoint.sh
 !modules.conf
+!required-modules.txt
+!patches/
+patches/**
+!patches/local-audio-hold.patch
+!patches/freeswitch-pgsql-chunked-rows.patch
 !conf/
 conf/**
 !conf/**/*.xml

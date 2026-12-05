@@ -12,12 +12,31 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         health: '/up',
     )
+    ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        $schedule->command('nexvary:pbx:sample-health')->everyMinute();
+        $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:recover-call-flows')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:recover-tenants')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
+        $schedule->command('nexvary:voice-ai:purge-content')->hourly()->withoutOverlapping(30);
+        $schedule->command('nexvary:audit:prune-details')->hourly()->withoutOverlapping(30);
+        $schedule->command('nexvary:billing:refresh-outbound-limits')->everyMinute()->withoutOverlapping(3);
+        $schedule->command('nexvary:sms:dispatch')->everyMinute()->withoutOverlapping(10);
+        $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:dispatch-voicemail-email')->everyMinute()->withoutOverlapping(10);
+        $schedule->command('nexvary:pbx:dispatch-fax')->everyMinute()->withoutOverlapping(10);
+        $schedule->command('nexvary:pbx:dispatch-fax-email')->everyMinute()->withoutOverlapping(10);
+    })
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->trimStrings(except: ['*.password', '*.password_confirmation']);
+        $middleware->encryptCookies(except: ['__Host-nexvary-rtc']);
+        $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'current_password']);
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        $middleware->validateCsrfTokens(except: ['webhooks/freeswitch/cdr', 'webhooks/freeswitch/outbound-admission', 'webhooks/telnyx']);
 
         $middleware->alias([
             'installed'     => EnsureInstalled::class,
@@ -26,6 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->dontFlash(['sip_password', 'code']);
         $exceptions->renderable(function (\Illuminate\Auth\AuthenticationException $e, $request) {
             if ($request->expectsJson() || $request->header('X-Inertia')) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);

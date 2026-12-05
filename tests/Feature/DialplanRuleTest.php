@@ -40,6 +40,22 @@ it('creates a dialplan rule and writes the config file', function () {
     $response->assertRedirect('/pbx/dialplan-rules');
 });
 
+it('preserves quotes and ampersands in well-formed dialplan XML', function () {
+    $expression = '^"sales"&support$';
+    $data = 'Support "Evening" & Sales';
+    $rule = new DialplanRule([
+        'name' => 'Support -- evening',
+        'conditions' => [['field' => 'caller_id_name', 'expression' => $expression]],
+        'actions' => [['application' => 'set', 'data' => $data]],
+    ]);
+    $rule->id = (string) Illuminate\Support\Str::uuid();
+
+    $xml = new DOMDocument();
+    expect($xml->loadXML(app(DialplanRuleService::class)->render($rule, 'test.pbx')))->toBeTrue();
+    expect($xml->getElementsByTagName('condition')->item(0)->getAttribute('expression'))->toBe($expression)
+        ->and($xml->getElementsByTagName('action')->item(0)->getAttribute('data'))->toBe($data);
+});
+
 it('rejects a dialplan rule with invalid regex in condition', function () {
     [, $user] = makeDialplanAdmin();
     $this->actingAs($user)->post('/pbx/dialplan-rules', [

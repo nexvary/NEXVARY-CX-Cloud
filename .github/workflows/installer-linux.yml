@@ -2,30 +2,23 @@ name: Installer — Multi-Linux Matrix
 
 on:
   push:
-    branches: ['feature/stage-1-foundation', master, main]
+    branches: ['feature/stage-1-foundation', 'feature/cx-engineering-integration', master, main]
     paths:
       - 'installer/**'
       - 'INSTALL-NEXVARY.sh'
       - 'UPDATE-NEXVARY.sh'
       - '.github/workflows/installer-linux.yml'
   pull_request:
-    branches: [master, main]
+    branches: [master, main, feature/stage-1-foundation, docs/engineering-charter]
     paths:
       - 'installer/**'
       - 'INSTALL-NEXVARY.sh'
       - 'UPDATE-NEXVARY.sh'
+      - '.github/workflows/installer-linux.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-
-# ── Supported Linux Matrix ─────────────────────────────────────────────────────
-# Platform              | Support   | Test method
-# ----------------------|-----------|-----------------------------
-# Debian 12 (Bookworm)  | Verified  | Docker — detection + deps
-# Debian 13 (Trixie)    | Verified  | Docker — detection + deps
-# Ubuntu 24.04 LTS      | Verified  | Docker — detection + deps
-# CentOS / RHEL (all)   | REMOVED   | Not supported — see STAGE-2 decision
 
 jobs:
   detect-and-unit:
@@ -101,9 +94,34 @@ jobs:
           docker run --rm \
             --privileged \
             -v "$PWD/installer:/installer:ro" \
+            -v /etc/ssl/certs/ca-certificates.crt:/run/host-ca-certificates.crt:ro \
             -e NX_VERBOSE=1 \
             "${{ matrix.image }}" \
             bash /installer/tests/test-deps.sh "${{ matrix.adapter }}"
+
+  standalone-profile:
+    name: Standalone managed profile and Unix permissions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test on the hosted Ubuntu filesystem
+        run: sudo bash installer/tests/test-standalone-pbx.sh
+      - name: Verify upgrade snapshot and migration failure recovery
+        run: bash installer/tests/test-upgrade-recovery.sh
+
+  existing-certificate:
+    name: Existing HTTPS certificate with native Nginx
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nginx and exercise the HTTPS stage
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y nginx php8.3-fpm
+          sudo systemctl start php8.3-fpm
+          sudo bash installer/tests/test-existing-certificate.sh
 
   installer-script-lint:
     name: ShellCheck — installer scripts
@@ -132,8 +150,28 @@ jobs:
             installer/lib/app.sh \
             installer/lib/nginx.sh \
             installer/lib/systemd.sh \
+            installer/tests/test-existing-certificate.sh \
+            installer/tests/test-install-command.sh \
             installer/tests/test-pinned-sha.sh \
-            installer/tests/test-postgres-idempotency.sh
+            installer/tests/test-postgres-idempotency.sh \
+            installer/tests/test-upgrade-recovery.sh \
+            installer/tests/test-update-checksum.sh \
+            installer/tests/test-update-signature.sh \
+            installer/tests/test-postgres-repository-retry.sh
+
+      - name: Check installer entry and compatibility reporting
+        run: |
+          bash installer/tests/test-install-command.sh
+          python3 -B installer/tests/test-compatibility-report.py
+
+      - name: Reject unverified update archives
+        run: sudo bash installer/tests/test-update-checksum.sh
+
+      - name: Signed update policy and downgrade protection
+        run: sudo bash installer/tests/test-update-signature.sh
+
+      - name: PostgreSQL archive key download recovery
+        run: sudo bash installer/tests/test-postgres-repository-retry.sh
 
   postgres-idempotency:
     name: PostgreSQL — idempotency (Debian 13)
@@ -154,33 +192,23 @@ jobs:
   compatibility-matrix:
     name: Publish compatibility matrix
     runs-on: ubuntu-24.04
-    needs: [detect-and-unit, installer-script-lint, postgres-idempotency]
+    needs: [detect-and-unit, dependency-install, standalone-profile, existing-certificate, installer-script-lint, postgres-idempotency]
     if: always()
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Generate matrix report
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cat > /tmp/matrix.md <<'MD'
-          # NEXVARY CX Cloud — OS Compatibility Matrix
-
-          | Operating System     | Version | Support   | Test Status         |
-          |----------------------|---------|-----------|---------------------|
-          | Debian               | 13      | Verified  | CI tested           |
-          | Debian               | 12      | Verified  | CI tested           |
-          | Ubuntu               | 24.04   | Verified  | CI tested           |
-          | Ubuntu               | 22.04   | Compatible| Not CI tested       |
-          | CentOS / RHEL (all)  | any     | ❌ Removed | Not supported       |
-
-          ## Notes
-          - **Verified**: Tested in CI on each push (detection + dependency install)
-          - **Compatible**: Expected to work, not in automated matrix
-          - **Removed**: Owner decision — CentOS excluded from current release
-
-          Generated: $(date -Iseconds)
-          MD
-
+          set -o pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+            | jq -s '[.[].jobs[] | {name, status, conclusion}]' \
+            | python3 installer/compatibility-report.py > /tmp/matrix.md
           cat /tmp/matrix.md
 
       - name: Upload matrix report

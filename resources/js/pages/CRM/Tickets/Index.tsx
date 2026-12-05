@@ -1,27 +1,29 @@
 import React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { Plus, Ticket, Edit } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
 interface TicketItem {
   id: string;
   subject: string;
-  status: 'open' | 'pending' | 'resolved' | 'closed';
-  priority: 'low' | 'medium' | 'high' | 'urgent';
+  status: string;
+  priority: string;
   contact?: { name: string } | null;
   assignee?: { name: string } | null;
   created_at: string;
 }
 
 interface Props {
-  tickets: { data: TicketItem[]; total: number; current_page: number; last_page: number };
-  filters: { status?: string };
+  tickets: { data: TicketItem[]; total: number; prev_page_url: string | null; next_page_url: string | null };
+  filters: { status: string | null };
 }
 
 const statusBadge = (s: string) => {
   const map: Record<string, string> = {
     open: 'nx-badge-red',
     pending: 'nx-badge-yellow',
+    in_progress: 'nx-badge-yellow',
     resolved: 'nx-badge-green',
     closed: 'nx-badge-gray',
   };
@@ -33,26 +35,28 @@ const priorityBadge = (p: string) => {
     urgent: 'nx-badge-red',
     high: 'nx-badge-yellow',
     medium: 'nx-badge-blue',
+    normal: 'nx-badge-blue',
     low: 'nx-badge-gray',
   };
   return map[p] ?? 'nx-badge-gray';
 };
 
 const TicketsIndex: React.FC<Props> = ({ tickets, filters }) => {
-  const statuses = ['all', 'open', 'pending', 'resolved', 'closed'];
+  const { t: translate, i18n } = useTranslation();
+  const statuses = ['all', 'open', 'in_progress', 'resolved', 'closed'];
 
   return (
-    <AppLayout title="Support Tickets">
-      <Head title="Support Tickets" />
+    <AppLayout title={translate('tickets.title')}>
+      <Head title={translate('tickets.title')} />
 
       <div className="nx-page-header flex items-center justify-between">
         <div>
-          <h1 className="nx-page-title">Support Tickets</h1>
-          <p className="nx-page-subtitle">{tickets.total} tickets</p>
+          <h1 className="nx-page-title">{translate('tickets.title')}</h1>
+          <p className="nx-page-subtitle">{translate('tickets.count', { count: tickets.total })}</p>
         </div>
         <Link href="/crm/tickets/create" className="nx-btn-primary">
           <Plus className="w-4 h-4" />
-          New Ticket
+          {translate('tickets.new')}
         </Link>
       </div>
 
@@ -76,7 +80,7 @@ const TicketsIndex: React.FC<Props> = ({ tickets, filters }) => {
                   : {}
               }
             >
-              {s}
+              {translate(`tickets.values.${s}`)}
             </button>
           ))}
         </div>
@@ -85,13 +89,13 @@ const TicketsIndex: React.FC<Props> = ({ tickets, filters }) => {
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Subject</th>
-                <th>Contact</th>
-                <th>Assigned To</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th className="text-end pe-4">Actions</th>
+                <th>{translate('tickets.subject')}</th>
+                <th>{translate('tickets.contact')}</th>
+                <th>{translate('tickets.assignee')}</th>
+                <th>{translate('tickets.priority')}</th>
+                <th>{translate('tickets.status')}</th>
+                <th>{translate('tickets.created_at')}</th>
+                <th className="text-end pe-4">{translate('tickets.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -99,7 +103,7 @@ const TicketsIndex: React.FC<Props> = ({ tickets, filters }) => {
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-nx-muted">
                     <Ticket className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    No tickets found.
+                    {translate('tickets.empty')}
                   </td>
                 </tr>
               )}
@@ -111,13 +115,13 @@ const TicketsIndex: React.FC<Props> = ({ tickets, filters }) => {
                     </Link>
                   </td>
                   <td className="text-nx-secondary text-sm">{t.contact?.name ?? '—'}</td>
-                  <td className="text-nx-secondary text-sm">{t.assignee?.name ?? 'Unassigned'}</td>
-                  <td><span className={`nx-badge ${priorityBadge(t.priority)}`}>{t.priority}</span></td>
-                  <td><span className={`nx-badge ${statusBadge(t.status)}`}>{t.status}</span></td>
-                  <td className="text-xs text-nx-muted">{t.created_at}</td>
+                  <td className="text-nx-secondary text-sm">{t.assignee?.name ?? translate('tickets.unassigned')}</td>
+                  <td><span className={`nx-badge ${priorityBadge(t.priority)}`}>{translate(`tickets.values.${t.priority}`, { defaultValue: t.priority })}</span></td>
+                  <td><span className={`nx-badge ${statusBadge(t.status)}`}>{translate(`tickets.values.${t.status}`, { defaultValue: t.status })}</span></td>
+                  <td className="text-xs text-nx-muted">{new Date(t.created_at).toLocaleString(i18n.language)}</td>
                   <td>
                     <div className="flex items-center justify-end pe-2">
-                      <Link href={`/crm/tickets/${t.id}/edit`} className="nx-btn-ghost p-1.5">
+                      <Link href={`/crm/tickets/${t.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={translate('tickets.edit')}>
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
                     </div>
@@ -127,6 +131,12 @@ const TicketsIndex: React.FC<Props> = ({ tickets, filters }) => {
             </tbody>
           </table>
         </div>
+        {(tickets.prev_page_url || tickets.next_page_url) && (
+          <nav className="flex gap-3" aria-label={translate('tickets.title')}>
+            {tickets.prev_page_url && <Link href={tickets.prev_page_url}>{translate('tickets.previous')}</Link>}
+            {tickets.next_page_url && <Link href={tickets.next_page_url}>{translate('tickets.next')}</Link>}
+          </nav>
+        )}
       </div>
     </AppLayout>
   );

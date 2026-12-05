@@ -10,11 +10,11 @@ class TicketReply extends Model
 {
     use HasFactory, HasUuids;
 
-    protected $fillable = ['ticket_id', 'user_id', 'body', 'is_internal'];
+    protected $fillable = ['ticket_id', 'user_id', 'body', 'internal'];
 
     protected function casts(): array
     {
-        return ['is_internal' => 'boolean'];
+        return ['internal' => 'boolean'];
     }
 
     public function ticket(): \Illuminate\Database\Eloquent\Relations\BelongsTo

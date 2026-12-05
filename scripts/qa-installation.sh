@@ -23,6 +23,9 @@ export FREESWITCH_ESL_PORT="${QA_ESL_PORT:-18021}"
 export FREESWITCH_ESL_PASSWORD="${QA_ESL_PASSWORD:-$(openssl rand -hex 24)}"
 
 qa_root="$(mktemp -d)"
+export FREESWITCH_CONF_DIR="$qa_root/freeswitch"
+export FREESWITCH_RECORDINGS_DIR="$qa_root/recordings"
+mkdir -p "$FREESWITCH_CONF_DIR/sip_profiles/external"
 app_pid=''
 cleanup() {
   if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null; fi
@@ -95,6 +98,59 @@ for scenario in ${QA_SCENARIOS:-en-desktop en-mobile ar-desktop ar-mobile}; do
       exit 1
     fi
     echo "── Reboot simulation: PASSED ───────────────────────────────────────────"
+
+    export QA_V1_URL="$QA_BASE_URL" QA_V1_PASSWORD="$QA_ADMIN_PASSWORD"
+    php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+foreach (['en' => 'admin', 'ar' => 'admin', 'operator' => 'agent'] as $fixture => $role) {
+    $tenant = App\Models\Tenant::factory()->create(['slug' => "v1-browser-{$fixture}"]);
+    $user = App\Models\User::factory()->create([
+        'email' => "v1-{$fixture}@example.test", 'tenant_id' => $tenant->id,
+        'locale' => $fixture === 'ar' ? 'ar' : 'en', 'password' => getenv('QA_V1_PASSWORD'),
+    ]);
+    $user->assignRole(Spatie\Permission\Models\Role::findOrCreate($role, 'web'));
+    if ($fixture === 'en') {
+        App\Models\Ticket::create([
+            'tenant_id' => $tenant->id, 'subject' => 'Synthetic open ticket', 'description' => 'Fixture',
+            'created_by' => $user->id, 'status' => 'open',
+        ]);
+        App\Models\SmsConversation::create([
+            'tenant_id' => $tenant->id, 'did_number' => '2025550180', 'contact_number' => '2025550175', 'status' => 'new',
+        ]);
+        foreach ([now(), now()->addHours(2)] as $startedAt) {
+            App\Models\CallRecord::create([
+                'tenant_id' => $tenant->id, 'uuid' => (string) Illuminate\Support\Str::uuid(),
+                'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+                'duration_seconds' => 120, 'started_at' => $startedAt,
+            ]);
+        }
+    }
+    if ($role === 'admin') {
+        App\Models\Trunk::create([
+            'tenant_id' => $tenant->id, 'name' => 'Synthetic gateway',
+            'sip_host' => 'gateway.example.test', 'enabled' => false, 'register' => false,
+        ]);
+        $uuid = (string) Illuminate\Support\Str::uuid();
+        $directory = config('nexvary.freeswitch.recordings_dir').'/'.$tenant->id;
+        Illuminate\Support\Facades\File::ensureDirectoryExists($directory, 0700);
+        $recording = $directory.'/'.$uuid.'.wav';
+        file_put_contents($recording, 'RIFF'.pack('V', 4).'WAVE');
+        App\Models\CallRecord::create([
+            'tenant_id' => $tenant->id, 'uuid' => $uuid, 'recording_path' => $recording,
+            'caller_id_number' => '1101', 'destination_number' => '1102', 'direction' => 'internal',
+            'duration_seconds' => 120, 'started_at' => now()->subDays(2),
+        ]);
+        App\Models\DeviceProvision::create([
+            'tenant_id' => $tenant->id, 'device_type' => 'generic', 'enabled' => false,
+            'provision_token_hash' => App\Models\DeviceProvision::generateToken()['hash'],
+        ]);
+    }
+}
+PHP
+    node scripts/qa-v1-gateway-web.mjs
   fi
 
   kill "$app_pid"

@@ -4,48 +4,139 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\Extension;
-use App\Services\PBX\FreeSwitchService;
+use App\Models\Tenant;
+use App\Services\PBX\VoicemailEmail;
+use App\Services\PBX\VoicemailMailbox;
+use App\Support\TenantContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\Exception\FileNotFoundException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class VoicemailController extends Controller
 {
-    public function __construct(private readonly FreeSwitchService $pbx) {}
+    public function __construct(private readonly VoicemailMailbox $mailboxes) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $extensions = Extension::where('voicemail_enabled', true)->latest()->get(
-            ['id', 'number', 'description', 'enabled']
-        );
+        $tenant = $this->tenant($request);
+        $failed = false;
+        $boxes = Extension::forTenant($tenant->id)->where('voicemail_enabled', true)->orderBy('number')->orderBy('id')
+            ->paginate(15, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled'])
+            ->through(function (Extension $box) use ($tenant, &$failed): array {
+                $messages = null;
+                if (!$failed) {
+                    try {
+                        $messages = $this->mailboxes->messages($tenant, $box);
+                    } catch (HttpException $error) {
+                        if ($error->getStatusCode() !== 503) {
+                            throw $error;
+                        }
+                        $failed = true;
+                    }
+                }
 
-        $mailboxes = $extensions->map(fn($ext) => [
-            'id'          => $ext->id,
-            'extension'   => $ext->number,
-            'description' => $ext->description,
-            'enabled'     => $ext->enabled,
-            'message_count' => 0,
-            'unread_count'  => 0,
-        ]);
+                return $this->box($box) + ['message_count' => $messages === null ? null : count($messages),
+                    'unread_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => !$item['read']))];
+            });
 
-        return Inertia::render('PBX/Voicemail/Index', [
-            'mailboxes' => $mailboxes,
-        ]);
+        return $this->mailboxResponse($request, 'PBX/Voicemail/Index', ['mailboxes' => $boxes, 'unavailable' => $failed]);
     }
 
-    public function show(string $box): Response
+    public function show(Request $request, string $box): Response
     {
-        $extension = Extension::findOrFail($box);
+        $tenant = $this->tenant($request);
+        $extension = $this->extension($tenant, $box);
 
-        return Inertia::render('PBX/Voicemail/Messages', [
-            'extension' => $extension,
-            'messages'  => [],
-        ]);
+        $data = ['mailbox' => $this->box($extension), 'messages' => $this->mailboxes->messages($tenant, $extension)];
+        if (!$request->routeIs('mobile.voicemail.*')) {
+            $email = app(VoicemailEmail::class);
+            $owner = $request->user();
+            $enabled = $email->enabled($tenant, $extension, $owner);
+            $data['emailNotifications'] = $enabled || ($email->available() && $email->eligible($tenant, $extension, $owner))
+                ? ['enabled' => $enabled] : null;
+        }
+
+        return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', $data);
     }
 
-    public function destroy(string $box, string $msg): RedirectResponse
+    public function email(Request $request, string $box, VoicemailEmail $email): RedirectResponse
     {
-        return redirect()->route('pbx.voicemail.index')
-                         ->with('success', 'Voicemail message deleted.');
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $tenant = $this->tenant($request);
+        $email->setEnabled($tenant, $this->extension($tenant, $box), $request->user(), (bool) $data['enabled']);
+
+        return redirect()->route('pbx.voicemail.show', $box);
+    }
+
+    public function audio(Request $request, string $box, string $msg): BinaryFileResponse
+    {
+        $tenant = $this->tenant($request);
+        try {
+            $response = response()->file($this->mailboxes->audioPath($tenant, $this->extension($tenant, $box), $msg), [
+                'Content-Type' => 'audio/wav',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (FileNotFoundException) {
+            abort(404);
+        }
+        $response->setPrivate();
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $msg.'.wav');
+
+        return $response;
+    }
+
+    public function read(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
+    {
+        $data = $request->validate(['read' => ['required', 'boolean']]);
+        $tenant = $this->tenant($request);
+        $this->mailboxes->setRead($tenant, $this->extension($tenant, $box), $msg, (bool) $data['read']);
+
+        return $request->routeIs('mobile.voicemail.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('pbx.voicemail.show', $box);
+    }
+
+    public function destroy(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->mailboxes->delete($tenant, $this->extension($tenant, $box), $msg, $request->user());
+
+        return $request->routeIs('mobile.voicemail.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('pbx.voicemail.show', $box)->with('success', __('voicemail.deleted'));
+    }
+
+    private function mailboxResponse(Request $request, string $component, array $data): Response
+    {
+        $response = $request->routeIs('mobile.voicemail.*')
+            ? response()->json($data)
+            : Inertia::render($component, $data)->toResponse($request);
+
+        return $response->header('Cache-Control', 'private, no-store');
+    }
+
+    private function tenant(Request $request): Tenant
+    {
+        return Tenant::where('status', 'active')->findOrFail(TenantContext::id(
+            $request, __('voicemail.tenant'), allowPlatform: !$request->routeIs('mobile.voicemail.*'),
+        ));
+    }
+
+    private function extension(Tenant $tenant, string $id): Extension
+    {
+        return Extension::forTenant($tenant->id)->where('voicemail_enabled', true)
+            ->findOrFail($id, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled', 'user_id', 'deleted_at']);
+    }
+
+    private function box(Extension $extension): array
+    {
+        return ['id' => $extension->id, 'extension' => $extension->number, 'description' => $extension->description, 'enabled' => $extension->enabled];
     }
 }

@@ -1,0 +1,120 @@
+<?php
+
+use App\Models\BillingAccount;
+use App\Models\Domain;
+use App\Models\Extension;
+use App\Models\RateTable;
+use App\Models\Tenant;
+use App\Services\PBX\OutboundAdmission;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+it('authenticates the switch tenant, applies policy to rewritten digits, and keeps one hold per call', function () {
+    config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
+    $policy = ['outbound_policy' => ['allowed_prefixes' => ['99'], 'denied_prefixes' => ['998'],
+        'concurrent_limit' => 1, 'maximum_seconds' => 60, 'reserve_spending' => true]];
+    $tenant = Tenant::factory()->create(['settings' => $policy, 'slug' => 'synthetic-admission']);
+    $foreign = Tenant::factory()->create(['settings' => $policy]);
+    $rate = RateTable::create(['name' => 'Synthetic allowance', 'currency' => 'USD', 'enabled' => true]);
+    $rate->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.25'])
+        ->forceFill(['connection_fee' => '0.10'])->saveOrFail();
+    $first = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => 'Sales-01', 'enabled' => true]);
+    $second = Extension::factory()->create(['tenant_id' => $foreign->id, 'number' => 'Sales-01', 'enabled' => true]);
+    foreach ([[$tenant, $first], [$foreign, $second]] as [$owner, $extension]) {
+        $account = BillingAccount::create(['tenant_id' => $owner->id, 'name' => 'Synthetic balance', 'type' => 'prepaid',
+            'currency' => 'USD', 'balance' => '2.00', 'rate_table_id' => $rate->id, 'enabled' => true]);
+        $extension->forceFill(['billing_account_id' => $account->id])->save();
+    }
+    $uuid = (string) Str::uuid();
+    $input = ['tenant' => $tenant->id, 'token' => OutboundAdmission::credential($tenant->id), 'realm' => $tenant->sipDomain(),
+        'extension' => 'Sales-01', 'call' => $uuid, 'destination' => '+9911'];
+    $post = fn (array $change = []) => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), $change + $input,
+        server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $post(['tenant' => $foreign->id])->assertUnauthorized();
+    $post(['realm' => $foreign->sipDomain()])->assertForbidden()->assertContent('NX-UNAVAILABLE');
+    $post(['destination' => '+9981'])->assertForbidden()->assertContent('NX-DENY:destination');
+    $post(['destination' => '8811'])->assertForbidden()->assertContent('NX-DENY:destination');
+    $post()->assertOk()->assertSee('NX-ADMIT:');
+    $post()->assertOk()->assertSee('NX-ADMIT:');
+    $post(['destination' => '+9912'])->assertForbidden()->assertContent('NX-UNAVAILABLE');
+    $post(['call' => (string) Str::uuid()])->assertForbidden()->assertContent('NX-DENY:concurrency');
+    $post(['tenant' => $foreign->id, 'token' => OutboundAdmission::credential($foreign->id),
+        'realm' => $foreign->sipDomain(), 'call' => (string) Str::uuid()])->assertOk();
+
+    $local = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->sole();
+    expect($local->call_uuid)->toBe($uuid)->and($local->destination)->toBe('+9911')
+        ->and((string) $local->reserved_amount)->toBe('0.350000');
+    expect(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->count())->toBe(1);
+
+    $cdrSecret = Str::random(48);
+    $start = now()->subMinute()->timestamp;
+    $end = $start + 60;
+    $domain = $tenant->sipDomain();
+    Domain::create(['tenant_id' => $tenant->id, 'name' => $domain, 'type' => 'sip', 'enabled' => true]);
+    $xml = <<<XML
+<cdr><variables>
+  <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name>
+  <nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+  <nexvary_admission_attempted>true</nexvary_admission_attempted><sip_auth_realm>{$domain}</sip_auth_realm>
+  <sip_auth_username>Sales-01</sip_auth_username><destination_number>+9911</destination_number>
+  <start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch>
+  <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+</variables></cdr>
+XML;
+    $deliver = fn () => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $cdrSecret, 'CONTENT_TYPE' => 'application/xml',
+    ], content: $xml);
+    config(['nexvary.freeswitch.cdr_secret' => '']);
+    $deliver()->assertServiceUnavailable();
+    $post(['call' => (string) Str::uuid()])->assertForbidden()->assertContent('NX-DENY:concurrency');
+    expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->toBeNull();
+
+    config(['nexvary.freeswitch.cdr_secret' => $cdrSecret]);
+    $deliver()->assertOk();
+    $deliver()->assertOk();
+    expect(DB::table('call_records')->where('uuid', $uuid)->count())->toBe(1)
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()
+        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe(1);
+});
+
+it('records one tenant-scoped policy denial per call and reason without retaining dialing details', function () {
+    config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
+    $policy = ['outbound_policy' => ['denied_prefixes' => ['998'], 'maximum_seconds' => 60]];
+    $tenant = Tenant::factory()->create(['settings' => $policy]);
+    $other = Tenant::factory()->create(['settings' => $policy]);
+    foreach ([$tenant, $other] as $owner) {
+        Extension::factory()->create(['tenant_id' => $owner->id, 'number' => '4101', 'enabled' => true]);
+    }
+
+    $call = (string) Str::uuid();
+    $post = fn (Tenant $owner, array $overrides = []) => $this->call('POST',
+        route('webhooks.freeswitch.outbound_admission'), $overrides + [
+            'tenant' => $owner->id, 'token' => OutboundAdmission::credential($owner->id),
+            'realm' => $owner->sipDomain(), 'extension' => '4101', 'call' => $call, 'destination' => '+99821',
+        ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $events = DB::table('audit_logs')->where('action', 'like', 'outbound.policy.denied.%');
+
+    $post($tenant, ['token' => OutboundAdmission::credential($other->id)])->assertUnauthorized();
+    $post($tenant, ['realm' => $other->sipDomain()])->assertForbidden()->assertContent('NX-UNAVAILABLE');
+    expect((clone $events)->count())->toBe(0);
+
+    $post($tenant)->assertForbidden()->assertContent('NX-DENY:destination');
+    $post($tenant)->assertForbidden()->assertContent('NX-DENY:destination');
+    $post($other)->assertForbidden()->assertContent('NX-DENY:destination');
+    $post($tenant, ['call' => (string) Str::uuid(), 'destination' => '+99123'])->assertOk();
+
+    foreach ([$tenant, $other] as $owner) {
+        $event = (clone $events)->where('tenant_id', $owner->id)->sole();
+        expect($event->action)->toBe('outbound.policy.denied.destination')
+            ->and($event->model_id)->toBeNull()
+            ->and($event->new_values)->toBeNull()
+            ->and($event->old_values)->toBeNull()
+            ->and($event->ip_address)->toBeNull();
+    }
+    expect((clone $events)->count())->toBe(2)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $call)->count())->toBe(0);
+});

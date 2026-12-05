@@ -4,8 +4,8 @@ import { Plus, ArrowLeftRight, Edit, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface NumberTranslation {
-  id: string; name: string; direction: string; match_pattern: string;
-  strip_digits: number; add_prefix: string | null; priority: number;
+  id: string; name: string; direction: string; pattern: string;
+  replace: string; strip_prefix: string | null; add_prefix: string | null; priority: number;
   privacy_enabled: boolean; enabled: boolean;
 }
 interface Props { translations: NumberTranslation[]; }
@@ -54,11 +54,12 @@ const NumberTranslationsIndex: React.FC<Props> = ({ translations }) => {
                   <td className="font-mono text-sm text-center">{t.priority}</td>
                   <td className="font-medium text-nx-primary">{t.name}</td>
                   <td><span className="nx-badge nx-badge-blue capitalize">{t.direction}</span></td>
-                  <td className="font-mono text-xs text-nx-muted">{t.match_pattern}</td>
+                  <td className="font-mono text-xs text-nx-muted" dir="ltr">{t.pattern}</td>
                   <td className="text-sm text-nx-muted">
-                    {t.strip_digits > 0 && <span>-{t.strip_digits}</span>}
-                    {t.add_prefix && <span className="ms-1 text-green-400">+{t.add_prefix}</span>}
-                    {!t.strip_digits && !t.add_prefix && '—'}
+                    {t.replace !== '$0' && <span dir="ltr">{t.replace}</span>}
+                    {t.strip_prefix && <span className="ms-1" dir="ltr">−{t.strip_prefix}</span>}
+                    {t.add_prefix && <span className="ms-1 text-green-400" dir="ltr">{t.add_prefix}</span>}
+                    {t.replace === '$0' && !t.strip_prefix && !t.add_prefix && '—'}
                   </td>
                   <td>{t.privacy_enabled && <span className="nx-badge nx-badge-yellow">Privacy</span>}</td>
                   <td>
