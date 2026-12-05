@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface Agent {
   id: string;
@@ -25,9 +26,26 @@ export default function AgentsIndex({ agents }: Props) {
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const del = (agent: Agent) => {
-    if (!confirm(t('agents_page.delete_prompt', { name: agent.name }))) return;
-    router.delete(`/pbx/agents/${agent.id}`, { preserveScroll: true });
+  const [selected, setSelected] = useState<Agent | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  const deleteAgent = async () => {
+    if (!selected || deleting) return;
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await axios.delete('/pbx/agents/' + selected.id, { headers: { Accept: 'application/json' } });
+      setSelected(null);
+      setDeleted(true);
+      router.reload({ only: ['agents'], onFinish: () => heading.current?.focus() });
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const setStatus = async (id: string, status: Agent['status']) => {
@@ -48,12 +66,13 @@ export default function AgentsIndex({ agents }: Props) {
       <Head title={t('agents_page.title')} />
       <div className="p-6 max-w-5xl mx-auto space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold text-nx-primary">{t('agents_page.title')}</h1>
+          <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold text-nx-primary">{t('agents_page.title')}</h1>
           <Link href="/pbx/agents/create" className="nx-btn-primary text-sm px-4 py-2">
             {t('agents_page.add')}
           </Link>
         </div>
 
+        {deleted && <p role="status" className="text-sm text-nx-primary">{t('agents_page.deleted')}</p>}
         {failed && <p role="alert" className="text-sm text-nx-primary">{t('agents_page.status_failed')}</p>}
         {agents.data.length === 0 ? (
           <p className="text-gray-400 text-sm">{t('agents_page.empty')}</p>
@@ -82,7 +101,7 @@ export default function AgentsIndex({ agents }: Props) {
                         disabled={pending !== null}
                         aria-label={t('agents_page.agent_status', { name: a.name })}
                         onChange={e => void setStatus(a.id, e.target.value as Agent['status'])}
-                        className={`text-xs px-2 py-1 rounded font-medium border-0 cursor-pointer ${statusColor(a.status)}`}
+                        className={`text-xs px-2 py-1 rounded font-medium border-0 cursor-pointer ${statusColor(statuses[a.id] ?? a.status)}`}
                         style={{background: 'transparent'}}
                       >
                         <option value="available">{t('agents_page.available')}</option>
@@ -93,7 +112,11 @@ export default function AgentsIndex({ agents }: Props) {
                     <td className="px-4 py-3 text-gray-300">{a.skill_level}</td>
                     <td className="px-4 py-3 text-end whitespace-nowrap">
                       <Link href={`/pbx/agents/${a.id}/edit`} className="me-3 text-blue-400 text-xs">{t('agents_page.edit')}</Link>
-                      <button onClick={() => del(a)} className="text-red-400 text-xs">{t('agents_page.delete')}</button>
+                      <button type="button" onClick={() => {
+                        setDeleteFailed(false);
+                        setDeleted(false);
+                        setSelected(a);
+                      }} aria-label={t('agents_page.delete_prompt', { name: a.name })} className="text-red-400 text-xs">{t('agents_page.delete')}</button>
                     </td>
                   </tr>
                 ))}
@@ -102,6 +125,14 @@ export default function AgentsIndex({ agents }: Props) {
           </div>
         )}
       </div>
+      {selected && (
+        <DestructiveActionDialog title={t('agents_page.delete_title')}
+          body={t('agents_page.delete_prompt', { name: selected.name })}
+          cancelLabel={t('common.cancel')} confirmLabel={t('agents_page.delete')}
+          workingLabel={t('agents_page.deleting')} retryLabel={t('agents_page.delete_retry')} working={deleting}
+          error={deleteFailed ? t('agents_page.delete_failed') : undefined}
+          onCancel={() => setSelected(null)} onConfirm={() => void deleteAgent()} />
+      )}
     </AppLayout>
   );
 }

@@ -91,9 +91,13 @@ class CallAgentController extends Controller
         return redirect()->route('pbx.agents.index')->with('success', 'Agent updated.');
     }
 
-    public function destroy(CallAgent $agent): RedirectResponse
+    public function destroy(Request $request, CallAgent $agent): RedirectResponse|JsonResponse
     {
         $this->mutate($agent, fn (CallAgent $current) => $current->delete());
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $agent->id]);
+        }
+
         return redirect()->route('pbx.agents.index')->with('success', 'Agent removed.');
     }
 

@@ -238,6 +238,41 @@ try {
         assert.equal(await agentStatus.inputValue(), 'on_break');
         await page.setViewportSize({ width: 1440, height: 900 });
         await checkViewport(page);
+        const agentDeleteTrigger = page.getByRole('button', {
+            name: strings.agents_page.delete_prompt.replace('{{name}}', 'Synthetic agent'),
+        });
+        const agentDialog = page.getByRole('dialog', { name: strings.agents_page.delete_title });
+        let deleteRequests = 0;
+        await page.route('**/pbx/agents/*', async route => {
+            if (route.request().method() !== 'DELETE') return route.continue();
+            deleteRequests++;
+            if (deleteRequests === 1) return route.fulfill({ status: 503, json: { message: 'Synthetic delete failure' } });
+            return route.continue();
+        });
+        for (const width of [390, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await agentDeleteTrigger.focus();
+            await page.keyboard.press('Enter');
+            await agentDialog.waitFor();
+            await checkViewport(page);
+            await page.keyboard.press('Escape');
+            await agentDialog.waitFor({ state: 'hidden' });
+            assert.ok(await agentDeleteTrigger.evaluate(el => el === document.activeElement));
+        }
+        assert.equal(deleteRequests, 0, 'Cancel must not submit a deletion.');
+        await agentDeleteTrigger.click();
+        await agentDialog.getByRole('button', { name: strings.agents_page.delete, exact: true }).click();
+        await agentDialog.getByRole('alert').filter({ hasText: strings.agents_page.delete_failed }).waitFor();
+        assert.equal(await agentStatus.inputValue(), 'on_break', 'A rejected deletion must preserve the agent.');
+        const deletedAgent = page.waitForResponse(response => response.request().method() === 'DELETE' &&
+            new URL(response.url()).pathname.startsWith('/pbx/agents/') && response.ok());
+        await agentDialog.getByRole('button', { name: strings.agents_page.delete_retry }).click();
+        await deletedAgent;
+        await agentDialog.waitFor({ state: 'hidden' });
+        await page.getByText(strings.agents_page.empty, { exact: true }).waitFor();
+        await page.reload();
+        await page.getByText(strings.agents_page.empty, { exact: true }).waitFor();
+        assert.equal(deleteRequests, 2, 'A retry must make exactly one new request.');
         console.log(`PASS ${locale}: ${copy.direction}, ${routes.length + 2} web routes at 390/1440 px, gateway, agent and live-call workflows, navigation search, keyboard focus, modal contrast and synthetic failure recovery.`);
         await context.close();
     }
