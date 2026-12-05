@@ -22,6 +22,7 @@ it('requires the explicit consultation ability on the operator API before access
     $call = Str::uuid();
     $this->withToken($token)->postJson("/api/v1/calls/{$call}/consultations", ['extension_id' => $destination->id])
         ->assertForbidden();
+    $this->postJson("/api/v1/calls/{$call}/consultations")->assertForbidden();
     $this->getJson("/api/v1/calls/consultations/{$call}")->assertForbidden();
     $this->postJson("/api/v1/calls/consultations/{$call}/cancel")->assertForbidden();
     $this->postJson("/api/v1/calls/consultations/{$call}/complete")->assertForbidden();
@@ -117,4 +118,50 @@ it('scopes consultations, rejects completion when ringing and observes both canc
     $peers[$target] = $operator;
     $this->postJson($path.'/complete')->assertOk()->assertJsonPath('state', 'completed');
     expect($peers[$caller])->toBe($target)->and(Cache::has('pbx:consultation-start:'.$caller))->toBeFalse();
+});
+
+it('preserves an existing consultation across denied mutations by a different administrator', function (string $surface, bool $sameTenant) {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $other = User::factory()->create([
+        'tenant_id' => $sameTenant ? $tenant->id : Tenant::factory()->create()->id,
+        'mfa_enabled' => true,
+        'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString((new \PragmaRX\Google2FA\Google2FA)->generateSecretKey()),
+    ]);
+    $other->assignRole(Role::findOrCreate('admin', 'web'));
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('connect');
+    $id = (string) Str::uuid();
+    $key = 'pbx:consultation:'.$id;
+    $record = ['id' => $id, 'tenant_id' => $tenant->id, 'actor_id' => $owner->id];
+    Cache::put($key, $record);
+
+    $prefix = match ($surface) {
+        'web' => '/call-center/live/consultations/',
+        'api' => '/api/v1/calls/consultations/',
+        'mobile' => '/api/mobile/v1/operator/consultations/',
+    };
+    if ($surface === 'web') {
+        $this->actingAs($other);
+    } else {
+        $this->withToken($other->createToken('operator fixture', $surface === 'mobile'
+            ? ['mobile', 'mobile.calls.manage'] : ['calls.manage'])->plainTextToken);
+    }
+
+    $this->getJson($prefix.$id)->assertNotFound();
+    $this->postJson($prefix.$id.'/cancel')->assertNotFound();
+    $this->postJson($prefix.$id.'/complete')->assertNotFound();
+    expect(Cache::get($key))->toBe($record);
+})->with(['web', 'api', 'mobile'])->with([true, false]);
+
+it('rejects a foreign consultation destination before opening ESL', function () {
+    $tenant = Tenant::factory()->create();
+    $actor = User::factory()->create(['tenant_id' => $tenant->id]);
+    $actor->assignRole(Role::findOrCreate('admin', 'web'));
+    $foreign = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'enabled' => true]);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('connect');
+
+    $token = $actor->createToken('operator fixture', ['calls.manage'])->plainTextToken;
+    $this->withToken($token)->postJson('/api/v1/calls/'.Str::uuid().'/consultations', ['extension_id' => $foreign->id])
+        ->assertNotFound();
 });

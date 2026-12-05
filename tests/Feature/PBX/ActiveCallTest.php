@@ -354,3 +354,25 @@ it('keeps observed empty and unavailable live snapshots distinct for the signed-
     $this->getJson('/call-center/live/snapshot')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonCount(1, 'active_calls')->assertJsonPath('active_calls.0.uuid', $own);
 });
+
+it('rejects every unscoped call command before validating input or opening ESL', function (array $abilities) {
+    $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $token = $this->user->createToken('restricted operator fixture', $abilities)->plainTextToken;
+    $call = (string) Str::uuid();
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('connect');
+    $this->withToken($token);
+
+    foreach ([
+        ['POST', "$call/hold", ['moh_class' => []]],
+        ['DELETE', "$call/hold", []],
+        ['POST', "$call/transfer", []],
+        ['POST', "$call/park", []],
+        ['GET', 'parking', []],
+        ['POST', 'parking/700/pickup', []],
+    ] as [$method, $action, $payload]) {
+        $this->json($method, '/api/v1/calls/'.$action, $payload)->assertForbidden();
+    }
+})->with([
+    'read-only' => [['calls.read']],
+    'wildcard' => [['*']],
+]);

@@ -23,11 +23,12 @@ class ActiveCallController extends Controller
 
     public function hold(Request $request, string $uuid): JsonResponse
     {
+        $tenantId = $this->tenantId($request);
         $data = $request->validate([
             'moh_class' => ['nullable', 'string', 'regex:/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z/'],
         ]);
         $mohClass = $data['moh_class'] ?? null;
-        $ok = $this->calls->hold($uuid, $this->tenantId($request), $mohClass);
+        $ok = $this->calls->hold($uuid, $tenantId, $mohClass);
         return response()->json(['ok' => $ok], $ok ? 200 : 422);
     }
 
@@ -39,13 +40,12 @@ class ActiveCallController extends Controller
 
     public function transfer(Request $request, string $uuid): JsonResponse
     {
+        $tenantId = $this->tenantId($request);
         $request->validate([
             'type'        => ['required', 'in:blind,attended'],
             'destination' => ['required_if:type,blind', 'nullable', 'string', 'regex:' . FusionPbxConfigService::EXTENSION_NUMBER_PATTERN],
             'consult_uuid'=> ['required_if:type,attended', 'nullable', 'string', 'uuid'],
         ]);
-
-        $tenantId = $this->tenantId($request);
 
         if ($request->input('type') === 'attended') {
             $ok = $this->calls->attendedTransfer($uuid, $request->input('consult_uuid'), $tenantId);
@@ -71,10 +71,11 @@ class ActiveCallController extends Controller
 
     public function pickup(Request $request, string $slot): JsonResponse
     {
+        $tenantId = $this->tenantId($request);
         $request->validate([
             'retrieve_uuid' => ['required', 'string', 'uuid'],
         ]);
-        $ok = $this->calls->pickup($request->input('retrieve_uuid'), $slot, $this->tenantId($request));
+        $ok = $this->calls->pickup($request->input('retrieve_uuid'), $slot, $tenantId);
         return response()->json(['ok' => $ok], $ok ? 200 : 422);
     }
 

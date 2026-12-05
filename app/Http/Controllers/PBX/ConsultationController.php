@@ -32,9 +32,11 @@ class ConsultationController extends Controller
 
     public function start(Request $request, string $uuid): JsonResponse
     {
+        $actor = $this->actor($request);
+        abort_if($actor->tenant_id === null, 403);
         $data = $request->validate(['extension_id' => ['required', 'uuid']]);
 
-        return response()->json($this->consultations->start($this->actor($request), $uuid, $data['extension_id']), 202);
+        return response()->json($this->consultations->start($actor, $uuid, $data['extension_id']), 202);
     }
 
     public function status(Request $request, string $consultation): JsonResponse

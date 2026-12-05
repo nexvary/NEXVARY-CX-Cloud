@@ -17,8 +17,10 @@ class ConsultationService
 
     public function start(User $actor, string $operator, string $extensionId): array
     {
-        return $this->withSwitch($actor, function (Tenant $tenant, string $domain) use ($actor, $operator, $extensionId) {
-            $extension = Extension::forTenant($tenant->id)->where('enabled', true)->findOrFail($extensionId);
+        $tenant = $this->activeTenant($actor);
+        $extension = Extension::forTenant($tenant->id)->where('enabled', true)->findOrFail($extensionId);
+
+        return $this->withSwitch($tenant, function (Tenant $tenant, string $domain) use ($actor, $operator, $extension) {
             abort_unless(Str::isUuid($operator) && $this->belongs($operator, $domain), 404);
             $caller = $this->variable($operator, 'signal_bond');
             abort_unless(Str::isUuid($caller) && $this->belongs($caller, $domain)
@@ -55,7 +57,7 @@ class ConsultationService
             return $this->response($record, $record['final']);
         }
 
-        return $this->withSwitch($actor, fn (Tenant $tenant, string $domain) =>
+        return $this->withSwitch($this->activeTenant($actor), fn (Tenant $tenant, string $domain) =>
             $this->response($record, $this->observe($this->recordFor($actor, $id), $domain)));
     }
 
@@ -63,7 +65,7 @@ class ConsultationService
     {
         $this->recordFor($actor, $id);
 
-        return $this->withSwitch($actor, function (Tenant $tenant, string $domain) use ($actor, $id, $complete) {
+        return $this->withSwitch($this->activeTenant($actor), function (Tenant $tenant, string $domain) use ($actor, $id, $complete) {
             $record = $this->recordFor($actor, $id);
             $state = $this->observe($record, $domain);
             if ($state === ($complete ? 'completed' : 'restored')) {
@@ -179,11 +181,15 @@ class ConsultationService
         return $record;
     }
 
-    private function withSwitch(User $actor, Closure $action): array
+    private function activeTenant(User $actor): Tenant
     {
         PbxMode::requireLocalManagement();
         abort_unless($actor->tenant_id !== null && $actor->hasAnyRole(['admin', 'superadmin']), 403);
-        $tenant = Tenant::query()->where('status', 'active')->findOrFail($actor->tenant_id);
+        return Tenant::query()->where('status', 'active')->findOrFail($actor->tenant_id);
+    }
+
+    private function withSwitch(Tenant $tenant, Closure $action): array
+    {
         $result = Cache::lock('pbx:transfer:'.$tenant->id, 60)->get(function () use ($tenant, $action) {
             abort_unless($this->switch->connect(), 503, __('consultation.switch_unavailable'));
             try {
