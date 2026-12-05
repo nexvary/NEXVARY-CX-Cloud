@@ -43,7 +43,7 @@ it('keeps dashboard metrics available without exposing or querying live PBX data
         $service->shouldNotReceive($method);
     }
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]))
         ->getJson('/dashboard/metrics')
         ->assertOk()
         ->assertExactJson(['calls_1h' => 0]);

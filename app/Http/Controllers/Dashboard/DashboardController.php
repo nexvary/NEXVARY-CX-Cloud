@@ -131,9 +131,10 @@ class DashboardController extends Controller
     public function metrics(Request $request): JsonResponse
     {
         $tenantId = TenantContext::selectedId($request);
+        $now = now();
         $metrics = [
-            'calls_1h' => $this->scopeToOrganization(CallRecord::query(), $tenantId)
-                ->where('started_at', '>=', now()->subHour())->count(),
+            'calls_1h' => $tenantId === null ? null : $this->scopeToOrganization(CallRecord::query(), $tenantId)
+                ->whereBetween('started_at', [$now->copy()->subHour(), $now])->count(),
         ];
 
         if (!PbxMode::fusionPbx()) {
