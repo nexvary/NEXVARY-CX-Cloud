@@ -210,14 +210,12 @@ try {
             if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
         }
         const navigation = page.locator('#app-navigation');
-        const link = navigation.locator(`a[href="/info/${slug}"]`);
-        if (!await link.isVisible()) {
-            const group = navigation.locator('button[aria-expanded]').filter({
-                hasText: locale === 'ar' ? 'معلومات' : 'Info',
-            });
-            await group.click();
-        }
-        await link.click();
+        await navigation.waitFor({ state: 'visible' });
+        const group = navigation.locator('button[aria-expanded]').filter({
+            hasText: locale === 'ar' ? 'معلومات' : 'Info',
+        });
+        if (await group.getAttribute('aria-expanded') === 'false') await group.click();
+        await navigation.locator(`a[href="/info/${slug}"]`).click();
         await page.waitForURL(`**/info/${slug}`);
     };
 
