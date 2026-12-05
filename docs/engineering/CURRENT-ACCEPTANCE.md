@@ -582,3 +582,7 @@ The corrected hosted run used source `af82dc2b3b88775a8c976b3a6492a2d372939b44` 
 ## V1 partial-item review
 
 The [closure ledger](V1-ACCEPTANCE-CLOSURE.md) records the current evidence, test scope and first remaining check for each of the 24 baseline Partial requirements.
+
+### CX04-014 Queue skill and availability
+
+The [isolated FreeSWITCH step at `9410f2a`](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47482801764/job/145557446890#step:75:1) passed. An agent with skill 1 could not sign into a queue requiring skill 2. The eligible alternate answered the offered call. Raising the first agent to skill 2 did not allow sign-in while on break. After setting the agent to available and signing in, FreeSWITCH delivered the next call. Both connected calls passed bidirectional RTP. The same fixture exercised abandonment and switch restart. The queue controllers, provisioning paths and fixture were unchanged through `babd49c`.

@@ -2,7 +2,7 @@
 
 See the [V1 acceptance review](engineering/V1-ACCEPTANCE-CLOSURE.md) for the baseline partial items, current evidence and external test owners.
 
-**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 51 Verified and 24 Partial. The engineering register contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria. [Pinned candidate evidence](V1_CANDIDATE_QUALIFICATION.md)
+**Acceptance state:** Open. V1 has **75 required CX rows**. The current matrix counts are 52 Verified and 23 Partial. The engineering register contains 226 rows. The V1 acceptance test exercises the supported portion of each required row and retains its broader criteria. [Pinned candidate evidence](V1_CANDIDATE_QUALIFICATION.md)
 
 **Primary installation target:** Debian 12 (Bookworm), one standalone native source host with an independent restore host for qualification.
 
@@ -113,7 +113,7 @@ The acceptance and remaining-work column carries forward the measured gate or th
 | CX04-006 | Operator panel / live calls | Partial | Verify full operator controls and scalability with sustained concurrent calls. | [L12](FEATURE-PARITY.md#l12) live call listing scoped to tenant; [L3](FEATURE-PARITY.md#l3) managed count |
 | CX04-007 | Authorized hangup | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [L12](FEATURE-PARITY.md#l12) role denial, tenant filtering, rejection by a real switch and successful authorized hangup in loopback |
 | CX04-008 | CDR | Verified | Recording retention remains under CX04-010. | [L22](FEATURE-PARITY.md#l22) and [L24](FEATURE-PARITY.md#l24) authentic inbound and outbound CDRs over HTTPS, scoped PostgreSQL attribution, duplicate delivery and tenant retention regression |
-| CX04-014 | Skills, availability and agent state | Partial | Prove skills-based allocation and state transitions. | [A9](FEATURE-PARITY.md#a9) PHPUnit CRUD and role fixtures |
+| CX04-014 | Skills, availability and agent state | Verified | Managed queue delivery honors the minimum skill and the available, on-break and signed-in states. | [Live SIP/RTP and queue transitions at `9410f2a`](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47482801764/job/145557446890#step:75:1) |
 | CX09-007 | Core PBX without AI | Verified | Repeat the verified path where applicable in the single-system acceptance run. | [D9](FEATURE-PARITY.md#d9) SIPp registration, calls and bidirectional RTP in stack without AI |
 
 ### Operator and administrator experience
