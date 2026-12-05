@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 # shellcheck source=scripts/qa-sip-call-fixture.sh
 source scripts/qa-sip-call-fixture.sh
@@ -67,14 +68,18 @@ incoming() {
             if [[ $(fs "uuid_getvar $uuid sip_call_id") == "$name" ]]; then
                 incoming_uuid=$uuid
                 channels+=("$uuid")
-                wait_var "$uuid" nexvary_inbound_did "$did"
-                wait_var "$uuid" domain_name "ci-tenant-$site.pbx.test"
-                wait_var "$uuid" current_application_data "nexvary-ivr-$menu"
+                wait_var "$uuid" nexvary_inbound_did "$did" &&
+                    wait_var "$uuid" domain_name "ci-tenant-$site.pbx.test" &&
+                    wait_var "$uuid" current_application_data "nexvary-ivr-$menu" || {
+                    printf 'Inbound journey failed during routing-observation tenant %s.\n' "$site" >&2
+                    return 1
+                }
                 return
             fi
         done
         sleep .2
     done
+    printf 'Inbound journey failed during caller-discovery tenant %s.\n' "$site" >&2
     return 1
 }
 
@@ -103,7 +108,7 @@ wait_consultation() {
 }
 
 verify_cdr() {
-    local uuid=$1 site=$2 queue=${3:-}
+    local uuid=$1 site=$2 queue=${3:-} captured=false
     for _ in {1..45}; do
         # shellcheck disable=SC2016
         if "${freeswitch[@]}" sh -ec '
@@ -112,25 +117,21 @@ verify_cdr() {
             done
             exit 1
         ' sh "$cdr_dir" "$uuid" > "$test_dir/cdr.xml" &&
-            grep -Eq '</cdr>[[:space:]]*$' "$test_dir/cdr.xml"; then break; fi
+            grep -Eq '</cdr>[[:space:]]*$' "$test_dir/cdr.xml"; then
+            captured=true
+            break
+        fi
         sleep .2
     done
-    if [[ -n "$queue" ]]; then
-        python3 - "$test_dir/cdr.xml" "$queue" <<'PY'
-from urllib.parse import unquote
-from xml.etree import ElementTree
-import sys
-
-queue = ElementTree.parse(sys.argv[1]).findtext('variables/cc_queue', '')
-if unquote(queue) != sys.argv[2]:
-    raise SystemExit('The inbound CDR does not identify the published managed queue.')
-PY
+    if [[ "$captured" != true ]]; then
+        printf 'Inbound journey failed during cdr-capture tenant %s.\n' "$site" >&2
+        return 1
     fi
     cdr_app_file=$("${app[@]}" mktemp /tmp/nexvary-journey.XXXXXXXX)
     [[ "$cdr_app_file" =~ ^/tmp/nexvary-journey\.[a-zA-Z0-9]+$ ]]
     # shellcheck disable=SC2016
     "${app[@]}" sh -ec 'cat > "$1"' sh "$cdr_app_file" < "$test_dir/cdr.xml"
-    journey verify-cdr "$site" "$uuid" "$cdr_app_file"
+    journey verify-cdr "$site" "$uuid" "$cdr_app_file" "$queue"
     cdr_app_file=''
 }
 
@@ -200,11 +201,17 @@ done
 ((SECONDS - load_start >= 60))
 echo 'Observed two concurrent calls across two tenants for at least 60 seconds with four bidirectional RTP samples.'
 
-phase=cdr
+phase=hangup
 printf "Inbound journey phase %s.\n" "$phase"
 [[ $(fs "uuid_kill $caller_a NORMAL_CLEARING") == +OK* ]]
 [[ $(fs "uuid_kill $caller_b NORMAL_CLEARING") == +OK* ]]
-wait "$caller_a_pid" "$caller_b_pid" "$agent_a_pid" "$agent_b_pid" "$destination_pid"
+phase=cdr
+printf "Inbound journey phase %s.\n" "$phase"
 verify_cdr "$caller_a" a "nexvary-q-$queue_a@ci-tenant-a.pbx.test"
 verify_cdr "$caller_b" b
+phase=sip-teardown
+printf "Inbound journey phase %s.\n" "$phase"
+for pid in "$caller_a_pid" "$caller_b_pid" "$agent_a_pid" "$agent_b_pid" "$destination_pid"; do
+    wait "$pid"
+done
 echo 'Two-tenant inbound journey passed the published DID, IVR, queue and alternate, scoped transfer, bidirectional RTP and CDR correlation.'

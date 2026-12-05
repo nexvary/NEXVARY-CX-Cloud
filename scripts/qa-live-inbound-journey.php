@@ -82,7 +82,7 @@ if ($action === 'setup') {
 
     $stage = 'ivr';
     $menu = IvrMenu::create([
-        'tenant_id' => $tenant->id, 'name' => $label, 'timeout_ms' => 4000, 'max_retries' => 2, 'enabled' => true,
+        'tenant_id' => $tenant->id, 'name' => $label, 'timeout_ms' => 8000, 'max_retries' => 2, 'enabled' => true,
     ]);
     $menu->entries()->createMany([
         ['digit' => '1', 'action' => 'transfer', 'param' => $extension->number],
@@ -99,31 +99,43 @@ if ($action === 'setup') {
     exit;
 }
 
-$stage = 'cdr';
+$stage = 'cdr-read';
 $uuid = $argv[3] ?? '';
 $file = $argv[4] ?? '';
+$expectedQueue = $argv[5] ?? '';
 abort_unless($action === 'verify-cdr' && $did && Str::isUuid($uuid)
     && preg_match('~\A/tmp/nexvary-journey\.[a-zA-Z0-9]+\z~', $file), 422);
 try {
     abort_unless(is_file($file) && !is_link($file) && filesize($file) <= 1048576, 422);
     $xml = file_get_contents($file);
     $cdr = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-    $vars = $cdr?->variables;
+    abort_unless($cdr instanceof SimpleXMLElement && isset($cdr->variables), 422);
+    $vars = $cdr->variables;
+    $stage = 'cdr-identity';
     abort_unless($vars && (string) $vars->uuid === $uuid
         && rawurldecode((string) $vars->domain_name) === $tenant->sipDomain()
         && rawurldecode((string) $vars->nexvary_inbound_did) === $number
         && (string) $vars->direction === 'inbound'
         && (string) $vars->hangup_cause === 'NORMAL_CLEARING', 422);
 
+    $stage = 'cdr-queue';
+    abort_if($expectedQueue !== '' && rawurldecode((string) $vars->cc_queue) !== $expectedQueue, 422);
+
     // Exercise the normal authenticated parser with the switch's captured XML.
     $secret = Str::random(40);
     config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    $stage = 'cdr-webhook';
     for ($attempt = 0; $attempt < 2; $attempt++) {
         $webhook = Request::create('/webhooks/freeswitch/cdr', 'POST', server: [
-            'CONTENT_TYPE' => 'text/xml', 'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret,
+            'CONTENT_TYPE' => 'text/xml', 'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('nexvary:'.$secret),
         ], content: $xml);
-        abort_unless($app->make(Kernel::class)->handle($webhook)->getStatusCode() === 200, 500);
+        $status = $app->make(Kernel::class)->handle($webhook)->getStatusCode();
+        if ($status !== 200) {
+            fprintf(STDERR, "Inbound journey fixture failed during cdr-webhook with HTTP %d.\n", $status);
+            throw new RuntimeException('Could not ingest the synthetic CDR.');
+        }
     }
+    $stage = 'cdr-postgresql';
     $record = DB::table('call_records')->where('uuid', $uuid)->sole();
     abort_unless($record->tenant_id === $tenant->id && $record->direction === 'inbound'
         && $record->answered_at && $record->ended_at && (int) $record->billable_seconds > 0

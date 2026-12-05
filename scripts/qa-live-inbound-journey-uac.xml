@@ -40,7 +40,7 @@ Content-Length: 0
 
   ]]></send>
   <nop><action><exec rtp_stream="__TONE__,-1,0"/></action></nop>
-  <pause milliseconds="1000"/>
+  <pause milliseconds="3000"/>
   <send retrans="500" start_txn="digit"><![CDATA[
 INFO [next_url] SIP/2.0
 Via: SIP/2.0/UDP [local_ip]:[local_port];branch=[branch]
