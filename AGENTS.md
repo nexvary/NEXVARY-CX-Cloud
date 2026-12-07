@@ -15,3 +15,5 @@ Make routine engineering decisions within the approved scope. Continue through i
 When GitHub denies writes, check available authorized authentication methods and preserve each batch in local commits. If the denial persists, create and verify a Git bundle containing the integration branch. When write access returns, reconcile the current remote head and push the preserved commits without force.
 
 Consolidate blockers that require owner intervention. Escalate only when personal authentication, new permissions, spending or an irreversible action requires it. Honor security controls and mandatory approvals throughout.
+
+Use the `nexvary` GitHub account for NEXVARY repositories and `Erthuna` for Erthi-Org repositories. Verify the active account before each push. If the CLI or credential helper selects the wrong account, use a repository-scoped credential for the correct account or select its authorized GitHub Connector. Preserve both account connections.
