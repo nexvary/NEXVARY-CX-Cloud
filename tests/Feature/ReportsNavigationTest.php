@@ -41,3 +41,38 @@ it('restricts PBX email information to the administrator', function () {
     $user->assignRole(Role::findOrCreate('superadmin', 'web'));
     $this->get('/email')->assertInertia(fn ($page) => $page->component('Settings/Email'));
 });
+
+it('restricts platform call reports and SMS to the selected active organization', function () {
+    $selected = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])
+        ->assignRole(Role::findOrCreate('superadmin', 'web'));
+    foreach ([$selected, $foreign] as $index => $tenant) {
+        $caller = 'fixture-caller-'.$index;
+        CallRecord::withoutGlobalScopes()->create([
+            'uuid' => (string) Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
+            'caller_id_number' => $caller, 'destination_number' => '1002',
+            'direction' => 'internal', 'started_at' => now(),
+        ]);
+        App\Models\SmsConversation::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id, 'did_number' => '+1555555010'.$index,
+            'contact_number' => '+1555555020'.$index, 'status' => 'new',
+        ]);
+    }
+    $foreignThread = App\Models\SmsConversation::forTenant($foreign->id)->sole();
+    $this->actingAs($owner)->get('/call-center/records')->assertForbidden();
+    $this->get('/call-center/records/export')->assertForbidden();
+    $this->get('/sms')->assertForbidden();
+
+    $this->withSession(['admin_selected_tenant_id' => $selected->id]);
+    $this->get('/call-center/records')->assertInertia(fn ($page) => $page
+        ->has('records.data', 1)->where('records.data.0.caller_id_number', 'fixture-caller-0'));
+    expect($this->get('/call-center/records/export')->streamedContent())
+        ->toContain('fixture-caller-0')->not->toContain('fixture-caller-1');
+    $this->get('/sms')->assertInertia(fn ($page) => $page
+        ->has('conversations.data', 1)->where('conversations.data.0.tenant_id', $selected->id));
+    $this->get('/sms/'.$foreignThread->id)->assertNotFound();
+    $this->postJson('/sms/'.$foreignThread->id, ['body' => 'Synthetic message'])->assertNotFound();
+    $this->assertDatabaseHas('sms_conversations', ['id' => $foreignThread->id, 'status' => 'new']);
+    $this->assertDatabaseCount('sms_messages', 0);
+});

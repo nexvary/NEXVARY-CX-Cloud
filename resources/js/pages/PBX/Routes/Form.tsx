@@ -39,13 +39,13 @@ interface Props {
   readonly?: boolean;
 }
 
-const DESTINATION_TYPES = [
-  { value: 'extension', label: 'Extension' },
-  { value: 'ivr',       label: 'IVR Menu' },
-  { value: 'queue',     label: 'Call Queue' },
-  { value: 'ring_group',label: 'Ring Group' },
-  { value: 'voicemail', label: 'Voicemail' },
-];
+const DESTINATION_TYPES = {
+  extension: 'pbx_catalog.extension',
+  ivr: 'operation_forms.ivr_menu',
+  queue: 'operation_forms.queue',
+  ring_group: 'operation_forms.ring_group',
+  voicemail: 'operation_forms.voicemail',
+};
 
 const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [], workflows = [] }) => {
   const { t } = useTranslation();
@@ -53,8 +53,8 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
   const prefix    = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
   const isEditing = !!route?.id;
   const title     = isEditing
-    ? (readonly ? 'View Route' : 'Edit Route')
-    : (isInbound ? 'New Inbound Route' : 'New Outbound Route');
+    ? (readonly ? t('operation_forms.view_route') : t('operation_forms.edit_route'))
+    : (isInbound ? t('operation_forms.new_inbound') : t('operation_forms.new_outbound'));
 
   const { data, setData, post, patch, processing, errors } = useForm({
     name:             route?.name             ?? '',
@@ -87,20 +87,20 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
   return (
     <AppLayout title={title}>
       <Head title={title} />
-      <div className="p-6 max-w-2xl space-y-6">
+      <div className="p-4 sm:p-6 max-w-2xl space-y-6">
         <div className="flex items-center gap-3">
-          <Link href={prefix} className="nx-btn-ghost p-1.5">
-            <ArrowLeft className="w-5 h-5" />
+          <Link href={prefix} aria-label={t('common.back')} className="nx-btn-ghost p-1.5">
+            <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
           </Link>
           <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>{title}</h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="nx-card p-4 sm:p-6 space-y-5">
 
           {/* Name */}
           <div>
-            <label className="nx-label">Route Name</label>
-            <input
+            <label className="nx-label" htmlFor="route-name">{t('operation_forms.route_name')}</label>
+            <input id="route-name"
               type="text"
               value={data.name}
               onChange={e => setData('name', e.target.value)}
@@ -108,15 +108,15 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
               disabled={readonly}
               placeholder="e.g. Main line, US local calls"
             />
-            {errors.name && <p className="nx-error">{errors.name}</p>}
+            {errors.name && <p role="alert" className="nx-error">{errors.name}</p>}
           </div>
 
           {/* Inbound-specific */}
           {isInbound && (
             <>
               <div>
-                <label className="nx-label">DID (called number)</label>
-                <input
+                <label className="nx-label" htmlFor="route-did">{t('operation_forms.called_number')}</label>
+                <input id="route-did"
                   type="text"
                   value={data.did}
                   onChange={e => setData('did', e.target.value)}
@@ -124,25 +124,25 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   disabled={readonly}
                   placeholder="e.g. +15551234567 or leave blank for any"
                 />
-                {errors.did && <p className="nx-error">{errors.did}</p>}
+                {errors.did && <p role="alert" className="nx-error">{errors.did}</p>}
               </div>
 
               <div>
-                <label className="nx-label">Destination type</label>
-                <select
+                <label className="nx-label" htmlFor="route-destination_type">{t('operation_forms.destination_type')}</label>
+                <select id="route-destination_type"
                   value={data.destination_type}
                   onChange={e => setData({ ...data, destination_type: e.target.value, destination: '' })}
                   className="nx-input w-full"
                   disabled={readonly}
                 >
-                  {DESTINATION_TYPES.map(dt => (
-                    <option key={dt.value} value={dt.value}>{dt.label}</option>
+                  {Object.entries(DESTINATION_TYPES).map(([value, label]) => (
+                    <option key={value} value={value}>{t(label)}</option>
                   ))}
                   <option value="business_hours">{t('nav.business_hours')}</option>
                   <option value="day_night">{t('business_hours.day_night')}</option>
                   <option value="workflow">{t('pbx_flow.published_workflow')}</option>
                 </select>
-                {errors.destination_type && <p className="nx-error">{errors.destination_type}</p>}
+                {errors.destination_type && <p role="alert" className="nx-error">{errors.destination_type}</p>}
               </div>
 
               {temporalTarget ? (
@@ -156,11 +156,11 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                     )}
                     {temporalChoices.map(destination => <option key={destination.id} value={destination.id}>{destination.name}</option>)}
                   </select>
-                  {errors.destination && <p className="nx-error">{errors.destination}</p>}
+                  {errors.destination && <p role="alert" className="nx-error">{errors.destination}</p>}
                 </div>
               ) : <div>
-                <label className="nx-label">Destination (extension number, queue ID, etc.)</label>
-                <input
+                <label className="nx-label" htmlFor="route-destination">{t('operation_forms.destination')}</label>
+                <input id="route-destination"
                   type="text"
                   value={data.destination}
                   onChange={e => setData('destination', e.target.value)}
@@ -168,7 +168,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   disabled={readonly}
                   placeholder="e.g. 1001"
                 />
-                {errors.destination && <p className="nx-error">{errors.destination}</p>}
+                {errors.destination && <p role="alert" className="nx-error">{errors.destination}</p>}
               </div>}
             </>
           )}
@@ -177,8 +177,8 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
           {!isInbound && (
             <>
               <div>
-                <label className="nx-label">Dial pattern (regex)</label>
-                <input
+                <label className="nx-label" htmlFor="route-dial_pattern">{t('operation_forms.dial_pattern')}</label>
+                <input id="route-dial_pattern"
                   type="text"
                   value={data.dial_pattern}
                   onChange={e => setData('dial_pattern', e.target.value)}
@@ -186,12 +186,12 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   disabled={readonly}
                   placeholder="e.g. ^1[2-9]\d{9}$"
                 />
-                {errors.dial_pattern && <p className="nx-error">{errors.dial_pattern}</p>}
+                {errors.dial_pattern && <p role="alert" className="nx-error">{errors.dial_pattern}</p>}
               </div>
 
               <div>
-                <label className="nx-label">Trunk prefix (optional)</label>
-                <input
+                <label className="nx-label" htmlFor="route-trunk_prefix">{t('operation_forms.trunk_prefix')}</label>
+                <input id="route-trunk_prefix"
                   type="text"
                   value={data.trunk_prefix}
                   onChange={e => setData('trunk_prefix', e.target.value)}
@@ -199,32 +199,32 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   disabled={readonly}
                   placeholder="e.g. 9"
                 />
-                {errors.trunk_prefix && <p className="nx-error">{errors.trunk_prefix}</p>}
+                {errors.trunk_prefix && <p role="alert" className="nx-error">{errors.trunk_prefix}</p>}
               </div>
             </>
           )}
 
           {/* Trunk selector (both) */}
           <div>
-            <label className="nx-label">SIP Trunk</label>
-            <select
+            <label className="nx-label" htmlFor="route-trunk_id">{t('operation_forms.sip_trunk')}</label>
+            <select id="route-trunk_id"
               value={data.trunk_id}
               onChange={e => setData('trunk_id', e.target.value)}
               className="nx-input w-full"
               disabled={readonly}
             >
-              <option value="">— None —</option>
+              <option value="">{t('operation_forms.none')}</option>
               {trunks.map(t => (
                 <option key={t.id} value={t.id}>{t.name} ({t.sip_host})</option>
               ))}
             </select>
-            {errors.trunk_id && <p className="nx-error">{errors.trunk_id}</p>}
+            {errors.trunk_id && <p role="alert" className="nx-error">{errors.trunk_id}</p>}
           </div>
 
           {/* Priority */}
           <div>
-            <label className="nx-label">Priority</label>
-            <input
+            <label className="nx-label" htmlFor="route-priority">{t('v1_forms.priority')}</label>
+            <input id="route-priority"
               type="number"
               value={data.priority}
               onChange={e => setData('priority', parseInt(e.target.value, 10))}
@@ -244,16 +244,16 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
               disabled={readonly}
               className="nx-checkbox"
             />
-            <span className="text-sm text-nx-muted">Active</span>
+            <span className="text-sm text-nx-muted">{t('common.enabled')}</span>
           </label>
 
           {!readonly && (
             <div className="flex gap-3 pt-2">
               <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
                 <Save className="w-4 h-4" />
-                {isEditing ? 'Update Route' : 'Create Route'}
+                {processing ? t('common.loading') : isEditing ? t('common.save') : t('operation_forms.create_route')}
               </button>
-              <Link href={prefix} className="nx-btn-ghost">Cancel</Link>
+              <Link href={prefix} className="nx-btn-ghost">{t('common.cancel')}</Link>
             </div>
           )}
         </form>

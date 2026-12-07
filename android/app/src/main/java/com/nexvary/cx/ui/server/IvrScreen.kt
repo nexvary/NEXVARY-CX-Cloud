@@ -2,6 +2,8 @@ package com.nexvary.cx.ui.server
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -94,6 +95,7 @@ class IvrViewModel @Inject constructor(private val api: IvrApiService) : ViewMod
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IvrScreen(onBack: () -> Unit, viewModel: IvrViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
@@ -128,26 +130,26 @@ fun IvrScreen(onBack: () -> Unit, viewModel: IvrViewModel = hiltViewModel()) {
         Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onBack) { Text(stringResource(R.string.ring_groups_back)) }
             TextButton(enabled = !busy, onClick = { viewModel.load() }) { Text(stringResource(R.string.ring_groups_refresh)) }
         }
-        Text(stringResource(R.string.ivr_title), style = MaterialTheme.typography.headlineSmall)
+        ManagementHeading(R.string.ivr_title)
         Button(enabled = !busy && result != null, onClick = {
             selected = null
             error = null
             editing = true
         }) { Text(stringResource(R.string.ivr_create)) }
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) ManagementLoading()
         val visibleError = if (!editing && deleting == null) error ?: state.error else state.error
-        visibleError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        visibleError?.let { ManagementFeedback(stringResource(it), isError = true) }
         if (result?.data?.isEmpty() == true) Text(stringResource(R.string.ivr_empty))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(result?.data.orEmpty(), key = { it.id }) { menu ->
                 Column {
                     Text(menu.name, style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(if (menu.enabled) R.string.ring_groups_published else R.string.ring_groups_disabled))
-                    Row {
+                    FlowRow {
                         TextButton(enabled = !busy, onClick = {
                             selected = menu
                             error = null
@@ -188,7 +190,7 @@ fun IvrScreen(onBack: () -> Unit, viewModel: IvrViewModel = hiltViewModel()) {
             text = {
                 Column {
                     Text(stringResource(R.string.ring_groups_confirm_delete, menu.name))
-                    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    error?.let { ManagementFeedback(stringResource(it), isError = true) }
                 }
             },
             confirmButton = {
@@ -263,7 +265,7 @@ private fun IvrEditor(
                 TextButton(enabled = entries.size < 20, onClick = { entries = entries + IvrEntry("", "hangup") }) {
                     Text(stringResource(R.string.ivr_add_route))
                 }
-                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                error?.let { ManagementFeedback(stringResource(it), isError = true) }
             }
         },
         confirmButton = {

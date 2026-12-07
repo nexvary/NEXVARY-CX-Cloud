@@ -3,6 +3,8 @@ package com.nexvary.cx.ui.server
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -72,6 +73,7 @@ private fun errorLabel(status: Int): Int = when (status) {
     else -> R.string.extensions_failed
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltViewModel()) {
     var result by remember { mutableStateOf<ExtensionsResponse?>(null) }
@@ -101,15 +103,15 @@ fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltVi
         Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row {
+        FlowRow {
             TextButton(onClick = onBack) { Text(stringResource(R.string.extensions_back)) }
             TextButton(onClick = { refresh++ }, enabled = !busy) {
                 Text(stringResource(R.string.extensions_refresh))
             }
         }
-        Text(stringResource(R.string.extensions_title), style = MaterialTheme.typography.headlineSmall)
-        if (busy) CircularProgressIndicator()
-        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        ManagementHeading(R.string.extensions_title)
+        if (busy) ManagementLoading()
+        error?.let { ManagementFeedback(stringResource(it), isError = true) }
         result?.let { response ->
             if (!response.canManage) Text(stringResource(R.string.extensions_read_only))
             if (response.data.isEmpty()) Text(stringResource(R.string.extensions_empty))
@@ -124,7 +126,7 @@ fun ExtensionsScreen(onBack: () -> Unit, viewModel: ExtensionsViewModel = hiltVi
                             else -> R.string.extensions_unregistered
                         }))
                         if (response.canManage) {
-                            Row {
+                            FlowRow {
                                 val toggleLabel = if (extension.enabled) R.string.extensions_disable else R.string.extensions_enable
                                 TextButton(
                                     modifier = Modifier.testTag("extension-state-" + extension.number),

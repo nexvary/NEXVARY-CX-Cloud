@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -295,7 +294,7 @@ private fun <T> ManagementList(
         }
         Text(stringResource(title), style = MaterialTheme.typography.headlineSmall)
         Button(enabled = !busy && records != null, onClick = onCreate) { Text(stringResource(create)) }
-        if (loading) CircularProgressIndicator()
+        if (loading) ManagementLoading()
         ManagementError(error)
         if (records?.isEmpty() == true) Text(stringResource(empty))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -476,7 +475,7 @@ private fun ProvisionLinkDialog(link: String, onClose: () -> Unit) {
 
 @Composable
 internal fun ManagementError(error: Int?) {
-    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    error?.let { ManagementFeedback(stringResource(it), isError = true) }
 }
 
 private fun String.optional() = trim().ifEmpty { null }

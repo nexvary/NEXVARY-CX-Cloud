@@ -2,7 +2,8 @@ package com.nexvary.cx.ui.server
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,8 +11,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +41,7 @@ import javax.inject.Inject
 @HiltViewModel
 class OperatorViewModel @Inject constructor(internal val api: OperatorApiService) : ViewModel()
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OperatorScreen(onBack: () -> Unit, viewModel: OperatorViewModel = hiltViewModel()) {
     val coroutine = rememberCoroutineScope()
@@ -62,6 +62,11 @@ fun OperatorScreen(onBack: () -> Unit, viewModel: OperatorViewModel = hiltViewMo
             listing = api.calls()
         } catch (failure: Exception) {
             error = managementError(failure)
+            if ((failure as? HttpException)?.code() in setOf(401, 403)) {
+                listing = null
+                selected = null
+                consultation = null
+            }
         } finally {
             loading = false
         }
@@ -88,19 +93,19 @@ fun OperatorScreen(onBack: () -> Unit, viewModel: OperatorViewModel = hiltViewMo
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onBack) { Text(stringResource(R.string.ring_groups_back)) }
             TextButton(enabled = !loading && !request.pending, onClick = { request.clearError(); refresh++ }) {
                 Text(stringResource(R.string.ring_groups_refresh))
             }
         }
-        Text(stringResource(R.string.operator_title), style = MaterialTheme.typography.headlineSmall)
-        if (loading) CircularProgressIndicator()
+        ManagementHeading(R.string.operator_title)
+        if (loading) ManagementLoading()
         ManagementError(error ?: request.error.takeUnless { selected != null })
         consultation?.let { current ->
             Column {
                 Text(stringResource(consultationLabel(current.state), current.destination))
-                Row {
+                FlowRow {
                     if (current.state == "consulting") {
                         TextButton(enabled = !request.pending, onClick = {
                             request.run(coroutine) { consultation = api.complete(current.id); refresh++ }

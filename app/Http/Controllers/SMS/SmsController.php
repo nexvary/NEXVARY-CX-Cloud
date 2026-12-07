@@ -7,9 +7,9 @@ use App\Models\Contact;
 use App\Models\Scopes\TenantScope;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
-use App\Models\User;
 use App\Services\SMS\SmsDispatchService;
 use App\Services\Telnyx\TelnyxService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -27,49 +27,56 @@ class SmsController extends Controller
 
     public function index(Request $request): Response
     {
-        return $this->page($request->user());
+        return $this->page($request, $this->tenantId($request));
     }
 
     public function show(Request $request, SmsConversation $conversation): Response
     {
+        $tenantId = $this->tenantId($request);
+        abort_unless($conversation->tenant_id === $tenantId, 404);
         $conversation->load(['messages' => fn ($query) => $query
             ->select(['id', 'conversation_id', 'body', 'direction', 'status', 'created_at'])
             ->oldest('created_at')->orderBy('id')]);
         $conversation->update(['status' => 'read']);
 
-        return $this->page($request->user(), $conversation);
+        return $this->page($request, $tenantId, $conversation);
     }
 
-    private function page(User $user, ?SmsConversation $conversation = null): Response
+    private function page(Request $request, string $tenantId, ?SmsConversation $conversation = null): Response
     {
         $available = TelnyxService::configured();
 
         return Inertia::render('SMS/Index', [
-            'conversations' => SmsConversation::latest('last_message_at')->paginate(30),
+            'conversations' => SmsConversation::forTenant($tenantId)->latest('last_message_at')->paginate(30),
             'active_conversation' => $conversation,
             'telnyx_available' => $available,
-            'senders' => $available ? $this->dispatch->sendableDids($user)->orderBy('number')->pluck('number')->all() : [],
+            'senders' => $available
+                ? $this->dispatch->sendableDids($request->user())->where('tenant_id', $tenantId)->orderBy('number')->pluck('number')->all()
+                : [],
         ]);
     }
 
     public function send(Request $request, SmsConversation $conversation): RedirectResponse
     {
+        $tenantId = $this->tenantId($request);
+        abort_unless($conversation->tenant_id === $tenantId, 404);
         $data = $request->validate([
             'body' => ['required', 'string', 'max:1600'],
             'dispatch_id' => ['nullable', 'uuid'],
         ]);
         if (!TelnyxService::configured()) {
-            return redirect()->back()->withErrors(['body' => 'The messaging provider is unavailable.']);
+            return redirect()->back()->withErrors(['body' => __('operations.sms_unavailable')]);
         }
 
         $this->dispatch->enqueue($request->user(), $conversation->did_number, $conversation->contact_number,
-            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $conversation);
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, $conversation);
 
         return redirect()->route('sms.show', $conversation);
     }
 
     public function compose(Request $request): RedirectResponse
     {
+        $tenantId = $this->tenantId($request);
         $data = $request->validate([
             'to' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
             'from' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
@@ -77,13 +84,18 @@ class SmsController extends Controller
             'dispatch_id' => ['nullable', 'uuid'],
         ]);
         if (!TelnyxService::configured()) {
-            return redirect()->back()->withErrors(['body' => 'The messaging provider is unavailable.']);
+            return redirect()->back()->withErrors(['body' => __('operations.sms_unavailable')]);
         }
 
         $conversation = $this->dispatch->enqueue($request->user(), $data['from'], $data['to'],
-            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid());
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId);
 
         return redirect()->route('sms.show', $conversation);
+    }
+
+    private function tenantId(Request $request): string
+    {
+        return TenantContext::id($request, __('operations.select_organization'));
     }
 
     // ── Webhook (Telnyx → server) ─────────────────────────────────────────────

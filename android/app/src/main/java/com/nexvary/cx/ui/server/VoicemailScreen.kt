@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -165,9 +164,9 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
                 TextButton(onClick = ::back, enabled = !changing) { Text(stringResource(R.string.ring_groups_back)) }
                 TextButton(onClick = { revision++ }, enabled = !changing && !loading) { Text(stringResource(R.string.ring_groups_refresh)) }
             }
-            Text(stringResource(R.string.voicemail_title), style = MaterialTheme.typography.headlineSmall)
+            ManagementHeading(R.string.voicemail_title)
         }
-        if (loading || changing) item { CircularProgressIndicator() }
+        if (loading || changing) item { ManagementLoading() }
         if (loadFailed) item { VoicemailError(R.string.voicemail_load_error) }
         if (actionFailed && confirm == null) item { VoicemailError(R.string.voicemail_change_error) }
         if (playbackFailed) item { VoicemailError(R.string.voicemail_audio_unavailable) }
@@ -239,5 +238,5 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
 
 @Composable
 private fun VoicemailError(message: Int) {
-    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+    ManagementFeedback(stringResource(message), isError = true)
 }

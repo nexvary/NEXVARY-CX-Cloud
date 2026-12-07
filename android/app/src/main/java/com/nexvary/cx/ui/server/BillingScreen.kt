@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -160,7 +159,7 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                 TextButton(onClick = ::back, enabled = !saving) { Text(stringResource(R.string.ring_groups_back)) }
                 TextButton(onClick = { reload++ }, enabled = !loading && !saving) { Text(stringResource(R.string.ring_groups_refresh)) }
             }
-            Text(stringResource(R.string.billing_title), style = MaterialTheme.typography.headlineSmall)
+            ManagementHeading(R.string.billing_title)
         }
         if (view == BillingPageView.Accounts || view == BillingPageView.Invoices) {
             item {
@@ -174,7 +173,7 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                 }
             }
         }
-        if (loading) item { CircularProgressIndicator() }
+        if (loading) item { ManagementLoading() }
         if (loadFailed) item { BillingError(R.string.billing_load_failed) }
         if (saveFailed && dialog == null) item { BillingError(R.string.billing_save_failed) }
         if (!loading && !loadFailed) {
@@ -298,7 +297,7 @@ private fun BillingLink(label: String, amount: String, currency: String, onClick
 
 @Composable
 private fun BillingError(@StringRes message: Int) {
-    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+    ManagementFeedback(stringResource(message), isError = true)
 }
 
 @Composable

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -87,10 +86,10 @@ fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewMo
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         OutlinedButton(onClick = { goBack() }) { Text(stringResource(R.string.sms_inbox_back)) }
-        Text(stringResource(R.string.sms_inbox_title), style = MaterialTheme.typography.headlineSmall)
-        if (loading) CircularProgressIndicator()
+        ManagementHeading(R.string.sms_inbox_title)
+        if (loading) ManagementLoading()
         if (failed) {
-            Text(stringResource(R.string.sms_inbox_failed), color = MaterialTheme.colorScheme.error)
+            ManagementFeedback(stringResource(R.string.sms_inbox_failed), isError = true)
             OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.sms_inbox_retry)) }
         }
 

@@ -11,6 +11,7 @@ use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\RecordingConsentService;
 use App\Services\PBX\RecordingService;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -93,7 +94,8 @@ class CallRecordController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        $query = CallRecord::latest('started_at')->orderBy('id');
+        $query = CallRecord::forTenant(TenantContext::id($request, __('operations.select_organization')))
+            ->latest('started_at')->orderBy('id');
 
         if ($request->filled('search')) {
             $q = $request->input('search');

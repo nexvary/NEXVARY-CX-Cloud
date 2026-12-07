@@ -88,7 +88,7 @@ fun OrganizationsScreen(onBack: () -> Unit, viewModel: OrganizationsViewModel = 
     LaunchedEffect(Unit) { request() }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.organizations_title), style = MaterialTheme.typography.titleLarge)
+        ManagementHeading(R.string.organizations_title)
         Row {
             TextButton(onClick = onBack) { Text(stringResource(R.string.extensions_back)) }
             TextButton(enabled = !busy, onClick = { request() }) { Text(stringResource(R.string.extensions_refresh)) }
@@ -97,7 +97,7 @@ fun OrganizationsScreen(onBack: () -> Unit, viewModel: OrganizationsViewModel = 
             }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        error?.let { ManagementFeedback(stringResource(it), isError = true) }
         val loaded = page
         if (loaded != null && loaded.data.isEmpty()) Text(stringResource(R.string.organizations_empty))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,14 +111,14 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         OutlinedButton(onClick = onBack) { Text(stringResource(R.string.recordings_back)) }
-        Text(stringResource(R.string.recordings_title), style = MaterialTheme.typography.headlineSmall)
-        if (loading) CircularProgressIndicator()
+        ManagementHeading(R.string.recordings_title)
+        if (loading) ManagementLoading()
         if (listFailed) {
-            Text(stringResource(R.string.recordings_list_failed), color = MaterialTheme.colorScheme.error)
+            ManagementFeedback(stringResource(R.string.recordings_list_failed), isError = true)
             OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.recordings_retry)) }
         }
         if (playbackFailed) {
-            Text(stringResource(R.string.recordings_media_unavailable), color = MaterialTheme.colorScheme.error)
+            ManagementFeedback(stringResource(R.string.recordings_media_unavailable), isError = true)
         }
         if (selected != null) Text(stringResource(if (playing) R.string.recordings_playing else R.string.recordings_preparing))
         if (!loading && !listFailed && records.isEmpty()) Text(stringResource(R.string.recordings_empty))

@@ -33,10 +33,10 @@ class SmsDispatchService
         return $user->isPlatformAdministrator() ? $query : $query->whereRaw('1 = 0');
     }
 
-    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, ?SmsConversation $thread = null): SmsConversation
+    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, string $tenantId, ?SmsConversation $thread = null): SmsConversation
     {
-        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $thread) {
-            $did = $this->sendableDids($actor)->where('number', $from)->first(['tenant_id']);
+        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $tenantId, $thread) {
+            $did = $this->sendableDids($actor)->where('tenant_id', $tenantId)->where('number', $from)->first(['tenant_id']);
             if (!$did || ($thread && $thread->tenant_id !== $did->tenant_id)) {
                 throw ValidationException::withMessages([$thread ? 'body' : 'from' => 'Choose an available sender.']);
             }

@@ -2,6 +2,8 @@ package com.nexvary.cx.ui.server
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -96,6 +97,7 @@ class RingGroupsViewModel @Inject constructor(private val api: RingGroupApiServi
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RingGroupsScreen(
     onBack: () -> Unit,
@@ -131,21 +133,21 @@ fun RingGroupsScreen(
         Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onBack) { Text(stringResource(R.string.ring_groups_back)) }
             TextButton(onClick = { viewModel.load() }, enabled = !state.loading && !pending) {
                 Text(stringResource(R.string.ring_groups_refresh))
             }
         }
-        Text(stringResource(R.string.ring_groups_title), style = MaterialTheme.typography.headlineSmall)
+        ManagementHeading(R.string.ring_groups_title)
         Button(enabled = !state.loading && !pending && state.groups != null, onClick = {
             selected = null
             error = null
             editing = true
         }) { Text(stringResource(R.string.ring_groups_create)) }
-        if (state.loading) CircularProgressIndicator()
+        if (state.loading) ManagementLoading()
         val visibleError = if (!editing && deleting == null) error ?: state.error else state.error
-        visibleError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        visibleError?.let { ManagementFeedback(stringResource(it), isError = true) }
         val page = state.groups
         if (page != null && page.data.isEmpty()) Text(stringResource(R.string.ring_groups_empty))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -203,7 +205,7 @@ fun RingGroupsScreen(
             text = {
                 Column {
                     Text(stringResource(R.string.ring_groups_confirm_delete, group.name))
-                    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    error?.let { ManagementFeedback(stringResource(it), isError = true) }
                 }
             },
             confirmButton = {
@@ -299,7 +301,7 @@ private fun RingGroupEditor(
                     Text(stringResource(R.string.ring_groups_pickup))
                     Switch(checked = pickupEnabled, onCheckedChange = { pickupEnabled = it })
                 }
-                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                error?.let { ManagementFeedback(stringResource(it), isError = true) }
             }
         },
         confirmButton = {

@@ -2,6 +2,8 @@ package com.nexvary.cx.ui.server
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -48,6 +49,7 @@ class GatewaysViewModel @Inject constructor(val api: GatewayApiService) : ViewMo
 
 private enum class GatewayAction { Activate, Deactivate, Delete }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewModel()) {
     val scope = rememberCoroutineScope()
@@ -73,7 +75,13 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
                 422 -> R.string.gateways_validation_failed
                 else -> R.string.gateways_failed
             } to ""
-            if (failure.code() == 401 || failure.code() == 403) permitted = false
+            if (failure.code() == 401 || failure.code() == 403) {
+                permitted = false
+                page = null
+                editor = null
+                creating = false
+                pending = null
+            }
         } catch (_: IOException) {
             feedback = R.string.gateways_failed to ""
         } finally {
@@ -93,7 +101,7 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row {
+        FlowRow {
             TextButton(onClick = onBack) { Text(stringResource(R.string.extensions_back)) }
             TextButton(enabled = !busy, onClick = { feedback = null; revision++ }) {
                 Text(stringResource(R.string.extensions_refresh))
@@ -102,10 +110,14 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
                 TextButton(enabled = !busy, onClick = { feedback = null; creating = true }) { Text(stringResource(R.string.gateways_add)) }
             }
         }
-        Text(stringResource(R.string.gateways_title))
-        if (busy) CircularProgressIndicator()
-        feedback?.let { (message, detail) ->
-            Text(if (detail.isEmpty()) stringResource(message) else stringResource(message, detail))
+        ManagementHeading(R.string.gateways_title)
+        if (busy) ManagementLoading()
+        feedback?.takeIf { pending == null && !creating && editor == null }?.let { (message, detail) ->
+            ManagementFeedback(
+                if (detail.isEmpty()) stringResource(message) else stringResource(message, detail),
+                isError = message == R.string.gateways_failed || message == R.string.gateways_pair_again ||
+                    message == R.string.gateways_validation_failed,
+            )
         }
         if (permitted) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -114,18 +126,18 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
                         Text(gateway.name)
                         Text("${gateway.host}:${gateway.port} · ${gateway.transport.uppercase()}")
                         Text(stringResource(if (gateway.enabled) R.string.gateways_enabled else R.string.extensions_disabled))
-                        Row {
+                        FlowRow {
                             TextButton(enabled = !busy, onClick = { feedback = null; editor = gateway }) { Text(stringResource(R.string.gateways_edit)) }
                             TextButton(enabled = !busy, onClick = { scope.launch {
                                 request { feedback = R.string.gateways_state to api.health(gateway.id).status }
                             } }) { Text(stringResource(R.string.gateways_health)) }
                         }
-                        Row {
+                        FlowRow {
                             val action = if (gateway.enabled) GatewayAction.Deactivate else GatewayAction.Activate
-                            TextButton(enabled = !busy, onClick = { pending = gateway to action }) {
+                            TextButton(enabled = !busy, onClick = { feedback = null; pending = gateway to action }) {
                                 Text(stringResource(if (gateway.enabled) R.string.extensions_disable else R.string.extensions_enable))
                             }
-                            TextButton(enabled = !busy, onClick = { pending = gateway to GatewayAction.Delete }) {
+                            TextButton(enabled = !busy, onClick = { feedback = null; pending = gateway to GatewayAction.Delete }) {
                                 Text(stringResource(R.string.gateways_delete))
                             }
                         }
@@ -134,7 +146,7 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
             }
             if (!busy && page?.data?.isEmpty() == true) Text(stringResource(R.string.gateways_empty))
             if ((page?.lastPage ?: 1) > 1) {
-                Row {
+                FlowRow {
                     TextButton(enabled = !busy && pageNumber > 1, onClick = { pageNumber-- }) { Text(stringResource(R.string.gateways_previous)) }
                     TextButton(enabled = !busy && pageNumber < (page?.lastPage ?: 1), onClick = { pageNumber++ }) { Text(stringResource(R.string.gateways_next)) }
                 }
@@ -158,15 +170,20 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
     }
 
     pending?.let { (gateway, action) ->
-        AlertDialog(onDismissRequest = { pending = null }, title = { Text(gateway.name) },
-            text = { Text(stringResource(when (action) {
-                GatewayAction.Activate -> R.string.gateways_activate_confirm
-                GatewayAction.Deactivate -> R.string.gateways_deactivate_confirm
-                GatewayAction.Delete -> R.string.gateways_delete_confirm
-            })) },
+        AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text(gateway.name) },
+            text = {
+                Column {
+                    Text(stringResource(when (action) {
+                        GatewayAction.Activate -> R.string.gateways_activate_confirm
+                        GatewayAction.Deactivate -> R.string.gateways_deactivate_confirm
+                        GatewayAction.Delete -> R.string.gateways_delete_confirm
+                    }))
+                    if (busy) ManagementLoading()
+                    ManagementError(feedback?.first)
+                }
+            },
             confirmButton = {
-                Button(onClick = {
-                    pending = null
+                Button(enabled = !busy, onClick = {
                     scope.launch {
                         request {
                             when (action) {
@@ -181,12 +198,15 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
                                     if (!result.isSuccessful) throw HttpException(result)
                                 }
                             }
+                            pending = null
                             revision++
                         }
                     }
                 }) { Text(stringResource(R.string.gateways_confirm)) }
             },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.extensions_cancel)) } },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { pending = null }) { Text(stringResource(R.string.extensions_cancel)) }
+            },
         )
     }
 }

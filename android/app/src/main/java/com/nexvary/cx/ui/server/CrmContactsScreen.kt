@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -127,7 +126,7 @@ fun CrmContactsScreen(onBack: () -> Unit, viewModel: CrmContactsViewModel = hilt
 
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick = { back() }, enabled = !saving) { Text(stringResource(R.string.crm_contacts_back)) }
-        Text(stringResource(R.string.crm_contacts_title), style = MaterialTheme.typography.headlineSmall)
+        ManagementHeading(R.string.crm_contacts_title)
 
         val editing = draft
         val current = contact
@@ -147,15 +146,15 @@ fun CrmContactsScreen(onBack: () -> Unit, viewModel: CrmContactsViewModel = hilt
                     Checkbox(editing.enabled, { draft = editing.copy(enabled = it) })
                     Text(stringResource(R.string.crm_contacts_enabled), Modifier.padding(top = 14.dp))
                 }
-                if (saveFailed) Text(stringResource(R.string.crm_contacts_save_failed), color = MaterialTheme.colorScheme.error)
+                if (saveFailed) ManagementFeedback(stringResource(R.string.crm_contacts_save_failed), isError = true)
                 Button(onClick = { save(editing) }, enabled = !saving && editing.name.isNotBlank()) {
                     Text(stringResource(R.string.crm_contacts_save))
                 }
             }
         } else {
-            if (loading) CircularProgressIndicator()
+            if (loading) ManagementLoading()
             if (loadFailed) {
-                Text(stringResource(R.string.crm_contacts_load_failed), color = MaterialTheme.colorScheme.error)
+                ManagementFeedback(stringResource(R.string.crm_contacts_load_failed), isError = true)
                 OutlinedButton(onClick = { reload++ }) { Text(stringResource(R.string.crm_contacts_retry)) }
             }
             if (selectedId == null) {

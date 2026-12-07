@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -111,13 +110,13 @@ internal fun CallFlowContent(api: CallFlowApiService, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         TextButton(onClick = onBack, enabled = !busy) { Text(stringResource(R.string.ring_groups_back)) }
-        Text(stringResource(R.string.call_flows_title), style = MaterialTheme.typography.headlineSmall)
+        ManagementHeading(R.string.call_flows_title)
         OutlinedTextField(name, { name = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
             label = { Text(stringResource(R.string.call_flow_name)) })
         Button(onClick = { open { api.create(MobileFlowName(name.trim())) } }, enabled = !busy && name.isNotBlank()) {
             Text(stringResource(R.string.call_flow_create))
         }
-        if (busy || (drafts?.currentPage != page && !loadFailed)) CircularProgressIndicator()
+        if (busy || (drafts?.currentPage != page && !loadFailed)) ManagementLoading()
         if (actionFailed) FlowError(R.string.call_flow_error)
         if (loadFailed) {
             FlowError(R.string.call_flow_load_error)
@@ -204,10 +203,10 @@ private fun CallFlowEditor(api: CallFlowApiService, opened: MobileCallFlow, onBa
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TextButton(onClick = onBack, enabled = !busy) { Text(stringResource(R.string.ring_groups_back)) }
-        Text(stringResource(R.string.call_flows_title), style = MaterialTheme.typography.headlineSmall)
+        ManagementHeading(R.string.call_flows_title)
         if (error != 0) FlowError(error)
         if (notice != 0) Text(stringResource(notice))
-        if (busy) CircularProgressIndicator()
+        if (busy) ManagementLoading()
         OutlinedTextField(name, { name = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
             label = { Text(stringResource(R.string.call_flow_name)) })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -371,7 +370,7 @@ private fun FlowPublicationDialog(target: PublicationTarget, busy: Boolean, erro
 
 @Composable
 private fun FlowError(message: Int) {
-    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+    ManagementFeedback(stringResource(message), isError = true)
 }
 
 @Composable
