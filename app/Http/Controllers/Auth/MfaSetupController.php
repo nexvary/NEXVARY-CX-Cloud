@@ -146,6 +146,7 @@ class MfaSetupController extends Controller
      */
     public function disable(Request $request): \Illuminate\Http\RedirectResponse
     {
+        abort_if($request->user()->isPlatformAdministrator(), 403);
         $request->validate([
             'password' => ['required'],
             'code'     => ['required', 'digits:6'],
@@ -214,6 +215,10 @@ class MfaSetupController extends Controller
     {
         $request->user()->mfa_generation = $generation;
         $request->session()->put('mfa_generation', $generation);
+        if ($request->user()->isPlatformAdministrator()) {
+            \App\Services\PlatformBrowserSession::begin($request, $request->user());
+            $request->user()->update(['last_login_at' => now()]);
+        }
         $request->session()->regenerate(true);
     }
 

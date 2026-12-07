@@ -102,7 +102,7 @@ const NumberTranslationForm: React.FC<Props> = ({ translation }) => {
               </div>
               <div className="flex items-center gap-6 sm:col-span-2">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" className="nx-checkbox" checked={data.privacy_enabled as boolean}
+                  <input id="numbertranslations-privacy" type="checkbox" className="nx-checkbox" checked={data.privacy_enabled as boolean}
                     onChange={e => setData('privacy_enabled', e.target.checked)} />
                   <span className="nx-label mb-0">{t('v1_forms.enable_privacy')}</span>
                 </label>

@@ -39,6 +39,7 @@ for scenario in ${QA_SCENARIOS:-en-desktop en-mobile ar-desktop ar-mobile}; do
   PGPASSWORD="$QA_DB_PASSWORD" createdb -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" "$DB_DATABASE"
 
   export LARAVEL_STORAGE_PATH="$qa_root/$scenario"
+  export QA_ADMIN_TOTP_FILE="$qa_root/$scenario.totp"
   mkdir -p "$LARAVEL_STORAGE_PATH"/{app,logs,framework/{sessions,cache/data,views}}
   (
     cd public
@@ -54,7 +55,7 @@ for scenario in ${QA_SCENARIOS:-en-desktop en-mobile ar-desktop ar-mobile}; do
     exit 1
   fi
   PGPASSWORD="$QA_DB_PASSWORD" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_DATABASE" -At \
-    -c "select count(*) from users join model_has_roles on users.id::text = model_has_roles.model_id join roles on roles.id = model_has_roles.role_id where roles.name = 'superadmin';" | grep -x 1
+    -c "select count(*) from users join model_has_roles on users.id::text = model_has_roles.model_id join roles on roles.id = model_has_roles.role_id where roles.name = 'superadmin' and users.system_owner = 1;" | grep -x 1
   if [[ ! -s "$LARAVEL_STORAGE_PATH/installation-settings" ]]; then
     echo "The encrypted installation settings are missing from the scenario storage directory." >&2
     exit 1

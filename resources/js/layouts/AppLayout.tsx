@@ -17,6 +17,9 @@ interface PageProps {
   auth: {
     user: { id?: string; name: string; email?: string; role?: string };
     roles?: string[];
+    managePlatformAdministrators?: boolean;
+    tenantAssigned?: boolean;
+    tenantContext?: boolean;
   };
   fusionPbx?: boolean;
   pbxStatus?: {
@@ -74,8 +77,8 @@ const useTheme = (): [Theme, () => void] => {
 
 // ── Navigation Config ─────────────────────────────────────────────────────
 
-const useNavItems = (unread: { sms: number; email: number; tickets: number }, browserRegistration: boolean): NavItem[] => {
-  const { t } = useTranslation();
+const useNavItems = (unread: { sms: number; email: number; tickets: number }, browserRegistration: boolean, managePlatformAdministrators: boolean): NavItem[] => {
+  const { t, i18n } = useTranslation();
   return [
     {
       label: t('nav.dashboard'),
@@ -188,6 +191,10 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
       children: [
         { label: t('nav.organization'), href: '/settings/organization', icon: 'crm' },
         { label: t('nav.users'), href: '/settings/users', icon: 'agents' },
+        ...(managePlatformAdministrators ? [{
+          label: i18n.language === 'ar' ? 'المسؤولون الرئيسيون' : 'Super Administrators',
+          href: '/settings/super-administrators', icon: 'security' as const,
+        }] : []),
         { label: t('nav.security'), href: '/settings/security', icon: 'security' },
         { label: t('nav.server'), href: '/settings/server', icon: 'gateway' },
         { label: t('nav.mfa_setup'), href: '/settings/mfa/enroll', icon: 'security' },
@@ -313,9 +320,19 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const { auth, flash } = rawProps;
   const pbxStatus = rawProps.pbxStatus ?? rawProps.pbx;
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
-  const navItems = useNavItems(unread, rawProps.browserRegistration === true);
+  const navItems = useNavItems(unread, rawProps.browserRegistration === true, auth.managePlatformAdministrators === true);
   const roles = auth.roles ?? [];
-  const canSee = (item: NavItem) => !item.roles || item.roles.some(role => roles.includes(role));
+  const canSee = (item: NavItem) => {
+    if (item.roles && !item.roles.some(role => roles.includes(role))) return false;
+    if (auth.tenantAssigned === false) {
+      const path = item.href;
+      if (path === '/pbx/flows') return auth.tenantContext === true;
+      if (path === '/pbx/feature-codes') return true;
+      if (path.startsWith('/pbx/') || path.startsWith('/crm/') || path.startsWith('/call-center/') ||
+          ['/billing/accounts', '/billing/invoices', '/reports', '/sms', '/voice-ai'].includes(path)) return false;
+    }
+    return true;
+  };
   const permittedNavItems = navItems.filter(canSee).map(item => ({
     ...item,
     children: item.children?.filter(canSee),

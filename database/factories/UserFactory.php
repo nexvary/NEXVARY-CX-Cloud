@@ -4,8 +4,10 @@ namespace Database\Factories;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 
 class UserFactory extends Factory
 {
@@ -24,5 +26,13 @@ class UserFactory extends Factory
             'mfa_enabled'       => false,
             'active'            => true,
         ];
+    }
+
+    public function withAuthenticator(): static
+    {
+        return $this->state(fn () => [
+            'mfa_enabled' => true,
+            'mfa_secret' => Crypt::encryptString((new Google2FA())->generateSecretKey()),
+        ]);
     }
 }

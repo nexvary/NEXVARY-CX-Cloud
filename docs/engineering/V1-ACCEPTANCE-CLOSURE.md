@@ -64,3 +64,15 @@ The forward package contains `2026_12_04_010000_create_outbound_call_reservation
 ## Dashboard acceptance follow-up
 
 CX12-013 advanced to Verified with the scoped PostgreSQL, Chromium and hosted FreeSWITCH evidence. The hosted journey on `39335dd` reconciled the visible counters for each synthetic organization during traffic and again after hangup and CDR ingestion. V1 is 53/75 Verified with 22 Partial. Engineering is 79/226 Verified. Production and native Debian qualification remain open. [Dashboard evidence](V1-DASHBOARD-SOURCES.md)
+
+
+## Pre-installation expansion
+
+The System Owner and delegated Super Administrator lifecycle reuses CX07-003
+RBAC. The evidence includes mandatory platform MFA, independent invitations,
+scope checks, protected owner identity, account suspension, device and browser
+session revocation, and audit records. The clean installer, web route and link
+audit, and Android and SIP handover extend the evidence for the original V1 IDs.
+No new criteria or production qualification statuses are assigned here.
+[Page-by-page evidence and open gates](../deployment/PRE-INSTALLATION-AUDIT.md)
+[Work handover and operational commands](../deployment/WORK-DEPLOYMENT-HANDOVER.md)

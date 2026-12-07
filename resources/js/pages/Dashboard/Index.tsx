@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import {
     Plus, ChevronRight,
@@ -82,7 +82,7 @@ const useModules = () => {
             title: t('nav.call_center') + ' — WebRTC',
             desc: t('dashboard.hub_collaboration_desc'),
             icon: 'video',
-            href: '/call-center/live',
+            href: '/rtc/browser',
             color: '#8b5cf6',
             glow: '0 0 20px rgba(139,92,246,0.3)',
             muted: 'rgba(139,92,246,0.12)',
@@ -295,7 +295,26 @@ const ModuleCard: React.FC<{
 
 export default function Dashboard({ fusionPbx, organization_selected, stats, pbx_health, trunks = [], services }: Props) {
     const { t } = useTranslation();
-    const modules = useModules();
+    const { auth, browserRegistration } = usePage<{
+        auth: { roles?: string[]; tenantAssigned?: boolean }; browserRegistration?: boolean;
+    }>().props;
+    const platform = auth.tenantAssigned === false && (auth.roles ?? []).includes('superadmin');
+    const admin = (auth.roles ?? []).some(role => role === 'admin' || role === 'superadmin');
+    const canManagePbx = !fusionPbx && organization_selected && admin && auth.tenantAssigned !== false;
+    const platformDestinations: Record<string, string> = {
+        pbx: '/admin/extensions', sms: '/admin/sms', crm: '/admin/contacts',
+        billing: '/admin/billing', voice_ai: '/admin/voice', settings: '/settings/server',
+    };
+    const modules = useModules().flatMap(module => {
+        if (platform) {
+            const href = platformDestinations[module.key];
+            return href && !(fusionPbx && module.key === 'pbx') ? [{ ...module, href }] : [];
+        }
+        if (module.key === 'collaboration' && !browserRegistration) return [];
+        if (!admin && ['pbx', 'billing', 'voice_ai', 'settings'].includes(module.key)) return [];
+        if (fusionPbx && ['pbx', 'call_center', 'collaboration'].includes(module.key)) return [];
+        return [module];
+    });
 
     return (
         <AppLayout title={t('dashboard.title')}>
@@ -329,13 +348,13 @@ export default function Dashboard({ fusionPbx, organization_selected, stats, pbx
             </div>
 
             {/* Two-column body */}
-            <div className={`mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 ${!fusionPbx && organization_selected ? 'xl:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>
+            <div className={`mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 ${canManagePbx ? 'xl:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>
                 {/* LEFT: SIP + Services panel */}
-                {!fusionPbx && organization_selected && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
+                {canManagePbx && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
 
                 {/* RIGHT: Module cards grid */}
                 <div data-testid="dashboard-modules" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                    {modules.filter(m => !fusionPbx || (!m.href.startsWith('/pbx/') && m.href !== '/call-center/live')).map(m => (
+                    {modules.map(m => (
                         <ModuleCard
                             key={m.key}
                             title={m.title}

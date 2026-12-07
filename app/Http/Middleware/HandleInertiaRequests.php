@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\PBX\BrowserRegistrationController;
 use App\Services\PBX\PbxMode;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -25,12 +27,16 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'fusionPbx' => PbxMode::fusionPbx(),
-            'browserRegistration' => (bool) config('nexvary.webrtc.browser_registration') && !PbxMode::fusionPbx(),
+            'browserRegistration' => $request->user()?->tenant_id !== null
+                && BrowserRegistrationController::configured() && !PbxMode::fusionPbx(),
             'auth' => [
                 'user' => $request->user()?->only(
                     'id', 'name', 'email', 'locale', 'timezone', 'mfa_enabled'
                 ),
                 'roles' => $request->user()?->getRoleNames(),
+                'managePlatformAdministrators' => fn () => $request->user()?->canManagePlatformAdministrators() ?? false,
+                'tenantAssigned' => $request->user()?->tenant_id !== null,
+                'tenantContext' => fn () => $request->user() && TenantContext::selectedId($request) !== null,
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

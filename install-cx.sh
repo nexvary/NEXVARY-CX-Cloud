@@ -12,6 +12,9 @@ NEXVARY CX Cloud — native installation and maintenance
       --manifest=FILE --signature=FILE]
   --repair [--ca-file=FILE]
   --backup --recovery-key=PUBLIC_KEY --output-dir=PRIVATE_DIRECTORY
+  --clean-plan --domain=FQDN --new-database=nexvary_cx_clean_NAME
+  --clean-install --domain=FQDN --new-database=nexvary_cx_clean_NAME
+      --approve-plan=SHA256 [--recovery-key=FILE --output-dir=DIRECTORY]
   --rollback --snapshot=/var/backups/nexvary/pre-upgrade-NAME
   --help
 
@@ -28,12 +31,12 @@ directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 mode="${1:---help}"
 case "$mode" in
   --help|-h) usage; exit 0 ;;
-  --check|--status|--verify|--dry-run|--install|--upgrade|--repair|--backup|--rollback) shift ;;
+  --check|--status|--verify|--dry-run|--install|--upgrade|--repair|--backup|--rollback|--clean-plan|--clean-install) shift ;;
   *) usage >&2; fail 'Select a supported operation.' ;;
 esac
 
 declare -A options=()
-allowed='for domain https certbot-email bundle upgrade-from sha256 manifest signature recovery-key output-dir snapshot ca-file'
+allowed='for domain https certbot-email bundle upgrade-from sha256 manifest signature recovery-key output-dir snapshot ca-file new-database approve-plan'
 for arg in "$@"; do
   [[ "$arg" =~ ^--([a-z0-9-]+)=(.+)$ ]] || fail 'Options must have the form --name=value.'
   key="${BASH_REMATCH[1]}"
@@ -60,6 +63,8 @@ case "$operation" in
   upgrade) allowed='bundle upgrade-from sha256 manifest signature' ;;
   backup) allowed='recovery-key output-dir' ;;
   rollback) allowed='snapshot' ;;
+  clean-plan) allowed='domain new-database' ;;
+  clean-install) allowed='domain new-database approve-plan recovery-key output-dir' ;;
   *) fail 'Unsupported dry-run operation.' ;;
 esac
 for key in "${!options[@]}"; do
@@ -87,6 +92,7 @@ printf 'platform=%s %s (%s)\nsupported=%s\ndeployment=%s\ninstalled_revision=%s\
   "$NX_OS_ID" "$NX_OS_VERSION" "$NX_ARCH" "$NX_SUPPORTED" "$NX_OP_LAYOUT" "$NX_OP_REVISION" "$NX_OP_MODE"
 if [[ -n "$NX_OP_DOMAIN" ]]; then printf 'local_origin=%s://%s\n' "$NX_OP_SCHEME" "$NX_OP_DOMAIN"; fi
 if [[ -n "$release" ]]; then printf 'bundle_revision=%s\n' "$release"; fi
+for detected_app in "${NX_OP_LEGACY_PATHS[@]}"; do printf 'legacy_app_path=%q\n' "$detected_app"; done
 
 case "$operation" in
   check|'')
@@ -107,12 +113,63 @@ case "$operation" in
 esac
 
 [[ "$NX_SUPPORTED" == yes ]] || fail 'This operation requires a supported native operating system.'
+if [[ "$operation" == clean-plan || "$operation" == clean-install ]]; then
+  domain="${options[domain]:-}"
+  database="${options[new-database]:-}"
+  nx_op_domain "$domain" || fail 'Supply a fully qualified domain name.'
+  [[ -n "$release" ]] || fail 'Use a verified installer bundle with a pinned revision.'
+  # shellcheck source=installer/lib/uninstall.sh
+  source "$directory/installer/lib/uninstall.sh"
+  # shellcheck source=installer/lib/nginx.sh
+  source "$directory/installer/lib/nginx.sh"
+  # shellcheck source=installer/lib/clean.sh
+  source "$directory/installer/lib/clean.sh"
+  plan=$(nx_clean_plan "$domain" "$database") || fail 'Clean installation admission failed.'
+  plan=$(printf 'target_revision=%s\n%s' "$release" "$plan")
+  digest=$(printf '%s\n' "$plan" | sha256sum)
+  digest=${digest%% *}
+  printf '%s\nplan_sha256=%s\n' "$plan" "$digest"
+  if [[ "$operation" == clean-plan ]]; then exit 0; fi
+  [[ "${options[approve-plan]:-}" == "$digest" ]] ||
+    fail 'Pass the owner-approved digest of the current removal and installation plan.'
+  layout="$NX_OP_LAYOUT"
+  args=("--domain=$domain" "--clean-database=$database")
+  tls=--https=self
+  if [[ "$layout" == native ]]; then
+    [[ -f "${options[recovery-key]:-}" && -r "${options[recovery-key]}" ]] || fail 'Supply the recovery public key.'
+    output="${options[output-dir]:-}"
+    [[ -d "$output" && ! -L "$output" && -O "$output" && "$(realpath -e -- "$output")" == "$output" &&
+       "$(stat -c %a -- "$output")" == 700 ]] || fail 'Supply an existing root-only backup directory.'
+    if [[ "$NX_OP_SCHEME" == https ]]; then
+      cert_dir=$(nx_native_tls_directory "$domain") || fail 'Review the active certificate.'
+      if [[ "$cert_dir" == /etc/letsencrypt/* ]]; then tls=--reuse-cert; fi
+    fi
+  fi
+  install -d -o root -g root -m 0750 /run/nexvary
+  exec 7>>/run/nexvary/operations.lock
+  flock -n 7 || fail 'Another unified installer operation is active.'
+  exec 9>>/run/nexvary/install.lock
+  flock -n 9 || fail 'The native installer is active.'
+  nx_op_probe /
+  current=$(nx_clean_plan "$domain" "$database") || fail 'The installation inventory changed.'
+  [[ "$(printf 'target_revision=%s\n%s' "$release" "$current")" == "$plan" ]] ||
+    fail 'The installation inventory has changed. Review a new plan.'
+  if [[ "$layout" == native ]]; then
+    nx_clean_archive_native "${options[recovery-key]}" "$output" "$directory/installer" ||
+      fail 'The backup or detachment failed. Review the printed recovery state before retrying.'
+  fi
+  exec 9>&-
+  unset NX_APP_DIR NX_APP_USER NX_RELEASE_COMMIT NX_INSTALL_REF NX_DOMAIN NX_HTTPS NX_UPGRADE_FROM NX_FS_SKIP NX_YES
+  exec bash "$directory/INSTALL-NEXVARY.sh" "${args[@]}" "$tls"
+fi
+
 case "$operation:$NX_OP_LAYOUT" in
   install:fresh|upgrade:native|repair:native|backup:native|rollback:native|verify:native) ;;
   *) fail 'The detected deployment does not support this native operation.' ;;
 esac
 
-ca="${options[ca-file]:-}"
+ca_key='ca-file'
+ca="${options[$ca_key]:-}"
 [[ -z "$ca" || -f "$ca" && -r "$ca" ]] || fail 'CA file is unreadable.'
 case "$operation" in
   install)

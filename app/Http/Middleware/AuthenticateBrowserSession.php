@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\PlatformBrowserSession;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Session\Middleware\AuthenticateSession;
@@ -13,7 +14,8 @@ class AuthenticateBrowserSession extends AuthenticateSession
         $user = $request->user();
         $generation = $user->tenantAccessGeneration();
         if ($generation === null || $generation !== $request->session()->get('tenant_access_generation', 0)
-            || (int) $user->mfa_generation !== $request->session()->get('mfa_generation', 0)) {
+            || (int) $user->mfa_generation !== $request->session()->get('mfa_generation', 0)
+            || !PlatformBrowserSession::observe($request, $user)) {
             $this->auth->guard('web')->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

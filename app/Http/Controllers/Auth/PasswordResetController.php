@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -26,7 +27,7 @@ class PasswordResetController extends Controller
         // Always return the same response regardless of whether the email exists
         // to prevent user enumeration.
         Password::sendResetLink(
-            ['email' => strtolower($request->input('email'))]
+            ['email' => strtolower($request->input('email')), 'active' => true, 'deleted_at' => null]
         );
 
         return back()->with('status', __('passwords.sent'));
@@ -45,27 +46,51 @@ class PasswordResetController extends Controller
     public function reset(Request $request): \Illuminate\Http\RedirectResponse
     {
         $request->validate([
-            'token'    => ['required'],
+            'token'    => ['required', 'string'],
             'email'    => ['required', 'email'],
-            'password' => ['required', 'min:10', 'confirmed'],
+            'password' => ['required', 'string', 'min:10', 'confirmed', function ($attribute, $value, $fail) {
+                if (strlen($value) > 72) {
+                    $fail(__('validation.max.string', ['attribute' => __('auth.password'), 'max' => 72]));
+                }
+            }],
         ]);
 
-        $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
-            function ($user, string $password) {
-                $user->forceFill([
-                    'password'       => Hash::make($password),
-                    // Regenerate remember_token to invalidate all remember-me cookies.
-                    'remember_token' => Str::random(60),
-                ])->save();
-
-                // Revoke all mobile API tokens so active device sessions
-                // cannot be used with the old password.
-                $user->tokens()->delete();
-
-                event(new PasswordReset($user));
+        $status = DB::transaction(function () use ($request) {
+            $email = strtolower($request->input('email'));
+            $current = \App\Models\User::where('email', $email)->where('active', true)
+                ->whereNull('deleted_at')->lockForUpdate()->first();
+            if (!$current) {
+                return Password::INVALID_USER;
             }
-        );
+
+            return Password::reset(
+                $request->only('password', 'password_confirmation', 'token') + ['email' => $email, 'active' => true, 'deleted_at' => null],
+                function ($user, string $password) use ($request) {
+                    if ($user->isPlatformAdministrator() && mb_strlen($password) < 12) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'password' => __('validation.min.string', ['attribute' => __('auth.password'), 'min' => 12]),
+                        ]);
+                    }
+                    $user->forceFill([
+                        'password' => Hash::make($password),
+                        'remember_token' => Str::random(60),
+                        'mfa_generation' => $user->mfa_generation + 1,
+                    ])->saveOrFail();
+                    $user->tokens()->delete();
+
+                    if ($user->isPlatformAdministrator()) {
+                        DB::table('platform_browser_sessions')->where('user_id', $user->id)->whereNull('revoked_at')
+                            ->update(['revoked_at' => now()]);
+                        DB::table('audit_logs')->insert([
+                            'id' => Str::uuid(), 'user_id' => $user->id, 'model_id' => $user->id,
+                            'model_type' => $user::class, 'action' => 'platform_admin.password_reset',
+                            'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
+                    event(new PasswordReset($user));
+                }
+            );
+        });
 
         if ($status === Password::PASSWORD_RESET) {
             return redirect()->route('login')

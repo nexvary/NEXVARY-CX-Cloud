@@ -143,6 +143,7 @@ class WizardController extends Controller
                     'locale' => $data['locale'],
                 ]);
                 Role::findOrCreate('superadmin', 'web');
+                $user->forceFill(['system_owner' => 1])->saveOrFail();
                 $user->assignRole('superadmin');
 
                 // Create the initial default tenant so the Guide module is immediately usable.

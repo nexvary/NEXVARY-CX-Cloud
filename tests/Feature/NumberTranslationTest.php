@@ -137,7 +137,7 @@ it('compiles enabled tenant rules in order and rolls back a replacement the swit
         File::put($legacyPath, '<include/>');
         $this->post($url, $base)->assertRedirect($url);
         $first = NumberTranslation::forTenant($tenant->id)->where('name', $base['name'])->sole();
-        $this->post($url, array_replace($base, ['name' => 'Earlier outbound rules', 'direction' => 'outbound', 'priority' => 5]))
+        $this->post($url, array_replace($base, ['name' => 'Earlier outbound rules', 'direction' => 'outbound', 'priority' => 5, 'privacy_enabled' => true]))
             ->assertRedirect($url);
         $second = NumberTranslation::forTenant($tenant->id)->where('priority', 5)->sole();
         $this->post($url, ['name' => 'Rule without transformations', 'direction' => 'inbound', 'pattern' => '1000', 'enabled' => true])
@@ -150,6 +150,7 @@ it('compiles enabled tenant rules in order and rolls back a replacement the swit
             'nexvary-inbound-number-source', "nexvary-translate-outbound-{$second->id}", "nexvary-translate-inbound-{$first->id}",
             "nexvary-translate-outbound-{$first->id}", "nexvary-translate-inbound-{$saved->id}",
         ])->and($before)->not->toContain($foreign->id)
+            ->toContain('origination_caller_id_number=anonymous', 'origination_caller_id_name=Anonymous', 'sip_h_Privacy=id')
             ->toContain('nexvary_translation_candidate=$1', '${sip_req_user}', 'nexvary_inbound_did', 'destination_number', 'expression="^7(.*)$"');
 
         $this->patchJson($url.'/'.$first->id, array_replace($base, ['priority' => 2, 'strip_prefix' => '700']))

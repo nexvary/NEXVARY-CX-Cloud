@@ -32,6 +32,18 @@ reject() {
 }
 
 expect 'deployment=fresh' --check
+clean_args=(--domain=pbx.example.test --new-database=nexvary_cx_clean_fixture)
+expect 'deployment=fresh' --clean-plan "${clean_args[@]}"
+grep -Eq '^plan_sha256=[a-f0-9]{64}$' "$fixture/output"
+reject 'owner-approved digest' --clean-install "${clean_args[@]}" --approve-plan=wrong
+reject 'isolated database name' --clean-plan --domain=pbx.example.test --new-database=postgres
+mkdir /srv/nexvary-fixture
+printf '{"name":"nexvary/nexvary-cx-cloud"}\n' > /srv/nexvary-fixture/composer.json
+expect 'legacy_app_path=/srv/nexvary-fixture' --status
+reject 'reviewed migration plan' --clean-plan "${clean_args[@]}"
+rm -- /srv/nexvary-fixture/composer.json
+rmdir -- /srv/nexvary-fixture
+
 expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test
 reject 'fully qualified domain name' --dry-run --for=install '--domain=bad host'
 reject 'not valid for this operation' --status --bundle=unused

@@ -137,9 +137,11 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/conference', [\App\Http\Controllers\PBX\ConferenceController::class, 'index'])->name('conference.index');
         Route::patch('/conference', [\App\Http\Controllers\PBX\ConferenceController::class, 'update'])
             ->middleware('throttle:6,1,pbx-conference:')->name('conference.update');
-        Route::get('/flows', fn (\Illuminate\Http\Request $request) => inertia('PBX/Flows/Index', [
-            'publicationCodeRequired' => (bool) $request->user()->mfa_enabled,
-        ]))->name('flows.index');
+        Route::get('/flows', function (\Illuminate\Http\Request $request) {
+            \App\Support\TenantContext::id($request, __('pbx_flow.tenant'));
+
+            return inertia('PBX/Flows/Index', ['publicationCodeRequired' => (bool) $request->user()->mfa_enabled]);
+        })->name('flows.index');
         Route::prefix('flow-data')->name('flow-data.')->middleware('throttle:60,1,pbx-flow-data:')->group(function () {
             $flows = \App\Http\Controllers\PBX\FlowController::class;
             Route::get('/', [$flows, 'index'])->name('index');
@@ -385,6 +387,16 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::delete('/devices/{tokenId}', [\App\Http\Controllers\API\MobileController::class, 'revokeDevice'])
              ->middleware('throttle:20,1')->whereNumber('tokenId')->name('devices.revoke');
 
+    });
+
+    Route::prefix('settings/super-administrators')->controller(\App\Http\Controllers\Settings\PlatformAdministratorController::class)->group(function () {
+        Route::get('/', 'index')->name('settings.super-administrators');
+        Route::middleware('throttle:12,1,platform-administrators:')->group(function () {
+            Route::post('/', 'store')->name('settings.super-administrators.store');
+            Route::patch('/{administrator}', 'update')->whereUuid('administrator')->name('settings.super-administrators.update');
+            Route::post('/{administrator}/reset', 'reset')->whereUuid('administrator')->name('settings.super-administrators.reset');
+            Route::post('/{administrator}/sessions/revoke', 'revoke')->whereUuid('administrator')->name('settings.super-administrators.revoke');
+        });
     });
 
     // ── MFA Self-Service (any authenticated user, not admin-only) ─────────

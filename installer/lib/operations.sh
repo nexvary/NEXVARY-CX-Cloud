@@ -32,6 +32,7 @@ nx_op_probe() {
   NX_OP_DOMAIN=''
   NX_OP_SCHEME=''
   NX_OP_MODE=unknown
+  NX_OP_LEGACY_PATHS=()
 
   if [[ -S "$root/var/run/docker.sock" ]]; then
     if ! containers=$(timeout 8 docker --host "unix://$root/var/run/docker.sock" ps -a --format '{{.Image}} {{.Names}}' 2>/dev/null); then
@@ -48,6 +49,18 @@ nx_op_probe() {
     "$root"/etc/nginx/conf.d/nexvary*.conf "$root"/etc/nginx/sites-enabled/nexvary*; do
     if [[ -e "$candidate" || -L "$candidate" ]]; then NX_OP_LAYOUT=unclassified; break; fi
   done
+  for candidate in "$root"/srv/*/composer.json "$root"/var/www/*/composer.json "$root"/opt/*/composer.json; do
+    [[ -f "$candidate" && ! -L "$candidate" && "${candidate%/*}" != "$app" &&
+       "${candidate%/*}" != "$legacy" && ! -L "${candidate%/*}" ]] || continue
+    if LC_ALL=C grep -Eq '"name"[[:space:]]*:[[:space:]]*"nexvary/nexvary-cx-cloud"' "$candidate"; then
+      NX_OP_LEGACY_PATHS+=("${candidate%/*}")
+    fi
+  done
+  if (( ${#NX_OP_LEGACY_PATHS[@]} )); then
+    NX_OP_LAYOUT=legacy
+    if [[ -e "$app" || -L "$app" || -e "$marker" || -L "$marker" ]]; then NX_OP_LAYOUT=mixed; fi
+    return
+  fi
   if [[ -e "$legacy" || -L "$legacy" ]]; then
     NX_OP_LAYOUT=legacy
     if [[ -e "$app" || -L "$app" ]]; then NX_OP_LAYOUT=mixed; fi

@@ -13,7 +13,7 @@ beforeEach(function () {
     config(['nexvary.installed' => true]);
     $this->tenantAdmin = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
     $this->tenantAdmin->assignRole(Role::findOrCreate('admin', 'web'));
-    $this->owner = User::factory()->create(['tenant_id' => null]);
+    $this->owner = User::factory()->withAuthenticator()->create(['tenant_id' => null]);
     $this->owner->assignRole(Role::findOrCreate('superadmin', 'web'));
 });
 

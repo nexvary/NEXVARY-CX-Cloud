@@ -52,7 +52,7 @@ it('denies platform organization management to a tenant-bound mobile grant', fun
     $this->patchJson("/api/mobile/v1/organizations/{$foreign->id}", ['name' => 'Synthetic replacement'])->assertForbidden();
     $this->postJson("/api/mobile/v1/organizations/{$foreign->id}/lifecycle", ['action' => 'suspend'])->assertForbidden();
 
-    $platform = User::factory()->create(['tenant_id' => null])->assignRole($role);
+    $platform = User::factory()->withAuthenticator()->create(['tenant_id' => null])->assignRole($role);
     $authorized = $platform->createToken('synthetic platform grant', ['mobile', 'mobile.organizations.manage'])->plainTextToken;
     auth()->forgetGuards();
     $this->withToken($authorized)->getJson('/api/mobile/v1/organizations')->assertOk()->assertJsonCount(2, 'data');

@@ -15,7 +15,7 @@ uses(Tests\TestCase::class, RefreshDatabase::class);
 beforeEach(function () {
     config(['nexvary.installed' => true, 'nexvary.freeswitch.manage_tenant_xml' => true]);
     $this->tenant = Tenant::factory()->create(['slug' => 'mission-tenant']);
-    $this->owner = User::factory()->create(['tenant_id' => null]);
+    $this->owner = User::factory()->withAuthenticator()->create(['tenant_id' => null]);
     $this->owner->assignRole(Role::findOrCreate('superadmin', 'web'));
     $this->member = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $this->member->assignRole(Role::findOrCreate('admin', 'web'));

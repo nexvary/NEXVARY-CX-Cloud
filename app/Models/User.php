@@ -60,6 +60,22 @@ class User extends Authenticatable
         return $this->tenant_id === null && $this->hasRole('superadmin');
     }
 
+    public function isSystemOwner(): bool
+    {
+        return $this->isOwnerMarker() && $this->isPlatformAdministrator();
+    }
+
+    public function isOwnerMarker(): bool
+    {
+        return (int) $this->system_owner === 1;
+    }
+
+    public function canManagePlatformAdministrators(): bool
+    {
+        return $this->isPlatformAdministrator()
+            && ($this->isSystemOwner() || $this->permissions->contains('name', 'manage-platform-administrators'));
+    }
+
     public function tokenHasExplicitAbility(string $ability): bool
     {
         $token = $this->currentAccessToken();

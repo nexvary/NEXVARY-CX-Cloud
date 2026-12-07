@@ -21,6 +21,7 @@ on:
       - "INSTALL-NEXVARY.sh"
       - "install-cx.sh"
       - "docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md"
+      - "docs/deployment/**"
       - "UPDATE-NEXVARY.sh"
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
@@ -34,6 +35,7 @@ on:
       - "INSTALL-NEXVARY.sh"
       - "install-cx.sh"
       - "docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md"
+      - "docs/deployment/**"
       - "UPDATE-NEXVARY.sh"
       - "docs/V1_*.md"
       - "docs/OPEN_SOURCE_COMPONENTS.md"
@@ -149,6 +151,9 @@ jobs:
             docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md \
             docs/engineering/LEGACY-DEBIAN13-MIGRATION.md \
             "${BUNDLE_DIR}/docs/engineering/"
+          mkdir -p "${BUNDLE_DIR}/docs/deployment" "${BUNDLE_DIR}/scripts"
+          cp docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md "${BUNDLE_DIR}/docs/deployment/"
+          cp scripts/{qa-pre-installation,qa-totp}.mjs "${BUNDLE_DIR}/scripts/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
           cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
@@ -309,6 +314,7 @@ jobs:
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
           for required in install-cx.sh installer/lib/operations.sh installer/RELEASE RELEASE-MANIFEST.json \
             docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md docs/OPEN_SOURCE_COMPONENTS.md \
+            docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md scripts/qa-pre-installation.mjs \
             docs/engineering/LEGACY-DEBIAN13-MIGRATION.md installer/legacy-preflight.py \
             docs/engineering/V1-FINAL-EXECUTION.md \
             docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \

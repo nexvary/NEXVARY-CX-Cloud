@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class MfaController extends Controller
@@ -56,6 +57,13 @@ class MfaController extends Controller
                 'expires_at' => now()->addMinutes(10)->timestamp,
             ]);
         }
+        DB::transaction(function () use ($request, $user) {
+            $user->update(['last_login_at' => now()]);
+            DB::table('audit_logs')->insert([
+                'id' => Str::uuid(), 'user_id' => $user->id, 'tenant_id' => $user->tenant_id,
+                'action' => 'login', 'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
         $request->session()->regenerate(true);
 
         return redirect()->intended(route('dashboard'));

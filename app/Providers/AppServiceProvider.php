@@ -47,6 +47,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Installation::load();
+        \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(
+            fn (User $user, string $token) => rtrim(config('app.url'), '/').route(
+                'password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], absolute: false,
+            ),
+        );
 
         Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $valid): bool {
             if (!$valid || !$token->tokenable instanceof User) {
@@ -54,6 +59,9 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $user = $token->tokenable;
+            if ($user->isPlatformAdministrator() && (!$user->mfa_enabled || blank($user->mfa_secret))) {
+                return false;
+            }
             $abilities = $token->abilities ?? [];
             if (in_array('mobile.pair', $abilities, true) && ! request()->routeIs('mobile.pair.exchange')) {
                 return false;

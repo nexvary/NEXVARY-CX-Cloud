@@ -545,7 +545,7 @@ it('requires a tenant for mobile directory and communication reads and scopes ev
     $this->getJson($base.'/sms/'.$threads[1]->id)->assertNotFound();
     $this->getJson($base.'/sms/'.$threads[0]->id)->assertOk()->assertJsonPath('conversation.id', $threads[0]->id);
 
-    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $owner = User::factory()->withAuthenticator()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
     $ownerToken = $owner->createToken('synthetic platform reader', ['mobile'])->plainTextToken;
     auth()->forgetGuards();
     $this->withToken($ownerToken);

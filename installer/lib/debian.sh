@@ -65,18 +65,40 @@ nx_install_php_debian() {
   )
 
   nx_spinner_start "Installing PHP packages…"
-  _apt install -y "${packages[@]}" 2>&1 | nx_log_passthrough
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+    local -a missing=()
+    local package
+    for package in "${packages[@]}"; do
+      if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed ]]; then
+        missing+=("$package")
+      fi
+    done
+    if (( ${#missing[@]} )); then _apt install -y --no-upgrade "${missing[@]}" 2>&1 | nx_log_passthrough; fi
+  else
+    _apt install -y "${packages[@]}" 2>&1 | nx_log_passthrough
+  fi
   nx_spinner_stop
   nx_ok "PHP $(php8.3 -r 'echo PHP_VERSION;') installed"
 
   # Pin to php8.3 as the system default
-  update-alternatives --set php /usr/bin/php8.3 2>/dev/null || true
+  if [[ -z "${NX_CLEAN_DATABASE:-}" ]]; then
+    update-alternatives --set php /usr/bin/php8.3 2>/dev/null || true
+  elif [[ "$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;' 2>/dev/null)" != 8.3 ]]; then
+    nx_fatal "Clean installation requires the compatible PHP 8.3 CLI without changing a shared PHP default."
+  fi
 }
 
 # ── Install PostgreSQL 16 ─────────────────────────────────────────────────────
 
 nx_install_postgresql_debian() {
   nx_step "Installing PostgreSQL 16"
+
+  if [[ -n "${NX_CLEAN_DATABASE:-}" &&
+        "$(dpkg-query -W -f='${db:Status-Status}' postgresql-16 2>/dev/null || true)" == installed ]]; then
+    pg_isready -q || nx_fatal "The existing PostgreSQL service must be ready."
+    nx_ok "PostgreSQL 16 is available"
+    return
+  fi
 
   if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
     local keyring='/usr/share/keyrings/postgresql-keyring.gpg'
@@ -155,7 +177,13 @@ nx_install_nginx_debian() {
   nx_step "Installing Nginx"
 
   nx_spinner_start "Installing Nginx…"
-  _apt install -y nginx 2>&1 | nx_log_passthrough
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}' nginx 2>/dev/null || true)" != installed ]]; then
+      _apt install -y --no-upgrade nginx 2>&1 | nx_log_passthrough
+    fi
+  else
+    _apt install -y nginx 2>&1 | nx_log_passthrough
+  fi
   nx_spinner_stop
 
   systemctl enable nginx

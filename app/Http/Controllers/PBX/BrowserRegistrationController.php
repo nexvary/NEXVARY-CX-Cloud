@@ -126,15 +126,21 @@ class BrowserRegistrationController extends Controller
         return 'rtc:web-session:'.$grant;
     }
 
-    private function settings(): array
+    public static function configured(): bool
     {
         $origin = parse_url((string) config('app.url'));
         $key = config('nexvary.webrtc.registration_signing_key');
-        abort_unless(config('nexvary.webrtc.browser_registration')
-            && is_string($key) && strlen($key) >= 32
-            && ($origin['scheme'] ?? null) === 'https' && !empty($origin['host']), 503);
 
-        return [$origin['host'].(isset($origin['port']) ? ':'.$origin['port'] : ''), $key];
+        return (bool) config('nexvary.webrtc.browser_registration') && is_string($key)
+            && strlen($key) >= 32 && ($origin['scheme'] ?? null) === 'https' && !empty($origin['host']);
+    }
+
+    private function settings(): array
+    {
+        abort_unless(self::configured(), 503);
+        $origin = parse_url((string) config('app.url'));
+
+        return [$origin['host'].(isset($origin['port']) ? ':'.$origin['port'] : ''), config('nexvary.webrtc.registration_signing_key')];
     }
 
     private function tenant(Request $request): Tenant

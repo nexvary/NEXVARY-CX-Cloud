@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { currentTotp } from './qa-totp.mjs';
 
 const { QA_BASE_URL: base, QA_SETUP_TOKEN: setupKey, QA_DB_PASSWORD: databasePassword,
     QA_ADMIN_PASSWORD: password, QA_LOCALE: locale, QA_VIEW: view,
@@ -147,6 +148,15 @@ try {
     await record('17-login-rejected', 'expected failure');
     await field('password', password);
     await submit();
+    await page.waitForURL('**/settings/mfa/enroll');
+    await page.reload();
+    const enrollment = JSON.parse(await page.locator('#app').getAttribute('data-page'));
+    assert(enrollment.props.secret && process.env.QA_ADMIN_TOTP_FILE);
+    await writeFile(process.env.QA_ADMIN_TOTP_FILE, enrollment.props.secret, { mode: 0o600 });
+    await page.locator('form input[autocomplete=one-time-code]').fill(currentTotp(enrollment.props.secret));
+    await submit();
+    await page.waitForURL('**/settings/mfa/recovery');
+    await page.goto(base + '/dashboard');
     await page.waitForURL('**/dashboard');
     const switchToDay = page.getByRole('button', { name: locale === 'ar' ? 'التبديل إلى المظهر النهاري' : 'Switch to day theme', exact: true });
     const switchToNight = page.getByRole('button', { name: locale === 'ar' ? 'التبديل إلى المظهر الليلي' : 'Switch to night theme', exact: true });

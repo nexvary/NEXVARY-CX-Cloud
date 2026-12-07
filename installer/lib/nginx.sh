@@ -51,8 +51,9 @@ nx_configure_nginx() {
   local conf_file="${NX_NGINX_CONF_DIR}/${NX_NGINX_SITE}.conf"
 
   # Remove any existing default site that conflicts
-  rm -f /etc/nginx/sites-enabled/default \
-        /etc/nginx/conf.d/default.conf 2>/dev/null || true
+  if [[ -z "${NX_CLEAN_DATABASE:-}" ]]; then
+    rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf 2>/dev/null || true
+  fi
 
   # Back up any existing config so we can restore it if nginx -t fails
   local _bak="${conf_file}.bak-$(date +%s)"
@@ -176,7 +177,12 @@ nx_configure_php_fpm() {
   nx_step "Configuring PHP-FPM pool for NEXVARY"
 
   local pool_dir
-  pool_dir="$(find /etc/php* -type d -name 'pool.d' 2>/dev/null | head -1 || echo '')"
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+    pool_dir=/etc/php/8.3/fpm/pool.d
+    [[ -d "$pool_dir" ]] || nx_fatal "The PHP 8.3 FPM pool directory is missing."
+  else
+    pool_dir="$(find /etc/php* -type d -name 'pool.d' 2>/dev/null | head -1 || echo '')"
+  fi
   if [[ -z "$pool_dir" ]]; then
     nx_warn "PHP-FPM pool directory not found — skipping pool configuration"
     return
@@ -222,10 +228,15 @@ FPM
 
   # Start/restart PHP-FPM
   local fpm_svc; fpm_svc="$(systemctl list-units 'php*-fpm.service' --no-legend 2>/dev/null | awk '{print $1}' | head -1)"
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then fpm_svc=php8.3-fpm.service; fi
   if [[ -n "$fpm_svc" ]]; then
     nx_configure_php_fpm_pbx_paths "$fpm_svc"
     systemctl enable "$fpm_svc" --now
-    systemctl restart "$fpm_svc"
+    if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+      systemctl reload "$fpm_svc"
+    else
+      systemctl restart "$fpm_svc"
+    fi
   fi
 
   nx_ok "PHP-FPM pool 'nexvary-cx' configured"
@@ -406,6 +417,8 @@ NGINX
   local f backup replaced=0
   for f in "$conf_file" /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf "$site_link"; do
     [[ -e "$f" || -L "$f" ]] || continue
+    if [[ -n "${NX_CLEAN_DATABASE:-}" && ( "$f" == /etc/nginx/sites-enabled/default ||
+       "$f" == /etc/nginx/conf.d/default.conf ) ]]; then continue; fi
     if [[ "$f" == "$conf_file" ]] && cmp -s "$staged" "$conf_file"; then continue; fi
     backup="$backup_dir/${f#/etc/nginx/}"
     mkdir -p "$(dirname "$backup")"

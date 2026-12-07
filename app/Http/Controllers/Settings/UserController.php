@@ -26,7 +26,7 @@ class UserController
         $users = User::query()
             ->when(!$owner, fn ($query) => $query->where('tenant_id', $tenantId))
             ->with('roles:id,name')->orderBy('name')->orderBy('id')
-            ->paginate(25, ['id', 'tenant_id', 'group_id', 'name', 'email', 'active']);
+            ->paginate(25, ['id', 'tenant_id', 'group_id', 'name', 'email', 'active', 'system_owner']);
         $groups = TenantUserGroup::query()->when(!$owner, fn ($query) => $query->where('tenant_id', $tenantId))
             ->orderBy('name')->get(['id', 'tenant_id', 'name', 'role']);
 
@@ -137,7 +137,7 @@ class UserController
     {
         return [
             'group_id' => ['nullable', 'uuid'],
-            'tenant_role' => [$requireRole ? 'required_without:group_id' : 'sometimes', 'nullable', Rule::in(TenantUserGroup::ROLES)],
+            'tenant_role' => [$requireRole ? 'required_without:group_id' : 'sometimes', 'nullable', Rule::in([...TenantUserGroup::ROLES, 'supervisor'])],
         ];
     }
 

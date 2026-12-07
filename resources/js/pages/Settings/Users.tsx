@@ -5,7 +5,7 @@ import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 type Tenant = { id: string; name: string };
 type Group = { id: string; tenant_id: string; name: string; role: 'admin' | 'agent' };
-type User = { id: string; tenant_id: string | null; group_id: string | null; name: string; email: string; active: boolean; roles: { name: string }[] };
+type User = { id: string; tenant_id: string | null; group_id: string | null; name: string; email: string; active: boolean; system_owner: number | null; roles: { name: string }[] };
 type Label = (arabic: string, english: string) => string;
 
 interface Props {
@@ -20,9 +20,10 @@ interface Props {
   groups: Group[];
 }
 
-function roleLabel(role: string, label: Label) {
+function roleLabel(role: string, label: Label, owner = false) {
   if (role === 'admin') return label('مسؤول المؤسسة', 'Organization administrator');
-  if (role === 'superadmin') return label('مالك التثبيت', 'Installation owner');
+  if (role === 'supervisor') return label('مشغّل الاتصالات', 'Operator');
+  if (role === 'superadmin') return owner ? label('مالك النظام', 'System Owner') : label('مسؤول رئيسي', 'Super Admin');
 
   return label('موظف', 'Agent');
 }
@@ -42,6 +43,7 @@ function MembershipFields({ groups, groupId, role, setGroup, setRole, label }: {
       {label('الدور', 'Role')}
       <select className="nx-input" value={role} onChange={event => setRole(event.target.value)}>
         <option value="agent">{roleLabel('agent', label)}</option>
+        <option value="supervisor">{roleLabel('supervisor', label)}</option>
         <option value="admin">{roleLabel('admin', label)}</option>
       </select>
     </label>}
@@ -88,7 +90,7 @@ function GroupForm({ group, tenants, label, done }: { group?: Group; tenants: Te
 
 function MembershipEditor({ user, groups, label, done }: { user: User; groups: Group[]; label: Label; done: () => void }) {
   const [confirming, setConfirming] = useState(false);
-  const form = useForm({ group_id: user.group_id ?? '', tenant_role: user.roles.some(role => role.name === 'admin') ? 'admin' : 'agent' });
+  const form = useForm({ group_id: user.group_id ?? '', tenant_role: user.roles.find(role => ['admin', 'supervisor', 'agent'].includes(role.name))?.name ?? 'agent' });
 
   return <form className="grid gap-2" onSubmit={event => {
     event.preventDefault();
@@ -199,7 +201,7 @@ export default function UsersSettings({ users, canCreate, fusionPbx, tenants, gr
               <td className="p-3">
                 {editingUser === user.id ? <MembershipEditor user={user} groups={groups.filter(group => group.tenant_id === user.tenant_id)}
                   label={label} done={() => setEditingUser(null)} /> : <div className="flex flex-wrap items-center gap-2">
-                  <span>{groups.find(group => group.id === user.group_id)?.name ?? (user.roles.length ? roleLabel(user.roles[0].name, label) : '—')}</span>
+                  <span>{groups.find(group => group.id === user.group_id)?.name ?? (user.roles.length ? roleLabel(user.roles[0].name, label, user.system_owner === 1) : '—')}</span>
                   {canCreate && tenants.some(tenant => tenant.id === user.tenant_id) && !user.roles.some(role => role.name === 'superadmin') &&
                     <button type="button" className="nx-btn-secondary" onClick={() => setEditingUser(user.id)}>{label('تعديل العضوية', 'Edit membership')}</button>}
                 </div>}

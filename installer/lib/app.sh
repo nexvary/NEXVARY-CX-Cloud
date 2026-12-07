@@ -352,8 +352,8 @@ nx_ensure_cdr_secret() {
 nx_configure_postgresql() {
   nx_step "Configuring PostgreSQL database"
 
-  local db_user='nexvary_cx'
-  local db_name='nexvary_cx'
+  local db_user="${NX_CLEAN_DATABASE:-nexvary_cx}"
+  local db_name="$db_user"
   local creds_file='/etc/nexvary/database.conf'
   local db_pass=''
 
@@ -363,6 +363,9 @@ nx_configure_postgresql() {
      ! database_owner=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
        "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='${db_name}'"); then
     nx_fatal "Could not inspect the PostgreSQL role and database."
+  fi
+  if [[ -n "${NX_CLEAN_DATABASE:-}" && ( -n "$role_exists" || -n "$database_owner" ) ]]; then
+    nx_fatal "The clean installation database or role already exists."
   fi
   if [[ -n "$database_owner" && "$database_owner" != "$db_user" ]]; then
     nx_fatal "PostgreSQL database '$db_name' belongs to another role. Resolve ownership before installation."

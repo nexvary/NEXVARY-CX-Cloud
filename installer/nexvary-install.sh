@@ -63,6 +63,7 @@ if [[ "${1:-}" == 'install' ]]; then
 fi
 
 deployment_guard=''
+unset NX_CLEAN_DATABASE
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -77,6 +78,10 @@ for arg in "$@"; do
     --fresh-only|--managed-only)
       [[ -z "$deployment_guard" ]] || { printf 'Supply only one deployment guard.\n' >&2; exit 1; }
       deployment_guard="$arg" ;;
+    --clean-database=*)
+      NX_CLEAN_DATABASE="${arg#*=}"
+      [[ "$NX_CLEAN_DATABASE" =~ ^nexvary_cx_clean_[a-z0-9_]{1,30}$ ]] || exit 2
+      ;;
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
     --help|-h)
       printf "Usage: sudo nexvary install [OPTIONS]\n"
@@ -106,6 +111,15 @@ flock -n 9 || nx_fatal "Another NEXVARY installation is already running."
 source "${INSTALLER_LIB}/nginx.sh"
 
 existing_tls_directory=''
+if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+  [[ ! -e "$NX_APP_DIR" && ! -L "$NX_APP_DIR" && ! -e /etc/nexvary/installed_revision &&
+     ! -L /etc/nexvary/installed_revision ]] || nx_fatal "Clean installation requires an empty native target path."
+  if command -v dpkg-query >/dev/null &&
+      [[ "$(dpkg-query -W -f='${db:Status-Status}' redis-server 2>/dev/null || true)" == installed ]]; then
+    [[ -r /etc/redis/redis.conf ]] && grep -Eq '^requirepass [^[:space:]]+$' /etc/redis/redis.conf ||
+      nx_fatal "Clean installation requires a reviewed credential for the existing Redis instance."
+  fi
+fi
 if [[ -n "$deployment_guard" ]]; then
   # shellcheck source=installer/lib/operations.sh
   source "${INSTALLER_LIB}/operations.sh"

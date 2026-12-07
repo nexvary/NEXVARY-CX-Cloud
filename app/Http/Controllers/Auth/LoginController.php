@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\PlatformBrowserSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -44,11 +45,17 @@ class LoginController extends Controller
         $request->session()->put('tenant_access_generation', $generation);
         $request->session()->put('mfa_generation', (int) $user->mfa_generation);
 
+        PlatformBrowserSession::begin($request, $user);
+        if ($user->isPlatformAdministrator() && !$user->mfa_enabled) {
+            return redirect()->route('settings.mfa.enroll');
+        }
+
         if ($user->mfa_enabled) {
             $request->session()->put('mfa_pending', true);
             return redirect()->route('mfa');
         }
 
+        $user->update(['last_login_at' => now()]);
         $this->audit($request, 'login');
 
         return redirect()->intended(route('dashboard'));
@@ -57,6 +64,7 @@ class LoginController extends Controller
     public function logout(Request $request): \Illuminate\Http\RedirectResponse
     {
         $this->audit($request, 'logout');
+        PlatformBrowserSession::end($request);
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

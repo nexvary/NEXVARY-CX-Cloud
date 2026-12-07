@@ -40,6 +40,17 @@ If you have a SignalWire FOSS token, pass it to skip the source build:
 sudo NX_SW_TOKEN=your_token bash ./install-cx.sh --install --domain=your.domain.com
 ```
 
+## Pre-installation audit and clean deployment
+
+Review the [pre-installation audit](docs/deployment/PRE-INSTALLATION-AUDIT.md)
+and [Work handover](docs/deployment/WORK-DEPLOYMENT-HANDOVER.md). The installer
+prints a read-only clean plan using `--clean-plan`. The matching `--clean-install`
+command requires the owner-approved plan digest and, for an existing managed
+installation, the approved recovery key and private backup destination. Finish
+the setup wizard with the single System Owner and complete MFA before using
+platform management. The owner can manage additional accounts under
+**Settings → Super Administrators**.
+
 ## Existing Let's Encrypt certificate
 
 If the host already has a valid Let's Encrypt certificate, the installer
