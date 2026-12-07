@@ -1,0 +1,10 @@
+Linphone SDK for Android
+Maven artifact: org.linphone:linphone-sdk-android:5.3.0
+Project: https://www.linphone.org/
+Upstream source: https://gitlab.linphone.org/BC/public/linphone-sdk
+
+The upstream distribution metadata declares the GNU General Public License,
+version 3. The license text is included alongside this notice in GPL-3.0.txt.
+
+Distribution metadata:
+https://download.linphone.org/releases/android/maven_repository/org/linphone/linphone-sdk-android/5.3.0/linphone-sdk-android-5.3.0.pom

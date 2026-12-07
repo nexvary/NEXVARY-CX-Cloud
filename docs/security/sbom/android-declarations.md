@@ -2,6 +2,8 @@
 
 Generated from the application Gradle build file and its version catalog. Use `./gradlew :app:writeReleaseRuntimeInventory` to resolve concrete transitive versions from `releaseRuntimeClasspath`. Android CI archives the component list with its checkout revision and SHA-256 checksums. The application artifact still requires an inventory of embedded native libraries and license review.
 
+The Linphone SDK 5.3.0 distribution declares GNU GPL version 3. The APK packages its component notice and a copy of GPL version 3 in `assets/licenses/`. The release publisher still needs to review the complete signed distribution and its license obligations. [Linphone SDK distribution metadata](https://download.linphone.org/releases/android/maven_repository/org/linphone/linphone-sdk-android/5.3.0/linphone-sdk-android-5.3.0.pom)
+
 | Module | Declared version |
 | --- | --- |
 | `androidx.activity:activity-compose` | 1.9.2 |

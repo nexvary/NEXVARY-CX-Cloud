@@ -70,6 +70,12 @@ jobs:
       - name: Record debug APK SHA-256
         run: |
           cd android/app/build/outputs/apk/debug
+          test -n "$(find . -maxdepth 1 -name '*.apk' -print -quit)"
+          for apk in ./*.apk; do
+            for notice in Linphone-SDK.txt GPL-3.0.txt; do
+              unzip -p "$apk" "assets/licenses/$notice" | cmp - "../../../../src/main/assets/licenses/$notice"
+            done
+          done
           sha256sum -- *.apk > SHA256SUMS
           while IFS= read -r checksum; do
             printf '::notice title=Debug APK SHA-256::%s\n' "$checksum"
