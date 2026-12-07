@@ -6,6 +6,7 @@ use App\Models\DeviceProvision;
 use App\Models\DialplanRule;
 use App\Models\InboundRoute;
 use App\Models\IvrMenu;
+use App\Models\MohClass;
 use App\Models\NumberTranslation;
 use App\Models\OutboundRoute;
 use App\Models\RingGroup;
@@ -145,4 +146,28 @@ it('applies the selected organization to gateway and SIP profile configuration',
     'SIP profile' => ['sip-profiles', 'profiles', SipProfile::class, [
         'name' => 'Synthetic internal profile', 'type' => 'internal',
     ], 'pbx.sip_profiles.status'],
+]);
+
+it('contains tenant dialplan resources and music on hold within the selected organization', function (
+    string $resource, string $collection, string $model,
+) {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $tenant = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $selectedRecord = $model::factory()->create(['tenant_id' => $tenant->id]);
+    $foreign = $model::factory()->create(['tenant_id' => $other->id]);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('connect', 'api', 'reloadDialplan');
+
+    $this->actingAs($owner)->getJson(route("pbx.{$resource}.index"))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $tenant->id]);
+    $this->get(route("pbx.{$resource}.index"))->assertInertia(fn ($page) => $page
+        ->has($collection, 1)->where("{$collection}.0.id", $selectedRecord->id));
+    $this->patchJson(route("pbx.{$resource}.update", $foreign), [])->assertNotFound();
+    $this->deleteJson(route("pbx.{$resource}.destroy", $foreign))->assertNotFound();
+})->with([
+    'blacklist' => ['blacklist', 'entries', CallBlacklist::class],
+    'music on hold' => ['moh', 'classes', MohClass::class],
+    'number translation' => ['number-translations', 'translations', NumberTranslation::class],
+    'dialplan rule' => ['dialplan-rules', 'rules', DialplanRule::class],
 ]);

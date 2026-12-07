@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\NumberTranslation;
 use App\Models\Tenant;
 use App\Services\PBX\NumberTranslationService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -17,23 +18,25 @@ class NumberTranslationController extends Controller
         private readonly NumberTranslationService $translations,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/NumberTranslations/Index', [
-            'translations' => NumberTranslation::orderBy('priority')->orderBy('name')->get(),
+            'translations' => NumberTranslation::forTenant($this->tenantId($request))->orderBy('priority')->orderBy('name')->get(),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/NumberTranslations/Form');
     }
 
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateRule($request);
-        $validated['tenant_id'] = $request->user()->tenant_id;
-        $domain = $this->tenantDomain($request);
+        $validated['tenant_id'] = $this->tenantId($request);
+        $domain = Tenant::findOrFail($validated['tenant_id'])->sipDomain();
 
         $this->translations->create($validated, $domain);
 
@@ -41,13 +44,15 @@ class NumberTranslationController extends Controller
             ->with('success', __('messages.number_translation_created'));
     }
 
-    public function show(NumberTranslation $numberTranslation): Response
+    public function show(Request $request, NumberTranslation $numberTranslation): Response
     {
-        return $this->edit($numberTranslation);
+        return $this->edit($request, $numberTranslation);
     }
 
-    public function edit(NumberTranslation $numberTranslation): Response
+    public function edit(Request $request, NumberTranslation $numberTranslation): Response
     {
+        $this->tenantId($request, $numberTranslation);
+
         return Inertia::render('PBX/NumberTranslations/Form', [
             'translation' => $numberTranslation,
         ]);
@@ -55,8 +60,8 @@ class NumberTranslationController extends Controller
 
     public function update(Request $request, NumberTranslation $numberTranslation): RedirectResponse
     {
+        $domain = Tenant::findOrFail($this->tenantId($request, $numberTranslation))->sipDomain();
         $validated = $this->validateRule($request);
-        $domain = $this->tenantDomain($request);
 
         $this->translations->update($numberTranslation, $validated, $domain);
 
@@ -66,18 +71,11 @@ class NumberTranslationController extends Controller
 
     public function destroy(Request $request, NumberTranslation $numberTranslation): RedirectResponse
     {
-        $domain = $this->tenantDomain($request);
+        $domain = Tenant::findOrFail($this->tenantId($request, $numberTranslation))->sipDomain();
         $this->translations->delete($numberTranslation, $domain);
 
         return redirect()->route('pbx.number-translations.index')
             ->with('success', __('messages.number_translation_deleted'));
-    }
-
-    private function tenantDomain(Request $request): string
-    {
-        $tenantId = $request->user()->tenant_id;
-        abort_if(empty($tenantId), 403, 'Number translations require a tenant context.');
-        return Tenant::findOrFail($tenantId)->sipDomain();
     }
 
     private function validateRule(Request $request): array
@@ -100,5 +98,13 @@ class NumberTranslationController extends Controller
             'priority'           => ['integer', 'min:1', 'max:999'],
             'enabled'            => ['boolean'],
         ]);
+    }
+
+    private function tenantId(Request $request, ?NumberTranslation $numberTranslation = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Number translation configuration requires a tenant context.');
+        abort_if($numberTranslation !== null && $numberTranslation->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 }

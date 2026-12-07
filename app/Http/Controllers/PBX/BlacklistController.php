@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\CallBlacklist;
 use App\Services\PBX\BlacklistService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,14 +17,16 @@ class BlacklistController extends Controller
 
     public function index(Request $request): Response
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
         return Inertia::render('PBX/Blacklist/Index', [
             'entries' => $this->service->list($tenantId),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/Blacklist/Form', ['entry' => null]);
     }
 
@@ -37,24 +40,28 @@ class BlacklistController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        $data['tenant_id'] = $request->user()->tenant_id;
+        $data['tenant_id'] = $this->tenantId($request);
         $this->service->create($data);
 
         return redirect()->route('pbx.blacklist.index')->with('success', 'Entry added.');
     }
 
-    public function show(CallBlacklist $entry): Response
+    public function show(Request $request, CallBlacklist $entry): Response
     {
-        return $this->edit($entry);
+        return $this->edit($request, $entry);
     }
 
-    public function edit(CallBlacklist $entry): Response
+    public function edit(Request $request, CallBlacklist $entry): Response
     {
+        $this->tenantId($request, $entry);
+
         return Inertia::render('PBX/Blacklist/Form', ['entry' => $entry]);
     }
 
     public function update(Request $request, CallBlacklist $entry): RedirectResponse
     {
+        $this->tenantId($request, $entry);
+
         $data = $request->validate([
             'pattern'      => ['required', 'string', 'max:64'],
             'pattern_type' => ['required', 'in:exact,prefix,regex'],
@@ -68,9 +75,19 @@ class BlacklistController extends Controller
         return redirect()->route('pbx.blacklist.index')->with('success', 'Entry updated.');
     }
 
-    public function destroy(CallBlacklist $entry): RedirectResponse
+    public function destroy(Request $request, CallBlacklist $entry): RedirectResponse
     {
+        $this->tenantId($request, $entry);
+
         $this->service->delete($entry);
         return redirect()->route('pbx.blacklist.index')->with('success', 'Entry removed.');
+    }
+
+    private function tenantId(Request $request, ?CallBlacklist $entry = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Blacklist configuration requires a tenant context.');
+        abort_if($entry !== null && $entry->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 }
