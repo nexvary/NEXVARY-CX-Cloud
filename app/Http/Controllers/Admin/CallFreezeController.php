@@ -7,6 +7,8 @@ use App\Models\CallFreeze;
 use App\Services\PBX\CallFreezeService;
 use App\Services\PBX\OutboundAdmission;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -47,7 +49,7 @@ class CallFreezeController extends Controller
         ]);
     }
 
-    public function activateTenant(Request $request): \Illuminate\Http\RedirectResponse
+    public function activateTenant(Request $request): RedirectResponse|Response
     {
         $data = $request->validate([
             'tenant_id' => ['required', 'uuid'],
@@ -58,10 +60,14 @@ class CallFreezeController extends Controller
 
         $this->auditFreeze($request, 'freeze.tenant.activated', $freeze);
 
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return back()->with('success', __('call_freeze.activated'));
     }
 
-    public function activateGateway(Request $request): \Illuminate\Http\RedirectResponse
+    public function activateGateway(Request $request): RedirectResponse|Response
     {
         $data = $request->validate([
             'trunk_id' => ['required', 'uuid'],
@@ -71,6 +77,10 @@ class CallFreezeController extends Controller
         $freeze = $this->freezes->activateGatewayFreeze($request->user(), $data['trunk_id'], $data['reason']);
 
         $this->auditFreeze($request, 'freeze.gateway.activated', $freeze);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return back()->with('success', __('call_freeze.activated'));
     }

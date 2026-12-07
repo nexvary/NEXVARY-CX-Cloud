@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { Snowflake, Shield, AlertTriangle, Server, Building2, ChevronDown } from 'lucide-react';
+import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface FreezeRecord {
     id: string;
@@ -37,6 +39,40 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
 
     const tenantForm  = useForm({ tenant_id: '', reason: '' });
     const gatewayForm = useForm({ trunk_id: '',  reason: '' });
+    const [confirming, setConfirming] = useState(false);
+    const [applying, setApplying] = useState(false);
+    const [failure, setFailure] = useState<string>();
+    const target = scope === 'tenant'
+        ? tenants.find(tenant => tenant.id === tenantForm.data.tenant_id)?.name
+        : trunks.find(trunk => trunk.id === gatewayForm.data.trunk_id)?.name;
+    const action = t(scope === 'tenant' ? 'call_freeze.freeze_tenant' : 'call_freeze.freeze_gateway');
+
+    function review(event: React.FormEvent) {
+        event.preventDefault();
+        setFailure(undefined);
+        setConfirming(true);
+    }
+
+    async function applyFreeze() {
+        if (applying) return;
+        setApplying(true);
+        setFailure(undefined);
+        try {
+            const fields = scope === 'tenant' ? tenantForm.data : gatewayForm.data;
+            await axios.post('/admin/call-freeze/' + scope, fields, { headers: { Accept: 'application/json' } });
+            setConfirming(false);
+            if (scope === 'tenant') tenantForm.reset();
+            else gatewayForm.reset();
+            router.reload({ only: ['active_freezes', 'history', 'policy_alerts'] });
+        } catch (error) {
+            const response = axios.isAxiosError<{ errors?: Record<string, string[]> }>(error) ? error.response : undefined;
+            const validation = Object.values(response?.data?.errors ?? {})[0]?.[0];
+            setFailure(validation ?? t('call_freeze.apply_failed'));
+        } finally {
+            setApplying(false);
+        }
+    }
+
 
     return (
         <div className="nx-card p-6 space-y-5">
@@ -55,12 +91,13 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
                 </p>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
                 {(['tenant', 'gateway'] as const).map(s => (
                     <button
                         key={s}
                         type="button"
                         onClick={() => setScope(s)}
+                        aria-pressed={scope === s}
                         className="px-4 py-2 rounded-lg text-sm font-medium transition-all border"
                         style={{
                             background:  scope === s ? 'var(--nx-pink-muted)' : 'var(--nx-bg-elevated)',
@@ -80,7 +117,7 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
             {scope === 'tenant' ? (
                 <form
                     className="space-y-3"
-                    onSubmit={e => { e.preventDefault(); tenantForm.post('/admin/call-freeze/tenant'); }}
+                    onSubmit={review}
                 >
                     <label className="grid gap-1.5 text-sm">
                         {t('call_freeze.tenant')}
@@ -107,7 +144,7 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
                         />
                         {tenantForm.errors.reason && <p className="nx-error">{tenantForm.errors.reason}</p>}
                     </label>
-                    <button type="submit" disabled={tenantForm.processing} className="nx-btn-primary text-sm"
+                    <button type="submit" disabled={applying} className="nx-btn-primary text-sm"
                         style={{ background: 'var(--nx-pink)', color: '#fff' }}>
                         {t('call_freeze.freeze_tenant')}
                     </button>
@@ -115,7 +152,7 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
             ) : (
                 <form
                     className="space-y-3"
-                    onSubmit={e => { e.preventDefault(); gatewayForm.post('/admin/call-freeze/gateway'); }}
+                    onSubmit={review}
                 >
                     <label className="grid gap-1.5 text-sm">
                         {t('call_freeze.sip_gateway')}
@@ -144,12 +181,17 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
                         />
                         {gatewayForm.errors.reason && <p className="nx-error">{gatewayForm.errors.reason}</p>}
                     </label>
-                    <button type="submit" disabled={gatewayForm.processing} className="nx-btn-primary text-sm"
+                    <button type="submit" disabled={applying} className="nx-btn-primary text-sm"
                         style={{ background: 'var(--nx-pink)', color: '#fff' }}>
                         {t('call_freeze.freeze_gateway')}
                     </button>
                 </form>
             )}
+            {confirming && <DestructiveActionDialog title={action}
+                body={t('call_freeze.review_target', { name: target ?? '—' })}
+                cancelLabel={t('common.cancel')} confirmLabel={action} workingLabel={t('common.loading')}
+                retryLabel={t('common.confirm')} working={applying} error={failure}
+                onCancel={() => setConfirming(false)} onConfirm={() => void applyFreeze()} />}
         </div>
     );
 };
@@ -163,7 +205,7 @@ const DeactivateRow: React.FC<{ freeze: FreezeRecord; requiresMfa: boolean }> = 
 
     return (
         <div className="nx-card overflow-hidden">
-            <div className="flex items-center gap-4 p-4">
+            <div className="flex flex-wrap items-center gap-3 p-4">
                 <Snowflake className="w-4 h-4 shrink-0" style={{ color: 'var(--nx-pink)' }} />
                 <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-nx-primary">
@@ -193,7 +235,7 @@ const DeactivateRow: React.FC<{ freeze: FreezeRecord; requiresMfa: boolean }> = 
                         {t(requiresMfa ? 'call_freeze.confirm_mfa' : 'call_freeze.confirm')}
                     </p>
                     <form
-                        className="flex gap-3 items-end"
+                        className="flex flex-wrap gap-3 items-end"
                         onSubmit={e => {
                             e.preventDefault();
                             post(`/admin/call-freeze/${freeze.id}/deactivate`);
@@ -250,7 +292,7 @@ export default function CallFreezePage({ active_freezes, history, tenants, trunk
                 </p>
             </div>
 
-            <div className="p-6 space-y-6 nx-animate-in">
+            <div className="p-4 sm:p-6 space-y-6 nx-animate-in">
 
                 {/* Active freezes */}
                 {active_freezes.length > 0 && (

@@ -34,10 +34,14 @@ class PbxServiceMonitor
             $time = now();
             $timestamp = $time->toIso8601String();
             foreach ($results as $name => $up) {
+                if ($up === null) {
+                    unset($services[$name]);
+                    continue;
+                }
                 $alert = $services[$name]['alert'] ?? null;
-                if ($up === false && ($alert === null || $alert['recovered_at'] !== null)) {
+                if (!$up && ($alert === null || $alert['recovered_at'] !== null)) {
                     $alert = ['id' => (string) Str::uuid(), 'opened_at' => $timestamp, 'recovered_at' => null];
-                } elseif ($up === true && $alert !== null && $alert['recovered_at'] === null) {
+                } elseif ($up && $alert !== null && $alert['recovered_at'] === null) {
                     $alert['recovered_at'] = $timestamp;
                 }
                 if ($alert !== null) {

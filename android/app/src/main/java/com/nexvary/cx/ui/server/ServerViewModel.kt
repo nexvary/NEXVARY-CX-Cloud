@@ -1,7 +1,9 @@
 package com.nexvary.cx.ui.server
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexvary.cx.R
 import com.nexvary.cx.data.CredentialRepository
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.PairingClient
@@ -71,17 +73,18 @@ class ServerViewModel @Inject constructor(
         credentialStore.clearForRecovery()
     }
 
-    fun saveSipAccount(host: String, port: String, extension: String, password: String): String? {
-        val current = credentials.value ?: return "اربط التطبيق بالخادم أولًا"
-        if (sipState.value.inCall) return "أنهِ المكالمة قبل تغيير حساب SIP"
+    @StringRes
+    fun saveSipAccount(host: String, port: String, extension: String, password: String): Int? {
+        val current = credentials.value ?: return R.string.server_ui_pair_first
+        if (sipState.value.inCall) return R.string.server_ui_active_call
         val sipHost = host.trim()
         val sipPort = port.trim().toIntOrNull()
         val number = extension.trim()
         if (!Regex("[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?").matches(sipHost)) {
-            return "أدخل اسم خادم SIP أو عنوان IPv4 دون رابط أو منفذ"
+            return R.string.server_ui_invalid_host
         }
         if (sipPort == null || sipPort !in 1..65535 || !Regex("[0-9]{1,20}").matches(number) || password.isEmpty()) {
-            return "أدخل امتدادًا رقميًا وكلمة المرور ومنفذ TLS صالحًا"
+            return R.string.server_ui_invalid_account
         }
         val updated = current.copy(extension = number, sipPassword = password, sipHost = sipHost, sipPort = sipPort)
         return try {
@@ -93,7 +96,7 @@ class ServerViewModel @Inject constructor(
                 sipEngine.reset()
                 current.toSipConfig()?.let(sipEngine::configure)
             }
-            PairingErrors.SIP_CONFIG_ERROR
+            R.string.server_ui_configuration_failed
         }
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -26,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nexvary.cx.R
 import com.nexvary.cx.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class ScanMode { None, Camera, ManualPaste }
 
@@ -71,67 +74,69 @@ fun ServerScreen(
         var port by remember { mutableStateOf(pairedCredentials.sipPort.toString()) }
         var extension by remember { mutableStateOf(pairedCredentials.extension) }
         var password by remember { mutableStateOf("") }
-        var error by remember { mutableStateOf<String?>(null) }
+        var error by remember { mutableStateOf<Int?>(null) }
 
         AlertDialog(
             onDismissRequest = { showSipSetup = false },
-            title = { Text("إعداد حساب SIP") },
+            title = { Text(stringResource(R.string.server_ui_account)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(host, { host = it }, label = { Text("خادم SIP") }, singleLine = true)
-                    OutlinedTextField(port, { port = it }, label = { Text("منفذ TLS") }, singleLine = true)
-                    OutlinedTextField(extension, { extension = it }, label = { Text("الامتداد") }, singleLine = true)
-                    OutlinedTextField(password, { password = it }, label = { Text("كلمة مرور SIP") },
+                    OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.server_ui_host)) }, singleLine = true)
+                    OutlinedTextField(port, { port = it }, label = { Text(stringResource(R.string.server_ui_tls_port)) }, singleLine = true)
+                    OutlinedTextField(extension, { extension = it }, label = { Text(stringResource(R.string.server_ui_extension)) }, singleLine = true)
+                    OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.server_ui_password)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation())
-                    error?.let { Text(it, color = NxError) }
+                    error?.let { Text(stringResource(it), color = NxError) }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     error = viewModel.saveSipAccount(host, port, extension, password)
                     if (error == null) showSipSetup = false
-                }) { Text("حفظ وتسجيل") }
+                }) { Text(stringResource(R.string.server_ui_save_register)) }
             },
-            dismissButton = { TextButton(onClick = { showSipSetup = false }) { Text("إلغاء") } },
+            dismissButton = { TextButton(onClick = { showSipSetup = false }) { Text(stringResource(R.string.server_ui_cancel)) } },
         )
     }
 
     val context = LocalContext.current
+    var showLicenses by remember { mutableStateOf(false) }
+    if (showLicenses) LicenseNoticesDialog(onClose = { showLicenses = false })
     var showAdmin by remember { mutableStateOf(false) }
-    var portalError by remember { mutableStateOf<String?>(null) }
+    var portalError by remember { mutableStateOf<Int?>(null) }
     if (showAdmin && pairedCredentials != null) {
         AlertDialog(
             onDismissRequest = { showAdmin = false },
-            title = { Text("إدارة الخادم") },
+            title = { Text(stringResource(R.string.server_ui_administration)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("تُفتح لوحة الإدارة في المتصفح باستخدام تسجيل دخول المشرف المعتاد.")
+                    Text(stringResource(R.string.server_ui_admin_explanation))
                     listOf(
-                        AdminPage.Dashboard to "لوحة Nexvary",
-                        AdminPage.Users to "مستخدمو Nexvary",
-                        AdminPage.Telephony to "إدارة السنترال والامتدادات",
+                        AdminPage.Dashboard to R.string.server_ui_dashboard,
+                        AdminPage.Users to R.string.server_ui_users,
+                        AdminPage.Telephony to R.string.server_ui_telephony,
                     ).forEach { (page, label) ->
                         OutlinedButton(
                             onClick = {
                                 val url = adminPortalUrl(pairedCredentials.serverUrl, page)
                                 if (url == null) {
-                                    portalError = "عنوان لوحة الإدارة غير صالح"
+                                    portalError = R.string.server_ui_portal_address
                                 } else {
                                     try {
                                         CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
                                         showAdmin = false
                                     } catch (_: ActivityNotFoundException) {
-                                        portalError = "لا يوجد متصفح متاح لفتح لوحة الإدارة"
+                                        portalError = R.string.server_ui_portal_browser
                                     }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(label) }
+                        ) { Text(stringResource(label)) }
                     }
-                    portalError?.let { Text(it, color = NxError) }
+                    portalError?.let { Text(stringResource(it), color = NxError) }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAdmin = false }) { Text("إغلاق") } },
+            confirmButton = { TextButton(onClick = { showAdmin = false }) { Text(stringResource(R.string.server_ui_close)) } },
         )
     }
 
@@ -149,10 +154,10 @@ fun ServerScreen(
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = NxSilver)
+                Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.server_ui_back), tint = NxSilver)
             }
             Spacer(Modifier.width(8.dp))
-            Text("الخادم والاتصال", color = NxSilver, fontSize = 20.sp)
+            Text(stringResource(R.string.server_ui_connection), color = NxSilver, fontSize = 20.sp)
             Spacer(Modifier.weight(1f))
             // Golden seal
             Box(
@@ -229,8 +234,8 @@ fun ServerScreen(
         InfoCard(
             icon = Icons.Default.Dns,
             iconTint = NxBlue,
-            title = "الخادم",
-            value = credentials?.serverUrl ?: "غير مهيأ",
+            title = stringResource(R.string.server_ui_server),
+            value = credentials?.serverUrl ?: stringResource(R.string.server_ui_not_configured),
         )
 
         Spacer(Modifier.height(12.dp))
@@ -239,11 +244,11 @@ fun ServerScreen(
         InfoCard(
             icon = Icons.Default.Cable,
             iconTint = if (sipState.registered) NxGreen else NxSilver,
-            title = "تسجيل SIP",
+            title = stringResource(R.string.server_ui_registration),
             value = when {
-                sipState.registered -> "مسجّل"
-                credentials?.extension.isNullOrBlank() -> "الامتداد غير مهيأ"
-                else -> "غير مسجّل"
+                sipState.registered -> stringResource(R.string.server_ui_registered)
+                credentials?.extension.isNullOrBlank() -> stringResource(R.string.server_ui_missing_extension)
+                else -> stringResource(R.string.server_ui_not_registered)
             },
             badgeColor = NxGreen,
         )
@@ -254,9 +259,9 @@ fun ServerScreen(
         InfoCard(
             icon = Icons.Default.Phone,
             iconTint = if (sipState.registered) NxGreen else NxSilver,
-            title = "الامتداد",
-            value = credentials?.extension?.takeIf { it.isNotBlank() } ?: "غير مهيأ",
-            badgeText = if (sipState.registered) "مسجّل" else null,
+            title = stringResource(R.string.server_ui_extension),
+            value = credentials?.extension?.takeIf { it.isNotBlank() } ?: stringResource(R.string.server_ui_not_configured),
+            badgeText = if (sipState.registered) stringResource(R.string.server_ui_registered) else null,
             badgeColor = NxGreen,
         )
 
@@ -264,7 +269,7 @@ fun ServerScreen(
 
         if (pairedCredentials != null) {
             OutlinedButton(onClick = { showSipSetup = true }, enabled = !sipState.inCall,
-                modifier = Modifier.fillMaxWidth()) { Text("إعداد حساب SIP") }
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.server_ui_account)) }
             Spacer(Modifier.height(12.dp))
         }
 
@@ -273,7 +278,7 @@ fun ServerScreen(
                 onClick = { portalError = null
                     showAdmin = true },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("إدارة الخادم") }
+            ) { Text(stringResource(R.string.server_ui_administration)) }
             Spacer(Modifier.height(12.dp))
         }
 
@@ -286,7 +291,7 @@ fun ServerScreen(
         ) {
             Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
-            Text("ربط عبر QR", color = Color.White, fontSize = 15.sp)
+            Text(stringResource(R.string.server_ui_scan_qr), color = Color.White, fontSize = 15.sp)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -300,7 +305,7 @@ fun ServerScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = NxSilver),
             ) {
-                Text("حالة الخدمات", modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.server_ui_service_status), modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
@@ -328,6 +333,7 @@ fun ServerScreen(
                     }
                 }
             }
+            ServerUiState.Loading -> Text(stringResource(R.string.server_ui_loading), color = NxSilver)
             is ServerUiState.Error -> {
                 Spacer(Modifier.height(8.dp))
                 Text(s.message, color = NxError, fontSize = 13.sp)
@@ -354,6 +360,9 @@ fun ServerScreen(
             )
         }
 
+        TextButton(onClick = { showLicenses = true }) {
+            Text(stringResource(R.string.server_ui_third_party))
+        }
         Spacer(Modifier.height(32.dp))
     } // end Column
 
@@ -416,10 +425,10 @@ private fun InfoCard(
 @Composable
 private fun ServiceStatusRow(name: String, status: String) {
     val (label, color) = when (status) {
-        "up" -> "يعمل" to NxGreen
-        "down" -> "متوقف" to NxError
-        "managed" -> "تديره FusionPBX" to NxSilver
-        else -> "الحالة غير متاحة" to NxSilver
+        "up" -> stringResource(R.string.server_ui_service_up) to NxGreen
+        "down" -> stringResource(R.string.server_ui_service_down) to NxError
+        "managed" -> stringResource(R.string.server_ui_service_managed) to NxSilver
+        else -> stringResource(R.string.server_ui_service_unknown) to NxSilver
     }
 
     Row(
@@ -451,7 +460,7 @@ private fun StorageUnavailableCard(onClearForRecovery: () -> Unit) {
             .padding(16.dp),
     ) {
         Text(
-            "خطأ في التخزين المشفر — لا يمكن حفظ بيانات الاعتماد",
+            stringResource(R.string.server_ui_storage_error),
             color = NxError,
             fontSize = 14.sp,
         )
@@ -464,7 +473,7 @@ private fun StorageUnavailableCard(onClearForRecovery: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         if (recoveryAttempted) {
             Text(
-                "أعد تشغيل التطبيق لاستكمال الاسترداد\nRestart the app to complete recovery",
+                stringResource(R.string.server_ui_storage_restart),
                 color = NxSilver,
                 fontSize = 13.sp,
             )
@@ -478,7 +487,7 @@ private fun StorageUnavailableCard(onClearForRecovery: () -> Unit) {
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("حذف بيانات الاعتماد / Delete credentials", color = Color.White, fontSize = 13.sp)
+                Text(stringResource(R.string.server_ui_delete_credentials), color = Color.White, fontSize = 13.sp)
             }
         }
     }
@@ -489,10 +498,10 @@ private fun QrInputDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ربط الجهاز") },
+        title = { Text(stringResource(R.string.server_ui_manual_pair)) },
         text = {
             Column {
-                Text("الصق رمز الإقران من واجهة الويب:", color = NxSilver, fontSize = 13.sp)
+                Text(stringResource(R.string.server_ui_pair_instruction), color = NxSilver, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = text,
@@ -504,12 +513,44 @@ private fun QrInputDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = { if (text.isNotBlank()) onConfirm(text) }) {
-                Text("ربط", color = NxBlue)
+                Text(stringResource(R.string.server_ui_pair), color = NxBlue)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.server_ui_cancel)) }
         },
         containerColor = NxBgCard,
+    )
+}
+
+@Composable
+private fun LicenseNoticesDialog(onClose: () -> Unit) {
+    val assets = LocalContext.current.assets
+    val notices by produceState<Result<String>?>(initialValue = null, key1 = assets) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                listOf("Linphone-SDK.txt", "GPL-3.0.txt").joinToString("\n\n") { file ->
+                    assets.open("licenses/$file").bufferedReader().use { it.readText() }
+                }
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.server_ui_third_party)) },
+        text = {
+            val content = notices
+            SelectionContainer {
+                Text(
+                    when {
+                        content == null -> stringResource(R.string.server_ui_loading)
+                        content.isFailure -> stringResource(R.string.server_ui_license_unavailable)
+                        else -> content.getOrThrow()
+                    },
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.server_ui_close)) } },
     )
 }

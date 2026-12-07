@@ -844,6 +844,8 @@
     "per_minute": "Rate per minute"
   },
   "call_freeze": {
+    "review_target": "Freeze outbound calls for {{name}}. This applies as soon as the switch confirms the change.",
+    "apply_failed": "The freeze could not be confirmed. Check the active freezes before retrying.",
     "policy_alerts": "Recent outbound policy alerts",
     "policy_alerts_empty": "No outbound policy alerts recorded.",
     "policy_denial_destination": "Destination restricted",

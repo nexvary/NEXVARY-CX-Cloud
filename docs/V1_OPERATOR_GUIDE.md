@@ -85,3 +85,9 @@ Set `NEXVARY_DEVELOPER_CONTACT_EMAIL` to a verified support address for this ins
 ## Private call recording access
 
 The media endpoint serves a tenant's WAV when the authenticated administrator belongs to that tenant and its CDR links the exact file `<recordings root>/<tenant UUID>/<FreeSWITCH call UUID>.wav`. On native hosts, grant the application account traversal and read access to the authorized recording tree while retaining the engine's write access. The application container mounts the recording volume read-only. An alternate canonical recordings root can be configured with `FREESWITCH_RECORDINGS_DIR`. The endpoint supports HTTP byte ranges. Consent, capture and retention policies must be configured by the operator before recording live calls.
+
+## Outbound policy alerts
+
+Tenant administrators can review the latest policy denials from the call-freeze view. To deliver the same events to an authorized platform operator mailbox, configure the existing Laravel mail transport and set `NEXVARY_FRAUD_ALERT_RECIPIENT` to that mailbox. Reload application configuration and keep the scheduler running. Each new denial creates at most one delivery record for the same tenant, call and policy reason.
+
+The message contains the event ID, policy reason and recorded time. Delivery retries are bounded to five attempts and use a stable Message-ID. A sent entry records transport acceptance. An SMTP response lost after acceptance can cause redelivery, so a receiving integration can deduplicate by Message-ID.

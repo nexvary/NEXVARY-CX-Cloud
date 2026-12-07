@@ -3,10 +3,13 @@
 namespace App\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\File;
 
 final class RecordQueueHeartbeat implements ShouldQueue
 {
+    use Queueable;
+
     public int $tries = 1;
 
     public static function path(): string

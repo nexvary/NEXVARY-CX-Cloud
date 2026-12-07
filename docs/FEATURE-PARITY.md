@@ -4,7 +4,7 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 **79 / 226 = 34.96%** engineering verification.
 
-The [V1 execution fields](V1_RELEASE_SCOPE.md#execution-metrics) track implementation, integration, engineering verification, external qualification and production readiness by stable ID. The V1 scope accounts for all 226 IDs, including the 151 deferred rows.
+The [V1 execution fields](V1_RELEASE_SCOPE.md#execution-metrics) track implementation, integration, engineering verification, external qualification and production readiness by stable ID. The V1 scope accounts for all 226 IDs, including the 151 deferred rows. The December 7 closure batch records V1 implementation at 65/75 after adding durable fraud alert delivery. The original engineering labels retain their acceptance criteria.
 
 The V1 continuation obtained hosted connected SIP, RTP and CDR evidence for CX02-007 and a bounded operator profile for CX04-006 at `eae3392`. Both remain Partial pending their remaining acceptance conditions. [V1 continuation evidence](engineering/V1-ACCEPTANCE-CLOSURE.md#hosted-connected-journey)
 

@@ -59,7 +59,7 @@ it('observes worker processing, stores one outage and retains a recovered incide
     $heartbeat = new \App\Jobs\RecordQueueHeartbeat;
 
     $monitor->sample();
-    expect($monitor->latest()['services']['queue_worker']['up'])->toBeNull();
+    expect($monitor->latest()['services'])->not->toHaveKey('queue_worker');
     $heartbeat->handle();
     $monitor->sample();
     expect($monitor->latest()['services']['queue_worker']['up'])->toBeTrue();

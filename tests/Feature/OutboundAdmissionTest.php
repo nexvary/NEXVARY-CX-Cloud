@@ -146,8 +146,18 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     $post($tenant, ['call' => $notificationCall])->assertForbidden();
     $post($tenant, ['call' => $notificationCall])->assertForbidden();
     $delivery = DB::table('fraud_alert_deliveries')->sole();
+    $mailer = \Illuminate\Support\Facades\Mail::getFacadeRoot();
+    \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('Synthetic transport interruption'));
     $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
     $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
+    expect(DB::table('fraud_alert_deliveries')->sole()->attempts)->toBe(1);
+    expect(DB::table('fraud_alert_deliveries')->value('sent_at'))->toBeNull();
+
+    \Illuminate\Support\Facades\Mail::swap($mailer);
+    $this->travel(2)->minutes();
+    $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
+    $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
+    expect(DB::table('fraud_alert_deliveries')->sole()->attempts)->toBe(2);
     $message = \Illuminate\Support\Facades\Mail::mailer()->getSymfonyTransport()->messages()->sole();
     $original = $message->getOriginalMessage();
     expect($original->getTo()[0]->getAddress())->toBe('operator@example.test')

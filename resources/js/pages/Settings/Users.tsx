@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 type Tenant = { id: string; name: string };
 type Group = { id: string; tenant_id: string; name: string; role: 'admin' | 'agent' };
@@ -86,11 +87,13 @@ function GroupForm({ group, tenants, label, done }: { group?: Group; tenants: Te
 }
 
 function MembershipEditor({ user, groups, label, done }: { user: User; groups: Group[]; label: Label; done: () => void }) {
+  const [confirming, setConfirming] = useState(false);
   const form = useForm({ group_id: user.group_id ?? '', tenant_role: user.roles.some(role => role.name === 'admin') ? 'admin' : 'agent' });
 
   return <form className="grid gap-2" onSubmit={event => {
     event.preventDefault();
-    form.patch(`/settings/users/${user.id}/membership`, { onSuccess: done });
+    form.clearErrors();
+    setConfirming(true);
   }}>
     <MembershipFields groups={groups} groupId={form.data.group_id} role={form.data.tenant_role}
       setGroup={id => form.setData('group_id', id)} setRole={role => form.setData('tenant_role', role)} label={label} />
@@ -99,6 +102,14 @@ function MembershipEditor({ user, groups, label, done }: { user: User; groups: G
       <button type="submit" className="nx-btn-primary" disabled={form.processing}>{label('حفظ', 'Save')}</button>
       <button type="button" className="nx-btn-secondary" onClick={done}>{label('إلغاء', 'Cancel')}</button>
     </div>
+    {confirming && <DestructiveActionDialog
+      title={label('تأكيد تعديل الصلاحيات', 'Confirm access change')}
+      body={label(`سيُحدّث الوصول إلى النظام للمستخدم ${user.name}.`, `This will update system access for ${user.name}.`)}
+      cancelLabel={label('إلغاء', 'Cancel')} confirmLabel={label('حفظ', 'Save')}
+      workingLabel={label('جارٍ الحفظ…', 'Saving…')} retryLabel={label('إعادة المحاولة', 'Try again')}
+      working={form.processing} error={Object.values(form.errors)[0]}
+      onCancel={() => setConfirming(false)}
+      onConfirm={() => form.patch(`/settings/users/${user.id}/membership`, { onSuccess: done })} />}
   </form>;
 }
 
