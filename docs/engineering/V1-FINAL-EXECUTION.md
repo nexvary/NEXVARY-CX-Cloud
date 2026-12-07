@@ -4,6 +4,14 @@ The integration branch and open draft PR #10 were at `80597eabc1ae24b32fa15d4624
 
 The [execution metrics](../V1_RELEASE_SCOPE.md#execution-metrics) record the initial implementation and integration assessment of all 22 V1 Partial rows alongside their original criteria and evidence.
 
+## December 7 engineering evidence
+
+- CX07-003. PostgreSQL regressions exercised the platform owner's selected-organization scope for queue, agent, IVR and ring group configuration. They cover reads, writes, deletion, related-resource validation and denial before provisioning. The existing web roles and Mobile API checks still apply.
+- CX07-016 and CX13-008. A settlement failure after CDR insertion rolled back the CDR and reservation finalization. Redelivery produced one CDR, one ledger debit and a released hold while the other tenant retained its own reservation. Deduplicated policy denials appear in the authorized administrator's call-freeze view with reason, organization and timestamp. Delivery to an external operator channel is pending.
+- CX12-005, CX12-006, CX12-016 and CX12-017. Chromium at 320 px in Arabic and English confirmed the saved queue timeout, a read-only view, keyboard cancellation with focus restoration, and successful deletion after a simulated HTTP 503 and retry. The full PHP suite ran on PHP 8.4 and PostgreSQL 16 with 556 passing tests and 6,559 assertions. Frontend type checking, lint, translation checks, production build and four bridge tests passed.
+- CX02-001 and CX04-006. In an isolated Docker lab, FreeSWITCH 1.10.11 and SIPp completed one call per synthetic tenant at the same time. Both were bridged 852 ms after the first originate. RTP counters increased on both call legs for both tenants and continued for the second tenant after terminating the first call. This run used the published image with a disposable configuration overlay to load call center and apply the repository's Sofia settings. The managed-agent delivery fixture did not pass in this lab. Sustained capacity, packet loss and jitter were outside the measured profile.
+- CX01-003 and CX07-013. Installer command and upgrade-recovery fixtures passed. A checksummed PostgreSQL custom dump restored into an independent PostgreSQL 16 container and matched 10 synthetic tenant, user and extension rows. The complete encrypted native recovery and systemd upgrade cycle retain their own qualification requirements.
+
 ## Current priorities
 
 1. Scope PBX configuration actions to the active organization and exercise two-tenant positive, denial and recovery paths.

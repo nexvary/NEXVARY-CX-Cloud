@@ -57,6 +57,7 @@ jobs:
       bundle_dir:     ${{ steps.meta.outputs.bundle_dir }}
       bundle_version: ${{ steps.meta.outputs.bundle_version }}
       commit_sha:     ${{ steps.meta.outputs.commit_sha }}
+      tree_sha:       ${{ steps.meta.outputs.tree_sha }}
       short_sha:      ${{ steps.meta.outputs.short_sha }}
       artifact_name:  ${{ steps.meta.outputs.artifact_name }}
 
@@ -87,6 +88,7 @@ jobs:
           ARTIFACT_NAME="nexvary-cx-release-bundle-${SHORT_SHA}"
           {
             echo "commit_sha=${COMMIT_SHA}"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
             echo "short_sha=${SHORT_SHA}"
             echo "bundle_version=${BUNDLE_VERSION}"
             echo "bundle_dir=${BUNDLE_DIR}"
@@ -132,7 +134,7 @@ jobs:
             docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md \
             docs/OPEN_SOURCE_COMPONENTS.md \
             "${BUNDLE_DIR}/docs/"
-          cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
+          cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md docs/engineering/V1-FINAL-EXECUTION.md \
             docs/engineering/V1-ACCEPTANCE-CLOSURE.md \
             docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md "${BUNDLE_DIR}/docs/engineering/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
@@ -142,6 +144,24 @@ jobs:
           install -D -m 0644 resources/js/components/icons/assets/LICENSE \
             "${BUNDLE_DIR}/resources/js/components/icons/assets/LICENSE"
           install -D -m 0644 resources/fonts/amiri/OFL.txt "${BUNDLE_DIR}/resources/fonts/amiri/OFL.txt"
+
+      - name: Write build manifest
+        env:
+          BUNDLE_DIR: ${{ steps.meta.outputs.bundle_dir }}
+          BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+          COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          TREE_SHA: ${{ steps.meta.outputs.tree_sha }}
+          BUILD_TIMESTAMP: ${{ steps.meta.outputs.timestamp }}
+        run: |
+          jq -n \
+            --arg version "$BUNDLE_VERSION" \
+            --arg commit "$COMMIT_SHA" \
+            --arg tree "$TREE_SHA" \
+            --arg built_at "$BUILD_TIMESTAMP" \
+            '{version: $version, commit: $commit, tree: $tree, built_at: $built_at,
+              artifact: "native-installer-rehearsal", application_source: "fetch-pinned-commit",
+              release_marker: "installer/RELEASE", checksums: "SHA256SUMS"}' \
+            > "${BUNDLE_DIR}/RELEASE-MANIFEST.json"
 
       - name: Write pinned RELEASE file
         # Authoritative source of the application revision this bundle installs.
@@ -253,11 +273,18 @@ jobs:
             echo "[FAIL] RELEASE SHA mismatch: expected=${COMMIT_SHA} got=${RELEASE_SHA}" >&2
             exit 1
           fi
+          jq -e --arg commit "$COMMIT_SHA" --arg version "${{ needs.bundle.outputs.bundle_version }}" \
+            --arg tree "${{ needs.bundle.outputs.tree_sha }}" \
+            '.commit == $commit and .version == $version and
+             .tree == $tree and (.tree | test("^[a-f0-9]{40}$")) and
+             .release_marker == "installer/RELEASE" and .checksums == "SHA256SUMS"' \
+            bundle/RELEASE-MANIFEST.json >/dev/null
 
       - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
-          for required in installer/RELEASE docs/OPEN_SOURCE_COMPONENTS.md \
+          for required in installer/RELEASE RELEASE-MANIFEST.json docs/OPEN_SOURCE_COMPONENTS.md \
+            docs/engineering/V1-FINAL-EXECUTION.md \
             docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
             docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md \
             resources/js/components/icons/assets/LICENSE resources/fonts/amiri/OFL.txt \
