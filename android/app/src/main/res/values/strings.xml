@@ -447,4 +447,8 @@
     <string name="server_ui_third_party">Third-party license notices</string>
     <string name="server_ui_license_unavailable">The bundled license notices could not be opened.</string>
     <string name="server_ui_loading">Loading…</string>
+    <string name="server_ui_scan_instruction">Point the camera at the QR code in the web console.</string>
+    <string name="server_ui_paste_manually">Paste manually</string>
+    <string name="server_ui_camera_unavailable">Camera access is unavailable</string>
+    <string name="server_ui_camera_permission">Enable camera permission in app settings.</string>
 </resources>

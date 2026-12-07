@@ -446,4 +446,8 @@
     <string name="server_ui_third_party">إشعارات تراخيص الأطراف الثالثة</string>
     <string name="server_ui_license_unavailable">تعذر فتح إشعارات التراخيص المضمّنة.</string>
     <string name="server_ui_loading">جارٍ التحميل…</string>
+    <string name="server_ui_scan_instruction">وجّه الكاميرا نحو رمز QR في لوحة التحكم.</string>
+    <string name="server_ui_paste_manually">لصق يدويًا</string>
+    <string name="server_ui_camera_unavailable">لا يمكن الوصول إلى الكاميرا</string>
+    <string name="server_ui_camera_permission">فعّل إذن الكاميرا من إعدادات التطبيق.</string>
 </resources>

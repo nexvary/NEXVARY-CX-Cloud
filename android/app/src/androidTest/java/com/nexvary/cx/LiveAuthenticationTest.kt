@@ -104,10 +104,10 @@ class LiveAuthenticationTest {
 
     private fun pairFromScreen() {
         val previous = store.credentials.value?.deviceToken
-        compose.onNodeWithText("ربط عبر QR").performScrollTo().performClick()
-        compose.onNodeWithText("Paste manually", substring = true).performClick()
+        compose.onNodeWithText(context.getString(R.string.server_ui_scan_qr)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.server_ui_paste_manually)).performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement(pairingPayload())
-        compose.onNodeWithText("ربط", substring = false).performClick()
+        compose.onNodeWithText(context.getString(R.string.server_ui_pair)).performClick()
         compose.waitUntil(20_000) {
             store.credentials.value?.deviceToken != previous && viewModel.serverState.value is ServerUiState.Success
         }
