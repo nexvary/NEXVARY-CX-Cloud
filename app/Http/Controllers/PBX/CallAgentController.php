@@ -7,6 +7,7 @@ use App\Models\CallAgent;
 use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Services\PBX\QueueProvisioningService;
+use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -24,9 +25,7 @@ class CallAgentController extends Controller
 
     public function index(Request $request): Response
     {
-        $tenantId = $request->user()->tenant_id;
-        $agents   = CallAgent::with('extension')
-            ->where('tenant_id', $tenantId)
+        $agents = CallAgent::forTenant($this->tenantId($request))->with('extension')
             ->orderBy('name')
             ->paginate(50);
 
@@ -37,7 +36,7 @@ class CallAgentController extends Controller
 
     public function create(Request $request): Response
     {
-        $extensions = Extension::where('tenant_id', $request->user()->tenant_id)
+        $extensions = Extension::forTenant($this->tenantId($request))
             ->orderBy('number')
             ->get(['id', 'number', 'description']);
 
@@ -49,17 +48,8 @@ class CallAgentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name'         => ['required', 'string', 'max:128'],
-            'extension_id' => ['nullable', 'uuid', Rule::exists('extensions', 'id')
-                ->where('tenant_id', $request->user()->tenant_id)],
-            'skill_level'  => ['integer', 'min:1', 'max:10'],
-            'status'       => ['required', 'in:available,unavailable,on_break'],
-            'enabled'      => ['boolean'],
-        ]);
-
-        $data['tenant_id'] = $request->user()->tenant_id;
-        CallAgent::create($data);
+        $tenantId = $this->tenantId($request);
+        CallAgent::create(['tenant_id' => $tenantId] + $this->validateAgent($request, $tenantId));
 
         return redirect()->route('pbx.agents.index')->with('success', 'Agent created.');
     }
@@ -71,7 +61,7 @@ class CallAgentController extends Controller
 
     public function edit(Request $request, CallAgent $agent): Response
     {
-        $extensions = Extension::where('tenant_id', $request->user()->tenant_id)
+        $extensions = Extension::forTenant($this->tenantId($request, $agent))
             ->orderBy('number')
             ->get(['id', 'number', 'description']);
 
@@ -83,21 +73,28 @@ class CallAgentController extends Controller
 
     public function update(Request $request, CallAgent $agent): RedirectResponse
     {
-        $data = $request->validate([
+        $data = $this->validateAgent($request, $this->tenantId($request, $agent));
+        $this->mutate($agent, fn (CallAgent $current) => $current->update($data));
+
+        return redirect()->route('pbx.agents.index')->with('success', 'Agent updated.');
+    }
+
+    private function validateAgent(Request $request, string $tenantId): array
+    {
+        return $request->validate([
             'name'         => ['required', 'string', 'max:128'],
             'extension_id' => ['nullable', 'uuid', Rule::exists('extensions', 'id')
-                ->where('tenant_id', $request->user()->tenant_id)],
+                ->where('tenant_id', $tenantId)->withoutTrashed()],
             'skill_level'  => ['integer', 'min:1', 'max:10'],
             'status'       => ['required', 'in:available,unavailable,on_break'],
             'enabled'      => ['boolean'],
         ]);
 
-        $this->mutate($agent, fn (CallAgent $current) => $current->update($data));
-        return redirect()->route('pbx.agents.index')->with('success', 'Agent updated.');
     }
 
     public function destroy(Request $request, CallAgent $agent): RedirectResponse|JsonResponse
     {
+        $this->tenantId($request, $agent);
         $this->mutate($agent, fn (CallAgent $current) => $current->delete());
         if ($request->expectsJson()) {
             return response()->json(['id' => $agent->id]);
@@ -108,11 +105,20 @@ class CallAgentController extends Controller
 
     public function setStatus(Request $request, CallAgent $agent): JsonResponse
     {
+        $this->tenantId($request, $agent);
         $data = $request->validate([
             'status' => ['required', 'in:available,unavailable,on_break'],
         ]);
         $agent = $this->mutate($agent, fn (CallAgent $current) => $current->update(['status' => $data['status']]));
         return response()->json(['ok' => true, 'status' => $agent->status]);
+    }
+
+    private function tenantId(Request $request, ?CallAgent $agent = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Agent configuration requires a tenant context.');
+        abort_if($agent !== null && $agent->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 
     private function mutate(CallAgent $agent, Closure $mutation): CallAgent

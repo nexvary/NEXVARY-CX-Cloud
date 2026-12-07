@@ -8,6 +8,7 @@ use App\Models\CallQueue;
 use App\Models\Extension;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\QueueProvisioningService;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,10 @@ class CallQueueController extends Controller
         private readonly QueueProvisioningService $provisioning,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/Queues/Index', [
-            'queues' => CallQueue::latest()->paginate(25),
+            'queues' => CallQueue::forTenant($this->tenantId($request))->latest()->paginate(25),
         ]);
     }
 
@@ -35,9 +36,10 @@ class CallQueueController extends Controller
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $validated = $this->validateQueue($request);
-        DB::transaction(function () use ($validated) {
-            $queue = CallQueue::create(Arr::except($validated, 'agent_ids'))->refresh();
+        $tenantId = $this->tenantId($request);
+        $validated = $this->validateQueue($request, $tenantId);
+        DB::transaction(function () use ($tenantId, $validated) {
+            $queue = CallQueue::create(['tenant_id' => $tenantId] + Arr::except($validated, 'agent_ids'))->refresh();
             $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? []);
             $this->provisioning->provision($queue);
         });
@@ -58,8 +60,7 @@ class CallQueueController extends Controller
 
     private function form(Request $request, ?CallQueue $queue = null, bool $readonly = false): Response
     {
-        $tenantId = $queue?->tenant_id ?? $request->user()->tenant_id;
-        abort_if($tenantId === null, 403, 'Queue configuration requires a tenant context.');
+        $tenantId = $this->tenantId($request, $queue);
 
         return Inertia::render('PBX/Queues/Form', [
             'queue' => $queue,
@@ -74,9 +75,10 @@ class CallQueueController extends Controller
 
     public function update(Request $request, CallQueue $queue): \Illuminate\Http\RedirectResponse
     {
-        $validated = $this->validateQueue($request, $queue);
+        $tenantId = $this->tenantId($request, $queue);
+        $validated = $this->validateQueue($request, $tenantId, $queue);
         DB::transaction(function () use ($queue, $validated) {
-            $queue = CallQueue::query()->lockForUpdate()->findOrFail($queue->id);
+            $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             $wasManaged = $queue->usesManagedAgents();
             $queue->update(Arr::except($validated, 'agent_ids'));
             if (array_key_exists('agent_ids', $validated)) {
@@ -89,10 +91,11 @@ class CallQueueController extends Controller
                          ->with('success', __('messages.queue_updated'));
     }
 
-    public function destroy(CallQueue $queue): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, CallQueue $queue): \Illuminate\Http\RedirectResponse
     {
+        $this->tenantId($request, $queue);
         DB::transaction(function () use ($queue) {
-            $queue = CallQueue::query()->lockForUpdate()->findOrFail($queue->id);
+            $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             $this->provisioning->deprovision($queue);
             $queue->delete();
         });
@@ -103,7 +106,8 @@ class CallQueueController extends Controller
 
     public function setAgentAvailability(Request $request, CallQueue $queue, CallAgent $agent): \Illuminate\Http\RedirectResponse
     {
-        abort_unless($queue->tenant_id === $request->user()->tenant_id && $queue->tenant_id === $agent->tenant_id, 404);
+        $tenantId = $this->tenantId($request, $queue);
+        abort_unless($agent->tenant_id === $tenantId, 404);
         $available = (bool) $request->validate(['available' => ['required', 'boolean']])['available'];
         DB::transaction(function () use ($queue, $agent, $available) {
             $current = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
@@ -137,11 +141,16 @@ class CallQueueController extends Controller
         }
     }
 
-    private function validateQueue(Request $request, ?CallQueue $queue = null): array
+    private function tenantId(Request $request, ?CallQueue $queue = null): string
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403, 'Queue configuration requires a tenant context.');
+        $tenantId = TenantContext::id($request, 'Queue configuration requires a tenant context.');
+        abort_if($queue !== null && $queue->tenant_id !== $tenantId, 404);
 
+        return $tenantId;
+    }
+
+    private function validateQueue(Request $request, string $tenantId, ?CallQueue $queue = null): array
+    {
         $uniqueInTenant = function (string $column) use ($tenantId, $queue) {
             $rule = Rule::unique('call_queues', $column)->where('tenant_id', $tenantId);
 
