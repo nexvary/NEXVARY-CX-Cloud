@@ -1,8 +1,9 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import { Plus, Settings, Edit, Trash2, Zap, ZapOff } from 'lucide-react';
+import { Plus, Settings, Edit, Zap, ZapOff } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface SipProfile {
@@ -19,10 +20,6 @@ const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
   const [error, setError] = useState<string | null>(null);
   const [observed, setObserved] = useState<Record<string, ListenerStatus>>({});
 
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Delete SIP profile "${name}"?`)) return;
-    router.delete(`/pbx/sip-profiles/${id}`);
-  };
   const changeState = async (id: string, action: 'activate' | 'deactivate') => {
     setPending(id);
     setError(null);
@@ -51,25 +48,25 @@ const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
   };
 
   return (
-    <AppLayout title="SIP Profiles">
-      <Head title="SIP Profiles" />
-      <div className="nx-page-header flex items-center justify-between">
+    <AppLayout title={t('pbx_catalog.sip_profiles')}>
+      <Head title={t('pbx_catalog.sip_profiles')} />
+      <div className="nx-page-header flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="nx-page-title">SIP Profiles</h1>
-          <p className="nx-page-subtitle">Manage FreeSWITCH sofia profiles</p>
+          <h1 className="nx-page-title">{t('pbx_catalog.sip_profiles')}</h1>
+          <p className="nx-page-subtitle">{t('pbx_catalog.manage_freeswitch_sofia_profiles')}</p>
         </div>
         <Link href="/pbx/sip-profiles/create" className="nx-btn-primary">
-          <Plus className="w-4 h-4" /> New Profile
+          <Plus className="w-4 h-4" /> {t('pbx_catalog.new_profile')}
         </Link>
       </div>
-      <div className="p-6 nx-animate-in">
+      <div className="p-4 sm:p-6 nx-animate-in">
         {error && <p role="alert" className="mb-4 text-sm text-red-400">{error}</p>}
-        <div className="nx-card overflow-hidden">
+        <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('pbx_catalog.sip_profiles')}>
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Name</th><th>Type</th><th>SIP Port</th><th>IP</th>
-                <th>Flags</th><th>Status</th><th className="text-end pe-4">Actions</th>
+                <th>{t('pbx_catalog.name')}</th><th>{t('pbx_catalog.type')}</th><th>{t('pbx_catalog.sip_port')}</th><th>IP</th>
+                <th>{t('pbx_catalog.flags')}</th><th>{t('pbx_catalog.status')}</th><th className="text-end pe-4">{t('pbx_catalog.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -77,7 +74,7 @@ const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
                 <tr>
                   <td colSpan={7} className="text-center py-12 text-nx-muted">
                     <Settings className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    <p>No SIP profiles configured.</p>
+                    <p>{t('pbx_catalog.no_sip_profiles_configured')}</p>
                     <Link href="/pbx/sip-profiles/create" className="nx-btn-primary mt-4 inline-flex">
                       <Plus className="w-4 h-4" /> Create first profile
                     </Link>
@@ -116,21 +113,19 @@ const SipProfilesIndex: React.FC<Props> = ({ profiles }) => {
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
                       {(p.enabled || observed[p.id]?.running) && (
-                        <button disabled={pending !== null} onClick={() => changeState(p.id, 'deactivate')} className="nx-btn-ghost p-1.5" title="Deactivate">
+                        <button disabled={pending !== null} onClick={() => changeState(p.id, 'deactivate')} className="nx-btn-ghost p-1.5" title={t('pbx_catalog.deactivate')}>
                           <ZapOff className="w-3.5 h-3.5 text-yellow-400" />
                         </button>
                       )}
                       {(!p.enabled || observed[p.id]?.running === false || observed[p.id]?.listener_matches === false) && (
-                        <button disabled={pending !== null} onClick={() => changeState(p.id, 'activate')} className="nx-btn-ghost p-1.5" title="Activate">
+                        <button disabled={pending !== null} onClick={() => changeState(p.id, 'activate')} className="nx-btn-ghost p-1.5" title={t('pbx_catalog.activate')}>
                           <Zap className="w-3.5 h-3.5 text-green-400" />
                         </button>
                       )}
-                      <Link href={`/pbx/sip-profiles/${p.id}/edit`} className="nx-btn-ghost p-1.5">
+                      <Link href={`/pbx/sip-profiles/${p.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={t('common.edit')}>
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
-                      <button onClick={() => handleDelete(p.id, p.name)} className="nx-btn-ghost p-1.5 text-red-400 hover:text-red-300">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <ResourceDeleteAction url={`/pbx/sip-profiles/${p.id}`} subject={p.name} iconOnly />
                     </div>
                   </td>
                 </tr>

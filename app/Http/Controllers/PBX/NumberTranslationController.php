@@ -69,10 +69,14 @@ class NumberTranslationController extends Controller
             ->with('success', __('messages.number_translation_updated'));
     }
 
-    public function destroy(Request $request, NumberTranslation $numberTranslation): RedirectResponse
+    public function destroy(Request $request, NumberTranslation $numberTranslation): \Illuminate\Http\Response|RedirectResponse
     {
         $domain = Tenant::findOrFail($this->tenantId($request, $numberTranslation))->sipDomain();
         $this->translations->delete($numberTranslation, $domain);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('pbx.number-translations.index')
             ->with('success', __('messages.number_translation_deleted'));

@@ -1,3 +1,4 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,12 +25,6 @@ export default function VoicemailMessages({ mailbox, messages, emailNotification
   const [audioError, setAudioError] = useState(false);
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const title = t('voicemail.box', { extension: mailbox.extension });
-
-  function remove(message: Message) {
-    if (pending || !window.confirm(t('voicemail.delete_confirm'))) return;
-    setPending(true);
-    router.delete(`/pbx/voicemail/${mailbox.id}/${message.id}`, { preserveScroll: true, onFinish: () => setPending(false) });
-  }
 
   function toggleRead(message: Message) {
     if (pending) return;
@@ -77,7 +72,7 @@ export default function VoicemailMessages({ mailbox, messages, emailNotification
                 <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
                   {t(message.read ? 'voicemail.mark_unread' : 'voicemail.mark_read')}
                 </button>
-                <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => remove(message)}>{t('voicemail.delete')}</button>
+                <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}`} subject={message.caller_number || message.id} disabled={pending} />
               </div>
               {audio === message.id && <div className="w-full">
                 <audio controls preload="metadata" src={`/pbx/voicemail/${mailbox.id}/${message.id}/audio`}

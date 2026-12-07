@@ -123,6 +123,10 @@ class RingGroupController extends Controller
             return response()->json(['id' => $ringGroup->id]);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['deleted' => true]);
+        }
+
         return redirect()->route('pbx.ring-groups.index')
                          ->with('success', 'Ring group deleted.');
     }

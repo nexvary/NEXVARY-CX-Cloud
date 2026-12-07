@@ -156,6 +156,10 @@ class IvrController extends Controller
             return response()->json(['id' => $ivr->id]);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['deleted' => true]);
+        }
+
         return redirect()->route('pbx.ivr.index')
                          ->with('success', __('messages.ivr_deleted'));
     }

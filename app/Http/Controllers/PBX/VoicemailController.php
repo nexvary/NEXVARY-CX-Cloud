@@ -108,7 +108,7 @@ class VoicemailController extends Controller
         $tenant = $this->tenant($request);
         $this->mailboxes->delete($tenant, $this->extension($tenant, $box), $msg, $request->user());
 
-        return $request->routeIs('mobile.voicemail.*')
+        return $request->routeIs('mobile.voicemail.*') || $request->expectsJson()
             ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
             : redirect()->route('pbx.voicemail.show', $box)->with('success', __('voicemail.deleted'));
     }

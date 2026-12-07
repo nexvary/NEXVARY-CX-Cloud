@@ -69,10 +69,15 @@ class DialplanRuleController extends Controller
             ->with('success', __('messages.dialplan_rule_updated'));
     }
 
-    public function destroy(Request $request, DialplanRule $dialplanRule): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, DialplanRule $dialplanRule): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse
     {
         $domain = Tenant::findOrFail($this->tenantId($request, $dialplanRule))->sipDomain();
         $this->service->delete($dialplanRule, $domain);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return redirect()->route('pbx.dialplan-rules.index')
             ->with('success', __('messages.dialplan_rule_deleted'));
     }

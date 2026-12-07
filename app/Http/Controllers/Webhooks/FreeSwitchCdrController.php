@@ -12,19 +12,34 @@ use App\Services\Billing\RatingEngine;
 use App\Services\PBX\FaxInbox;
 use App\Services\PBX\FaxOutbox;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\PbxServiceMonitor;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 class FreeSwitchCdrController extends Controller
 {
-    public function store(Request $request, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating): Response
+    public function store(Request $request, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating, PbxServiceMonitor $monitor): Response
     {
         $secret = (string) config('nexvary.freeswitch.cdr_secret');
         abort_if($secret === '', 503, 'CDR ingestion is disabled.');
         abort_unless($request->getUser() === 'nexvary' && hash_equals($secret, (string) $request->getPassword()), 401);
 
+        try {
+            $response = $this->ingest($request, $fax, $outbox, $rating);
+        } catch (Throwable $error) {
+            $monitor->recordCdrDelivery(false);
+            throw $error;
+        }
+        $monitor->recordCdrDelivery(true);
+
+        return $response;
+    }
+
+    private function ingest(Request $request, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating): Response
+    {
         $xml = $request->getContentTypeFormat() === 'form' ? $request->request->get('cdr') : $request->getContent();
         abort_if(!is_string($xml) || $xml === '', 400, 'Missing CDR.');
         abort_if(strlen($xml) > 1024 * 1024, 413);
@@ -42,21 +57,22 @@ class FreeSwitchCdrController extends Controller
         $duration = (int) $vars->duration;
         $billsec = (int) $vars->billsec;
         $managedOutbound = (string) $vars->nexvary_managed_outbound === 'true';
-        $direction = $managedOutbound ? 'outbound' : (string) $vars->direction;
+        $gateway = (string) $vars->nexvary_gateway_id;
+        $tenant = $this->tenant((string) $vars->domain_name, (string) $vars->nexvary_tenant_id);
+        abort_if($tenant === null, 422, 'Unknown CDR tenant.');
+        $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
+        $direction = $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction;
         abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
             && ($answer === 0 || ($answer >= $start && $answer <= $end))
             && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
             && in_array($direction, ['inbound', 'outbound', 'internal'], true), 422, 'Invalid CDR fields.');
-
-        $tenant = $this->tenant((string) $vars->domain_name, (string) $vars->nexvary_tenant_id);
-        abort_if($tenant === null, 422, 'Unknown CDR tenant.');
 
         // FreeSWITCH URL-encodes channel variables, while caller profile fields are XML-escaped.
         $caller = isset($vars->caller_id_number) ? rawurldecode((string) $vars->caller_id_number) : (string) $profile?->caller_id_number;
         $destination = isset($vars->destination_number) ? rawurldecode((string) $vars->destination_number) : (string) $profile?->destination_number;
         $name = isset($vars->caller_id_name) ? rawurldecode((string) $vars->caller_id_name) : (string) $profile?->caller_id_name;
         $extensionNumber = $direction === 'outbound' ? $caller : $destination;
-        if ($managedOutbound) {
+        if ($managedOutbound || $trunk !== null) {
             $realm = rawurldecode((string) $vars->sip_auth_realm);
             $number = rawurldecode((string) $vars->sip_auth_username);
             $extensionNumber = $realm === $tenant->sipDomain() && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
@@ -67,9 +83,12 @@ class FreeSwitchCdrController extends Controller
         $account = $direction === 'outbound' && $extension?->billing_account_id
             ? BillingAccount::forTenant($tenant->id)->where('enabled', true)->whereKey($extension->billing_account_id)->value('id')
             : null;
-        $gateway = (string) $vars->nexvary_gateway_id;
-        $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
         $recording = rawurldecode((string) $vars->record_path);
+        $audio = $cdr->{'call-stats'}?->audio?->inbound;
+        $mediaPackets = filter_var((string) ($audio?->media_packet_count ?? ''), FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1, 'max_range' => 4294967295]]);
+        $mos = filter_var((string) ($audio?->mos ?? ''), FILTER_VALIDATE_FLOAT,
+            ['options' => ['min_range' => 1, 'max_range' => 5]]);
 
         $record = [
             'id' => (string) Str::uuid(),
@@ -89,6 +108,8 @@ class FreeSwitchCdrController extends Controller
             'extension_id' => $extension?->id,
             'billing_account_id' => $account,
             'trunk_id' => $trunk,
+            'caller_leg_media_packets' => $trunk !== null && $answer > 0 && $mediaPackets !== false ? $mediaPackets : null,
+            'caller_leg_mos' => $trunk !== null && $answer > 0 && $mediaPackets !== false && $mos !== false ? $mos : null,
             'recording_path' => Str::substr(str_replace("\0", '', $recording), 0, 255) ?: null,
             'created_at' => now(),
             'updated_at' => now(),

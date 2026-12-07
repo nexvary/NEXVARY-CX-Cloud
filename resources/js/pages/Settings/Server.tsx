@@ -93,7 +93,7 @@ const StatusChip: React.FC<{ ok: boolean; label: string; state: string }> = ({ o
 
 const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, monitoring }) => {
   const { t, i18n } = useTranslation();
-  const serviceNames: Record<string, string> = { postgresql: 'PostgreSQL', redis: 'Redis', freeswitch: 'FreeSWITCH ESL', queue_worker: t('server_health.queue_worker'), web_application: t('server_health.web_application') };
+  const serviceNames: Record<string, string> = { postgresql: 'PostgreSQL', redis: 'Redis', freeswitch: 'FreeSWITCH ESL', queue_worker: t('server_health.queue_worker'), web_application: t('server_health.web_application'), sip_gateways: t('server_health.sip_gateways'), cdr_delivery: t('server_health.cdr_delivery') };
   usePoll(5000, { only: ['pbx', 'metrics', 'monitoring'] }, { autoStart: fusionPbx });
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -161,7 +161,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
             <p>{t(monitoring.stale ? 'server_health.stale' : 'server_health.scheduler_seen', {
               time: monitoring.checked_at ? new Date(monitoring.checked_at).toLocaleString(i18n.language) : '',
             })}</p>
-            {(['queue_worker', 'web_application'] as const).map(service => {
+            {(['queue_worker', 'web_application', 'sip_gateways', 'cdr_delivery'] as const).map(service => {
               const up = monitoring.services[service]?.up;
               return <p key={service}>{serviceNames[service]} · {t(monitoring.stale || up == null
                 ? 'server_health.unavailable' : up ? 'server_health.up' : 'server_health.down')}</p>;

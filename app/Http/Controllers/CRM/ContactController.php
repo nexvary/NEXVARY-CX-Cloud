@@ -85,10 +85,14 @@ class ContactController extends Controller
         return redirect()->route('crm.contacts.index')->with('success', __('messages.contact_updated'));
     }
 
-    public function destroy(Request $request, Contact $contact): RedirectResponse
+    public function destroy(Request $request, Contact $contact): \Illuminate\Http\Response|RedirectResponse
     {
         $this->authorizeContact($request, $contact);
         $contact->delete();
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('crm.contacts.index')->with('success', __('messages.contact_deleted'));
     }

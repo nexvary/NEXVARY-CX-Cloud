@@ -255,3 +255,38 @@ it('attributes a managed outbound CDR against its authenticated extension and pr
     expect($record->direction)->toBe('outbound')->and($record->billing_account_id)->toBe($account->id)
         ->and($record->extension_id)->toBe($extension->id)->and($record->caller_id_number)->toBe('+12025550123');
 });
+
+it('records authenticated delivery outcomes and attributes a plain gateway call to its authenticated extension', function () {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $monitor = $this->mock(\App\Services\PBX\PbxServiceMonitor::class);
+    $monitor->shouldReceive('recordCdrDelivery')->once()->with(false)->ordered();
+    $monitor->shouldReceive('recordCdrDelivery')->once()->with(true)->ordered();
+
+    $tenant = Tenant::factory()->create();
+    $trunk = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Trunk', 'sip_host' => 'registrar.example.test']);
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1001']);
+    $domain = 'plain-cdr.pbx.test';
+    Domain::create(['tenant_id' => $tenant->id, 'name' => $domain, 'type' => 'sip', 'enabled' => true]);
+    $uuid = (string) Str::uuid();
+    $credentials = 'Basic '.base64_encode('nexvary:local-test-cdr');
+    $xml = <<<XML
+    <cdr><call-stats><audio><inbound><media_packet_count>351</media_packet_count><mos>4.210</mos></inbound></audio></call-stats><variables>
+      <uuid>{$uuid}</uuid><direction>inbound</direction><domain_name>{$domain}</domain_name>
+      <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944959</end_epoch>
+      <duration>7</duration><billsec>7</billsec><nexvary_gateway_id>{$trunk->id}</nexvary_gateway_id>
+      <sip_auth_realm>{$domain}</sip_auth_realm><sip_auth_username>1001</sip_auth_username>
+      <caller_id_number>15550100</caller_id_number><destination_number>15550101</destination_number>
+    </variables></cdr>
+    XML;
+
+    cdrPost($xml)->assertUnauthorized();
+    cdrPost('<cdr/>', $credentials)->assertBadRequest();
+    cdrPost($xml, $credentials)->assertOk();
+    $record = CallRecord::forTenant($tenant->id)->sole();
+    expect($record->direction)->toBe('outbound')
+        ->and($record->trunk_id)->toBe($trunk->id)
+        ->and($record->extension_id)->toBe($extension->id)
+        ->and($record->caller_id_number)->toBe('15550100')
+        ->and((int) $record->caller_leg_media_packets)->toBe(351)
+        ->and((float) $record->caller_leg_mos)->toBe(4.21);
+});

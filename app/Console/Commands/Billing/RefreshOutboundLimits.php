@@ -31,7 +31,7 @@ class RefreshOutboundLimits extends Command
                     $domain = $tenant->sipDomain();
                     DB::transaction(function () use ($outbound, $tenant, $domain, $config, $enforcing): void {
                         $outbound->lock($domain);
-                        if ($enforcing || $config->hasOutboundBillingProjection($domain)) {
+                        if ($enforcing || $config->outboundProjectionNeedsRefresh($domain)) {
                             $outbound->reconcile($tenant->id, $domain, skipUnchanged: true);
                         }
                     });

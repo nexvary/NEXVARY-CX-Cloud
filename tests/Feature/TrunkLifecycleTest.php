@@ -592,15 +592,19 @@ it('reports a gateway’s observed state, scoped completed calls and posted char
         ]);
     }
 
+    $calls = $this->mock(\App\Services\PBX\ActiveCallService::class);
+    $calls->shouldReceive('readOutboundGatewayCallCount')->with($tenant->id, $trunk->id)->times(3)->andReturn(2, 0, null);
+    $calls->shouldReceive('readOutboundGatewayCallCount')->with($tenant->id, $alternate->id)->once()->andReturn(0);
     $url = "/pbx/trunks/{$trunk->id}";
     $pbx->shouldReceive('api')->times(4)->with("sofia status gateway nexvary-{$trunk->id}")
-        ->andReturn("State\tREGED\nStatus\tUP\n", "State\tFAIL_WAIT\nStatus\tDOWN\n", false, "State\tREGED\nStatus\tUP\n");
+        ->andReturn("State\tREGED\nStatus\tUP\nCallsIN\t3\nCallsOUT\t7\nFailedCallsIN\t1\nFailedCallsOUT\t2\n", "State\tFAIL_WAIT\nStatus\tDOWN\n", false, "State\tREGED\nStatus\tUP\n");
     $pbx->shouldReceive('api')->once()->with("sofia status gateway nexvary-{$alternate->id}")
         ->andReturn("State\tREGED\nStatus\tUP\n");
     $this->actingAs($foreignAdmin)->get($url)->assertNotFound();
     $this->actingAs($admin)->get($url)
         ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Show')->where('trunk.enabled', true)->where('state', 'REGED')->where('reachability', 'UP')
-            ->where('metrics.calls', 2)->where('metrics.answered', 1)->where('metrics.billable_seconds', 30)
+            ->where('metrics.calls', 2)->where('metrics.active_outbound', 2)->where('metrics.answered', 1)->where('metrics.billable_seconds', 30)
+            ->where('metrics.switch_counters', ['inbound' => 3, 'outbound' => 7, 'failed_inbound' => 1, 'failed_outbound' => 2])
             ->has('metrics.charges', 1)->where('metrics.charges.0.currency', 'USD')
             ->where('metrics.charges.0.amount', fn ($amount) => bccomp($amount, '0.125', 6) === 0));
     $this->get($url)->assertInertia(fn ($page) => $page->where('trunk.enabled', true)
@@ -609,7 +613,7 @@ it('reports a gateway’s observed state, scoped completed calls and posted char
         ->where('metrics.calls', 1)->where('metrics.billable_seconds', 45)->has('metrics.charges', 1)
         ->where('metrics.charges.0.amount', fn ($amount) => bccomp($amount, '0.25', 6) === 0));
     $this->get($url)->assertInertia(fn ($page) => $page->where('trunk.enabled', true)
-        ->where('state', null)->where('reachability', null)->where('metrics.calls', 2));
+        ->where('state', null)->where('reachability', null)->where('metrics.calls', 2)->where('metrics.switch_counters', null));
     $this->get($url)->assertInertia(fn ($page) => $page->where('trunk.enabled', true)
         ->where('state', 'REGED')->where('reachability', 'UP')->where('metrics.calls', 2));
     $this->assertDatabaseHas('trunks', ['id' => $trunk->id, 'enabled' => true]);
@@ -723,5 +727,62 @@ it('keeps a synthetic gateway credential available during rotation and restores 
         expect(hash_equals($credential, $writer->trunkPassword($load(), null)))->toBeTrue();
     } finally {
         Trunk::encryptUsing($originalEncrypter);
+    }
+});
+
+it('counts attributed active calls without querying a foreign tenant’s gateway marker', function () {
+    [$tenant] = makeTrunkAdmin();
+    [$foreign] = makeTrunkAdmin();
+    $owned = (string) Str::uuid();
+    $other = (string) Str::uuid();
+    $gateway = (string) Str::uuid();
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('connect')->twice()->andReturn(true);
+    $switch->shouldReceive('readActiveCalls')->twice()->andReturn(
+        [['uuid' => $owned], ['uuid' => $other]],
+        array_fill(0, 33, ['uuid' => $owned])
+    );
+    $switch->shouldReceive('api')->once()->with("uuid_getvar {$owned} domain_name")->andReturn($tenant->sipDomain());
+    $switch->shouldReceive('api')->once()->with("uuid_getvar {$other} domain_name")->andReturn($foreign->sipDomain());
+    $switch->shouldReceive('api')->once()->with("uuid_getvar {$owned} nexvary_gateway_id")->andReturn($gateway);
+    $switch->shouldReceive('disconnect')->twice();
+
+    $calls = new \App\Services\PBX\ActiveCallService($switch);
+    expect($calls->readOutboundGatewayCallCount($tenant->id, $gateway))->toBe(1)
+        ->and($calls->readOutboundGatewayCallCount($tenant->id, $gateway))->toBeNull();
+});
+
+it('observes gateway outages and successful connections without a signed-in tenant', function () {
+    [$tenant] = makeTrunkAdmin();
+    $trunk = Trunk::create([
+        'tenant_id' => $tenant->id, 'name' => 'Monitored fixture', 'sip_host' => 'registrar.example.test',
+        'enabled' => true, 'register' => true,
+    ]);
+    $temporary = sys_get_temp_dir().'/nx-gateway-monitor-'.Str::uuid();
+    $this->app->useStoragePath($temporary);
+    config(['cache.stores.file.path' => "$temporary/cache", 'cache.stores.file.lock_path' => "$temporary/cache"]);
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('probe')->andReturn(true);
+    $switch->shouldReceive('disconnect')->times(6);
+    $switch->shouldReceive('api')->with('sofia xmlstatus gateway')->times(3)->andReturn(
+        '<gateways/>', '<gateways/>',
+        "<gateways><gateway><name>nexvary-{$trunk->id}</name><state>REGED</state><status>UP</status></gateway></gateways>",
+    );
+    $monitor = Mockery::mock(\App\Services\PBX\PbxServiceMonitor::class, [$switch])->makePartial()->shouldAllowMockingProtectedMethods();
+    $monitor->shouldReceive('databaseReachable')->andReturn(true);
+    $monitor->shouldReceive('redisReachable')->andReturn(true);
+
+    try {
+        $monitor->sample();
+        $down = $monitor->latest()['services']['sip_gateways'];
+        expect($down['up'])->toBeFalse();
+        $monitor->sample();
+        expect($monitor->latest()['services']['sip_gateways']['alert'])->toBe($down['alert']);
+        $monitor->sample();
+        expect($monitor->latest()['services']['sip_gateways']['up'])->toBeTrue()
+            ->and($monitor->latest()['history'][0]['recovered_at'])->not->toBeNull()
+            ->and(Trunk::forTenant($tenant->id)->findOrFail($trunk->id)->last_connection_observed_at)->not->toBeNull();
+    } finally {
+        File::deleteDirectory($temporary);
     }
 });

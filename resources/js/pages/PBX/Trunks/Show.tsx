@@ -17,6 +17,10 @@ interface Props {
         last_failure: { cause: string; at: string } | null;
         billable_seconds: number;
         charges: { currency: string; amount: string }[];
+        switch_counters: Record<'inbound' | 'outbound' | 'failed_inbound' | 'failed_outbound', number> | null;
+        active_outbound: number | null;
+        last_connection_observed_at: string | null;
+        caller_leg_media: { packets: number; mos: number | null; mos_samples: number } | null;
     } | null;
 }
 
@@ -45,12 +49,20 @@ export default function TrunkStatistics({ trunk, state, reachability, health, me
                     <dl className="nx-card grid gap-4 p-4 sm:grid-cols-2">
                         <div><dt>{t('trunk_list.administrative_state')}</dt><dd>{t(trunk.enabled ? 'extensions.enabled' : 'extensions.disabled')}</dd></div>
                         <div><dt>{t('trunk_list.gateway_health')}</dt><dd>{t('trunk_list.health_' + (health ?? 'unavailable'))}</dd></div>
+                        <div><dt>{t('trunk_list.last_connection_observed')}</dt><dd>
+                            {metrics.last_connection_observed_at
+                                ? <time dateTime={metrics.last_connection_observed_at}><bdi>{date.format(new Date(metrics.last_connection_observed_at))} UTC</bdi></time>
+                                : t('trunk_list.state_unavailable')}
+                        </dd></div>
                         <div><dt>{t('trunk_list.observed_state')}</dt><dd><bdi>{state ?? t('trunk_list.state_unavailable')}</bdi></dd></div>
                         <div>
                             <dt>{t('trunk_list.observed_reachability')}</dt>
                             <dd>{t(reachability === 'UP' ? 'trunk_list.reachable' : reachability === 'DOWN' ? 'trunk_list.unreachable' : 'trunk_list.state_unavailable')}</dd>
                         </div>
                         <div><dt>{t('trunk_list.completed')}</dt><dd>{count.format(metrics.calls)}</dd></div>
+                        <div><dt>{t('trunk_list.active_outbound')}</dt><dd>
+                            {metrics.active_outbound === null ? t('trunk_list.state_unavailable') : count.format(metrics.active_outbound)}
+                        </dd></div>
                         <div><dt>{t('trunk_list.answered')}</dt><dd>{count.format(metrics.answered)}</dd></div>
                         <div><dt>{t('trunk_list.last_answered')}</dt><dd>
                             {metrics.last_answered ? <time dateTime={metrics.last_answered}><bdi>{date.format(new Date(metrics.last_answered))} UTC</bdi></time> : t('trunk_list.state_unavailable')}
@@ -68,8 +80,29 @@ export default function TrunkStatistics({ trunk, state, reachability, health, me
                                 ))}</ul></dd>
                             )}
                         </div>
-                        <div><dt>{t('trunk_list.media_quality')}</dt><dd>{t('trunk_list.no_quality')}</dd></div>
+                        <div>
+                            <dt>{t('trunk_list.caller_leg_media')}</dt>
+                            {metrics.caller_leg_media === null ? <dd>{t('trunk_list.no_quality')}</dd> : <dd>
+                                {t('trunk_list.media_packets', { total: count.format(metrics.caller_leg_media.packets) })}
+                                {metrics.caller_leg_media.mos !== null && <span className="block">
+                                    {t('trunk_list.media_mos', {
+                                        score: count.format(metrics.caller_leg_media.mos), samples: count.format(metrics.caller_leg_media.mos_samples),
+                                    })}
+                                </span>}
+                            </dd>}
+                        </div>
                     </dl>
+                    <h2 className="mb-2 mt-6 text-lg font-semibold">{t('trunk_list.switch_counters')}</h2>
+                    {metrics.switch_counters === null
+                        ? <p className="text-nx-secondary">{t('trunk_list.state_unavailable')}</p>
+                        : <dl className="nx-card grid gap-4 p-4 sm:grid-cols-2">
+                            {(['inbound', 'outbound', 'failed_inbound', 'failed_outbound'] as const).map(counter =>
+                                <div key={counter}>
+                                    <dt>{t('trunk_list.switch_' + counter)}</dt>
+                                    <dd>{count.format(metrics.switch_counters![counter])}</dd>
+                                </div>
+                            )}
+                        </dl>}
                 </>}
             </div>
         </AppLayout>

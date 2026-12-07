@@ -1,5 +1,6 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Person { id: string; name: string }
@@ -79,9 +80,8 @@ export default function TicketShow({ ticket, replies, assignees, can_manage, sta
                 </label>
                 <button type="submit" className="nx-btn-primary" disabled={assignment.processing}>{t('tickets.assign')}</button>
               </form>
-              <button type="button" className="nx-btn-ghost" onClick={() => {
-                if (window.confirm(t('tickets.confirm_archive'))) router.delete(url);
-              }}>{t('tickets.archive')}</button>
+              <ResourceDeleteAction url={url} subject={ticket.subject} title={t('tickets.archive')}
+                body={t('tickets.confirm_archive')} confirmLabel={t('tickets.archive')} afterDelete="/crm/tickets" />
             </>
           )}
         </section>

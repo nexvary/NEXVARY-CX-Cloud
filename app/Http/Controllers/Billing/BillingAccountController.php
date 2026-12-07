@@ -157,7 +157,7 @@ class BillingAccountController extends Controller
         return response()->json(['saved' => true])->header('Cache-Control', 'private, no-store');
     }
 
-    public function destroy(Request $request, BillingAccount $account): RedirectResponse
+    public function destroy(Request $request, BillingAccount $account): \Illuminate\Http\Response|RedirectResponse
     {
         $this->authorizeAccount($request, $account);
         DB::transaction(function () use ($account) {
@@ -167,6 +167,10 @@ class BillingAccountController extends Controller
             }
             $current->delete();
         });
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('billing.accounts.index')->with('success', __('messages.account_deleted'));
     }

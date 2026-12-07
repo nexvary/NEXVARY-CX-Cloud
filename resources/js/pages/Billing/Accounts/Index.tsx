@@ -1,7 +1,8 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Plus, CreditCard, Edit, Trash2 } from 'lucide-react';
+import { Plus, CreditCard, Edit } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import type { Account } from './Form';
 
@@ -12,10 +13,6 @@ interface Props {
 const AccountsIndex: React.FC<Props> = ({ accounts }) => {
   const { t } = useTranslation();
   const errors = usePage().props.errors;
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(t('billing_accounts.delete_confirm', { name }))) return;
-    router.delete(`/billing/accounts/${id}`);
-  };
 
   return (
     <AppLayout title={t('billing_accounts.title')}>
@@ -65,9 +62,7 @@ const AccountsIndex: React.FC<Props> = ({ accounts }) => {
                       <Link href={`/billing/accounts/${a.id}/edit`} aria-label={t('billing_accounts.edit')} className="nx-btn-ghost p-1.5">
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
-                      <button type="button" aria-label={t('billing_accounts.delete')} onClick={() => handleDelete(a.id, a.name)} className="nx-btn-ghost p-1.5 text-red-400">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <ResourceDeleteAction url={`/billing/accounts/${a.id}`} subject={a.name} iconOnly />
                     </div>
                   </td>
                 </tr>

@@ -747,13 +747,21 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $enabled ? $this->renderInboundRouteXml($route) : null], $reload, 'inbound route');
     }
 
-    public function hasOutboundBillingProjection(string $domain): bool
+    public function outboundProjectionNeedsRefresh(string $domain): bool
     {
         abort_unless(preg_match(self::SIP_DOMAIN_PATTERN, $domain), 422, 'Invalid outbound route domain.');
         $file = "{$this->confDir}/dialplan/{$domain}/nexvary-outbound-routes.xml";
         abort_if(is_link(dirname($file)) || is_link($file), 409, 'The PBX configuration path is a symbolic link.');
 
-        return File::isFile($file) && str_contains(File::get($file), 'nexvary_managed_outbound=true');
+        if (!File::isFile($file)) {
+            return false;
+        }
+
+        $configuration = File::get($file);
+
+        return str_contains($configuration, 'nexvary_managed_outbound=true')
+            || (str_contains($configuration, 'application="bridge" data="sofia/gateway/nexvary-')
+                && !str_contains($configuration, 'data="nexvary_gateway_id='));
     }
 
     public function reconcileOutboundRoutes(string $domain, array $routes, array $legacyIds, Closure $reload, bool $skipUnchanged = false, ?array $admission = null): void
@@ -1030,7 +1038,8 @@ XML;
     {
         $rawPattern = $route['pattern'] ?? '.*';
         $pattern    = htmlspecialchars($rawPattern, ENT_XML1 | ENT_QUOTES);
-        $gateway    = htmlspecialchars($route['gateway'] ?? '', ENT_XML1 | ENT_QUOTES);
+        $rawGateway = $route['gateway'] ?? '';
+        $gateway    = htmlspecialchars($rawGateway, ENT_XML1 | ENT_QUOTES);
         $prefix     = htmlspecialchars($route['prefix'] ?? '', ENT_XML1 | ENT_QUOTES);
         $id         = $route['id'];
 
@@ -1065,7 +1074,11 @@ XML;
         $billing = $this->renderOutboundBillingGuards($id, $rawPattern, $limits);
         $billingMarker = $limits === [] ? '' : '      <action application="set" data="nexvary_managed_outbound=true"/>'."\n";
 
-        $dialActions = '      <action application="bridge" data="sofia/gateway/'.$gateway.'/'.$prefix.$dialTarget.'"/>';
+        $gatewayId = str_starts_with($rawGateway, 'nexvary-') ? substr($rawGateway, 8) : '';
+        $dialActions = Str::isUuid($gatewayId)
+            ? '      <action application="set" data="nexvary_gateway_id='.$gatewayId.'"/>'."\n"
+            : '      <action application="unset" data="nexvary_gateway_id"/>'."\n";
+        $dialActions .= '      <action application="bridge" data="sofia/gateway/'.$gateway.'/'.$prefix.$dialTarget.'"/>';
         if ($admissionScript !== null) {
             $script = htmlspecialchars($admissionScript, ENT_XML1 | ENT_QUOTES);
             $dialActions = <<<XML

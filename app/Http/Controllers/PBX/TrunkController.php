@@ -6,6 +6,7 @@ use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
 use App\Models\CallRecord;
 use App\Models\Trunk;
+use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\TrunkLifecycleService;
@@ -104,7 +105,7 @@ class TrunkController extends Controller
                          ->with('success', __('messages.trunk_created'));
     }
 
-    public function show(Request $request, Trunk $trunk): Response
+    public function show(Request $request, Trunk $trunk, ActiveCallService $calls): Response
     {
         if ($trunk->tenant_id !== null || !$request->user()->isPlatformAdministrator()) {
             $this->tenantId($request, $trunk);
@@ -127,7 +128,9 @@ class TrunkController extends Controller
             ->where('trunk_id', $trunk->id)
             ->where('ended_at', '>=', $start)->where('ended_at', '<', $end);
         $totals = (clone $records)->selectRaw(
-            'COUNT(*) AS calls, COUNT(answered_at) AS answered, MAX(answered_at) AS last_answered, COALESCE(SUM(billable_seconds), 0) AS billable_seconds'
+            'COUNT(*) AS calls, COUNT(answered_at) AS answered, MAX(answered_at) AS last_answered,
+             COALESCE(SUM(billable_seconds), 0) AS billable_seconds, SUM(caller_leg_media_packets) AS caller_leg_media_packets,
+             COUNT(caller_leg_mos) AS caller_leg_mos_samples, AVG(caller_leg_mos) AS caller_leg_mos'
         )->firstOrFail();
         $failureCauses = ['NORMAL_TEMPORARY_FAILURE', 'DESTINATION_OUT_OF_ORDER', 'NETWORK_OUT_OF_ORDER',
             'RECOVERY_ON_TIMER_EXPIRE', 'SERVICE_UNAVAILABLE', 'GATEWAY_DOWN', 'INVALID_GATEWAY'];
@@ -164,6 +167,15 @@ class TrunkController extends Controller
             ],
             'billable_seconds' => (int) $totals->billable_seconds,
             'charges' => $charges,
+            'switch_counters' => $this->parseGatewayCounters($observation),
+            'last_connection_observed_at' => $trunk->last_connection_observed_at?->toISOString(),
+            'caller_leg_media' => $totals->caller_leg_media_packets === null ? null : [
+                'packets' => (int) $totals->caller_leg_media_packets,
+                'mos_samples' => (int) $totals->caller_leg_mos_samples,
+                'mos' => $totals->caller_leg_mos === null ? null : round((float) $totals->caller_leg_mos, 2),
+            ],
+            'active_outbound' => $observation === false || in_array($summary['state'], ['MISSING', 'UNKNOWN'], true)
+                ? null : $calls->readOutboundGatewayCallCount($trunk->tenant_id, $trunk->id),
         ];
 
         return Inertia::render('PBX/Trunks/Show', $summary);
@@ -341,6 +353,24 @@ class TrunkController extends Controller
         return $raw !== false && preg_match('/^Status[ \t]+(UP|DOWN)[ \t]*\r?$/m', $raw, $matches)
             ? $matches[1]
             : null;
+    }
+
+    private function parseGatewayCounters(string|false $raw): ?array
+    {
+        if ($raw === false) {
+            return null;
+        }
+
+        $counters = [];
+        foreach (['CallsIN' => 'inbound', 'CallsOUT' => 'outbound',
+            'FailedCallsIN' => 'failed_inbound', 'FailedCallsOUT' => 'failed_outbound'] as $field => $key) {
+            if (!preg_match('/^'.$field.'[ \t]+([0-9]{1,10})[ \t]*\r?$/m', $raw, $matches)) {
+                return null;
+            }
+            $counters[$key] = (int) $matches[1];
+        }
+
+        return $counters;
     }
 
     private function parseGatewayStatus(string $raw): string

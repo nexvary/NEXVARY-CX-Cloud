@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { Head, router, usePage } from '@inertiajs/react';
 import { Smartphone, RefreshCw, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
+import PbxDeleteDialog from '@/components/PbxDeleteDialog';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
@@ -29,7 +30,7 @@ function DeviceInventory() {
     const { t, i18n } = useTranslation();
     const [devices, setDevices] = useState<PairedDevice[] | null>(null);
     const [revision, setRevision] = useState(0);
-    const [revoking, setRevoking] = useState(false);
+    const [revoking, setRevoking] = useState<PairedDevice>();
     const [message, setMessage] = useState<{ error: boolean; text: string }>();
 
     useEffect(() => {
@@ -43,19 +44,10 @@ function DeviceInventory() {
         return () => controller.abort();
     }, [revision]);
 
-    async function revoke(device: PairedDevice) {
-        if (!window.confirm(t('device_inventory.confirm', { name: device.label }))) return;
-        setRevoking(true);
-        setMessage(undefined);
-        try {
-            await axios.delete(`/settings/devices/${device.id}`, { headers: { Accept: 'application/json' } });
-            setDevices(current => current?.filter(item => item.id !== device.id) ?? null);
-            setMessage({ error: false, text: 'device_inventory.revoked' });
-        } catch {
-            setMessage({ error: true, text: 'device_inventory.revoke_failed' });
-        } finally {
-            setRevoking(false);
-        }
+    function revoked(device: PairedDevice) {
+        setRevoking(undefined);
+        setDevices(current => current?.filter(item => item.id !== device.id) ?? null);
+        setMessage({ error: false, text: 'device_inventory.revoked' });
     }
 
     const formatDate = (value: string) => new Date(value).toLocaleString(i18n.language);
@@ -64,7 +56,7 @@ function DeviceInventory() {
         <section className="nx-card mt-5 p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-nx-primary">{t('device_inventory.title')}</h2>
-                <button type="button" className="nx-btn-ghost" disabled={revoking} onClick={() => {
+                <button type="button" className="nx-btn-ghost" disabled={Boolean(revoking)} onClick={() => {
                     setMessage(undefined);
                     setDevices(null);
                     setRevision(current => current + 1);
@@ -83,12 +75,16 @@ function DeviceInventory() {
                                 : t('device_inventory.never_used')}</p>
                             {device.expires_at && <p className="text-xs text-nx-muted">{t('device_inventory.expires', { date: formatDate(device.expires_at) })}</p>}
                         </div>
-                        <button type="button" className="nx-btn-ghost text-red-400" disabled={revoking} onClick={() => revoke(device)}>
+                        <button type="button" className="nx-btn-ghost text-red-400" disabled={Boolean(revoking)} onClick={() => { setMessage(undefined); setRevoking(device); }}>
                             {t('device_inventory.revoke')}
                         </button>
                     </li>
                 ))}
             </ul>
+            {revoking && <PbxDeleteDialog url={`/settings/devices/${revoking.id}`}
+                title={t('device_inventory.revoke')} body={t('device_inventory.confirm', { name: revoking.label })}
+                confirmLabel={t('device_inventory.revoke')} onCancel={() => setRevoking(undefined)}
+                onDeleted={() => revoked(revoking)} />}
         </section>
     );
 }

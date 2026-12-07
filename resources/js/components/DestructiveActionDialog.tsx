@@ -43,6 +43,7 @@ export default function DestructiveActionDialog({
       onCancel={event => { event.preventDefault(); dismiss(); }}>
       <h2 id={id + "-title"} className="text-lg font-semibold">{title}</h2>
       <p id={id + "-body"} className="mt-2 text-sm text-nx-secondary">{body}</p>
+      <p role="status" className="sr-only">{working ? workingLabel : ''}</p>
       {error && <p role="alert" className="mt-3 rounded border border-nx p-2 text-sm text-nx-primary">{error}</p>}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button ref={cancel} type="button" className="nx-btn-secondary" disabled={working} onClick={dismiss}>{cancelLabel}</button>

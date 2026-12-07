@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { Save, Building2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -37,22 +39,24 @@ function RenameTenant({ tenant, arabic }: { tenant: OrgProps['tenants'][number];
 }
 
 function TenantLifecycle({ tenant, arabic, enabled }: { tenant: OrgProps['tenants'][number]; arabic: boolean; enabled: boolean }) {
+  const { t } = useTranslation();
+  const [confirmSuspend, setConfirmSuspend] = useState(false);
   const form = useForm({ confirmation: '', current_password: '' });
   const status: Record<string, string> = arabic
     ? { active: 'نشطة', suspending: 'جارٍ التعليق', suspended: 'معلّقة', reactivating: 'جارٍ التفعيل', decommissioned: 'خارج الخدمة' }
     : { active: 'Active', suspending: 'Suspending', suspended: 'Suspended', reactivating: 'Reactivating', decommissioned: 'Decommissioned' };
 
   function change(action: 'suspend' | 'reactivate' | 'decommission') {
-    if (action === 'suspend' && !window.confirm(arabic ? 'تعليق المؤسسة؟ ستستمر المكالمات المتصلة.' : 'Suspend this organization? Connected calls will continue.')) {
-      return;
-    }
     form.transform(data => ({ ...data, action }));
-    form.post(`/settings/organization/tenants/${tenant.id}/lifecycle`, { onFinish: () => form.reset('current_password') });
+    form.post(`/settings/organization/tenants/${tenant.id}/lifecycle`, {
+      onSuccess: () => setConfirmSuspend(false),
+      onFinish: () => form.reset('current_password'),
+    });
   }
 
   return <div className="space-y-2">
     <p className="text-sm" role="status">{status[tenant.status] ?? tenant.status}</p>
-    {enabled && tenant.status === 'active' && <button className="nx-btn-secondary" disabled={form.processing} onClick={() => change('suspend')}>
+    {enabled && tenant.status === 'active' && <button className="nx-btn-secondary" disabled={form.processing} onClick={() => { form.clearErrors(); setConfirmSuspend(true); }}>
       {arabic ? 'تعليق المؤسسة' : 'Suspend organization'}
     </button>}
     {enabled && tenant.status === 'suspended' && <>
@@ -77,7 +81,12 @@ function TenantLifecycle({ tenant, arabic, enabled }: { tenant: OrgProps['tenant
         </form>
       </details>
     </>}
-    {Object.values(form.errors).map((error, index) => <p role="alert" key={index}>{error}</p>)}
+    {confirmSuspend && <DestructiveActionDialog title={arabic ? 'تعليق المؤسسة' : 'Suspend organization'}
+      body={arabic ? 'ستستمر المكالمات المتصلة.' : 'Connected calls will continue.'}
+      cancelLabel={t('common.cancel')} confirmLabel={t('common.confirm')} workingLabel={t('common.loading')}
+      retryLabel={t('queue_page.retry')} working={form.processing} error={Object.values(form.errors)[0]}
+      onCancel={() => { form.clearErrors(); setConfirmSuspend(false); }} onConfirm={() => change('suspend')} />}
+    {!confirmSuspend && Object.values(form.errors).map((error, index) => <p role="alert" key={index}>{error}</p>)}
   </div>;
 }
 

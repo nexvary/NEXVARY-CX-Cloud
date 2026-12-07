@@ -4,6 +4,10 @@ The integration branch and open draft PR #10 were at `80597eabc1ae24b32fa15d4624
 
 The [execution metrics](../V1_RELEASE_SCOPE.md#execution-metrics) record the initial implementation and integration assessment of all 22 V1 Partial rows alongside their original criteria and evidence.
 
+## Independent implementation review
+
+The [review after the 333d861 baseline](V1-INDEPENDENT-REVIEW.md) links the current implementation status and reviews all 22 V1 Partial rows. Native Debian, carrier, managed PBX, physical Android and publisher qualification remain release gates.
+
 ## December 7 engineering evidence
 
 - CX07-003. PostgreSQL regressions exercised the platform owner's selected-organization scope for queue, agent, IVR and ring group configuration. They cover reads, writes, deletion, related-resource validation and denial before provisioning. The existing web roles and Mobile API checks still apply.

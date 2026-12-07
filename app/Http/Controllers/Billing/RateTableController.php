@@ -68,10 +68,14 @@ class RateTableController extends Controller
                          ->with('success', __('messages.rate_table_updated'));
     }
 
-    public function destroy(Request $request, RateTable $rate): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, RateTable $rate): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
         $rate->delete();
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('billing.rates.index')
                          ->with('success', __('messages.rate_table_deleted'));

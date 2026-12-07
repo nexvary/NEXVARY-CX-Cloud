@@ -1,6 +1,8 @@
+import { useTranslation } from 'react-i18next';
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
-import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Layers, Edit, Trash2 } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Plus, Layers, Edit } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface IvrMenu {
@@ -17,35 +19,32 @@ interface Props {
 }
 
 const IVRIndex: React.FC<Props> = ({ menus }) => {
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Delete IVR menu "${name}"?`)) return;
-    router.delete(`/pbx/ivr/${id}`);
-  };
+  const { t } = useTranslation();
 
   return (
-    <AppLayout title="IVR Menus">
-      <Head title="IVR Menus" />
+    <AppLayout title={t('pbx_catalog.ivr_menus')}>
+      <Head title={t('pbx_catalog.ivr_menus')} />
 
-      <div className="nx-page-header flex items-center justify-between">
+      <div className="nx-page-header flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="nx-page-title">IVR Menus</h1>
-          <p className="nx-page-subtitle">Configure interactive voice response trees</p>
+          <h1 className="nx-page-title">{t('pbx_catalog.ivr_menus')}</h1>
+          <p className="nx-page-subtitle">{t('pbx_catalog.configure_interactive_voice_response_trees')}</p>
         </div>
         <Link href="/pbx/ivr/create" className="nx-btn-primary">
-          <Plus className="w-4 h-4" /> New IVR Menu
+          <Plus className="w-4 h-4" /> {t('pbx_catalog.new_ivr')}
         </Link>
       </div>
 
-      <div className="p-6 nx-animate-in">
-        <div className="nx-card overflow-hidden">
+      <div className="p-4 sm:p-6 nx-animate-in">
+        <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('pbx_catalog.ivr_menus')}>
           <table className="nx-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Timeout</th>
-                <th>Max Failures</th>
-                <th>Status</th>
-                <th className="text-end pe-4">Actions</th>
+                <th>{t('pbx_catalog.name')}</th>
+                <th>{t('pbx_catalog.timeout')}</th>
+                <th>{t('pbx_catalog.max_failures')}</th>
+                <th>{t('pbx_catalog.status')}</th>
+                <th className="text-end pe-4">{t('pbx_catalog.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -53,7 +52,7 @@ const IVRIndex: React.FC<Props> = ({ menus }) => {
                 <tr>
                   <td colSpan={5} className="text-center py-12 text-nx-muted">
                     <Layers className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    No IVR menus configured.
+                    {t('pbx_catalog.no_ivr_menus_configured')}
                   </td>
                 </tr>
               )}
@@ -64,17 +63,15 @@ const IVRIndex: React.FC<Props> = ({ menus }) => {
                   <td className="text-nx-secondary text-sm">{m.max_failures}</td>
                   <td>
                     <span className={`nx-badge ${m.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
-                      {m.enabled ? 'Active' : 'Disabled'}
+                      {m.enabled ? t('pbx_catalog.active') : t('pbx_catalog.disabled')}
                     </span>
                   </td>
                   <td>
                     <div className="flex items-center justify-end gap-1 pe-2">
-                      <Link href={`/pbx/ivr/${m.id}/edit`} className="nx-btn-ghost p-1.5">
+                      <Link href={`/pbx/ivr/${m.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={t('common.edit')}>
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
-                      <button onClick={() => handleDelete(m.id, m.name)} className="nx-btn-ghost p-1.5 text-red-400">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <ResourceDeleteAction url={`/pbx/ivr/${m.id}`} subject={m.name} iconOnly />
                     </div>
                   </td>
                 </tr>

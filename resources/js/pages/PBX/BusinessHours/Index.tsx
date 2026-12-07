@@ -1,3 +1,4 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -77,7 +78,6 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
   const [editing, setEditing] = useState<DayNight | null>();
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string>();
-  const del = (id: string) => { if (confirm('Delete schedule?')) router.delete(`/pbx/business-hours/${id}`, { preserveScroll: true }); };
   const toggle = (id: string) => {
     if (toggling) return;
     setToggling(true);
@@ -88,47 +88,42 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
       onFinish: () => setToggling(false),
     });
   };
-  const delDnm = (id: string) => {
-    if (confirm(t('business_hours.delete_day_night_confirm'))) {
-      setToggleError(undefined);
-      router.delete(`/pbx/business-hours/day-night/${id}`, { preserveScroll: true, onError: errors => setToggleError(Object.values(errors)[0]) });
-    }
-  };
 
   return (
     <AppLayout>
-      <Head title="Business Hours & Day/Night Mode" />
+      <Head title={t('pbx_catalog.business_hours_day_night_mode')} />
       <div className="p-6 max-w-5xl mx-auto space-y-8">
+        <h1 className="nx-page-title">{t('pbx_catalog.business_hours_day_night_mode')}</h1>
 
         <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-semibold text-white">Business Hours</h2>
-            <Link href="/pbx/business-hours/create" className="nx-btn-primary text-sm px-4 py-2">+ Add Schedule</Link>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="text-lg font-semibold text-nx-primary">{t('pbx_catalog.business_hours')}</h2>
+            <Link href="/pbx/business-hours/create" className="nx-btn-primary text-sm px-4 py-2">{t('pbx_catalog.add_schedule')}</Link>
           </div>
-          {schedules.length === 0 ? <p className="text-gray-400 text-sm">No schedules.</p> : (
-            <div className="nx-card overflow-hidden">
+          {schedules.length === 0 ? <p className="text-nx-secondary text-sm">{t('pbx_catalog.no_schedules')}</p> : (
+            <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('pbx_catalog.business_hours')}>
               <table className="w-full text-sm">
-                <thead className="bg-white/5 text-gray-400 text-xs uppercase">
+                <thead className="bg-white/5 text-nx-secondary text-xs uppercase">
                   <tr>
-                    <th className="px-4 py-3 text-left">Name</th>
-                    <th className="px-4 py-3 text-left">Timezone</th>
-                    <th className="px-4 py-3 text-left">Status</th>
+                    <th className="px-4 py-3 text-start">{t('pbx_catalog.name')}</th>
+                    <th className="px-4 py-3 text-start">{t('pbx_catalog.timezone')}</th>
+                    <th className="px-4 py-3 text-start">{t('pbx_catalog.status')}</th>
                     <th className="px-4 py-3"/>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
                   {schedules.map(s => (
                     <tr key={s.id} className="hover:bg-white/5">
-                      <td className="px-4 py-3 text-white">{s.name}</td>
-                      <td className="px-4 py-3 text-gray-300">{s.timezone}</td>
+                      <td className="px-4 py-3 text-nx-primary">{s.name}</td>
+                      <td className="px-4 py-3 text-nx-secondary">{s.timezone}</td>
                       <td className="px-4 py-3">
-                        <span className={`text-xs px-2 py-0.5 rounded ${s.enabled ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400'}`}>
-                          {s.enabled ? 'Enabled' : 'Disabled'}
+                        <span className={`text-xs px-2 py-0.5 rounded ${s.enabled ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-nx-secondary'}`}>
+                          {s.enabled ? t('pbx_catalog.enabled') : t('pbx_catalog.disabled')}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right space-x-3">
-                        <Link href={`/pbx/business-hours/${s.id}/edit`} className="text-blue-400 text-xs">Edit</Link>
-                        <button onClick={() => del(s.id)} className="text-red-400 text-xs">Delete</button>
+                      <td className="px-4 py-3 text-end space-x-3 rtl:space-x-reverse">
+                        <Link href={`/pbx/business-hours/${s.id}/edit`} className="text-blue-400 text-xs">{t('pbx_catalog.edit')}</Link>
+                        <ResourceDeleteAction url={`/pbx/business-hours/${s.id}`} subject={s.name} />
                       </td>
                     </tr>
                   ))}
@@ -139,16 +134,16 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
         </section>
 
         <section>
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h2 className="text-lg font-semibold text-white">{t('business_hours.day_night')}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h2 className="text-lg font-semibold text-nx-primary">{t('business_hours.day_night')}</h2>
             <button type="button" className="nx-btn-primary" onClick={() => setEditing(null)}>{t('business_hours.add_day_night')}</button>
           </div>
           {editing !== undefined && <DayNightEditor key={editing?.id ?? 'new'} profile={editing} extensions={extensions} onDone={() => setEditing(undefined)} />}
           {toggleError && <p role="alert" className="nx-error mb-3">{toggleError}</p>}
-          {dayNight.length === 0 ? <p className="text-gray-400 text-sm">{t('business_hours.no_day_night')}</p> : (
-            <div className="nx-card overflow-hidden">
+          {dayNight.length === 0 ? <p className="text-nx-secondary text-sm">{t('business_hours.no_day_night')}</p> : (
+            <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('pbx_catalog.business_hours')}>
               <table className="w-full text-sm">
-                <thead className="bg-white/5 text-gray-400 text-xs uppercase">
+                <thead className="bg-white/5 text-nx-secondary text-xs uppercase">
                   <tr>
                     <th className="px-4 py-3 text-start">{t('business_hours.name')}</th>
                     <th className="px-4 py-3 text-start">{t('business_hours.mode')}</th>
@@ -160,7 +155,7 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
                 <tbody className="divide-y divide-white/5">
                   {dayNight.map(d => (
                     <tr key={d.id} className="hover:bg-white/5">
-                      <td className="px-4 py-3 text-white">{d.name}</td>
+                      <td className="px-4 py-3 text-nx-primary">{d.name}</td>
                       <td className="px-4 py-3">
                         <button type="button" onClick={() => toggle(d.id)} disabled={toggling}
                           aria-label={t('business_hours.toggle_mode', { mode: t(`business_hours.${d.mode}_mode`) })}
@@ -168,14 +163,14 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
                           {t(`business_hours.${d.mode}_mode`)}
                         </button>
                         {(!d.enabled || !d.day_destination || !d.night_destination) && (
-                          <span className="block text-xs text-gray-400">{t('business_hours.routing_inactive')}</span>
+                          <span className="block text-xs text-nx-secondary">{t('business_hours.routing_inactive')}</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-gray-300 font-mono">{d.day_destination ?? '—'}</td>
-                      <td className="px-4 py-3 text-gray-300 font-mono">{d.night_destination ?? '—'}</td>
-                      <td className="px-4 py-3 text-end space-x-3">
+                      <td className="px-4 py-3 text-nx-secondary font-mono">{d.day_destination ?? '—'}</td>
+                      <td className="px-4 py-3 text-nx-secondary font-mono">{d.night_destination ?? '—'}</td>
+                      <td className="px-4 py-3 text-end space-x-3 rtl:space-x-reverse">
                         <button type="button" onClick={() => setEditing(d)} className="text-blue-400 text-xs">{t('business_hours.edit_day_night')}</button>
-                        <button type="button" onClick={() => delDnm(d.id)} className="text-red-400 text-xs">{t('business_hours.delete_day_night')}</button>
+                        <ResourceDeleteAction url={`/pbx/business-hours/day-night/${d.id}`} subject={d.name} />
                       </td>
                     </tr>
                   ))}

@@ -1,6 +1,7 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
-import { Head, Link, router } from '@inertiajs/react';
-import { Plus, BarChart3, Edit, Trash2 } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Plus, BarChart3, Edit } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -20,10 +21,6 @@ interface Props {
 
 const RatesIndex: React.FC<Props> = ({ tables, can_manage }) => {
   const { t: translate } = useTranslation();
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(translate('rate_tables.confirm_delete', { name }))) return;
-    router.delete(`/billing/rates/${id}`);
-  };
 
   return (
     <AppLayout title={translate('rate_tables.title')}>
@@ -72,9 +69,7 @@ const RatesIndex: React.FC<Props> = ({ tables, can_manage }) => {
                       <Link href={`/billing/rates/${t.id}/edit`} aria-label={translate('rate_tables.edit')} className="nx-btn-ghost p-1.5">
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
-                      <button aria-label={translate('rate_tables.delete')} onClick={() => handleDelete(t.id, t.name)} className="nx-btn-ghost p-1.5 text-red-400">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <ResourceDeleteAction url={`/billing/rates/${t.id}`} subject={t.name} iconOnly />
                     </div>}
                   </td>
                 </tr>

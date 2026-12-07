@@ -105,7 +105,7 @@ class DidController extends Controller
                          ->with('success', __('messages.did_updated'));
     }
 
-    public function destroy(Request $request, Did $did): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, Did $did): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse
     {
         $this->tenantId($request, $did);
         DB::transaction(function () use ($did) {
@@ -113,6 +113,10 @@ class DidController extends Controller
             $this->config->reconcileInboundRoute(['id' => $current->id], false, $this->pbx->reloadDialplan(...));
             $current->delete();
         });
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('pbx.dids.index')
                          ->with('success', __('messages.did_deleted'));

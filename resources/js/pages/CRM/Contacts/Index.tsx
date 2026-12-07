@@ -1,7 +1,8 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React, { useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Users, Edit, Trash2, Search, Phone, Mail } from 'lucide-react';
+import { Plus, Users, Edit, Search, Phone, Mail } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Contact {
@@ -38,10 +39,6 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
     router.get('/crm/contacts', { search: data.search } as Record<string, string>, { preserveState: true });
   };
 
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(t('contacts.delete_confirm', { name }))) return;
-    router.delete(`/crm/contacts/${id}`);
-  };
 
   return (
     <AppLayout title={t('contacts.title')}>
@@ -140,13 +137,7 @@ const ContactsIndex: React.FC<Props> = ({ contacts, filters }) => {
                       <Link href={`/crm/contacts/${c.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={t('contacts.edit')}>
                         <Edit className="w-3.5 h-3.5" />
                       </Link>
-                      <button
-                        type="button" aria-label={t('contacts.delete')}
-                        onClick={() => handleDelete(c.id, c.name)}
-                        className="nx-btn-ghost p-1.5 text-red-400 hover:text-red-300"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <ResourceDeleteAction url={`/crm/contacts/${c.id}`} subject={c.name} iconOnly />
                     </div>
                   </td>
                 </tr>

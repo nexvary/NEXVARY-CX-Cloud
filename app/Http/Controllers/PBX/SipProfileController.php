@@ -98,6 +98,10 @@ class SipProfileController extends Controller
             return response()->json(['id' => $sipProfile->id]);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['deleted' => true]);
+        }
+
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_deleted'));
     }

@@ -6,11 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\BusinessHours;
 use App\Models\DayNightMode;
 use App\Models\Extension;
-use App\Models\Tenant;
 use App\Services\PBX\BusinessHoursService;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -73,10 +72,15 @@ class BusinessHoursController extends Controller
         return redirect()->route('pbx.business-hours.index')->with('success', __('business_hours.updated'));
     }
 
-    public function destroy(Request $request, BusinessHours $businessHour): RedirectResponse
+    public function destroy(Request $request, BusinessHours $businessHour): \Illuminate\Http\Response|RedirectResponse
     {
         abort_unless($businessHour->tenant_id === $this->tenantId($request), 404);
         $this->service->delete($businessHour);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return redirect()->route('pbx.business-hours.index')->with('success', __('business_hours.deleted'));
     }
 
@@ -115,24 +119,20 @@ class BusinessHoursController extends Controller
         return redirect()->route('pbx.business-hours.index');
     }
 
-    public function destroyDayNight(Request $request, DayNightMode $dayNightMode): RedirectResponse
+    public function destroyDayNight(Request $request, DayNightMode $dayNightMode): \Illuminate\Http\Response|RedirectResponse
     {
         abort_unless($dayNightMode->tenant_id === $this->tenantId($request), 404);
         $this->service->deleteDayNight($dayNightMode);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return redirect()->route('pbx.business-hours.index');
     }
 
     private function tenantId(Request $request): string
     {
-        $actor = $request->user();
-        if ($actor->tenant_id !== null) {
-            return $actor->tenant_id;
-        }
-
-        $selection = $request->session()->get('admin_selected_tenant_id');
-        abort_unless($actor->hasRole('superadmin') && is_string($selection) && Str::isUuid($selection)
-            && Tenant::whereKey($selection)->where('status', 'active')->exists(), 403, __('business_hours.tenant_required'));
-
-        return $selection;
+        return TenantContext::id($request, __('business_hours.tenant_required'));
     }
 }

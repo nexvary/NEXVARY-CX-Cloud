@@ -573,6 +573,14 @@ it('publishes tenant outbound gateways in priority order and migrates only the o
         $secondaryBridge = 'sofia/gateway/nexvary-'.$secondary->id.'/$1';
         expect($xml)->toContain($primaryBridge, $secondaryBridge, 'continue="true"', 'continue_on_fail=INVALID_GATEWAY')
             ->not->toContain($foreign->id, 'USER_BUSY', 'CALL_REJECTED');
+        $parsed = simplexml_load_string($xml);
+        foreach ([$primary, $secondary] as $index => $trunk) {
+            $actions = collect(iterator_to_array($parsed->extension[$index]->condition->action, false))
+                ->map(fn ($action) => (string) $action['data'])->all();
+            expect(array_slice($actions, -2))->toBe([
+                "nexvary_gateway_id={$trunk->id}", "sofia/gateway/nexvary-{$trunk->id}/\$1",
+            ]);
+        }
         expect(strpos($xml, $primaryBridge))->toBeLessThan(strpos($xml, $secondaryBridge));
         expect(is_file($oldLocal))->toBeFalse();
         expect(is_file($oldDefault))->toBeFalse();

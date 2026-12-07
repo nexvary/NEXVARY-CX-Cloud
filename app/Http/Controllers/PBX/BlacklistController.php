@@ -75,11 +75,16 @@ class BlacklistController extends Controller
         return redirect()->route('pbx.blacklist.index')->with('success', 'Entry updated.');
     }
 
-    public function destroy(Request $request, CallBlacklist $entry): RedirectResponse
+    public function destroy(Request $request, CallBlacklist $entry): \Illuminate\Http\Response|RedirectResponse
     {
         $this->tenantId($request, $entry);
 
         $this->service->delete($entry);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return redirect()->route('pbx.blacklist.index')->with('success', 'Entry removed.');
     }
 

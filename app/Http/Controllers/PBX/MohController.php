@@ -52,11 +52,16 @@ class MohController extends Controller
         return redirect()->route('pbx.moh.index')->with('success', 'MoH class updated.');
     }
 
-    public function destroy(Request $request, MohClass $moh): RedirectResponse
+    public function destroy(Request $request, MohClass $moh): \Illuminate\Http\Response|RedirectResponse
     {
         $this->tenantId($request, $moh);
 
         $this->service->delete($moh);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return redirect()->route('pbx.moh.index')->with('success', 'MoH class deleted.');
     }
 

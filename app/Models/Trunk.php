@@ -29,6 +29,7 @@ class Trunk extends Model
             'sip_secret'        => 'encrypted',
             'register'          => 'boolean',
             'enabled'           => 'boolean',
+            'last_connection_observed_at' => 'datetime',
             'caller_id_in_from' => 'boolean',
             'sip_port'          => 'integer',
             'priority'          => 'integer',

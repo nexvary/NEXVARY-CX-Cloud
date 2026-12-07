@@ -1,6 +1,7 @@
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
-import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Hash, Edit, Trash2 } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Plus, Hash, Edit } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -12,10 +13,6 @@ interface Props { dids: { data: Did[]; prev_page_url: string | null; next_page_u
 
 const DidsIndex: React.FC<Props> = ({ dids }) => {
   const { t } = useTranslation();
-  const handleDelete = (id: string, number: string) => {
-    if (!confirm(t('dids_page.delete_named', { number }))) return;
-    router.delete(`/pbx/dids/${id}`);
-  };
 
   return (
     <AppLayout title={t('dids_page.title')}>
@@ -30,7 +27,7 @@ const DidsIndex: React.FC<Props> = ({ dids }) => {
           </Link>
         </div>
 
-        <div className="nx-card overflow-x-auto">
+        <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('dids_page.title')}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-nx text-nx-muted text-xs uppercase tracking-wider">
@@ -72,9 +69,7 @@ const DidsIndex: React.FC<Props> = ({ dids }) => {
                       <Link href={`/pbx/dids/${did.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={t('dids_page.edit')}>
                         <Edit className="w-4 h-4" />
                       </Link>
-                      <button type="button" aria-label={t('dids_page.delete_named', { number: did.number })} onClick={() => handleDelete(did.id, did.number)} className="nx-btn-ghost p-1.5 text-red-400">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <ResourceDeleteAction url={`/pbx/dids/${did.id}`} subject={did.number} iconOnly />
                     </div>
                   </td>
                 </tr>

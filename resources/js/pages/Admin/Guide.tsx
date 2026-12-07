@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, AudioLines, Building2, Cable, ContactRound, CreditCard, Headphones, ListOrdered, MessageSquare, Route, Server, Shield, Workflow } from 'lucide-react';
@@ -170,15 +172,27 @@ function AuditRetention({ policy }: { policy: Retention }) {
     const { t } = useTranslation();
     const form = useForm({ hold: policy.hold, days: String(policy.days) });
 
-    return <form className="nx-card mb-4 space-y-3 p-4" onSubmit={event => {
-        event.preventDefault();
-        if (!form.data.hold && (policy.hold || Number(form.data.days) < policy.days)
-            && !window.confirm(t('management.audit_retention_confirm'))) return;
+    const [confirming, setConfirming] = useState(false);
+    function save() {
         form.patch('/admin/security/retention', {
             preserveScroll: true,
-            onSuccess: () => form.setDefaults(),
+            onSuccess: () => { form.setDefaults(); setConfirming(false); },
         });
+    }
+
+    return <form className="nx-card mb-4 space-y-3 p-4" onSubmit={event => {
+        event.preventDefault();
+        if (!form.data.hold && (policy.hold || Number(form.data.days) < policy.days)) {
+            form.clearErrors();
+            setConfirming(true);
+        } else {
+            save();
+        }
     }}>
+        {confirming && <DestructiveActionDialog title={t('management.audit_retention_title')}
+            body={t('management.audit_retention_confirm')} cancelLabel={t('common.cancel')} confirmLabel={t('common.confirm')}
+            workingLabel={t('common.loading')} retryLabel={t('queue_page.retry')} working={form.processing}
+            error={Object.values(form.errors)[0]} onCancel={() => { form.clearErrors(); setConfirming(false); }} onConfirm={save} />}
         <h2 className="font-semibold">{t('management.audit_retention_title')}</h2>
         <p className="text-sm nx-quiet">{t('management.audit_retention_help')}</p>
         <label className="flex items-center gap-2">

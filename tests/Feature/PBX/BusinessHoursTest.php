@@ -238,3 +238,17 @@ it('keeps the prior day/night mode and route on a declined switch update', funct
         File::deleteDirectory($directory);
     }
 });
+
+it('requires the selected organization for web schedule actions and returns JSON for a successful deletion', function () {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $other = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $own = BusinessHours::create(['tenant_id' => $this->tenant->id, 'name' => 'Selected schedule', 'schedule' => [], 'timezone' => 'UTC']);
+    $foreign = BusinessHours::create(['tenant_id' => $other->id, 'name' => 'Foreign schedule', 'schedule' => [], 'timezone' => 'UTC']);
+    $this->mock(BusinessHoursService::class)->shouldReceive('delete')->once()->withArgs(fn ($schedule) => $schedule->is($own));
+
+    $this->actingAs($owner)->getJson(route('pbx.business-hours.index'))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $this->tenant->id]);
+    $this->deleteJson(route('pbx.business-hours.destroy', $foreign))->assertNotFound();
+    $this->deleteJson(route('pbx.business-hours.destroy', $own))->assertNoContent();
+});

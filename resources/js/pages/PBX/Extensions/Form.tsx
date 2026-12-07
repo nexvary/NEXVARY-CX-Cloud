@@ -4,6 +4,7 @@ import axios from 'axios';
 import { ArrowLeft, Save } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface Extension {
   id: string;
@@ -74,12 +75,21 @@ function ExtensionLifecycle({ extension }: { extension: Extension }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const enabled = extension.enabled;
 
-  async function changeState(event: FormEvent<HTMLFormElement>) {
+  function submitState(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (enabled && !window.confirm(t('extensions.confirm_disable', { number: extension.number }))) return;
+    if (enabled) {
+      setError('');
+      setConfirming(true);
+    } else {
+      void changeState();
+    }
+  }
 
+  async function changeState() {
+    if (processing) return;
     setProcessing(true);
     setError('');
     try {
@@ -88,7 +98,10 @@ function ExtensionLifecycle({ extension }: { extension: Extension }) {
         sip_password: enabled ? undefined : password,
       }, { headers: { Accept: 'application/json' } });
       setPassword('');
-      router.reload({ only: ['extension'], onFinish: () => setProcessing(false) });
+      router.reload({ only: ['extension'], onFinish: () => {
+        setProcessing(false);
+        setConfirming(false);
+      } });
     } catch (error) {
       const response = axios.isAxiosError<{ errors?: { sip_password?: string[] } }>(error)
         ? error.response : undefined;
@@ -98,7 +111,7 @@ function ExtensionLifecycle({ extension }: { extension: Extension }) {
   }
 
   return (
-    <form onSubmit={changeState} className="nx-card space-y-4 p-6">
+    <form onSubmit={submitState} className="nx-card space-y-4 p-6">
       <h2 className="text-sm font-semibold text-nx-primary">
         {enabled ? t('extensions.enabled') : t('extensions.disabled')}
       </h2>
@@ -117,10 +130,16 @@ function ExtensionLifecycle({ extension }: { extension: Extension }) {
           />
         </label>
       )}
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {error && !confirming && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <button type="submit" disabled={processing} className="nx-btn-secondary">
         {enabled ? t('extensions.disable') : t('extensions.enable')}
       </button>
+      {confirming && <DestructiveActionDialog
+        title={t('extensions.disable')} body={t('extensions.confirm_disable', { number: extension.number })}
+        cancelLabel={t('common.cancel')} confirmLabel={t('extensions.disable')} workingLabel={t('common.loading')}
+        retryLabel={t('queue_page.retry')} working={processing} error={error || undefined}
+        onCancel={() => { setError(''); setConfirming(false); }} onConfirm={() => void changeState()}
+      />}
     </form>
   );
 }

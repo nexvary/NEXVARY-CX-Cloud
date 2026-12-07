@@ -103,11 +103,15 @@ class TicketController extends Controller
         return redirect()->route('crm.tickets.show', $record)->with('success', __('tickets.updated'));
     }
 
-    public function destroy(Request $request, string $ticket): RedirectResponse
+    public function destroy(Request $request, string $ticket): \Illuminate\Http\Response|RedirectResponse
     {
         $actor = $request->user();
         abort_unless(Ticket::canManage($actor), 403);
         $this->find($actor, $this->tenantId($request), $ticket)->delete();
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('crm.tickets.index')->with('success', __('tickets.archived'));
     }

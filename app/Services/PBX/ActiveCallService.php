@@ -111,6 +111,50 @@ class ActiveCallService
         }
     }
 
+    public function readOutboundGatewayCallCount(string $tenantId, string $gatewayId): ?int
+    {
+        $tenant = Tenant::find($tenantId);
+        if ($tenant === null || !$this->fs->connect()) {
+            return null;
+        }
+
+        try {
+            $calls = $this->fs->readActiveCalls();
+            // Keep the synchronous detail page bounded during bursts. The
+            // gateway marker is on the originating leg, once per routed call.
+            if ($calls === null || count($calls) > 32) {
+                return null;
+            }
+
+            $domain = $tenant->sipDomain();
+            $count = 0;
+            foreach ($calls as $call) {
+                $uuid = $call['uuid'] ?? null;
+                if (!is_string($uuid) || !Str::isUuid($uuid)) {
+                    return null;
+                }
+                $observedDomain = trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name"));
+                if ($observedDomain === '') {
+                    return null;
+                }
+                if ($observedDomain !== $domain) {
+                    continue;
+                }
+                $observedGateway = trim((string) $this->fs->api("uuid_getvar {$uuid} nexvary_gateway_id"));
+                if ($observedGateway === '') {
+                    return null;
+                }
+                if ($observedGateway === $gatewayId) {
+                    $count++;
+                }
+            }
+
+            return $count;
+        } finally {
+            $this->fs->disconnect();
+        }
+    }
+
     public function hangup(string $uuid, ?string $tenantId): bool
     {
         if ($tenantId === null || !Str::isUuid($uuid)) {

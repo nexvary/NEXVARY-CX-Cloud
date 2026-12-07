@@ -3,11 +3,15 @@
 namespace App\Services\PBX;
 
 use App\Jobs\RecordQueueHeartbeat;
+use App\Models\Scopes\TenantScope;
+use App\Models\Tenant;
+use App\Models\Trunk;
 use Illuminate\Redis\RedisManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use PDO;
 use Throwable;
@@ -32,7 +36,10 @@ class PbxServiceMonitor
                 'redis' => $this->redisHealthy(),
                 'queue_worker' => $this->queueWorkerHealthy(),
                 'web_application' => $this->webApplicationHealthy(),
+                'cdr_delivery' => $this->cdrDeliveryHealthy(),
             ];
+            $results['sip_gateways'] = $mode === 'standalone' && $results['freeswitch'] && $results['postgresql']
+                ? $this->gatewaysHealthy() : null;
             $time = now();
             $timestamp = $time->toIso8601String();
             foreach ($results as $name => $up) {
@@ -41,6 +48,16 @@ class PbxServiceMonitor
                     continue;
                 }
                 $alert = $services[$name]['alert'] ?? null;
+                if ($alert === null) {
+                    // A missing observation leaves the last incident open until
+                    // the monitor sees a recovery.
+                    foreach (array_reverse($history) as $event) {
+                        if ($event['service'] === $name && $event['recovered_at'] === null) {
+                            $alert = Arr::except($event, ['service']);
+                            break;
+                        }
+                    }
+                }
                 if (!$up && ($alert === null || $alert['recovered_at'] !== null)) {
                     $alert = ['id' => (string) Str::uuid(), 'opened_at' => $timestamp, 'recovered_at' => null];
                 } elseif ($up && $alert !== null && $alert['recovered_at'] === null) {
@@ -61,6 +78,73 @@ class PbxServiceMonitor
                 'history' => array_slice($history, -50, preserve_keys: true),
             ], JSON_THROW_ON_ERROR), 0640);
         });
+    }
+
+    public function recordCdrDelivery(bool $accepted): void
+    {
+        try {
+            Cache::store('file')->put('nexvary:cdr-delivery:'.$this->mode(), $accepted, now()->addMinutes(15));
+        } catch (Throwable $error) {
+            report($error);
+        }
+    }
+
+    private function cdrDeliveryHealthy(): ?bool
+    {
+        return config('nexvary.freeswitch.cdr_secret')
+            ? Cache::store('file')->get('nexvary:cdr-delivery:'.$this->mode()) : null;
+    }
+
+    protected function gatewaysHealthy(): ?bool
+    {
+        try {
+            $gateways = Trunk::withoutGlobalScope(TenantScope::class)
+                ->where('enabled', true)->whereIn('tenant_id', Tenant::query()->where('status', 'active')->select('id'))
+                ->get(['id', 'register']);
+            if ($gateways->isEmpty()) {
+                return null;
+            }
+
+            try {
+                $raw = $this->switch->api('sofia xmlstatus gateway');
+            } finally {
+                $this->switch->disconnect();
+            }
+            if (!$raw || strlen($raw) > 4 * 1024 * 1024 || preg_match('/<!DOCTYPE|<!ENTITY/i', $raw)) {
+                return null;
+            }
+            $xml = simplexml_load_string(trim($raw), options: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            if ($xml === false || $xml->getName() !== 'gateways') {
+                return null;
+            }
+
+            $observed = [];
+            foreach ($xml->gateway as $row) {
+                $observed[(string) $row->name] = $row;
+            }
+            $successful = [];
+            $failed = false;
+            foreach ($gateways as $trunk) {
+                $gateway = $observed['nexvary-'.$trunk->id] ?? null;
+                $state = (string) ($gateway?->state ?? '');
+                $status = (string) ($gateway?->status ?? '');
+                if ($gateway === null || $status === 'DOWN' || ($trunk->register && $state !== 'REGED')) {
+                    $failed = true;
+                    continue;
+                }
+                if ($status === 'UP' && ($state === 'REGED' || (float) $gateway->pingtime > 0)) {
+                    $successful[] = $trunk->id;
+                }
+            }
+            foreach (array_chunk($successful, 500) as $batch) {
+                DB::table('trunks')->whereIn('id', $batch)->update(['last_connection_observed_at' => now()]);
+            }
+
+            return $failed ? false : (count($successful) === $gateways->count() ? true : null);
+        } catch (Throwable $error) {
+            report($error);
+            return null;
+        }
     }
 
     public function latest(): array
