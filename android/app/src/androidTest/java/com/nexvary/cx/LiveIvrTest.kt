@@ -53,6 +53,8 @@ class LiveIvrTest {
         }
 
         clients.forEachIndexed { index, api ->
+            val initialPage = runBlocking { api.menus(1) }
+            assertTrue("The dedicated IVR test tenant must start without menus", initialPage.data.isEmpty())
             compose.runOnIdle { selected = index }
             click("Open IVR menus")
             awaitText("No IVR menus configured.")

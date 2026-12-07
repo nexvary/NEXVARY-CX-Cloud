@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Domain;
 use App\Models\IvrMenu;
 use App\Models\Tenant;
 use App\Models\User;
@@ -23,7 +24,18 @@ abort_unless($app->environment('ci', 'testing'), 403);
 $stage = 'synthetic principals';
 $tenants = [];
 foreach (['a', 'b'] as $site) {
-    $tenants[$site] = Tenant::where('slug', 'ci-tenant-'.$site)->sole();
+    $slug = "ci-android-ivr-{$site}";
+    if ($operation === 'setup') {
+        $tenant = Tenant::create(['name' => "Synthetic Android IVR {$site}", 'slug' => $slug, 'status' => 'active']);
+        $domain = Domain::create([
+            'tenant_id' => $tenant->id, 'name' => "{$slug}.pbx.test",
+            'type' => 'sip', 'enabled' => true, 'verified' => true,
+        ]);
+        $tenant->update(['primary_domain_id' => $domain->id]);
+        $tenants[$site] = $tenant;
+    } else {
+        $tenants[$site] = Tenant::where('slug', $slug)->sole();
+    }
 }
 $email = static fn (string $site) => "android-ivr-{$site}@example.test";
 $makeActor = static fn (string $site, Tenant $tenant) => User::create([

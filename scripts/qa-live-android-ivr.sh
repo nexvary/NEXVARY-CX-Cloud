@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export QA_SIP_REGISTER_DOMAIN_A=ci-android-ivr-a.pbx.test
+export QA_SIP_REGISTER_DOMAIN_B=ci-android-ivr-b.pbx.test
+
 # shellcheck source=scripts/qa-sip-call-fixture.sh
 source scripts/qa-sip-call-fixture.sh
 capture=(sudo -n python3 -B)
@@ -104,7 +107,7 @@ media=9660
 completed=0
 while read -r site locale menu <&3; do
     [[ $site =~ ^[ab]$ && $locale =~ ^(ar|en)$ && $menu =~ ^[a-f0-9-]{36}$ ]]
-    domain="ci-tenant-$site.pbx.test"
+    domain="ci-android-ivr-$site.pbx.test"
     for scenario in route invalid timeout exit; do
         phase="tenant $site $scenario"
         prompts=("$locale-greeting")
@@ -140,7 +143,7 @@ while read -r site locale menu <&3; do
         fi
         # SIPp schedules its INFO digit from the caller's ACK. Prepare the
         # destination contact and RTP capture before starting that timer.
-        caller=$(originate "$site" 7754); channels+=("$caller")
+        caller=$(originate "$site" 7754 "$domain"); channels+=("$caller")
         [[ $(fs "uuid_setvar $caller force_process_cdr true") == +OK* ]]
         [[ $(fs "uuid_transfer $caller $menu XML $domain") == +OK* ]]
         wait_var "$caller" current_application_data "nexvary-ivr-$menu"

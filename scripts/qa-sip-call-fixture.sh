@@ -129,7 +129,7 @@ endpoint_with_current_contact() {
 
 originate() {
     local tenant=$1 number=$2 domain output cause
-    domain="ci-tenant-$tenant.pbx.test"
+    domain=${3:-ci-tenant-$tenant.pbx.test}
     output=$(fs "originate {originate_timeout=5,absolute_codec_string=PCMU,domain_name=$domain,park_timeout=145}user/$number@$domain &park()")
     if [[ ! "$output" =~ ^\+OK[[:space:]]+([0-9a-f-]{36}) ]]; then
         cause=$(awk '/^-ERR [A-Z0-9_]+$/ { print $2; exit }' <<<"$output")
