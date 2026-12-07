@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
   telnyx_configured: boolean;
-  sipProviders: { key: string; label: string; docsUrl: string }[];
+  sipProviders: { key: string; label: string; docsUrl: string | null }[];
   fusionPbx: boolean;
   fusionPbxAdminUrl: string | null;
 }
@@ -85,12 +85,12 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {sipProviders.map(provider => (
               <li key={provider.key} className="rounded-lg border border-[var(--nx-border)] p-3">
-                <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer"
+                {provider.docsUrl ? <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer"
                    className="flex items-center justify-between gap-3 text-sm hover:underline"
                    aria-label={ar ? `وثائق ${provider.label}` : `${provider.label} documentation`}>
                   <span>{provider.label}</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                </a>
+                </a> : <span className="text-sm">{provider.label}</span>}
               </li>
             ))}
           </ul>

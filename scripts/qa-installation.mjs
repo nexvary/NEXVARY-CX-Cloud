@@ -207,11 +207,13 @@ try {
     }
     await page.goto(base + '/settings/integrations');
     const catalog = page.getByRole('region', {
-        name: locale === 'ar' ? 'كتالوج مزوّدي SIP (24)' : 'SIP provider catalog (24)',
+        name: locale === 'ar' ? 'كتالوج مزوّدي SIP (25)' : 'SIP provider catalog (25)',
     });
     await catalog.waitFor();
     const providerLinks = await catalog.getByRole('link').evaluateAll(links => links.map(link => link.href));
     assert.equal(providerLinks.length, 24);
+    assert.equal(await catalog.getByText('Localphone', { exact: true }).count(), 1);
+    assert.equal(await catalog.getByRole('link', { name: /Localphone/i }).count(), 0);
     assert.ok(providerLinks.every(url => new URL(url).protocol === 'https:'));
     for (const provider of ['Telnyx', 'Sinch']) {
         const label = locale === 'ar' ? `وثائق ${provider}` : `${provider} documentation`;
