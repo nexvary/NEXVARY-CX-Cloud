@@ -1,0 +1,131 @@
+name: Publish verified CX engineering installer
+on:
+  push:
+    branches: [ops/public-installer-5355363]
+    paths: [.github/workflows/publish-verified-installer.yml]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-cx-engineering-472920768
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'nexvary/NEXVARY-CX-Cloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: nexvary/NEXVARY-CX-Cloud
+      RELEASE_ID: '472920768'
+      TAG: v1.0.0-engineering.5355363
+      TARGET: 53553632c9715eeaf5f88f46371224168675d586
+      ARCHIVE: nexvary-cx-1.0.0-engineering.5355363.tar.gz
+      ARCHIVE_SHA: f8aa3e0a105886a2f42809b19818f9b8a44e9846f69090881b973cc54403df75
+      APK: nexvary-cx-android-debug-5355363.apk
+      APK_SHA: e400adc621a73e656abfac61d8f2b8ff94c3f5df7bf46958c564974994156ec6
+    steps:
+      - name: Verify source runs and stage existing artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p installer-ci android-ci unpacked assets
+
+          download_artifact() {
+            local id="$1" run="$2" name="$3" digest="$4" dest="$5"
+            gh api "repos/$REPO/actions/artifacts/$id" |
+              jq -e --arg sha "$TARGET" --arg name "$name" --arg digest "sha256:$digest" \
+                --argjson run "$run" '
+                  .workflow_run.head_sha == $sha and .workflow_run.id == $run
+                  and .expired == false and .name == $name and .digest == $digest
+                '
+            gh api "repos/$REPO/actions/runs/$run" |
+              jq -e --arg sha "$TARGET" --arg repo "$REPO" '
+                .head_sha == $sha and .head_repository.full_name == $repo
+                and .status == "completed" and .conclusion == "success"
+              '
+            gh api "repos/$REPO/actions/artifacts/$id/zip" > "$dest.zip" 2>"$dest.download-error"
+            printf '%s  %s\n' "$digest" "$dest.zip" | sha256sum --check --strict
+            unzip -q "$dest.zip" -d "$dest"
+          }
+
+          download_artifact 16100655954 47910513102 nexvary-cx-engineering-review-5355363 \
+            7c5a0b9d11c87d996c8f87c545d11ed09058c8889927cb71bf3df9a300e4a18c installer-ci
+          download_artifact 16099623484 47910524671 nexvary-cx-debug-apk \
+            792a5afb1f84eb26edde2f56133d22692efbef755192966f815fc80cda2cdb31 android-ci
+
+          (cd installer-ci && sha256sum --check --strict "$ARCHIVE.sha256")
+          tar -xzf "installer-ci/$ARCHIVE" --strip-components=1 -C unpacked
+          (
+            cd unpacked
+            sha256sum --check --strict --quiet SHA256SUMS
+            test "$(<installer/RELEASE)" = "$TARGET"
+            jq -e --arg sha "$TARGET" '.commit == $sha' RELEASE-MANIFEST.json
+          )
+          (cd android-ci && sha256sum --check --strict SHA256SUMS)
+          cp "installer-ci/$ARCHIVE" assets/
+          cp android-ci/app-debug.apk "assets/$APK"
+          cd assets
+          printf '%s  %s\n' "$ARCHIVE_SHA" "$ARCHIVE" "$APK_SHA" "$APK" > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Verify attachments on the existing draft and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="repos/$REPO/releases/$RELEASE_ID"
+          gh api "$release" > release.json
+          jq -e --arg tag "$TAG" --arg sha "$TARGET" '
+            .draft == true and .prerelease == true
+            and .tag_name == $tag and .target_commitish == $sha
+          ' release.json
+
+          tag_ref=$(git ls-remote "https://github.com/$REPO.git" "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          if [[ -n "$tag_ref" ]]; then
+            test "$(printf '%s\n' "$tag_ref" | tail -n1 | cut -f1)" = "$TARGET"
+          fi
+
+          cd assets
+          uploads="https://uploads.github.com/$release/assets"
+          for file in "$ARCHIVE" "$APK" SHA256SUMS; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            size=$(stat -c %s "$file")
+            if jq -e --arg file "$file" '.assets | any(.name == $file)' ../release.json >/dev/null; then
+              jq -e --arg file "$file" --arg digest "$digest" --argjson size "$size" '
+                .assets | any(.name == $file and .state == "uploaded" and .size == $size and .digest == $digest)
+              ' ../release.json
+            else
+              gh api --method POST "$uploads?name=$file" \
+                --header 'Content-Type: application/octet-stream' --input "$file" |
+                jq -e --arg name "$file" '.name == $name and .state == "uploaded"'
+            fi
+          done
+
+          gh api "$release" > ../release-with-assets.json
+          jq -e '.draft == true and (.assets | length == 3)' ../release-with-assets.json
+          for file in "$ARCHIVE" "$APK" SHA256SUMS; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            size=$(stat -c %s "$file")
+            jq -e --arg file "$file" --arg digest "$digest" --argjson size "$size" '
+              .assets | any(.name == $file and .state == "uploaded" and .size == $size and .digest == $digest)
+            ' ../release-with-assets.json
+          done
+          gh api --method PATCH "$release" -F draft=false -F prerelease=true -f make_latest=false |
+            jq -e '.draft == false and .prerelease == true and (.assets | length == 3)'
+
+      - name: Verify all public downloads without authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir public
+          cd public
+          for file in "$ARCHIVE" "$APK" SHA256SUMS; do
+            curl -q --fail --silent --show-error --location --retry 4 --retry-all-errors \
+              --output "$file" --write-out "$file HTTP %{http_code}\n" \
+              "https://github.com/$REPO/releases/download/$TAG/$file"
+            cmp "$file" "../assets/$file"
+          done
+          sha256sum --check --strict SHA256SUMS
