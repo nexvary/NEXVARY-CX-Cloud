@@ -7,3 +7,11 @@ Start with the [current V1 execution record](docs/engineering/V1-FINAL-EXECUTION
 - Track implementation, integration, engineering verification, external qualification and production readiness independently. Identify the tested revision and environment. Keep historical evidence and distinguish local, emulated, live, carrier, native and physical-device results.
 - Keep the repository public and PR #10 open and draft. Commit cohesive batches to `feature/cx-engineering-integration`, push without force and confirm the remote SHA and checks. Review staged changes and artifact contents before publication. Preserve historical documentation and keep protected incident material, call records, raw logs, archives and secrets in approved restricted storage.
 - Keep G0.0 closed for the known demo unless new evidence warrants reopening. Use test signing for internal rehearsal. Public releases, production changes and paid resources require owner approval.
+
+## Permanent autonomous execution policy
+
+Make routine engineering decisions within the approved scope. Continue through independent implementation, integration and verification work when an individual tool, environment or acceptance check is unavailable. Use authorized alternatives before escalating.
+
+When GitHub denies writes, check available authorized authentication methods and preserve each batch in local commits. If the denial persists, create and verify a Git bundle containing the integration branch. When write access returns, reconcile the current remote head and push the preserved commits without force.
+
+Consolidate blockers that require owner intervention. Escalate only when personal authentication, new permissions, spending or an irreversible action requires it. Honor security controls and mandatory approvals throughout.
