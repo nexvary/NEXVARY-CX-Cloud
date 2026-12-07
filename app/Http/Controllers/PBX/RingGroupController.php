@@ -8,6 +8,7 @@ use App\Models\IvrMenu;
 use App\Models\RingGroup;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\RingGroupProvisioningService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,25 +24,24 @@ class RingGroupController extends Controller
         private readonly RingGroupProvisioningService $provisioning,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/RingGroups/Index', [
-            'ringGroups' => RingGroup::with('members')->latest()->paginate(25),
+            'ringGroups' => RingGroup::forTenant($this->tenantId($request))->with('members')->latest()->paginate(25),
         ]);
     }
 
     public function create(Request $request): Response
     {
         return Inertia::render('PBX/RingGroups/Form', [
-            'fallbackOptions' => $this->fallbackOptions($request->user()->tenant_id),
+            'fallbackOptions' => $this->fallbackOptions($this->tenantId($request)),
         ]);
     }
 
     public function mobileIndex(Request $request): JsonResponse
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403);
-        $groups = RingGroup::with('members')->latest()->paginate(25);
+        $tenantId = $this->tenantId($request);
+        $groups = RingGroup::forTenant($tenantId)->with('members')->latest()->paginate(25);
         $options = $this->fallbackOptions($tenantId);
 
         return response()->json($groups->toArray() + ['options' => $options]);
@@ -49,10 +49,11 @@ class RingGroupController extends Controller
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
-        $validated = $this->validateGroup($request);
-        $group = DB::transaction(function () use ($validated) {
+        $tenantId = $this->tenantId($request);
+        $validated = $this->validateGroup($request, $tenantId);
+        $group = DB::transaction(function () use ($validated, $tenantId) {
             $members = Arr::pull($validated, 'members') ?? [];
-            $group = RingGroup::create($validated);
+            $group = RingGroup::create(['tenant_id' => $tenantId] + $validated);
             $this->saveMembers($group, $members);
             $this->provisioning->provision($group->refresh());
 
@@ -67,24 +68,27 @@ class RingGroupController extends Controller
                          ->with('success', 'Ring group created.');
     }
 
-    public function show(RingGroup $ringGroup): Response
+    public function show(Request $request, RingGroup $ringGroup): Response
     {
-        return $this->edit($ringGroup);
+        return $this->edit($request, $ringGroup);
     }
 
-    public function edit(RingGroup $ringGroup): Response
+    public function edit(Request $request, RingGroup $ringGroup): Response
     {
+        $tenantId = $this->tenantId($request, $ringGroup);
+
         return Inertia::render('PBX/RingGroups/Form', [
             'ringGroup' => $ringGroup->load('members'),
-            'fallbackOptions' => $this->fallbackOptions($ringGroup->tenant_id),
+            'fallbackOptions' => $this->fallbackOptions($tenantId),
         ]);
     }
 
     public function update(Request $request, RingGroup $ringGroup): JsonResponse|RedirectResponse
     {
-        $validated = $this->validateGroup($request, $ringGroup);
-        $group = DB::transaction(function () use ($ringGroup, $validated) {
-            $group = RingGroup::query()->lockForUpdate()->findOrFail($ringGroup->id);
+        $tenantId = $this->tenantId($request, $ringGroup);
+        $validated = $this->validateGroup($request, $tenantId, $ringGroup);
+        $group = DB::transaction(function () use ($ringGroup, $validated, $tenantId) {
+            $group = RingGroup::forTenant($tenantId)->lockForUpdate()->findOrFail($ringGroup->id);
             $members = Arr::pull($validated, 'members');
             $group->update($validated);
             if ($members !== null) {
@@ -107,9 +111,9 @@ class RingGroupController extends Controller
     public function destroy(Request $request, RingGroup $ringGroup): JsonResponse|RedirectResponse
     {
         $mobile = $request->routeIs('mobile.ring-groups.*');
-        abort_if($mobile && $request->user()->tenant_id === null, 403);
-        DB::transaction(function () use ($ringGroup) {
-            $group = RingGroup::query()->lockForUpdate()->findOrFail($ringGroup->id);
+        $tenantId = $this->tenantId($request, $ringGroup);
+        DB::transaction(function () use ($ringGroup, $tenantId) {
+            $group = RingGroup::forTenant($tenantId)->lockForUpdate()->findOrFail($ringGroup->id);
             $this->provisioning->deprovision($group);
             $group->members()->delete();
             $group->delete();
@@ -123,10 +127,16 @@ class RingGroupController extends Controller
                          ->with('success', 'Ring group deleted.');
     }
 
-    private function validateGroup(Request $request, ?RingGroup $group = null): array
+    private function tenantId(Request $request, ?RingGroup $group = null): string
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403, 'Ring group configuration requires a tenant context.');
+        $tenantId = TenantContext::id($request, 'Ring group configuration requires a tenant context.', allowPlatform: !$request->routeIs('mobile.ring-groups.*'));
+        abort_if($group !== null && $group->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
+    }
+
+    private function validateGroup(Request $request, string $tenantId, ?RingGroup $group = null): array
+    {
         $uniqueExtension = Rule::unique('ring_groups', 'extension')->where('tenant_id', $tenantId);
         if ($group) {
             $uniqueExtension->ignore($group);
@@ -171,12 +181,8 @@ class RingGroupController extends Controller
         ]);
     }
 
-    private function fallbackOptions(?string $tenantId): array
+    private function fallbackOptions(string $tenantId): array
     {
-        if ($tenantId === null) {
-            return ['extension' => [], 'voicemail' => [], 'ivr' => []];
-        }
-
         $extensions = Extension::forTenant($tenantId)->whereNull('deleted_at')->where('enabled', true)->orderBy('number')
             ->get(['number', 'voicemail_enabled']);
         $menus = IvrMenu::forTenant($tenantId)->where('enabled', true)->orderBy('name')->get(['id', 'name']);

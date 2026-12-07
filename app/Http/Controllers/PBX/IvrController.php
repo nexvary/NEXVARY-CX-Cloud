@@ -11,6 +11,7 @@ use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Services\PBX\IvrProvisioningService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,10 +29,10 @@ class IvrController extends Controller
         private readonly IvrProvisioningService $provisioning,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/IVR/Index', [
-            'menus' => IvrMenu::latest()->paginate(25),
+            'menus' => IvrMenu::forTenant($this->tenantId($request))->latest()->paginate(25),
         ]);
     }
 
@@ -42,8 +43,7 @@ class IvrController extends Controller
 
     public function mobileIndex(Request $request): JsonResponse
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403);
+        $tenantId = $this->tenantId($request);
         $menus = IvrMenu::forTenant($tenantId)->with('entries')->latest()->orderBy('id')->paginate(25);
         $menus->through($this->mobileMenu(...));
 
@@ -52,13 +52,13 @@ class IvrController extends Controller
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
-        $menu = DB::transaction(function () use ($request) {
-            abort_if($request->user()->tenant_id === null, 403);
-            $tenant = Tenant::query()->lockForUpdate()->findOrFail($request->user()->tenant_id);
-            $validated = $this->validateMenu($request);
+        $tenantId = $this->tenantId($request);
+        $menu = DB::transaction(function () use ($request, $tenantId) {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $validated = $this->validateMenu($request, $tenantId);
             $entries = Arr::pull($validated, 'entries', []);
-            $menu = IvrMenu::create($validated);
-            $this->validateDestinations($entries, $tenant->id, $menu->id);
+            $menu = IvrMenu::create(['tenant_id' => $tenantId] + $validated);
+            $this->validateDestinations($entries, $tenantId, $menu->id);
             $menu->entries()->createMany($entries);
             $this->provisioning->provision($menu->refresh());
 
@@ -85,8 +85,7 @@ class IvrController extends Controller
 
     private function form(Request $request, ?IvrMenu $menu = null, bool $readonly = false): Response
     {
-        $tenantId = $menu?->tenant_id ?? $request->user()->tenant_id;
-        abort_if($tenantId === null, 403, 'IVR configuration requires a tenant context.');
+        $tenantId = $this->tenantId($request, $menu);
 
         return Inertia::render('PBX/IVR/Form', [
             'menu' => $menu?->load('entries'),
@@ -112,10 +111,11 @@ class IvrController extends Controller
     public function update(Request $request, IvrMenu $ivr): JsonResponse|RedirectResponse
     {
         $mobile = $request->routeIs('mobile.ivr.*');
-        $menu = DB::transaction(function () use ($request, $ivr, $mobile) {
-            Tenant::query()->lockForUpdate()->findOrFail($ivr->tenant_id);
-            $menu = IvrMenu::query()->lockForUpdate()->findOrFail($ivr->id);
-            $validated = $this->validateMenu($request, $menu);
+        $tenantId = $this->tenantId($request, $ivr);
+        $menu = DB::transaction(function () use ($request, $ivr, $mobile, $tenantId) {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $menu = IvrMenu::forTenant($tenantId)->lockForUpdate()->findOrFail($ivr->id);
+            $validated = $this->validateMenu($request, $tenantId, $menu);
             $entries = Arr::pull($validated, 'entries');
             if (!(bool) ($validated['enabled'] ?? true)) {
                 $this->requireNoReferences($menu);
@@ -143,9 +143,10 @@ class IvrController extends Controller
 
     public function destroy(Request $request, IvrMenu $ivr): JsonResponse|RedirectResponse
     {
-        DB::transaction(function () use ($ivr) {
-            Tenant::query()->lockForUpdate()->findOrFail($ivr->tenant_id);
-            $menu = IvrMenu::query()->lockForUpdate()->findOrFail($ivr->id);
+        $tenantId = $this->tenantId($request, $ivr);
+        DB::transaction(function () use ($ivr, $tenantId) {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $menu = IvrMenu::forTenant($tenantId)->lockForUpdate()->findOrFail($ivr->id);
             $this->requireNoReferences($menu);
             $this->provisioning->deprovision($menu);
             $menu->delete();
@@ -159,10 +160,16 @@ class IvrController extends Controller
                          ->with('success', __('messages.ivr_deleted'));
     }
 
-    private function validateMenu(Request $request, ?IvrMenu $menu = null): array
+    private function tenantId(Request $request, ?IvrMenu $menu = null): string
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403, 'IVR configuration requires a tenant context.');
+        $tenantId = TenantContext::id($request, 'IVR configuration requires a tenant context.', allowPlatform: !$request->routeIs('mobile.ivr.*'));
+        abort_if($menu !== null && $menu->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
+    }
+
+    private function validateMenu(Request $request, string $tenantId, ?IvrMenu $menu = null): array
+    {
         $uniqueName = Rule::unique('ivr_menus', 'name')->where('tenant_id', $tenantId);
         if ($menu) {
             $uniqueName->ignore($menu);
