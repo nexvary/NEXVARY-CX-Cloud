@@ -163,6 +163,7 @@ jobs:
         run: |
           bash installer/tests/test-install-command.sh
           python3 -B installer/tests/test-compatibility-report.py
+          python3 -B installer/tests/test-legacy-preflight.py
 
       - name: Reject unverified update archives
         run: sudo bash installer/tests/test-update-checksum.sh

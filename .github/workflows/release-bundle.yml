@@ -25,6 +25,7 @@ on:
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
       - "docs/engineering/V1-ACCEPTANCE-CLOSURE.md"
+      - "docs/engineering/LEGACY-DEBIAN13-MIGRATION.md"
       - ".github/workflows/release-bundle.yml"
   pull_request:
     branches: [master, "feature/stage-1-foundation"]
@@ -46,6 +47,7 @@ on:
       - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
       - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
       - "docs/engineering/V1-ACCEPTANCE-CLOSURE.md"
+      - "docs/engineering/LEGACY-DEBIAN13-MIGRATION.md"
       - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
@@ -145,6 +147,7 @@ jobs:
           cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md docs/engineering/V1-FINAL-EXECUTION.md \
             docs/engineering/V1-ACCEPTANCE-CLOSURE.md docs/engineering/V1-INDEPENDENT-REVIEW.md \
             docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md \
+            docs/engineering/LEGACY-DEBIAN13-MIGRATION.md \
             "${BUNDLE_DIR}/docs/engineering/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
@@ -272,6 +275,13 @@ jobs:
             debian:bookworm \
             bash /bundle/installer/tests/test-pinned-sha.sh /bundle "${COMMIT_SHA}"
 
+      - name: Test secret-safe legacy inventory on Debian 13
+        run: |
+          docker run --rm -v "$PWD/bundle:/bundle:ro" debian:trixie \
+            bash -euo pipefail -c 'apt-get update && apt-get install -y --no-install-recommends python3 && \
+              python3 -B /bundle/installer/tests/test-legacy-preflight.py && \
+              python3 -B /bundle/installer/legacy-preflight.py --help >/dev/null'
+
       - name: Exercise the unified installer from the release archive
         run: |
           docker run --rm --network none -v "$PWD/bundle:/bundle:ro" debian:bookworm \
@@ -299,6 +309,7 @@ jobs:
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
           for required in install-cx.sh installer/lib/operations.sh installer/RELEASE RELEASE-MANIFEST.json \
             docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md docs/OPEN_SOURCE_COMPONENTS.md \
+            docs/engineering/LEGACY-DEBIAN13-MIGRATION.md installer/legacy-preflight.py \
             docs/engineering/V1-FINAL-EXECUTION.md \
             docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
             docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md \

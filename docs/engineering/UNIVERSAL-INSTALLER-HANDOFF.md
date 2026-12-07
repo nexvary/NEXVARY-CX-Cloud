@@ -45,6 +45,19 @@ variables or secrets. Apply the documented deployment-specific procedure once
 identified. A host reported as fresh still needs operator confirmation that
 there is no active deployment outside the standard paths.
 
+### Custom-path and managed-PBX deployments
+
+For a Laravel tree outside the standard native paths, an unknown installed
+revision, or an app configured to manage an existing FusionPBX/FreeSWITCH, use
+the [Debian 13 legacy migration gate](LEGACY-DEBIAN13-MIGRATION.md). The bundled
+`installer/legacy-preflight.py` reports only allowlisted, non-secret metadata;
+it does not connect to a database or mutate the host. A preflight report does
+not make the deployment eligible for `--upgrade`, `--backup`, or `--rollback`.
+Do not create native installer markers to bypass classification. Require a
+trusted source revision, isolated database migration rehearsal, complete
+encrypted backup/restore rehearsal, and an owner-approved maintenance window
+before implementing or running a legacy cutover.
+
 ## Existing native deployment
 
 Record the installed revision reported by `--check` as `CURRENT`. Review the
