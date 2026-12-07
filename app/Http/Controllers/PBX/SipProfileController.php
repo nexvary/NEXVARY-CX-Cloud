@@ -89,7 +89,7 @@ class SipProfileController extends Controller
             ->with('success', __('messages.sip_profile_updated'));
     }
 
-    public function destroy(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse
+    public function destroy(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse|\Illuminate\Http\Response
     {
         $this->tenantId($request, $sipProfile);
 
@@ -98,8 +98,8 @@ class SipProfileController extends Controller
             return response()->json(['id' => $sipProfile->id]);
         }
 
-        if ($request->expectsJson()) {
-            return response()->json(['deleted' => true]);
+        if ($request->expectsJson() && $request->header('Prefer') === 'return=minimal') {
+            return response()->noContent()->header('Preference-Applied', 'return=minimal');
         }
 
         return redirect()->route('pbx.sip-profiles.index')

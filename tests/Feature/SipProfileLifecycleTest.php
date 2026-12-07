@@ -124,7 +124,7 @@ it('cannot activate a SIP profile belonging to another tenant', function () {
     $response->assertNotFound();
 });
 
-it('preserves the active listener and its XML when Sofia rejects an edit', function (bool $secure) {
+it('preserves the active listener and its XML when Sofia rejects an edit', function (bool $secure, bool $minimal = false) {
     config(['nexvary.freeswitch.manage_tenant_xml' => true]);
     [$tenant, $user] = makeSipProfileAdmin();
     $profile = SipProfile::factory()->create([
@@ -244,12 +244,17 @@ it('preserves the active listener and its XML when Sofia rejects an edit', funct
         expect($port)->toBeNull();
         expect(is_file($path))->toBeFalse();
         expect($writer->snapshotSipProfileMediaPolicy($profile, $domain))->toBeNull();
-        $this->deleteJson($base)->assertRedirect('/pbx/sip-profiles');
+        if ($minimal) {
+            $this->deleteJson($base, [], ['Prefer' => 'return=minimal'])
+                ->assertNoContent()->assertHeader('Preference-Applied', 'return=minimal');
+        } else {
+            $this->deleteJson($base)->assertRedirect('/pbx/sip-profiles');
+        }
         $this->assertModelMissing($profile);
     } finally {
         Illuminate\Support\Facades\File::deleteDirectory($directory);
     }
-})->with(['plain profile' => [false], 'mandatory secure profile' => [true]]);
+})->with(['plain profile' => [false], 'mandatory secure profile' => [true], 'minimal JSON confirmation' => [false, true]]);
 
 it('rejects a SIP listener already assigned to another tenant', function () {
     [$tenant, $user] = makeSipProfileAdmin();

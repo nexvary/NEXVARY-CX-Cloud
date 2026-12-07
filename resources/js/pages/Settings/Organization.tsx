@@ -91,9 +91,10 @@ function TenantLifecycle({ tenant, arabic, enabled }: { tenant: OrgProps['tenant
 }
 
 const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenants, canChangeLifecycle, tenants }) => {
+  const { t } = useTranslation();
   const arabic = usePage().props.locale === 'ar';
   const create = useForm({ name: '', slug: '', sip_domain: '' });
-  const { data, setData, post, processing } = useForm({
+  const { data, setData, post, processing, errors, recentlySuccessful } = useForm({
     name:     organization?.name     ?? '',
     country:  organization?.country  ?? '',
     locale:   organization?.locale   ?? 'en',
@@ -101,38 +102,38 @@ const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenan
   });
 
   return (
-    <AppLayout title="Organization Settings">
-      <Head title="Organization Settings" />
+    <AppLayout title={t('v1_forms.organization_settings')}>
+      <Head title={t('v1_forms.organization_settings')} />
 
       <div className="nx-page-header">
-        <h1 className="nx-page-title">Organization Settings</h1>
-        <p className="nx-page-subtitle">Configure your organization profile and defaults</p>
+        <h1 className="nx-page-title">{t('v1_forms.organization_settings')}</h1>
+        <p className="nx-page-subtitle">{t('v1_forms.organization_help')}</p>
       </div>
 
-      <div className="p-6 max-w-2xl space-y-6 nx-animate-in">
+      <div className="p-4 sm:p-6 max-w-2xl space-y-6 nx-animate-in">
         {organization && <form onSubmit={e => { e.preventDefault(); post('/settings/organization'); }} className="space-y-6">
-          <div className="nx-card p-6 space-y-4">
+          <div className="nx-card p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
               <Building2 className="w-4 h-4" style={{ color: 'var(--nx-green)' }} />
-              Organization Profile
+              {t('v1_forms.organization_profile')}
             </h2>
             <div>
-              <label className="nx-label">Organization Name *</label>
-              <input className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} />
+              <label className="nx-label" htmlFor="organization-name">{t('v1_forms.organization_name')}</label>
+              <input id="organization-name" required className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} />
             </div>
             <div>
-              <label className="nx-label">Country</label>
-              <input
+              <label className="nx-label" htmlFor="organization-country">{t('v1_forms.country')}</label>
+              <input id="organization-country"
                 className="nx-input"
                 value={data.country}
                 onChange={e => setData('country', e.target.value)}
                 placeholder="US"
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="nx-label">Default Language</label>
-                <select className="nx-select" value={data.locale} onChange={e => setData('locale', e.target.value)}>
+                <label className="nx-label" htmlFor="organization-locale">{t('v1_forms.default_language')}</label>
+                <select id="organization-locale" className="nx-select" value={data.locale} onChange={e => setData('locale', e.target.value)}>
                   <option value="en">English</option>
                   <option value="ar">العربية</option>
                   <option value="es">Español</option>
@@ -143,18 +144,20 @@ const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenan
                 </select>
               </div>
               <div>
-                <label className="nx-label">Timezone</label>
-                <input className="nx-input" value={data.timezone} onChange={e => setData('timezone', e.target.value)} placeholder="UTC" />
+                <label className="nx-label" htmlFor="organization-timezone">{t('v1_forms.timezone')}</label>
+                <input id="organization-timezone" className="nx-input" value={data.timezone} onChange={e => setData('timezone', e.target.value)} placeholder="UTC" />
               </div>
             </div>
           </div>
 
+          {Object.entries(errors).map(([field, error]) => <p key={field} role="alert" className="nx-error">{error}</p>)}
+          {recentlySuccessful && <p role="status">{t('common.success')}</p>}
           <button type="submit" disabled={processing} className="nx-btn-primary">
             {processing ? <span className="nx-spinner" /> : <Save className="w-4 h-4" />}
-            Save Settings
+            {t('common.save')}
           </button>
         </form>}
-        {canManageTenants && <section className="nx-card p-6 space-y-4">
+        {canManageTenants && <section className="nx-card p-4 sm:p-6 space-y-4">
           <h2 className="text-lg font-semibold">{arabic ? 'المؤسسات' : 'Organizations'}</h2>
           <form className="grid gap-3" onSubmit={event => {
             event.preventDefault();

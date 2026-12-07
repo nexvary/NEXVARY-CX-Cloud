@@ -59,7 +59,7 @@ const RingGroupForm: React.FC<Props> = ({ ringGroup, fallbackOptions }) => {
   return (
     <AppLayout title={t(isEdit ? 'ring_group_form.edit' : 'ring_group_form.new')}>
       <Head title={t(isEdit ? 'ring_group_form.edit' : 'ring_group_form.new')} />
-      <div className="p-6 max-w-2xl space-y-6">
+      <div className="p-4 sm:p-6 max-w-2xl space-y-6">
         <div className="flex items-center gap-3">
           <Link href="/pbx/ring-groups" aria-label={t('ring_group_form.back')} className="nx-btn-ghost p-1.5"><ArrowLeft className="w-4 h-4 rtl:rotate-180" /></Link>
           <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
@@ -67,32 +67,32 @@ const RingGroupForm: React.FC<Props> = ({ ringGroup, fallbackOptions }) => {
           </h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
-          <div className="grid grid-cols-2 gap-4">
+        <form onSubmit={handleSubmit} className="nx-card p-4 sm:p-6 space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="nx-label">{t('ring_group_form.name')}</label>
-              <input className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} required />
+              <label className="nx-label" htmlFor="ringgroups-name">{t('ring_group_form.name')}</label>
+              <input id="ringgroups-name" className="nx-input" value={data.name} onChange={e => setData('name', e.target.value)} required />
               {errors.name && <p className="nx-error">{errors.name}</p>}
             </div>
             <div>
-              <label className="nx-label">{t('ring_group_form.dial_number')}</label>
-              <input className="nx-input font-mono" value={data.extension} onChange={e => setData('extension', e.target.value)} required />
+              <label className="nx-label" htmlFor="ringgroups-extension">{t('ring_group_form.dial_number')}</label>
+              <input id="ringgroups-extension" className="nx-input font-mono" value={data.extension} onChange={e => setData('extension', e.target.value)} required />
               {errors.extension && <p className="nx-error">{errors.extension}</p>}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="nx-label">{t('ring_group_form.strategy')}</label>
-              <select className="nx-select" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
+              <label className="nx-label" htmlFor="ringgroups-strategy">{t('ring_group_form.strategy')}</label>
+              <select id="ringgroups-strategy" className="nx-select" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
                 <option value="simultaneous">{t('ring_group_form.simultaneous')}</option>
                 <option value="sequential">{t('ring_group_form.sequential')}</option>
                 <option value="ordered">{t('ring_group_form.ordered')}</option>
               </select>
             </div>
             <div>
-              <label className="nx-label">{t('ring_group_form.timeout')}</label>
-              <input type="number" className="nx-input" value={data.timeout}
+              <label className="nx-label" htmlFor="ringgroups-timeout">{t('ring_group_form.timeout')}</label>
+              <input id="ringgroups-timeout" type="number" className="nx-input" value={data.timeout}
                      onChange={e => setData('timeout', parseInt(e.target.value))} min={10} max={300} />
             </div>
           </div>
@@ -109,7 +109,7 @@ const RingGroupForm: React.FC<Props> = ({ ringGroup, fallbackOptions }) => {
                 <div key={idx} className="flex items-center gap-2">
                   <input
                     className="nx-input flex-1 font-mono"
-                    dir="ltr" placeholder={t('ring_group_form.member_number')}
+                    dir="ltr" aria-label={t('ring_group_form.member_number')} placeholder={t('ring_group_form.member_number')}
                     value={m.number}
                     onChange={e => updateMember(idx, e.target.value)}
                   />

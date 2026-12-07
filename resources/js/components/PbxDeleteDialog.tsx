@@ -22,7 +22,7 @@ export default function PbxDeleteDialog({ url, title, confirmLabel, body, onCanc
     setWorking(true);
     setError(undefined);
     try {
-      await axios.delete(url, { headers: { Accept: 'application/json' } });
+      await axios.delete(url, { headers: { Accept: 'application/json', Prefer: 'return=minimal' } });
     } catch (failure) {
       const response = axios.isAxiosError<{ errors?: Record<string, string[]> }>(failure)
         ? failure.response : undefined;
