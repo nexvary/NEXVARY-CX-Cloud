@@ -235,6 +235,8 @@ jobs:
       # ── Build application images ───────────────────────────────────────────
       - name: Build app and rtc-bridge images
         run: |
+          # Reproduce a checkout created under a restrictive umask.
+          chmod 0600 docker/app/conf/php.ini docker/app/conf/php-fpm.conf
           docker compose --env-file deploy/.env build --pull app rtc-bridge
         timeout-minutes: 15
 
