@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\CallFreeze;
 use App\Services\PBX\CallFreezeService;
+use App\Services\PBX\OutboundAdmission;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -20,11 +22,26 @@ class CallFreezeController extends Controller
         $freezes = $this->freezes->managedFreezes($actor)
             ->with(['tenant:id,name', 'trunk:id,name,sip_host', 'activatedByUser:id,name', 'deactivatedByUser:id,name'])
             ->latest('activated_at');
+        $tenants = $this->freezes->managedTenants($actor);
+        $denialPrefix = OutboundAdmission::DENIAL_ACTION_PREFIX;
+        $denials = DB::table('audit_logs')
+            ->join('tenants', 'tenants.id', '=', 'audit_logs.tenant_id')
+            ->whereIn('audit_logs.tenant_id', (clone $tenants)->select('id'))
+            ->whereIn('audit_logs.action', array_map(fn (string $reason) => $denialPrefix.$reason, OutboundAdmission::DENIAL_REASONS))
+            ->orderByDesc('audit_logs.created_at')->orderByDesc('audit_logs.id')->limit(20)
+            ->get(['audit_logs.id', 'audit_logs.action', 'audit_logs.created_at', 'tenants.name as organization'])
+            ->map(fn ($event) => [
+                'id' => $event->id,
+                'reason' => substr($event->action, strlen($denialPrefix)),
+                'organization' => $event->organization,
+                'created_at' => Carbon::parse($event->created_at)->toIso8601String(),
+            ]);
 
         return Inertia::render('Admin/CallFreeze', [
             'active_freezes' => (clone $freezes)->actionable()->get(),
             'history'        => $freezes->paginate(20),
-            'tenants'        => $this->freezes->managedTenants($actor)->orderBy('name')->get(['id', 'name']),
+            'tenants'        => $tenants->orderBy('name')->get(['id', 'name']),
+            'policy_alerts'  => $denials,
             'trunks'         => $this->freezes->managedGateways($actor)->enabled()->get(['id', 'name', 'sip_host', 'tenant_id']),
             'requires_mfa'   => $actor->mfa_enabled,
         ]);

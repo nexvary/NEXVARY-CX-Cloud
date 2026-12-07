@@ -5,11 +5,13 @@ use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\RateTable;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Billing\RatingEngine;
 use App\Services\PBX\OutboundAdmission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
@@ -132,4 +134,17 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     }
     expect((clone $events)->count())->toBe(2)
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $call)->count())->toBe(0);
+
+    config(['nexvary.installed' => true]);
+    $admin = Role::findOrCreate('admin', 'web');
+    foreach ([$tenant, $other] as $owner) {
+        $user = User::factory()->create(['tenant_id' => $owner->id])->assignRole($admin);
+        $this->actingAs($user)->get(route('admin.call_freeze'))->assertInertia(fn ($page) => $page
+            ->component('Admin/CallFreeze')->has('policy_alerts', 1)
+            ->where('policy_alerts.0.organization', $owner->name)
+            ->where('policy_alerts.0.reason', 'destination')
+            ->missing('policy_alerts.0.call_uuid')->missing('policy_alerts.0.destination'));
+    }
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $this->actingAs($member)->getJson(route('admin.call_freeze'))->assertForbidden();
 });

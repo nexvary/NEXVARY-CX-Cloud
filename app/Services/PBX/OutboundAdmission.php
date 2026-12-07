@@ -15,6 +15,10 @@ class OutboundAdmission
 {
     public const POLICY = 'outbound_policy';
 
+    public const DENIAL_ACTION_PREFIX = 'outbound.policy.denied.';
+
+    public const DENIAL_REASONS = ['destination', 'concurrency', 'spending'];
+
     public function __construct(private readonly BillingBudget $budget, private readonly RatingEngine $rating) {}
 
     public static function credential(string $tenant): ?string
@@ -98,7 +102,7 @@ class OutboundAdmission
     private function recordPolicyDenial(string $tenantId, string $callId, string $reason): string
     {
         // The switch may retry a policy decision. Record each reason once per tenant and call.
-        $action = 'outbound.policy.denied.'.$reason;
+        $action = self::DENIAL_ACTION_PREFIX.$reason;
         $eventId = Uuid::uuid5($tenantId, $action.':'.$callId)->toString();
         $now = now();
 

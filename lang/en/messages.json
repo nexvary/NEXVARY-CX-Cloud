@@ -745,6 +745,11 @@
     "per_minute": "Rate per minute"
   },
   "call_freeze": {
+    "policy_alerts": "Recent outbound policy alerts",
+    "policy_alerts_empty": "No outbound policy alerts recorded.",
+    "policy_denial_destination": "Destination restricted",
+    "policy_denial_concurrency": "Concurrent call limit reached",
+    "policy_denial_spending": "Spending limit or funds unavailable",
     "title": "Emergency Call Freeze",
     "subtitle": "Manage emergency freezes by tenant or SIP gateway.",
     "activate": "Record an emergency freeze",

@@ -26,6 +26,7 @@ interface Props {
     tenants: Tenant[];
     trunks: Trunk[];
     requires_mfa: boolean;
+    policy_alerts: { id: string; reason: 'destination' | 'concurrency' | 'spending'; organization: string; created_at: string }[];
 }
 
 // ── Activate freeze form ──────────────────────────────────────────────────────
@@ -233,7 +234,7 @@ const DeactivateRow: React.FC<{ freeze: FreezeRecord; requiresMfa: boolean }> = 
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
-export default function CallFreezePage({ active_freezes, history, tenants, trunks, requires_mfa }: Props) {
+export default function CallFreezePage({ active_freezes, history, tenants, trunks, requires_mfa, policy_alerts }: Props) {
     const { t, i18n } = useTranslation();
     return (
         <AppLayout title={t('call_freeze.title')}>
@@ -272,6 +273,23 @@ export default function CallFreezePage({ active_freezes, history, tenants, trunk
                 )}
 
                 {/* Activate form */}
+                <section className="nx-card space-y-3 p-6" aria-labelledby="outbound-policy-alerts">
+                    <h2 id="outbound-policy-alerts" className="text-sm font-semibold text-nx-primary">{t('call_freeze.policy_alerts')}</h2>
+                    {policy_alerts.length === 0 ? (
+                        <p className="text-sm text-nx-muted">{t('call_freeze.policy_alerts_empty')}</p>
+                    ) : (
+                        <ul className="divide-y divide-white/5">
+                            {policy_alerts.map(alert => (
+                                <li key={alert.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
+                                    <span>{t('call_freeze.policy_denial_' + alert.reason)} · {alert.organization}</span>
+                                    <time dateTime={alert.created_at} className="text-nx-secondary">
+                                        {new Date(alert.created_at).toLocaleString(i18n.language)}
+                                    </time>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
                 <ActivateForm tenants={tenants} trunks={trunks} />
 
                 {/* History */}
