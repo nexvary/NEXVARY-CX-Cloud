@@ -15,6 +15,8 @@ NEXVARY CX Cloud — native installation and maintenance
   --clean-plan --domain=FQDN --new-database=nexvary_cx_clean_NAME
   --clean-install --domain=FQDN --new-database=nexvary_cx_clean_NAME
       --approve-plan=SHA256 [--recovery-key=FILE --output-dir=DIRECTORY]
+  --clean-plan|--clean-install --profile=legacy-fusionpbx --domain=FQDN
+      --new-database=nexvary_cx_clean_NAME [--approve-plan=SHA256|prompt]
   --rollback --snapshot=/var/backups/nexvary/pre-upgrade-NAME
   --help
 
@@ -36,7 +38,7 @@ case "$mode" in
 esac
 
 declare -A options=()
-allowed='for domain https certbot-email bundle upgrade-from sha256 manifest signature recovery-key output-dir snapshot ca-file new-database approve-plan'
+allowed='for domain https certbot-email bundle upgrade-from sha256 manifest signature recovery-key output-dir snapshot ca-file new-database approve-plan profile'
 for arg in "$@"; do
   [[ "$arg" =~ ^--([a-z0-9-]+)=(.+)$ ]] || fail 'Options must have the form --name=value.'
   key="${BASH_REMATCH[1]}"
@@ -63,8 +65,8 @@ case "$operation" in
   upgrade) allowed='bundle upgrade-from sha256 manifest signature' ;;
   backup) allowed='recovery-key output-dir' ;;
   rollback) allowed='snapshot' ;;
-  clean-plan) allowed='domain new-database' ;;
-  clean-install) allowed='domain new-database approve-plan recovery-key output-dir' ;;
+  clean-plan) allowed='domain new-database profile' ;;
+  clean-install) allowed='domain new-database approve-plan recovery-key output-dir profile' ;;
   *) fail 'Unsupported dry-run operation.' ;;
 esac
 for key in "${!options[@]}"; do
@@ -118,6 +120,25 @@ if [[ "$operation" == clean-plan || "$operation" == clean-install ]]; then
   database="${options[new-database]:-}"
   nx_op_domain "$domain" || fail 'Supply a fully qualified domain name.'
   [[ -n "$release" ]] || fail 'Use a verified installer bundle with a pinned revision.'
+  if [[ -v options[profile] ]]; then
+    [[ "${options[profile]}" == legacy-fusionpbx ]] || fail 'Unknown clean installation profile.'
+    [[ ! -v options[recovery-key] && ! -v options[output-dir] ]] || fail 'This profile protects recovery files in /srv.'
+    [[ "$NX_OS_ID" == debian && "$NX_OS_VERSION" == 13 && "$NX_OP_LAYOUT" =~ ^(legacy|fresh)$ ]] ||
+      fail 'The legacy FusionPBX profile requires an unambiguous Debian 13 host.'
+    command -v python3 >/dev/null || fail 'The legacy profile requires Debian python3.'
+    legacy_args=("--domain=$domain" "--database=$database" "--revision=$release")
+    if [[ "$operation" == clean-plan ]]; then
+      exec python3 -I "$directory/installer/legacy-clean.py" plan "${legacy_args[@]}"
+    fi
+    [[ -v options[approve-plan] ]] || fail 'Review and approve the current plan.'
+    install -d -o root -g root -m 0750 /run/nexvary
+    exec 7>>/run/nexvary/operations.lock
+    flock -n 7 || fail 'Another unified installer operation is active.'
+    exec 9>>/run/nexvary/install.lock
+    flock -n 9 || fail 'The native installer is active.'
+    exec python3 -I "$directory/installer/legacy-clean.py" install "${legacy_args[@]}" "--approve-plan=${options[approve-plan]}"
+  fi
+
   # shellcheck source=installer/lib/uninstall.sh
   source "$directory/installer/lib/uninstall.sh"
   # shellcheck source=installer/lib/nginx.sh

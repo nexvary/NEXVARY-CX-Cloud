@@ -5,6 +5,7 @@ return [
     'installed' => env('NEXVARY_INSTALLED', false),
     'developer_contact_email' => env('NEXVARY_DEVELOPER_CONTACT_EMAIL'),
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
+    'fusionpbx_preconfigured_setup' => env('NEXVARY_FUSIONPBX_PRECONFIGURED_SETUP', false),
     'version' => env('NEXVARY_VERSION', '1.0.0'),
 
     // ── FreeSWITCH ────────────────────────────────────────────────────────
