@@ -37,12 +37,17 @@ const record = async (name, result = 'pass') => {
 
 const checkDashboardCards = async () => {
     await page.getByRole('heading', { name: locale === 'ar' ? 'منصة الاتصالات المتكاملة' : 'Integrated Communications Platform', exact: true }).waitFor();
-    const icons = page.getByTestId('dashboard-modules').locator('img[data-product-icon]');
+    const modules = page.getByTestId('dashboard-modules');
+    const ownerDestinations = [
+        '/admin/extensions', '/admin/sms', '/admin/contacts', '/admin/billing', '/admin/voice', '/settings/server',
+    ];
+    const icons = modules.locator('img[data-product-icon]');
     await icons.last().waitFor();
-    assert.equal(await icons.count(), 8);
+    assert.deepEqual(await modules.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))), ownerDestinations);
+    assert.equal(await icons.count(), ownerDestinations.length);
     assert.ok(await icons.evaluateAll(images => images.every(image => image.complete && image.naturalWidth === 24 && image.alt === '')));
-    const headings = page.getByTestId('dashboard-modules').getByRole('heading', { level: 2 });
-    assert.equal(await headings.count(), 8, 'Dashboard module titles are missing');
+    const headings = modules.getByRole('heading', { level: 2 });
+    assert.equal(await headings.count(), ownerDestinations.length, 'Dashboard module titles are missing');
     const clipped = await headings.evaluateAll(items => items.filter(heading => {
         const description = heading.nextElementSibling;
         return heading.clientWidth === 0 || heading.scrollWidth > heading.clientWidth + 1
@@ -202,11 +207,11 @@ try {
     }
     await page.goto(base + '/settings/integrations');
     const catalog = page.getByRole('region', {
-        name: locale === 'ar' ? 'كتالوج مزوّدي SIP (25)' : 'SIP provider catalog (25)',
+        name: locale === 'ar' ? 'كتالوج مزوّدي SIP (24)' : 'SIP provider catalog (24)',
     });
     await catalog.waitFor();
     const providerLinks = await catalog.getByRole('link').evaluateAll(links => links.map(link => link.href));
-    assert.equal(providerLinks.length, 25);
+    assert.equal(providerLinks.length, 24);
     assert.ok(providerLinks.every(url => new URL(url).protocol === 'https:'));
     for (const provider of ['Telnyx', 'Sinch']) {
         const label = locale === 'ar' ? `وثائق ${provider}` : `${provider} documentation`;
