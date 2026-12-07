@@ -60,6 +60,14 @@ INSTALLER
   }
   local metadata=("--manifest=$fixture/update.manifest" "--signature=$fixture/update.sig")
 
+  sign 10 "$installed"
+  run_update "${metadata[@]}" --check-only "--target=$target"
+  test ! -e "$UPDATE_FIXTURE_MARKER"
+  test ! -e /etc/nexvary/update-sequence
+  test ! -e /run/nexvary
+  test -z "$(ls -A /var/log)"
+  expect_rejection 'does not match the expected target' "${metadata[@]}" --check-only "--target=$incompatible"
+
   expect_rejection '--manifest and --signature' "--sha256=$digest"
   sign 10 "$installed" unknown
   expect_rejection 'publisher signature failed' "${metadata[@]}"

@@ -272,7 +272,14 @@ jobs:
         run: sudo apt-get install -y shellcheck
 
       - name: Lint installer
-        run: shellcheck INSTALL-NEXVARY.sh UPDATE-NEXVARY.sh
+        run: |
+          shellcheck INSTALL-NEXVARY.sh UPDATE-NEXVARY.sh
+          shellcheck -x install-cx.sh installer/lib/operations.sh installer/tests/test-unified-installer.sh
+
+      - name: Exercise unified installer on isolated Debian 12
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" debian:bookworm \
+            bash /repo/installer/tests/test-unified-installer.sh /repo
 
       - name: Verify Docker package bootstrap
         run: |

@@ -374,9 +374,11 @@ nx_backup_config_before_upgrade() {
   local backup_root="${1:-/var/backups/nexvary}"
   local fs_config="${2:-$(nx_upgrade_freeswitch_configuration)}"
   local database_required="${3:-no}"
+  local source_revision="${4:-}"
   local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
   local stage backup_dir
 
+  [[ -z "$source_revision" || "$source_revision" =~ ^[a-f0-9]{40}$ ]] || return 1
   if [[ -L "$backup_root" ]] || ! (umask 077; mkdir -p -- "$backup_root") ||
     [[ ! -O "$backup_root" ]] || ! chmod 0700 -- "$backup_root"; then
     nx_error "Unable to secure the pre-upgrade backup directory."
@@ -386,6 +388,7 @@ nx_backup_config_before_upgrade() {
   stage="$(mktemp -d -- "$backup_root/.pre-upgrade-$(date +%Y%m%d-%H%M%S).XXXXXX")" || return 1
   backup_dir="${backup_root}/${stage##*/.}"
   if ! nx_copy_upgrade_configuration "$app_dir" "$stage" ||
+    { [[ -n "$source_revision" ]] && ! printf '%s\n' "$source_revision" > "$stage/source-revision"; } ||
     { [[ "$database_required" == yes ]] &&
       ! nx_dump_native_postgresql "$app_dir" "${NX_APP_USER:-nexvary}" "${stage}/database.dump" > "${stage}/postgres-server-version"; } ||
     { [[ -d "$fs_config" ]] && ! tar -czf "${stage}/freeswitch-conf.tar.gz" -C / -- "${fs_config#/}"; } ||

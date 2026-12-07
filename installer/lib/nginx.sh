@@ -275,6 +275,25 @@ nx_validate_existing_certificate() {
   fi
 }
 
+# Return the certificate directory used by the native site, after verifying
+# that its current certificate and private key are usable by the installer.
+nx_native_tls_directory() {
+  local domain="$1" config="/etc/nginx/conf.d/${NX_NGINX_SITE}.conf"
+  local cert_dir fullchain privkey
+  [[ -f "$config" && ! -L "$config" ]] || return 1
+  fullchain=$(awk '$1 == "ssl_certificate" { sub(/;$/, "", $2); print $2 }' "$config")
+  privkey=$(awk '$1 == "ssl_certificate_key" { sub(/;$/, "", $2); print $2 }' "$config")
+  cert_dir="${fullchain%/*}"
+  case "$cert_dir" in
+    "/etc/letsencrypt/live/$domain"|"/etc/ssl/nexvary/$domain") ;;
+    *) return 1 ;;
+  esac
+  [[ "$fullchain" == "$cert_dir/fullchain.pem" && "$privkey" == "$cert_dir/privkey.pem" &&
+     -r "$fullchain" && -r "$privkey" ]] || return 1
+  nx_validate_existing_certificate "$domain" "$fullchain" "$privkey" || return 1
+  printf '%s\n' "$cert_dir"
+}
+
 nx_configure_nginx_https() {
   nx_step "Configuring Nginx for HTTPS"
 

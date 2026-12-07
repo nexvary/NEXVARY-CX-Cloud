@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The fixture mimics native install paths. Run only inside disposable Debian.
+[[ "$EUID" == 0 && -f /.dockerenv && ! -e /etc/nexvary && ! -e /var/www/nexvary-cx &&
+   ! -e /opt/nexvary-cx && ! -e /run/nexvary && ! -e /var/run/docker.sock ]]
+source_root="$1"
+fixture=$(mktemp -d)
+trap 'rm -rf -- "$fixture"' EXIT
+cp -a "$source_root/installer" "$fixture/"
+cp "$source_root/"{install-cx.sh,INSTALL-NEXVARY.sh,UPDATE-NEXVARY.sh} "$fixture/"
+printf -v previous '%040d' 1
+printf -v target '%040d' 2
+printf '%s\n' "$target" > "$fixture/installer/RELEASE"
+app=/var/www/nexvary-cx
+
+run() { bash "$fixture/install-cx.sh" "$@"; }
+expect() {
+  local expected="$1"
+  shift
+  run "$@" > "$fixture/output"
+  grep -Fq -- "$expected" "$fixture/output"
+}
+reject() {
+  local expected="$1"
+  shift
+  if run "$@" > "$fixture/output" 2>&1; then
+    printf 'Unexpected success for %s\n' "$expected" >&2
+    return 1
+  fi
+  grep -Fq -- "$expected" "$fixture/output"
+}
+
+expect 'deployment=fresh' --check
+expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test
+reject 'fully qualified domain name' --dry-run --for=install '--domain=bad host'
+reject 'not valid for this operation' --status --bundle=unused
+mkdir -p /opt/nexvary-cx
+expect 'deployment=legacy' --status
+mkdir -p "$app" /etc/nexvary
+expect 'deployment=mixed' --status
+rmdir /opt/nexvary-cx
+touch "$app/artisan"
+printf 'APP_URL="http://pbx.example.test"\n' > "$app/.env"
+expect 'deployment=legacy' --status
+printf '%s\n' "$previous" >/etc/nexvary/installed_revision
+chmod 0666 /etc/nexvary/installed_revision
+expect 'deployment=unclassified' --status
+chmod 0644 /etc/nexvary/installed_revision
+printf 'FREESWITCH_FUSIONPBX=true\n' >> "$app/.env"
+expect 'deployment=managed-pbx' --status
+printf 'APP_URL="http://pbx.example.test"\nFREESWITCH_HOST=127.0.0.1\n' > "$app/.env"
+expect 'deployment=native' --check
+reject 'does not support this native operation' --install --domain=pbx.example.test
+reject 'exact detected revision' --dry-run --for=upgrade "--upgrade-from=$target"
+reject 'explicit private snapshot' --dry-run --for=rollback --snapshot=/tmp/unknown
+mkdir -p "$fixture/archive/installer"
+cp "$fixture/installer/RELEASE" "$fixture/archive/installer/"
+cat > "$fixture/archive/INSTALL-NEXVARY.sh" <<'INSTALLER'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$JOURNAL"
+INSTALLER
+export JOURNAL="$fixture/delegation"
+(cd "$fixture/archive" && sha256sum INSTALL-NEXVARY.sh installer/RELEASE > SHA256SUMS)
+tar -C "$fixture" -czf "$fixture/target.tar.gz" archive
+digest=$(sha256sum < "$fixture/target.tar.gz")
+args=("--bundle=$fixture/target.tar.gz" "--upgrade-from=$previous" "--sha256=${digest%% *}")
+snapshot=/var/backups/nexvary/pre-upgrade-fixture
+install -d -m 0700 "$snapshot"
+cp "$app/.env" "$snapshot/.env"
+printf '%s\n' "$previous" > "$snapshot/source-revision"
+(cd "$snapshot" && sha256sum ./.env ./source-revision > SHA256SUMS)
+expect 'dry_run=validated operation=rollback' --dry-run --for=rollback "--snapshot=$snapshot"
+printf 'tampered\n' >> "$snapshot/.env"
+reject 'checksum verification failed' --dry-run --for=rollback "--snapshot=$snapshot"
+
+expect 'dry_run=validated operation=upgrade' --dry-run --for=upgrade "${args[@]}"
+if [[ -e "$JOURNAL" || -e /run/nexvary ]] || compgen -G '/var/log/nexvary-update-*.log' >/dev/null; then
+  printf '%s\n' 'Dry run left a persistent change.' >&2
+  exit 1
+fi
+
+printf '%s\n' "$previous" > "$fixture/installer/RELEASE"
+reject 'different pinned target' --dry-run --for=upgrade "${args[@]}"
+printf '%040d\n' 3 > "$fixture/installer/RELEASE"
+reject 'does not match the expected target' --dry-run --for=upgrade "${args[@]}"
+printf '%s\n' "$target" > "$fixture/installer/RELEASE"
+expect 'Delegating to bundle installer' --upgrade "${args[@]}"
+grep -Fxq -- '--managed-only' "$JOURNAL"
+grep -Fxq -- '--domain=pbx.example.test' "$JOURNAL"
+grep -Fxq -- "--upgrade-from=$previous" "$JOURNAL"
+# The existing installer checks the deployment again before its first phase.
+if bash "$fixture/INSTALL-NEXVARY.sh" --fresh-only --domain=pbx.example.test > "$fixture/output" 2>&1; then
+  printf '%s\n' 'Native installer accepted a new install on an occupied host.' >&2
+  exit 1
+fi
+grep -Fq 'no longer eligible for a fresh installation' "$fixture/output"
+if bash "$fixture/INSTALL-NEXVARY.sh" --managed-only "--upgrade-from=$target" \
+    --domain=pbx.example.test > "$fixture/output" 2>&1; then
+  printf '%s\n' 'Native installer ignored a stale upgrade revision.' >&2
+  exit 1
+fi
+grep -Fq 'changed before the upgrade lock was acquired' "$fixture/output"
+
+# Restore the approved files only when the affected services are stopped.
+cp "$app/.env" "$snapshot/.env"
+printf '# rollback fixture\n' >> "$snapshot/.env"
+(cd "$snapshot" && sha256sum ./.env ./source-revision > SHA256SUMS)
+mkdir "$fixture/bin"
+cat > "$fixture/bin/systemctl" <<'SYSTEMCTL'
+#!/usr/bin/env bash
+printf '%s\n' "${UNIT_STATE:-active}"
+SYSTEMCTL
+chmod +x "$fixture/bin/systemctl"
+export PATH="$fixture/bin:$PATH"
+reject 'authorized maintenance window' --rollback "--snapshot=$snapshot"
+export UNIT_STATE=inactive
+run --rollback "--snapshot=$snapshot"
+grep -Fxq '# rollback fixture' "$app/.env"
+
+printf '%s\n' 'Unified installer inventory, admission, delegation, and rollback passed.'

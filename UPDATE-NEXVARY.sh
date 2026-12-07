@@ -28,6 +28,8 @@ MANIFEST_PATH=''
 SIGNATURE_PATH=''
 DOMAIN_ARG=''
 UPGRADE_FROM=''
+EXPECTED_TARGET=''
+CHECK_ONLY=false
 EXTRA_ARGS=()
 
 for _arg in "$@"; do
@@ -37,12 +39,16 @@ for _arg in "$@"; do
     --manifest=*)     MANIFEST_PATH="${_arg#*=}" ;;
     --signature=*)    SIGNATURE_PATH="${_arg#*=}" ;;
     --domain=*)       DOMAIN_ARG="$_arg" ;;
+    --target=*)       EXPECTED_TARGET="${_arg#*=}" ;;
+    --check-only)     CHECK_ONLY=true ;;
+    --managed-only)   EXTRA_ARGS+=("$_arg") ;;
     --upgrade-from=*) UPGRADE_FROM="${_arg#*=}" ;;
     --https=*|--certbot-email=*|--sw-token=*|--skip-freeswitch|--reuse-cert|--verbose|--yes)
       EXTRA_ARGS+=("$_arg") ;;
     --help|-h)
       printf 'Usage: sudo bash UPDATE-NEXVARY.sh --bundle=<tarball> --upgrade-from=<sha> [--domain=<fqdn>]\n'
       printf '  Signed updates: --manifest=<file> --signature=<file>\n'
+      printf '  --check-only validates the archive without running the installer.\n'
       printf '  Legacy updates: --sha256=<trusted SHA-256>\n'
       exit 0 ;;
     *)
@@ -84,7 +90,7 @@ fi
 # ── Require --upgrade-from ────────────────────────────────────────────────────
 if [[ -z "$UPGRADE_FROM" ]]; then
   printf '[ERROR] --upgrade-from=<sha> is required.\n' >&2
-  _installed="$(cat /etc/nexvary/installed_revision 2>/dev/null | tr -d '[:space:]' || echo '')"
+  _installed="$({ tr -d '[:space:]' </etc/nexvary/installed_revision; } 2>/dev/null || true)"
   if [[ -n "$_installed" ]]; then
     printf '  Currently installed: %s\n' "$_installed" >&2
     printf '  Add: --upgrade-from=%s\n' "$_installed" >&2
@@ -98,9 +104,14 @@ if [[ ! "$UPGRADE_FROM" =~ ^[a-f0-9]{40}$ ]]; then
   exit 1
 fi
 
+if [[ -n "$EXPECTED_TARGET" && ! "$EXPECTED_TARGET" =~ ^[a-f0-9]{40}$ ]]; then
+  printf '[ERROR] --target must be a 40-character commit SHA.\n' >&2
+  exit 1
+fi
+
 # ── Verify installed SHA matches --upgrade-from ───────────────────────────────
-_installed="$(cat /etc/nexvary/installed_revision 2>/dev/null | tr -d '[:space:]' || echo '')"
-if [[ "$_installed" != "$UPGRADE_FROM" && ( -n "$_installed" || "$SIGNED_UPDATE" == true ) ]]; then
+_installed="$({ tr -d '[:space:]' </etc/nexvary/installed_revision; } 2>/dev/null || true)"
+if [[ "$_installed" != "$UPGRADE_FROM" && ( -n "$_installed" || "$SIGNED_UPDATE" == true || -n "$EXPECTED_TARGET" ) ]]; then
   printf '[ERROR] Version mismatch:\n' >&2
   printf '  Installed    : %s\n' "$_installed" >&2
   printf '  --upgrade-from: %s\n' "$UPGRADE_FROM" >&2
@@ -145,9 +156,11 @@ trusted_update_file() {
 if $SIGNED_UPDATE; then
   trusted_update_file "$PUBLISHER_KEY" || update_error 'The configured publisher key is missing or has unsafe ownership or permissions.'
   [[ -f "$MANIFEST_PATH" && -f "$SIGNATURE_PATH" ]] || update_error '--manifest and --signature are both required for signed updates.'
-  install -d -o root -g root -m 0750 /run/nexvary
-  exec 8>>/run/nexvary/update.lock
-  flock -n 8 || update_error 'Another signed update is running.'
+  if ! $CHECK_ONLY; then
+    install -d -o root -g root -m 0750 /run/nexvary
+    exec 8>>/run/nexvary/update.lock
+    flock -n 8 || update_error 'Another signed update is running.'
+  fi
   [[ "$(tr -d '[:space:]' </etc/nexvary/installed_revision)" == "$INSTALLED_REVISION" ]] ||
     update_error 'The installed revision changed before the signed update acquired its lock.'
 
@@ -190,9 +203,6 @@ if [[ "$actual_digest" != "${BUNDLE_SHA256,,}" ]]; then
   exit 1
 fi
 
-LOG=$(mktemp "/var/log/nexvary-update-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
-exec > >(tee -a "$LOG") 2>&1
-
 printf '[INFO] Verified bundle SHA-256. Unpacking %s\n' "$BUNDLE_PATH"
 mkdir "$WORK_DIR/bundle"
 tar -xzf "$WORK_DIR/archive.tar.gz" -C "$WORK_DIR/bundle" --strip-components=1 --no-same-owner --no-same-permissions
@@ -208,9 +218,27 @@ if [[ ! -f "$INSTALLER" ]]; then
   exit 1
 fi
 
+if [[ -n "$EXPECTED_TARGET" ]] || $SIGNED_UPDATE; then
+  marker="$WORK_DIR/bundle/installer/RELEASE"
+  [[ -f "$marker" && ! -L "$marker" ]] || update_error 'The bundle has no regular release marker.'
+  bundle_revision=$(<"$marker")
+  [[ -z "$EXPECTED_TARGET" || "$bundle_revision" == "$EXPECTED_TARGET" ]] ||
+    update_error 'The installer revision does not match the expected target.'
+  if $SIGNED_UPDATE; then
+    [[ "$bundle_revision" == "$target_revision" ]] ||
+      update_error 'The installer revision does not match the signed target.'
+  fi
+fi
+
+if $CHECK_ONLY; then
+  printf '[INFO] Upgrade archive verified. No installer was run.\n'
+  exit 0
+fi
+
+LOG=$(mktemp "/var/log/nexvary-update-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
+exec > >(tee -a "$LOG") 2>&1
+
 if $SIGNED_UPDATE; then
-  [[ "$(cat "$WORK_DIR/bundle/installer/RELEASE" 2>/dev/null)" == "$target_revision" ]] ||
-    update_error 'The installer revision does not match the signed target.'
   # Keep the highest admitted sequence even when an installer fails. The exact
   # same archive can be retried after rollback without authorizing an older one.
   sequence_stage=$(mktemp /etc/nexvary/.update-sequence-XXXXXX)

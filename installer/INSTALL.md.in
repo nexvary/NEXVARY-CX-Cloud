@@ -37,7 +37,7 @@ Build dependencies are installed automatically.
 If you have a SignalWire FOSS token, pass it to skip the source build:
 
 ```bash
-sudo NX_SW_TOKEN=your_token bash INSTALL-NEXVARY.sh --domain=your.domain.com
+sudo NX_SW_TOKEN=your_token bash ./install-cx.sh --install --domain=your.domain.com
 ```
 
 ## Existing Let's Encrypt certificate
@@ -47,7 +47,7 @@ reuses it automatically when `--domain=` matches the certificate's domain name.
 No new certificate is requested and no Certbot flags are needed:
 
 ```bash
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com
+sudo bash ./install-cx.sh --install --domain=your.domain.com
 ```
 
 The installer detects `/etc/letsencrypt/live/your.domain.com/fullchain.pem`,
@@ -55,47 +55,27 @@ writes both a port-80 redirect and a port-443 TLS server block, and sets
 `APP_URL=https://your.domain.com` in the application `.env`.
 Automatic renewal via certbot's systemd timer or cron job is preserved.
 
-## Quick install
+## Inspect the host and plan the deployment
+
+Run these commands from the verified bundle on the authorized host.
 
 ```bash
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com
+sudo bash ./install-cx.sh --check
+sudo bash ./install-cx.sh --status
 ```
 
-The installer will:
-1. Detect your OS and verify prerequisites
-2. Install PHP 8.3, Node.js 22, PostgreSQL 16, Redis, Nginx
-3. Build FreeSWITCH v1.10.11 from source (or use SignalWire repo if token set)
-4. Fetch and deploy commit `${COMMIT_SHA}` from GitHub
-5. Run database migrations
-6. Configure Nginx (HTTP-only, or HTTPS if certificate detected)
-7. Configure systemd services and queue workers
-8. Print the setup wizard URL
+For an existing deployment, use the [Work handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
+to identify the installed revision, rehearse the authenticated update, and
+protect the database and configuration. The handoff also covers backup,
+verification, limited service repair, and recovery.
 
-## Upgrading an existing installation
-
-Use the updater from a trusted checkout. Obtain the new archive's SHA-256 from
-the release publisher or approved build record and pass the currently installed
-Git revision as `--upgrade-from`.
+For a host classified as fresh with an approved domain, preview and then run
+the native installer.
 
 ```bash
-# Find the currently installed SHA:
-cat /etc/nexvary/installed_revision
-
-# Verify and run the update:
-sudo bash UPDATE-NEXVARY.sh --bundle=<new-bundle.tar.gz> --sha256=<trusted-digest> \
-  --domain=your.domain.com --upgrade-from=<installed-sha>
+sudo bash ./install-cx.sh --dry-run --for=install --domain=your.domain.com
+sudo bash ./install-cx.sh --install --domain=your.domain.com
 ```
-
-The installer will fail with a clear version-mismatch error if the installed
-SHA does not match what `--upgrade-from` specifies, or if the flag is omitted.
-
-An existing installation with local PostgreSQL is backed up before package or configuration changes.
-The installer prints the private snapshot path under `/var/backups/nexvary`.
-If a migration fails, keep that snapshot and record the database migration state
-before attempting recovery. The configuration rollback helper in
-`installer/lib/detect.sh` restores the application and FreeSWITCH files from the
-specified snapshot. Verify its PostgreSQL archive and restore to an isolated
-database before changing the live deployment. Validate application and telephony services after restoring.
 
 ## Post-install verification
 

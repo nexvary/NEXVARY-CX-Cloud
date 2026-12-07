@@ -43,7 +43,10 @@ nx_dump_native_postgresql() {
     printf 'fixture dump\n' > "$3"
     printf '160016\n'
 }
-database_snapshot="$(nx_backup_config_before_upgrade "$backup_root" "$fs_config" yes)"
+printf -v snapshot_revision '%040d' 7
+database_snapshot="$(nx_backup_config_before_upgrade "$backup_root" "$fs_config" yes "$snapshot_revision")"
+test "$(<"$database_snapshot/source-revision")" = "$snapshot_revision"
+grep -Fq './source-revision' "$database_snapshot/SHA256SUMS"
 test "$(<"$database_snapshot/postgres-server-version")" = 160016
 grep -Fq './database.dump' "$database_snapshot/SHA256SUMS"
 (cd "$database_snapshot" && sha256sum --check --strict --quiet SHA256SUMS)

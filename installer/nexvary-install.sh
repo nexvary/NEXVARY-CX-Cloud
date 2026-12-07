@@ -62,6 +62,7 @@ if [[ "${1:-}" == 'install' ]]; then
   shift
 fi
 
+deployment_guard=''
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -73,6 +74,9 @@ for arg in "$@"; do
     --yes)             export NX_YES='1' ;;
     --ref=*)           export NX_INSTALL_REF="${arg#*=}" ;;
     --upgrade-from=*)  export NX_UPGRADE_FROM="${arg#*=}" ;;
+    --fresh-only|--managed-only)
+      [[ -z "$deployment_guard" ]] || { printf 'Supply only one deployment guard.\n' >&2; exit 1; }
+      deployment_guard="$arg" ;;
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
     --help|-h)
       printf "Usage: sudo nexvary install [OPTIONS]\n"
@@ -97,6 +101,29 @@ nx_require_root
 install -d -o root -g root -m 0750 /run/nexvary
 exec 9>>/run/nexvary/install.lock
 flock -n 9 || nx_fatal "Another NEXVARY installation is already running."
+
+# shellcheck source=installer/lib/nginx.sh
+source "${INSTALLER_LIB}/nginx.sh"
+
+existing_tls_directory=''
+if [[ -n "$deployment_guard" ]]; then
+  # shellcheck source=installer/lib/operations.sh
+  source "${INSTALLER_LIB}/operations.sh"
+  nx_op_probe /
+  if [[ "$deployment_guard" == --fresh-only ]]; then
+    [[ "$NX_OP_LAYOUT" == fresh ]] || nx_fatal "The deployment is no longer eligible for a fresh installation."
+  else
+    [[ "$NX_OP_LAYOUT" == native && "$NX_OP_REVISION" == "${NX_UPGRADE_FROM:-}" &&
+       "$NX_OP_DOMAIN" == "${NX_DOMAIN:-}" ]] || nx_fatal "The native deployment changed before the upgrade lock was acquired."
+    if [[ "$NX_OP_SCHEME" == https ]]; then
+      [[ "${NX_HTTPS:-}" == existing-cert ]] || nx_fatal "The existing TLS configuration must be preserved."
+      existing_tls_directory=$(nx_native_tls_directory "$NX_OP_DOMAIN") ||
+        nx_fatal "The existing HTTPS configuration requires operator review."
+    else
+      [[ -z "${NX_HTTPS:-}" ]] || nx_fatal "The existing HTTP configuration changed."
+    fi
+  fi
+fi
 
 # Keep verbose installer output private to the administrator.
 INSTALLER_LOG=$(mktemp "/var/log/nexvary-install-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
@@ -146,7 +173,7 @@ if [[ "$NX_EXISTING_INSTALL" == 'yes' ]]; then
     -f "$NX_EXISTING_APP_DIR/storage/installed" ]]; then
     _backup_database=yes
   fi
-  NX_PRE_UPGRADE_BACKUP="$(nx_backup_config_before_upgrade /var/backups/nexvary "$(nx_upgrade_freeswitch_configuration)" "$_backup_database")" ||
+  NX_PRE_UPGRADE_BACKUP="$(nx_backup_config_before_upgrade /var/backups/nexvary "$(nx_upgrade_freeswitch_configuration)" "$_backup_database" "${NX_OP_REVISION:-}")" ||
     nx_fatal "Aborting the upgrade before changing any packages or configuration."
   unset _backup_database
   export NX_PRE_UPGRADE_BACKUP
@@ -240,14 +267,11 @@ nx_run_migrations
 
 nx_section "Phase 5 — Web Server"
 
-# shellcheck source=installer/lib/nginx.sh
-source "${INSTALLER_LIB}/nginx.sh"
-
 nx_configure_php_fpm
 
 # Auto-detect an existing Let's Encrypt certificate so the owner does not
 # need a flag when the host already has HTTPS configured.
-if [[ -z "${NX_HTTPS:-}" && -n "${NX_DOMAIN:-}" ]]; then
+if [[ "$deployment_guard" != --managed-only && -z "${NX_HTTPS:-}" && -n "${NX_DOMAIN:-}" ]]; then
   if nx_has_existing_certificate; then
     export NX_HTTPS='existing-cert'
     nx_info "Existing certificate detected for ${NX_DOMAIN} — reusing (pass --https=certbot to override)."
@@ -255,7 +279,7 @@ if [[ -z "${NX_HTTPS:-}" && -n "${NX_DOMAIN:-}" ]]; then
 fi
 
 case "${NX_HTTPS:-}" in
-  existing-cert) nx_configure_nginx_https ;;
+  existing-cert) nx_configure_nginx_https "$existing_tls_directory" ;;
   certbot)       nx_configure_nginx; nx_configure_https_certbot ;;
   self|selfsigned) nx_configure_https_selfsigned ;;
   *)             nx_configure_nginx ;;
