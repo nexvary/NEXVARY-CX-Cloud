@@ -37,12 +37,40 @@ server {
 
 class LegacyCleanTest(unittest.TestCase):
     def test_dedicated_vhost_changes_only_document_root_and_app_socket(self):
-        old, cert, key, rendered = clean.rewrite_site(SITE, HOST)
+        old, cert, key, rendered, upstream = clean.rewrite_site(SITE, HOST)
         self.assertEqual(old, clean.OLD[1])
+        self.assertEqual(upstream, Path('/run/php/php8.3-fpm.sock'))
         self.assertEqual(rendered, SITE.replace(str(old), str(clean.APP))
                          .replace('/run/php/php8.3-fpm.sock', clean.SOCKET))
         self.assertIn(str(cert), rendered)
         self.assertIn(str(key), rendered)
+
+    def test_custom_socket_matches_included_pool_alongside_the_default_pool(self):
+        custom = Path('/run/php/nexvary-cx-web.sock')
+        site = SITE.replace('/run/php/php8.3-fpm.sock', str(custom))
+        self.assertEqual(clean.rewrite_site(site, HOST)[-1], custom)
+        with TemporaryDirectory() as temp, patch.object(clean, 'trusted', return_value=True):
+            root = Path(temp)
+            pools = root / 'pool.d'
+            pools.mkdir()
+            main = root / 'php-fpm.conf'
+            main.write_text(f'[global]\ninclude = {pools}/*.conf\n')
+            (pools / 'www.conf').write_text('[www]\nlisten = /run/php/php8.3-fpm.sock\n')
+            (pools / 'nexvary.conf').write_text('[nexvary-cx-web]\nlisten = "/var/run/php/$pool.sock" ; existing pool\n')
+            self.assertEqual(clean.fpm_pool(main, custom), 'nexvary-cx-web')
+            (pools / 'other.conf').write_text(f'[other]\nlisten = {custom}\n')
+            with self.assertRaisesRegex(RuntimeError, 'exactly one pool'):
+                clean.fpm_pool(main, custom)
+
+    def test_requires_a_real_listening_socket_and_rejects_a_stale_path(self):
+        with TemporaryDirectory() as temp, socket.socket(socket.AF_UNIX) as listener:
+            path = Path(temp) / 'nexvary-cx-web.sock'
+            listener.bind(str(path))
+            listener.listen()
+            self.assertEqual(clean.listening_inode(path), str(os.fstat(listener.fileno()).st_ino))
+            listener.close()
+            with self.assertRaisesRegex(RuntimeError, 'live listener'):
+                clean.listening_inode(path)
 
     def test_refuses_other_www_roots_and_hosts_and_extra_fastcgi_handlers(self):
         for site in (SITE.replace('cx.erthi.org;', 'cx.erthi.org other.test;', 1),
@@ -109,7 +137,8 @@ class LegacyCleanTest(unittest.TestCase):
                 revision = 'c' * 40
                 plan = {
                     'domain': HOST, 'database': 'nexvary_cx_clean_test', 'release': revision,
-                    'php': '8.3', 'freeswitch_pid': '236', 'missing': [],
+                    'php': '8.3', 'php_socket': '/run/php/nexvary-cx-web.sock',
+                    'freeswitch_pid': '236', 'missing': [],
                     'retire': [[str(p), str(p), p.stat().st_dev, p.stat().st_ino] for p in old],
                 }
                 commands = []
@@ -146,6 +175,7 @@ class LegacyCleanTest(unittest.TestCase):
                 mocks.enter_context(patch.object(clean.os, 'getgrouplist', return_value=[800]))
                 mocks.enter_context(patch.object(clean.os, 'chown'))
                 mocks.enter_context(patch.object(clean, 'php_fpm', return_value='/usr/sbin/php-fpm8.3'))
+                mocks.enter_context(patch.object(clean, 'legacy_php', return_value={'php': '8.3'}))
                 mocks.enter_context(patch.object(clean.shutil, 'which', return_value='/usr/bin/composer'))
                 dump = mocks.enter_context(patch.object(clean.subprocess, 'run'))
                 args = (plan, site, 'original vhost', 'replacement vhost', 'fixture-esl')

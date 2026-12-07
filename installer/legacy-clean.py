@@ -2,6 +2,8 @@
 """Retire the two known CX trees and activate a separate managed-PBX app."""
 
 import argparse
+from contextlib import suppress
+import glob
 import hashlib
 import json
 import os
@@ -117,13 +119,87 @@ def rewrite_site(config, domain):
     replacement = re.sub(r'(?m)^(\s*fastcgi_pass\s+)' + re.escape(passes[0]) + r'(;)',
                          lambda m: m[1] + 'unix:' + SOCKET + m[2], replacement)
     require(not any(str(path) in replacement for path in OLD), 'A residual old application path needs review.')
-    return eligible[roots[0]], Path(certificates[0]), Path(keys[0]), replacement
+    return eligible[roots[0]], Path(certificates[0]), Path(keys[0]), replacement, Path(passes[0][5:])
 
 
 def php_fpm(php):
     path = Path(f'/usr/sbin/php-fpm{php}')
     require(path.is_file() and trusted(path), 'The compatible PHP-FPM runtime must already serve the legacy site.')
     return str(path)
+
+
+def listening_inode(socket_path):
+    require(stat.S_ISSOCK(socket_path.stat().st_mode), 'The Nginx PHP upstream is not a Unix socket.')
+    target = socket_path.resolve()
+    inodes = []
+    for line in Path('/proc/net/unix').read_text(errors='surrogateescape').splitlines()[1:]:
+        fields = line.split(maxsplit=7)
+        if (len(fields) == 8 and fields[4:6] == ['0001', '01'] and int(fields[3], 16) & 0x10000
+                and fields[7].startswith('/') and Path(fields[7]).resolve() == target):
+            inodes.append(fields[6])
+    require(len(inodes) == 1, 'The Nginx PHP socket needs exactly one live listener.')
+    return inodes[0]
+
+
+def fpm_pool(config, socket_path):
+    listeners = {}
+    section = 'global'
+
+    def read(path, depth=0):
+        nonlocal section
+        require(depth < 15 and path.is_file() and trusted(path), 'The active PHP-FPM configuration is not trusted.')
+        for line in path.read_text().splitlines():
+            line = line.partition(';')[0].strip()
+            if line.startswith('[') and line.endswith(']'):
+                section = line[1:-1]
+                continue
+            name, _, value = line.partition('=')
+            value = value.strip().strip('"\'')
+            if name.strip() == 'include':
+                require(value.startswith('/') and '$' not in value, 'The active PHP-FPM include needs an absolute path.')
+                for match in sorted(glob.glob(value)):
+                    if not Path(match).is_dir():
+                        read(Path(match), depth + 1)
+            if name.strip() == 'listen' and section.lower() != 'global':
+                listeners[section.lower()] = (section, value.replace('$pool', section))
+
+    read(config)
+    target = socket_path.resolve()
+    matches = [pool for pool, listen in listeners.values() if listen.startswith('/') and Path(listen).resolve() == target]
+    require(len(matches) == 1, 'The Nginx PHP socket must match exactly one pool in the active PHP-FPM configuration.')
+    return matches[0]
+
+
+def legacy_php(socket_path):
+    require(socket_path.exists(), 'The configured Nginx PHP socket does not exist.')
+    inode = listening_inode(socket_path)
+    masters = []
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            php = re.fullmatch(r'/usr/sbin/php-fpm(8\.[34])', os.readlink(process / 'exe'))
+            if not php:
+                continue
+            title = (process / 'cmdline').read_bytes().split(b'\0', 1)[0].decode(errors='surrogateescape')
+            master = re.fullmatch(r'php-fpm: master process \((/[^\n]+)\)', title)
+            if not master:
+                continue
+            for fd in (process / 'fd').iterdir():
+                with suppress(FileNotFoundError):
+                    if os.readlink(fd) == f'socket:[{inode}]':
+                        masters.append((process.name, php[1], Path(master[1])))
+                        break
+        except OSError:
+            continue
+    require(len(masters) == 1, 'The Nginx PHP socket needs one supported PHP-FPM master (8.3 or 8.4).')
+    pid, php, config = masters[0]
+    php_fpm(php)
+    service = run('systemctl', 'whoami', pid).strip()
+    require(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service', service), 'The PHP-FPM master is not managed by a system service.')
+    require(run('systemctl', 'show', '--property=MainPID', '--value', service).strip() == pid,
+            'The serving PHP-FPM master does not match the system service MainPID.')
+    run('systemctl', 'is-active', '--quiet', service)
+    return dict(php=php, php_service=service, php_pid=pid, php_socket=str(socket_path),
+                php_socket_inode=inode, php_pool=fpm_pool(config, socket_path))
 
 
 def check_dependencies(php):
@@ -178,10 +254,8 @@ def inventory(domain, database, revision):
     require(vhost in (site, Path('/etc/nginx/sites-available') / domain)
             and vhost.is_file() and trusted(vhost), 'The Nginx site is not a trusted dedicated virtual host.')
     original = vhost.read_text()
-    socket_version = re.search(r'fastcgi_pass\s+unix:/(?:var/)?run/php/php(8\.[34])-fpm\.sock;', original)
-    php = socket_version[1] if socket_version else '8.4'
-    php_fpm(php)
-    active, cert, key, replacement = rewrite_site(original, domain)
+    active, cert, key, replacement, upstream = rewrite_site(original, domain)
+    php = legacy_php(upstream)
     require(all(p.is_file() and trusted(p) for p in (cert, key)), 'The current TLS certificate or key is untrusted.')
     require('does match certificate' in run('openssl', 'x509', '-in', str(cert), '-noout', '-checkhost', domain),
             'The current TLS certificate does not cover the requested host.')
@@ -216,11 +290,11 @@ def inventory(domain, database, revision):
         members.append([str(path), str(path.resolve()), st.st_dev, st.st_ino, st.st_mtime_ns])
     freeswitch_pid = run('systemctl', 'show', '--property=MainPID', '--value', 'freeswitch').strip()
     require(freeswitch_pid.isdecimal() and int(freeswitch_pid) > 0, 'The FreeSWITCH service PID could not be verified.')
-    plan = dict(php=php, freeswitch_pid=freeswitch_pid, profile='debian13-legacy-fusionpbx', domain=domain, database=database,
+    plan = dict(**php, freeswitch_pid=freeswitch_pid, profile='debian13-legacy-fusionpbx', domain=domain, database=database,
                 retained_database=OLD_DB, release=revision, retire=members, site=str(vhost),
                 site_sha256=hashlib.sha256(original.encode()).hexdigest(),
-                certificate_sha256=hashlib.sha256(cert.read_bytes()).hexdigest(), missing=check_dependencies(php),
-                retained_services=['freeswitch', 'fusionpbx', 'postgresql', 'nginx'])
+                certificate_sha256=hashlib.sha256(cert.read_bytes()).hexdigest(), missing=check_dependencies(php['php']),
+                retained_services=['freeswitch', 'fusionpbx', 'postgresql', 'nginx', php['php_service']])
     return plan, vhost, original, replacement, legacy['FREESWITCH_ESL_PASSWORD']
 
 
@@ -363,6 +437,9 @@ WantedBy=multi-user.target
         execute('systemctl', 'daemon-reload')
         execute('systemctl', 'enable', '--now', UNIT)
         require(vhost.read_text() == original, 'The live virtual host changed. Review it before cutover.')
+        current_php = legacy_php(Path(plan['php_socket']))
+        require(all(plan[key] == value for key, value in current_php.items()),
+                'The legacy PHP-FPM service or pool changed during preparation.')
         check_legacy_writers()
         probe_esl(password)
         require(all(path.lstat().st_ino == member[3] and path.lstat().st_dev == member[2]
