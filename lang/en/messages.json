@@ -22,6 +22,37 @@
     "copy": "Copy",
     "never": "Never"
   },
+  "queue_page": {
+    "title": "Call queues",
+    "create": "New queue",
+    "edit": "Edit queue",
+    "view": "View queue",
+    "name": "Queue name",
+    "extension": "Extension",
+    "timeout": "Timeout (seconds)",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "status": "Status",
+    "actions": "Actions",
+    "empty": "No queues configured.",
+    "previous": "Previous page",
+    "next": "Next page",
+    "edit_named": "Edit {{name}}",
+    "delete_named": "Delete {{name}}",
+    "delete_body": "Calls will no longer be routed to this queue.",
+    "deleting": "Deleting…",
+    "retry": "Retry deletion",
+    "delete_failed": "The queue could not be deleted. Try again.",
+    "presence_failed": "The agent’s queue availability could not be saved. Try again.",
+    "back": "Back to queues",
+    "strategy": {
+      "ring-all": "Ring all",
+      "round-robin": "Round robin",
+      "least-calls": "Least calls",
+      "random": "Random",
+      "managed-longest-idle": "Managed agents, longest idle first"
+    }
+  },
   "agents_page": {
     "title": "Call agents",
     "add": "Add agent",

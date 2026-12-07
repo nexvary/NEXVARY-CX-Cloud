@@ -140,9 +140,10 @@ it('keeps platform queue and agent actions within the selected organization', fu
     $this->patch(route('pbx.queues.update', $queue), $queueData)->assertRedirect();
     $this->patchJson(route('pbx.queues.agent-availability', [$queue, $foreignAgent]), ['available' => true])
         ->assertNotFound();
-    $this->patch(route('pbx.queues.agent-availability', [$queue, $agent]), ['available' => true])->assertRedirect();
+    $this->patchJson(route('pbx.queues.agent-availability', [$queue, $agent]), ['available' => true])
+        ->assertOk()->assertJsonPath('available', true);
     $this->postJson(route('pbx.agents.set-status', $agent), ['status' => 'on_break'])->assertOk();
-    $this->delete(route('pbx.queues.destroy', $queue))->assertRedirect();
+    $this->deleteJson(route('pbx.queues.destroy', $queue))->assertOk()->assertJsonPath('id', $queue->id);
     $this->delete(route('pbx.agents.destroy', $agent))->assertRedirect();
     $this->assertDatabaseHas('call_queues', ['id' => $foreignQueue->id, 'name' => 'Support']);
     $this->assertDatabaseHas('call_agents', ['id' => $foreignAgent->id, 'status' => $foreignAgent->status]);

@@ -9,6 +9,7 @@ use App\Models\Extension;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\QueueProvisioningService;
 use App\Support\TenantContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -91,7 +92,7 @@ class CallQueueController extends Controller
                          ->with('success', __('messages.queue_updated'));
     }
 
-    public function destroy(Request $request, CallQueue $queue): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, CallQueue $queue): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $this->tenantId($request, $queue);
         DB::transaction(function () use ($queue) {
@@ -100,11 +101,15 @@ class CallQueueController extends Controller
             $queue->delete();
         });
 
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $queue->id]);
+        }
+
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_deleted'));
     }
 
-    public function setAgentAvailability(Request $request, CallQueue $queue, CallAgent $agent): \Illuminate\Http\RedirectResponse
+    public function setAgentAvailability(Request $request, CallQueue $queue, CallAgent $agent): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $tenantId = $this->tenantId($request, $queue);
         abort_unless($agent->tenant_id === $tenantId, 404);
@@ -123,7 +128,7 @@ class CallQueueController extends Controller
             $this->provisioning->provision($current);
         });
 
-        return back();
+        return $request->expectsJson() ? response()->json(['available' => $available]) : back();
     }
 
     private function syncAgentAssignments(CallQueue $queue, array $agentIds): void
