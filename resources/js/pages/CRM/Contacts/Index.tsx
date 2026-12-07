@@ -2,7 +2,8 @@ import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React, { useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Users, Edit, Search, Phone, Mail } from 'lucide-react';
+import { Users, Phone, Mail } from 'lucide-react';
+import { Plus, Edit, Search } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Contact {

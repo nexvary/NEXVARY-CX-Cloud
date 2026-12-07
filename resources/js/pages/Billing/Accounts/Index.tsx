@@ -2,7 +2,8 @@ import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Plus, CreditCard, Edit } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
+import { Plus, Edit } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 import type { Account } from './Form';
 

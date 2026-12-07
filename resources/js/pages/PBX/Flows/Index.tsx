@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import axios from 'axios';
-import { ArrowDownRight, Plus } from 'lucide-react';
+import { ArrowDownRight } from 'lucide-react';
+import { Plus } from '@/components/icons/ProductIcon';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';

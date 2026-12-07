@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import axios from 'axios';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Mic, Play, Download, Trash2 } from 'lucide-react';
+import { Mic, Play } from 'lucide-react';
+import { Download, Trash2 } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 

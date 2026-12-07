@@ -1,7 +1,8 @@
 import React from 'react';
 import { Head, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, AlertTriangle, RefreshCw } from 'lucide-react';
+import { KeyRound, AlertTriangle } from 'lucide-react';
+import { RefreshCw } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {

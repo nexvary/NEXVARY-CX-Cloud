@@ -1,7 +1,8 @@
 import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { Plus, BarChart3, Edit } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
+import { Plus, Edit } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 

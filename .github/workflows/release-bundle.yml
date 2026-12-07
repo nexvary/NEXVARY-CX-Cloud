@@ -164,7 +164,9 @@ jobs:
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
           cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
           cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
-          cp docs/design/ICON-DESIGN-SYSTEM.md "${BUNDLE_DIR}/docs/design/"
+          cp docs/design/{ICON-DESIGN-SYSTEM,FIELD-007-VISUAL-EVIDENCE,FIELD-008-INTEGRATION}.md "${BUNDLE_DIR}/docs/design/"
+          cp docs/engineering/FIELD-DEFECT-REMEDIATION.md "${BUNDLE_DIR}/docs/engineering/"
+          install -D -m 0644 public/licenses/FONT-AWESOME-BRANDS.txt "${BUNDLE_DIR}/public/licenses/FONT-AWESOME-BRANDS.txt"
           install -D -m 0644 resources/js/components/icons/assets/LICENSE \
             "${BUNDLE_DIR}/resources/js/components/icons/assets/LICENSE"
           install -D -m 0644 resources/fonts/amiri/OFL.txt "${BUNDLE_DIR}/resources/fonts/amiri/OFL.txt"
@@ -336,12 +338,13 @@ jobs:
           done
 
   publish-legacy-engineering:
-    name: Publish the approved legacy engineering prerelease
+    name: Publish the approved engineering prerelease
     if: >-
       github.repository == 'nexvary/NEXVARY-CX-Cloud' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/feature/cx-engineering-integration' &&
-      github.event.head_commit.message == 'Publish Debian 13 legacy FusionPBX engineering bundle'
+      (github.event.head_commit.message == 'Publish Debian 13 legacy FusionPBX engineering bundle' ||
+       github.event.head_commit.message == 'Package FIELD-007 and FIELD-008 engineering review')
     needs: [bundle, verify]
     runs-on: ubuntu-24.04
     permissions:
@@ -357,9 +360,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ needs.bundle.outputs.commit_sha }}
           BUNDLE: ${{ needs.bundle.outputs.bundle_dir }}
+          COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
         run: |
           cd download
           sha256sum --check --strict "${BUNDLE}.tar.gz.sha256"
+          if [[ "$COMMIT_SUBJECT" == 'Package FIELD-007 and FIELD-008 engineering review' ]]; then
+            {
+              echo 'Engineering review for FIELD-007 and the connected FIELD-008 components.'
+              echo 'The installed-host update runner and signing and rollback gates are documented in the integration matrix.'
+              echo
+              cat "${BUNDLE}.tar.gz.sha256"
+              echo
+              echo 'See docs/engineering/FIELD-DEFECT-REMEDIATION.md inside the archive.'
+            } > notes.md
+            gh release create "field-review-engineering-${SHA:0:7}" --target "$SHA" \
+              --title "FIELD-007 and FIELD-008 engineering review ${SHA:0:7}" \
+              --prerelease --latest=false --notes-file notes.md \
+              "${BUNDLE}.tar.gz" "${BUNDLE}.tar.gz.sha256"
+            exit
+          fi
           {
             echo 'Engineering prerelease for the explicit Debian 13 legacy FusionPBX clean profile.'
             echo 'Review and approve the generated host inventory before the cutover.'

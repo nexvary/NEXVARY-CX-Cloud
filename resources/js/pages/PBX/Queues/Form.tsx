@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Head, useForm, Link, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Save, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
 

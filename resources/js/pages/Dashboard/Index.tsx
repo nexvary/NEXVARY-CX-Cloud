@@ -1,9 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import {
-    Plus, ChevronRight,
-    Server, Database, Radio, ArrowRight, ArrowLeft,
-} from 'lucide-react';
+import { ChevronRight, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Plus } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
 
@@ -188,8 +186,8 @@ const SipPanel: React.FC<{ trunks: Trunk[] | null; services: Services }> = ({ tr
                 {/* Quick nav */}
                 <div className="border-t" style={{ borderColor: 'var(--nx-border)' }}>
                     {[
-                        { label: t('dashboard.inbound_numbers'), href: '/pbx/dids' },
-                        { label: t('dashboard.outbound_routes_link'), href: '/pbx/outbound-routes' },
+                        { label: t('dashboard.inbound_numbers'), href: '/pbx/dids', icon: 'inbound' as const },
+                        { label: t('dashboard.outbound_routes_link'), href: '/pbx/outbound-routes', icon: 'outbound' as const },
                     ].map(item => (
                         <Link
                             key={item.href}
@@ -197,7 +195,7 @@ const SipPanel: React.FC<{ trunks: Trunk[] | null; services: Services }> = ({ tr
                             className="flex items-center justify-between px-4 py-2 text-xs transition-colors hover:bg-nx-card"
                             style={{ color: 'var(--nx-text-secondary)', borderBottom: '1px solid var(--nx-border)' }}
                         >
-                            <span>{item.label}</span>
+                            <span className="flex items-center gap-1.5"><ProductIcon name={item.icon} size={16} />{item.label}</span>
                             <NavArrow className="w-3 h-3" />
                         </Link>
                     ))}
@@ -215,17 +213,17 @@ const SipPanel: React.FC<{ trunks: Trunk[] | null; services: Services }> = ({ tr
                     </span>
                 </div>
                 <div className="p-4 flex flex-col gap-3">
-                    {[
-                        { icon: Radio, label: 'FreeSWITCH', ok: services.freeswitch },
-                        { icon: Database, label: 'PostgreSQL', ok: services.database },
-                        { icon: Server, label: 'Redis', ok: services.redis },
-                    ].map(({ icon: Icon, label, ok }) => (
+                    {([
+                        { icon: 'telephony', label: 'FreeSWITCH', ok: services.freeswitch },
+                        { icon: 'database', label: 'PostgreSQL', ok: services.database },
+                        { icon: 'memory', label: 'Redis', ok: services.redis },
+                    ] satisfies { icon: ProductIconName; label: string; ok: boolean }[]).map(({ icon, label, ok }) => (
                         <div key={label} className="flex items-center gap-3">
                             <div
                                 className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                                 style={{ background: ok ? 'var(--nx-green-muted)' : 'rgba(224,32,32,0.1)' }}
                             >
-                                <Icon className="w-4 h-4" style={{ color: ok ? 'var(--nx-green)' : 'var(--nx-error)' }} />
+                                <ProductIcon name={icon} size={18} />
                             </div>
                             <span className="flex-1 text-sm" style={{ color: 'var(--nx-text-primary)' }}>{label}</span>
                             <span className="text-xs" style={{ color: 'var(--nx-text-secondary)' }}>
@@ -320,7 +318,8 @@ export default function Dashboard({ fusionPbx, organization_selected, stats, pbx
         <AppLayout title={t('dashboard.title')}>
             {/* Platform title */}
             <div className="mx-4 mt-4 mb-5 sm:mx-6 sm:mt-6">
-                <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
+                <h1 className="flex items-center gap-2 text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
+                  <ProductIcon name="dashboard" size={24} />
                     {t('dashboard.platform_title')}
                 </h1>
                 <div className="flex flex-wrap gap-4 mt-2 text-xs" style={{ color: 'var(--nx-text-muted)' }}>

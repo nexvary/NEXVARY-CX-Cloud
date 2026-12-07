@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { Plus, ArrowLeftRight, Edit } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
+import { Plus, Edit } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface NumberTranslation {

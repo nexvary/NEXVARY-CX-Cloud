@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { Head, router, usePage } from '@inertiajs/react';
-import { Smartphone, RefreshCw, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
+import { Smartphone, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
+import { RefreshCw } from '@/components/icons/ProductIcon';
 import PbxDeleteDialog from '@/components/PbxDeleteDialog';
 import AppLayout from '@/layouts/AppLayout';
 

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { MessageSquare, Send, Plus, Search } from 'lucide-react';
+import { MessageSquare, Send } from 'lucide-react';
+import { Plus, Search } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Message {

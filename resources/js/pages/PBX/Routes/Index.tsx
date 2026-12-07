@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, GitBranch, Edit, Trash2 } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
+import { Plus, Edit, Trash2 } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 import PbxDeleteDialog from '@/components/PbxDeleteDialog';
 

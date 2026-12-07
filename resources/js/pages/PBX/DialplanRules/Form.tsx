@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
-import { Save, ArrowLeft, GitBranch, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, GitBranch } from 'lucide-react';
+import { Save, Plus, Trash2 } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Condition { field: string; expression: string; }

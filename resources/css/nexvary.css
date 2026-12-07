@@ -513,3 +513,49 @@
 #app-main .text-green-400 { color: var(--nx-success-text); }
 #app-main .text-blue-400 { color: #93c5fd; }
 [data-nx-theme="day"] #app-main .text-blue-400 { color: #1d4ed8; }
+
+/* NEXVARY-Design RC.3 component adapters */
+.nx-clock { display: flex; gap: .5rem; align-items: flex-start; }
+.nx-clock > div { display: grid; gap: .125rem; min-width: 0; }
+.nx-clock time { font-variant-numeric: tabular-nums; font-weight: 650; }
+.nx-clock :is(span, small) { font-size: .75rem; color: var(--nx-text-secondary); }
+.nx-clock-server { border-inline-start: 1px solid var(--nx-border); padding-inline-start: .5rem; }
+.nx-design-operations :is(.diagnostic-stack, .nx-update-center) { display: grid; gap: 1rem; }
+.nx-design-operations :is(.diagnostic-modes, .diagnostic-summary, .nx-chart-controls, h2, .developer-details) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .625rem;
+}
+.nx-design-operations :is(.developer-details, .diagnostic-evidence) dt { color: var(--nx-text-secondary); font-size: .875rem; }
+.nx-design-operations .developer-details > div { flex: 1 1 10rem; }
+.nx-design-operations :is(.nx-security-records li, .diagnostic-results li) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between;
+  padding-block: .5rem; border-block-start: 1px solid var(--nx-border);
+}
+.nx-design-operations :is(strong, .diagnostic-select span) { display: inline-flex; align-items: center; gap: .375rem; }
+.nx-design-operations :is(select, .icon-button, .primary-button) {
+  padding: .375rem .625rem; border: 1px solid var(--nx-border); border-radius: .5rem;
+  background: var(--nx-bg-elevated); color: var(--nx-text-primary);
+}
+.nx-design-operations :is(.icon-button, .primary-button) { display: inline-flex; align-items: center; gap: .375rem; }
+.nx-design-operations :is(.icon-button, .primary-button):disabled { opacity: .65; }
+.nx-design-operations .diagnostic-select { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.nx-design-operations .nx-update-notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.nx-design-background {
+  background: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 85%, transparent), var(--nx-bg-base)),
+    url('/images/design/nexvary-night-background-1280.webp') center top / cover fixed;
+}
+[data-nx-theme="day"] .nx-design-background {
+  background-image: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 87%, transparent), var(--nx-bg-base)),
+    url('/images/design/nexvary-day-background-1280.webp');
+}
+@media (max-width: 640px) {
+  .nx-design-background { background-attachment: scroll; background-size: auto 520px; background-repeat: no-repeat; }
+  .nx-design-background {
+    background-image: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 85%, transparent), var(--nx-bg-base)),
+      url('/images/design/nexvary-night-background-768.webp');
+  }
+  [data-nx-theme="day"] .nx-design-background {
+    background-image: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 87%, transparent), var(--nx-bg-base)),
+      url('/images/design/nexvary-day-background-768.webp');
+  }
+}

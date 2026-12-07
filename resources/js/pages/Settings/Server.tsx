@@ -1,30 +1,32 @@
 import React, { useRef, useState } from 'react';
 import { Head, router, usePoll } from '@inertiajs/react';
-import {
-  Server, Cpu, HardDrive, Database, Activity, RefreshCw,
-  CheckCircle, XCircle
-} from 'lucide-react';
+import { CheckCircle, XCircle } from 'lucide-react';
+import { ProductIcon, RefreshCw } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface HostMetrics {
-  cpu_percent: number;
+  cpu_percent: number | null;
+  uptime_seconds: number | null;
+  network: { received_bytes: number; sent_bytes: number } | null;
+  php_fpm: string | null;
+  nginx: string | null;
   load_avg: number[];
   ram_total_kb: number;
   ram_used_kb: number;
-  ram_percent: number;
+  ram_percent: number | null;
   disk_total_gb: number;
   disk_used_gb: number;
-  disk_percent: number;
+  disk_percent: number | null;
   php_version: string;
   os: string;
 }
 
 interface Metrics {
   postgresql: boolean;
-  redis: boolean;
+  redis: boolean | null;
   freeswitch: boolean;
   timestamp: string;
   host?: HostMetrics;
@@ -52,7 +54,9 @@ interface Props {
   } | null;
 }
 
-const GaugeBar: React.FC<{ label: string; value: number; total?: string }> = ({ label, value, total }) => {
+const GaugeBar: React.FC<{ label: string; value: number | null; total?: string }> = ({ label, value, total }) => {
+  const { t } = useTranslation();
+  if (value === null) return <div className="text-sm text-nx-secondary">{label} · {t('server_health.unavailable')}</div>;
   const color =
     value > 90 ? 'var(--nx-error)' :
     value > 70 ? 'var(--nx-warning)' :
@@ -124,6 +128,9 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
   }
 
   const host = metrics.host;
+  const ar = i18n.resolvedLanguage === 'ar';
+  const formatBytes = (bytes: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(bytes / 1048576) + ' MiB';
+  const formatUptime = (seconds: number) => new Intl.NumberFormat(i18n.language, { style: 'unit', unit: 'hour', maximumFractionDigits: 1 }).format(seconds / 3600);
 
   return (
     <AppLayout title={t('server_health.title')}>
@@ -149,12 +156,12 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
         {/* Service Status */}
         <div className="nx-card p-5">
           <h2 className="text-sm font-semibold text-nx-primary mb-4 flex items-center gap-2">
-            <Activity className="w-4 h-4" style={{ color: 'var(--nx-green)' }} />
+            <ProductIcon name="pulse" size={18} />
             {t('server_health.services')}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <StatusChip ok={metrics.postgresql} label="PostgreSQL" state={t(metrics.postgresql ? 'server_health.up' : 'server_health.down')} />
-            <StatusChip ok={metrics.redis} label="Redis" state={t(metrics.redis ? 'server_health.up' : 'server_health.down')} />
+            {metrics.redis !== null && <StatusChip ok={metrics.redis} label="Redis" state={t(metrics.redis ? 'server_health.up' : 'server_health.down')} />}
             <StatusChip ok={metrics.freeswitch} label="FreeSWITCH ESL" state={t(metrics.freeswitch ? 'server_health.up' : 'server_health.down')} />
           </div>
           {monitoring && <div className="mt-4 text-sm space-y-2" aria-live="polite">
@@ -187,7 +194,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
           {host && <>
             <div className="nx-card p-5 space-y-5">
               <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-                <Cpu className="w-4 h-4" style={{ color: 'var(--nx-info)' }} />
+                <ProductIcon name="memory" size={18} />
                 {t('server_health.compute')}
               </h2>
               <GaugeBar label={t('server_health.cpu')} value={host.cpu_percent} />
@@ -198,7 +205,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
 
             <div className="nx-card p-5 space-y-5">
               <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-                <Server className="w-4 h-4" style={{ color: 'var(--nx-warning)' }} />
+                <ProductIcon name="server" size={18} />
                 {t('server_health.memory')}
               </h2>
               <GaugeBar
@@ -210,7 +217,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
 
             <div className="nx-card p-5 space-y-5">
               <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-                <HardDrive className="w-4 h-4" style={{ color: 'var(--nx-info)' }} />
+                <ProductIcon name="backup" size={18} />
                 {t('server_health.storage')}
               </h2>
               <GaugeBar
@@ -224,7 +231,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
           {/* FreeSWITCH Details */}
           <div className="nx-card p-5">
             <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2 mb-4">
-              <Database className="w-4 h-4" style={{ color: 'var(--nx-green)' }} />
+              <ProductIcon name="telephony" size={18} />
               FreeSWITCH
             </h2>
             <div className="space-y-2 text-sm">
@@ -278,6 +285,21 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
             ) : null}
           </div>
         </div>
+
+        {host && <section className="nx-card p-5 space-y-3">
+          <h2 className="flex items-center gap-2 font-semibold text-nx-primary">
+            <ProductIcon name="network" size={20} />{ar ? 'بيئة التشغيل والشبكة' : 'Runtime and network'}
+          </h2>
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div><dt>{ar ? 'مدة تشغيل النظام' : 'System uptime'}</dt><dd>{host.uptime_seconds === null ? t('server_health.unavailable') : formatUptime(host.uptime_seconds)}</dd></div>
+            <div><dt>{ar ? 'إجمالي حركة الشبكة' : 'Network byte totals'}</dt><dd>{host.network
+              ? <><span>{ar ? 'الوارد' : 'Received'} <bdi>{formatBytes(host.network.received_bytes)}</bdi></span><br />
+                  <span>{ar ? 'الصادر' : 'Sent'} <bdi>{formatBytes(host.network.sent_bytes)}</bdi></span></>
+              : t('server_health.unavailable')}</dd></div>
+            <div><dt>PHP-FPM</dt><dd><bdi>{host.php_fpm ?? t('server_health.unavailable')}</bdi></dd></div>
+            <div><dt>Nginx</dt><dd><bdi>{host.nginx ?? t('server_health.unavailable')}</bdi></dd></div>
+          </dl>
+        </section>}
 
         {/* System Info */}
         {host && <div className="nx-card p-5">

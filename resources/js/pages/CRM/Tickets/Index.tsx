@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Ticket, Edit } from 'lucide-react';
+import { Ticket } from 'lucide-react';
+import { Plus, Edit } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 

@@ -1,7 +1,9 @@
+import { ProviderIcon } from '@/components/icons/ProviderIcon';
 import { useRef, useState, type FC } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
-import { Plus, Server, RefreshCw, Trash2, Edit } from 'lucide-react';
+import { Server } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, Edit } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
@@ -136,7 +138,7 @@ const TrunksIndex: FC<Props> = ({ trunks }) => {
                     <Link href={`/pbx/trunks/${trunk.id}`} className="font-medium text-nx-primary underline underline-offset-2">
                       {trunk.name}
                     </Link>
-                    <div className="text-xs text-nx-muted mt-0.5">{trunk.provider}</div>
+                    <div className="flex items-center gap-2 text-xs text-nx-muted mt-0.5"><ProviderIcon provider={trunk.provider} />{trunk.provider}</div>
                   </td>
                   <td className="font-mono text-sm">
                     {trunk.sip_host}:{trunk.sip_port}

@@ -1,24 +1,16 @@
 import React from 'react';
 import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { GitBranch, Globe, Code2, Package, ExternalLink, Terminal, BookOpen } from 'lucide-react';
+import { Code2, Package, ExternalLink, Terminal, BookOpen } from 'lucide-react';
+import { ProductIcon, SocialIcon, type SocialBrand } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
-const links = [
-  {
-    icon: Globe,
-    label: 'Official Website',
-    href: 'https://nexvary.com',
-    display: 'nexvary.com',
-    color: 'var(--nx-green)',
-  },
-  {
-    icon: GitBranch,
-    label: 'GitHub Repository',
-    href: 'https://github.com/nexvary/NEXVARY-CX-Cloud',
-    display: 'github.com/nexvary/NEXVARY-CX-Cloud',
-    color: 'var(--nx-silver)',
-  },
+const links: { brand?: SocialBrand; href: string; display: string }[] = [
+  { href: 'https://nexvary.com', display: 'nexvary.com' },
+  { brand: 'github', href: 'https://github.com/nexvary/NEXVARY-CX-Cloud', display: 'GitHub' },
+  { brand: 'facebook', href: 'https://www.facebook.com/share/14p9krEn5ij/', display: 'Facebook' },
+  { brand: 'youtube', href: 'https://www.youtube.com/@NexvaryInc', display: 'YouTube' },
+  { brand: 'x', href: 'https://x.com/Nexvary', display: 'X' },
 ];
 
 const techStack = [
@@ -58,7 +50,7 @@ const DeveloperPage: React.FC = () => {
           {/* Corporate Seal */}
           <div className="flex flex-col items-center gap-2 shrink-0">
             <img
-              src="/images/seal.webp"
+              src="/images/design/nexvary-corporate-seal.webp"
               alt={ar ? 'شعار شركة Nexvary Inc.' : 'Nexvary Inc. corporate seal'}
               className="w-32 h-32 rounded-full object-cover"
               style={{ boxShadow: '0 0 30px rgba(200,165,80,0.4), 0 0 60px rgba(200,165,80,0.15)' }}
@@ -86,10 +78,10 @@ const DeveloperPage: React.FC = () => {
                   style={{
                     background: 'var(--nx-bg-elevated)',
                     border: `1px solid var(--nx-border-active)`,
-                    color: link.color,
+                    color: 'var(--nx-text-primary)',
                   }}
                 >
-                  <link.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {link.brand ? <SocialIcon name={link.brand} /> : <ProductIcon name="globe" size={18} />}
                   <span className="min-w-0 break-all" dir="ltr">{link.display}</span>
                   <ExternalLink className="w-3 h-3 opacity-60 shrink-0" aria-hidden="true" />
                 </a>

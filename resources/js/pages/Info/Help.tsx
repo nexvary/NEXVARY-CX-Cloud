@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
-import { HelpCircle, Search, ChevronDown, Phone, Server, Layers, Users, CreditCard, Shield } from 'lucide-react';
+import { HelpCircle, ChevronDown, Phone, Server, Layers, Users, CreditCard, Shield } from 'lucide-react';
+import { Search } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface FAQ {

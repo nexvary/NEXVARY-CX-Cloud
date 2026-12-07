@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
-import { Plus, Smartphone, Edit, Trash2, RefreshCw, Copy } from 'lucide-react';
+import { Smartphone, Copy } from 'lucide-react';
+import { Plus, Edit, Trash2, RefreshCw } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 

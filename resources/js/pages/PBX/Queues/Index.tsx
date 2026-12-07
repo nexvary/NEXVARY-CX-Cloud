@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Users, Edit, Trash2 } from 'lucide-react';
+import { Users } from 'lucide-react';
+import { Plus, Edit, Trash2 } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { Save, Building2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface OrgProps {

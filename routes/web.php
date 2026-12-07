@@ -34,9 +34,11 @@ use App\Http\Controllers\PBX\MohController;
 use App\Http\Controllers\PBX\CallAgentController;
 use App\Http\Controllers\PBX\FeatureCodeController;
 use App\Http\Controllers\Provision\ProvisionController;
+use App\Http\Controllers\Server\OperationsController;
 use App\Http\Controllers\Server\ServerController;
 use App\Http\Controllers\SMS\SmsController;
 use App\Http\Controllers\Settings\LocaleController;
+use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\OrganizationController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Middleware\AuthenticateBrowserSession;
@@ -72,6 +74,10 @@ Route::middleware(['installed'])->group(function () {
 // ── Authenticated application ─────────────────────────────────────────────
 Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
 
+    Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
+    Route::delete('/profile/sessions/{session}', [ProfileController::class, 'revoke'])
+        ->whereUuid('session')->middleware('throttle:12,1,account-session:')->name('profile.sessions.revoke');
+    Route::get('/settings/clock', [OperationsController::class, 'clock'])->middleware('throttle:30,1,server-clock:')->name('settings.clock');
     Route::patch('/settings/preferences/locale', [LocaleController::class, 'update'])->name('settings.locale');
 
     // Dashboard
@@ -331,6 +337,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     // ── Server / Settings ─────────────────────────────────────────────────
 
     Route::prefix('settings')->name('settings.')->middleware('nexvary.admin')->group(function () {
+        Route::get('/operations', [OperationsController::class, 'index'])->name('operations');
+        Route::post('/operations/diagnostics', [OperationsController::class, 'diagnostics'])->middleware('throttle:12,1,owner-diagnostics:')->name('operations.diagnostics');
+        Route::get('/operations/releases', [OperationsController::class, 'releases'])->middleware('throttle:8,1,owner-releases:')->name('operations.releases');
         Route::get('/server', [ServerController::class, 'index'])->name('server');
         Route::post('/server/freeswitch/restart', [ServerController::class, 'restartFreeswitch'])->middleware(RequireLocalPbx::class)->name('server.fs_restart');
         Route::get('/organization', [OrganizationController::class, 'index'])->name('organization');

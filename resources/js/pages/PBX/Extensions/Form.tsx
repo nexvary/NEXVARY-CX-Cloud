@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import axios from 'axios';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';

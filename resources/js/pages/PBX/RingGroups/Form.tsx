@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Save, ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { Save, Plus, Trash2 } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Member { id?: string; number: string; timeout: number }

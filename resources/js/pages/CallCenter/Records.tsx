@@ -1,5 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
-import { ArrowDownLeft, ArrowUpRight, Download, Filter, MinusCircle, Phone, Search } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Filter, MinusCircle, Phone } from 'lucide-react';
+import { Download, Search } from '@/components/icons/ProductIcon';
 import { type FormEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';

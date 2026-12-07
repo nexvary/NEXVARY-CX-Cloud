@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
-import { Save, ArrowLeft, Smartphone } from 'lucide-react';
+import { ArrowLeft, Smartphone } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Extension { id: string; number: string; description: string | null; }

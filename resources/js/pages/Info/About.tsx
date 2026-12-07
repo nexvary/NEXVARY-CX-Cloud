@@ -1,11 +1,8 @@
 import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import {
-  Search, ChevronDown, ChevronRight,
-  Phone, Users, MessageSquare, CreditCard, Shield, Bot,
-  Download, Terminal, Settings, Globe, HelpCircle,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, Phone, Users, MessageSquare, CreditCard, Shield, Bot, Terminal, Settings, Globe, HelpCircle } from 'lucide-react';
+import { Search, Download } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 // ── Guide sections ────────────────────────────────────────────────────────────
@@ -359,7 +356,7 @@ const AboutSystem: React.FC = () => {
 
         {/* Platform footer */}
         <div className="nx-card p-5 flex items-center gap-4 flex-wrap">
-          <img src="/images/seal.webp" alt="NEXVARY Inc." className="w-10 h-10 rounded-full object-cover shrink-0"
+          <img src="/images/design/nexvary-corporate-seal.webp" alt="NEXVARY Inc." className="w-10 h-10 rounded-full object-cover shrink-0"
             style={{ boxShadow: '0 0 12px rgba(200,165,80,0.4)' }} />
           <div className="flex-1">
             <p className="text-sm font-semibold text-nx-primary">NEXVARY CX Cloud</p>

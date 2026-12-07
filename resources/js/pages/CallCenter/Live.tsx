@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import { PhoneCall, PhoneOff, Clock, RefreshCw } from 'lucide-react';
+import { PhoneCall, PhoneOff, Clock } from 'lucide-react';
+import { RefreshCw } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 

@@ -1,7 +1,9 @@
+import { ProviderIcon } from '@/components/icons/ProviderIcon';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
-import { Save, ArrowLeft, ExternalLink, Info, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Info, CheckCircle2 } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -74,13 +76,14 @@ const ProviderPill: React.FC<{ label: string; pKey: string; selected: boolean; o
             aria-pressed={selected}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all"
             style={{
-                background:   selected ? `${color}18` : 'var(--nx-bg-elevated)',
+                background:   selected ? 'var(--nx-bg-card)' : 'var(--nx-bg-elevated)',
                 borderColor:  selected ? color : 'var(--nx-border)',
                 color:        selected ? 'var(--nx-text-primary)' : 'var(--nx-text-secondary)',
-                boxShadow:    selected ? `0 0 12px ${color}30` : 'none',
+                boxShadow:    selected ? `0 0 0 1px ${color}` : 'none',
             }}
         >
-            {selected && <CheckCircle2 className="w-3.5 h-3.5" />}
+            <ProviderIcon provider={pKey} />
+            {selected && <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />}
             <span className="text-sm font-medium">{label}</span>
         </button>
     );

@@ -1,7 +1,8 @@
 import React from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { Save, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Trunk { id: string; name: string; sip_host: string; enabled: boolean }

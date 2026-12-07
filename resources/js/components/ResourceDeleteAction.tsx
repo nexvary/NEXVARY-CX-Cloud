@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
+import { Trash2 } from '@/components/icons/ProductIcon';
 import { useTranslation } from 'react-i18next';
 import PbxDeleteDialog from '@/components/PbxDeleteDialog';
 

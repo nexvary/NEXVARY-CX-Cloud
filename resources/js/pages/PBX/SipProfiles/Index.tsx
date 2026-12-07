@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import { Plus, Settings, Edit, Zap, ZapOff } from 'lucide-react';
+import { Settings, Zap, ZapOff } from 'lucide-react';
+import { Plus, Edit } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface SipProfile {
