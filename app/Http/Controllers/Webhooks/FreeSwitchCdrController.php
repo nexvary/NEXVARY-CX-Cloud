@@ -95,28 +95,39 @@ class FreeSwitchCdrController extends Controller
         ];
 
         if ($managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
-            $heldAccount = DB::transaction(function () use ($tenant, $record, $billsec) {
+            DB::transaction(function () use ($tenant, $record, $rating) {
                 Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
                 $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
                     ->where('call_uuid', $record['uuid']);
                 $held = $reservations->first();
+                $heldAccount = $held?->billing_account_id;
+                if ($heldAccount !== null && $held->hold_released_at === null) {
+                    // Match the account-first locking order used by the rating engine.
+                    BillingAccount::forTenant($tenant->id)->whereKey($heldAccount)->lockForUpdate()->firstOrFail();
+                }
                 if ($held !== null) {
                     $record['extension_id'] = Extension::forTenant($tenant->id)->whereKey($held->extension_id)->value('id');
                     $record['destination_number'] = $held->destination;
-                    $record['billing_account_id'] = $held->billing_account_id ?? $record['billing_account_id'];
-                    $final = ['ended_at' => $record['ended_at']];
-                    if ($held->billing_account_id === null || $billsec === 0) {
-                        $final['hold_released_at'] = now();
-                    }
-                    $reservations->whereNull('ended_at')->update($final);
+                    $record['billing_account_id'] = $heldAccount ?? $record['billing_account_id'];
                 }
                 DB::table('call_records')->insertOrIgnore($record);
 
-                return $billsec > 0 && $held?->hold_released_at === null ? $held?->billing_account_id : null;
+                if ($held === null || $held->hold_released_at !== null) {
+                    return;
+                }
+
+                $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
+                    ->where('uuid', $record['uuid'])->firstOrFail(['billable_seconds', 'ended_at']);
+                $final = ['ended_at' => $saved->ended_at];
+                if ($heldAccount === null || $saved->billable_seconds === 0) {
+                    $final['hold_released_at'] = now();
+                }
+                $reservations->whereNull('hold_released_at')->update($final);
+
+                if ($heldAccount !== null && $saved->billable_seconds > 0) {
+                    $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
+                }
             });
-            if ($heldAccount !== null) {
-                $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
-            }
         } else {
             DB::table('call_records')->insertOrIgnore($record);
         }

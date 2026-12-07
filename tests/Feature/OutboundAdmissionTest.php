@@ -5,6 +5,7 @@ use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\RateTable;
 use App\Models\Tenant;
+use App\Services\Billing\RatingEngine;
 use App\Services\PBX\OutboundAdmission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,20 @@ XML;
     expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->toBeNull();
 
     config(['nexvary.freeswitch.cdr_secret' => $cdrSecret]);
+    $accountId = $first->billing_account_id;
+    $this->mock(RatingEngine::class)->shouldReceive('settleReservation')->once()
+        ->with($tenant->id, $accountId, $uuid)->andReturnUsing(function () use ($tenant, $uuid) {
+            expect(DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $uuid)->exists())->toBeTrue();
+            expect(DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+                ->where('call_uuid', $uuid)->value('ended_at'))->not->toBeNull();
+            throw new Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException();
+        });
+    $deliver()->assertServiceUnavailable();
+    $this->app->forgetInstance(RatingEngine::class);
+    expect(DB::table('call_records')->where('uuid', $uuid)->exists())->toBeFalse()
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('ended_at'))->toBeNull()
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->exists())->toBeFalse();
+
     $deliver()->assertOk();
     $deliver()->assertOk();
     expect(DB::table('call_records')->where('uuid', $uuid)->count())->toBe(1)
