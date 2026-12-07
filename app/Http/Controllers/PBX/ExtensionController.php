@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Extension;
 use App\Services\PBX\ExtensionService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -20,21 +21,23 @@ class ExtensionController extends Controller
         private readonly ExtensionService $extensions,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/Extensions/Index', [
-            'extensions' => Extension::latest()->paginate(25),
+            'extensions' => Extension::forTenant($this->tenantId($request))->latest()->paginate(25),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/Extensions/Form');
     }
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
 
         $validated = $request->validate([
             'number' => [
@@ -48,19 +51,21 @@ class ExtensionController extends Controller
             'sip_password' => self::SIP_PASSWORD_RULES,
         ]);
 
-        $this->extensions->create($validated);
+        $this->extensions->create($validated, $tenantId);
 
         return redirect()->route('pbx.extensions.index')
                          ->with('success', __('messages.extension_created'));
     }
 
-    public function show(Extension $extension): Response
+    public function show(Request $request, Extension $extension): Response
     {
-        return $this->edit($extension);
+        return $this->edit($request, $extension);
     }
 
-    public function edit(Extension $extension): Response
+    public function edit(Request $request, Extension $extension): Response
     {
+        $this->tenantId($request, $extension);
+
         return Inertia::render('PBX/Extensions/Form', [
             'extension' => $extension,
             'routingSupported' => (bool) config('nexvary.freeswitch.manage_tenant_xml'),
@@ -69,6 +74,8 @@ class ExtensionController extends Controller
 
     public function update(Request $request, Extension $extension): \Illuminate\Http\RedirectResponse
     {
+        $this->tenantId($request, $extension);
+
         $validated = $request->validate([
             'description'  => ['nullable', 'string', 'max:255'],
             'call_timeout' => ['integer', 'min:10', 'max:120'],
@@ -82,8 +89,10 @@ class ExtensionController extends Controller
                          ->with('success', __('messages.extension_updated'));
     }
 
-    public function destroy(Extension $extension): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, Extension $extension): \Illuminate\Http\RedirectResponse
     {
+        $this->tenantId($request, $extension);
+
         $this->extensions->delete($extension);
 
         return redirect()->route('pbx.extensions.index')
@@ -92,6 +101,8 @@ class ExtensionController extends Controller
 
     public function setEnabled(Request $request, Extension $extension): JsonResponse
     {
+        $this->tenantId($request, $extension);
+
         $validated = $request->validate([
             'enabled' => ['required', 'boolean'],
             'sip_password' => self::SIP_PASSWORD_RULES,
@@ -105,6 +116,8 @@ class ExtensionController extends Controller
 
     public function setDnd(Request $request, Extension $extension): JsonResponse
     {
+        $this->tenantId($request, $extension);
+
         $request->validate(['enabled' => ['required', 'boolean']]);
         $this->extensions->setDnd($extension, $request->boolean('enabled'));
         return response()->json(['ok' => true]);
@@ -112,6 +125,8 @@ class ExtensionController extends Controller
 
     public function setForward(Request $request, Extension $extension): JsonResponse
     {
+        $this->tenantId($request, $extension);
+
         $validated = $request->validate([
             'number'  => ['nullable', 'required_if:enabled,true', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN],
             'enabled' => ['boolean'],
@@ -130,10 +145,20 @@ class ExtensionController extends Controller
         ]);
     }
 
-    public function status(Extension $extension): JsonResponse
+    public function status(Request $request, Extension $extension): JsonResponse
     {
+        $this->tenantId($request, $extension);
+
         return response()->json(
             $this->extensions->getRegistrationStatus($extension)
         );
+    }
+
+    private function tenantId(Request $request, ?Extension $extension = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Extension configuration requires a tenant context.');
+        abort_if($extension !== null && $extension->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 }

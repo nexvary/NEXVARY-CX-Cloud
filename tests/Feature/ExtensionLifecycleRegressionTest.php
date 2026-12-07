@@ -598,3 +598,23 @@ it('leaves extension state and switch configuration untouched when administratio
     'mobile enablement' => ['POST', 'mobile', '/enabled', ['enabled' => false]],
     'mobile forwarding' => ['POST', 'mobile', '/forward', ['enabled' => true, 'number' => '1102']],
 ]);
+
+it('publishes owner-created extensions only in the selected organization', function () {
+    $other = Tenant::factory()->create();
+    $foreign = Extension::factory()->create(['tenant_id' => $other->id, 'number' => '4098']);
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $this->fs->shouldReceive('reloadDialplan')->once()->andReturn(true);
+
+    $this->actingAs($owner)->getJson(route('pbx.extensions.index'))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $this->tenant->id]);
+    $this->get(route('pbx.extensions.index'))->assertInertia(fn ($page) => $page
+        ->has('extensions.data', 1)->where('extensions.data.0.id', $this->extension->id));
+    $this->getJson(route('pbx.extensions.status', $foreign))->assertNotFound();
+    $this->postJson(route('pbx.extensions.enabled', $foreign), ['enabled' => false])->assertNotFound();
+    $this->deleteJson(route('pbx.extensions.destroy', $foreign))->assertNotFound();
+    $this->post(route('pbx.extensions.store'), ['number' => '4098'])->assertRedirect();
+
+    $created = Extension::forTenant($this->tenant->id)->where('number', '4098')->sole();
+    expect($this->configWriter->snapshotExtensionConfig($created, $this->domain))->not->toBeNull()
+        ->and($this->configWriter->snapshotExtensionConfig($foreign, $other->sipDomain()))->toBeNull();
+});

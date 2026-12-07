@@ -14,6 +14,7 @@ use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\InboundNumberPolicy;
 use App\Services\PBX\OutboundRouteProvisioningService;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -44,14 +45,9 @@ class RouteController extends Controller
         return str_contains($request->route()->getName() ?? '', 'inbound') ? 'inbound' : 'outbound';
     }
 
-    private function tenantDomain(Request $request): string
+    private function tenantId(Request $request): string
     {
-        $tenantId = $request->user()->tenant_id;
-        // Refuse to fall back to the shared 'default' SIP context — that would
-        // silently mix a tenant's calls with the system default context.
-        abort_if(empty($tenantId), 403, 'PBX routes require a tenant context.');
-        $tenant = Tenant::findOrFail($tenantId);
-        return $tenant->sipDomain();
+        return TenantContext::id($request, 'PBX routes require a tenant context.');
     }
 
     // ── Index ─────────────────────────────────────────────────────────────────
@@ -59,17 +55,18 @@ class RouteController extends Controller
     public function index(Request $request): Response
     {
         $type = $this->routeType($request);
+        $tenantId = $this->tenantId($request);
 
         if ($type === 'inbound') {
-            $routes = InboundRoute::with('trunk')->orderBy('priority')->get();
+            $routes = InboundRoute::forTenant($tenantId)->with('trunk')->orderBy('priority')->get();
         } else {
-            $routes = OutboundRoute::with('trunk')->orderBy('priority')->get();
+            $routes = OutboundRoute::forTenant($tenantId)->with('trunk')->orderBy('priority')->get();
         }
 
         return Inertia::render('PBX/Routes/Index', [
             'type'   => $type,
             'routes' => $routes,
-            'trunks' => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
+            'trunks' => $this->trunks($tenantId),
         ]);
     }
 
@@ -78,11 +75,12 @@ class RouteController extends Controller
     public function create(Request $request): Response
     {
         $type = $this->routeType($request);
+        $tenantId = $this->tenantId($request);
 
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $type,
-            'trunks' => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
-            ...($type === 'inbound' ? $this->inboundChoices($request->user()->tenant_id) : []),
+            'trunks' => $this->trunks($tenantId),
+            ...($type === 'inbound' ? $this->inboundChoices($tenantId) : []),
         ]);
     }
 
@@ -91,17 +89,19 @@ class RouteController extends Controller
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
         $type   = $this->routeType($request);
-        $domain = $this->tenantDomain($request);
+        $tenant = Tenant::findOrFail($this->tenantId($request));
 
         if ($type === 'inbound') {
-            return $this->storeInbound($request, $domain);
+            return $this->storeInbound($request, $tenant);
         }
-        return $this->storeOutbound($request, $domain);
+
+        return $this->storeOutbound($request, $tenant);
     }
 
-    private function storeInbound(Request $request, string $domain): \Illuminate\Http\RedirectResponse
+    private function storeInbound(Request $request, Tenant $tenant): \Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $tenant->id;
+        $domain = $tenant->sipDomain();
 
         $validated = $request->validate([
             'did'              => ['nullable', 'string', 'max:30',
@@ -120,7 +120,7 @@ class RouteController extends Controller
 
         DB::transaction(function () use ($validated, $domain, $tenantId) {
             Tenant::query()->lockForUpdate()->findOrFail($tenantId);
-            $route = InboundRoute::create($validated)->refresh();
+            $route = InboundRoute::create(['tenant_id' => $tenantId] + $validated)->refresh();
             $this->validateInboundDestination($route, $domain);
             $this->reconcileInbound($route, $domain, (bool) $route->enabled);
         });
@@ -129,9 +129,10 @@ class RouteController extends Controller
                          ->with('success', __('messages.route_created'));
     }
 
-    private function storeOutbound(Request $request, string $domain): \Illuminate\Http\RedirectResponse
+    private function storeOutbound(Request $request, Tenant $tenant): \Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $tenant->id;
+        $domain = $tenant->sipDomain();
 
         $validated = $request->validate([
             'name'         => ['required', 'string', 'max:100',
@@ -154,9 +155,9 @@ class RouteController extends Controller
             'enabled'      => ['boolean'],
         ]);
 
-        DB::transaction(function () use ($validated, $domain) {
+        DB::transaction(function () use ($validated, $domain, $tenantId) {
             $this->outbound->lock($domain);
-            $route = OutboundRoute::create($validated);
+            $route = OutboundRoute::create(['tenant_id' => $tenantId] + $validated);
             $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
         });
 
@@ -174,7 +175,7 @@ class RouteController extends Controller
             'type'     => $this->routeType($request),
             'route'    => $route->load('trunk'),
             'readonly' => true,
-            'trunks'   => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
+            'trunks'   => $this->trunks($route->tenant_id),
             ...($route instanceof InboundRoute ? $this->inboundChoices($route->tenant_id) : []),
         ]);
     }
@@ -189,7 +190,7 @@ class RouteController extends Controller
             'type'   => $this->routeType($request),
             'route'  => $route->load('trunk'),
             ...($route instanceof InboundRoute ? $this->inboundChoices($route->tenant_id) : []),
-            'trunks' => Trunk::orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']),
+            'trunks' => $this->trunks($route->tenant_id),
         ]);
     }
 
@@ -198,8 +199,8 @@ class RouteController extends Controller
     public function update(Request $request, string $id): \Illuminate\Http\RedirectResponse
     {
         $type   = $this->routeType($request);
-        $domain = $this->tenantDomain($request);
         $route  = $this->findRoute($request, $id);
+        $domain = Tenant::findOrFail($route->tenant_id)->sipDomain();
 
         if ($type === 'inbound') {
             return $this->updateInbound($request, $route, $domain);
@@ -209,7 +210,7 @@ class RouteController extends Controller
 
     private function updateInbound(Request $request, InboundRoute $route, string $domain): \Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $route->tenant_id;
 
         $validated = $request->validate([
             'did'              => ['nullable', 'string', 'max:30',
@@ -229,7 +230,7 @@ class RouteController extends Controller
 
         DB::transaction(function () use ($route, $validated, $domain) {
             Tenant::query()->lockForUpdate()->findOrFail($route->tenant_id);
-            $route = InboundRoute::query()->lockForUpdate()->findOrFail($route->id);
+            $route = InboundRoute::forTenant($route->tenant_id)->lockForUpdate()->findOrFail($route->id);
             $route->update($validated);
             $this->validateInboundDestination($route, $domain);
             $this->reconcileInbound($route, $domain, (bool) $route->enabled);
@@ -241,7 +242,7 @@ class RouteController extends Controller
 
     private function updateOutbound(Request $request, OutboundRoute $route, string $domain): \Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $route->tenant_id;
 
         $validated = $request->validate([
             'name'         => ['required', 'string', 'max:100',
@@ -266,7 +267,7 @@ class RouteController extends Controller
 
         DB::transaction(function () use ($route, $validated, $domain) {
             $this->outbound->lock($domain);
-            $route = OutboundRoute::query()->lockForUpdate()->findOrFail($route->id);
+            $route = OutboundRoute::forTenant($route->tenant_id)->lockForUpdate()->findOrFail($route->id);
             $route->update($validated);
             $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
         });
@@ -280,14 +281,14 @@ class RouteController extends Controller
     public function destroy(Request $request, string $id): \Illuminate\Http\RedirectResponse
     {
         $type   = $this->routeType($request);
-        $domain = $this->tenantDomain($request);
         $route  = $this->findRoute($request, $id);
+        $domain = Tenant::findOrFail($route->tenant_id)->sipDomain();
 
         DB::transaction(function () use ($route, $domain) {
             if ($route instanceof OutboundRoute) {
                 $this->outbound->lock($domain);
             }
-            $route = $route->newQuery()->lockForUpdate()->findOrFail($route->id);
+            $route = $route->newQuery()->forTenant($route->tenant_id)->lockForUpdate()->findOrFail($route->id);
             $route->delete();
             if ($route instanceof InboundRoute) {
                 $this->reconcileInbound($route, $domain, false);
@@ -313,6 +314,11 @@ class RouteController extends Controller
             'destination' => $route->destination,
             'domain'      => $domain,
         ] + ($route->destination_type === 'workflow' ? ['workflow' => true] : []), $enabled, $this->pbx->reloadDialplan(...));
+    }
+
+    private function trunks(string $tenantId)
+    {
+        return Trunk::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'sip_host', 'enabled']);
     }
 
     private function inboundChoices(?string $tenantId): array
@@ -361,10 +367,12 @@ class RouteController extends Controller
     {
         $type = $this->routeType($request);
 
-        // TenantScope is applied via BelongsToTenant — cross-tenant access returns 404.
+        $tenantId = $this->tenantId($request);
+
         if ($type === 'inbound') {
-            return InboundRoute::findOrFail($id);
+            return InboundRoute::forTenant($tenantId)->findOrFail($id);
         }
-        return OutboundRoute::findOrFail($id);
+
+        return OutboundRoute::forTenant($tenantId)->findOrFail($id);
     }
 }

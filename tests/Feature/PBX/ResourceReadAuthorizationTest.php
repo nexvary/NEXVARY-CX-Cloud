@@ -4,11 +4,14 @@ use App\Models\CallAgent;
 use App\Models\CallBlacklist;
 use App\Models\DeviceProvision;
 use App\Models\DialplanRule;
+use App\Models\InboundRoute;
 use App\Models\IvrMenu;
 use App\Models\NumberTranslation;
+use App\Models\OutboundRoute;
 use App\Models\RingGroup;
 use App\Models\SipProfile;
 use App\Models\Tenant;
+use App\Models\Trunk;
 use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
@@ -87,4 +90,59 @@ it('limits platform routing configuration to the selected tenant', function (
     'ring groups' => ['ring-groups', RingGroup::class, RingGroupProvisioningService::class, 'ringGroups', [
         'name' => 'Support', 'strategy' => 'simultaneous', 'extension' => '3271',
     ]],
+]);
+
+it('isolates platform route records and gateway choices by selected organization', function (string $resource, string $model, array $fields) {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $tenant = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $gateway = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Own gateway', 'sip_host' => 'own.example.test']);
+    Trunk::create(['tenant_id' => $other->id, 'name' => 'Other gateway', 'sip_host' => 'other.example.test']);
+    $own = $model::create(['tenant_id' => $tenant->id, 'name' => 'Own route'] + $fields);
+    $foreign = $model::create(['tenant_id' => $other->id, 'name' => 'Other route'] + $fields);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('api', 'reloadDialplan');
+
+    $this->actingAs($owner)->getJson(route("pbx.{$resource}.index"))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $tenant->id]);
+    $this->get(route("pbx.{$resource}.index"))->assertInertia(fn ($page) => $page
+        ->has('routes', 1)->where('routes.0.id', $own->id)
+        ->has('trunks', 1)->where('trunks.0.id', $gateway->id));
+    $this->get(route("pbx.{$resource}.edit", $own))->assertOk();
+    $this->getJson(route("pbx.{$resource}.show", $foreign))->assertNotFound();
+    $this->patchJson(route("pbx.{$resource}.update", $foreign), [])->assertNotFound();
+    $this->deleteJson(route("pbx.{$resource}.destroy", $foreign))->assertNotFound();
+})->with([
+    'inbound' => ['inbound_routes', InboundRoute::class, ['destination_type' => 'extension', 'destination' => '1012']],
+    'outbound' => ['outbound_routes', OutboundRoute::class, ['dial_pattern' => '^99[0-9]+$']],
+]);
+
+it('applies the selected organization to gateway and SIP profile configuration', function (
+    string $resource, string $collection, string $model, array $fields, string $statusRoute,
+) {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $tenant = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $foreign = $model::create(['tenant_id' => $other->id] + $fields);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('connect', 'api');
+
+    $this->actingAs($owner)->getJson(route("pbx.{$resource}.index"))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $tenant->id]);
+    $this->get(route("pbx.{$resource}.index"))->assertInertia(fn ($page) => $page->has($collection, 0));
+    $this->getJson(route("pbx.{$resource}.edit", $foreign))->assertNotFound();
+    $this->patchJson(route("pbx.{$resource}.update", $foreign), [])->assertNotFound();
+    $this->deleteJson(route("pbx.{$resource}.destroy", $foreign))->assertNotFound();
+    $this->getJson(route($statusRoute, $foreign))->assertNotFound();
+
+    $this->post(route("pbx.{$resource}.store"), $fields)->assertRedirect();
+    $created = $model::forTenant($tenant->id)->sole();
+    expect($created->name)->toBe($fields['name'])->and($created->enabled)->toBeFalse();
+})->with([
+    'gateway' => ['trunks', 'trunks.data', Trunk::class, [
+        'name' => 'Synthetic IP gateway', 'auth_mode' => 'ip_acl', 'sip_host' => 'gateway.example.test',
+    ], 'pbx.trunks.health'],
+    'SIP profile' => ['sip-profiles', 'profiles', SipProfile::class, [
+        'name' => 'Synthetic internal profile', 'type' => 'internal',
+    ], 'pbx.sip_profiles.status'],
 ]);

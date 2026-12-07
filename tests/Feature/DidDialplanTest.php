@@ -4,6 +4,7 @@ use App\Models\Did;
 use App\Models\Extension;
 use App\Models\InboundRoute;
 use App\Models\Tenant;
+use App\Models\Trunk;
 use App\Models\User;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
@@ -241,3 +242,33 @@ it('guards individual DID actions without changing routes or their configured de
     'update' => ['PATCH', ''],
     'delete' => ['DELETE', ''],
 ]);
+
+it('loads DID editing choices and writes routes only for the platform owner’s selected organization', function () {
+    [$tenant] = makeDidAdmin();
+    [$other] = makeDidAdmin();
+    $owner = User::factory()->create(['tenant_id' => null])->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1012', 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $other->id, 'number' => '1012', 'enabled' => true]);
+    $gateway = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Own gateway', 'sip_host' => 'own.example.test']);
+    $foreignGateway = Trunk::create(['tenant_id' => $other->id, 'name' => 'Other gateway', 'sip_host' => 'other.example.test']);
+    $foreignDid = Did::create(['tenant_id' => $other->id, 'number' => '12025550188']);
+    [, $config] = mockDidServices();
+    $config->shouldReceive('reconcileInboundRoute')->once()->withArgs(fn ($route, $enabled) =>
+        $enabled && $route['domain'] === $tenant->sipDomain() && $route['destination'] === $extension->number);
+
+    $this->actingAs($owner)->getJson(route('pbx.dids.index'))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $tenant->id]);
+    $this->get(route('pbx.dids.create'))->assertInertia(fn ($page) => $page->component('PBX/DIDs/Form')
+        ->has('trunks', 1)->where('trunks.0.id', $gateway->id)
+        ->has('destinations.extension', 1)->where('destinations.extension.0.id', $extension->id));
+    $this->getJson(route('pbx.dids.edit', $foreignDid))->assertNotFound();
+    $this->deleteJson(route('pbx.dids.destroy', $foreignDid))->assertNotFound();
+
+    $fields = ['number' => '12025550189', 'destination_type' => 'extension', 'destination_id' => $extension->id, 'enabled' => true];
+    $this->postJson(route('pbx.dids.store'), $fields + ['trunk_id' => $foreignGateway->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('trunk_id');
+    $this->post(route('pbx.dids.store'), $fields + ['trunk_id' => $gateway->id])->assertRedirect();
+    $own = Did::forTenant($tenant->id)->sole();
+    $this->get(route('pbx.dids.show', $own))->assertInertia(fn ($page) => $page->component('PBX/DIDs/Form')
+        ->where('readonly', true)->where('did.id', $own->id));
+});

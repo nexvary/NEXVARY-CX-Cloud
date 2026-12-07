@@ -9,6 +9,7 @@ use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\TrunkLifecycleService;
+use App\Support\TenantContext;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,24 +27,26 @@ class TrunkController extends Controller
         private readonly TrunkLifecycleService $lifecycle,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/Trunks/Index', [
-            'trunks' => Trunk::latest()->paginate(25),
+            'trunks' => Trunk::forTenant($this->tenantId($request))->latest()->paginate(25),
         ]);
     }
 
-    public function mobileIndex(): JsonResponse
+    public function mobileIndex(Request $request): JsonResponse
     {
-        return response()->json(Trunk::query()->latest()->paginate(25, [
+        return response()->json(Trunk::forTenant($this->tenantId($request))->latest()->paginate(25, [
             'id', 'name', 'enabled', 'auth_mode', 'sip_host', 'sip_port', 'transport',
             'proxy', 'username', 'realm', 'caller_id_name', 'caller_id_number',
             'caller_id_in_from', 'register',
         ]));
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/Trunks/Form', [
             'presets' => SipProviderPresets::all(),
         ]);
@@ -51,7 +54,7 @@ class TrunkController extends Controller
 
     public function store(Request $request): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
 
         $validated = $request->validate([
             'name' => [
@@ -87,7 +90,7 @@ class TrunkController extends Controller
 
         $password = $validated['sip_password'] ?? '';
         unset($validated['sip_password']);
-        $trunk = new Trunk($validated);
+        $trunk = new Trunk(['tenant_id' => $tenantId] + $validated);
         if ($password !== '') {
             $trunk->sip_secret = $password;
         }
@@ -101,8 +104,12 @@ class TrunkController extends Controller
                          ->with('success', __('messages.trunk_created'));
     }
 
-    public function show(Trunk $trunk): Response
+    public function show(Request $request, Trunk $trunk): Response
     {
+        if ($trunk->tenant_id !== null || !$request->user()->isPlatformAdministrator()) {
+            $this->tenantId($request, $trunk);
+        }
+
         $summary = [
             'trunk' => $trunk->only('id', 'name', 'enabled', 'sip_host', 'sip_port'),
             'state' => null,
@@ -141,8 +148,10 @@ class TrunkController extends Controller
         return Inertia::render('PBX/Trunks/Show', $summary);
     }
 
-    public function edit(Trunk $trunk): Response
+    public function edit(Request $request, Trunk $trunk): Response
     {
+        $this->tenantId($request, $trunk);
+
         return Inertia::render('PBX/Trunks/Form', [
             'trunk'   => $trunk,
             'presets' => SipProviderPresets::all(),
@@ -151,7 +160,7 @@ class TrunkController extends Controller
 
     public function update(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        $tenantId = $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request, $trunk);
 
         $validated = $request->validate([
             'name'              => ['required', 'string',
@@ -187,6 +196,8 @@ class TrunkController extends Controller
 
     public function destroy(Request $request, Trunk $trunk): JsonResponse|\Illuminate\Http\RedirectResponse
     {
+        $this->tenantId($request, $trunk);
+
         $this->lifecycle->delete($trunk);
 
         if ($request->expectsJson() || $request->routeIs('mobile.trunks.*')) {
@@ -197,8 +208,10 @@ class TrunkController extends Controller
                          ->with('success', __('messages.trunk_deleted'));
     }
 
-    public function reload(Trunk $trunk): JsonResponse
+    public function reload(Request $request, Trunk $trunk): JsonResponse
     {
+        $this->tenantId($request, $trunk);
+
         $result = $this->lifecycle->reconnect($trunk);
         if (!$result['enabled']) {
             return response()->json(['ok' => false, 'acknowledged' => false, 'status' => 'DISABLED'], 409);
@@ -219,6 +232,8 @@ class TrunkController extends Controller
 
     public function health(Request $request, Trunk $trunk): JsonResponse
     {
+        $this->tenantId($request, $trunk);
+
         if ($request->routeIs('mobile.trunks.*') && !$trunk->enabled) {
             return response()->json(['status' => 'DISABLED']);
         }
@@ -238,11 +253,7 @@ class TrunkController extends Controller
      */
     public function activate(Request $request, Trunk $trunk): JsonResponse
     {
-        // Defense-in-depth: TenantScope already enforces isolation via model binding,
-        // but an explicit check ensures no privilege escalation if scope is bypassed.
-        if ($trunk->tenant_id !== $request->user()->tenant_id) {
-            abort(403);
-        }
+        $this->tenantId($request, $trunk);
 
         try {
             $this->lifecycle->update($trunk, ['enabled' => true], $request->validate([
@@ -282,9 +293,7 @@ class TrunkController extends Controller
      */
     public function deactivate(Request $request, Trunk $trunk): JsonResponse
     {
-        if ($trunk->tenant_id !== $request->user()->tenant_id) {
-            abort(403);
-        }
+        $this->tenantId($request, $trunk);
 
         $killed = $this->lifecycle->update($trunk, ['enabled' => false], allowOfflineDisable: true);
 
@@ -295,6 +304,14 @@ class TrunkController extends Controller
             'status'     => 'DISABLED',
             'esl_killgw' => $killed,
         ]);
+    }
+
+    private function tenantId(Request $request, ?Trunk $trunk = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Gateway configuration requires a tenant context.', allowPlatform: !$request->routeIs('mobile.trunks.*'));
+        abort_if($trunk !== null && $trunk->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 
     /** Extract the state token from a "sofia status gateway" response. */

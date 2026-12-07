@@ -59,17 +59,18 @@ class ExtensionService
             ->get();
     }
 
-    public function create(array $data): Extension
+    public function create(array $data, ?string $tenantId = null): Extension
     {
-        return $this->mutate(null, function (?Extension $unused, Closure $apply) use ($data) {
+        $tenantId ??= auth()->user()?->tenant_id;
+        return $this->mutate(null, function (?Extension $unused, Closure $apply) use ($data, $tenantId) {
             $sipPassword = $data['sip_password'] ?? Str::random(24);
-            $tenantId = auth()->user()?->tenant_id;
 
             if (Extension::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('number', $data['number'])->exists()) {
                 throw ValidationException::withMessages(['number' => [__('validation.unique', ['attribute' => 'number'])]]);
             }
 
             $extension = Extension::create([
+                'tenant_id'       => $tenantId,
                 'number'          => $data['number'],
                 'description'     => $data['description'] ?? '',
                 'sip_password'    => $this->hashPassword($sipPassword),
@@ -91,7 +92,7 @@ class ExtensionService
             }, credentialChanged: true);
 
             return $extension->refresh();
-        });
+        }, creatingTenantId: $tenantId);
     }
 
     public function update(Extension $extension, array $data): Extension
@@ -286,11 +287,11 @@ class ExtensionService
      * Hold a shared configuration lock through database commit or compensation.
      * All callers acquire it before locking a row or changing directory XML.
      */
-    private function mutate(?Extension $extension, Closure $operation, bool $deleting = false): mixed
+    private function mutate(?Extension $extension, Closure $operation, bool $deleting = false, ?string $creatingTenantId = null): mixed
     {
-        return $this->config->withExtensionLock(function () use ($extension, $operation, $deleting) {
+        return $this->config->withExtensionLock(function () use ($extension, $operation, $deleting, $creatingTenantId) {
             $this->reconcilePendingOperation();
-            $tenantId = $extension ? $extension->tenant_id : auth()->user()?->tenant_id;
+            $tenantId = $extension ? $extension->tenant_id : $creatingTenantId;
             abort_if($tenantId !== null && !Tenant::whereKey($tenantId)->where('status', 'active')->exists(), 403);
             $rollback = null;
             $apply = function (

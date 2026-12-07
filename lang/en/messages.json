@@ -53,6 +53,31 @@
       "managed-longest-idle": "Managed agents, longest idle first"
     }
   },
+  "dids_page": {
+    "voice": "Voice",
+    "sms": "SMS",
+    "status": "Status",
+    "delete_named": "Delete {{number}}?",
+    "empty": "No DID numbers configured.",
+    "title": "DID numbers",
+    "create": "Add DID",
+    "edit": "Edit DID",
+    "view": "View DID",
+    "back": "Back to DID numbers",
+    "number": "Number",
+    "description": "Description",
+    "gateway": "SIP gateway",
+    "no_gateway": "No gateway assigned",
+    "route_to": "Route to",
+    "no_destination": "No destination assigned",
+    "destination": "Destination",
+    "select_destination": "Select a destination",
+    "unavailable": "Unavailable",
+    "extension": "Extension",
+    "ivr": "IVR menu",
+    "queue": "Queue",
+    "ring_group": "Ring group"
+  },
   "agents_page": {
     "title": "Call agents",
     "add": "Add agent",

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\SipProfile;
 use App\Services\PBX\SipProfileService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,15 +18,17 @@ class SipProfileController extends Controller
         private readonly SipProfileService $profiles,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/SipProfiles/Index', [
-            'profiles' => SipProfile::orderBy('type')->orderBy('name')->get(),
+            'profiles' => SipProfile::forTenant($this->tenantId($request))->orderBy('type')->orderBy('name')->get(),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/SipProfiles/Form', [
             'defaultCodecs' => SipProfile::defaultCodecs(),
         ]);
@@ -33,8 +36,7 @@ class SipProfileController extends Controller
 
     public function mobileIndex(Request $request): JsonResponse
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403);
+        $tenantId = $this->tenantId($request);
         $profiles = SipProfile::forTenant($tenantId)->orderBy('name')->orderBy('id')->paginate(25);
         $profiles->through($this->mobileProfile(...));
 
@@ -43,8 +45,9 @@ class SipProfileController extends Controller
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
+        $tenantId = $this->tenantId($request);
         $validated = $this->validateProfile($request);
-        $validated['tenant_id'] = $request->user()->tenant_id;
+        $validated['tenant_id'] = $tenantId;
         $validated['codecs'] = $validated['codecs'] ?? SipProfile::defaultCodecs();
         $validated['enabled'] = false;
 
@@ -57,13 +60,15 @@ class SipProfileController extends Controller
             ->with('success', __('messages.sip_profile_created'));
     }
 
-    public function show(SipProfile $sipProfile): Response
+    public function show(Request $request, SipProfile $sipProfile): Response
     {
-        return $this->edit($sipProfile);
+        return $this->edit($request, $sipProfile);
     }
 
-    public function edit(SipProfile $sipProfile): Response
+    public function edit(Request $request, SipProfile $sipProfile): Response
     {
+        $this->tenantId($request, $sipProfile);
+
         return Inertia::render('PBX/SipProfiles/Form', [
             'profile'       => $sipProfile,
             'defaultCodecs' => SipProfile::defaultCodecs(),
@@ -72,6 +77,8 @@ class SipProfileController extends Controller
 
     public function update(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         $validated = $this->validateProfile($request);
         $this->profiles->update($sipProfile, $validated);
         if ($request->routeIs('mobile.sip-profiles.*')) {
@@ -84,6 +91,8 @@ class SipProfileController extends Controller
 
     public function destroy(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         $this->profiles->delete($sipProfile);
         if ($request->routeIs('mobile.sip-profiles.*')) {
             return response()->json(['id' => $sipProfile->id]);
@@ -93,21 +102,35 @@ class SipProfileController extends Controller
             ->with('success', __('messages.sip_profile_deleted'));
     }
 
-    public function activate(SipProfile $sipProfile): JsonResponse
+    public function activate(Request $request, SipProfile $sipProfile): JsonResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         $result = $this->profiles->activate($sipProfile);
         return response()->json($result, $result['activated'] ? 200 : 503);
     }
 
-    public function deactivate(SipProfile $sipProfile): JsonResponse
+    public function deactivate(Request $request, SipProfile $sipProfile): JsonResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         $result = $this->profiles->deactivate($sipProfile);
         return response()->json($result);
     }
 
-    public function status(SipProfile $sipProfile): JsonResponse
+    public function status(Request $request, SipProfile $sipProfile): JsonResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         return response()->json($this->profiles->getStatus($sipProfile));
+    }
+
+    private function tenantId(Request $request, ?SipProfile $profile = null): string
+    {
+        $tenantId = TenantContext::id($request, 'SIP profile configuration requires a tenant context.', allowPlatform: !$request->routeIs('mobile.sip-profiles.*'));
+        abort_if($profile !== null && $profile->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 
     private function mobileProfile(SipProfile $profile): array
