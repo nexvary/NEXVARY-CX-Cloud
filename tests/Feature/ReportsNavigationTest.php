@@ -71,6 +71,8 @@ it('restricts platform call reports and SMS to the selected active organization'
         ->toContain('fixture-caller-0')->not->toContain('fixture-caller-1');
     $this->get('/sms')->assertInertia(fn ($page) => $page
         ->has('conversations.data', 1)->where('conversations.data.0.tenant_id', $selected->id));
+    $this->get('/settings/security')->assertInertia(fn ($page) => $page
+        ->component('Admin/Guide')->where('module', 'security')->where('auditExportAvailable', true));
     $this->get('/sms/'.$foreignThread->id)->assertNotFound();
     $this->postJson('/sms/'.$foreignThread->id, ['body' => 'Synthetic message'])->assertNotFound();
     config(['nexvary.telnyx.api_key' => 'synthetic-fixture']);
