@@ -9,6 +9,7 @@ use App\Services\PBX\FusionPbxConfigService;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -89,11 +90,15 @@ class ExtensionController extends Controller
                          ->with('success', __('messages.extension_updated'));
     }
 
-    public function destroy(Request $request, Extension $extension): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, Extension $extension): HttpResponse|\Illuminate\Http\RedirectResponse
     {
         $this->tenantId($request, $extension);
 
         $this->extensions->delete($extension);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route('pbx.extensions.index')
                          ->with('success', __('messages.extension_deleted'));

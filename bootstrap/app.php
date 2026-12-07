@@ -13,7 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        $schedule->job(new \App\Jobs\RecordQueueHeartbeat, connection: 'redis')->everyMinute();
         $schedule->command('nexvary:pbx:sample-health')->everyMinute();
+        $schedule->command('nexvary:pbx:dispatch-fraud-alerts')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-call-flows')->everyMinute()->withoutOverlapping(5);

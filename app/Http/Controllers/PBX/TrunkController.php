@@ -114,6 +114,7 @@ class TrunkController extends Controller
             'trunk' => $trunk->only('id', 'name', 'enabled', 'sip_host', 'sip_port'),
             'state' => null,
             'reachability' => null,
+            'health' => null,
             'metrics' => null,
         ];
         if ($trunk->tenant_id === null) {
@@ -125,9 +126,13 @@ class TrunkController extends Controller
         $records = CallRecord::forTenant($trunk->tenant_id)
             ->where('trunk_id', $trunk->id)
             ->where('ended_at', '>=', $start)->where('ended_at', '<', $end);
-        $totals = (clone $records)
-            ->selectRaw('COUNT(*) AS calls, COUNT(answered_at) AS answered, COALESCE(SUM(billable_seconds), 0) AS billable_seconds')
-            ->firstOrFail();
+        $totals = (clone $records)->selectRaw(
+            'COUNT(*) AS calls, COUNT(answered_at) AS answered, MAX(answered_at) AS last_answered, COALESCE(SUM(billable_seconds), 0) AS billable_seconds'
+        )->firstOrFail();
+        $failureCauses = ['NORMAL_TEMPORARY_FAILURE', 'DESTINATION_OUT_OF_ORDER', 'NETWORK_OUT_OF_ORDER',
+            'RECOVERY_ON_TIMER_EXPIRE', 'SERVICE_UNAVAILABLE', 'GATEWAY_DOWN', 'INVALID_GATEWAY'];
+        $failures = (clone $records)->whereNull('answered_at')->whereIn('hangup_cause', $failureCauses);
+        $lastFailure = (clone $failures)->orderByDesc('ended_at')->orderByDesc('id')->first(['ended_at', 'hangup_cause']);
         $charges = $records->join('call_charges', 'call_charges.call_record_id', '=', 'call_records.id')
             ->join('billing_accounts', 'billing_accounts.id', '=', 'call_charges.billing_account_id')
             ->where('billing_accounts.tenant_id', $trunk->tenant_id)
@@ -137,10 +142,26 @@ class TrunkController extends Controller
 
         $summary['state'] = $observation === false ? null : $this->parseGatewayStatus($observation);
         $summary['reachability'] = $this->parseGatewayReachability($observation);
+        $summary['health'] = match (true) {
+            !$trunk->enabled => 'disconnected',
+            in_array($summary['state'], ['FAILED', 'FAIL_WAIT', 'TIMEOUT', 'MISSING'], true) => 'failed',
+            in_array($summary['state'], ['TRYING', 'REGISTER'], true) => 'reconnecting',
+            $summary['reachability'] === 'DOWN' && $summary['state'] === 'REGED' => 'degraded',
+            $summary['reachability'] === 'DOWN' => 'disconnected',
+            $summary['reachability'] === 'UP' && (!$trunk->register || $summary['state'] === 'REGED') => 'connected',
+            $summary['reachability'] === 'UP' => 'degraded',
+            in_array($summary['state'], ['UNREGED', 'UNREG', 'UNREGISTER'], true) => 'disconnected',
+            default => 'unavailable',
+        };
         $summary['metrics'] = [
             'from' => $start->toISOString(), 'until' => $end->toISOString(),
             'calls' => (int) $totals->calls,
             'answered' => (int) $totals->answered,
+            'last_answered' => $totals->last_answered === null ? null : \Illuminate\Support\Carbon::parse($totals->last_answered)->toISOString(),
+            'failed' => $failures->count(),
+            'last_failure' => $lastFailure === null ? null : [
+                'cause' => $lastFailure->hangup_cause, 'at' => $lastFailure->ended_at->toISOString(),
+            ],
             'billable_seconds' => (int) $totals->billable_seconds,
             'charges' => $charges,
         ];

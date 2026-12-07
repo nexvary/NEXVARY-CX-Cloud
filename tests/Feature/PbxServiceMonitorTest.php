@@ -48,3 +48,31 @@ it('deduplicates an outage, records its recovery and detects a stale sample', fu
     config(['nexvary.freeswitch.fusionpbx' => true]);
     expect($monitor->latest())->toMatchArray(['mode' => 'managed', 'stale' => true, 'checked_at' => null]);
 });
+
+it('observes worker processing, stores one outage and retains a recovered incident', function () {
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('probe')->andReturn(true);
+    $switch->shouldReceive('disconnect')->times(5);
+    $monitor = Mockery::mock(PbxServiceMonitor::class, [$switch])->makePartial()->shouldAllowMockingProtectedMethods();
+    $monitor->shouldReceive('databaseReachable')->andReturn(true);
+    $monitor->shouldReceive('redisReachable')->andReturn(true);
+    $heartbeat = new \App\Jobs\RecordQueueHeartbeat;
+
+    $monitor->sample();
+    expect($monitor->latest()['services']['queue_worker']['up'])->toBeNull();
+    $heartbeat->handle();
+    $monitor->sample();
+    expect($monitor->latest()['services']['queue_worker']['up'])->toBeTrue();
+
+    $this->travel(180)->seconds();
+    $monitor->sample();
+    $monitor->sample();
+    $alert = $monitor->latest()['services']['queue_worker']['alert'];
+    expect($monitor->latest()['history'])->toBe([['service' => 'queue_worker'] + $alert]);
+
+    $heartbeat->handle();
+    $monitor->sample();
+    expect($monitor->latest()['services']['queue_worker']['up'])->toBeTrue();
+    expect($monitor->latest()['history'][0]['id'])->toBe($alert['id']);
+    expect($monitor->latest()['history'][0]['recovered_at'])->not->toBeNull();
+});

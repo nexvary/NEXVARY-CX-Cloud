@@ -106,13 +106,17 @@ class OutboundAdmission
         $eventId = Uuid::uuid5($tenantId, $action.':'.$callId)->toString();
         $now = now();
 
-        DB::table('audit_logs')->insertOrIgnore([
+        $recorded = DB::table('audit_logs')->insertOrIgnore([
             'id' => $eventId,
             'tenant_id' => $tenantId,
             'action' => $action,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+
+        if ($recorded && FraudAlertDelivery::recipient() !== null) {
+            DB::table('fraud_alert_deliveries')->insert(['event_id' => $eventId, 'available_at' => $now]);
+        }
 
         return $reason;
     }

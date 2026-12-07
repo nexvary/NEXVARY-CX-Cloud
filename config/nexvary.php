@@ -39,6 +39,8 @@ return [
         'admission_url' => env('NEXVARY_OUTBOUND_ADMISSION_URL'),
     ],
 
+    'fraud_alert_recipient' => env('NEXVARY_FRAUD_ALERT_RECIPIENT'),
+
     'billing' => [
         'enforce_outbound_limits' => env('NEXVARY_BILLING_OUTBOUND_LIMITS', false),
     ],

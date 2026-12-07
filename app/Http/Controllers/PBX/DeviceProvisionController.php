@@ -4,6 +4,7 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\DeviceProvision;
 use App\Models\Extension;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,29 +17,33 @@ class DeviceProvisionController extends Controller
 {
     public function index(Request $request): Response
     {
+        $tenantId = $this->tenantId($request);
+        $tokenTenant = $request->session()->pull('provision_token_tenant');
+        $token = $request->session()->pull('provision_token');
         Inertia::encryptHistory();
 
         $response = Inertia::render('PBX/DeviceProvisions/Index', [
-            'provisions' => DeviceProvision::with('extension')->orderBy('created_at', 'desc')->get(),
-            'provisionToken' => $request->session()->pull('provision_token'),
+            'provisions' => DeviceProvision::forTenant($tenantId)->with([
+                'extension' => fn ($query) => $query->where('tenant_id', $tenantId)->select('id', 'number', 'description'),
+            ])->latest()->get(),
+            'provisionToken' => $tokenTenant === $tenantId ? $token : null,
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'no-store, private');
 
         return $response;
     }
 
-    public function create(): \Inertia\Response
+    public function create(Request $request): \Inertia\Response
     {
         return Inertia::render('PBX/DeviceProvisions/Form', [
-            'extensions'  => $this->extensions(auth()->user()->tenant_id),
+            'extensions'  => $this->extensions($this->tenantId($request)),
             'deviceTypes' => DeviceProvision::$deviceTypes,
         ]);
     }
 
     public function mobileIndex(Request $request): JsonResponse
     {
-        $tenantId = $request->user()->tenant_id;
-        abort_if($tenantId === null, 403);
+        $tenantId = $this->tenantId($request);
         $provisions = DeviceProvision::forTenant($tenantId)->with('extension:id,number,description')
             ->latest()->orderBy('id')->paginate(25);
         $provisions->through($this->mobileProvision(...));
@@ -50,9 +55,9 @@ class DeviceProvisionController extends Controller
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
-        $validated = $this->validateProvision($request, $request->user()->tenant_id);
-
-        $validated['tenant_id'] = $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
+        $validated = $this->validateProvision($request, $tenantId);
+        $validated['tenant_id'] = $tenantId;
         ['raw' => $raw, 'hash' => $hash] = DeviceProvision::generateToken();
         $validated['provision_token_hash'] = $hash;
 
@@ -63,19 +68,22 @@ class DeviceProvisionController extends Controller
 
         return redirect()->route('pbx.device-provisions.index')
             ->with('provision_token', $raw)
+            ->with('provision_token_tenant', $tenantId)
             ->with('success', __('messages.provision_created'));
     }
 
-    public function show(DeviceProvision $deviceProvision): \Inertia\Response
+    public function show(Request $request, DeviceProvision $deviceProvision): \Inertia\Response
     {
-        return $this->edit($deviceProvision);
+        return $this->edit($request, $deviceProvision);
     }
 
-    public function edit(DeviceProvision $deviceProvision): \Inertia\Response
+    public function edit(Request $request, DeviceProvision $deviceProvision): \Inertia\Response
     {
+        $tenantId = $this->tenantId($request, $deviceProvision);
+
         return Inertia::render('PBX/DeviceProvisions/Form', [
             'provision'   => $deviceProvision,
-            'extensions'  => $this->extensions($deviceProvision->tenant_id),
+            'extensions'  => $this->extensions($tenantId),
             'deviceTypes' => DeviceProvision::$deviceTypes,
         ]);
     }
@@ -83,7 +91,7 @@ class DeviceProvisionController extends Controller
     public function update(Request $request, DeviceProvision $deviceProvision): JsonResponse|RedirectResponse
     {
         $mobile = $request->routeIs('mobile.device-provisions.*');
-        $validated = $this->validateProvision($request, $deviceProvision->tenant_id, $mobile);
+        $validated = $this->validateProvision($request, $this->tenantId($request, $deviceProvision), $mobile);
         $deviceProvision->update($validated);
         if ($mobile) {
             return response()->json($this->mobileProvision($deviceProvision->load('extension:id,number,description')));
@@ -94,6 +102,7 @@ class DeviceProvisionController extends Controller
 
     public function destroy(Request $request, DeviceProvision $deviceProvision): JsonResponse|RedirectResponse
     {
+        $this->tenantId($request, $deviceProvision);
         $deviceProvision->delete();
         if ($request->expectsJson() || $request->routeIs('mobile.device-provisions.*')) {
             return response()->json(['id' => $deviceProvision->id]);
@@ -103,10 +112,11 @@ class DeviceProvisionController extends Controller
     }
 
     /** Regenerate the provision token for a device — old URL immediately stops working. */
-    public function regenerateToken(DeviceProvision $deviceProvision): JsonResponse
+    public function regenerateToken(Request $request, DeviceProvision $deviceProvision): JsonResponse
     {
-        $raw = DB::transaction(function () use ($deviceProvision) {
-            $current = DeviceProvision::query()->lockForUpdate()->findOrFail($deviceProvision->id);
+        $tenantId = $this->tenantId($request, $deviceProvision);
+        $raw = DB::transaction(function () use ($deviceProvision, $tenantId) {
+            $current = DeviceProvision::forTenant($tenantId)->lockForUpdate()->findOrFail($deviceProvision->id);
             ['raw' => $raw, 'hash' => $hash] = DeviceProvision::generateToken();
             $current->update(['provision_token_hash' => $hash]);
 
@@ -133,13 +143,22 @@ class DeviceProvisionController extends Controller
             + ['extension' => $provision->extension?->only(['id', 'number', 'description'])];
     }
 
-    private function extensions(?string $tenantId): iterable
+    private function tenantId(Request $request, ?DeviceProvision $provision = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Device provisioning requires a tenant context.',
+            allowPlatform: !$request->routeIs('mobile.device-provisions.*'));
+        abort_if($provision !== null && $provision->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
+    }
+
+    private function extensions(string $tenantId): iterable
     {
         return Extension::query()->where('tenant_id', $tenantId)->where('enabled', true)
             ->orderBy('number')->get(['id', 'number', 'description']);
     }
 
-    private function validateProvision(Request $request, ?string $tenantId, bool $partial = false): array
+    private function validateProvision(Request $request, string $tenantId, bool $partial = false): array
     {
         return $request->validate([
             'extension_id' => ['nullable', 'uuid', Rule::exists('extensions', 'id')

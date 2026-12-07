@@ -9,6 +9,7 @@ use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -176,7 +177,7 @@ class ServerController extends Controller
         return $m ? array_map('intval', explode(' ', trim($m[1]))) : false;
     }
 
-    public function restartFreeswitch(Request $request): RedirectResponse
+    public function restartFreeswitch(Request $request): JsonResponse|RedirectResponse
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
 
@@ -189,6 +190,10 @@ class ServerController extends Controller
         $accepted = is_string($reply)
             && preg_match('/^Reply-Text:[ \t]*\+OK Job-UUID:[ \t]*([0-9a-f-]+)[ \t]*\r?$/mi', $reply, $match)
             && Str::isUuid($match[1]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['acknowledged' => $accepted], $accepted ? 202 : 503);
+        }
 
         return redirect()->route('settings.server')->with(
             $accepted ? 'success' : 'error',

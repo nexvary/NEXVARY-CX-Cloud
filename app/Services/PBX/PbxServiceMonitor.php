@@ -2,6 +2,7 @@
 
 namespace App\Services\PBX;
 
+use App\Jobs\RecordQueueHeartbeat;
 use Illuminate\Redis\RedisManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -21,20 +22,26 @@ class PbxServiceMonitor
         Cache::store('file')->lock('nexvary:pbx-health-monitor', 30)->get(function () {
             $mode = $this->mode();
             $previous = $this->read();
-            $services = $mode === ($previous['mode'] ?? null) ? $previous['services'] : [];
+            $sameMode = $mode === ($previous['mode'] ?? null);
+            $services = $sameMode ? $previous['services'] : [];
+            $history = $sameMode ? ($previous['history'] ?? []) : [];
             $results = [
                 'freeswitch' => $this->check($this->switchReachable(...)),
                 'postgresql' => $this->databaseHealthy(),
                 'redis' => $this->redisHealthy(),
+                'queue_worker' => $this->queueWorkerHealthy(),
             ];
             $time = now();
             $timestamp = $time->toIso8601String();
             foreach ($results as $name => $up) {
                 $alert = $services[$name]['alert'] ?? null;
-                if (!$up && ($alert === null || $alert['recovered_at'] !== null)) {
+                if ($up === false && ($alert === null || $alert['recovered_at'] !== null)) {
                     $alert = ['id' => (string) Str::uuid(), 'opened_at' => $timestamp, 'recovered_at' => null];
-                } elseif ($up && $alert !== null && $alert['recovered_at'] === null) {
+                } elseif ($up === true && $alert !== null && $alert['recovered_at'] === null) {
                     $alert['recovered_at'] = $timestamp;
+                }
+                if ($alert !== null) {
+                    $history[$alert['id']] = ['service' => $name] + $alert;
                 }
                 $services[$name] = ['up' => $up, 'alert' => $alert];
             }
@@ -45,6 +52,7 @@ class PbxServiceMonitor
                 'sampled_at' => $time->timestamp,
                 'checked_at' => $timestamp,
                 'services' => $services,
+                'history' => array_slice($history, -50, preserve_keys: true),
             ], JSON_THROW_ON_ERROR), 0640);
         });
     }
@@ -61,7 +69,28 @@ class PbxServiceMonitor
             'checked_at' => $matchingMode ? $sample['checked_at'] : null,
             'stale' => $age === null || $age < 0 || $age >= self::STALE_AFTER,
             'services' => $matchingMode ? $sample['services'] : (object) [],
+            'history' => $matchingMode ? array_reverse(array_values($sample['history'] ?? [])) : [],
         ];
+    }
+
+    private function queueWorkerHealthy(): ?bool
+    {
+        $path = RecordQueueHeartbeat::path();
+        if (!File::isFile($path)) {
+            return null;
+        }
+
+        try {
+            $observed = File::get($path);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (!ctype_digit($observed) || (int) $observed > now()->timestamp) {
+            return null;
+        }
+
+        return now()->timestamp - (int) $observed < self::STALE_AFTER;
     }
 
     public function databaseHealthy(): bool

@@ -16,6 +16,7 @@ use App\Services\PBX\InboundNumberPolicy;
 use App\Services\PBX\OutboundRouteProvisioningService;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -278,7 +279,7 @@ class RouteController extends Controller
 
     // ── Destroy ───────────────────────────────────────────────────────────────
 
-    public function destroy(Request $request, string $id): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, string $id): HttpResponse|\Illuminate\Http\RedirectResponse
     {
         $type   = $this->routeType($request);
         $route  = $this->findRoute($request, $id);
@@ -296,6 +297,10 @@ class RouteController extends Controller
                 $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
             }
         });
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
 
         return redirect()->route("pbx.{$type}_routes.index")
                          ->with('success', __('messages.route_deleted'));

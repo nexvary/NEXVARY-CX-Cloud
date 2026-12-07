@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import {
@@ -306,7 +306,9 @@ interface AppLayoutProps {
 
 const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const { t, i18n } = useTranslation();
-  const rawProps = usePage().props as unknown as PageProps;
+  const page = usePage();
+  const rawProps = page.props as unknown as PageProps;
+  const currentPath = page.url.split('?')[0];
   const { auth, flash } = rawProps;
   const pbxStatus = rawProps.pbxStatus ?? { connected: false, active_calls: 0 };
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
@@ -323,10 +325,18 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         children: item.children?.filter(child => !['/call-center/live', '/pbx/agents'].includes(child.href)),
       }))
     : permittedNavItems;
+  const destinations = visibleNavItems
+    .flatMap(item => item.children ?? [item])
+    .filter(item => item.href.startsWith('/') && (currentPath === item.href || currentPath.startsWith(item.href + '/')));
+  const section = destinations.reduce<NavItem | undefined>(
+    (best, item) => !best || item.href.length > best.href.length ? item : best, undefined,
+  );
   const [query, setQuery] = useState('');
+  const navigationToggle = useRef<HTMLButtonElement>(null);
   const searchTerm = query.trim().toLocaleLowerCase();
   const matches = (label: string) => label.toLocaleLowerCase().includes(searchTerm);
   const filteredNavItems = visibleNavItems.flatMap(item => {
+    if (item.children?.length === 0) return [];
     if (!searchTerm || matches(item.label)) return [item];
     const children = item.children?.filter(child => matches(child.label));
     return children?.length ? [{ ...item, children }] : [];
@@ -367,11 +377,15 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   return (
     <div className="min-h-screen bg-nx-base">
       {title && <Head title={title} />}
+      <a href="#app-main" className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[100] nx-btn-primary">
+        {t('common.skip_to_content')}
+      </a>
       {/* ── Header ──────────────────────────────────────────────── */}
       <header className="nx-app-header flex items-center px-2 gap-1.5 sm:px-4 sm:gap-3">
         {/* Logo + Toggle */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 lg:w-56">
           <button
+            ref={navigationToggle}
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="nx-btn-ghost !p-1.5 sm:-ms-1.5"
             aria-label={t('common.navigation')}
@@ -486,6 +500,12 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       {/* ── Sidebar ─────────────────────────────────────────────── */}
       <aside
         id="app-navigation"
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || window.matchMedia('(min-width: 768px)').matches) return;
+          event.preventDefault();
+          setSidebarOpen(false);
+          navigationToggle.current?.focus();
+        }}
         className={`nx-sidebar overflow-y-auto transition-transform ${sidebarOpen ? '' : 'invisible -translate-x-full rtl:translate-x-full'}`}
       >
         <nav aria-label={t('common.navigation')} className="py-3">
@@ -528,16 +548,32 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       </aside>
 
       {/* ── Main Content ─────────────────────────────────────────── */}
-      <main className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen`}>
+      <main id="app-main" tabIndex={-1} className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen`}>
+        {section && currentPath !== '/dashboard' && (
+          <nav aria-label={t('common.breadcrumbs')} className="px-4 pt-3 text-sm text-nx-secondary sm:px-6">
+            <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <li><Link className="hover:underline" href="/dashboard">{t('nav.dashboard')}</Link></li>
+              <li aria-hidden="true">/</li>
+              {currentPath === section.href ? (
+                <li aria-current="page">{section.label}</li>
+              ) : (
+                <>
+                  <li><Link className="hover:underline" href={section.href}>{section.label}</Link></li>
+                  {title && <><li aria-hidden="true">/</li><li aria-current="page">{title}</li></>}
+                </>
+              )}
+            </ol>
+          </nav>
+        )}
         {/* Flash Messages */}
         {flash?.success && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">
+          <div role="status" className="mx-6 mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">
             <span className="nx-dot nx-dot-green" />
             {flash.success}
           </div>
         )}
         {flash?.error && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm flex items-center gap-2">
+          <div role="alert" className="mx-6 mt-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm flex items-center gap-2">
             <span className="nx-dot nx-dot-red" />
             {flash.error}
           </div>

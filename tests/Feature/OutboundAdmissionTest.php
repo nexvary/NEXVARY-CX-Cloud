@@ -135,12 +135,32 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     expect((clone $events)->count())->toBe(2)
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $call)->count())->toBe(0);
 
+    expect(DB::table('fraud_alert_deliveries')->count())->toBe(0);
+    config([
+        'nexvary.fraud_alert_recipient' => 'operator@example.test',
+        'mail.default' => 'array',
+        'mail.mailers.array.transport' => 'array',
+        'mail.from.address' => 'pbx@example.test',
+    ]);
+    $notificationCall = (string) Str::uuid();
+    $post($tenant, ['call' => $notificationCall])->assertForbidden();
+    $post($tenant, ['call' => $notificationCall])->assertForbidden();
+    $delivery = DB::table('fraud_alert_deliveries')->sole();
+    $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
+    $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
+    $message = \Illuminate\Support\Facades\Mail::mailer()->getSymfonyTransport()->messages()->sole();
+    $original = $message->getOriginalMessage();
+    expect($original->getTo()[0]->getAddress())->toBe('operator@example.test')
+        ->and($original->getHeaders()->get('Message-ID')->getBodyAsString())->toContain($delivery->event_id)
+        ->and($original->getTextBody())->not->toContain('+99821', $notificationCall);
+    expect(DB::table('fraud_alert_deliveries')->value('sent_at'))->not->toBeNull();
+
     config(['nexvary.installed' => true]);
     $admin = Role::findOrCreate('admin', 'web');
     foreach ([$tenant, $other] as $owner) {
         $user = User::factory()->create(['tenant_id' => $owner->id])->assignRole($admin);
         $this->actingAs($user)->get(route('admin.call_freeze'))->assertInertia(fn ($page) => $page
-            ->component('Admin/CallFreeze')->has('policy_alerts', 1)
+            ->component('Admin/CallFreeze')->has('policy_alerts', $owner->is($tenant) ? 2 : 1)
             ->where('policy_alerts.0.organization', $owner->name)
             ->where('policy_alerts.0.reason', 'destination')
             ->missing('policy_alerts.0.call_uuid')->missing('policy_alerts.0.destination'));

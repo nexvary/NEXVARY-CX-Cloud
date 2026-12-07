@@ -171,3 +171,30 @@ it('contains tenant dialplan resources and music on hold within the selected org
     'number translation' => ['number-translations', 'translations', NumberTranslation::class],
     'dialplan rule' => ['dialplan-rules', 'rules', DialplanRule::class],
 ]);
+
+it('requires a selected organization for platform device provisioning and its one-time token', function () {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $selected = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])
+        ->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $device = DeviceProvision::factory()->create(['tenant_id' => $selected->id]);
+    $foreign = DeviceProvision::factory()->create(['tenant_id' => $other->id]);
+
+    $this->actingAs($owner)->getJson(route('pbx.device-provisions.index'))->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $selected->id]);
+    $this->get(route('pbx.device-provisions.index'))->assertInertia(fn ($page) => $page
+        ->has('provisions', 1)->where('provisions.0.id', $device->id)->where('provisionToken', null));
+    $this->getJson(route('pbx.device-provisions.show', $foreign))->assertNotFound();
+    $this->patchJson(route('pbx.device-provisions.update', $foreign), [])->assertNotFound();
+    $this->deleteJson(route('pbx.device-provisions.destroy', $foreign))->assertNotFound();
+    $this->postJson(route('pbx.device-provisions.regenerate', $foreign))->assertNotFound();
+
+    $this->post(route('pbx.device-provisions.store'), ['device_type' => 'generic'])
+        ->assertRedirect(route('pbx.device-provisions.index'))
+        ->assertSessionHas('provision_token')->assertSessionHas('provision_token_tenant', $selected->id);
+    $this->withSession(['admin_selected_tenant_id' => $other->id]);
+    $this->get(route('pbx.device-provisions.index'))->assertInertia(fn ($page) => $page
+        ->has('provisions', 1)->where('provisions.0.id', $foreign->id)->where('provisionToken', null));
+    $this->assertDatabaseHas('device_provisions', ['id' => $device->id, 'tenant_id' => $selected->id]);
+});
