@@ -591,6 +591,7 @@
     "step_complete_desc": "نظامك جاهز"
   },
   "server_health": {
+    "web_application": "تطبيق الويب عبر Nginx",
     "queue_worker": "عامل الطوابير",
     "scheduler_seen": "آخر قراءة مجدولة · {{time}}",
     "unavailable": "غير متاح",

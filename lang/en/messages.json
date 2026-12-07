@@ -591,6 +591,7 @@
     "step_complete_desc": "Your system is ready"
   },
   "server_health": {
+    "web_application": "Web application through Nginx",
     "queue_worker": "Queue worker",
     "scheduler_seen": "Last scheduled sample · {{time}}",
     "unavailable": "Unavailable",

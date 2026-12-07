@@ -5,7 +5,7 @@ import axios from 'axios';
 import {
   Ticket, type LucideIcon,
   ChevronDown,
-  Bell, Search, LogOut, User, PhoneCall,
+  Search, LogOut, User, PhoneCall,
   Menu, X, Radio, Voicemail,
   FileText, Package, Hash, HelpCircle, Info, Code2, Mail, Smartphone,
   Sun, Moon, ArrowLeftRight, ShieldOff, Clock, Music
@@ -21,9 +21,10 @@ interface PageProps {
   fusionPbx?: boolean;
   pbxStatus?: {
     connected: boolean;
-    active_calls: number;
+    active_calls?: number | null;
     version?: string;
   };
+  pbx?: PageProps['pbxStatus'];
   unread?: {
     sms: number;
     email: number;
@@ -275,7 +276,7 @@ const PbxStatusChip: React.FC<{ status: NonNullable<PageProps['pbxStatus']> }> =
   const { t } = useTranslation();
   if (!status.connected) {
     return (
-      <div className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-red-500/10 text-red-400">
+      <div className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-red-500/10 text-[color:var(--nx-danger-text)]">
         <span className="nx-dot nx-dot-red" />
         {t('status.pbx_down')}
       </div>
@@ -283,11 +284,11 @@ const PbxStatusChip: React.FC<{ status: NonNullable<PageProps['pbxStatus']> }> =
   }
   return (
     <div className="flex items-center gap-3 text-xs">
-      <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-green-500/10 text-green-400">
+      <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-green-500/10 text-[color:var(--nx-success-text)]">
         <span className="nx-dot nx-dot-green" />
         {t('status.pbx_up')}
       </div>
-      {status.active_calls > 0 && (
+      {(status.active_calls ?? 0) > 0 && (
         <span className="nx-badge nx-badge-blue">
           <PhoneCall className="w-3 h-3 me-1" />
           {status.active_calls}
@@ -310,7 +311,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const rawProps = page.props as unknown as PageProps;
   const currentPath = page.url.split('?')[0];
   const { auth, flash } = rawProps;
-  const pbxStatus = rawProps.pbxStatus ?? { connected: false, active_calls: 0 };
+  const pbxStatus = rawProps.pbxStatus ?? rawProps.pbx;
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
   const navItems = useNavItems(unread, rawProps.browserRegistration === true);
   const roles = auth.roles ?? [];
@@ -402,29 +403,18 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
               style={{ boxShadow: '0 0 10px rgba(200,165,80,0.4)' }}
             />
             <span className="hidden min-[360px]:inline whitespace-nowrap font-semibold text-xs tracking-wide sm:text-sm" style={{ color: 'var(--nx-silver)' }}>
-              NEXVARY <span style={{ color: 'var(--nx-green)' }}>CX</span>
+              NEXVARY <span style={{ color: 'var(--nx-success-text)' }}>CX</span>
             </span>
           </Link>
         </div>
 
         {/* PBX Status */}
         <div className="hidden md:flex">
-          {!rawProps.fusionPbx && <PbxStatusChip status={pbxStatus} />}
+          {!rawProps.fusionPbx && typeof pbxStatus?.connected === 'boolean' && <PbxStatusChip status={pbxStatus} />}
         </div>
 
         {/* Spacer */}
         <div className="flex-1" />
-
-        {/* Notifications */}
-        <button className="nx-btn-ghost !p-1.5 sm:!p-2 relative">
-          <Bell className="w-4 h-4" />
-          {(unread.sms + unread.email + unread.tickets) > 0 && (
-            <span
-              className="absolute top-1 end-1 w-2 h-2 rounded-full"
-              style={{ background: 'var(--nx-error)' }}
-            />
-          )}
-        </button>
 
         {/* Day / Night theme toggle */}
         <button
@@ -488,7 +478,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
                 href="/logout"
                 method="post"
                 as="button"
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-red-400 hover:bg-nx-card"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[color:var(--nx-danger-text)] hover:bg-nx-card"
               >
                 <LogOut className="w-4 h-4" /> {t('auth.logout')}
               </Link>
@@ -539,7 +529,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
             method="post"
             as="button"
             data-action="logout"
-            className="nx-nav-item text-red-400 w-full text-start"
+            className="nx-nav-item text-[color:var(--nx-danger-text)] w-full text-start"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             <span className="flex-1">{t('auth.logout')}</span>

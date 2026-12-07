@@ -84,7 +84,7 @@ export default function ExtensionsIndex({ extensions }: Props) {
               {extensions.data.map(ext => (
                 <tr key={ext.id}>
                   <td>
-                    <span className="font-mono text-lg font-semibold" style={{ color: 'var(--nx-green)' }}>
+                    <span className="font-mono text-lg font-semibold" style={{ color: 'var(--nx-success-text)' }}>
                       {ext.number}
                     </span>
                   </td>

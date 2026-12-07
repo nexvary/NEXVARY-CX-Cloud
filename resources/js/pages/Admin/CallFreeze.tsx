@@ -101,7 +101,7 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
                         className="px-4 py-2 rounded-lg text-sm font-medium transition-all border"
                         style={{
                             background:  scope === s ? 'var(--nx-pink-muted)' : 'var(--nx-bg-elevated)',
-                            color:       scope === s ? 'var(--nx-pink)' : 'var(--nx-text-secondary)',
+                            color:       scope === s ? 'var(--nx-pink-text)' : 'var(--nx-text-secondary)',
                             borderColor: scope === s ? 'var(--nx-pink)' : 'var(--nx-border)',
                         }}
                     >
@@ -145,7 +145,7 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
                         {tenantForm.errors.reason && <p className="nx-error">{tenantForm.errors.reason}</p>}
                     </label>
                     <button type="submit" disabled={applying} className="nx-btn-primary text-sm"
-                        style={{ background: 'var(--nx-pink)', color: '#fff' }}>
+                        style={{ background: 'var(--nx-pink-action)', color: '#fff' }}>
                         {t('call_freeze.freeze_tenant')}
                     </button>
                 </form>
@@ -182,7 +182,7 @@ const ActivateForm: React.FC<{ tenants: Tenant[]; trunks: Trunk[] }> = ({ tenant
                         {gatewayForm.errors.reason && <p className="nx-error">{gatewayForm.errors.reason}</p>}
                     </label>
                     <button type="submit" disabled={applying} className="nx-btn-primary text-sm"
-                        style={{ background: 'var(--nx-pink)', color: '#fff' }}>
+                        style={{ background: 'var(--nx-pink-action)', color: '#fff' }}>
                         {t('call_freeze.freeze_gateway')}
                     </button>
                 </form>
@@ -318,7 +318,7 @@ export default function CallFreezePage({ active_freezes, history, tenants, trunk
                 <section className="nx-card space-y-3 p-6" aria-labelledby="outbound-policy-alerts">
                     <h2 id="outbound-policy-alerts" className="text-sm font-semibold text-nx-primary">{t('call_freeze.policy_alerts')}</h2>
                     {policy_alerts.length === 0 ? (
-                        <p className="text-sm text-nx-muted">{t('call_freeze.policy_alerts_empty')}</p>
+                        <p className="text-sm text-nx-secondary">{t('call_freeze.policy_alerts_empty')}</p>
                     ) : (
                         <ul className="divide-y divide-white/5">
                             {policy_alerts.map(alert => (

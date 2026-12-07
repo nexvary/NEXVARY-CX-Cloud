@@ -29,6 +29,8 @@ x-app-common: &app-common
     target: production
   image: nexvary-cx-app:${APP_VERSION:-latest}
   env_file: deploy/.env
+  environment:
+    NEXVARY_WEB_HEALTH_URL: "${NEXVARY_WEB_HEALTH_URL:-http://nginx/api/health}"
   volumes:
     - app_storage:/var/www/nexvary-cx/storage
     - app_cache:/var/www/nexvary-cx/bootstrap/cache

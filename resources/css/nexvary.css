@@ -60,8 +60,12 @@
   /* Text */
   --nx-text-primary:   #eaecf5;
   --nx-text-secondary: #9497b0;
-  --nx-text-muted:     #5c5f7a;
+  --nx-text-muted:     #858ca8;
   --nx-text-inverse:   #080810;
+  --nx-success-text:   #69ffb0;
+  --nx-danger-text:    #ff8a94;
+  --nx-pink-text:      #ff8cbb;
+  --nx-pink-action:    #ad174d;
 
   /* Status */
   --nx-success:        #00e676;
@@ -114,14 +118,22 @@
 
   --nx-text-primary:   #1a1d2e;
   --nx-text-secondary: #4a4f6a;
-  --nx-text-muted:     #8a8fa8;
+  --nx-text-muted:     #5f647d;
   --nx-text-inverse:   #f0f2f8;
+  --nx-success-text:   #166534;
+  --nx-danger-text:    #991b1b;
+  --nx-pink-text:      #9d174d;
 
   --nx-green-muted:    rgba(0,180,80,0.12);
   --nx-green-glow:     rgba(0,180,80,0.20);
   --nx-glow-green:     0 0 20px rgba(0,180,80,0.25);
   --nx-glow-silver:    0 0 15px rgba(100,120,180,0.10);
 }
+
+[data-nx-theme="day"] .nx-badge-green { color: #166534; }
+[data-nx-theme="day"] .nx-badge-red { color: #991b1b; }
+[data-nx-theme="day"] .nx-badge-yellow { color: #854d0e; }
+[data-nx-theme="day"] .nx-badge-blue { color: #1e40af; }
 
 [data-nx-theme="day"] .nx-app-header {
   background: rgba(240,242,248,0.96);
@@ -328,7 +340,7 @@
     @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
   }
   .nx-badge-green  { background: rgba(34,197,94,0.15); color: #22c55e; }
-  .nx-badge-red    { background: rgba(239,68,68,0.15); color: #ef4444; }
+  .nx-badge-red    { background: rgba(239,68,68,0.15); color: #ff8383; }
   .nx-badge-yellow { background: rgba(245,158,11,0.15); color: #f59e0b; }
   .nx-badge-blue   { background: rgba(59,130,246,0.15); color: #60a5fa; }
   .nx-badge-gray   { background: rgba(100,100,120,0.15); color: var(--nx-text-secondary); }
@@ -353,7 +365,7 @@
   }
   .nx-nav-item.active {
     background: var(--nx-green-muted);
-    color: var(--nx-green);
+    color: var(--nx-success-text);
     border-inline-start: 2px solid var(--nx-green);
   }
   .nx-nav-section {

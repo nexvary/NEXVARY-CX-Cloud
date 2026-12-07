@@ -78,7 +78,7 @@ const GaugeBar: React.FC<{ label: string; value: number; total?: string }> = ({ 
 
 const StatusChip: React.FC<{ ok: boolean; label: string; state: string }> = ({ ok, label, state }) => (
   <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
-    ok ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
+    ok ? 'bg-green-500/10 text-[color:var(--nx-success-text)]' : 'bg-red-500/10 text-[color:var(--nx-danger-text)]'
   }`}>
     {ok
       ? <CheckCircle className="w-4 h-4 shrink-0" />
@@ -93,7 +93,7 @@ const StatusChip: React.FC<{ ok: boolean; label: string; state: string }> = ({ o
 
 const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, monitoring }) => {
   const { t, i18n } = useTranslation();
-  const serviceNames: Record<string, string> = { postgresql: 'PostgreSQL', redis: 'Redis', freeswitch: 'FreeSWITCH ESL', queue_worker: t('server_health.queue_worker') };
+  const serviceNames: Record<string, string> = { postgresql: 'PostgreSQL', redis: 'Redis', freeswitch: 'FreeSWITCH ESL', queue_worker: t('server_health.queue_worker'), web_application: t('server_health.web_application') };
   usePoll(5000, { only: ['pbx', 'metrics', 'monitoring'] }, { autoStart: fusionPbx });
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -161,8 +161,11 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
             <p>{t(monitoring.stale ? 'server_health.stale' : 'server_health.scheduler_seen', {
               time: monitoring.checked_at ? new Date(monitoring.checked_at).toLocaleString(i18n.language) : '',
             })}</p>
-            <p>{t('server_health.queue_worker')} · {t(monitoring.stale || monitoring.services.queue_worker?.up == null
-              ? 'server_health.unavailable' : monitoring.services.queue_worker.up ? 'server_health.up' : 'server_health.down')}</p>
+            {(['queue_worker', 'web_application'] as const).map(service => {
+              const up = monitoring.services[service]?.up;
+              return <p key={service}>{serviceNames[service]} · {t(monitoring.stale || up == null
+                ? 'server_health.unavailable' : up ? 'server_health.up' : 'server_health.down')}</p>;
+            })}
             {monitoring.history.length > 0 && <details>
               <summary>{t('server_health.history')}</summary>
               <ul className="mt-2 space-y-2">
@@ -227,7 +230,7 @@ const ServerHealth: React.FC<Props> = ({ fusionPbx, canRestart, pbx, metrics, mo
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-nx-muted">{t('queue_page.status')}</span>
-                <span className={pbx.connected ? 'text-green-400' : 'text-red-400'}>
+                <span className={pbx.connected ? 'text-[color:var(--nx-success-text)]' : 'text-[color:var(--nx-danger-text)]'}>
                   {fusionPbx ? t(pbx.connected ? 'fusionpbx.connected' : 'fusionpbx.unreachable') : t(pbx.connected ? 'fusionpbx.connected' : 'fusionpbx.unreachable')}
                 </span>
               </div>

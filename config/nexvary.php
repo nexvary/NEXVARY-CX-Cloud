@@ -39,6 +39,7 @@ return [
         'admission_url' => env('NEXVARY_OUTBOUND_ADMISSION_URL'),
     ],
 
+    'web_health_url' => env('NEXVARY_WEB_HEALTH_URL'),
     'fraud_alert_recipient' => env('NEXVARY_FRAUD_ALERT_RECIPIENT'),
 
     'billing' => [

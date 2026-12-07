@@ -7,6 +7,7 @@ use Illuminate\Redis\RedisManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use PDO;
 use Throwable;
@@ -30,6 +31,7 @@ class PbxServiceMonitor
                 'postgresql' => $this->databaseHealthy(),
                 'redis' => $this->redisHealthy(),
                 'queue_worker' => $this->queueWorkerHealthy(),
+                'web_application' => $this->webApplicationHealthy(),
             ];
             $time = now();
             $timestamp = $time->toIso8601String();
@@ -75,6 +77,22 @@ class PbxServiceMonitor
             'services' => $matchingMode ? $sample['services'] : (object) [],
             'history' => $matchingMode ? array_reverse(array_values($sample['history'] ?? [])) : [],
         ];
+    }
+
+    private function webApplicationHealthy(): ?bool
+    {
+        $url = config('nexvary.web_health_url');
+        $parts = is_string($url) && filter_var($url, FILTER_VALIDATE_URL) ? parse_url($url) : [];
+        if (!in_array($parts['scheme'] ?? null, ['http', 'https'], true)
+            || isset($parts['user']) || isset($parts['query']) || isset($parts['fragment'])) {
+            return null;
+        }
+
+        return $this->check(static function () use ($url) {
+            $response = Http::acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(2)->get($url);
+
+            return $response->ok() && $response->json('status') === 'ok';
+        });
     }
 
     private function queueWorkerHealthy(): ?bool

@@ -91,3 +91,7 @@ The media endpoint serves a tenant's WAV when the authenticated administrator be
 Tenant administrators can review the latest policy denials from the call-freeze view. To deliver the same events to an authorized platform operator mailbox, configure the existing Laravel mail transport and set `NEXVARY_FRAUD_ALERT_RECIPIENT` to that mailbox. Reload application configuration and keep the scheduler running. Each new denial creates at most one delivery record for the same tenant, call and policy reason.
 
 The message contains the event ID, policy reason and recorded time. Delivery retries are bounded to five attempts and use a stable Message-ID. A sent entry records transport acceptance. An SMTP response lost after acceptance can cause redelivery, so a receiving integration can deduplicate by Message-ID.
+
+## Web path monitoring
+
+The Docker scheduler checks the Laravel health response through the local Nginx service. Native operators can set `NEXVARY_WEB_HEALTH_URL` to the installation’s authorized `/api/health` endpoint. The probe requires HTTP 200 and the application’s health response, follows no redirects and retains normal HTTPS verification. The authorized Server health view shows an unavailable state until the endpoint is configured and sampled.

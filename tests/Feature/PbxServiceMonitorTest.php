@@ -76,3 +76,27 @@ it('observes worker processing, stores one outage and retains a recovered incide
     expect($monitor->latest()['history'][0]['id'])->toBe($alert['id']);
     expect($monitor->latest()['history'][0]['recovered_at'])->not->toBeNull();
 });
+
+it('records outage and recovery on the configured Nginx to Laravel path', function () {
+    $url = 'http://test-nginx.example.test/api/health';
+    config(['nexvary.web_health_url' => $url]);
+    \Illuminate\Support\Facades\Http::preventStrayRequests()->fake([
+        $url => \Illuminate\Support\Facades\Http::sequence()->push(['status' => 'ok'])->pushStatus(503)->push(['status' => 'ok']),
+    ]);
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('probe')->andReturn(true);
+    $switch->shouldReceive('disconnect')->times(3);
+    $monitor = Mockery::mock(PbxServiceMonitor::class, [$switch])->makePartial()->shouldAllowMockingProtectedMethods();
+    $monitor->shouldReceive('databaseReachable')->andReturn(true);
+    $monitor->shouldReceive('redisReachable')->andReturn(true);
+
+    $monitor->sample();
+    expect($monitor->latest()['services']['web_application']['up'])->toBeTrue();
+    $monitor->sample();
+    $alert = $monitor->latest()['services']['web_application']['alert'];
+    expect($monitor->latest()['services']['web_application']['up'])->toBeFalse();
+    $monitor->sample();
+    expect($monitor->latest()['services']['web_application']['up'])->toBeTrue()
+        ->and($monitor->latest()['history'][0]['id'])->toBe($alert['id'])
+        ->and($monitor->latest()['history'][0]['recovered_at'])->not->toBeNull();
+});
