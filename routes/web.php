@@ -337,7 +337,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::patch('/organization/tenants/{tenant}', [OrganizationController::class, 'rename'])->whereUuid('tenant')->name('organization.tenants.rename');
         Route::post('/organization/tenants/{tenant}/lifecycle', [OrganizationController::class, 'lifecycle'])
             ->whereUuid('tenant')->middleware('throttle:20,1')->name('organization.tenants.lifecycle');
-        Route::get('/security',      fn() => inertia('Settings/Security'))->name('security');
+        Route::get('/security', fn () => redirect()->route('admin.show', 'security'))->name('security');
         Route::get('/users', [UserController::class, 'index'])->name('users');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::patch('/users/{user}/membership', [UserController::class, 'updateMembership'])->whereUuid('user')->name('users.membership');

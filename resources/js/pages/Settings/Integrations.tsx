@@ -12,33 +12,33 @@ interface Props {
 }
 
 const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, fusionPbxAdminUrl, sipProviders }) => {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ar = i18n.dir() === 'rtl';
 
   return (
-    <AppLayout title="Integrations">
-      <Head title="Integrations" />
-      <div className="p-6 space-y-6">
+    <AppLayout title={t('operational_settings.integrations')}>
+      <Head title={t('operational_settings.integrations')} />
+      <div className="space-y-6 p-4 sm:p-6">
         <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>Integrations</h1>
-          <p className="text-sm text-nx-muted mt-0.5">Connect external service providers</p>
+          <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>{t('operational_settings.integrations')}</h1>
+          <p className="text-sm text-nx-muted mt-0.5">{t('operational_settings.integrations_intro')}</p>
         </div>
 
         {fusionPbx && (
           <section className="nx-card p-6 space-y-3">
-            <h2 className="font-medium">الاتصالات الخارجية · FusionPBX</h2>
+            <h2 className="font-medium">{t('operational_settings.external_pbx')}</h2>
             <ul className="space-y-2 text-sm text-nx-muted">
-              <li>بوابات الاتصال الخارجي — Accounts → Gateways</li>
-              <li>مسارات الاتصال الصادر — Dialplan → Outbound Routes</li>
-              <li>أرقام الاستقبال والوجهات — Dialplan → Destinations</li>
-              <li>حسابات SIP — Accounts → Extensions</li>
+              <li>{t('operational_settings.external_gateways')}</li>
+              <li>{t('operational_settings.external_routes')}</li>
+              <li>{t('operational_settings.external_destinations')}</li>
+              <li>{t('operational_settings.external_extensions')}</li>
             </ul>
             {fusionPbxAdminUrl ? (
               <a href={fusionPbxAdminUrl} target="_blank" rel="noopener noreferrer" className="nx-btn-primary">
-                فتح لوحة FusionPBX
+                {t('operational_settings.external_open')}
               </a>
             ) : (
-              <p className="text-sm text-nx-muted">عنوان لوحة FusionPBX لم يُضبط في Nexvary.</p>
+              <p className="text-sm text-nx-muted">{t('operational_settings.external_missing')}</p>
             )}
           </section>
         )}
@@ -51,22 +51,22 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
               </div>
               <div>
                 <p className="font-medium" style={{ color: 'var(--nx-silver)' }}>Telnyx</p>
-                <p className="text-sm text-nx-muted">Cloud communications — SMS, voice trunks</p>
+                <p className="text-sm text-nx-muted">{t('operational_settings.telnyx_use')}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               {telnyx_configured ? (
-                <span className="flex items-center gap-1.5 text-sm text-green-400">
-                  <CheckCircle className="w-4 h-4" /> Configured
+                <span className="flex items-center gap-1.5 text-sm text-[var(--nx-success-text)]">
+                  <CheckCircle className="w-4 h-4" /> {t('operational_settings.configured')}
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 text-sm text-nx-muted">
-                  <XCircle className="w-4 h-4" /> Not configured
+                  <XCircle className="w-4 h-4" /> {t('operational_settings.unconfigured')}
                 </span>
               )}
               <a href="https://portal.telnyx.com" target="_blank" rel="noopener noreferrer"
                  className="nx-btn-primary gap-1 text-sm">
-                <ExternalLink className="w-3.5 h-3.5" /> Open Telnyx Portal
+                <ExternalLink className="w-3.5 h-3.5" /> {t('operational_settings.telnyx_open')}
               </a>
             </div>
           </div>

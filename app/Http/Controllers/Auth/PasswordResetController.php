@@ -14,9 +14,9 @@ class PasswordResetController extends Controller
 {
     // ── Forgot Password ───────────────────────────────────────────────────────
 
-    public function showForgotForm()
+    public function showForgotForm(Request $request)
     {
-        return Inertia::render('Auth/ForgotPassword');
+        return Inertia::render('Auth/ForgotPassword', ['status' => $request->session()->get('status')]);
     }
 
     public function sendResetLink(Request $request): \Illuminate\Http\RedirectResponse

@@ -73,6 +73,15 @@ it('restricts platform call reports and SMS to the selected active organization'
         ->has('conversations.data', 1)->where('conversations.data.0.tenant_id', $selected->id));
     $this->get('/sms/'.$foreignThread->id)->assertNotFound();
     $this->postJson('/sms/'.$foreignThread->id, ['body' => 'Synthetic message'])->assertNotFound();
+    config(['nexvary.telnyx.api_key' => 'synthetic-fixture']);
+    App\Models\Did::create([
+        'tenant_id' => $foreign->id, 'number' => $foreignThread->did_number,
+        'sms_enabled' => true, 'enabled' => true,
+    ]);
+    $this->get('/sms')->assertInertia(fn ($page) => $page->where('senders', []));
+    $this->postJson('/sms/new', [
+        'from' => $foreignThread->did_number, 'to' => '+15555550300', 'body' => 'Synthetic message',
+    ])->assertUnprocessable()->assertJsonValidationErrors('from');
     $this->assertDatabaseHas('sms_conversations', ['id' => $foreignThread->id, 'status' => 'new']);
     $this->assertDatabaseCount('sms_messages', 0);
 });

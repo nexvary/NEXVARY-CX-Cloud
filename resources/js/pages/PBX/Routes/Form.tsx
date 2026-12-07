@@ -106,7 +106,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
               onChange={e => setData('name', e.target.value)}
               className="nx-input w-full"
               disabled={readonly}
-              placeholder="e.g. Main line, US local calls"
+              placeholder={t('operation_forms.route_example')}
             />
             {errors.name && <p role="alert" className="nx-error">{errors.name}</p>}
           </div>
@@ -122,7 +122,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   onChange={e => setData('did', e.target.value)}
                   className="nx-input w-full font-mono"
                   disabled={readonly}
-                  placeholder="e.g. +15551234567 or leave blank for any"
+                  placeholder={t('operation_forms.called_number_example')}
                 />
                 {errors.did && <p role="alert" className="nx-error">{errors.did}</p>}
               </div>

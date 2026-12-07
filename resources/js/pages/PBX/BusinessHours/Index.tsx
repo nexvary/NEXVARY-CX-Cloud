@@ -117,12 +117,12 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
                       <td className="px-4 py-3 text-nx-primary">{s.name}</td>
                       <td className="px-4 py-3 text-nx-secondary">{s.timezone}</td>
                       <td className="px-4 py-3">
-                        <span className={`text-xs px-2 py-0.5 rounded ${s.enabled ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-nx-secondary'}`}>
+                        <span className={`text-xs px-2 py-0.5 rounded ${s.enabled ? 'bg-green-500/20 text-[var(--nx-success-text)]' : 'bg-gray-500/20 text-nx-secondary'}`}>
                           {s.enabled ? t('pbx_catalog.enabled') : t('pbx_catalog.disabled')}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-end space-x-3 rtl:space-x-reverse">
-                        <Link href={`/pbx/business-hours/${s.id}/edit`} className="text-blue-400 text-xs">{t('pbx_catalog.edit')}</Link>
+                        <Link href={`/pbx/business-hours/${s.id}/edit`} className="underline text-nx-primary text-xs">{t('pbx_catalog.edit')}</Link>
                         <ResourceDeleteAction url={`/pbx/business-hours/${s.id}`} subject={s.name} />
                       </td>
                     </tr>
@@ -169,7 +169,7 @@ export default function BusinessHoursIndex({ schedules, dayNight, extensions }: 
                       <td className="px-4 py-3 text-nx-secondary font-mono">{d.day_destination ?? '—'}</td>
                       <td className="px-4 py-3 text-nx-secondary font-mono">{d.night_destination ?? '—'}</td>
                       <td className="px-4 py-3 text-end space-x-3 rtl:space-x-reverse">
-                        <button type="button" onClick={() => setEditing(d)} className="text-blue-400 text-xs">{t('business_hours.edit_day_night')}</button>
+                        <button type="button" onClick={() => setEditing(d)} className="underline text-nx-primary text-xs">{t('business_hours.edit_day_night')}</button>
                         <ResourceDeleteAction url={`/pbx/business-hours/day-night/${d.id}`} subject={d.name} />
                       </td>
                     </tr>

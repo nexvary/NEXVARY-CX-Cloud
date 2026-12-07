@@ -18,6 +18,15 @@ The hosted backend run on the first batch exposed an XML assertion tied to an ac
 
 Previous [two-tenant call capacity, billing and recovery evidence](V1-FINAL-EXECUTION.md) remains scoped to the revisions and profiles recorded there. Current carrier, managed PBX, physical Android, native Debian install/reboot/restore/rollback, publisher signature and independent audit custody gates remain separate. The [gate register](../ACCEPTANCE-BLOCKERS.md) governs release and production.
 
+## Final five implementation
+
+This continuation starts at `cf7ebe53ce52017b4a621260249fa54995fc4283`.
+
+- **CX07-003** covers the resolved organization for call reports, CSV export, SMS listing, thread reads, and sender assignment. The route inventory tests check the named Web PBX controller actions and exercise limited Android bearer tokens against the management routes. The two-organization fixtures verify the selected scope and denied side effects. Security settings now leads to the existing tenant-aware audit view.
+- **CX12-005 and CX12-006** cover responsive lists, filters and forms with text in the account language. The Web sweep uses 320 and 1440 CSS px with Arabic RTL and English LTR. It includes populated call reports, SMS, DID and extension lists, gateways, blacklist, schedules, audit and provider settings. Android declares both app locales. The gateway instrumentation exercises a populated 280 dp RTL layout with 1.45× font scale on API 35.
+- **CX12-014 and CX12-016** cover in-progress and error feedback, keyboard focus after filtering or opening a conversation, accessible names and heading levels, theme-aware contrast, and operational states for the Web pairing and password-reset forms. Android management screens announce loading and errors, wrap action rows, preserve gateway confirmation on recoverable errors and clear stale data on access denial. The Android workflow ran 18 emulator tests on `b5b6687` including the narrow RTL gateway test. [Android emulator evidence](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47829516443)
+- The Web backup page links to the native encrypted backup and recovery guide. Native restore qualification, carrier qualification, physical TalkBack and device coverage, audit custody, and release provenance retain their separate gates.
+
 ## Review of the 22 V1 Partial rows
 
 All rows retain their original verification status. “Scoped” refers to the integration and engineering evidence in the V1 register.
@@ -31,16 +40,16 @@ All rows retain their original verification status. “Scoped” refers to the i
 | CX02-007 | Implemented | Scoped connected inbound, outbound and fallback journeys | Approved carrier and target profiles |
 | CX02-008 | Implemented | Caller-ID and privacy source and unit evidence | Integrated approved provider checks |
 | CX04-006 | Implemented | Scoped operator controls and concurrent tenant isolation | Sustained profile and native call controls |
-| CX07-003 | Partial review | Scoped configuration, device, recording, operator and token coverage, including selected-organization schedules | Complete the per-action authorization inventory for remaining V1 routes |
+| CX07-003 | Implemented | Route and ability checks, scoped resources, call reports, CSV export and SMS behavior | Repeat the approved native and multi-role live journeys |
 | CX07-009 | Implemented | Scoped switch, database, Redis, Laravel/Nginx, scheduler, worker, gateway and CDR observations | Native interruption/recovery and approved managed PBX and alert pilot |
 | CX07-011 | Implemented | Scoped audit attribution, filtered export, retention and holds | Exact pinned host and independent checkpoint custody |
 | CX07-014 | Implemented | Scoped pinned installer, upgrade and rollback checks | Approved publisher signature and native final execution |
 | CX07-016 | Implemented | Scoped policy, reservations, concurrent caps and freeze | Native controls and managed CDR outage recovery |
-| CX12-005 | Partial review | Scoped web catalogs, setup and dashboard sizing | Extend review to remaining populated forms and native views |
-| CX12-006 | Partial review | Scoped tenant locale, Arabic and English PBX catalogs and dialogs | Translate remaining forms and check native RTL layouts |
-| CX12-014 | Partial review | Scoped wizard, deletion progress, denial, retry and resulting empty states | Review remaining non-destructive and native asynchronous actions |
+| CX12-005 | Implemented | Populated Web routes and Android narrow RTL gateway controls | Physical device display and supported native install journeys |
+| CX12-006 | Implemented | Web locale catalog, forms and pairing plus both Android app locales and RTL layout | Physical Android locale and device acceptance |
+| CX12-014 | Implemented | Operation feedback, empty CDR results, real thread loading, denied Android controls and retry | Native and device journeys under disconnected and degraded conditions |
 | CX12-015 | Implemented | Scoped role-aware web search, breadcrumbs, skip link and native capabilities | Remaining Web and Android navigation paths |
-| CX12-016 | Partial review | Scoped Chromium accessibility tree, axe-core, keyboard and focus behavior | Cover remaining surfaces and the physical Android assistive-technology check |
+| CX12-016 | Implemented | Web axe-core, keyboard and focus checks and Android Compose semantic heading and state coverage | Physical device TalkBack and full qualification journey |
 | CX12-017 | Implemented | Shared confirmation and retry states on Web plus scoped native confirmation evidence | Include remaining native destructive flows in device qualification |
 | CX12-018 | Implemented | Source and in-app notices for Web and Android | Audit notices and distribution terms on exact artifacts |
 | CX13-003 | Implemented | Scoped encrypted storage, serialization and credential recovery tests | Native and managed key rotation and restore |

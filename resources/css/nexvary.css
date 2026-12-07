@@ -506,3 +506,10 @@
 }
 
 .nx-setup-shell select { color-scheme: dark; }
+
+/* Operational text colors follow the active shell theme. */
+#app-main .nx-quiet { color: var(--nx-text-secondary); }
+#app-main .text-red-400 { color: var(--nx-danger-text); }
+#app-main .text-green-400 { color: var(--nx-success-text); }
+#app-main .text-blue-400 { color: #93c5fd; }
+[data-nx-theme="day"] #app-main .text-blue-400 { color: #1d4ed8; }

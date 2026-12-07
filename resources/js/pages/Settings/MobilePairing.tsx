@@ -100,7 +100,9 @@ export default function MobilePairing(standard: Props) {
     const [error, setError] = useState('');
     const [pending, setPending] = useState(false);
     const { qr_data_uri, payload, expires_at } = elevated ?? standard;
-    const [copied, setCopied] = useState(false);
+    const [copyResult, setCopyResult] = useState<'copied' | 'copy_error'>();
+    const [refreshing, setRefreshing] = useState(false);
+    const [refreshFailed, setRefreshFailed] = useState(false);
     const organizations = i18n.language.startsWith('ar') ? 'إدارة المؤسسات' : 'Organization management';
     const scopeTitles: Record<string, string> = {
         extensions: t('mobile_pair_admin_active'),
@@ -133,14 +135,21 @@ export default function MobilePairing(standard: Props) {
         voicemail: t('mobile_pair_voicemail'),
     };
 
-    const expiryLabel = new Date(expires_at).toLocaleTimeString([], {
+    const expiryLabel = new Date(expires_at).toLocaleTimeString(i18n.resolvedLanguage, {
         hour: '2-digit',
         minute: '2-digit',
     });
 
     function refresh() {
         setElevated(null);
-        router.reload({ only: ['qr_data_uri', 'payload', 'expires_at'] });
+        setCopyResult(undefined);
+        setRefreshFailed(false);
+        router.reload({
+            only: ['qr_data_uri', 'payload', 'expires_at'],
+            onStart: () => setRefreshing(true),
+            onFinish: () => setRefreshing(false),
+            onError: () => setRefreshFailed(true),
+        });
     }
 
     async function createManagementPairing(event: React.FormEvent) {
@@ -166,14 +175,17 @@ export default function MobilePairing(standard: Props) {
     }
 
     async function copyPayload() {
-        await navigator.clipboard.writeText(payload);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2500);
+        try {
+            await navigator.clipboard.writeText(payload);
+            setCopyResult('copied');
+        } catch {
+            setCopyResult('copy_error');
+        }
     }
 
     return (
         <AppLayout>
-            <Head title="Pair Mobile App / ربط التطبيق" />
+            <Head title={t('pairing_view.title')} />
 
             <div className="max-w-lg mx-auto px-4 py-8">
                 {/* Header */}
@@ -182,50 +194,50 @@ export default function MobilePairing(standard: Props) {
                         <Smartphone className="w-6 h-6" style={{ color: 'var(--nx-blue)' }} />
                     </div>
                     <div>
-                        <h1 className="text-lg font-semibold" style={{ color: 'var(--nx-primary)' }}>
-                            ربط التطبيق / Pair Mobile App
+                        <h1 className="text-lg font-semibold" style={{ color: 'var(--nx-text-primary)' }}>
+                            {t('pairing_view.title')}
                         </h1>
-                        <p className="text-sm" style={{ color: 'var(--nx-muted)' }}>
-                            Scan with NEXVARY CX Manager on Android
+                        <p className="text-sm" style={{ color: 'var(--nx-text-muted)' }}>
+                            {t('pairing_view.intro')}
                         </p>
                     </div>
                 </div>
 
                 {/* QR card */}
                 <div
-                    className="rounded-2xl p-6 flex flex-col items-center gap-4"
+                    className="rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
                     {elevated && <strong>{scopeTitles[issuedScope]}</strong>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
-                            alt="Pairing QR code"
-                            className="w-64 h-64 rounded-xl"
+                            alt={t('pairing_view.qr')}
+                            className="w-64 max-w-full aspect-square rounded-xl"
                             style={{ background: '#fff', padding: '8px' }}
                         />
                     ) : (
                         <div
-                            className="w-64 h-64 rounded-xl flex items-center justify-center gap-2 flex-col"
+                            className="w-64 max-w-full aspect-square rounded-xl flex items-center justify-center gap-2 flex-col"
                             style={{ background: 'var(--nx-bg)', color: 'var(--nx-muted)' }}
                         >
                             <AlertTriangle className="w-8 h-8" />
                             <span className="text-sm text-center px-4">
-                                QR rendering unavailable — use the copy button below
+                                {t('pairing_view.qr_unavailable')}
                             </span>
                         </div>
                     )}
 
                     {/* Expiry + refresh */}
-                    <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--nx-muted)' }}>
-                        <span>Expires at {expiryLabel}</span>
+                    <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--nx-text-muted)' }}>
+                        <span>{t('pairing_view.expires', { time: expiryLabel })}</span>
                         <button
-                            onClick={refresh}
+                            type="button" onClick={refresh} disabled={refreshing}
                             className="flex items-center gap-1 hover:opacity-80 transition-opacity"
-                            title="Generate a new QR"
+                            aria-label={t('pairing_view.refresh')}
                         >
                             <RefreshCw className="w-3.5 h-3.5" />
-                            <span>Refresh</span>
+                            <span>{t(refreshing ? 'common.loading' : 'pairing_view.refresh')}</span>
                         </button>
                     </div>
                 </div>
@@ -263,47 +275,22 @@ export default function MobilePairing(standard: Props) {
                         </label>
                         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
                         <button type="submit" disabled={pending} className="nx-btn-primary">
-                            {scopeActions[scope]}
+                            {pending ? t('common.loading') : scopeActions[scope]}
                         </button>
                     </form>
                 )}
 
-                {/* Instructions */}
-                <ol className="mt-5 space-y-2 text-sm" style={{ color: 'var(--nx-muted)' }}>
-                    <li>
-                        <span className="font-medium" style={{ color: 'var(--nx-primary)' }}>1.</span>{' '}
-                        Open the NEXVARY CX Manager app → Server tab
-                    </li>
-                    <li>
-                        <span className="font-medium" style={{ color: 'var(--nx-primary)' }}>2.</span>{' '}
-                        Tap <strong>ربط عبر QR</strong> and point the camera at this code
-                    </li>
-                    <li>
-                        <span className="font-medium" style={{ color: 'var(--nx-primary)' }}>3.</span>{' '}
-                        The app will confirm pairing and show service status
-                    </li>
-                </ol>
+                {refreshFailed && <p className="nx-error mt-3" role="alert">{t('pairing_view.refresh_error')}</p>}
 
-                {/* Arabic steps */}
-                <ol className="mt-3 space-y-2 text-sm text-right" dir="rtl" style={{ color: 'var(--nx-muted)' }}>
-                    <li>
-                        <span className="font-medium" style={{ color: 'var(--nx-primary)' }}>١.</span>{' '}
-                        افتح تطبيق NEXVARY CX Manager ← تبويب الخادم
-                    </li>
-                    <li>
-                        <span className="font-medium" style={{ color: 'var(--nx-primary)' }}>٢.</span>{' '}
-                        اضغط <strong>ربط عبر QR</strong> ووجّه الكاميرا نحو الرمز
-                    </li>
-                    <li>
-                        <span className="font-medium" style={{ color: 'var(--nx-primary)' }}>٣.</span>{' '}
-                        سيؤكد التطبيق الإقران ويعرض حالة الخدمات
-                    </li>
+                <ol className="mt-5 list-decimal space-y-2 ps-5 text-sm text-nx-secondary">
+                    {(['step_server', 'step_scan', 'step_confirm'] as const).map(step =>
+                        <li key={step}>{t(`pairing_view.${step}`)}</li>)}
                 </ol>
 
                 {/* Manual paste fallback */}
                 <div className="mt-6">
-                    <p className="text-xs mb-2" style={{ color: 'var(--nx-muted)' }}>
-                        No camera? Use manual paste in the app instead:
+                    <p className="text-xs mb-2" style={{ color: 'var(--nx-text-muted)' }}>
+                        {t('pairing_view.manual')}
                     </p>
                     <div
                         className="rounded-xl p-3 flex items-center gap-3"
@@ -311,7 +298,7 @@ export default function MobilePairing(standard: Props) {
                     >
                         <code
                             className="flex-1 text-xs break-all select-all"
-                            style={{ color: 'var(--nx-primary)' }}
+                            style={{ color: 'var(--nx-text-primary)' }}
                         >
                             {payload}
                         </code>
@@ -319,15 +306,18 @@ export default function MobilePairing(standard: Props) {
                             onClick={copyPayload}
                             className="shrink-0 p-2 rounded-lg hover:opacity-80 transition-opacity"
                             style={{ background: 'var(--nx-blue-muted)' }}
-                            title="Copy to clipboard"
+                            aria-label={t('pairing_view.copy')}
                         >
-                            {copied
+                            {copyResult === 'copied'
                                 ? <CheckCircle className="w-4 h-4" style={{ color: 'var(--nx-green)' }} />
                                 : <Copy className="w-4 h-4" style={{ color: 'var(--nx-blue)' }} />
                             }
                         </button>
                     </div>
                 </div>
+                {copyResult && <p role={copyResult === 'copied' ? 'status' : 'alert'} className="mt-2 text-sm text-nx-secondary">
+                    {t(`pairing_view.${copyResult}`)}
+                </p>}
                 <DeviceInventory />
             </div>
         </AppLayout>

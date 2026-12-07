@@ -1,13 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
-import { usePage } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 
-export default function ForgotPassword() {
-    const { flash } = usePage().props as unknown as { flash?: { success?: string } };
+export default function ForgotPassword({ status }: { status?: string }) {
+    const { t } = useTranslation();
     const { data, setData, post, processing, errors } = useForm({ email: '' });
 
     return (
         <main className="nx-setup-shell">
-            <Head title="Forgot Password" />
+            <Head title={t('auth.forgot_title')} />
             <div className="nx-card nx-setup-card mx-auto grid w-full max-w-md gap-5 p-5 sm:p-8">
                 <div className="flex items-center gap-3">
                     <img
@@ -22,13 +22,13 @@ export default function ForgotPassword() {
                     </div>
                 </div>
 
-                <h1 className="text-2xl font-semibold">Reset Password</h1>
+                <h1 className="text-2xl font-semibold">{t('auth.forgot_title')}</h1>
                 <p className="text-sm" style={{ color: 'var(--nx-text-muted)' }}>
-                    Enter your email address and we'll send you a reset link, if an account exists.
+                    {t('auth.forgot_intro')}
                 </p>
 
-                {flash?.success && (
-                    <div className="nx-notice nx-notice-success">{flash.success}</div>
+                {status && (
+                    <div role="status" className="nx-notice nx-notice-success">{t('auth.reset_requested')}</div>
                 )}
 
                 <form
@@ -36,7 +36,7 @@ export default function ForgotPassword() {
                     onSubmit={e => { e.preventDefault(); post('/forgot-password'); }}
                 >
                     <label className="grid gap-1.5 text-sm">
-                        Email
+                        {t('auth.email')}
                         <input
                             type="email"
                             name="email"
@@ -52,11 +52,11 @@ export default function ForgotPassword() {
                     </label>
 
                     <button type="submit" disabled={processing} className="nx-btn-primary">
-                        Send Reset Link
+                        {t(processing ? 'common.loading' : 'auth.send_reset')}
                     </button>
 
                     <a href="/login" className="text-center text-sm" style={{ color: 'var(--nx-blue)' }}>
-                        Back to Sign In
+                        {t('auth.back_to_login')}
                     </a>
                 </form>
             </div>

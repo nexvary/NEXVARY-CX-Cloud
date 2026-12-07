@@ -23,6 +23,16 @@ it('POST /forgot-password always returns sent status (prevents user enumeration)
          ->assertSessionHas('status');
 });
 
+it('shows the reset request result in the guest browser locale', function () {
+    Notification::fake();
+
+    $this->withHeader('Accept-Language', 'ar-EG,ar;q=0.9,en;q=0.8')
+        ->from('/forgot-password')->followingRedirects()
+        ->post('/forgot-password', ['email' => 'missing-account@example.test'])
+        ->assertInertia(fn ($page) => $page->component('Auth/ForgotPassword')
+            ->where('locale', 'ar')->has('status'));
+});
+
 it('sends a password reset notification to a registered user', function () {
     Notification::fake();
     $user = User::factory()->create(['email' => 'alice@example.test']);

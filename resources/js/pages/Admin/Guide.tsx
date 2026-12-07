@@ -65,7 +65,7 @@ export default function Guide({
         </div>}
 
         {module ? <>
-            <p className="mb-4 mt-2 text-sm nx-quiet">{t(`management.${module}_help`)}</p>
+            <p className="mb-4 mt-2 text-sm text-nx-secondary">{t(`management.${module}_help`)}</p>
 
             {noTenantSelected && <div className="nx-card mb-4 p-4 text-sm nx-quiet" role="alert">
                 {t('management.select_tenant_to_view')}
@@ -119,9 +119,9 @@ export default function Guide({
             {!noTenantSelected && module !== 'maintenance' && <section className="nx-card p-4">
                 {!hasRecords ? <p className="text-sm nx-quiet">{t('management.empty')}</p> :
                     <ul className="grid gap-2">
-                        {records?.data.map((row, index) => <li key={index} className="nx-notice grid gap-2 sm:grid-cols-2">
+                        {records?.data.map((row, index) => <li key={index} className="nx-card grid gap-2 p-3 text-nx-primary sm:grid-cols-2">
                             {columns.map(key => <div key={key} className="min-w-0">
-                                <p className="text-xs nx-quiet">{t(`management.field_${key}`)}</p>
+                                <p className="text-xs text-nx-secondary">{t(`management.field_${key}`)}</p>
                                 <p className="break-words text-sm"><bdi>{key === 'enabled' ? t(row[key] ? 'management.enabled' : 'management.disabled') : row[key] ?? '—'}</bdi></p>
                             </div>)}
                         </li>)}

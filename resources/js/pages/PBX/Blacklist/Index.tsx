@@ -18,10 +18,6 @@ export default function BlacklistIndex({ entries }: Props) {
   const { t } = useTranslation();
 
 
-  const dirBadge = (d: string) =>
-    d === 'inbound' ? 'bg-blue-500/20 text-blue-300' :
-    d === 'outbound' ? 'bg-orange-500/20 text-orange-300' : 'bg-purple-500/20 text-purple-300';
-
   return (
     <AppLayout>
       <Head title={t('nav.blacklist')} />
@@ -52,20 +48,20 @@ export default function BlacklistIndex({ entries }: Props) {
                 {entries.map(e => (
                   <tr key={e.id} className="hover:bg-white/5">
                     <td className="px-4 py-3 font-mono text-nx-primary">{e.pattern}</td>
-                    <td className="px-4 py-3 text-nx-secondary">{e.pattern_type}</td>
+                    <td className="px-4 py-3 text-nx-secondary">{t('operation_forms.' + e.pattern_type)}</td>
                     <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${dirBadge(e.direction)}`}>
-                        {e.direction}
+                      <span className="nx-badge nx-badge-blue">
+                        {t('call_records.' + e.direction, { defaultValue: t('operation_forms.both') })}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-nx-secondary">{e.description ?? '—'}</td>
                     <td className="px-4 py-3">
-                      <span className={`text-xs px-2 py-0.5 rounded ${e.enabled ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-nx-secondary'}`}>
+                      <span className={`text-xs px-2 py-0.5 rounded ${e.enabled ? 'bg-green-500/20 text-[var(--nx-success-text)]' : 'bg-gray-500/20 text-nx-secondary'}`}>
                         {e.enabled ? t('pbx_catalog.active') : t('pbx_catalog.inactive')}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-end space-x-3 rtl:space-x-reverse">
-                      <Link href={`/pbx/blacklist/${e.id}/edit`} className="text-blue-400 hover:text-blue-300 text-xs">{t('pbx_catalog.edit')}</Link>
+                      <Link href={`/pbx/blacklist/${e.id}/edit`} className="underline text-nx-primary text-xs">{t('pbx_catalog.edit')}</Link>
                       <ResourceDeleteAction url={`/pbx/blacklist/${e.id}`} subject={e.pattern} />
                     </td>
                   </tr>

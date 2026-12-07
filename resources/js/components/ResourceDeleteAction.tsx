@@ -40,7 +40,7 @@ export default function ResourceDeleteAction({ url, subject, disabled, iconOnly,
   }
 
   return <>
-    <button type="button" className="nx-btn-ghost text-[var(--nx-error)]" aria-label={actionTitle} disabled={disabled}
+    <button type="button" className="nx-btn-ghost text-[var(--nx-danger-text)]" aria-label={actionTitle} disabled={disabled}
       onClick={() => setOpen(true)}>
       {iconOnly ? <Trash2 aria-hidden="true" className="h-4 w-4" /> : actionLabel}
     </button>

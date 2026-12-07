@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Head, useForm, router } from '@inertiajs/react';
+import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send, Plus, Search } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -23,7 +23,7 @@ interface Conversation {
 }
 
 interface Props {
-  conversations: { data: Conversation[]; total: number };
+  conversations: { data: Conversation[]; total: number; current_page: number; last_page: number };
   active_conversation?: Conversation & { messages: Message[] } | null;
   telnyx_available: boolean;
   senders: string[];
@@ -35,6 +35,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [composing, setComposing] = useState(false);
+  const [loadingThread, setLoadingThread] = useState(false);
 
   const { data, setData, post, processing, errors } = useForm({ body: '', dispatch_id: crypto.randomUUID() });
   const compose = useForm({ from: senders[0] ?? '', to: '', body: '', dispatch_id: crypto.randomUUID() });
@@ -142,17 +143,21 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
               </div>
             )}
             {filtered.map(c => (
-              <button
+              <Link
                 key={c.id}
-                onClick={() => router.visit(`/sms/${c.id}`)}
-                className={`w-full text-start px-4 py-3 border-b border-nx/50 hover:bg-nx-card transition-colors ${
+                href={`/sms/${c.id}?page=${conversations.current_page}`}
+                aria-current={active_conversation?.id === c.id ? 'page' : undefined}
+                onStart={() => setLoadingThread(true)}
+                onFinish={() => setLoadingThread(false)}
+                onSuccess={() => requestAnimationFrame(() => document.getElementById('sms-thread-heading')?.focus())}
+                className={`block w-full text-start px-4 py-3 border-b border-nx/50 hover:bg-nx-card transition-colors ${
                   active_conversation?.id === c.id ? 'bg-nx-card-hover' : ''
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <div
                     className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                    style={{ background: 'var(--nx-green-muted)', color: 'var(--nx-green)' }}
+                    style={{ background: 'var(--nx-green-muted)', color: 'var(--nx-success-text)' }}
                   >
                     {c.contact_number.slice(-2)}
                   </div>
@@ -162,25 +167,33 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
                         {c.contact_number}
                       </span>
                       {c.status === 'new' && (
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ background: 'var(--nx-green)' }}
-                        />
+                        <span className="nx-badge nx-badge-blue">{t('sms.unread')}</span>
                       )}
                     </div>
                     <p className="text-xs text-nx-muted truncate">{c.last_message_at}</p>
                   </div>
                 </div>
-              </button>
+              </Link>
             ))}
           </div>
+          {conversations.last_page > 1 && (
+            <nav aria-label={t('sms.title')} className="flex flex-wrap gap-2 p-3">
+              {conversations.current_page > 1 && (
+                <Link className="nx-btn-ghost" href={`/sms?page=${conversations.current_page - 1}`}>{t('call_records.previous')}</Link>
+              )}
+              {conversations.current_page < conversations.last_page && (
+                <Link className="nx-btn-ghost" href={`/sms?page=${conversations.current_page + 1}`}>{t('call_records.next')}</Link>
+              )}
+            </nav>
+          )}
         </div>
 
         {/* Message thread */}
+        <p role="status" className="sr-only">{loadingThread ? t('common.loading') : ''}</p>
         {active_conversation ? (
-          <div className="flex-1 flex flex-col">
+          <div aria-busy={loadingThread} className="flex-1 flex flex-col">
             <div className="px-4 py-3 border-b border-nx">
-              <p dir="ltr" className="font-mono font-medium text-nx-primary">{active_conversation.contact_number}</p>
+              <h2 id="sms-thread-heading" tabIndex={-1} dir="ltr" className="font-mono font-medium text-nx-primary">{active_conversation.contact_number}</h2>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {active_conversation.messages?.map(msg => (
