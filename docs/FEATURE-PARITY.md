@@ -4,6 +4,8 @@ This public summary tracks the engineering status of the 226 stable requirement 
 
 **79 / 226 = 34.96%** engineering verification.
 
+The [V1 execution fields](V1_RELEASE_SCOPE.md#execution-metrics) track implementation, integration, engineering verification, external qualification and production readiness by stable ID. The V1 scope accounts for all 226 IDs, including the 151 deferred rows.
+
 The V1 continuation obtained hosted connected SIP, RTP and CDR evidence for CX02-007 and a bounded operator profile for CX04-006 at `eae3392`. Both remain Partial pending their remaining acceptance conditions. [V1 continuation evidence](engineering/V1-ACCEPTANCE-CLOSURE.md#hosted-connected-journey)
 
 The December 2 integration recovery verified the push workflow results for `c40b43e`. The integrated native Debian 12 sequence and independent custody remain open. The incident owner closed G0.0 for the known demo deployment. [Decision and evidence scope](SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04) No stable requirement status changed in this batch. [Exact-source evidence](V1_CANDIDATE_QUALIFICATION.md#candidate-c40b43e--integration-push-and-native-resumption)

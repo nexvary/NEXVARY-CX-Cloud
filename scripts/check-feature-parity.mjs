@@ -48,15 +48,30 @@ console.log(`Feature parity checked. ${result}`);
 const release = readFileSync(new URL('../docs/V1_RELEASE_SCOPE.md', import.meta.url), 'utf8');
 const releaseCounts = { Verified: 0, Partial: 0 };
 const releaseIds = new Set();
+let implementationCount = 0;
+let integrationCount = 0;
 for (const line of release.split('\n').filter(line => /^\| CX\d{2}-\d{3} \|/.test(line))) {
-    const [id, , status] = line.split('|').slice(1, 4).map(column => column.trim());
+    const columns = line.split('|').slice(1, -1).map(column => column.trim());
+    const [id, , status, , , implementation, integration, verification, qualification, production] = columns;
     assert.ok(requirements.has(id) && !releaseIds.has(id), `Invalid or duplicate V1 requirement ${id}`);
     assert.ok(Object.hasOwn(releaseCounts, status), `Invalid V1 status for ${id}`);
+    assert.equal(columns.length, 10, `Incomplete execution fields for ${id}`);
+    assert.ok(['Implemented', 'Partial review'].includes(implementation), `Invalid implementation status for ${id}`);
+    assert.ok(['Integrated', 'Scoped evidence', 'Review pending'].includes(integration), `Invalid integration status for ${id}`);
+    assert.ok(['Verified', 'Scoped checks passed', 'Source and unit checks'].includes(verification), `Invalid engineering verification for ${id}`);
+    assert.ok(qualification && production, `Missing qualification assessment for ${id}`);
+    assert.equal(status === 'Verified', verification === 'Verified', `Original verification differs for ${id}`);
+    if (implementation === 'Implemented') implementationCount++;
+    if (integration === 'Integrated') integrationCount++;
     releaseIds.add(id);
     releaseCounts[status]++;
 }
 assert.equal(releaseIds.size, 75, 'The V1 matrix must preserve all 75 required rows.');
 assert.ok(release.includes(`${releaseCounts.Verified} Verified and ${releaseCounts.Partial} Partial`), 'V1 summary counts differ from the required rows.');
+for (const [label, total] of [['implementation completion', implementationCount], ['integration completion', integrationCount], ['engineering verification', releaseCounts.Verified]]) {
+    const ratio = `${total}/${releaseIds.size} (${(total * 100 / releaseIds.size).toFixed(2)}%)`;
+    assert.ok(release.includes(`| V1 ${label} | ${ratio}`), `V1 ${label} differs from the required rows.`);
+}
 console.log(`V1 matrix checked. ${releaseCounts.Verified} Verified and ${releaseCounts.Partial} Partial.`);
 
 const deferredHeading = '\n## Deferred from the standalone V1 gate\n';
@@ -65,8 +80,9 @@ assert.ok(deferredStart !== -1, 'Missing the deferred V1 requirements section.')
 const [deferredSection] = release.slice(deferredStart + deferredHeading.length).split('\n## ');
 const deferredIds = new Set();
 for (const line of deferredSection.split('\n').filter(row => /^\| CX\d{2} \|/.test(row))) {
-    const [group, status, ids] = line.split('|').slice(1, -1).map(column => column.trim());
+    const [group, status, ids, ...execution] = line.split('|').slice(1, -1).map(column => column.trim());
     assert.ok(groups.has(group) && statuses.includes(status) && ids, `Invalid deferred row for ${group}`);
+    assert.ok(execution.length === 5 && execution.every(Boolean), `Incomplete deferred execution fields for ${group}`);
     for (const entry of ids.split(',')) {
         const id = entry.trim();
         assert.ok(requirements.has(id) && id.startsWith(`${group}-`), `Invalid deferred identifier ${id} in ${group}`);

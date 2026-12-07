@@ -2,6 +2,8 @@
 
 The integration branch and open draft PR #10 were at `80597eabc1ae24b32fa15d4624c52fda30489df3` on intake. Twelve hosted workflows passed there. The [V1 register](../V1_RELEASE_SCOPE.md) has 53/75 Verified (70.67%). The [engineering register](../FEATURE-PARITY.md) has 79/226 Verified (34.96%), 106 Partial, 37 Missing and 4 Blocked. The [acceptance review](V1-ACCEPTANCE-CLOSURE.md) retains earlier evidence and the original verification criteria.
 
+The [execution metrics](../V1_RELEASE_SCOPE.md#execution-metrics) record the initial implementation and integration assessment of all 22 V1 Partial rows alongside their original criteria and evidence.
+
 ## Current priorities
 
 1. Scope PBX configuration actions to the active organization and exercise two-tenant positive, denial and recovery paths.
