@@ -41,7 +41,7 @@ class FusionPbxCompatibilityTest(unittest.TestCase):
     def test_pins_the_fusionpbx_writer_scope_fix_and_is_idempotent(self):
         source = (
             b"if (!function_exists('xml_cdr_conf_xml')) {"
-            b"function xml_cdr_conf_xml() {"
+            b"function xml_cdr_conf_xml() {\\n"
             b'$fout = fopen($switch_configuration_dir . "/autoload_configs/xml_cdr.conf.xml","w");'
             b"}"
             b"if (!function_exists('save_sip_profile_xml')) {"
