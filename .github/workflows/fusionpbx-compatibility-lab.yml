@@ -83,15 +83,7 @@ jobs:
             git -C /opt/fusionpbx checkout --detach 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
             mkdir -p /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs /etc/freeswitch/autoload_configs
             cp /opt/fusionpbx/app/switch/resources/conf/autoload_configs/xml_cdr.conf.xml /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/
-            python3 - <<'PY'
-          import importlib.util
-          from pathlib import Path
-          spec = importlib.util.spec_from_file_location("runtime", "/workspace/installer/fusionpbx/provision-runtime.py")
-          runtime = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(runtime)
-          template = Path("/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml")
-          template.write_bytes(runtime.cdr_template(template.read_bytes()))
-          PY
+            python3 -c "import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location('runtime','/workspace/installer/fusionpbx/provision-runtime.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path('/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml'); p.write_bytes(m.cdr_template(p.read_bytes()))"
             chown -R www-data:www-data /etc/freeswitch/autoload_configs
             chmod 0775 /etc/freeswitch/autoload_configs
             groupadd --system nexvary-freeswitch
@@ -111,7 +103,6 @@ jobs:
               echo "FAIL: FreeSWITCH wrote to FusionPBX-generated settings." >&2
               exit 1
             fi
-            runuser -u nexvary-freeswitch -- grep -q "nexvary-fs-secrets" /etc/nexvary-fusionpbx-secret || true
             runuser -u nexvary-freeswitch -- grep -q "fixture-secret" /etc/nexvary-fusionpbx-secret
             if runuser -u www-data -- cat /etc/nexvary-fusionpbx-secret >/dev/null 2>&1; then
               echo "FAIL: www-data read a FreeSWITCH-only credential." >&2
@@ -121,10 +112,15 @@ jobs:
               echo "FAIL: the CX broker read a FreeSWITCH-only credential." >&2
               exit 1
             fi
-            runuser -u nexvary-freeswitch -- sh -c "sleep 60" &
-            switch_pid=$!
-            trap 'kill "$switch_pid" 2>/dev/null || true' EXIT
-            sleep 1
+            rm -f /tmp/freeswitch-fixture.pid
+            runuser -u nexvary-freeswitch -- sh -c 'echo $ > /tmp/freeswitch-fixture.pid; exec sleep 60' &
+            launcher_pid=$!
+            trap 'kill "$launcher_pid" 2>/dev/null || true' EXIT
+            for attempt in $(seq 1 20); do
+              test -s /tmp/freeswitch-fixture.pid && break
+              sleep 0.1
+            done
+            switch_pid="$(cat /tmp/freeswitch-fixture.pid)"
             if runuser -u www-data -- head -c 1 "/proc/$switch_pid/mem" >/dev/null 2>&1; then
               echo "FAIL: www-data read FreeSWITCH process memory with ptrace_scope=0." >&2
               exit 1
