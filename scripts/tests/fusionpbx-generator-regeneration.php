@@ -28,7 +28,7 @@ $target = $directory.'/xml_cdr.conf.xml';
 $marker = '<X-PRE-PROCESS cmd="include" data="/etc/nexvary/fusionpbx-cdr.xml"/>';
 $credential = 'nexvary-managed-cdr:fixture-only-secret';
 
-if (fileowner($directory) !== fileowner('/etc/passwd') && fileowner($directory) !== 33) {
+if (fileowner($directory) !== posix_getpwnam('www-data')['uid']) {
     fwrite(STDERR, "Unexpected fixture directory owner.\n");
     exit(1);
 }
