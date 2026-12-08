@@ -69,12 +69,19 @@ try {
 
         return is_string($raw) && (preg_match('/^State\s+/m', $raw) === 1) === $expected;
     };
-    (new GatewayWriter($database, $domains, $key, $reload, '/var/lib/nexvary-cx-fusionpbx'))->apply($request);
-    $successful = true;
+    $observe = static function (string $gateway): array {
+        $raw = event_socket::api('sofia status gateway '.$gateway);
+        $status = is_string($raw) && preg_match('/^State\s+([A-Z_]{2,20})\s*$/m', $raw, $state) ? $state[1] : 'MISSING';
+        $reachable = is_string($raw) && preg_match('/^Status\s+(UP|DOWN)\s*$/m', $raw, $reachability) ? $reachability[1] : null;
+
+        return ['state' => $status, 'reachability' => $reachable];
+    };
+    $result = (new GatewayWriter($database, $domains, $key, $reload, '/var/lib/nexvary-cx-fusionpbx', $observe))->apply($request);
+    $response = ['ok' => true] + ($result ?? []);
 } catch (Throwable) {
-    $successful = false;
+    $response = ['ok' => false];
 }
 while (ob_get_level() > $initialBuffer) {
     ob_end_clean();
 }
-fwrite(STDOUT, $successful ? "{\"ok\":true}\n" : "{\"ok\":false}\n");
+fwrite(STDOUT, json_encode($response, JSON_THROW_ON_ERROR)."\n");

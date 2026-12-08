@@ -3,6 +3,7 @@
 namespace App\Services\PBX;
 
 use App\Models\Trunk;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class ManagedFusionPbxGateway
 {
@@ -11,11 +12,6 @@ final class ManagedFusionPbxGateway
     public static function available(): bool
     {
         return PbxMode::fusionPbx() && file_exists(self::SOCKET);
-    }
-
-    public static function runtimeName(Trunk $trunk): string
-    {
-        return PbxMode::fusionPbx() ? $trunk->id : 'nexvary-'.$trunk->id;
     }
 
     public function publish(Trunk $trunk): void
@@ -40,7 +36,23 @@ final class ManagedFusionPbxGateway
         $this->request($trunk, 'refresh');
     }
 
-    private function request(Trunk $trunk, string $action, #[\SensitiveParameter] array $settings = []): void
+    public function status(Trunk $trunk): string|false
+    {
+        try {
+            $reply = $this->request($trunk, 'status');
+        } catch (HttpException) {
+            return false;
+        }
+        $state = $reply['state'] ?? '';
+        $reachability = $reply['reachability'] ?? '';
+        if (!is_string($state) || !preg_match('/\A[A-Z_]{2,20}\z/D', $state)) {
+            return false;
+        }
+
+        return $state === 'MISSING' ? 'Invalid Gateway' : "State\t".$state."\nStatus\t".(in_array($reachability, ['UP', 'DOWN'], true) ? $reachability : '');
+    }
+
+    private function request(Trunk $trunk, string $action, #[\SensitiveParameter] array $settings = []): array
     {
         abort_unless(self::available() && $trunk->tenant_id !== null, 503, 'Managed FusionPBX gateway service is unavailable.');
         $request = json_encode([
@@ -52,8 +64,11 @@ final class ManagedFusionPbxGateway
         try {
             stream_set_timeout($connection, 27);
             abort_unless(fwrite($connection, $request) === strlen($request), 503, 'Managed FusionPBX gateway service is unavailable.');
-            $response = fgets($connection, 64);
-            abort_unless($response === "{\"ok\":true}\n", 503, 'FusionPBX did not acknowledge the gateway operation.');
+            $response = fgets($connection, 256);
+            $decoded = $response && str_ends_with($response, "\n") ? json_decode($response, true) : null;
+            abort_unless(is_array($decoded) && ($decoded['ok'] ?? null) === true, 503, 'FusionPBX did not acknowledge the gateway operation.');
+
+            return $decoded;
         } finally {
             fclose($connection);
         }

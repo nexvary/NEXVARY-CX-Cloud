@@ -67,7 +67,7 @@ def deployment():
     values = {}
     for line in (APP / '.env').read_text().splitlines():
         key, _, value = line.partition('=')
-        if key in {'APP_URL', 'DB_DATABASE', 'DB_CONNECTION', 'DB_HOST', 'QUEUE_CONNECTION',
+        if key in {'APP_URL', 'DB_DATABASE', 'DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'QUEUE_CONNECTION',
                    'FREESWITCH_FUSIONPBX', 'FREESWITCH_MANAGE_TENANT_XML'}:
             require(key not in values, 'Duplicate managed configuration key.')
             values[key] = value.strip().strip('"\'')
@@ -75,6 +75,7 @@ def deployment():
     db = values.get('DB_DATABASE', '')
     require(domain and re.fullmatch(r'nexvary_cx_clean_[a-z0-9_]{1,30}', db)
             and values.get('DB_CONNECTION') == 'pgsql' and values.get('DB_HOST') == '127.0.0.1'
+            and values.get('DB_PORT', '5432') == '5432'
             and values.get('QUEUE_CONNECTION') == 'sync'
             and values.get('FREESWITCH_FUSIONPBX') == 'true'
             and values.get('FREESWITCH_MANAGE_TENANT_XML') == 'false',
@@ -162,10 +163,20 @@ def verify_backup_recipient(recipient):
         raise RuntimeError('The backup certificate cannot encrypt a managed snapshot.') from None
 
 
+def pg_program(name, database):
+    version = run('runuser', '-u', 'postgres', '--', 'psql', '-XAt', '--port=5432',
+                  '--dbname', database, '--command=SHOW server_version_num', timeout=10).strip()
+    require(re.fullmatch(r'[1-9][0-9][0-9]{4}', version), 'The local PostgreSQL server version could not be determined.')
+    binary = Path('/usr/lib/postgresql') / str(int(version) // 10000) / 'bin' / name
+    require(binary.is_file() and root_file(binary) and os.access(binary, os.X_OK),
+            'The matching PostgreSQL client binary is unavailable.')
+    return str(binary)
+
+
 def dump_database(database, archive):
     pending = archive / 'database.dump.p7m.partial'
     exporter = subprocess.Popen(
-        ['runuser', '-u', 'postgres', '--', 'pg_dump', '-Fc', database],
+        ['runuser', '-u', 'postgres', '--', pg_program('pg_dump', database), '--port=5432', '-Fc', database],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     try:

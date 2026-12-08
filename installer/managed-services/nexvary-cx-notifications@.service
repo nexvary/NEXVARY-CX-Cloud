@@ -4,6 +4,7 @@ After=nexvary-cx-managed.service nexvary-cx-notification-redis.service
 Requisite=nexvary-cx-managed.service nexvary-cx-notification-redis.service
 PartOf=nexvary-cx-managed.service
 ConditionPathExists=/etc/nexvary/managed-notifications.enabled
+ConditionPathExists=/srv/nexvary-cx-managed/app/Services/Mail/NotificationQueue.php
 
 [Service]
 Type=oneshot

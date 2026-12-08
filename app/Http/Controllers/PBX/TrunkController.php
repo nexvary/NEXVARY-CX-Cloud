@@ -174,7 +174,7 @@ class TrunkController extends Controller
             ->where('billing_accounts.tenant_id', $trunk->tenant_id)
             ->selectRaw('call_charges.currency, CAST(SUM(call_charges.amount) AS VARCHAR) AS amount')
             ->groupBy('call_charges.currency')->orderBy('call_charges.currency')->get();
-        $observation = $trunk->enabled ? $this->pbx->api('sofia status gateway '.ManagedFusionPbxGateway::runtimeName($trunk)) : false;
+        $observation = $trunk->enabled ? $this->gatewayStatus($trunk) : false;
 
         $summary['state'] = $observation === false ? null : $this->parseGatewayStatus($observation);
         $summary['reachability'] = $this->parseGatewayReachability($observation);
@@ -303,7 +303,7 @@ class TrunkController extends Controller
         if ($request->routeIs('mobile.trunks.*') && !$trunk->enabled) {
             return response()->json(['status' => 'DISABLED']);
         }
-        $status = $this->pbx->api('sofia status gateway '.ManagedFusionPbxGateway::runtimeName($trunk));
+        $status = $this->gatewayStatus($trunk);
         $result = ['status' => $this->parseGatewayStatus($status ?: '')];
 
         return response()->json($request->routeIs('mobile.trunks.*')
@@ -340,7 +340,7 @@ class TrunkController extends Controller
         }
 
         // Query live registration state; the gateway may still be TRYING at this point
-        $raw    = $this->pbx->api('sofia status gateway '.ManagedFusionPbxGateway::runtimeName($trunk)) ?: '';
+        $raw    = $this->gatewayStatus($trunk) ?: '';
         $status = $this->parseGatewayStatus($raw);
 
         return response()->json([
@@ -380,6 +380,12 @@ class TrunkController extends Controller
         abort_if($trunk !== null && $trunk->tenant_id !== $tenantId, 404);
 
         return $tenantId;
+    }
+
+    private function gatewayStatus(Trunk $trunk): string|false
+    {
+        return PbxMode::fusionPbx() ? $this->managed->status($trunk)
+            : $this->pbx->api('sofia status gateway nexvary-'.$trunk->id);
     }
 
     /** Extract the state token from a "sofia status gateway" response. */

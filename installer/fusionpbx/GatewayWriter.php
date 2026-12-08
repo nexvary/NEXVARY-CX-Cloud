@@ -20,10 +20,11 @@ final class GatewayWriter
         private readonly array $domains,
         private readonly string $publicKey,
         private readonly Closure $reload,
-        private readonly string $state
+        private readonly string $state,
+        private readonly ?Closure $observe = null
     ) {}
 
-    public function apply(array $request): void
+    public function apply(array $request): ?array
     {
         $tenant = $request['tenant'] ?? '';
         $gateway = $request['gateway'] ?? '';
@@ -32,7 +33,7 @@ final class GatewayWriter
         }
         $domain = $this->domains[$tenant];
         $action = $request['action'] ?? '';
-        if (!self::uuid($domain) || !in_array($action, ['upsert', 'delete', 'refresh'], true)) {
+        if (!self::uuid($domain) || !in_array($action, ['upsert', 'delete', 'refresh', 'status'], true)) {
             throw new RuntimeException('Gateway request is invalid.');
         }
         if (!$this->database->select(
@@ -60,16 +61,23 @@ final class GatewayWriter
             if (!empty($old['password']) && !str_starts_with($old['password'], 'nxcx-v1.')) {
                 throw new RuntimeException('The existing gateway credential is unmanaged.');
             }
+            if ($action === 'status') {
+                if (!$old || !$this->observe) {
+                    throw new RuntimeException('Gateway status is unavailable.');
+                }
+
+                return ($this->observe)($gateway);
+            }
             if ($action === 'refresh') {
                 if (!$old || !$old['enabled'] || !($this->reload)($gateway, true)) {
                     throw new RuntimeException('Gateway could not be refreshed.');
                 }
 
-                return;
+                return null;
             }
             $desired = $action === 'upsert' ? $this->desired($request, $gateway, $domain, $marker) : null;
             if ($action === 'delete' && !$old) {
-                return;
+                return null;
             }
             $this->record(['gateway' => $gateway, 'domain' => $domain, 'marker' => $marker, 'old' => $old]);
             try {
@@ -87,6 +95,8 @@ final class GatewayWriter
         } finally {
             fclose($lock);
         }
+
+        return null;
     }
 
     private static function uuid(mixed $value): bool

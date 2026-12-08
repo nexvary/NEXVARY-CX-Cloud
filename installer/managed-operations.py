@@ -89,18 +89,19 @@ def backup(managed, database):
     return snapshot.name
 
 
-def restore_snapshot(managed):
+def restore_snapshot(managed, database):
     # Recovery custody can place the ciphertext and a short-lived key here on a recovery host.
     recovery = POLICY / 'owner-restore'
     root_entry(recovery, directory=True, private=True)
     encrypted = root_entry(recovery / 'database.dump.p7m', private=True)
     key = root_entry(recovery / 'recovery.key', private=True)
     certificate = root_entry(managed['BACKUP_RECIPIENT'])
+    pg_restore = managed['pg_program']('pg_restore', database)
     with os.fdopen(os.memfd_create('nexvary-verified-restore', os.MFD_CLOEXEC), 'w+b') as verified:
         execute('openssl', 'cms', '-decrypt', '-binary', '-inform', 'DER', '-in', encrypted,
                 '-recip', certificate, '-inkey', key, stdout=verified, timeout=1200)
         verified.seek(0)
-        execute('pg_restore', '--list', stdin=verified)
+        execute(pg_restore, '--list', stdin=verified)
         verified.seek(0)
         restored = 'nexvary_cx_restore_' + secrets.token_hex(8)
         password = secrets.token_hex(32)
@@ -116,8 +117,8 @@ def restore_snapshot(managed):
         try:
             sql(f'CREATE DATABASE {restored} OWNER {restored} TEMPLATE template0;')
             sql(f'REVOKE CONNECT ON DATABASE {restored} FROM PUBLIC;')
-            execute('pg_restore', '--single-transaction', '--exit-on-error', '--no-privileges', '--no-owner',
-                    '--host=127.0.0.1', '--username', restored, '--dbname', restored, stdin=verified, timeout=1200,
+            execute(pg_restore, '--single-transaction', '--exit-on-error', '--no-privileges', '--no-owner',
+                    '--host=127.0.0.1', '--port=5432', '--username', restored, '--dbname', restored, stdin=verified, timeout=1200,
                     env={**os.environ, 'PGPASSWORD': password})
         finally:
             sql(f'ALTER ROLE {restored} NOLOGIN PASSWORD NULL;')
@@ -145,7 +146,7 @@ def operate(action):
         if action == 'backup':
             return backup(managed, database)
         if action == 'restore-backup':
-            return restore_snapshot(managed)
+            return restore_snapshot(managed, database)
         if action == 'restart-cx':
             execute('systemctl', 'restart', APP_UNIT, timeout=90)
         if action == 'renew-certificate':

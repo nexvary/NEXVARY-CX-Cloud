@@ -172,6 +172,14 @@ class ManagedActivationHealth(unittest.TestCase):
 
 
 class ManagedUpdateBackup(unittest.TestCase):
+    def test_uses_the_same_postgresql_major_when_multiple_clients_are_installed(self):
+        with (patch.object(updater, 'run', return_value='160016\n') as run,
+              patch.object(updater.Path, 'is_file', return_value=True),
+              patch.object(updater, 'root_file', return_value=True),
+              patch.object(updater.os, 'access', return_value=True)):
+            self.assertEqual(updater.pg_program('pg_dump', 'synthetic_cx'), '/usr/lib/postgresql/16/bin/pg_dump')
+        self.assertIn('--port=5432', run.call_args.args)
+
     def test_finalizes_only_a_successful_encrypted_export(self):
         with tempfile.TemporaryDirectory() as temporary:
             lab = Path(temporary)
@@ -194,6 +202,7 @@ class ManagedUpdateBackup(unittest.TestCase):
                 archive = lab / str(exit_code)
                 archive.mkdir()
                 with (patch.object(updater.subprocess, 'Popen', side_effect=exporter),
+                      patch.object(updater, 'pg_program', return_value='pg_dump'),
                       patch.object(updater, 'BACKUP_RECIPIENT', cert),
                       patch.object(updater, 'root_file', return_value=True)):
                     updater.verify_backup_recipient(cert)

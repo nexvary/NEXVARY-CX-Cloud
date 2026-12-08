@@ -172,7 +172,7 @@ class TrunkLifecycleService
                 }
                 $this->managed->refresh($current);
 
-                return ['enabled' => true, 'acknowledged' => true, 'observed' => $this->pbx->api('sofia status gateway '.$current->id)];
+                return ['enabled' => true, 'acknowledged' => true, 'observed' => $this->managed->status($current)];
             });
         }
 
