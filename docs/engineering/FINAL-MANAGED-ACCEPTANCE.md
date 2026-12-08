@@ -20,13 +20,13 @@ authoritative for the broader release.
 | ID | Result | Implementation commit | Test and environment | Evidence | Remaining gate |
 |---|---|---|---|---|---|
 | FIELD-001 | TESTED | `d168b0b` | Engineering MFA lease, local PHP and PostgreSQL | `FieldRemediationTest.php` validates local opt-in, expiry and forwarded-header denial | Confirm browser-session behavior on the approved field deployment |
-| FIELD-002 | IN PROGRESS | `b18d69f`, `3cfe61d` | CX HTTP fixture with isolated FusionPBX 5.6.8, PostgreSQL 16.16 and FreeSWITCH 1.10.11 | Verified owner-scoped gateway writes, sealed credentials, Digest registration and rotation, denied cross-organization write, failure compensation and real PCMU echo calls | Qualify managed routing authoring, isolation during routed calls and managed CDR attribution |
-| FIELD-003 | IN PROGRESS | `d168b0b`, `f72bae1`, `8dcc113`, `b18d69f` | Managed Unix Redis queue with TLS SMTP and a Debian 13 PHP 8.3 scheduler/worker | The worker consumed a native heartbeat. The TLS fixture temporarily rejected an Arabic recovery message, then accepted one retry. Queue and audit assertions confirmed the encrypted payload and one delivery outcome | Complete field delivery, managed PBX notification ownership and remaining notification preferences |
+| FIELD-002 | TESTED | `afb2cc8`, `ba1457b`, `8e68b1f` | CX web actions, matched FusionPBX 5.6.8 with PostgreSQL 16.16 and FreeSWITCH 1.10.11 | CX authored inbound and outbound routes. Isolated SIP peers verified caller ID, SIP 503 failover and bidirectional media. The CDR sender posted automatically. A forced receiver outage generated a native retry file. Replaying the file twice produced one record for the authorized organization. | Verify actual carrier behaviors and the field CDR configuration |
+| FIELD-003 | TESTED | `afb2cc8`, `ba1457b`, `98b9690` | Managed TLS SMTP and Redis worker fixture, native Debian 13 PHP 8.3.37 scheduler | CX controls outage, recovery and security alerts. Earlier SMTP evidence covered rejection and retry. The final native candidate processed a fresh heartbeat after restart. | Confirm delivery to the approved field mailbox |
 | FIELD-004 | TESTED | `d168b0b` | Developer links in Chromium Arabic and English | [Current hosted installation journey](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) · [Historical visual evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) | Field smoke check |
 | FIELD-005 | TESTED | `d168b0b` | Mandatory administrator MFA and eligible account tests, local PHP and PostgreSQL | `FieldRemediationTest.php` checks the platform policy and self-service form | Verify the expected policy on the field deployment |
-| FIELD-006 | TESTED | `d168b0b`, `57796b7` | Profile, avatar, password and session tests, PHP 8.3 and isolated PostgreSQL | `DesignIntegrationTest.php` verifies self-editing, avatar isolation, password step-up and authenticated session revocation | Verify the deployed profile, and qualify remaining self-service device and session-expiration controls |
+| FIELD-006 | TESTED | `d168b0b`, `57796b7`, `98b9690` | PHP and PostgreSQL feature tests | Profile, avatar, password step-up, device revocation and owner-managed platform browser idle expiry are covered. | Confirm behavior on the deployed profile |
 | FIELD-007 | VERIFIED | `53b895e`, `fe210fe` | Arabic and English Chromium with the pinned RC.3 assets | Before and after evidence covers both themes. Hosted checks verified image and inline SVG rendering. [Visual evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) · [Hosted checks](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) | Keep visual evidence tied to the deployed revision |
-| FIELD-008 | TESTED | `c84ddf4`, `3514d5e`, `b18d69f`, `e89a262` | Native Debian 13 owner MFA, bounded socket runner and an isolated ACME authority | The authenticated owner requested a signed update, rollback and a real HTTP-01 certificate renewal through CX. The runner rejected an unknown command, reloaded Nginx and created and independently restored an encrypted backup. [Template matrix](../design/FIELD-008-INTEGRATION.md) | Field qualification of the operations panel and publisher approval |
+| FIELD-008 | TESTED | `c84ddf4`, `e89a262`, `ba1457b` | Native owner socket runner and disposable release publisher, isolated ACME | The runner prepared signed release bytes from an offline publication fixture, validated compatibility, installed and rolled back. Previous owner HTTPS evidence covered MFA, backup, restore and HTTPS certificate renewal. | Verify the authorized release publication and first field use from the owner panel |
 
 ## Installer defects
 
@@ -39,7 +39,7 @@ authoritative for the broader release.
 | INSTALL-005 | TESTED | `f8f8cbc`, `d168b0b`, `071e0dc` | Native Debian 13, systemd 257 and PHP-FPM 8.3.37 | The matched-stack rehearsal recorded the dedicated FPM startup in the native journal. Earlier regressions also covered failed-activation journal retention | Check journal output on the approved field deployment |
 | INSTALL-006 | TESTED | `f8f8cbc`, `d168b0b` | Legacy Nginx rewrite fixture | Known setup denial is rewritten and other location rules are preserved | Confirm the actual vhost remains eligible |
 | INSTALL-007 | TESTED | `d168b0b`, `071e0dc` | Native Debian 13, systemd 257 and PHP-FPM 8.3.37 with the dedicated Unix socket | Matched-stack upgrade and rollback exercised socket readiness before the HTTPS and database checks | Check socket readiness on the approved field deployment |
-| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `3cfe61d`, `5c5d548`, `05f52b2` | Debian 13, systemd 257, PHP 8.3.37, PostgreSQL 16.16 and FusionPBX 5.6.8 | Actual CX `f8f8cbc` passed lab-signed upgrade, encrypted restore, owner HTTPS and MFA, explicit rollback and forced-interruption recovery. The separate live-call upgrade retained the same FreeSWITCH invocation and bidirectional RTP | Qualify the final candidate from `f8f8cbc` and obtain field acceptance |
+| INSTALL-008 | TESTED | `3cfe61d`, `05f52b2`, `98b9690` | Native Debian 13, systemd, PHP 8.3.37, PostgreSQL 16.16, FusionPBX 5.6.8 | The actual installed source upgraded and rolled back using the same final archive. The live call retained the FreeSWITCH invocation and received 9625 PCMU frames in 222.4 seconds with a maximum 0.342-second gap. | Run the approved field acceptance session |
 | INSTALL-009 | TESTED | `d168b0b`, `763d448` | Failed HTTPS health check and failed managed activation fixtures | Fixture output reports the failed phase and protected snapshot path | Verify privacy and usefulness of native service logs |
 
 ## Managed gateway acceptance still required
@@ -252,6 +252,31 @@ preserved the owner, post-update writes and private storage. The rolled-back
 managed worker from processing candidate jobs. This rehearsal did not
 exercise production SMTP delivery or live-call continuity at this revision.
 
+## Final candidate qualification
+
+The managed update target is `98b9690f1a383e117e0b871500e6710e1390edf1`, admitted from actual
+`f8f8cbc5a1e330c03e73969959f8506f5aa5cec2`. The archive SHA-256 is
+`e9935f00dd233b409493a477ab6307e25fec968455d7cd89ad3220bb45e1ba87`. The rehearsal used Debian 13, PHP 8.3.37, PostgreSQL 16.16
+and FusionPBX 5.6.8. It signed the exact archive with a disposable key.
+
+The root owner runner read a synthetic offline publication fixture, verified
+its detached manifest, staged and installed the signed archive. The original
+FreeSWITCH systemd invocation stayed active during one routed call and echoed
+9625 PCMU frames over 222.4 seconds with a maximum 0.342-second
+inter-frame gap. The same candidate ran the managed Redis worker after a
+PHP-FPM restart. The owner runner then restored the original revision
+while FreeSWITCH retained its invocation.
+
+The independent managed SIP fixture exercised actual two-way RTP, Caller ID
+on both carrier INVITEs and failover after SIP 503. The test injected a
+pre-authenticated channel into the matched tenant dialplan. Actual FreeSWITCH
+HTTP delivery recorded the successful gateway and organization. For retry,
+the fixture rejected HTTPS delivery, supplied the actual native failure file
+to the CX worker on the shared-path equivalent in its second container, and
+verified one record after two deliveries. Earlier live registrar evidence
+covers Digest registration. Carrier interoperability, the deployment's CDR
+configuration and first signed publication are field gates.
+
 ## Release and field acceptance
 
 Use the actual installed CX revision and verify its migration tree against the
@@ -263,7 +288,7 @@ interruption and rollback. Confirm ownership, data and secrets through
 redacted checks. Require the authorized publisher's signature and the
 approved backup public certificate.
 
-Use one approved field session after final engineering qualification.
+Use one approved field session after publisher approval.
 
 1. The owner confirms the maintenance window, publisher and recovery
    certificate fingerprints, approved carrier test numbers and SMTP endpoint.
