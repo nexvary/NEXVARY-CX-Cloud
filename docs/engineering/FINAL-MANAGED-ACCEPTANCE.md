@@ -7,9 +7,9 @@ The field host requires a compatible FusionPBX writer, a real Debian 13
 systemd rehearsal, the installed revision and schema inventory, independent
 recovery qualification, an authorized publisher and an approved maintenance
 window. PR #10 is the integration branch's draft review. The public HTTPS
-login endpoint responded. The owner's read-only inventory confirmed the managed layout, active services and
-the five FusionPBX table definitions. Exact deployed revisions and the write
-interface remain unconfirmed. The field release was not applied.
+login endpoint responded. The owner's read-only inventory confirmed the managed layout, active services,
+five FusionPBX table definitions and deployed CX revision. The gateway machine-write
+interface remains open. The field release was not applied.
 
 The managed and standalone paths are evaluated against the same outcomes in
 their own runtime profiles. Laboratory service fixtures and data below are
@@ -21,7 +21,7 @@ authoritative for the broader release.
 | ID | Result | Implementation commit | Test and environment | Evidence | Remaining gate |
 |---|---|---|---|---|---|
 | FIELD-001 | TESTED | `d168b0b` | Engineering MFA lease, local PHP and PostgreSQL | `FieldRemediationTest.php` validates local opt-in, expiry and forwarded-header denial | Confirm browser-session behavior on the approved field deployment |
-| FIELD-002 | BLOCKED | `68aeb4d`, `fe210fe` | Gateway lifecycle suite and Chromium install journey, standalone Laravel and isolated PostgreSQL | Browser opened a prefilled Telnyx form, filtered the picker, checked Twilio TLS 5061 and saved a synthetic IP-auth draft. Diagnostics returned allowlisted fields. [Hosted browser and SIP](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) · [Twilio TLS ports](https://www.twilio.com/docs/sip-trunking/ip-addresses) | Identify and implement the writer for the installed FusionPBX revision. Prove the full lifecycle, routing, media and failure cases in Managed mode |
+| FIELD-002 | BLOCKED | `68aeb4d`, `fe210fe` | Standalone browser journey and isolated FusionPBX 5.6.8, PostgreSQL 16.16 and FreeSWITCH 1.10.11 | Verified the vendor's gateway persistence, domain-scoped lookup, Digest registration and rotation, and an outbound PCMU echo call using the official Sofia XML generator. [Hosted standalone browser and SIP](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) | Implement the authenticated writer and encrypted runtime credential path. Verify the complete journey through CX, including inbound and outbound tenant routing, isolation, CDR and apply failure |
 | FIELD-003 | IN PROGRESS | `d168b0b`, `f72bae1`, `8dcc113` | Account recovery and administrator invitation tests with PostgreSQL, plus a real isolated Redis worker and TLS SMTP listener | Unit and feature tests covered stale tokens and fallback behavior. The fixture observed a temporary SMTP rejection, a second accepted Arabic message and one scoped successful outcome. The payload contained neither the raw token nor recipient. Outbound policy alerts stay queued while only the log mailer is configured. A failure and retry test checked a stable message identifier and tenant-scoped audit | Confirm field worker and scheduler availability. Managed PBX ownership, unified preferences and alert delivery remain open |
 | FIELD-004 | TESTED | `d168b0b` | Developer links in Chromium Arabic and English | [Current hosted installation journey](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) · [Historical visual evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) | Field smoke check |
 | FIELD-005 | TESTED | `d168b0b` | Mandatory administrator MFA and eligible account tests, local PHP and PostgreSQL | `FieldRemediationTest.php` checks the platform policy and self-service form | Verify the expected policy on the field deployment |
@@ -37,10 +37,10 @@ authoritative for the broader release.
 | INSTALL-002 | TESTED | `f8f8cbc`, `9fdd82e` | Legacy PHP-FPM and custom-socket fixtures | `test-legacy-clean.py` exercises tagged and custom socket configurations | Confirm the field pool and listener |
 | INSTALL-003 | TESTED | `9fdd82e` | Existing trusted-tool discovery fixtures | Installer matrix and `test-legacy-clean.py` cover managed executable selection. [Installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410424) | Confirm actual Node/npm ownership and versions during admission |
 | INSTALL-004 | TESTED | `9fdd82e` | Trusted local Composer selection in legacy fixtures | Root-managed local Composer is recognized by the existing tool probe | Verify actual binary with the installed PHP runtime |
-| INSTALL-005 | IMPLEMENTED | `f8f8cbc`, `d168b0b` | Legacy cutover configuration fixtures | Generated PHP-FPM config routes errors to syslog. [Prior record](FIELD-DEFECT-REMEDIATION.md) | Verify real systemd journal behavior |
+| INSTALL-005 | TESTED | `f8f8cbc`, `d168b0b`, `071e0dc` | Actual CX under systemd 257 and PHP-FPM 8.4.28 on disposable Debian 13 | Dedicated FPM startup messages were present in the native journal after upgrade and rollback. Failed-activation journal retention passed a regression fixture | Qualify the PHP-FPM 8.3 production profile |
 | INSTALL-006 | TESTED | `f8f8cbc`, `d168b0b` | Legacy Nginx rewrite fixture | Known setup denial is rewritten and other location rules are preserved | Confirm the actual vhost remains eligible |
-| INSTALL-007 | IMPLEMENTED | `d168b0b` | Legacy cutover fixture and earlier isolated listener rehearsal | Listener readiness precedes the Nginx switch | Run the exact candidate with the custom socket and real systemd |
-| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `be4f9cf` | Recovery fixtures plus native Debian 13.8 under QEMU with systemd 257, dedicated PHP-FPM 8.4, Nginx and PostgreSQL 17 | Verified HTTPS activation, CLI rollback, rejection of a wrong HTTP 200 body, and SIGKILL recovery between renames and after the new worker started. A real encrypted PostgreSQL dump restored into a separate database. Post-upgrade runtime and database writes survived recovery | Repeat against the qualified CX and FusionPBX versions, including owner sign-in and call continuity. An operator must review any legacy remnant before action |
+| INSTALL-007 | TESTED | `d168b0b`, `071e0dc` | Managed updater fixtures and actual CX under systemd 257 with a dedicated Unix FPM socket | Managed upgrade, rollback and recovery now check the dedicated socket before HTTPS and database checks. The actual upgrade and rollback passed with the dedicated socket | Qualify the PHP-FPM 8.3 production profile |
+| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `be4f9cf`, `071e0dc` | Actual CX `f8f8cbc` and `071e0dc` under systemd 257, dedicated PHP-FPM 8.4.28, Nginx and PostgreSQL 17 on disposable Debian 13 | A lab-signed update activated the candidate. The encrypted PostgreSQL dump restored into a separate database. Explicit rollback retained the original owner identity, a tenant created after upgrade and post-upgrade application storage. Earlier interruption fixtures and native checks rejected an unhealthy HTTP 200 body | Qualify interruption, owner sign-in and call continuity under the combined field stack with PHP 8.3, PostgreSQL 16 and FusionPBX 5.6.8 |
 | INSTALL-009 | TESTED | `d168b0b`, `763d448` | Failed HTTPS health check and failed managed activation fixtures | Fixture output reports the failed phase and protected snapshot path | Verify privacy and usefulness of native service logs |
 
 ## Managed gateway acceptance still required
@@ -62,25 +62,41 @@ matching releases or prove the installation's exact source revision.
 `v_gateways.supress_cng` retains its upstream spelling.
 [Official tags](https://github.com/fusionpbx/fusionpbx/tags) · [5.5 release source](https://github.com/fusionpbx/fusionpbx/blob/3c13d5cf8c80230409fd28d51fce5bbdb088e2e6/core/software/resources/classes/software.php) · [5.6 release source](https://github.com/fusionpbx/fusionpbx/blob/53c822ddd8bd1b470ba3107e89503e6d08a9f91f/core/software/resources/classes/software.php)
 
-An isolated PostgreSQL 16 database was initialized by the official
-FusionPBX 5.5.16 schema upgrader. It produced the same 120 columns and types
-reported in the field. A compatibility regression rejected a test inventory
-that renamed `supress_cng`. The upstream application database layer then
-created, edited, disabled, re-enabled and deleted an IP-authentication
-gateway in that lab. A domain-scoped read returned no record for the second
-synthetic domain. A separate disabled credential probe showed that upstream
-stores the supplied registration password verbatim. The lab never printed
-the synthetic password and did not qualify live Sofia registration or RTP.
-A field adapter requires a credential path that satisfies the deployment's
-encryption policy as well as an approved machine-write interface.
+The follow-up field inventory declared FusionPBX `5.6.8` and reported
+SHA-256 digests for `software.php`, `gateway_edit.php` and gateway
+`app_config.php`. All three files match official revision
+`53c822ddd8bd1b470ba3107e89503e6d08a9f91f` byte for byte. The remaining
+installed tree was outside that fingerprint sample. The field reported CX
+revision `f8f8cbc5a1e330c03e73969959f8506f5aa5cec2`. Its `composer.json`,
+`composer.lock` and `package.json` each match the supplied field SHA-256.
+
+The matched FusionPBX schema upgrader built a lab database with PHP 8.3.37
+and PostgreSQL 16.16. All 120 column definitions matched the field inventory.
+A compatibility regression rejected a test inventory that renamed
+`supress_cng`. The upstream application database layer created, edited,
+disabled, re-enabled and deleted a synthetic IP-authentication gateway.
+A domain-scoped read returned no record for the second synthetic domain.
+A separate disabled credential probe showed that upstream stores the supplied
+registration password verbatim. The upstream Sofia XML handler reads the
+password from that row. The lab kept the value out of its output.
+
+On an internal network with FreeSWITCH 1.10.11, the matched Lua generator
+rendered real PostgreSQL gateway records into Sofia XML. A synthetic UDP Digest
+registrar accepted registration, accepted reuse after disable and re-enable,
+rejected the obsolete credential and accepted its replacement. The deleted
+gateway disappeared after refresh. For a separate IP-auth gateway, the
+synthetic peer answered a real outbound SIP INVITE and received 12 PCMU frames
+back from the switch's echo application. This exercised both directions of
+the outbound media path. Fixtures inserted and changed lab records directly
+for the switch test. Qualification through the CX UI, inbound routes, tenant
+call isolation and commercial providers remain open. A field adapter requires
+an approved machine-write interface and an encrypted credential path through Sofia.
 
 The upstream gateway editor checks FusionPBX login, its domain scope and form
 token, writes through its application database layer, invalidates the Sofia
 configuration cache, and triggers a rescan. Its presence does not establish
-a supported machine write endpoint. Confirm the actual declared release and
-the enabled gateway interface before approving the adapter and its credential
-handling. FusionPBX remains authoritative for its gateways, domains and
-dialplan. [Gateway source](https://github.com/fusionpbx/fusionpbx/blob/3c13d5cf8c80230409fd28d51fce5bbdb088e2e6/app/gateways/gateway_edit.php) · [Gateway documentation](https://docs.fusionpbx.com/en/latest/accounts/gateways.html)
+a supported machine write endpoint. FusionPBX remains authoritative for
+gateways, domains and dialplan. [Matched gateway source](https://github.com/fusionpbx/fusionpbx/blob/53c822ddd8bd1b470ba3107e89503e6d08a9f91f/app/gateways/gateway_edit.php) · [Matched Sofia source](https://github.com/fusionpbx/fusionpbx/blob/53c822ddd8bd1b470ba3107e89503e6d08a9f91f/app/switch/resources/scripts/app/xml_handler/resources/scripts/configuration/sofia.conf.lua) · [Gateway documentation](https://docs.fusionpbx.com/en/latest/accounts/gateways.html)
 
 - Use two synthetic organizations against one isolated matching FusionPBX
   installation. Verify scoped provider selection and defaults, encrypted
@@ -95,13 +111,31 @@ dialplan. [Gateway source](https://github.com/fusionpbx/fusionpbx/blob/3c13d5cf8
 
 ## Native interruption rehearsal
 
-The native lab exercised the updater's real activation, rollback, recovery,
-Nginx/TLS and backup paths against a synthetic application and database.
-The production Laravel migration-status command was separately verified
-against a PostgreSQL lab database with installed migrations and with a
-deliberately pending migration. The native guest did not run the field's
-FusionPBX or a commercial carrier. The end-to-end field update and call
-acceptance remain open.
+The native Debian 13 guest ran the actual CX source at
+`f8f8cbc5a1e330c03e73969959f8506f5aa5cec2` with its migrations and build.
+The signed update script admitted a disposable lab key and switched to
+`071e0dce692054f6ab123341ffcbebceead6ad0c` after building its Composer and
+npm dependencies. The dedicated systemd invocation changed, its Unix socket
+accepted a connection, the HTTPS health route passed, and the database
+reported no pending migrations. Authenticated CMS decryption and
+`pg_restore --exit-on-error` restored the encrypted backup into a separate
+database. The application recognized the same synthetic owner and password
+hash after upgrade and rollback. The original CX revision retained new
+tenant data and storage written after upgrade. The native FPM journal held
+the startup records. The candidate test covered actual CX code with PHP
+8.4.28 and PostgreSQL 17. The matched FusionPBX lab covered PHP 8.3.37 and
+PostgreSQL 16.16 separately. A combined field-profile rehearsal, browser
+sign-in and call continuity remain open.
+
+## Managed email and notifications
+
+The dedicated managed installer configures `QUEUE_CONNECTION=sync`, and the
+current managed updater requires that profile. The encrypted Redis worker
+test covers the existing asynchronous path. It leaves the managed worker
+lifecycle unqualified. Laravel schedules the fraud-alert dispatcher every
+minute and retains its pending records when no delivery transport is
+configured. The dedicated managed unit runs PHP-FPM. Field evidence for a
+separately configured worker or scheduler has not been supplied.
 
 ## Release and field acceptance
 
@@ -114,7 +148,13 @@ interruption and rollback. Confirm ownership, data and secrets through
 redacted checks. Require the authorized publisher's signature and the
 approved backup public certificate.
 
-After those gates, run the approved field session with owner sign-in, tenant
-isolation, SIP lifecycle and authorized calls, HTTPS, and service health
-checks. Keep the field observation tied to the installed revision and
-qualified update artifact. [Managed field update runbook](../deployment/MANAGED-FIELD-UPDATE.md)
+After engineering qualification, combine the owner actions into one field
+session. Confirm publisher authorization and the maintenance window. Verify
+the installed publisher key and recovery certificate against the approved
+public fingerprints. Use the qualified update and verify owner sign-in,
+HTTPS, service health and protected snapshot metadata. Observe the SIP
+lifecycle, two-tenant isolation, authorized calls and RTP. Exercise the
+owner-only SMTP configuration with the approved endpoint, including a
+delivered message and its queue outcome. Record the installed revision and
+artifact digest in the field record. Use the rehearsed rollback if an
+agreed acceptance gate fails. [Managed field update runbook](../deployment/MANAGED-FIELD-UPDATE.md)
