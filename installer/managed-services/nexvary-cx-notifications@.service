@@ -1,0 +1,22 @@
+[Unit]
+Description=NEXVARY CX managed scheduler and mail queue
+After=nexvary-cx-managed.service nexvary-cx-notification-redis.service
+Requisite=nexvary-cx-managed.service nexvary-cx-notification-redis.service
+PartOf=nexvary-cx-managed.service
+ConditionPathExists=/etc/nexvary/managed-notifications.enabled
+
+[Service]
+Type=oneshot
+User=nexvary-cx-managed
+Group=nexvary-cx-managed
+WorkingDirectory=/srv/nexvary-cx-managed
+Environment=QUEUE_FAILED_DRIVER=null
+ExecStart=-/usr/bin/php%i artisan schedule:run --no-interaction
+ExecStart=/usr/bin/php%i artisan queue:work managed-notifications --queue=mail --stop-when-empty --max-time=45 --timeout=25 --no-interaction
+TimeoutStartSec=110
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/nexvary-cx-managed/storage /srv/nexvary-cx-managed/bootstrap/cache

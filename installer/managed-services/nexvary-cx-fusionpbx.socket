@@ -1,0 +1,14 @@
+[Unit]
+Description=NEXVARY CX FusionPBX gateway operations socket
+
+[Socket]
+ListenStream=/run/nexvary-cx-fusionpbx/gateway.sock
+SocketMode=0660
+SocketUser=root
+SocketGroup=nexvary-cx-managed
+DirectoryMode=0755
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

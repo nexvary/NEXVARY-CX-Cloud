@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProductIcon } from '@/components/icons/ProductIcon';
 import { connectDiagnostics } from '@/components/design/diagnostics-client';
@@ -23,9 +23,94 @@ const releases: UpdateSource = {
     },
 };
 
-export default function Operations({ update, audit }: {
+const operationsEndpoint = '/settings/operations/managed';
+const operationLabels: Record<string, [string, string]> = {
+    'reload-nginx': ['Reload Nginx', 'إعادة تحميل Nginx'],
+    'restart-cx': ['Restart CX web service', 'إعادة تشغيل خدمة الويب في CX'],
+    'renew-certificate': ['Renew the configured certificate', 'تجديد الشهادة المعتمدة'],
+    backup: ['Create encrypted backup', 'إنشاء نسخة احتياطية مشفّرة'],
+    'restore-backup': ['Restore into a separate database', 'الاستعادة إلى قاعدة بيانات مستقلة'],
+    update: ['Apply the prepared signed update', 'تطبيق التحديث الموقّع المجهز'],
+    rollback: ['Roll back application code', 'الرجوع إلى إصدار التطبيق السابق'],
+};
+
+function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boolean }) {
+    const [action, select] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [feedback, setFeedback] = useState('');
+    const [status, setStatus] = useState<{ services: Record<string, boolean>; operation: { action: string; state: string; artifact?: string } | null }>();
+    const label = (key: string) => operationLabels[key]?.[arabic ? 1 : 0] ?? key;
+    const states: Record<string, string> = arabic
+        ? { running: 'قيد التنفيذ', completed: 'اكتملت', failed: 'أخفقت' }
+        : { running: 'Running', completed: 'Completed', failed: 'Failed' };
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const refresh = async () => {
+            try {
+                const reply = await fetch(operationsEndpoint, { headers: { Accept: 'application/json' }, signal: controller.signal });
+                if (reply.ok) setStatus(await reply.json());
+            } catch {
+                // During maintenance the web service may be temporarily unavailable.
+            }
+        };
+        void refresh();
+        const timer = window.setInterval(() => void refresh(), 5000);
+        return () => { controller.abort(); window.clearInterval(timer); };
+    }, []);
+
+    async function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const inputs = new FormData(form);
+        form.reset();
+        setBusy(true);
+        setFeedback('');
+        try {
+            const reply = await fetch(operationsEndpoint, {
+                method: 'POST', credentials: 'same-origin', headers: {
+                    Accept: 'application/json', 'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '',
+                },
+                body: JSON.stringify({ action, password: inputs.get('password'), code: inputs.get('code') }),
+            });
+            if (!reply.ok) throw new Error('Operation rejected');
+            select('');
+            setFeedback(arabic ? 'قُبل طلب العملية.' : 'Operation accepted.');
+        } catch {
+            setFeedback(arabic ? 'تعذر قبول الطلب. تحقّق من المصادقة وحالة المشغل.' : 'Request rejected. Check authentication and runner status.');
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="nx-card space-y-3 p-4">
+        <h2 className="font-semibold">{arabic ? 'عمليات الخادم' : 'Server operations'}</h2>
+        {status && <ul aria-label={arabic ? 'حالة الخدمات' : 'Service status'}>
+            {Object.entries(status.services).map(([unit, active]) => <li key={unit}><bdi>{unit}</bdi> {active ? (arabic ? 'نشطة' : 'Active') : (arabic ? 'غير نشطة' : 'Inactive')}</li>)}
+        </ul>}
+        {status?.operation && <p role="status">{label(status.operation.action)} · {states[status.operation.state]} {status.operation.artifact && <bdi>{status.operation.artifact}</bdi>}</p>}
+        <form className="space-y-3" onSubmit={event => void submit(event)}>
+            <label className="block">{arabic ? 'العملية' : 'Operation'}
+                <select className="nx-input block" value={action} onChange={event => select(event.target.value)} required>
+                    <option value="">{arabic ? 'اختر عملية' : 'Select an operation'}</option>
+                    {actions.filter(key => key in operationLabels).map(key => <option key={key} value={key}>{label(key)}</option>)}
+                </select>
+            </label>
+            {action && <>
+                <label className="block">{arabic ? 'كلمة مرور المالك' : 'Owner password'}<input className="nx-input block" type="password" autoComplete="current-password" name="password" required /></label>
+                <label className="block">{arabic ? 'رمز المصادقة' : 'Authenticator code'}<input className="nx-input block" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required /></label>
+                <button className="nx-btn-secondary" type="submit" disabled={busy || status?.operation?.state === 'running'}>{arabic ? 'تنفيذ العملية' : 'Run operation'}</button>
+            </>}
+        </form>
+        {feedback && <p role="status">{feedback}</p>}
+    </section>;
+}
+
+export default function Operations({ update, audit, managedOperations = [] }: {
     update: UpdateReport;
     audit: { id: string; at: string; preset: string | null }[];
+    managedOperations?: string[];
 }) {
     const { i18n } = useTranslation();
     const ar = i18n.resolvedLanguage === 'ar';
@@ -50,6 +135,7 @@ export default function Operations({ update, audit }: {
             <Head title={title} />
             <header className="nx-page-header"><h1 className="nx-page-title">{title}</h1></header>
             <div className="nx-design-operations space-y-6 p-4 sm:p-6">
+                {managedOperations.length > 0 && <ManagedOperations actions={managedOperations} arabic={ar} />}
                 <section aria-label={ar ? 'تشخيص الخادم' : 'Server diagnostics'} className="space-y-3">
                     <h2 className="flex items-center gap-2 font-semibold"><ProductIcon name="terminal" size={20} />{ar ? 'تشخيص الخادم' : 'Server diagnostics'}</h2>
                     <div className="flex flex-wrap gap-2">

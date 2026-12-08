@@ -123,6 +123,15 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     // ── PBX ───────────────────────────────────────────────────────────────
 
+    Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', \App\Http\Middleware\RequireGatewayManagement::class])->group(function () {
+        Route::resource('trunks', TrunkController::class);
+        Route::post('trunks/{trunk}/reload',     [TrunkController::class, 'reload'])->name('trunks.reload');
+        Route::post('trunks/{trunk}/activate',   [TrunkController::class, 'activate'])->name('trunks.activate');
+        Route::post('trunks/{trunk}/deactivate', [TrunkController::class, 'deactivate'])->name('trunks.deactivate');
+        Route::get('trunks/{trunk}/health',      [TrunkController::class, 'health'])->name('trunks.health');
+        Route::get('trunks/presets/all',         [TrunkController::class, 'presets'])->name('trunks.presets');
+    });
+
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
         Route::get('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'index'])->name('fax.index');
         Route::get('/fax/outbox', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'index'])->name('fax.outbox');
@@ -175,14 +184,6 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('extensions/{extension}/dnd',     [ExtensionController::class, 'setDnd'])->name('extensions.dnd');
         Route::post('extensions/{extension}/forward', [ExtensionController::class, 'setForward'])->name('extensions.forward');
         Route::get('extensions/{extension}/status',   [ExtensionController::class, 'status'])->name('extensions.status');
-
-        // SIP Trunks
-        Route::resource('trunks', TrunkController::class);
-        Route::post('trunks/{trunk}/reload',     [TrunkController::class, 'reload'])->name('trunks.reload');
-        Route::post('trunks/{trunk}/activate',   [TrunkController::class, 'activate'])->name('trunks.activate');
-        Route::post('trunks/{trunk}/deactivate', [TrunkController::class, 'deactivate'])->name('trunks.deactivate');
-        Route::get('trunks/{trunk}/health',      [TrunkController::class, 'health'])->name('trunks.health');
-        Route::get('trunks/presets/all',         [TrunkController::class, 'presets'])->name('trunks.presets');
 
         // DIDs
         Route::resource('dids', DidController::class);
@@ -349,6 +350,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/operations', [OperationsController::class, 'index'])->name('operations');
         Route::post('/operations/diagnostics', [OperationsController::class, 'diagnostics'])->middleware('throttle:12,1,owner-diagnostics:')->name('operations.diagnostics');
         Route::get('/operations/releases', [OperationsController::class, 'releases'])->middleware('throttle:8,1,owner-releases:')->name('operations.releases');
+        Route::get('/operations/managed', [OperationsController::class, 'managedStatus'])->middleware('throttle:30,1,managed-operations:')->name('operations.managed.status');
+        Route::post('/operations/managed', [OperationsController::class, 'runManaged'])->middleware('throttle:4,1,managed-operations-run:')->name('operations.managed.run');
         Route::get('/server', [ServerController::class, 'index'])->name('server');
         Route::post('/server/freeswitch/restart', [ServerController::class, 'restartFreeswitch'])->middleware(RequireLocalPbx::class)->name('server.fs_restart');
         Route::get('/organization', [OrganizationController::class, 'index'])->name('organization');

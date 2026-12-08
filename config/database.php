@@ -55,5 +55,11 @@ return [
             'port'     => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_CACHE_DB', '1'),
         ],
+        'managed-notifications' => [
+            'scheme' => 'unix',
+            'path' => '/run/nexvary-cx-notification-redis/redis.sock',
+            'timeout' => 1.0,
+            'read_write_timeout' => 1.0,
+        ],
     ],
 ];

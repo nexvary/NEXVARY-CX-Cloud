@@ -3,12 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\SendAccountRecoveryMail;
+use App\Services\Mail\NotificationQueue;
 use App\Services\Mail\ManagedSmtp;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -35,7 +34,7 @@ class PasswordResetController extends Controller
                 ['email' => strtolower($request->input('email')), 'active' => true, 'deleted_at' => null],
                 static function (User $user, #[\SensitiveParameter] string $token): void {
                     try {
-                        Bus::dispatch(new SendAccountRecoveryMail($user->id, $token));
+                        NotificationQueue::recovery($user->id, $token);
                     } catch (\Throwable $error) {
                         logger()->warning('Account recovery mail could not be dispatched.', ['exception' => $error::class]);
                     }

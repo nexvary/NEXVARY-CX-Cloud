@@ -1,0 +1,19 @@
+[Unit]
+Description=NEXVARY CX scoped FusionPBX gateway request
+
+[Service]
+Type=exec
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/fusionpbx
+ExecStart=/usr/bin/php8.3 -d display_errors=0 -d log_errors=0 /usr/local/lib/nexvary/fusionpbx/gateway-broker.php
+StandardInput=socket
+StandardOutput=socket
+StateDirectory=nexvary-cx-fusionpbx
+StateDirectoryMode=0700
+RuntimeMaxSec=30
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

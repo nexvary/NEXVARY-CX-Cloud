@@ -14,10 +14,27 @@ class TrunkLifecycleService
     public function __construct(
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $pbx,
+        private readonly ManagedFusionPbxGateway $managed,
     ) {}
 
     public function update(Trunk $trunk, array $settings, ?string $password = null, bool $allowOfflineDisable = false, bool $forceApply = false): bool
     {
+        if (PbxMode::fusionPbx()) {
+            $this->changeManaged($trunk, function (Trunk $current) use ($settings, $password): void {
+                $current->fill($settings);
+                if ($password !== null && $password !== '') {
+                    $current->sip_secret = $password;
+                }
+                if ($current->enabled && $current->auth_mode === 'credential' && $current->register && !$current->sip_secret) {
+                    throw ValidationException::withMessages(['sip_password' => ['A SIP password is required to activate this gateway.']]);
+                }
+                $current->saveOrFail();
+                $this->managed->publish($current);
+            });
+
+            return true;
+        }
+
         return $this->config->withTrunkLock($trunk, function () use ($trunk, $settings, $password, $allowOfflineDisable, $forceApply) {
             $snapshot = null;
             $wasActive = false;
@@ -95,6 +112,17 @@ class TrunkLifecycleService
 
     public function delete(Trunk $trunk): void
     {
+        if (PbxMode::fusionPbx()) {
+            $this->changeManaged($trunk, function (Trunk $current): void {
+                if (!$current->delete()) {
+                    throw new RuntimeException('Could not delete the SIP gateway.');
+                }
+                $this->managed->remove($current);
+            });
+
+            return;
+        }
+
         $this->config->withTrunkLock($trunk, function () use ($trunk) {
             $snapshot = null;
             $removedFile = false;
@@ -136,6 +164,18 @@ class TrunkLifecycleService
     /** @return array{enabled: bool, acknowledged: bool, observed: string|false} */
     public function reconnect(Trunk $trunk): array
     {
+        if (PbxMode::fusionPbx()) {
+            return DB::transaction(function () use ($trunk): array {
+                $current = Trunk::query()->lockForUpdate()->findOrFail($trunk->id);
+                if (!$current->enabled) {
+                    return ['enabled' => false, 'acknowledged' => false, 'observed' => false];
+                }
+                $this->managed->refresh($current);
+
+                return ['enabled' => true, 'acknowledged' => true, 'observed' => $this->pbx->api('sofia status gateway '.$current->id)];
+            });
+        }
+
         return $this->config->withTrunkLock($trunk, function () use ($trunk) {
             $current = Trunk::query()->findOrFail($trunk->id);
             if (!$current->enabled) {
@@ -151,6 +191,29 @@ class TrunkLifecycleService
                 'observed' => $this->pbx->api("sofia status gateway {$gateway}"),
             ];
         });
+    }
+
+    private function changeManaged(Trunk $trunk, \Closure $operation): void
+    {
+        $previous = null;
+        $applied = false;
+        try {
+            DB::transaction(function () use ($trunk, $operation, &$previous, &$applied): void {
+                $current = Trunk::query()->lockForUpdate()->findOrFail($trunk->id);
+                $previous = clone $current;
+                $operation($current);
+                $applied = true;
+            });
+        } catch (Throwable $failure) {
+            if ($applied && $previous) {
+                try {
+                    $this->managed->publish($previous);
+                } catch (Throwable) {
+                    Log::critical('Managed FusionPBX gateway rollback requires reconciliation.', ['trunk_id' => $trunk->id]);
+                }
+            }
+            throw $failure;
+        }
     }
 
     private function stopGateway(string $gateway): bool

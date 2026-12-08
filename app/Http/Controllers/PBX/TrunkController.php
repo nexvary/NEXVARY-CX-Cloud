@@ -9,11 +9,14 @@ use App\Models\Trunk;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\ManagedFusionPbxGateway;
+use App\Services\PBX\PbxMode;
 use App\Services\PBX\TrunkLifecycleService;
 use App\Support\TenantContext;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,6 +29,7 @@ class TrunkController extends Controller
         private readonly FreeSwitchService $pbx,
         private readonly FusionPbxConfigService $config,
         private readonly TrunkLifecycleService $lifecycle,
+        private readonly ManagedFusionPbxGateway $managed,
     ) {}
 
     public function index(Request $request): Response
@@ -117,7 +121,14 @@ class TrunkController extends Controller
         if ($password !== '') {
             $trunk->sip_secret = $password;
         }
-        $trunk->saveOrFail();
+        if (PbxMode::fusionPbx()) {
+            DB::transaction(function () use ($trunk): void {
+                $trunk->saveOrFail();
+                $this->managed->publish($trunk);
+            });
+        } else {
+            $trunk->saveOrFail();
+        }
 
         if ($request->routeIs('mobile.trunks.*')) {
             return response()->json(['id' => $trunk->id], 201);
@@ -163,7 +174,7 @@ class TrunkController extends Controller
             ->where('billing_accounts.tenant_id', $trunk->tenant_id)
             ->selectRaw('call_charges.currency, CAST(SUM(call_charges.amount) AS VARCHAR) AS amount')
             ->groupBy('call_charges.currency')->orderBy('call_charges.currency')->get();
-        $observation = $trunk->enabled ? $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") : false;
+        $observation = $trunk->enabled ? $this->pbx->api('sofia status gateway '.ManagedFusionPbxGateway::runtimeName($trunk)) : false;
 
         $summary['state'] = $observation === false ? null : $this->parseGatewayStatus($observation);
         $summary['reachability'] = $this->parseGatewayReachability($observation);
@@ -196,7 +207,7 @@ class TrunkController extends Controller
                 'mos_samples' => (int) $totals->caller_leg_mos_samples,
                 'mos' => $totals->caller_leg_mos === null ? null : round((float) $totals->caller_leg_mos, 2),
             ],
-            'active_outbound' => $observation === false || in_array($summary['state'], ['MISSING', 'UNKNOWN'], true)
+            'active_outbound' => PbxMode::fusionPbx() || $observation === false || in_array($summary['state'], ['MISSING', 'UNKNOWN'], true)
                 ? null : $calls->readOutboundGatewayCallCount($trunk->tenant_id, $trunk->id),
         ];
 
@@ -292,7 +303,7 @@ class TrunkController extends Controller
         if ($request->routeIs('mobile.trunks.*') && !$trunk->enabled) {
             return response()->json(['status' => 'DISABLED']);
         }
-        $status = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}");
+        $status = $this->pbx->api('sofia status gateway '.ManagedFusionPbxGateway::runtimeName($trunk));
         $result = ['status' => $this->parseGatewayStatus($status ?: '')];
 
         return response()->json($request->routeIs('mobile.trunks.*')
@@ -321,7 +332,7 @@ class TrunkController extends Controller
 
             return response()->json([
                 'ok' => false,
-                'configured' => $this->config->snapshotTrunkConfig($trunk) !== null,
+                'configured' => PbxMode::fusionPbx() ? (bool) $trunk->fresh()->enabled : $this->config->snapshotTrunkConfig($trunk) !== null,
                 'enabled' => $trunk->fresh()->enabled,
                 'status' => 'ESL_ERROR',
                 'message' => 'FreeSWITCH did not apply the gateway. Configuration rolled back.',
@@ -329,7 +340,7 @@ class TrunkController extends Controller
         }
 
         // Query live registration state; the gateway may still be TRYING at this point
-        $raw    = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}") ?: '';
+        $raw    = $this->pbx->api('sofia status gateway '.ManagedFusionPbxGateway::runtimeName($trunk)) ?: '';
         $status = $this->parseGatewayStatus($raw);
 
         return response()->json([

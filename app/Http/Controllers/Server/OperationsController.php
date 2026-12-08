@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use PragmaRX\Google2FA\Google2FA;
 
 class OperationsController extends Controller
 {
@@ -19,12 +22,17 @@ class OperationsController extends Controller
 
     private const REPOSITORY = 'nexvary/NEXVARY-CX-Cloud';
 
+    private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback'];
+
+    private const SOCKET = '/run/nexvary-cx-operations/control.sock';
+
     public function index(Request $request): Response
     {
         abort_unless($request->user()->isSystemOwner(), 403);
 
         return Inertia::render('Settings/Operations', [
             'update' => $this->updateReport('development'),
+            'managedOperations' => file_exists(self::SOCKET) ? self::ACTIONS : [],
             'audit' => DB::table('audit_logs')->whereNull('tenant_id')
                 ->where('action', 'operations.diagnostic.run')->latest()->limit(12)
                 ->get(['id', 'created_at', 'new_values'])->map(static fn ($event) => [
@@ -33,6 +41,58 @@ class OperationsController extends Controller
                     'preset' => json_decode($event->new_values, true)['preset'] ?? null,
                 ]),
         ]);
+    }
+
+    public function managedStatus(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isSystemOwner(), 403);
+
+        return response()->json($this->managedRequest('status'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function runManaged(Request $request): JsonResponse
+    {
+        $owner = $request->user();
+        abort_unless($owner->isSystemOwner() && $owner->mfa_enabled && filled($owner->mfa_secret), 403);
+        $input = $request->validate([
+            'action' => ['required', Rule::in(self::ACTIONS)],
+            'password' => ['required', 'current_password'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        $codeKey = 'owner-operation:'.$owner->id.':'.hash_hmac('sha256', $input['code'], config('app.key'));
+        if (!(new Google2FA)->verifyKey(Crypt::decryptString($owner->mfa_secret), $input['code'])
+            || !Cache::add($codeKey, true, 90)) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
+
+        DB::table('audit_logs')->insert([
+            'id' => Str::uuid(), 'user_id' => $owner->id, 'action' => 'operations.managed.requested',
+            'model_type' => 'operations', 'new_values' => json_encode(['action' => $input['action']], JSON_THROW_ON_ERROR),
+            'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $reply = $this->managedRequest($input['action']);
+        abort_unless(($reply['accepted'] ?? false) === true, 409);
+
+        return response()->json(['accepted' => true], 202)->header('Cache-Control', 'private, no-store');
+    }
+
+    private function managedRequest(string $action): array
+    {
+        $socket = @stream_socket_client('unix://'.self::SOCKET, $number, $message, 2);
+        abort_unless($socket !== false, 503);
+        try {
+            stream_set_timeout($socket, 8);
+            $request = $action."\n";
+            abort_unless(fwrite($socket, $request) === strlen($request), 503);
+            $line = fgets($socket, 2048);
+            $response = $line && str_ends_with($line, "\n") ? json_decode($line, true) : null;
+            abort_unless(is_array($response), 503);
+
+            return $response;
+        } finally {
+            fclose($socket);
+        }
     }
 
     public function clock(): JsonResponse

@@ -2,6 +2,9 @@
 
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureInstalled;
+use App\Jobs\RecordQueueHeartbeat;
+use App\Services\Mail\NotificationQueue;
+use App\Services\PBX\PbxMode;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,7 +16,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
-        $schedule->job(new \App\Jobs\RecordQueueHeartbeat, connection: 'redis')->everyMinute();
+        if (NotificationQueue::managed()) {
+            $schedule->job(new RecordQueueHeartbeat, connection: NotificationQueue::MANAGED)->everyMinute();
+        } elseif (!PbxMode::fusionPbx()) {
+            $schedule->job(new RecordQueueHeartbeat, connection: 'redis')->everyMinute();
+        }
         $schedule->command('nexvary:pbx:sample-health')->everyMinute();
         $schedule->command('nexvary:pbx:dispatch-fraud-alerts')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);

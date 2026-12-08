@@ -1,10 +1,13 @@
 <?php
 
 use App\Models\User;
+use App\Jobs\SendAccountRecoveryMail;
 use App\Services\EngineeringMfaLease;
 use App\Services\Mail\ManagedSmtp;
+use App\Services\Mail\NotificationQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -29,6 +32,29 @@ function fieldOwner(): array
 
     return [$user, $totp->getCurrentOtp($secret)];
 }
+
+it('uses a dedicated encrypted connection for managed recovery mail and preserves the default elsewhere', function () {
+    Bus::fake();
+    config(['queue.managed_notifications' => true, 'nexvary.freeswitch.fusionpbx' => true]);
+    NotificationQueue::recovery('first-user', 'synthetic-token');
+    Bus::assertDispatched(SendAccountRecoveryMail::class, fn ($job) => $job->userId === 'first-user'
+        && $job->connection === 'managed-notifications' && $job instanceof \Illuminate\Contracts\Queue\ShouldBeEncrypted);
+
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    NotificationQueue::recovery('second-user', 'synthetic-token');
+    Bus::assertDispatched(SendAccountRecoveryMail::class, fn ($job) => $job->userId === 'second-user' && $job->connection === null);
+});
+
+it('rejects unapproved operations and reused second factors before contacting the managed runner', function () {
+    [$owner, $code] = fieldOwner();
+    $credentials = ['password' => 'field-example-owner-password', 'code' => $code];
+    $this->actingAs($owner)->postJson('/settings/operations/managed', $credentials + ['action' => 'restart-freeswitch'])
+        ->assertUnprocessable()->assertJsonValidationErrors('action');
+    $this->postJson('/settings/operations/managed', $credentials + ['action' => 'backup'])->assertStatus(503);
+    $this->postJson('/settings/operations/managed', $credentials + ['action' => 'backup'])
+        ->assertUnprocessable()->assertJsonValidationErrors('code');
+    $this->assertDatabaseCount('audit_logs', 1);
+});
 
 it('keeps platform MFA mandatory and follows the same policy in the UI', function () {
     [$owner] = fieldOwner();

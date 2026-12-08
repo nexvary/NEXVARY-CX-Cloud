@@ -2,12 +2,11 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\Jobs\SendAccountRecoveryMail;
+use App\Services\Mail\NotificationQueue;
 use App\Services\Mail\ManagedSmtp;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -228,7 +227,7 @@ class PlatformAdministratorController
     private function deliver(User $target, #[\SensitiveParameter] string $token): RedirectResponse
     {
         try {
-            Bus::dispatch(new SendAccountRecoveryMail($target->id, $token));
+            NotificationQueue::recovery($target->id, $token);
         } catch (\Throwable $error) {
             logger()->warning('Platform administrator email failed', ['exception' => $error::class]);
 
