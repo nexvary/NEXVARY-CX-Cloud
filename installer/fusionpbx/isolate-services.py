@@ -8,6 +8,7 @@ import stat
 import subprocess
 import tempfile
 import fcntl
+import time
 
 FS_USER = "nexvary-freeswitch"
 FS_GROUP = "nexvary-freeswitch"
@@ -56,6 +57,25 @@ def service_uid():
     if not pid.isdigit() or int(pid) == 0:
         return None
     return os.stat(f"/proc/{pid}").st_uid
+
+
+def wait_for_service_identity(expected_uid, timeout=10):
+    """Wait until systemd has finished activation and the service has its final UID."""
+    deadline = time.monotonic() + timeout
+    observed_uid = None
+    state = "unknown"
+    while time.monotonic() < deadline:
+        state = command(["systemctl", "is-active", "freeswitch.service"], check=False)
+        observed_uid = service_uid()
+        if state == "active" and observed_uid == expected_uid:
+            return
+        if state in ("inactive", "failed"):
+            break
+        time.sleep(0.1)
+    raise RuntimeError(
+        f"FreeSWITCH identity verification failed (uid={observed_uid}, expected={expected_uid}, "
+        f"state={state or 'unknown'})."
+    )
 
 
 def save_acls(paths):
@@ -372,14 +392,7 @@ def apply(maintenance_approved):
             write_atomic(DROPIN, override)
             command(["systemctl", "daemon-reload"])
             command(["systemctl", "restart" if active else "start", "freeswitch.service"])
-        observed_uid = service_uid()
-        if observed_uid != target_uid:
-            unit_user = command(["systemctl", "show", "--property=User", "--value", "freeswitch.service"], check=False)
-            service_state = command(["systemctl", "is-active", "freeswitch.service"], check=False)
-            raise RuntimeError(
-                f"FreeSWITCH identity verification failed (uid={observed_uid}, expected={target_uid}, "
-                f"systemd_user={unit_user or 'unset'}, state={service_state or 'unknown'})."
-            )
+        wait_for_service_identity(target_uid)
         snapshot["changed"] = True
         return snapshot
     except Exception as cause:
@@ -425,8 +438,10 @@ def restore(snapshot):
             command(["systemctl", "restart" if service_active else "start", "freeswitch.service"])
         if service_uid() != snapshot["prior_uid"]:
             raise RuntimeError("FreeSWITCH did not return to its prior service identity.")
-    elif command(["systemctl", "is-active", "freeswitch.service"], check=False) == "active":
-        command(["systemctl", "stop", "freeswitch.service"])
+    else:
+        state = command(["systemctl", "is-active", "freeswitch.service"], check=False)
+        if state not in ("inactive", "failed"):
+            command(["systemctl", "stop", "freeswitch.service"])
     if not snapshot["dropin_parent_exists"]:
         try:
             DROPIN.parent.rmdir()
