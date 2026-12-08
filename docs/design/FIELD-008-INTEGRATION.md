@@ -11,7 +11,7 @@ not evidence of a new RC.3 visual integration.
 |---|---|---|---|
 | dashboard | Direct | DashboardController and dashboard metrics | Shared shell and icons tested |
 | users | Direct | Settings UserController | Existing with shared icons |
-| user-details | Partial | Authenticated ProfileController | Own profile tested. Other-user detail stays in admin scope |
+| user-details | Partial | Authenticated ProfileController | Own profile, preferences, private avatar and password changes tested. Other-user detail remains in admin scope |
 | roles | Partial | Spatie role and permission records | Own roles visible in profile |
 | organizations | Direct | Settings OrganizationController | Existing authorizations kept |
 | workspaces | Partial | Tenant organization context | Existing organization scope |
