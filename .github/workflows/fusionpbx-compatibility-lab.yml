@@ -269,5 +269,4 @@ jobs:
             exec 9>&-
             echo "PASS Debian 13 matched stack and service-isolation checks"
           LAB
-          docker cp "$RUNNER_TEMP/fusionpbx-lab.sh" fusionpbx-lab:/tmp/fusionpbx-lab.sh
-          docker exec fusionpbx-lab bash /tmp/fusionpbx-lab.sh
+          docker exec -i fusionpbx-lab bash -s < "$RUNNER_TEMP/fusionpbx-lab.sh"
