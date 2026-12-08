@@ -125,6 +125,54 @@ jobs:
               echo "FAIL: www-data read FreeSWITCH process memory with ptrace_scope=0." >&2
               exit 1
             fi
-            printf "PASS Debian %s, PHP %s, PostgreSQL 16.16, systemd, ptrace_scope=0, FusionPBX generator, ACL and process-memory boundaries\n" \
+            useradd --system --no-create-home --shell /usr/sbin/nologin --gid www-data nexvary-cx-managed
+            mkdir -p /var/www/fusionpbx /etc/nexvary /usr/share/freeswitch/scripts
+            chown -R www-data:www-data /var/www/fusionpbx
+            chmod 0750 /etc/nexvary
+            printf "fixture-only-key-material" > /etc/nexvary/fusionpbx-sofia.key
+            printf "fixture-only-key-material" > /etc/nexvary/fusionpbx-sofia.pub
+            printf "{\\"tenant-fixture\\":\\"domain-fixture\\"}\\n" > /etc/nexvary/fusionpbx-domains.json
+            printf "fixture-outbound" > /etc/nexvary/fusionpbx-outbound.conf
+            chown root:root /etc/nexvary/fusionpbx-sofia.key /etc/nexvary/fusionpbx-sofia.pub /etc/nexvary/fusionpbx-domains.json /etc/nexvary/fusionpbx-outbound.conf
+            chmod 0600 /etc/nexvary/fusionpbx-sofia.key /etc/nexvary/fusionpbx-sofia.pub /etc/nexvary/fusionpbx-domains.json /etc/nexvary/fusionpbx-outbound.conf
+            cat > /usr/bin/freeswitch << "FS"
+            #!/bin/sh
+            exec sleep 600
+            FS
+            chmod 0755 /usr/bin/freeswitch
+            cat > /etc/systemd/system/freeswitch.service << "UNIT"
+            [Unit]
+            Description=Isolated FreeSWITCH fixture
+            [Service]
+            Type=simple
+            ExecStart=/usr/bin/freeswitch -u www-data -g www-data -ncwait -nonat
+            Restart=on-failure
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
+            systemctl daemon-reload
+            python3 -I /workspace/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved
+            systemctl is-active --quiet freeswitch.service
+            test "$(stat -c %u /proc/$(systemctl show -p MainPID --value freeswitch.service))" = "$(id -u nexvary-freeswitch)"
+            systemctl restart freeswitch.service
+            test "$(stat -c %u /proc/$(systemctl show -p MainPID --value freeswitch.service))" = "$(id -u nexvary-freeswitch)"
+            runuser -u nexvary-freeswitch -- test -r /etc/nexvary/fusionpbx-sofia.key
+            if runuser -u nexvary-cx-fusionpbx -- cat /etc/nexvary/fusionpbx-sofia.key >/dev/null 2>&1; then
+              echo "FAIL: the broker read the private Sofia key after identity isolation." >&2
+              exit 1
+            fi
+            runuser -u nexvary-cx-fusionpbx -- test -r /etc/nexvary/fusionpbx-domains.json
+            runuser -u nexvary-freeswitch -- test -r /etc/freeswitch/autoload_configs/xml_cdr.conf.xml
+            if runuser -u nexvary-freeswitch -- test -w /etc/freeswitch/autoload_configs/xml_cdr.conf.xml; then
+              echo "FAIL: FreeSWITCH can overwrite FusionPBX-generated settings." >&2
+              exit 1
+            fi
+            switch_pid="$(systemctl show --property=MainPID --value freeswitch.service)"
+            if runuser -u www-data -- head -c 1 "/proc/$switch_pid/mem" >/dev/null 2>&1; then
+              echo "FAIL: www-data read systemd-managed FreeSWITCH process memory." >&2
+              exit 1
+            fi
+            printf "PASS Debian %s, PHP %s, PostgreSQL 16.16, systemd, ptrace_scope=0, FusionPBX regeneration, helper-applied identity isolation and process-memory boundaries\\n" \\
+              "$VERSION_ID" "$(php8.3 -r "echo PHP_VERSION;")"
               "$VERSION_ID" "$(php8.3 -r "echo PHP_VERSION;")"
           '
