@@ -90,7 +90,7 @@ jobs:
             git -C /opt/fusionpbx checkout --detach 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
             mkdir -p /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs /etc/freeswitch/autoload_configs
             cp /opt/fusionpbx/app/switch/resources/conf/autoload_configs/xml_cdr.conf.xml /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/
-            python3 -c "import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location(\\"runtime\\",\\"/tmp/nexvary-cx-lab/installer/fusionpbx/provision-runtime.py\\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path(\\"/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml\\"); p.write_bytes(m.cdr_template(p.read_bytes())); q=Path(\\"/opt/fusionpbx/resources/switch.php\\"); q.write_bytes(m.fusionpbx_generator_source(q.read_bytes()))"
+            python3 -c 'import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location("runtime", "/tmp/nexvary-cx-lab/installer/fusionpbx/provision-runtime.py"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path("/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml"); p.write_bytes(m.cdr_template(p.read_bytes())); q=Path("/opt/fusionpbx/resources/switch.php"); q.write_bytes(m.fusionpbx_generator_source(q.read_bytes()))'
             chown -R www-data:www-data /etc/freeswitch/autoload_configs
             chmod 0775 /etc/freeswitch/autoload_configs
             groupadd --system nexvary-freeswitch
