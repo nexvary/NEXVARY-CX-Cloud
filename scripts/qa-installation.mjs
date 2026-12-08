@@ -261,6 +261,30 @@ try {
     await page.waitForURL('**/pbx/trunks');
     await page.getByText('Synthetic gateway from catalog', { exact: true }).first().waitFor();
 
+    await page.goto(base + '/profile');
+    const profileDetails = page.locator('form').filter({ has: page.getByRole('heading', {
+        name: locale === 'ar' ? 'بيانات الحساب' : 'Account details',
+    }) });
+    await profileDetails.getByRole('textbox').fill('QA Updated Administrator');
+    await profileDetails.getByLabel(locale === 'ar' ? 'المنطقة الزمنية' : 'Time zone').selectOption('Africa/Cairo');
+    const savedProfile = page.waitForResponse(response => new URL(response.url()).pathname === '/profile'
+        && response.request().method() === 'PATCH');
+    await profileDetails.getByRole('button', { name: locale === 'ar' ? 'حفظ' : 'Save', exact: true }).click();
+    await savedProfile;
+    await page.getByRole('heading', { name: 'QA Updated Administrator', exact: true }).waitFor();
+    await page.reload();
+    assert.equal(await profileDetails.getByLabel(locale === 'ar' ? 'المنطقة الزمنية' : 'Time zone').inputValue(), 'Africa/Cairo');
+    await page.locator('main input[type=file]').setInputFiles({
+        name: 'avatar.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgCJoDAAFEAO88F7G4AAAAAElFTkSuQmCC', 'base64'),
+    });
+    await page.getByRole('button', { name: locale === 'ar' ? 'رفع الصورة' : 'Upload picture', exact: true }).click();
+    const avatar = page.locator('main img[src^="/profile/avatar"]');
+    await avatar.waitFor();
+    await avatar.evaluate(image => image.decode());
+    await record('22-profile');
+
     const openInformation = async (slug) => {
         if (view === 'mobile') {
             const toggle = page.locator('button[aria-controls="app-navigation"]');

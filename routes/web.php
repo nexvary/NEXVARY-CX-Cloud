@@ -76,6 +76,12 @@ Route::middleware(['installed'])->group(function () {
 Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
+    Route::patch('/profile', [ProfileController::class, 'update'])->middleware('throttle:12,1,profile:')->name('profile.update');
+    Route::patch('/profile/password', [ProfileController::class, 'changePassword'])
+        ->middleware('throttle:6,1,profile-password:')->name('profile.password');
+    Route::get('/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
+    Route::post('/profile/avatar', [ProfileController::class, 'saveAvatar'])
+        ->middleware('throttle:6,1,profile-avatar:')->name('profile.avatar.save');
     Route::delete('/profile/sessions/{session}', [ProfileController::class, 'revoke'])
         ->whereUuid('session')->middleware('throttle:12,1,account-session:')->name('profile.sessions.revoke');
     Route::get('/settings/clock', [OperationsController::class, 'clock'])->middleware('throttle:30,1,server-clock:')->name('settings.clock');

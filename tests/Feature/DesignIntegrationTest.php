@@ -87,3 +87,53 @@ it('restricts session revocation to a different browser session of the same acco
     $this->assertDatabaseHas('audit_logs', ['user_id' => $actor->id, 'action' => 'account.session.revoked', 'model_id' => $own]);
     expect(DB::table('platform_browser_sessions')->where('id', $foreign)->value('revoked_at'))->toBeNull();
 });
+
+it('updates only the active profile and keeps uploaded avatars account-scoped', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $actor = designActor();
+    $other = designActor();
+    $image = \Illuminate\Http\UploadedFile::fake()->createWithContent('avatar.png', base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgCJoDAAFEAO88F7G4AAAAAElFTkSuQmCC'
+    ));
+
+    $this->actingAs($actor)->patch('/profile', [
+        'name' => 'Updated operator', 'locale' => 'ar', 'timezone' => 'Africa/Cairo',
+        'email' => 'other@example.test', 'id' => $other->id,
+    ])->assertRedirect('/profile');
+    expect($actor->fresh()->only('name', 'locale', 'timezone', 'email'))->toBe([
+        'name' => 'Updated operator', 'locale' => 'ar', 'timezone' => 'Africa/Cairo', 'email' => $actor->email,
+    ]);
+    $this->patchJson('/profile', ['name' => 'Operator', 'locale' => 'ar', 'timezone' => 'Unknown/Zone'])
+        ->assertUnprocessable()->assertJsonValidationErrors('timezone');
+    $this->post('/profile/avatar', ['avatar' => $image])->assertRedirect('/profile');
+    $this->get('/profile/avatar')->assertOk()->assertHeader('Content-Type', 'image/png')
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $this->actingAs($other)->get('/profile/avatar?id='.$actor->id)->assertNotFound();
+});
+
+it('requires a current authenticator code before rotating the password and revoking sessions', function () {
+    $totp = new \PragmaRX\Google2FA\Google2FA;
+    $secret = $totp->generateSecretKey();
+    $actor = designActor(true);
+    $actor->forceFill([
+        'password' => 'old fixture password', 'mfa_enabled' => true,
+        'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString($secret),
+    ])->saveOrFail();
+    $session = (string) Str::uuid();
+    DB::table('platform_browser_sessions')->insert([
+        'id' => $session, 'user_id' => $actor->id, 'generation' => 0,
+        'device' => 'Fixture browser', 'last_seen_at' => now(),
+    ]);
+    $data = [
+        'current_password' => 'old fixture password', 'password' => 'new fixture password',
+        'password_confirmation' => 'new fixture password',
+    ];
+
+    $this->actingAs($actor)->patchJson('/profile/password', $data)->assertUnprocessable()->assertJsonValidationErrors('code');
+    $this->patch('/profile/password', $data + ['code' => $totp->getCurrentOtp($secret)])->assertRedirect('/login');
+    $this->assertGuest();
+    expect(\Illuminate\Support\Facades\Hash::check($data['password'], $actor->fresh()->password))->toBeTrue();
+    expect(DB::table('platform_browser_sessions')->where('id', $session)->value('revoked_at'))->not->toBeNull();
+    $this->assertDatabaseHas('audit_logs', ['user_id' => $actor->id, 'action' => 'account.password.changed']);
+});
