@@ -112,19 +112,19 @@ class SipProviderPresets
         return [
             'key'        => 'twilio',
             'label'      => 'Twilio Elastic SIP Trunking',
-            'version'    => static::VERSION,
-            'docs_url'   => 'https://www.twilio.com/docs/sip-trunking',
+            'version'    => '2026-12',
+            'docs_url'   => 'https://www.twilio.com/docs/sip-trunking#secure-trunking',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
-                    'sip_port'          => 5060,
+                    'sip_port'          => 5061,
                     'transport'         => 'tls',
                     'register'          => false,
                     'caller_id_in_from' => true,
                     'auth_mode'         => 'credential',
                 ],
                 'ip_acl' => [
-                    'sip_port'          => 5060,
+                    'sip_port'          => 5061,
                     'transport'         => 'tls',
                     'register'          => false,
                     'caller_id_in_from' => true,

@@ -45,14 +45,25 @@ const checkDashboardCards = async () => {
     await icons.last().waitFor();
     assert.deepEqual(await modules.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))), ownerDestinations);
     assert.equal(await icons.count(), ownerDestinations.length);
-    assert.ok(await icons.evaluateAll(icons => icons.every(icon => {
-        if (icon instanceof HTMLImageElement) {
-            return icon.complete && icon.naturalWidth > 0 && icon.width === 24 && icon.alt === '';
-        }
-        return icon instanceof SVGSVGElement && icon.getAttribute('aria-hidden') === 'true'
-            && icon.viewBox.baseVal.width === 24 && icon.getBoundingClientRect().width === 24
-            && icon.querySelector('path') !== null;
-    })));
+    const invalidIcons = await icons.evaluateAll(async icons => {
+        const invalid = await Promise.all(icons.map(async icon => {
+            const visible = icon.getBoundingClientRect().width > 0;
+            if (icon instanceof HTMLImageElement) {
+                try {
+                    await icon.decode();
+                    return visible && icon.naturalWidth > 0 && icon.width === 24 && icon.alt === ''
+                        ? null : icon.dataset.productIcon;
+                } catch {
+                    return icon.dataset.productIcon;
+                }
+            }
+            return icon instanceof SVGSVGElement && visible && icon.getAttribute('aria-hidden') === 'true'
+                && icon.getAttribute('width') === '24' && icon.viewBox.baseVal.width === 24
+                && icon.querySelector('path') !== null ? null : icon.getAttribute('data-product-icon');
+        }));
+        return invalid.filter(name => name !== null);
+    });
+    assert.deepEqual(invalidIcons, [], 'Dashboard module icons must load and be decorative');
     const headings = modules.getByRole('heading', { level: 2 });
     assert.equal(await headings.count(), ownerDestinations.length, 'Dashboard module titles are missing');
     const clipped = await headings.evaluateAll(items => items.filter(heading => {
@@ -238,6 +249,7 @@ try {
     assert.deepEqual(await providerPicker.locator('option').evaluateAll(options => options.map(option => option.value)),
         ['', 'telnyx', 'twilio']);
     await providerPicker.selectOption('twilio');
+    assert.equal(await page.locator('main input[type=number]').inputValue(), '5061');
     assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), '');
     await record('22-sip-provider-picker');
     await providerPicker.selectOption('generic');
