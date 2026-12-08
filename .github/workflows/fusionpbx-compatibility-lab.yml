@@ -83,7 +83,7 @@ jobs:
             git -C /opt/fusionpbx checkout --detach 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
             mkdir -p /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs /etc/freeswitch/autoload_configs
             cp /opt/fusionpbx/app/switch/resources/conf/autoload_configs/xml_cdr.conf.xml /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/
-            python3 -c "import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location('runtime','/workspace/installer/fusionpbx/provision-runtime.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path('/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml'); p.write_bytes(m.cdr_template(p.read_bytes()))"
+            python3 -c "import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location(\\"runtime\\",\\"/workspace/installer/fusionpbx/provision-runtime.py\\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path(\\"/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml\\"); p.write_bytes(m.cdr_template(p.read_bytes()))"
             chown -R www-data:www-data /etc/freeswitch/autoload_configs
             chmod 0775 /etc/freeswitch/autoload_configs
             groupadd --system nexvary-freeswitch
@@ -99,8 +99,8 @@ jobs:
             runuser -u www-data -- php8.3 /workspace/scripts/tests/fusionpbx-generator-regeneration.php /opt/fusionpbx/resources/switch.php
             generated=/etc/freeswitch/autoload_configs/xml_cdr.conf.xml
             runuser -u nexvary-freeswitch -- test -r "$generated"
-            if runuser -u nexvary-freeswitch -- sh -c "printf x >> '$generated'"; then
-              echo "FAIL: FreeSWITCH wrote to FusionPBX-generated settings." >&2
+            if runuser -u nexvary-freeswitch -- test -w "$generated"; then
+              echo "FAIL: FreeSWITCH can write FusionPBX-generated settings." >&2
               exit 1
             fi
             runuser -u nexvary-freeswitch -- grep -q "fixture-secret" /etc/nexvary-fusionpbx-secret
@@ -115,7 +115,6 @@ jobs:
             rm -f /tmp/freeswitch-fixture.pid
             runuser -u nexvary-freeswitch -- python3 -c "import os,time; open(\"/tmp/freeswitch-fixture.pid\",\"w\").write(str(os.getpid())); time.sleep(60)" &
             launcher_pid=$!
-            trap 'kill "$launcher_pid" 2>/dev/null || true' EXIT
             for attempt in $(seq 1 20); do
               test -s /tmp/freeswitch-fixture.pid && break
               sleep 0.1
