@@ -109,6 +109,7 @@
   "operation_forms": {
     "route_example": "الخط الرئيسي",
     "called_number_example": "‎+15551234567 أو اتركه فارغًا لأي رقم",
+    "managed_failover_priority": "تُجرَّب الأرقام الأقل أولًا. يمكن استخدام بوابة مختلفة في المسارات البديلة للوجهة نفسها.",
     "new_inbound": "مسار وارد جديد",
     "new_outbound": "مسار صادر جديد",
     "view_route": "عرض المسار",

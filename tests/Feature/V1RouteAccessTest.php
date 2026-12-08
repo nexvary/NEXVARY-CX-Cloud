@@ -23,8 +23,11 @@ it('registers V1 PBX actions behind the authenticated administrator and their sc
         $this->assertContains('auth', $middleware, $name);
         $this->assertContains('nexvary.admin', $middleware, $name);
         $usesManagedAdapter = \Illuminate\Support\Str::startsWith($name, ['pbx.trunks.', 'pbx.dids.', 'pbx.inbound_routes.']);
-        $gate = $usesManagedAdapter ? RequireGatewayManagement::class : RequireLocalPbx::class;
+        $gate = ($usesManagedAdapter || str_starts_with($name, 'pbx.outbound_routes.')) ? RequireGatewayManagement::class : RequireLocalPbx::class;
         $this->assertContains($gate, $middleware, $name);
+        if (str_starts_with($name, 'pbx.outbound_routes.')) {
+            $this->assertContains(\App\Http\Middleware\RequireOutboundManagement::class, $middleware, $name);
+        }
         if ($route->getActionName() !== 'Closure') {
             $this->assertTrue(method_exists($route->getControllerClass(), $route->getActionMethod()), $name);
         }

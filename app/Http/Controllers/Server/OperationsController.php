@@ -22,7 +22,7 @@ class OperationsController extends Controller
 
     private const REPOSITORY = 'nexvary/NEXVARY-CX-Cloud';
 
-    private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback', 'recover'];
+    private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'prepare-update', 'update', 'rollback', 'recover'];
 
     private const SOCKET = '/run/nexvary-cx-operations/control.sock';
 
@@ -56,6 +56,8 @@ class OperationsController extends Controller
         abort_unless($owner->isSystemOwner() && $owner->mfa_enabled && filled($owner->mfa_secret), 403);
         $input = $request->validate([
             'action' => ['required', Rule::in(self::ACTIONS)],
+            'tag' => ['required_if:action,prepare-update', 'prohibited_unless:action,prepare-update', 'nullable',
+                'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]{0,96}\z/D'],
             'password' => ['required', 'current_password'],
             'code' => ['required', 'digits:6'],
         ]);
@@ -71,19 +73,19 @@ class OperationsController extends Controller
             'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $reply = $this->managedRequest($input['action']);
+        $reply = $this->managedRequest($input['action'].(isset($input['tag']) ? ' '.$input['tag'] : ''));
         abort_unless(($reply['accepted'] ?? false) === true, 409);
 
         return response()->json(['accepted' => true], 202)->header('Cache-Control', 'private, no-store');
     }
 
-    private function managedRequest(string $action): array
+    private function managedRequest(string $operation): array
     {
         $socket = @stream_socket_client('unix://'.self::SOCKET, $number, $message, 2);
         abort_unless($socket !== false, 503);
         try {
             stream_set_timeout($socket, 8);
-            $request = $action."\n";
+            $request = $operation."\n";
             abort_unless(fwrite($socket, $request) === strlen($request), 503);
             $line = fgets($socket, 2048);
             $response = $line && str_ends_with($line, "\n") ? json_decode($line, true) : null;
@@ -251,6 +253,7 @@ class OperationsController extends Controller
         }
 
         $report['releases'] = [];
+        $report['managedReleases'] = [];
         foreach (is_array($published) ? $published : [] as $release) {
             $tag = $release['tag_name'] ?? '';
             if (($release['draft'] ?? true) || !is_string($tag) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}$/D', $tag)
@@ -261,13 +264,21 @@ class OperationsController extends Controller
                     || ($channel === 'stable' && !($release['prerelease'] ?? true)))) {
                 continue;
             }
+            $assets = is_array($release['assets'] ?? null) ? $release['assets'] : [];
+            if (array_diff(['release.tar.gz', 'release.manifest', 'release.sig'], array_column($assets, 'name')) === []) {
+                $report['managedReleases'][] = $tag;
+            }
             $releaseUrl = 'https://github.com/' . self::REPOSITORY . '/releases/';
             $report['releases'][] = ['version' => $tag, 'url' => $releaseUrl . 'tag/' . $tag, 'publishedAt' => $release['published_at']];
             if (!isset($report['available'])) {
                 $report['available'] = $tag;
                 $report['notes'] = mb_substr((string) ($release['body'] ?? ''), 0, 4000);
-                foreach ($release['assets'] ?? [] as $asset) {
+                foreach ($assets as $asset) {
                     $name = $asset['name'] ?? '';
+                    if ($name === 'release.tar.gz') {
+                        $report['downloadUrl'] = $releaseUrl . 'download/' . $tag . '/' . $name;
+                        break;
+                    }
                     if (is_string($name) && preg_match('/^nexvary-cx-[a-zA-Z0-9._-]+\.tar\.gz$/D', $name)) {
                         $report['downloadUrl'] = $releaseUrl . 'download/' . $tag . '/' . $name;
                         break;

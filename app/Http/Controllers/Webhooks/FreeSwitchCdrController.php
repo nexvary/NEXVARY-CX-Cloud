@@ -27,10 +27,27 @@ class FreeSwitchCdrController extends Controller
     {
         $secret = (string) config('nexvary.freeswitch.cdr_secret');
         abort_if($secret === '', 503, 'CDR ingestion is disabled.');
-        abort_unless($request->getUser() === 'nexvary' && hash_equals($secret, (string) $request->getPassword()), 401);
+        $managed = $request->getUser() === 'nexvary-managed-cdr';
+        abort_unless(($managed && PbxMode::fusionPbx() || $request->getUser() === 'nexvary')
+            && hash_equals($secret, (string) $request->getPassword()), 401);
 
+        $xml = $request->getContentTypeFormat() === 'form' ? $request->request->get('cdr') : $request->getContent();
+        abort_unless(is_string($xml), 400, 'Missing CDR.');
+
+        return $this->receive($xml, $managed, $fax, $outbox, $rating, $monitor);
+    }
+
+    public function replay(string $xml): Response
+    {
+        abort_unless(PbxMode::fusionPbx(), 503);
+
+        return $this->receive($xml, true, app(FaxInbox::class), app(FaxOutbox::class), app(RatingEngine::class), app(PbxServiceMonitor::class));
+    }
+
+    private function receive(string $xml, bool $managed, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating, PbxServiceMonitor $monitor): Response
+    {
         try {
-            $response = $this->ingest($request, $fax, $outbox, $rating);
+            $response = $this->ingest($xml, $managed, $fax, $outbox, $rating);
         } catch (Throwable $error) {
             $monitor->recordCdrDelivery(false);
             throw $error;
@@ -40,10 +57,9 @@ class FreeSwitchCdrController extends Controller
         return $response;
     }
 
-    private function ingest(Request $request, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating): Response
+    private function ingest(string $xml, bool $managed, FaxInbox $fax, FaxOutbox $outbox, RatingEngine $rating): Response
     {
-        $xml = $request->getContentTypeFormat() === 'form' ? $request->request->get('cdr') : $request->getContent();
-        abort_if(!is_string($xml) || $xml === '', 400, 'Missing CDR.');
+        abort_if($xml === '', 400, 'Missing CDR.');
         abort_if(strlen($xml) > 1024 * 1024, 413);
         abort_if(str_contains($xml, "\0") || preg_match('/<!DOCTYPE|<!ENTITY/i', $xml), 400, 'Invalid CDR XML.');
 
@@ -62,18 +78,28 @@ class FreeSwitchCdrController extends Controller
         $gateway = (string) $vars->nexvary_gateway_id;
         $tenantId = (string) $vars->nexvary_tenant_id;
         $inboundContext = rawurldecode((string) $vars->nexvary_fusionpbx_inbound_context);
+        $outboundContext = rawurldecode((string) $vars->nexvary_fusionpbx_outbound_context);
         $nativeInbound = PbxMode::fusionPbx() && $inboundContext !== '';
-        if ($nativeInbound) {
+        $nativeOutbound = PbxMode::fusionPbx() && $outboundContext !== '';
+        if ($managed && !$nativeInbound && !$nativeOutbound) {
+            // The vendor keeps its native CDRs for unmanaged calls.
+            return response('', 200);
+        }
+        if ($nativeInbound || $nativeOutbound) {
+            abort_unless(!$nativeInbound || !$nativeOutbound, 422, 'Conflicting CDR contexts.');
+            $context = $nativeInbound ? $inboundContext : $outboundContext;
+            // FreeSWITCH calls from a registered extension have an inbound A-leg.
             abort_unless((string) $vars->direction === 'inbound' && Str::isUuid($tenantId)
-                && app(ManagedFusionPbxGateway::class)->inboundContext($tenantId) === $inboundContext, 422, 'Unknown CDR tenant.');
+                && app(ManagedFusionPbxGateway::class)->inboundContext($tenantId) === $context, 422, 'Unknown CDR tenant.');
             $tenant = Tenant::find($tenantId);
         } else {
             $tenant = $this->tenant((string) $vars->domain_name, $tenantId);
         }
         abort_if($tenant === null, 422, 'Unknown CDR tenant.');
         $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
-        abort_if($nativeInbound && $gateway !== '' && $trunk === null, 422, 'Unknown CDR gateway.');
-        $direction = $nativeInbound ? 'inbound' : ($managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
+        abort_if(($nativeInbound || $nativeOutbound) && $gateway !== '' && $trunk === null
+            && (!Str::isUuid($gateway) || Trunk::withoutGlobalScope(\App\Models\Scopes\TenantScope::class)->whereKey($gateway)->exists()), 422, 'Unknown CDR gateway.');
+        $direction = $nativeInbound ? 'inbound' : ($nativeOutbound || $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
         abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
             && ($answer === 0 || ($answer >= $start && $answer <= $end))
             && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
@@ -91,8 +117,12 @@ class FreeSwitchCdrController extends Controller
         if (!$nativeInbound && ($managedOutbound || $trunk !== null)) {
             $realm = rawurldecode((string) $vars->sip_auth_realm);
             $number = rawurldecode((string) $vars->sip_auth_username);
-            $extensionNumber = $realm === $tenant->sipDomain() && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
+            $extensionNumber = $realm === ($nativeOutbound ? $outboundContext : $tenant->sipDomain()) && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
                 ? $number : null;
+        }
+        if ($nativeOutbound && isset($vars->nexvary_outbound_destination)) {
+            $destination = rawurldecode((string) $vars->nexvary_outbound_destination);
+            abort_unless(preg_match('/\A\+?[0-9]{1,29}\z/D', $destination), 422, 'Invalid CDR destination.');
         }
         $extension = $extensionNumber === null ? null : Extension::forTenant($tenant->id)
             ->where('number', $extensionNumber)->first(['id', 'billing_account_id']);

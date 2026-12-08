@@ -20,6 +20,20 @@ in approved custody. The updater validates the certificate before an upgrade
 can stop PHP-FPM. A GitHub download
 checksum alone is insufficient for this profile.
 
+The owner opens **Diagnostics and updates**, checks the intended release
+channel, and selects the release in **Download and verify a signed release**.
+A managed GitHub release exposes `release.tar.gz`, `release.manifest` and
+`release.sig`. The local owner runner verifies the publisher signature before
+downloading the archive and runs signed check-only admission before marking
+the release prepared. The owner can then install, follow the operation state,
+or roll back from the same panel. Preparing and installing each require the
+owner password and a fresh authenticator code.
+
+An existing installation with the older owner runner needs the one-time
+operations bootstrap from the approved release. This places the fixed
+service and helper files independently of the web user. Later release
+preparation, installation and rollback use the panel.
+
 After the final lab qualification, freeze the archive and the matching
 CycloneDX runtime SBOMs. Validate the SBOMs against the dependency locks with
 `node scripts/check-runtime-sboms.mjs`. Prepare `SHA256SUMS` for the archive,
@@ -156,10 +170,21 @@ and install root-owned files. PHP-FPM uses its dedicated account.
   custody separate from database backups. Qualify tenant call routing and
   the dynamic XML handler before enabling this service on the field host.
 
-The owner update operation reads the root-staged `release.tar.gz`,
-`release.manifest` and `release.sig` in `/etc/nexvary/owner-update`.
-The updater checks the installed revision, approved publisher key and
-release sequence. Refresh installed root-owned helpers from the approved
+The owner runner writes managed downloads to its private operations
+directory. The signed source revision and sequence are checked again when
+installation starts. Previously approved offline releases can still be
+staged under `/etc/nexvary/owner-update` for recovery.
+
+The scoped outbound route uses the configured gateway Caller ID and ascending
+route priority. Failover applies only to eligible gateways for the same
+destination after a gateway or transport failure. Emergency freezes and
+configured call admission checks continue to apply. Preserve native FusionPBX
+disk CDR logging when enabling the CX HTTPS sender. The one-time
+`installer/fusionpbx/provision.sh <switch-group> --call-runtime` step protects
+sender credentials and the retry directory and activates the existing
+managed scheduler. A site with a different active vendor HTTP destination
+requires separate verification before its CDR configuration is changed.
+
 bundle when the release changes them. Interactive renewal targets the site's
 Certbot certificate without Certbot's scheduled-renewal delay and
 reloads Nginx after testing its configuration. Restore reads

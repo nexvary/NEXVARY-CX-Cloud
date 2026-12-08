@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProductIcon } from '@/components/icons/ProductIcon';
 import { connectDiagnostics } from '@/components/design/diagnostics-client';
@@ -30,16 +30,20 @@ const operationLabels: Record<string, [string, string]> = {
     'renew-certificate': ['Renew the configured certificate', 'تجديد الشهادة المعتمدة'],
     backup: ['Create encrypted backup', 'إنشاء نسخة احتياطية مشفّرة'],
     'restore-backup': ['Restore into a separate database', 'الاستعادة إلى قاعدة بيانات مستقلة'],
+    'prepare-update': ['Download and verify a signed release', 'تنزيل إصدار موقّع والتحقق منه'],
     update: ['Apply the prepared signed update', 'تطبيق التحديث الموقّع المجهز'],
     rollback: ['Roll back application code', 'الرجوع إلى إصدار التطبيق السابق'],
     recover: ['Recover an interrupted update', 'استرداد تحديث منقطع'],
 };
 
-function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boolean }) {
+function ManagedOperations({ actions, arabic, candidates }: { actions: string[]; arabic: boolean; candidates: readonly string[] }) {
     const [action, select] = useState('');
     const [busy, setBusy] = useState(false);
     const [feedback, setFeedback] = useState('');
-    const [status, setStatus] = useState<{ services: Record<string, boolean>; operation: { action: string; state: string; artifact?: string } | null }>();
+    const [status, setStatus] = useState<{ services: Record<string, boolean>; prepared?: string | null; operation: { action: string; state: string; artifact?: string; phase?: string } | null }>();
+    const phases: Record<string, string> = arabic
+        ? { downloading: 'تنزيل', verifying: 'تحقق', installing: 'تثبيت' }
+        : { downloading: 'Downloading', verifying: 'Verifying', installing: 'Installing' };
     const label = (key: string) => operationLabels[key]?.[arabic ? 1 : 0] ?? key;
     const states: Record<string, string> = arabic
         ? { running: 'قيد التنفيذ', completed: 'اكتملت', failed: 'أخفقت', interrupted: 'انقطعت' }
@@ -73,7 +77,7 @@ function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boo
                     Accept: 'application/json', 'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '',
                 },
-                body: JSON.stringify({ action, password: inputs.get('password'), code: inputs.get('code') }),
+                body: JSON.stringify({ action, ...(action === 'prepare-update' ? { tag: inputs.get('tag') } : {}), password: inputs.get('password'), code: inputs.get('code') }),
             });
             if (!reply.ok) throw new Error('Operation rejected');
             select('');
@@ -90,7 +94,8 @@ function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boo
         {status && <ul aria-label={arabic ? 'حالة الخدمات' : 'Service status'}>
             {Object.entries(status.services).map(([unit, active]) => <li key={unit}><bdi>{unit}</bdi> {active ? (arabic ? 'نشطة' : 'Active') : (arabic ? 'غير نشطة' : 'Inactive')}</li>)}
         </ul>}
-        {status?.operation && <p role="status">{label(status.operation.action)} · {states[status.operation.state]} {status.operation.artifact && <bdi>{status.operation.artifact}</bdi>}</p>}
+        {status?.prepared && <p>{arabic ? 'الإصدار المجهز' : 'Prepared release'} <bdi>{status.prepared}</bdi></p>}
+        {status?.operation && <p role="status">{label(status.operation.action)} · {states[status.operation.state]} {status.operation.phase && phases[status.operation.phase]} {status.operation.artifact && <bdi>{status.operation.artifact}</bdi>}</p>}
         <form className="space-y-3" onSubmit={event => void submit(event)}>
             <label className="block">{arabic ? 'العملية' : 'Operation'}
                 <select className="nx-input block" value={action} onChange={event => select(event.target.value)} required>
@@ -98,6 +103,13 @@ function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boo
                     {actions.filter(key => key in operationLabels).map(key => <option key={key} value={key}>{label(key)}</option>)}
                 </select>
             </label>
+            {action === 'prepare-update' && <label className="block">
+                {arabic ? 'الإصدارات الموقّعة المتاحة' : 'Available signed releases'}
+                <select className="nx-input block" name="tag" required defaultValue="">
+                    <option value="">{arabic ? 'تحقّق من التحديثات ثم اختر الإصدار' : 'Check for updates, then choose a release'}</option>
+                    {candidates.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+                </select>
+            </label>}
             {action && <>
                 <label className="block">{arabic ? 'كلمة مرور المالك' : 'Owner password'}<input className="nx-input block" type="password" autoComplete="current-password" name="password" required /></label>
                 <label className="block">{arabic ? 'رمز المصادقة' : 'Authenticator code'}<input className="nx-input block" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required /></label>
@@ -119,6 +131,15 @@ export default function Operations({ update, audit, managedOperations = [] }: {
     const title = ar ? 'التشخيص والتحديثات' : 'Diagnostics and updates';
     const [adapters, setAdapters] = useState<DiagnosticsAdapter[]>();
     const [failure, setFailure] = useState(false);
+    const [candidates, setCandidates] = useState<readonly string[]>(update.managedReleases ?? []);
+    const updateSource = useMemo<UpdateSource>(() => ({
+        ...releases,
+        async check(channel, signal) {
+            const report = await releases.check(channel, signal);
+            if (!signal.aborted) setCandidates(report.managedReleases ?? []);
+            return report;
+        },
+    }), []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -136,7 +157,6 @@ export default function Operations({ update, audit, managedOperations = [] }: {
             <Head title={title} />
             <header className="nx-page-header"><h1 className="nx-page-title">{title}</h1></header>
             <div className="nx-design-operations space-y-6 p-4 sm:p-6">
-                {managedOperations.length > 0 && <ManagedOperations actions={managedOperations} arabic={ar} />}
                 <section aria-label={ar ? 'تشخيص الخادم' : 'Server diagnostics'} className="space-y-3">
                     <h2 className="flex items-center gap-2 font-semibold"><ProductIcon name="terminal" size={20} />{ar ? 'تشخيص الخادم' : 'Server diagnostics'}</h2>
                     <div className="flex flex-wrap gap-2">
@@ -156,7 +176,8 @@ export default function Operations({ update, audit, managedOperations = [] }: {
                         {ar ? 'يمكن التحقق من الإصدارات وتنزيل حزمها. يتطلب التثبيت والتراجع خدمة تحديث موثوقة للتحقق من التوقيع وتشغيل المثبت المعتمد.'
                             : 'Check releases and download packages here. Installation and rollback require a trusted updater to validate signatures and run the approved installer.'}
                     </p>
-                    <UpdateCenter locale={locale} initial={update} source={releases} />
+                    <UpdateCenter locale={locale} initial={update} source={updateSource} />
+                    {managedOperations.length > 0 && <ManagedOperations actions={managedOperations} arabic={ar} candidates={candidates} />}
                 </section>
             </div>
         </AppLayout>

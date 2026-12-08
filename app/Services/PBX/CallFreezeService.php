@@ -83,7 +83,6 @@ class CallFreezeService
 
     public function activateTenantFreeze(User $actor, string $tenantId, string $reason): CallFreeze
     {
-        PbxMode::requireLocalManagement();
         $tenant = $this->managedTenants($actor)->findOrFail($tenantId);
 
         return $this->activate($actor, $tenant, null, $reason);
@@ -91,7 +90,6 @@ class CallFreezeService
 
     public function activateGatewayFreeze(User $actor, string $trunkId, string $reason): CallFreeze
     {
-        PbxMode::requireLocalManagement();
         $trunk = $this->managedGateways($actor)->findOrFail($trunkId);
 
         return $this->activate($actor, Tenant::findOrFail($trunk->tenant_id), $trunk->id, $reason);
@@ -122,7 +120,6 @@ class CallFreezeService
 
     public function deactivate(User $actor, string $freezeId): CallFreeze
     {
-        PbxMode::requireLocalManagement();
         $scoped = $this->managedFreezes($actor)->actionable();
         $existing = (clone $scoped)->findOrFail($freezeId);
         $tenant = Tenant::findOrFail($existing->tenant_id);

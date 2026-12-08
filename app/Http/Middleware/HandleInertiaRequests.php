@@ -27,6 +27,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'fusionPbx' => PbxMode::fusionPbx(),
+            'managedOutbound' => \App\Services\PBX\ManagedFusionPbxGateway::outboundAvailable(),
             'managedGateways' => \App\Services\PBX\ManagedFusionPbxGateway::available(),
             'browserRegistration' => $request->user()?->tenant_id !== null
                 && BrowserRegistrationController::configured() && !PbxMode::fusionPbx(),

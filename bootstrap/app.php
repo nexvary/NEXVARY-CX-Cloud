@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         }
         $schedule->command('nexvary:pbx:sample-health')->everyMinute();
         if (PbxMode::fusionPbx()) {
+            $schedule->command('nexvary:pbx:retry-managed-cdr')->everyMinute()->withoutOverlapping(3);
             $schedule->call(static function () {
                 app(\App\Services\Mail\PbxHealthNotifications::class)->dispatch(app(\App\Services\PBX\PbxServiceMonitor::class));
             })->name('nexvary:pbx:health-email')->everyMinute();

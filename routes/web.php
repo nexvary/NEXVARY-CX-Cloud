@@ -104,12 +104,12 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
         // Emergency Call Freeze
         Route::get('/call-freeze',                           [CallFreezeController::class, 'index'])->name('call_freeze');
-        Route::post('/call-freeze/tenant',                   [CallFreezeController::class, 'activateTenant'])->middleware(RequireLocalPbx::class)->name('call_freeze.tenant');
-        Route::post('/call-freeze/gateway',                  [CallFreezeController::class, 'activateGateway'])->middleware(RequireLocalPbx::class)->name('call_freeze.gateway');
-        Route::post('/call-freeze/{freeze}/deactivate',      [CallFreezeController::class, 'deactivate'])->whereUuid('freeze')->middleware(RequireLocalPbx::class)->name('call_freeze.deactivate');
+        Route::post('/call-freeze/tenant',                   [CallFreezeController::class, 'activateTenant'])->middleware(\App\Http\Middleware\RequireOutboundManagement::class)->name('call_freeze.tenant');
+        Route::post('/call-freeze/gateway',                  [CallFreezeController::class, 'activateGateway'])->middleware(\App\Http\Middleware\RequireOutboundManagement::class)->name('call_freeze.gateway');
+        Route::post('/call-freeze/{freeze}/deactivate',      [CallFreezeController::class, 'deactivate'])->whereUuid('freeze')->middleware(\App\Http\Middleware\RequireOutboundManagement::class)->name('call_freeze.deactivate');
 
         Route::patch('/fraud-protection/policy', [\App\Http\Controllers\Admin\OutboundPolicyController::class, 'update'])
-            ->middleware(RequireLocalPbx::class)->name('fraud_protection.policy');
+            ->middleware(\App\Http\Middleware\RequireOutboundManagement::class)->name('fraud_protection.policy');
 
         Route::get('/maintenance/export', [\App\Http\Controllers\Admin\GuideController::class, 'exportDiagnostics'])
             ->middleware('throttle:6,1,diagnostics-export:')->name('diagnostics.export');
@@ -138,6 +138,16 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
         // Inbound & Outbound Routes
         Route::prefix('inbound-routes')->name('inbound_routes.')->group(function () {
+            Route::get('/',          [RouteController::class, 'index'])->name('index');
+            Route::get('/create',    [RouteController::class, 'create'])->name('create');
+            Route::post('/',         [RouteController::class, 'store'])->name('store');
+            Route::get('/{id}',      [RouteController::class, 'show'])->name('show');
+            Route::get('/{id}/edit', [RouteController::class, 'edit'])->name('edit');
+            Route::patch('/{id}',    [RouteController::class, 'update'])->name('update');
+            Route::delete('/{id}',   [RouteController::class, 'destroy'])->name('destroy');
+        });
+
+        Route::prefix('outbound-routes')->name('outbound_routes.')->middleware(\App\Http\Middleware\RequireOutboundManagement::class)->group(function () {
             Route::get('/',          [RouteController::class, 'index'])->name('index');
             Route::get('/create',    [RouteController::class, 'create'])->name('create');
             Route::post('/',         [RouteController::class, 'store'])->name('store');
@@ -200,16 +210,6 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('extensions/{extension}/dnd',     [ExtensionController::class, 'setDnd'])->name('extensions.dnd');
         Route::post('extensions/{extension}/forward', [ExtensionController::class, 'setForward'])->name('extensions.forward');
         Route::get('extensions/{extension}/status',   [ExtensionController::class, 'status'])->name('extensions.status');
-
-        Route::prefix('outbound-routes')->name('outbound_routes.')->group(function () {
-            Route::get('/',          [RouteController::class, 'index'])->name('index');
-            Route::get('/create',    [RouteController::class, 'create'])->name('create');
-            Route::post('/',         [RouteController::class, 'store'])->name('store');
-            Route::get('/{id}',      [RouteController::class, 'show'])->name('show');
-            Route::get('/{id}/edit', [RouteController::class, 'edit'])->name('edit');
-            Route::patch('/{id}',    [RouteController::class, 'update'])->name('update');
-            Route::delete('/{id}',   [RouteController::class, 'destroy'])->name('destroy');
-        });
 
         // IVR
         Route::resource('ivr', IvrController::class);

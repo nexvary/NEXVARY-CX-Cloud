@@ -39,6 +39,7 @@ interface Props {
   workflows?: { id: string; name: string }[];
   readonly?: boolean;
   managedInbound?: boolean;
+  managedOutbound?: boolean;
 }
 
 const DESTINATION_TYPES = {
@@ -49,7 +50,7 @@ const DESTINATION_TYPES = {
   voicemail: 'operation_forms.voicemail',
 };
 
-const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [], workflows = [], managedInbound = false }) => {
+const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [], workflows = [], managedInbound = false, managedOutbound = false }) => {
   const { t } = useTranslation();
   const isInbound = type === 'inbound';
   const prefix    = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
@@ -237,6 +238,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
               min={1}
               max={999}
             />
+            {managedOutbound && <p className="text-sm text-nx-secondary">{t('operation_forms.managed_failover_priority')}</p>}
           </div>
 
           {/* Enabled */}

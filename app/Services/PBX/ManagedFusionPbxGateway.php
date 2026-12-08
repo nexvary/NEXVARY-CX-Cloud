@@ -14,6 +14,11 @@ final class ManagedFusionPbxGateway
         return PbxMode::fusionPbx() && file_exists(self::SOCKET);
     }
 
+    public static function outboundAvailable(): bool
+    {
+        return self::available() && is_file('/etc/nexvary/fusionpbx-outbound.ready');
+    }
+
     public function publish(Trunk $trunk): void
     {
         $this->request($trunk, 'upsert', [
@@ -55,6 +60,11 @@ final class ManagedFusionPbxGateway
     public function inbound(string $tenant, string $id, array $settings): void
     {
         $this->exchange(['tenant' => $tenant, 'route' => $id, 'action' => 'inbound-route', 'settings' => $settings]);
+    }
+
+    public function outbound(string $tenant, bool $enabled): void
+    {
+        $this->exchange(['tenant' => $tenant, 'action' => 'outbound-route', 'settings' => ['enabled' => $enabled]]);
     }
 
     public function inboundContext(string $tenant): string

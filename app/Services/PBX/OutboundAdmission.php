@@ -39,12 +39,12 @@ class OutboundAdmission
     }
 
     /** A positive result is the remaining maximum call duration. */
-    public function admit(string $tenantId, string $uuid, string $realm, string $number, string $destination): int|string
+    public function admit(string $tenantId, string $uuid, string $realm, string $number, string $destination, ?string $managedRealm = null): int|string
     {
-        return DB::transaction(function () use ($tenantId, $uuid, $realm, $number, $destination) {
+        return DB::transaction(function () use ($tenantId, $uuid, $realm, $number, $destination, $managedRealm) {
             $tenant = Tenant::query()->whereKey($tenantId)->where('status', 'active')->lockForUpdate()->first();
             $policy = $tenant?->settings[self::POLICY] ?? null;
-            $extension = $tenant && $realm === $tenant->sipDomain()
+            $extension = $tenant && $realm === ($managedRealm ?? $tenant->sipDomain())
                 ? Extension::forTenant($tenantId)->where('number', $number)->where('enabled', true)->first()
                 : null;
             if ($extension === null || $policy === null) {

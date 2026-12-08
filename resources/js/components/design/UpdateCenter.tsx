@@ -14,6 +14,7 @@ export type UpdateReport = {
   downloadUrl?: string;
   releases?: readonly { version: string; url: string; publishedAt: string }[];
   available?: string;
+  managedReleases?: readonly string[];
   channel: ReleaseChannel;
   notes?: string;
   maintenance: boolean;

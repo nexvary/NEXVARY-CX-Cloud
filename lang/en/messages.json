@@ -109,6 +109,7 @@
   "operation_forms": {
     "route_example": "Main line",
     "called_number_example": "+15551234567 or leave blank for any number",
+    "managed_failover_priority": "Lower priorities run first. Alternate routes for the same destination can use a different gateway.",
     "new_inbound": "New inbound route",
     "new_outbound": "New outbound route",
     "view_route": "View route",

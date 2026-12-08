@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Socket-activated, bounded owner operations for the dedicated CX host."""
 import fcntl
+import re
+import shutil
+import time
+from urllib import request as http
+from urllib.parse import urlsplit
 import json
 import os
 from pathlib import Path
@@ -21,6 +26,9 @@ USER = 'nexvary-cx-managed'
 COMMANDS = ('reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback', 'recover')
 UNITS = ('nginx.service', APP_UNIT, 'freeswitch.service', 'postgresql.service')
 RESULT = STATE / 'result.json'
+REPOSITORY = 'nexvary/NEXVARY-CX-Cloud'
+TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,96}', re.ASCII)
+ASSETS = {'release.manifest': 4096, 'release.sig': 16384, 'release.tar.gz': 256 * 1024 * 1024}
 
 
 def execute(*args, timeout=60, stdin=None, stdout=subprocess.DEVNULL, env=None):
@@ -42,15 +50,26 @@ def current_result():
         return None
 
 
-def save_result(action, state, artifact=None):
+def save_result(action, state, artifact=None, phase=None):
     result = {'action': action, 'state': state, 'at': datetime.now(timezone.utc).isoformat()}
     if artifact:
         result['artifact'] = artifact
+    if phase:
+        result['phase'] = phase
+    atomic_json(RESULT, result)
+
+
+def atomic_json(path, result):
     with tempfile.NamedTemporaryFile(dir=STATE, delete=False) as temporary:
         temporary.write(json.dumps(result).encode())
         temporary.flush()
         os.fsync(temporary.fileno())
-    os.replace(temporary.name, RESULT)
+    os.replace(temporary.name, path)
+    directory = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def update_state():
@@ -139,17 +158,99 @@ def restore_snapshot(managed, database):
     return restored
 
 
-def operate(action):
-    managed = update_state()
-    if action == 'update':
-        incoming = POLICY / 'owner-update'
-        root_entry(incoming, directory=True, private=True)
-        execute('bash', str(RUNNER / 'UPDATE-NEXVARY.sh'), '--managed-fusionpbx',
-                '--bundle=' + root_entry(incoming / 'release.tar.gz', private=True),
-                '--manifest=' + root_entry(incoming / 'release.manifest', private=True),
-                '--signature=' + root_entry(incoming / 'release.sig', private=True),
-                '--upgrade-from=' + managed['installed'](), timeout=3000)
+class ReleaseRedirects(http.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        url = urlsplit(newurl)
+        if (url.scheme != 'https' or url.netloc not in
+                {'release-assets.githubusercontent.com', 'objects.githubusercontent.com'}):
+            raise RuntimeError('Unexpected release asset redirect.')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_release_asset(tag, name, path):
+    opener = http.build_opener(http.ProxyHandler({}), ReleaseRedirects())
+    url = f'https://github.com/{REPOSITORY}/releases/download/{tag}/{name}'
+    deadline = time.monotonic() + 180
+    with opener.open(http.Request(url, headers={'User-Agent': 'NEXVARY-Managed-Updater'}), timeout=10) as source:
+        with path.open('xb') as output:
+            remaining = ASSETS[name]
+            while chunk := source.read(min(65536, remaining + 1)):
+                remaining -= len(chunk)
+                if remaining < 0 or time.monotonic() > deadline:
+                    raise RuntimeError('Release asset exceeds its admission limits.')
+                output.write(chunk)
+            output.flush()
+            os.fsync(output.fileno())
+
+
+def update_arguments(directory, installed):
+    root_entry(directory, directory=True, private=True)
+    return ('bash', str(RUNNER / 'UPDATE-NEXVARY.sh'), '--managed-fusionpbx',
+            '--bundle=' + root_entry(directory / 'release.tar.gz', private=True),
+            '--manifest=' + root_entry(directory / 'release.manifest', private=True),
+            '--signature=' + root_entry(directory / 'release.sig', private=True),
+            '--upgrade-from=' + installed)
+
+
+def prepared_release():
+    pointer = STATE / 'prepared.json'
+    if not pointer.exists():
         return None
+    root_entry(pointer, private=True)
+    release = json.loads(pointer.read_text())
+    if (not re.fullmatch(r'release-[a-z0-9_]{8}', release['directory'])
+            or not TAG.fullmatch(release['tag'])
+            or not re.fullmatch(r'[0-9a-f]{40}', release['from_revision'])):
+        raise RuntimeError('Invalid prepared release record.')
+    root_entry(STATE / release['directory'], directory=True, private=True)
+    return release
+
+
+def prepare_update(tag, managed):
+    if not TAG.fullmatch(tag):
+        raise RuntimeError('Invalid release tag.')
+    previous = prepared_release()
+    for obsolete in STATE.glob('release-*'):
+        if re.fullmatch(r'release-[a-z0-9_]{8}', obsolete.name) and (not previous or obsolete.name != previous['directory']):
+            root_entry(obsolete, directory=True, private=True)
+            shutil.rmtree(obsolete)
+    incoming = Path(tempfile.mkdtemp(prefix='release-', dir=STATE))
+    installed = managed['installed']()
+    try:
+        save_result('prepare-update', 'running', tag, 'downloading')
+        # Authenticate the publisher metadata before fetching the large archive.
+        for name in ('release.manifest', 'release.sig'):
+            download_release_asset(tag, name, incoming / name)
+        execute('openssl', 'dgst', '-sha256', '-verify', root_entry(POLICY / 'update-publisher.pem'),
+                '-signature', str(incoming / 'release.sig'), str(incoming / 'release.manifest'))
+        download_release_asset(tag, 'release.tar.gz', incoming / 'release.tar.gz')
+        save_result('prepare-update', 'running', tag, 'verifying')
+        execute(*update_arguments(incoming, installed), '--check-only', timeout=300)
+        atomic_json(STATE / 'prepared.json', {'directory': incoming.name, 'tag': tag, 'from_revision': installed})
+    except BaseException:
+        shutil.rmtree(incoming)
+        raise
+    if previous:
+        shutil.rmtree(STATE / previous['directory'], ignore_errors=True)
+    return tag
+
+
+def operate(action, tag=None):
+    managed = update_state()
+    if action == 'prepare-update':
+        return prepare_update(tag, managed)
+    if action == 'update':
+        installed = managed['installed']()
+        release = prepared_release()
+        if release and release['from_revision'] != installed:
+            raise RuntimeError('The prepared release targets another installed revision.')
+        incoming = STATE / release['directory'] if release else POLICY / 'owner-update'
+        save_result(action, 'running', release['tag'] if release else None, 'installing')
+        execute(*update_arguments(incoming, installed), timeout=3000)
+        if release:
+            (STATE / 'prepared.json').unlink(missing_ok=True)
+            shutil.rmtree(incoming, ignore_errors=True)
+        return release['tag'] if release else None
     if action in {'rollback', 'recover'}:
         snapshot = rollback_snapshot(managed) if action == 'rollback' else pending_snapshot(managed)
         execute('python3', '-I', str(RUNNER / 'managed-update.py'), action,
@@ -185,12 +286,17 @@ def status():
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return {'services': units, 'operation': operation}
+                return status_response(units, operation)
             operation = current_result()
             if operation and operation['state'] == 'running':
                 save_result(operation['action'], 'interrupted')
                 operation = current_result()
-    return {'services': units, 'operation': operation}
+    return status_response(units, operation)
+
+
+def status_response(units, operation):
+    release = prepared_release()
+    return {'services': units, 'operation': operation, 'prepared': release['tag'] if release else None}
 
 
 def send(connection, message):
@@ -203,14 +309,15 @@ def serve(connection):
     if uid != pwd.getpwnam(USER).pw_uid:
         return
     connection.settimeout(2)
-    request = connection.makefile('rb').readline(80)
+    request = connection.makefile('rb').readline(132)
     if request == b'status\n':
         send(connection, status())
         return
-    if not request.endswith(b'\n') or request[:-1] not in [name.encode() for name in COMMANDS]:
+    line = request[:-1].decode('ascii', errors='replace') if request.endswith(b'\n') else ''
+    action, separator, tag = line.partition(' ')
+    if not ((action in COMMANDS and not separator) or (action == 'prepare-update' and TAG.fullmatch(tag))):
         send(connection, {'accepted': False})
         return
-    action = request[:-1].decode('ascii')
     with (STATE / 'operation.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -223,7 +330,7 @@ def serve(connection):
         except OSError:
             pass
         try:
-            artifact = operate(action)
+            artifact = operate(action, tag)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
             save_result(action, 'failed')
         else:

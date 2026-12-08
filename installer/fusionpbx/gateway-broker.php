@@ -77,7 +77,7 @@ try {
 
         return ['state' => $status, 'reachability' => $reachable];
     };
-    if (in_array($request['action'] ?? null, ['inbound-route', 'inbound-scope', 'inbound-extensions'], true)) {
+    if (in_array($request['action'] ?? null, ['inbound-route', 'inbound-scope', 'inbound-extensions', 'outbound-route'], true)) {
         foreach ([
             'dialplans' => 'bf06d5d58a95903ddd814f663ab6659df647a6cdb8e9a14a2ede2a3fe7d7ec78',
             'destinations' => '5c0b6dc223e35502eef434ed4e3d78fdc488efa3137d597e17d85a75a1abef70',
@@ -97,9 +97,9 @@ try {
                 $permissions->add($resource.'_'.$operation, 'temp');
             }
         }
-        $reloadDialplan = static function (array $numbers): bool {
+        $reloadDialplan = static function (array $numbers, string $context): bool {
             $cache = new cache;
-            $cache->delete('dialplan:public');
+            $cache->delete('dialplan:'.$context);
             foreach ($numbers as $number) {
                 $cache->delete('dialplan:public:'.$number);
                 $cache->delete('dialplan:public:+'.$number);
@@ -109,6 +109,13 @@ try {
 
             return is_string($result) && str_starts_with(trim($result), '+OK');
         };
+        if (($request['action'] ?? null) === 'outbound-route' && ($request['settings']['enabled'] ?? false)) {
+            if (!is_file(__DIR__.'/outbound.lua') || !is_file('/etc/nexvary/fusionpbx-outbound.conf')
+                || !is_executable('/usr/bin/curl')
+                || trim((string) event_socket::api('module_exists mod_xml_cdr')) !== 'true') {
+                throw new RuntimeException('The outbound switch runtime is unavailable.');
+            }
+        }
         $result = (new InboundRouteWriter($database, $domains, '/var/lib/nexvary-cx-fusionpbx', $reloadDialplan))->apply($request);
     } else {
         $result = (new GatewayWriter($database, $domains, $key, $reload, '/var/lib/nexvary-cx-fusionpbx', $observe))->apply($request);

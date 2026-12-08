@@ -84,6 +84,7 @@ class RouteController extends Controller
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $type,
             'managedInbound' => $type === 'inbound' && PbxMode::fusionPbx(),
+            'managedOutbound' => $type === 'outbound' && PbxMode::fusionPbx(),
             'trunks' => $this->trunks($tenantId),
             ...($type === 'inbound' ? $this->inboundChoices($tenantId) : []),
         ]);
@@ -153,9 +154,12 @@ class RouteController extends Controller
             ],
             // Trunk must belong to the same tenant — prevents using another tenant's gateway
             'trunk_id'     => ['nullable', 'uuid',
+                Rule::requiredIf(PbxMode::fusionPbx() && $request->boolean('enabled', true)),
                 Rule::exists('trunks', 'id')->where('tenant_id', $tenantId),
             ],
-            'trunk_prefix' => ['nullable', 'string', 'max:20'],
+            'trunk_prefix' => ['nullable', 'string', 'max:20',
+                ...(PbxMode::fusionPbx() ? ['regex:/\A\+?[0-9]+\z/D'] : []),
+            ],
             'priority'     => ['integer', 'min:1', 'max:999'],
             'enabled'      => ['boolean'],
         ]);
@@ -179,6 +183,7 @@ class RouteController extends Controller
         return Inertia::render('PBX/Routes/Form', [
             'type'     => $this->routeType($request),
             'managedInbound' => $route instanceof InboundRoute && PbxMode::fusionPbx(),
+            'managedOutbound' => $route instanceof OutboundRoute && PbxMode::fusionPbx(),
             'route'    => $route->load('trunk'),
             'readonly' => true,
             'trunks'   => $this->trunks($route->tenant_id),
@@ -195,6 +200,7 @@ class RouteController extends Controller
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $this->routeType($request),
             'managedInbound' => $route instanceof InboundRoute && PbxMode::fusionPbx(),
+            'managedOutbound' => $route instanceof OutboundRoute && PbxMode::fusionPbx(),
             'route'  => $route->load('trunk'),
             ...($route instanceof InboundRoute ? $this->inboundChoices($route->tenant_id) : []),
             'trunks' => $this->trunks($route->tenant_id),
@@ -265,9 +271,12 @@ class RouteController extends Controller
                 },
             ],
             'trunk_id'     => ['nullable', 'uuid',
+                Rule::requiredIf(PbxMode::fusionPbx() && $request->boolean('enabled', true)),
                 Rule::exists('trunks', 'id')->where('tenant_id', $tenantId),
             ],
-            'trunk_prefix' => ['nullable', 'string', 'max:20'],
+            'trunk_prefix' => ['nullable', 'string', 'max:20',
+                ...(PbxMode::fusionPbx() ? ['regex:/\A\+?[0-9]+\z/D'] : []),
+            ],
             'priority'     => ['integer', 'min:1', 'max:999'],
             'enabled'      => ['boolean'],
         ]);

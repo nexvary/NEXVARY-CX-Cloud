@@ -14,6 +14,7 @@ class OutboundRouteProvisioningService
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $switch,
         private readonly OutboundBillingLimits $billingLimits,
+        private readonly ManagedFusionPbxGateway $managed,
     ) {}
 
     public function lock(string $domain): void
@@ -28,6 +29,17 @@ class OutboundRouteProvisioningService
         $routes = OutboundRoute::forTenant($tenantId)
             ->with(['trunk' => fn ($query) => $query->forTenant($tenantId)])
             ->orderBy('priority')->orderBy('id')->get();
+        if (PbxMode::fusionPbx()) {
+            $enabled = $routes->contains('enabled', true);
+            if ($enabled) {
+                abort_unless(OutboundAdmission::url() !== null
+                    && OutboundAdmission::credential($tenantId) !== null
+                    && filled(config('nexvary.freeswitch.cdr_secret')), 503, 'Managed outbound routing requires the switch authorization and CDR configuration.');
+            }
+            $this->managed->outbound($tenantId, $enabled);
+
+            return;
+        }
         $freezes = CallFreeze::active()->where('tenant_id', $tenantId)->get(['scope', 'trunk_id']);
         $tenantFrozen = $freezes->contains('scope', 'tenant');
         $frozenTrunks = $freezes->where('scope', 'gateway')->whereNotNull('trunk_id')->pluck('trunk_id')->flip();

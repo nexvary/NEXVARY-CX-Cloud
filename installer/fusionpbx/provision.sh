@@ -4,7 +4,7 @@ umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 test "$EUID" -eq 0
-test "$#" -eq 1
+[[ "$#" -eq 1 || ( "$#" -eq 2 && "$2" == --call-runtime ) ]]
 switch_group="$1"
 [[ "$switch_group" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent group "$switch_group" >/dev/null
 source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -36,7 +36,7 @@ if [[ ! -e "$key" && ! -e "$pub" && ! -L "$key" && ! -L "$pub" ]]; then
   chmod 0644 "$pub"
 fi
 test -f "$key" && test ! -L "$key" && test -f "$pub" && test ! -L "$pub"
-for file in GatewayWriter.php InboundRouteWriter.php SofiaCredentialEnvelope.php gateway-broker.php sofia-credential.php sofia.conf.lua; do
+for file in GatewayWriter.php InboundRouteWriter.php SofiaCredentialEnvelope.php gateway-broker.php sofia-credential.php sofia.conf.lua outbound.lua; do
   install -m 0644 "$source_dir/$file" "$installed/$file"
 done
 replacement="$(mktemp "$vendor_dir/.sofia.conf.XXXXXXXX")"
@@ -48,3 +48,7 @@ for unit in nexvary-cx-fusionpbx.socket nexvary-cx-fusionpbx@.service; do
 done
 systemctl daemon-reload
 systemctl enable --now nexvary-cx-fusionpbx.socket
+if [[ "${2:-}" == --call-runtime ]]; then
+  bash "$source_dir/../provision-managed-services.sh" notifications
+  python3 -I "$source_dir/provision-runtime.py" "$switch_group"
+fi

@@ -52,7 +52,8 @@ final class InboundRouteWriter
             ) ?: []];
         }
 
-        $id = $request['route'] ?? null;
+        $outbound = ($request['action'] ?? null) === 'outbound-route';
+        $id = $outbound ? $tenant : ($request['route'] ?? null);
         $settings = $request['settings'] ?? null;
         if (!$this->uuid($id) || !is_array($settings) || !is_bool($settings['enabled'] ?? null)) {
             throw new RuntimeException('Invalid inbound route.');
@@ -67,13 +68,21 @@ final class InboundRouteWriter
             }
             $this->recover();
             $_SESSION['domain_uuid'] = $domain;
-            $marker = 'Managed by NEXVARY CX '.$tenant;
+            $marker = $outbound ? 'NEXVARY CX outbound '.$tenant : 'Managed by NEXVARY CX '.$tenant;
             $old = $this->read($id, $domain, $marker);
-            $desired = $settings['enabled'] ? $this->desired($id, $tenant, $domain, $context, $marker, $settings) : [];
+            $desired = [];
+            if ($settings['enabled']) {
+                $desired = $outbound ? $this->outbound($tenant, $domain, $context, $marker)
+                    : $this->desired($id, $tenant, $domain, $context, $marker, $settings);
+            }
+            if ($old == $desired) {
+                return [];
+            }
             if ($old === [] && $desired === []) {
                 return [];
             }
             $pending = ['id' => $id, 'domain' => $domain, 'marker' => $marker, 'old' => $old,
+                'context' => $outbound ? $context : 'public',
                 'numbers' => array_values(array_unique(array_filter([
                     $old['destinations'][0]['destination_number'] ?? null,
                     $desired['destinations'][0]['destination_number'] ?? null,
@@ -81,7 +90,7 @@ final class InboundRouteWriter
             $this->record($pending);
             try {
                 $this->write($id, $domain, $marker, $desired);
-                if (!($this->reload)($pending['numbers'])) {
+                if (!($this->reload)($pending['numbers'], $pending['context'] ?? 'public')) {
                     throw new RuntimeException('The switch rejected the new route.');
                 }
             } catch (Throwable $error) {
@@ -199,6 +208,39 @@ final class InboundRouteWriter
         ];
     }
 
+    private function outbound(string $tenant, string $domain, string $context, string $marker): array
+    {
+        $xml = new DOMDocument();
+        $node = $xml->appendChild($xml->createElement('extension'));
+        $node->setAttribute('name', 'nexvary-outbound-'.$tenant);
+        $node->setAttribute('continue', 'true');
+        foreach (['${sip_authorized}' => '^true$', '${sip_auth_realm}' => '^'.preg_quote($context).'$',
+            '${sip_auth_username}' => '^[0-9]{1,20}$'] as $field => $expression) {
+            $guard = $node->appendChild($xml->createElement('condition'));
+            $guard->setAttribute('field', $field);
+            $guard->setAttribute('expression', $expression);
+            $guard->setAttribute('break', 'on-false');
+        }
+        $condition = $node->appendChild($xml->createElement('condition'));
+        $condition->setAttribute('field', 'destination_number');
+        $condition->setAttribute('expression', '^\\+?[0-9]{1,29}$');
+        foreach ([
+            ['set', 'nexvary_dispatch_tenant='.$tenant],
+            ['set', 'nexvary_dispatch_context='.$context],
+            ['lua', '/usr/local/lib/nexvary/fusionpbx/outbound.lua'],
+        ] as [$application, $data]) {
+            $action = $condition->appendChild($xml->createElement('action'));
+            $action->setAttribute('application', $application);
+            $action->setAttribute('data', $data);
+        }
+
+        return ['dialplans' => [[
+            'dialplan_uuid' => $tenant, 'domain_uuid' => $domain, 'dialplan_name' => 'nexvary-outbound-'.$tenant,
+            'dialplan_number' => null, 'dialplan_context' => $context, 'dialplan_order' => '250',
+            'dialplan_enabled' => true, 'dialplan_xml' => $xml->saveXML($node), 'dialplan_description' => $marker,
+        ]]];
+    }
+
     private function write(string $id, string $domain, string $marker, array $rows): void
     {
         $current = $this->read($id, $domain, $marker);
@@ -256,7 +298,7 @@ final class InboundRouteWriter
         $pending = json_decode(file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
         $_SESSION['domain_uuid'] = $pending['domain'];
         $this->write($pending['id'], $pending['domain'], $pending['marker'], $pending['old']);
-        if (!($this->reload)($pending['numbers'])) {
+        if (!($this->reload)($pending['numbers'], $pending['context'] ?? 'public')) {
             throw new RuntimeException('The switch did not acknowledge route recovery.');
         }
         $this->finish();
