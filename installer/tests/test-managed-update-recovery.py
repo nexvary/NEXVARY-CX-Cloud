@@ -142,6 +142,23 @@ class ManagedUpdateRecovery(unittest.TestCase):
 
 
 
+class ManagedActivationHealth(unittest.TestCase):
+    def test_requires_cx_health_and_rejects_pending_migrations(self):
+        archive = Path('/unused-fixture')
+        with patch.object(updater, 'run', side_effect=['', '{"status":"ok"}', 'No pending migrations']) as run:
+            updater.verify(DOMAIN, '8.4', archive)
+            self.assertIn('--pending=1', run.call_args.args)
+            self.assertIn('migrate:status', run.call_args.args)
+
+    def test_rejects_wrong_site_even_if_https_responds(self):
+        archive = Path('/unused-fixture')
+        for body in ('<html>Another site</html>', '{"status":"unavailable"}', '[]'):
+            with self.subTest(body=body), patch.object(updater, 'run', side_effect=['', body]) as run:
+                with self.assertRaisesRegex(RuntimeError, 'managed HTTPS endpoint'):
+                    updater.verify(DOMAIN, '8.4', archive)
+                self.assertEqual(run.call_count, 2)
+
+
 class ManagedUpdateBackup(unittest.TestCase):
     def test_finalizes_only_a_successful_encrypted_export(self):
         with tempfile.TemporaryDirectory() as temporary:

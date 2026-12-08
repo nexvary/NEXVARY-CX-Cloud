@@ -95,15 +95,21 @@ def tree_hashes(path):
 
 def migrate_status(php, archive):
     run('runuser', '-u', USER, '--', f'php{php}', str(APP / 'artisan'),
-        'migrate:status', '--no-interaction', timeout=60, archive=archive)
+        'migrate:status', '--pending=1', '--no-interaction', timeout=60, archive=archive)
 
 
 def verify(domain, php, archive):
     run('systemctl', 'is-active', '--quiet', UNIT)
-    run('curl', '--disable', '--noproxy', '*', '--retry', '4', '--retry-connrefused',
-        '--retry-max-time', '15', '--max-time', '6', '--fail', '--silent', '--show-error',
-        '--resolve', f'{domain}:443:127.0.0.1', f'https://{domain}/api/health',
-        timeout=22, archive=archive)
+    body = run('curl', '--disable', '--noproxy', '*', '--retry', '4', '--retry-connrefused',
+               '--retry-max-time', '15', '--max-time', '6', '--fail', '--silent', '--show-error',
+               '--resolve', f'{domain}:443:127.0.0.1', f'https://{domain}/api/health',
+               timeout=22, archive=archive)
+    try:
+        health = json.loads(body)
+    except ValueError:
+        raise RuntimeError('The managed HTTPS endpoint did not return a health report.') from None
+    require(isinstance(health, dict) and health.get('status') == 'ok',
+            'The managed HTTPS endpoint did not report healthy operation.')
     migrate_status(php, archive)
 
 
