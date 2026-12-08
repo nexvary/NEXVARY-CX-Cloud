@@ -138,15 +138,21 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     expect(DB::table('fraud_alert_deliveries')->count())->toBe(0);
     config([
         'nexvary.fraud_alert_recipient' => 'operator@example.test',
-        'mail.default' => 'array',
-        'mail.mailers.array.transport' => 'array',
+        'mail.default' => 'log',
         'mail.from.address' => 'pbx@example.test',
     ]);
     $notificationCall = (string) Str::uuid();
     $post($tenant, ['call' => $notificationCall])->assertForbidden();
     $post($tenant, ['call' => $notificationCall])->assertForbidden();
     $delivery = DB::table('fraud_alert_deliveries')->sole();
+    $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
+    expect(DB::table('fraud_alert_deliveries')->sole()->attempts)->toBe(0);
+    expect(DB::table('fraud_alert_deliveries')->value('sent_at'))->toBeNull();
+
+    config(['mail.default' => 'smtp']);
+    $transport = new \Illuminate\Mail\Transport\ArrayTransport;
     $mailer = \Illuminate\Support\Facades\Mail::getFacadeRoot();
+    $mailer->extend('smtp', fn () => $transport);
     \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('Synthetic transport interruption'));
     $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
     $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
@@ -158,7 +164,7 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
     $this->artisan('nexvary:pbx:dispatch-fraud-alerts')->assertSuccessful();
     expect(DB::table('fraud_alert_deliveries')->sole()->attempts)->toBe(2);
-    $message = \Illuminate\Support\Facades\Mail::mailer()->getSymfonyTransport()->messages()->sole();
+    $message = $transport->messages()->sole();
     $original = $message->getOriginalMessage();
     expect($original->getTo()[0]->getAddress())->toBe('operator@example.test')
         ->and($original->getHeaders()->get('Message-ID')->getBodyAsString())->toContain($delivery->event_id)

@@ -2,6 +2,7 @@
 
 namespace App\Services\PBX;
 
+use App\Services\Mail\ManagedSmtp;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -21,7 +22,7 @@ final class FraudAlertDelivery
     public function dispatch(): void
     {
         $recipient = self::recipient();
-        if ($recipient === null) {
+        if ($recipient === null || !ManagedSmtp::deliveryTransportConfigured()) {
             return;
         }
 

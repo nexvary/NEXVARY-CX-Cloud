@@ -51,6 +51,13 @@ final class ManagedSmtp
         ]], ['key'], ['value', 'updated_at']);
     }
 
+    public static function deliveryTransportConfigured(): bool
+    {
+        $transport = config('mail.mailers.'.config('mail.default').'.transport');
+
+        return in_array($transport, ['smtp', 'ses', 'ses-v2', 'postmark', 'resend', 'sendmail'], true);
+    }
+
     public static function apply(): void
     {
         $smtp = self::read();

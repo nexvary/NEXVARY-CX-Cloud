@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Jobs\SendAccountRecoveryMail;
+use App\Services\Mail\ManagedSmtp;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -219,7 +220,7 @@ class PlatformAdministratorController
     private function requireMail(): void
     {
         if (parse_url((string) config('app.url'), PHP_URL_SCHEME) !== 'https'
-            || !SendAccountRecoveryMail::transportConfigured()) {
+            || !ManagedSmtp::deliveryTransportConfigured()) {
             throw ValidationException::withMessages(['email' => __('platform_admin.mail_unavailable')]);
         }
     }

@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\User;
+use App\Services\Mail\ManagedSmtp;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -26,13 +27,6 @@ final class SendAccountRecoveryMail implements ShouldQueue, ShouldBeEncrypted
         #[\SensitiveParameter] private readonly string $token,
     ) {}
 
-    public static function transportConfigured(): bool
-    {
-        $transport = config('mail.mailers.'.config('mail.default').'.transport');
-
-        return in_array($transport, ['smtp', 'ses', 'ses-v2', 'postmark', 'resend', 'sendmail'], true);
-    }
-
     public function handle(): void
     {
         $user = User::query()->whereKey($this->userId)->where('active', true)
@@ -41,7 +35,7 @@ final class SendAccountRecoveryMail implements ShouldQueue, ShouldBeEncrypted
             $this->record('discarded');
             return;
         }
-        if (!self::transportConfigured()) {
+        if (!ManagedSmtp::deliveryTransportConfigured()) {
             $this->record('transport_unavailable');
             return;
         }

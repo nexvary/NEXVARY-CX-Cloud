@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\SendAccountRecoveryMail;
+use App\Services\Mail\ManagedSmtp;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class PasswordResetController extends Controller
 
         // Always return the same response regardless of whether the email exists
         // to prevent user enumeration.
-        if (SendAccountRecoveryMail::transportConfigured()) {
+        if (ManagedSmtp::deliveryTransportConfigured()) {
             Password::sendResetLink(
                 ['email' => strtolower($request->input('email')), 'active' => true, 'deleted_at' => null],
                 static function (User $user, #[\SensitiveParameter] string $token): void {
