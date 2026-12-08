@@ -161,14 +161,22 @@ and install root-owned files. PHP-FPM uses its dedicated account.
   requires the owner's password and a fresh authenticator code. The runner
   accepts the dedicated CX Unix account and serializes changes. Its
   protected state contains the most recent operation and backup files.
-- The gateway service uses the FusionPBX 5.6.8 gateway definition. A
-  root-owned `/etc/nexvary/fusionpbx-domains.json` maps each CX tenant UUID
-  to a distinct FusionPBX domain UUID. `installer/fusionpbx/provision.sh`
-  takes the local FreeSWITCH service group. It preserves the matched vendor
-  Sofia handler and substitutes encrypted gateway credentials after vendor
-  rendering and caching. Keep the private Sofia key in restricted service
-  custody separate from database backups. Qualify tenant call routing and
-  the dynamic XML handler before enabling this service on the field host.
+- FusionPBX 5.6.8 remains the configuration writer under `www-data`.
+FreeSWITCH runs as `nexvary-freeswitch`, and the scoped gateway broker runs
+as `nexvary-cx-fusionpbx`; all three UIDs must differ from one another and
+from the CX application account. Read-only ACLs let the switch and broker
+consume the configuration they need while FusionPBX retains ownership and
+write access. The Sofia private key and the CDR/outbound credentials are
+root-owned and readable only by the FreeSWITCH secret group. The broker can
+read the public Sofia key and tenant map, but cannot read the private key or
+the FreeSWITCH-only sidecar.
+
+FusionPBX regenerates `xml_cdr.conf.xml` from its template. The installer
+adds the protected CX include to the root-owned template and leaves the
+active generated file under FusionPBX ownership. CX credentials remain in
+`/etc/nexvary/fusionpbx-cdr.xml`, outside the web-writable directory. A
+pre-load module file ensures `mod_xml_cdr` is available after a switch start
+without editing FusionPBX's native module configuration.
 
 The owner runner writes managed downloads to its private operations
 directory. The signed source revision and sequence are checked again when
@@ -179,11 +187,15 @@ The scoped outbound route uses the configured gateway Caller ID and ascending
 route priority. Failover applies only to eligible gateways for the same
 destination after a gateway or transport failure. Emergency freezes and
 configured call admission checks continue to apply. Preserve native FusionPBX
-disk CDR logging when enabling the CX HTTPS sender. The one-time
-`installer/fusionpbx/provision.sh <switch-group> --call-runtime` step protects
-sender credentials and the retry directory and activates the existing
-managed scheduler. A site with a different active vendor HTTP destination
-requires separate verification before its CDR configuration is changed.
+disk CDR logging when enabling the CX HTTPS sender. The identity transition
+uses `installer/fusionpbx/provision.sh <switch-group> --call-runtime
+--maintenance-window-approved`. It first requires an empty active-call count;
+when the running switch identity must change, FreeSWITCH is restarted and its
+new UID is verified. Run that transition only inside an approved maintenance
+window. If the switch reports active calls or the new service fails to start,
+the change is refused or its unit, key metadata, ACLs and configuration files
+are restored. Sites with another active vendor HTTP CDR destination require
+separate migration before enabling the CX sender.
 
 bundle when the release changes them. Interactive renewal targets the site's
 Certbot certificate without Certbot's scheduled-renewal delay and
