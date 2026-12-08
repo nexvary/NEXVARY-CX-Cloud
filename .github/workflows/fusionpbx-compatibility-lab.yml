@@ -66,7 +66,8 @@ jobs:
             sleep 2
           done
           [[ "$state" == running || "$state" == degraded ]]
-          docker exec fusionpbx-lab bash -euc '
+          cat > "$RUNNER_TEMP/fusionpbx-lab.sh" <<'LAB'
+            set -euo pipefail
             . /etc/os-release
             test "$ID" = debian
             test "$VERSION_ID" = 13
@@ -232,7 +233,7 @@ jobs:
               echo "FAIL: the CX broker read FreeSWITCH process memory." >&2
               exit 1
             fi
-            runuser -u nexvary-cx-managed -- python3 -c 'import os,time; open("/tmp/cx-app-fixture.pid","w").write(str(os.getpid())); time.sleep(60)' &
+            runuser -u nexvary-cx-managed -- python3 -c "import os,time; open(\"/tmp/cx-app-fixture.pid\",\"w\").write(str(os.getpid())); time.sleep(60)" &
             app_launcher_pid=$!
             for attempt in $(seq 1 20); do
               test -s /tmp/cx-app-fixture.pid && break
@@ -267,4 +268,6 @@ jobs:
             flock -u 9
             exec 9>&-
             echo "PASS Debian 13 matched stack and service-isolation checks"
-          '
+          LAB
+          docker cp "$RUNNER_TEMP/fusionpbx-lab.sh" fusionpbx-lab:/tmp/fusionpbx-lab.sh
+          docker exec fusionpbx-lab bash /tmp/fusionpbx-lab.sh
