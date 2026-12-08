@@ -6,6 +6,7 @@ use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\Trunk;
+use App\Services\Mail\NotificationQueue;
 use Illuminate\Redis\RedisManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -228,13 +229,14 @@ class PbxServiceMonitor
     {
         $settings = config('database.redis');
         $client = $settings['client'];
-        $settings['default'] = array_replace($settings['default'], [
+        $connection = NotificationQueue::managed() ? NotificationQueue::MANAGED : 'default';
+        $settings[$connection] = array_replace($settings[$connection], [
             'timeout' => 2.0,
             'read_timeout' => 2.0,
             'read_write_timeout' => 2.0,
             'max_retries' => 0,
         ]);
-        $redis = (new RedisManager(app(), $client, $settings))->connection();
+        $redis = (new RedisManager(app(), $client, $settings))->connection($connection);
         try {
             $pong = $redis->ping();
 

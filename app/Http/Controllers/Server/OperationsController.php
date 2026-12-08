@@ -22,7 +22,7 @@ class OperationsController extends Controller
 
     private const REPOSITORY = 'nexvary/NEXVARY-CX-Cloud';
 
-    private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback'];
+    private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback', 'recover'];
 
     private const SOCKET = '/run/nexvary-cx-operations/control.sock';
 

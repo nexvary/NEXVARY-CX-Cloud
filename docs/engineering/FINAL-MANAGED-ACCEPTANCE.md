@@ -26,7 +26,7 @@ authoritative for the broader release.
 | FIELD-005 | TESTED | `d168b0b` | Mandatory administrator MFA and eligible account tests, local PHP and PostgreSQL | `FieldRemediationTest.php` checks the platform policy and self-service form | Verify the expected policy on the field deployment |
 | FIELD-006 | TESTED | `d168b0b`, `57796b7` | Profile, avatar, password and session tests, PHP 8.3 and isolated PostgreSQL | `DesignIntegrationTest.php` verifies self-editing, avatar isolation, password step-up and authenticated session revocation | Verify the deployed profile, and qualify remaining self-service device and session-expiration controls |
 | FIELD-007 | VERIFIED | `53b895e`, `fe210fe` | Arabic and English Chromium with the pinned RC.3 assets | Before and after evidence covers both themes. Hosted checks verified image and inline SVG rendering. [Visual evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) · [Hosted checks](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) | Keep visual evidence tied to the deployed revision |
-| FIELD-008 | IN PROGRESS | `c84ddf4`, `3514d5e`, `b18d69f`, `3cfe61d` | Native Debian 13 owner MFA and bounded socket runner | The runner rejected unapproved commands, reloaded Nginx, created an encrypted backup and recovered it into an independent PostgreSQL database. The owner UI applies password and MFA step-up, audit and operation status. [Template matrix](../design/FIELD-008-INTEGRATION.md) | Qualify ACME renewal and signed update initiation through the owner UI |
+| FIELD-008 | TESTED | `c84ddf4`, `3514d5e`, `b18d69f`, `e89a262` | Native Debian 13 owner MFA, bounded socket runner and an isolated ACME authority | The authenticated owner requested a signed update, rollback and a real HTTP-01 certificate renewal through CX. The runner rejected an unknown command, reloaded Nginx and created and independently restored an encrypted backup. [Template matrix](../design/FIELD-008-INTEGRATION.md) | Field qualification of the operations panel and publisher approval |
 
 ## Installer defects
 
@@ -201,6 +201,25 @@ update through the owner operation runner. The same FreeSWITCH invocation
 survived. The isolated peer received 11,599 bidirectional PCMU echo frames
 over 288 seconds, with a maximum inter-frame gap of 0.313 seconds. The
 admitted release remained healthy over HTTPS after activation.
+
+In a separate Debian 13 guest, Certbot issued an initial certificate through
+Pebble's real HTTP-01 validation. The owner renewed it through the CX panel
+after password and TOTP authentication. The runner bypassed Certbot's delay
+for scheduled jobs, reloaded Nginx and served the new serial through the
+trusted HTTPS endpoint. The managed Redis health probe also used the same
+dedicated Unix connection as the notification worker in its health test.
+
+The authenticated owner then submitted a separate lab-signed `5c5d548` to
+`e89a262` update over the actual HTTPS operations endpoint. The bounded
+runner installed the root-staged release. After activation, the same owner
+session remained authorized and retrieved the successful operation status
+from the HTTPS application.
+
+The recovery operation distinguished an active lock from an abandoned
+operation record. A native forced stop after activation left one protected
+switch record. The runner reported the abandoned operation as interrupted,
+restored the baseline through the scoped recovery action, and retained the
+tenant state and the storage write created before interruption.
 
 ## Release and field acceptance
 

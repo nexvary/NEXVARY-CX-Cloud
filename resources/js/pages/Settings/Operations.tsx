@@ -32,6 +32,7 @@ const operationLabels: Record<string, [string, string]> = {
     'restore-backup': ['Restore into a separate database', 'الاستعادة إلى قاعدة بيانات مستقلة'],
     update: ['Apply the prepared signed update', 'تطبيق التحديث الموقّع المجهز'],
     rollback: ['Roll back application code', 'الرجوع إلى إصدار التطبيق السابق'],
+    recover: ['Recover an interrupted update', 'استرداد تحديث منقطع'],
 };
 
 function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boolean }) {
@@ -41,8 +42,8 @@ function ManagedOperations({ actions, arabic }: { actions: string[]; arabic: boo
     const [status, setStatus] = useState<{ services: Record<string, boolean>; operation: { action: string; state: string; artifact?: string } | null }>();
     const label = (key: string) => operationLabels[key]?.[arabic ? 1 : 0] ?? key;
     const states: Record<string, string> = arabic
-        ? { running: 'قيد التنفيذ', completed: 'اكتملت', failed: 'أخفقت' }
-        : { running: 'Running', completed: 'Completed', failed: 'Failed' };
+        ? { running: 'قيد التنفيذ', completed: 'اكتملت', failed: 'أخفقت', interrupted: 'انقطعت' }
+        : { running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
 
     useEffect(() => {
         const controller = new AbortController();

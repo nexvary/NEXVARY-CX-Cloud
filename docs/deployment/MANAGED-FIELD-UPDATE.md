@@ -59,6 +59,11 @@ stopping PHP-FPM. If an interruption leaves `pending-switch.json` in the
 reported snapshot, confirm the active service and snapshot provenance before
 using the trusted updater's recovery command.
 
+When HTTPS is available, the owner operation runner can recover the sole
+protected pending switch. It reports a terminated job as interrupted after
+the operation lock has been released. Use the CLI path below when HTTPS is
+unavailable or the interrupted layout needs inspection.
+
 ```sh
 sudo python3 -I installer/managed-update.py recover --snapshot="$APPROVED_MANAGED_SNAPSHOT"
 ```

@@ -18,7 +18,7 @@ POLICY = Path('/etc/nexvary')
 RUNNER = Path(__file__).resolve().parent
 APP_UNIT = 'nexvary-cx-managed.service'
 USER = 'nexvary-cx-managed'
-COMMANDS = ('reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback')
+COMMANDS = ('reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'update', 'rollback', 'recover')
 UNITS = ('nginx.service', APP_UNIT, 'freeswitch.service', 'postgresql.service')
 RESULT = STATE / 'result.json'
 
@@ -82,6 +82,20 @@ def rollback_snapshot(managed):
     raise RuntimeError('No snapshot matches the running release.')
 
 
+def pending_snapshot(managed):
+    pending = []
+    for snapshot in managed['APP'].parent.glob('.nexvary-cx-update-*'):
+        try:
+            managed['protected_snapshot'](snapshot)
+            root_entry(snapshot / managed['SWITCH_RECORD'])
+        except (OSError, RuntimeError):
+            continue
+        pending.append(snapshot)
+    if len(pending) != 1:
+        raise RuntimeError('Owner recovery requires one protected interrupted switch.')
+    return pending[0]
+
+
 def backup(managed, database):
     managed['verify_backup_recipient'](managed['BACKUP_RECIPIENT'])
     snapshot = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
@@ -136,9 +150,10 @@ def operate(action):
                 '--signature=' + root_entry(incoming / 'release.sig', private=True),
                 '--upgrade-from=' + managed['installed'](), timeout=3000)
         return None
-    if action == 'rollback':
-        execute('python3', '-I', str(RUNNER / 'managed-update.py'), 'rollback',
-                '--snapshot=' + str(rollback_snapshot(managed)), timeout=1200)
+    if action in {'rollback', 'recover'}:
+        snapshot = rollback_snapshot(managed) if action == 'rollback' else pending_snapshot(managed)
+        execute('python3', '-I', str(RUNNER / 'managed-update.py'), action,
+                '--snapshot=' + str(snapshot), timeout=1200)
         return None
 
     with update_lock():
@@ -164,7 +179,18 @@ def status():
     for unit in UNITS:
         result = subprocess.run(['systemctl', 'is-active', '--quiet', unit], timeout=2)
         units[unit] = result.returncode == 0
-    return {'services': units, 'operation': current_result()}
+    operation = current_result()
+    if operation and operation['state'] == 'running':
+        with (STATE / 'operation.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return {'services': units, 'operation': operation}
+            operation = current_result()
+            if operation and operation['state'] == 'running':
+                save_result(operation['action'], 'interrupted')
+                operation = current_result()
+    return {'services': units, 'operation': operation}
 
 
 def send(connection, message):
