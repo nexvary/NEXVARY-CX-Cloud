@@ -2,6 +2,8 @@
 
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -138,6 +140,48 @@ class ManagedUpdateRecovery(unittest.TestCase):
         self.assert_recovered()
         self.assertEqual(updater.installed(self.stage), NEW)
 
+
+
+class ManagedUpdateBackup(unittest.TestCase):
+    def test_finalizes_only_a_successful_encrypted_export(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            lab = Path(temporary)
+            cert, key = lab / 'lab-public.pem', lab / 'lab-private.pem'
+            subprocess.run([
+                'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+                '-subj', '/CN=NEXVARY Backup Fixture', '-keyout', str(key), '-out', str(cert),
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            raw = b'PGDMP synthetic managed snapshot'
+            popen = subprocess.Popen
+            exit_code = 1
+
+            def exporter(command, **kwargs):
+                if command[:5] == ['runuser', '-u', 'postgres', '--', 'pg_dump']:
+                    command = [sys.executable, '-c',
+                               f'import sys; sys.stdout.buffer.write({raw!r}); sys.exit({exit_code})']
+                return popen(command, **kwargs)
+
+            for exit_code in (1, 0):
+                archive = lab / str(exit_code)
+                archive.mkdir()
+                with (patch.object(updater.subprocess, 'Popen', side_effect=exporter),
+                      patch.object(updater, 'BACKUP_RECIPIENT', cert),
+                      patch.object(updater, 'root_file', return_value=True)):
+                    updater.verify_backup_recipient(cert)
+                    if exit_code:
+                        with self.assertRaisesRegex(RuntimeError, 'PostgreSQL could not export'):
+                            updater.dump_database('synthetic_cx', archive)
+                        self.assertFalse((archive / 'database.dump.p7m').exists())
+                        continue
+                    updater.dump_database('synthetic_cx', archive)
+                encrypted = archive / 'database.dump.p7m'
+                self.assertNotIn(raw, encrypted.read_bytes())
+                self.assertFalse((archive / 'database.dump.p7m.partial').exists())
+                restored = subprocess.run([
+                    'openssl', 'cms', '-decrypt', '-binary', '-inform', 'DER',
+                    '-in', str(encrypted), '-recip', str(cert), '-inkey', str(key),
+                ], check=True, capture_output=True).stdout
+                self.assertEqual(restored, raw)
 
 if __name__ == '__main__':
     unittest.main()

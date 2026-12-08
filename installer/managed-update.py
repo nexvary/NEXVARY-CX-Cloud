@@ -27,6 +27,7 @@ REVISION = re.compile(r'[0-9a-f]{40}')
 SNAPSHOT = re.compile(r'\.nexvary-cx-update-[a-z0-9_]{8}')
 STAGE = re.compile(r'\.nexvary-cx-stage-[a-z0-9_]{8}')
 SWITCH_RECORD = 'pending-switch.json'
+BACKUP_RECIPIENT = Path('/etc/nexvary/backup-recipient.pem')
 
 
 def require(condition, message):
@@ -132,12 +133,43 @@ def transfer_runtime(source, destination):
         run('chown', '-R', f'{USER}:{USER}', str(destination / name))
 
 
+def encrypt_backup_command(recipient):
+    return ('openssl', 'cms', '-encrypt', '-binary', '-stream', '-aes-256-gcm',
+            '-outform', 'DER', str(recipient))
+
+
+def verify_backup_recipient(recipient):
+    require(recipient.is_file() and root_file(recipient) and recipient.stat().st_size <= 65536,
+            'The managed updater requires the approved public backup certificate.')
+    require(b'PRIVATE KEY' not in recipient.read_bytes(), 'The backup certificate file must only contain public material.')
+    run('openssl', 'x509', '-in', str(recipient), '-checkend', '0', '-noout', timeout=10)
+    try:
+        subprocess.run(encrypt_backup_command(recipient), input=b'CX backup probe\n',
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=10)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        raise RuntimeError('The backup certificate cannot encrypt a managed snapshot.') from None
+
+
 def dump_database(database, archive):
-    path = archive / 'database.dump'
-    with path.open('xb') as stream:
-        subprocess.run(['runuser', '-u', 'postgres', '--', 'pg_dump', '-Fc', database],
-                       stdout=stream, stderr=subprocess.DEVNULL, check=True, timeout=3600)
-    run('pg_restore', '--list', str(path), timeout=60)
+    pending = archive / 'database.dump.p7m.partial'
+    exporter = subprocess.Popen(
+        ['runuser', '-u', 'postgres', '--', 'pg_dump', '-Fc', database],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    try:
+        with pending.open('xb') as encrypted:
+            subprocess.run(encrypt_backup_command(BACKUP_RECIPIENT), stdin=exporter.stdout,
+                           stdout=encrypted, stderr=subprocess.DEVNULL, check=True, timeout=3600)
+            require(exporter.wait(timeout=30) == 0, 'PostgreSQL could not export the recovery snapshot.')
+            encrypted.flush()
+            os.fsync(encrypted.fileno())
+        run('openssl', 'cms', '-cmsout', '-inform', 'DER', '-in', str(pending), '-out', os.devnull, timeout=60)
+        move_tree(pending, archive / 'database.dump.p7m')
+    finally:
+        exporter.stdout.close()
+        if exporter.poll() is None:
+            exporter.kill()
+            exporter.wait()
 
 
 def sync_directory(path):
@@ -254,6 +286,7 @@ def switch(candidate, previous, domain, php, archive, database=None):
 def upgrade(source, target):
     domain, database, php = deployment()
     require(installed() == source and source != target and REVISION.fullmatch(target), 'Release mismatch.')
+    verify_backup_recipient(BACKUP_RECIPIENT)
     packaged_tool = runpy.run_path(str(Path(__file__).with_name('legacy-clean.py')))['packaged_tool']
     composer, npm = (packaged_tool(tool, php) for tool in ('composer', 'npm'))
     require(composer and npm, 'Root-managed Composer 2 and npm executables are required.')
