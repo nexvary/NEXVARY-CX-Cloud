@@ -372,8 +372,14 @@ def apply(maintenance_approved):
             write_atomic(DROPIN, override)
             command(["systemctl", "daemon-reload"])
             command(["systemctl", "restart" if active else "start", "freeswitch.service"])
-        if service_uid() != target_uid:
-            raise RuntimeError("FreeSWITCH did not start under its dedicated identity.")
+        observed_uid = service_uid()
+        if observed_uid != target_uid:
+            unit_user = command(["systemctl", "show", "--property=User", "--value", "freeswitch.service"], check=False)
+            service_state = command(["systemctl", "is-active", "freeswitch.service"], check=False)
+            raise RuntimeError(
+                f"FreeSWITCH identity verification failed (uid={observed_uid}, expected={target_uid}, "
+                f"systemd_user={unit_user or 'unset'}, state={service_state or 'unknown'})."
+            )
         snapshot["changed"] = True
         return snapshot
     except Exception as cause:
