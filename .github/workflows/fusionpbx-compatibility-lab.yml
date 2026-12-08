@@ -172,7 +172,5 @@ jobs:
               echo "FAIL: www-data read systemd-managed FreeSWITCH process memory." >&2
               exit 1
             fi
-            printf "PASS Debian %s, PHP %s, PostgreSQL 16.16, systemd, ptrace_scope=0, FusionPBX regeneration, helper-applied identity isolation and process-memory boundaries\\n" \\
-              "$VERSION_ID" "$(php8.3 -r "echo PHP_VERSION;")"
-              "$VERSION_ID" "$(php8.3 -r "echo PHP_VERSION;")"
+            echo "PASS Debian 13 matched stack and service-isolation checks"
           '
