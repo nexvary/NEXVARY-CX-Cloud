@@ -6,6 +6,8 @@ return [
     'developer_contact_email' => env('NEXVARY_DEVELOPER_CONTACT_EMAIL'),
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
     'fusionpbx_preconfigured_setup' => env('NEXVARY_FUSIONPBX_PRECONFIGURED_SETUP', false),
+    'engineering_mfa_lease' => env('NEXVARY_ENGINEERING_MFA_LEASE', false),
+    'smtp_admin_hosts' => env('NEXVARY_SMTP_ADMIN_HOSTS', ''),
     'version' => env('NEXVARY_VERSION', '1.0.0'),
 
     // ── FreeSWITCH ────────────────────────────────────────────────────────

@@ -63,6 +63,7 @@ class MfaSetupController extends Controller
             'enrolled' => $user->mfa_enabled,
             'replacing' => $replacing,
             'can_replace' => $canReplace,
+            'can_disable' => $user->mfa_enabled && !$user->isPlatformAdministrator(),
         ])->toResponse($request)->header('Cache-Control', 'no-store');
     }
 

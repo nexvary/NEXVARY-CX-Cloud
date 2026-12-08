@@ -57,6 +57,29 @@ class TrunkController extends Controller
     {
         $tenantId = $this->tenantId($request);
 
+        $selection = $request->validate([
+            'preset_key' => ['nullable', Rule::in(SipProviderPresets::keys())],
+            'auth_mode' => ['required', Rule::in(['credential', 'ip_acl'])],
+            'space_name' => ['nullable', 'string', 'max:63', 'regex:/\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z/'],
+        ]);
+        $presetKey = $selection['preset_key'] ?? null;
+        $preset = $presetKey ? SipProviderPresets::get($presetKey) : null;
+        if ($preset && !in_array($selection['auth_mode'], $preset['auth_modes'], true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['auth_mode' => __('validation.in', ['attribute' => 'auth mode'])]);
+        }
+        if ($preset) {
+            $defaults = array_intersect_key($preset['defaults'][$selection['auth_mode']] ?? [], array_flip([
+                'sip_host', 'sip_port', 'transport', 'realm', 'proxy', 'register', 'caller_id_in_from',
+            ]));
+            $request->mergeIfMissing($defaults);
+        }
+        if (isset($selection['space_name'])) {
+            if ($presetKey !== 'signalwire') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['space_name' => __('validation.prohibited', ['attribute' => 'space name'])]);
+            }
+            $hostname = $selection['space_name'].'.sip.signalwire.com';
+            $request->merge(['sip_host' => $hostname, 'realm' => $hostname]);
+        }
         $validated = $request->validate([
             'name' => [
                 'required', 'string',
@@ -64,9 +87,7 @@ class TrunkController extends Controller
             ],
             'preset_key'        => ['nullable', 'string', 'in:' . implode(',', SipProviderPresets::keys())],
             'auth_mode'         => ['required', 'string', 'in:credential,ip_acl'],
-            // SignalWire supplies space_name instead of sip_host — the host is derived below
-            'space_name'        => ['nullable', 'string', 'max:63', 'regex:/^[a-z0-9-]+$/'],
-            'sip_host'          => ['required_without:space_name', 'nullable', 'string', 'max:253'],
+            'sip_host'          => ['required', 'string', 'max:253'],
             'sip_port'          => ['integer', 'min:1', 'max:65535'],
             'transport'         => ['string', 'in:udp,tcp,tls'],
             'proxy'             => ['nullable', 'string', 'max:253'],
@@ -76,15 +97,12 @@ class TrunkController extends Controller
             'caller_id_number'  => ['nullable', 'string', 'max:30'],
             'caller_id_in_from' => ['boolean'],
             'register'          => ['boolean'],
-            'preset_version'    => ['nullable', 'string', 'max:20'],
             'sip_password'      => self::PASSWORD_RULES,
         ]);
 
-        // SignalWire: derive sip_host from space_name
-        if (!empty($validated['space_name'])) {
-            $validated['sip_host'] = $validated['space_name'] . '.sip.signalwire.com';
+        if ($preset) {
+            $validated['preset_version'] = $preset['version'];
         }
-        unset($validated['space_name']);
 
         // New gateways are saved disabled until explicitly activated (security default)
         $validated['enabled'] = false;

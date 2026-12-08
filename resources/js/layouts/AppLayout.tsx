@@ -13,6 +13,7 @@ interface PageProps {
     roles?: string[];
     managePlatformAdministrators?: boolean;
     systemOwner?: boolean;
+    engineeringMfaUntil?: number;
     tenantAssigned?: boolean;
     tenantContext?: boolean;
   };
@@ -580,6 +581,10 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
             </ol>
           </nav>
         )}
+        {auth.engineeringMfaUntil && <p role="status" className="mx-4 mt-3 rounded border border-nx p-2 text-sm text-nx-secondary">
+          {i18n.language === 'ar' ? 'جلسة اختبار محلية مؤقتة حتى' : 'Temporary local engineering session until'}{' '}
+          <bdi>{new Date(auth.engineeringMfaUntil * 1000).toLocaleTimeString(i18n.language)}</bdi>
+        </p>}
         {/* Flash Messages */}
         {flash?.success && (
           <div role="status" className="mx-6 mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">

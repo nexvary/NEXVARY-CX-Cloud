@@ -37,6 +37,7 @@ use App\Http\Controllers\Provision\ProvisionController;
 use App\Http\Controllers\Server\OperationsController;
 use App\Http\Controllers\Server\ServerController;
 use App\Http\Controllers\SMS\SmsController;
+use App\Http\Controllers\Settings\EmailController;
 use App\Http\Controllers\Settings\LocaleController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\OrganizationController;
@@ -290,7 +291,9 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     });
 
     Route::redirect('/reports', '/call-center/records')->name('reports');
-    Route::get('/email', [ServerController::class, 'email'])->middleware('nexvary.admin')->name('email');
+    Route::get('/email', [EmailController::class, 'index'])->middleware('nexvary.admin')->name('email');
+    Route::put('/email', [EmailController::class, 'configure'])->middleware(['nexvary.admin', 'throttle:4,1,owner-email-config:'])->name('email.configure');
+    Route::post('/email/test', [EmailController::class, 'test'])->middleware(['nexvary.admin', 'throttle:3,1,owner-email-test:'])->name('email.test');
 
     // ── SMS ───────────────────────────────────────────────────────────────
 

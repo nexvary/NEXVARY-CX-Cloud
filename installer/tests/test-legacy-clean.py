@@ -72,6 +72,12 @@ class LegacyCleanTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'live listener'):
                 clean.listening_inode(path)
 
+    def test_removes_only_the_known_setup_deny_location(self):
+        legacy = SITE.replace('    location / {', '    location = /setup { return 403; }\n    location = /webhooks { return 404; }\n    location / {')
+        replacement = clean.rewrite_site(legacy, HOST)[3]
+        self.assertNotIn('location = /setup ', replacement)
+        self.assertIn('location = /webhooks { return 404; }', replacement)
+
     def test_refuses_other_www_roots_and_hosts_and_extra_fastcgi_handlers(self):
         for site in (SITE.replace('cx.erthi.org;', 'cx.erthi.org other.test;', 1),
                      SITE.replace('/srv/nexvary-cx-web-5d90d10/public', '/var/www/fusionpbx'),
@@ -176,7 +182,8 @@ class LegacyCleanTest(unittest.TestCase):
                 mocks.enter_context(patch.object(clean.os, 'chown'))
                 mocks.enter_context(patch.object(clean, 'php_fpm', return_value='/usr/sbin/php-fpm8.3'))
                 mocks.enter_context(patch.object(clean, 'legacy_php', return_value={'php': '8.3'}))
-                mocks.enter_context(patch.object(clean.shutil, 'which', return_value='/usr/bin/composer'))
+                mocks.enter_context(patch.object(clean, 'packaged_tool', return_value='/usr/bin/composer'))
+                ready = mocks.enter_context(patch.object(clean, 'wait_fpm_socket'))
                 dump = mocks.enter_context(patch.object(clean.subprocess, 'run'))
                 args = (plan, site, 'original vhost', 'replacement vhost', 'fixture-esl')
                 if healthy:

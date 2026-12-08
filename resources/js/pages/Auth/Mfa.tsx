@@ -1,9 +1,9 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 
-export default function Mfa() {
-    const { t } = useTranslation();
-    const form = useForm({ code: '' });
+export default function Mfa({ canTrustEngineering = false }: { canTrustEngineering?: boolean }) {
+    const { t, i18n } = useTranslation();
+    const form = useForm({ code: '', trust_engineering: false });
 
     return <main className="nx-setup-shell">
         <Head title={t('auth.mfa_code')} />
@@ -21,6 +21,11 @@ export default function Mfa() {
                     {t('mfa_settings.challenge_help')}
                 </span>
             </label>
+            {canTrustEngineering && <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={form.data.trust_engineering}
+                    onChange={event => form.setData('trust_engineering', event.target.checked)} />
+                {i18n.language === 'ar' ? 'ثق بهذا المتصفح المحلي لمدة 10 دقائق بعد التحقق' : 'Trust this local browser for 10 minutes after verification'}
+            </label>}
             {form.errors.code && <p role="alert" className="nx-notice nx-notice-error">{form.errors.code}</p>}
             <button className="nx-btn-primary" disabled={form.processing}>{t('auth.login_button')}</button>
         </form>

@@ -32,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->encryptCookies(except: ['__Host-nexvary-rtc']);
-        $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'current_password']);
+        $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'smtp_password', 'current_password']);
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
@@ -47,7 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->dontFlash(['sip_password', 'code']);
+        $exceptions->dontFlash(['sip_password', 'smtp_password', 'code']);
         $exceptions->renderable(function (\Illuminate\Auth\AuthenticationException $e, $request) {
             if ($request->expectsJson() || $request->header('X-Inertia')) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);

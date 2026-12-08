@@ -96,7 +96,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
     const isEdit     = Boolean(trunk?.id);
     const presetList = Object.values(presets);
 
-    const { data, setData, post, patch, processing, errors } = useForm({
+    const { data, setData, transform, post, patch, processing, errors } = useForm({
         name:               trunk?.name ?? '',
         preset_key:         trunk?.preset_key ?? '',
         auth_mode:          trunk?.auth_mode ?? 'credential',
@@ -113,7 +113,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
         register:           trunk?.register ?? true,
         enabled:            trunk?.enabled ?? false,
         preset_version:     trunk?.preset_version ?? '',
-        // SignalWire space derivation (UI-only, not sent to server)
+        // SignalWire space derivation
         _space_name:        '',
     });
 
@@ -167,6 +167,9 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        transform(({ _space_name, ...fields }) => !isEdit && fields.preset_key === 'signalwire' && _space_name
+            ? { ...fields, space_name: _space_name }
+            : fields);
         if (isEdit) {
             patch(`/pbx/trunks/${trunk!.id}`);
         } else {

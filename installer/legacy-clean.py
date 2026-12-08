@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 OLD = (Path('/srv/nexvary-cx-web'), Path('/srv/nexvary-cx-web-5d90d10'))
 APP = Path('/srv/nexvary-cx-managed')
@@ -118,6 +119,11 @@ def rewrite_site(config, domain):
                          lambda m: m[1] + str(APP / 'public') + m[2], config)
     replacement = re.sub(r'(?m)^(\s*fastcgi_pass\s+)' + re.escape(passes[0]) + r'(;)',
                          lambda m: m[1] + 'unix:' + SOCKET + m[2], replacement)
+    # The application guards setup with its installation token and closes it after completion.
+    replacement = re.sub(r'(?m)^[ \t]*location[ \t]+=[ \t]+/setup[ \t]*\{\s*(?:return[ \t]+(?:403|404)|deny[ \t]+all);\s*\}[ \t]*(?:\n|$)',
+                         '', replacement)
+    require(not re.search(r'(?m)^\s*location\s+[^\n{]*?/setup\b', replacement),
+            'The legacy virtual host contains a custom /setup rule that requires review.')
     require(not any(str(path) in replacement for path in OLD), 'A residual old application path needs review.')
     return eligible[roots[0]], Path(certificates[0]), Path(keys[0]), replacement, Path(passes[0][5:])
 
@@ -207,11 +213,45 @@ def check_dependencies(php):
                 *[f'php{php}-{extension}' for extension in ('pgsql', 'curl', 'mbstring', 'xml', 'zip', 'bcmath', 'intl', 'gd')]]
     missing = []
     for package in packages:
+        if package in ('npm', 'composer') and packaged_tool(package, php):
+            continue
         result = subprocess.run(['dpkg-query', '-W', '-f=${db:Status-Status}', package],
                                 text=True, capture_output=True)
         if result.stdout != 'installed':
             missing.append(package)
     return missing
+
+
+def packaged_tool(tool, php):
+    executable = shutil.which(tool)
+    if not executable:
+        return None
+    path = Path(executable).resolve(strict=True)
+    if not path.is_file() or not trusted(path) or not all(trusted(parent) for parent in path.parents):
+        return None
+    try:
+        if tool == 'composer':
+            version = run(f'php{php}', str(path), '--no-plugins', '--version', timeout=10)
+            supported = re.search(r'\bComposer(?: version)? 2\.\d+\.\d+\b', version)
+        else:
+            supported = re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][\w.-]+)?', run(str(path), '--version', timeout=10).strip())
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return None
+    if not supported:
+        return None
+    return executable
+
+
+def wait_fpm_socket(path=SOCKET):
+    for _ in range(40):
+        with socket.socket(socket.AF_UNIX) as check:
+            check.settimeout(0.2)
+            try:
+                check.connect(path)
+                return
+            except OSError:
+                time.sleep(0.2)
+    raise RuntimeError('The dedicated PHP-FPM socket did not accept connections before cutover.')
 
 
 def check_legacy_writers():
@@ -389,7 +429,9 @@ def install(result):
         os.chown(env_file, 0, account.pw_gid)
         env_file.chmod(0o640)
         write_private(backup / 'setup-token', setup + '\n')
-        execute(*on_app, f'php{php}', shutil.which('composer'), 'install', '--working-dir=' + str(APP),
+        composer = packaged_tool('composer', php)
+        require(composer, 'A root-managed Composer 2 executable is required.')
+        execute(*on_app, f'php{php}', composer, 'install', '--working-dir=' + str(APP),
             '--no-dev', '--no-interaction', '--prefer-dist', '--optimize-autoloader', timeout=900)
         execute(*on_app, 'npm', '--prefix', str(APP), 'ci', '--no-audit', '--no-fund', timeout=900)
         execute(*on_app, 'npm', '--prefix', str(APP), 'run', 'build', timeout=600)
@@ -406,7 +448,7 @@ def install(result):
         fpm_config = APP / 'cx-fpm.conf'
         write_private(fpm_config, f'''[global]
 daemonize = no
-error_log = /proc/self/fd/2
+error_log = syslog
 [cx]
 user = {USER}
 group = {USER}
@@ -436,6 +478,7 @@ WantedBy=multi-user.target
         created_unit = True
         execute('systemctl', 'daemon-reload')
         execute('systemctl', 'enable', '--now', UNIT)
+        wait_fpm_socket()
         require(vhost.read_text() == original, 'The live virtual host changed. Review it before cutover.')
         current_php = legacy_php(Path(plan['php_socket']))
         require(all(plan[key] == value for key, value in current_php.items()),
@@ -452,9 +495,15 @@ WantedBy=multi-user.target
         curl = ('curl', '--disable', '--noproxy', '*', '--fail', '--silent', '--show-error',
                 '--retry', '3', '--retry-delay', '1', '--retry-max-time', '12', '--max-time', '8',
                 '--resolve', domain + ':443:127.0.0.1')
-        body = execute(*curl, 'https://' + domain + '/api/health')
+        try:
+            body = execute(*curl, 'https://' + domain + '/api/health')
+        except RuntimeError as error:
+            raise RuntimeError('HTTPS cutover failed at /api/health. The protected log contains the curl phase and HTTP status.') from error
         require(json.loads(body).get('status') == 'ok', 'The new CX application did not pass HTTPS health.')
-        setup_page = execute(*curl, 'https://' + domain + '/setup')
+        try:
+            setup_page = execute(*curl, 'https://' + domain + '/setup')
+        except RuntimeError as error:
+            raise RuntimeError('HTTPS setup readiness failed at /setup. The protected log contains the curl phase and HTTP status.') from error
         require(re.search(r'(?:&quot;|")preconfiguredFusionPbx(?:&quot;|")\s*:\s*true', setup_page),
                 'The HTTPS site did not serve the new managed setup.')
         for path in OLD:
@@ -487,7 +536,7 @@ def main():
     parser.add_argument('--approve-plan')
     args = parser.parse_args()
     os.umask(0o077)
-    os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C', DEBIAN_FRONTEND='noninteractive')
+    os.environ.update(PATH='/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C', DEBIAN_FRONTEND='noninteractive')
     try:
         result = inventory(args.domain, args.database, args.revision)
         plan = json.dumps(result[0], indent=2, sort_keys=True)

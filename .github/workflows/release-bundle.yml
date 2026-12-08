@@ -159,6 +159,7 @@ jobs:
             "${BUNDLE_DIR}/docs/engineering/"
           mkdir -p "${BUNDLE_DIR}/docs/deployment" "${BUNDLE_DIR}/scripts"
           cp docs/deployment/DEBIAN13-LEGACY-FUSIONPBX-CLEAN.md "${BUNDLE_DIR}/docs/deployment/"
+          cp docs/deployment/MANAGED-FIELD-UPDATE.md "${BUNDLE_DIR}/docs/deployment/"
           cp docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md "${BUNDLE_DIR}/docs/deployment/"
           cp scripts/{qa-pre-installation,qa-totp}.mjs "${BUNDLE_DIR}/scripts/"
           cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"

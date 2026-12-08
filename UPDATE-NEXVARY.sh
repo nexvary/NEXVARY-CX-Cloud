@@ -30,6 +30,7 @@ DOMAIN_ARG=''
 UPGRADE_FROM=''
 EXPECTED_TARGET=''
 CHECK_ONLY=false
+MANAGED_FUSIONPBX=false
 EXTRA_ARGS=()
 
 for _arg in "$@"; do
@@ -41,6 +42,7 @@ for _arg in "$@"; do
     --domain=*)       DOMAIN_ARG="$_arg" ;;
     --target=*)       EXPECTED_TARGET="${_arg#*=}" ;;
     --check-only)     CHECK_ONLY=true ;;
+    --managed-fusionpbx) MANAGED_FUSIONPBX=true ;;
     --managed-only)   EXTRA_ARGS+=("$_arg") ;;
     --upgrade-from=*) UPGRADE_FROM="${_arg#*=}" ;;
     --https=*|--certbot-email=*|--sw-token=*|--skip-freeswitch|--reuse-cert|--verbose|--yes)
@@ -49,6 +51,7 @@ for _arg in "$@"; do
       printf 'Usage: sudo bash UPDATE-NEXVARY.sh --bundle=<tarball> --upgrade-from=<sha> [--domain=<fqdn>]\n'
       printf '  Signed updates: --manifest=<file> --signature=<file>\n'
       printf '  --check-only validates the archive without running the installer.\n'
+      printf '  --managed-fusionpbx updates the dedicated /srv application with a signed package.\n'
       printf '  Legacy updates: --sha256=<trusted SHA-256>\n'
       exit 0 ;;
     *)
@@ -78,8 +81,12 @@ fi
 
 PUBLISHER_KEY='/etc/nexvary/update-publisher.pem'
 UPDATE_SEQUENCE='/etc/nexvary/update-sequence'
+INSTALLED_MARKER='/etc/nexvary/installed_revision'
+if $MANAGED_FUSIONPBX; then
+  INSTALLED_MARKER='/srv/nexvary-cx-managed/.git/HEAD'
+fi
 SIGNED_UPDATE=false
-if [[ -e "$PUBLISHER_KEY" || -L "$PUBLISHER_KEY" || -e "$UPDATE_SEQUENCE" || -L "$UPDATE_SEQUENCE" ||
+if $MANAGED_FUSIONPBX || [[ -e "$PUBLISHER_KEY" || -L "$PUBLISHER_KEY" || -e "$UPDATE_SEQUENCE" || -L "$UPDATE_SEQUENCE" ||
       -n "$MANIFEST_PATH" || -n "$SIGNATURE_PATH" ]]; then
   SIGNED_UPDATE=true
 elif [[ ! "$BUNDLE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
@@ -90,7 +97,7 @@ fi
 # ── Require --upgrade-from ────────────────────────────────────────────────────
 if [[ -z "$UPGRADE_FROM" ]]; then
   printf '[ERROR] --upgrade-from=<sha> is required.\n' >&2
-  _installed="$({ tr -d '[:space:]' </etc/nexvary/installed_revision; } 2>/dev/null || true)"
+  _installed="$({ tr -d '[:space:]' <"$INSTALLED_MARKER"; } 2>/dev/null || true)"
   if [[ -n "$_installed" ]]; then
     printf '  Currently installed: %s\n' "$_installed" >&2
     printf '  Add: --upgrade-from=%s\n' "$_installed" >&2
@@ -110,7 +117,7 @@ if [[ -n "$EXPECTED_TARGET" && ! "$EXPECTED_TARGET" =~ ^[a-f0-9]{40}$ ]]; then
 fi
 
 # ── Verify installed SHA matches --upgrade-from ───────────────────────────────
-_installed="$({ tr -d '[:space:]' </etc/nexvary/installed_revision; } 2>/dev/null || true)"
+_installed="$({ tr -d '[:space:]' <"$INSTALLED_MARKER"; } 2>/dev/null || true)"
 if [[ "$_installed" != "$UPGRADE_FROM" && ( -n "$_installed" || "$SIGNED_UPDATE" == true || -n "$EXPECTED_TARGET" ) ]]; then
   printf '[ERROR] Version mismatch:\n' >&2
   printf '  Installed    : %s\n' "$_installed" >&2
@@ -161,7 +168,8 @@ if $SIGNED_UPDATE; then
     exec 8>>/run/nexvary/update.lock
     flock -n 8 || update_error 'Another signed update is running.'
   fi
-  [[ "$(tr -d '[:space:]' </etc/nexvary/installed_revision)" == "$INSTALLED_REVISION" ]] ||
+  trusted_update_file "$INSTALLED_MARKER" || update_error 'The installed revision marker is unsafe.'
+  [[ "$(tr -d '[:space:]' <"$INSTALLED_MARKER")" == "$INSTALLED_REVISION" ]] ||
     update_error 'The installed revision changed before the signed update acquired its lock.'
 
   cp -- "$MANIFEST_PATH" "$WORK_DIR/release.manifest"
@@ -235,6 +243,10 @@ if $CHECK_ONLY; then
   exit 0
 fi
 
+if $MANAGED_FUSIONPBX && [[ ! -f "$WORK_DIR/bundle/installer/managed-update.py" || -L "$WORK_DIR/bundle/installer/managed-update.py" ]]; then
+  update_error 'The signed bundle does not contain the managed updater.'
+fi
+
 LOG=$(mktemp "/var/log/nexvary-update-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
 exec > >(tee -a "$LOG") 2>&1
 
@@ -246,6 +258,11 @@ if $SIGNED_UPDATE; then
   mv -f -- "$sequence_stage" "$UPDATE_SEQUENCE"
   sequence_stage=''
   printf '[INFO] Verified publisher signature and admitted release sequence %s.\n' "$sequence"
+fi
+
+if $MANAGED_FUSIONPBX; then
+  python3 -I "$WORK_DIR/bundle/installer/managed-update.py" upgrade --source "$UPGRADE_FROM" --target "$target_revision"
+  exit
 fi
 
 # ── Build installer argument list ─────────────────────────────────────────────

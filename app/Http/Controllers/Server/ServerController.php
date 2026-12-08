@@ -76,13 +76,6 @@ class ServerController extends Controller
         ]);
     }
 
-    public function email(): Response
-    {
-        return Inertia::render('Settings/Email', [
-            'fusionPbx' => PbxMode::fusionPbx(),
-        ]);
-    }
-
     private function serviceAvailability(bool $pbxConnected): array
     {
         $pgOk = false;

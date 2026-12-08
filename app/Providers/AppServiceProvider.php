@@ -47,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Installation::load();
+        \App\Services\Mail\ManagedSmtp::apply();
         \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(
             fn (User $user, string $token) => rtrim(config('app.url'), '/').route(
                 'password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], absolute: false,

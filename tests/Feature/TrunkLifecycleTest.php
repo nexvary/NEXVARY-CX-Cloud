@@ -786,3 +786,20 @@ it('observes gateway outages and successful connections without a signed-in tena
         File::deleteDirectory($temporary);
     }
 });
+
+it('fills documented defaults server-side without silently registering a new gateway', function () {
+    [$tenant, $user] = makeTrunkAdmin();
+    [$pbx, $config] = mockPbxServices();
+    $config->shouldNotReceive('writeTrunkConfig');
+    $this->actingAs($user)->post('/pbx/trunks', [
+        'name' => 'Telnyx lab draft', 'preset_key' => 'telnyx', 'auth_mode' => 'credential',
+        'username' => 'lab', 'sip_password' => 'fixture-only', 'preset_version' => 'spoofed',
+    ])->assertRedirect('/pbx/trunks');
+    $this->assertDatabaseHas('trunks', [
+        'tenant_id' => $tenant->id, 'name' => 'Telnyx lab draft', 'sip_host' => 'sip.telnyx.com',
+        'preset_version' => \App\Data\SipProviderPresets::VERSION, 'transport' => 'tls', 'enabled' => false,
+    ]);
+    $this->postJson('/pbx/trunks', [
+        'name' => 'Invalid mode', 'preset_key' => 'telnyx', 'auth_mode' => 'ip_acl',
+    ])->assertUnprocessable()->assertJsonValidationErrors('auth_mode');
+});

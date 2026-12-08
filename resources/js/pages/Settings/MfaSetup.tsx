@@ -10,10 +10,12 @@ interface Props {
     enrolled: boolean;
     replacing: boolean;
     can_replace: boolean;
+    can_disable: boolean;
 }
 
-export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can_replace }: Props) {
-    const { t } = useTranslation();
+export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can_replace, can_disable }: Props) {
+    const { t, i18n } = useTranslation();
+    const ar = i18n.resolvedLanguage === 'ar';
     const [showSecret, setShowSecret] = useState(false);
     const { data, setData, post, processing, errors } = useForm({ code: '' });
 
@@ -75,7 +77,7 @@ export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can
                             )}
                         </div>
 
-                        <div className="nx-card p-6 space-y-4">
+                        {can_disable ? <div className="nx-card p-6 space-y-4">
                             <h2 className="text-sm font-semibold" style={{ color: 'var(--nx-error)' }}>{t('mfa_settings.disable')}</h2>
                             <p className="text-sm text-nx-secondary">
                                 {t('mfa_settings.disable_help')}
@@ -123,7 +125,9 @@ export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can
                                     {t('mfa_settings.disable')}
                                 </button>
                             </form>
-                        </div>
+                        </div> : <p className="nx-card p-4 text-sm text-nx-secondary">{ar
+                            ? 'المصادقة الثنائية إلزامية لحسابات إدارة المنصة. استخدم رمز الاسترداد لاستبدال تطبيق المصادقة عند الحاجة.'
+                            : 'Two-factor authentication is required for platform administrators. Use a recovery code to replace your authenticator if needed.'}</p>}
                     </>
                 ) : (
                     /* ── Enrollment flow ────────────────────────────────── */
