@@ -5,10 +5,12 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 test "$EUID" -eq 0
 [[ "$#" -ge 1 && "$#" -le 3 ]]
-install -d -o root -g root -m 0755 /run/lock
-telephony_lock=/run/lock/nexvary-cx-telephony.lock
+install -d -o root -g root -m 0750 /run/nexvary
+[[ ! -L /run/nexvary && "$(stat -c '%u:%g:%a' /run/nexvary)" == '0:0:750' ]]
+telephony_lock=/run/nexvary/telephony.lock
 [[ ! -L "$telephony_lock" ]]
 exec 9>>"$telephony_lock"
+[[ "$(stat -c '%u:%g:%a' "$telephony_lock")" == '0:0:600' ]]
 flock -n 9 || {
   printf 'Another CX telephony operation is already running.\n' >&2
   exit 75

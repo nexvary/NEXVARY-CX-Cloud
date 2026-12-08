@@ -28,6 +28,8 @@ SNAPSHOT = re.compile(r'\.nexvary-cx-update-[a-z0-9_]{8}')
 STAGE = re.compile(r'\.nexvary-cx-stage-[a-z0-9_]{8}')
 SWITCH_RECORD = 'pending-switch.json'
 BACKUP_RECIPIENT = Path('/etc/nexvary/backup-recipient.pem')
+LOCK_DIRECTORY = Path('/run/nexvary')
+LOCK_PATH = LOCK_DIRECTORY / 'telephony.lock'
 
 
 def require(condition, message):
@@ -395,7 +397,23 @@ def main():
     require(os.geteuid() == 0, 'Run the authorized updater using sudo.')
     # Serialize application swaps with FusionPBX runtime provisioning so the
     # broker never loads an application tree while it is being replaced.
-    with os.fdopen(os.open('/run/lock/nexvary-cx-telephony.lock', os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as lock:
+    try:
+        LOCK_DIRECTORY.mkdir(mode=0o750)
+    except FileExistsError:
+        pass
+    lock_directory_status = LOCK_DIRECTORY.lstat()
+    require(stat.S_ISDIR(lock_directory_status.st_mode) and lock_directory_status.st_uid == 0
+            and not lock_directory_status.st_mode & 0o022,
+            'The managed update lock directory is unsafe.')
+    lock_fd = os.open(LOCK_PATH, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(lock_fd, 'r+b') as lock:
+        lock_status = os.fstat(lock.fileno())
+        lock_path_status = LOCK_PATH.lstat()
+        require(stat.S_ISREG(lock_status.st_mode) and lock_status.st_uid == 0
+                and not lock_status.st_mode & 0o077
+                and not stat.S_ISLNK(lock_path_status.st_mode)
+                and (lock_status.st_dev, lock_status.st_ino) == (lock_path_status.st_dev, lock_path_status.st_ino),
+                'The managed update lock file is unsafe.')
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:

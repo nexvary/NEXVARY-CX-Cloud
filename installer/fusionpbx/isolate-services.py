@@ -22,7 +22,7 @@ SOFIA_KEY = POLICY / "fusionpbx-sofia.key"
 OUTBOUND = POLICY / "fusionpbx-outbound.conf"
 FUSIONPBX_CONFIG = Path("/etc/fusionpbx/config.conf")
 FUSIONPBX_CACHES = (Path("/var/cache/fusionpbx"), Path("/var/lib/fusionpbx/cache"))
-LOCK_PATH = Path("/run/lock/nexvary-cx-telephony.lock")
+LOCK_PATH = Path("/run/nexvary/telephony.lock")
 
 
 def command(args, *, check=True):
@@ -231,15 +231,30 @@ def write_atomic(path, content, mode=0o644, uid=0, gid=0):
 
 
 def acquire_operation_lock():
-    if os.environ.get("NEXVARY_CX_TELEPHONY_LOCK_HELD") == "1":
-        inherited = os.fstat(9)
+    lock_directory = LOCK_PATH.parent
+    try:
+        lock_directory.mkdir(mode=0o750)
+    except FileExistsError:
+        pass
+    directory_status = lock_directory.lstat()
+    if not stat.S_ISDIR(directory_status.st_mode) or directory_status.st_uid != 0 \
+            or directory_status.st_mode & 0o022:
+        raise RuntimeError("The telephony lock directory is unsafe.")
+
+    def validate_lock(fd):
+        opened = os.fstat(fd)
         expected = LOCK_PATH.lstat()
-        if stat.S_ISLNK(expected.st_mode) or (inherited.st_dev, inherited.st_ino) != (expected.st_dev, expected.st_ino):
-            raise RuntimeError("The inherited telephony lock is invalid.")
+        if not stat.S_ISREG(opened.st_mode) or opened.st_uid != 0 or opened.st_mode & 0o077 \
+                or stat.S_ISLNK(expected.st_mode) or (opened.st_dev, opened.st_ino) != (expected.st_dev, expected.st_ino):
+            raise RuntimeError("The telephony lock file is unsafe.")
+
+    if os.environ.get("NEXVARY_CX_TELEPHONY_LOCK_HELD") == "1":
+        validate_lock(9)
         fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return 9, False
-    fd = os.open(LOCK_PATH, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    fd = os.open(LOCK_PATH, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
+        validate_lock(fd)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except Exception:
         os.close(fd)

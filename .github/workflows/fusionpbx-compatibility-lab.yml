@@ -78,7 +78,9 @@ jobs:
             systemctl is-active --quiet postgresql
             lab_workspace=/tmp/nexvary-cx-lab
             mkdir -p "$lab_workspace/installer/fusionpbx" "$lab_workspace/scripts/tests"
+            mkdir -p "$lab_workspace/installer"
             cp /workspace/installer/fusionpbx/isolate-services.py /workspace/installer/fusionpbx/provision-runtime.py "$lab_workspace/installer/fusionpbx/"
+            cp /workspace/installer/managed-update.py "$lab_workspace/installer/managed-update.py"
             cp /workspace/scripts/tests/test_fusionpbx_compatibility.py /workspace/scripts/tests/fusionpbx-generator-regeneration.php "$lab_workspace/scripts/tests/"
             python3 -m py_compile "$lab_workspace/installer/fusionpbx/isolate-services.py" "$lab_workspace/installer/fusionpbx/provision-runtime.py"
             cd "$lab_workspace" && python3 -m unittest discover -s scripts/tests -p test_fusionpbx_compatibility.py
@@ -248,5 +250,21 @@ jobs:
             kill "$app_pid" 2>/dev/null || true
             wait "$app_launcher_pid" 2>/dev/null || true
             rm -f /tmp/cx-app-fixture.pid
+            exec 9>>/run/nexvary/telephony.lock
+            flock -n 9
+            if python3 -I /tmp/nexvary-cx-lab/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved; then
+              echo "FAIL: the isolator ignored the shared operation lock." >&2
+              exit 1
+            fi
+            if python3 -I /tmp/nexvary-cx-lab/installer/fusionpbx/provision-runtime.py www-data; then
+              echo "FAIL: runtime provisioning ignored the shared operation lock." >&2
+              exit 1
+            fi
+            if python3 -I /tmp/nexvary-cx-lab/installer/managed-update.py recover --snapshot /tmp/nonexistent-cx-snapshot; then
+              echo "FAIL: managed updates ignored the shared operation lock." >&2
+              exit 1
+            fi
+            flock -u 9
+            exec 9>&-
             echo "PASS Debian 13 matched stack and service-isolation checks"
           '
