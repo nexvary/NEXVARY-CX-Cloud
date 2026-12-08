@@ -180,11 +180,24 @@ jobs:
             test "$(stat -c "%u:%g:%a" /etc/nexvary/fusionpbx-sofia.key)" = "$prior_key"
             test "$(getfacl --absolute-names /var/cache /var/lib/fusionpbx; getfacl -R --absolute-names /var/cache/fusionpbx /var/lib/fusionpbx/cache)" = "$prior_cache_acl"
             test ! -e /etc/systemd/system/freeswitch.service.d/90-nexvary-identity.conf
+            wait_for_freeswitch_identity() {
+              expected_uid="$(id -u nexvary-freeswitch)"
+              for attempt in $(seq 1 100); do
+                service_state="$(systemctl is-active freeswitch.service 2>/dev/null || true)"
+                service_pid="$(systemctl show -p MainPID --value freeswitch.service 2>/dev/null || true)"
+                if [[ "$service_state" == active && "$service_pid" =~ ^[1-9][0-9]*$ ]] \
+                    && [[ "$(stat -c %u "/proc/$service_pid" 2>/dev/null || true)" == "$expected_uid" ]]; then
+                  return 0
+                fi
+                sleep 0.1
+              done
+              echo "FAIL: FreeSWITCH did not settle as nexvary-freeswitch (state=${service_state:-unknown}, pid=${service_pid:-none})." >&2
+              return 1
+            }
             python3 -I /tmp/nexvary-cx-lab/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved
-            systemctl is-active --quiet freeswitch.service
-            test "$(stat -c %u /proc/$(systemctl show -p MainPID --value freeswitch.service))" = "$(id -u nexvary-freeswitch)"
+            wait_for_freeswitch_identity
             systemctl restart freeswitch.service
-            test "$(stat -c %u /proc/$(systemctl show -p MainPID --value freeswitch.service))" = "$(id -u nexvary-freeswitch)"
+            wait_for_freeswitch_identity
             runuser -u nexvary-freeswitch -- test -r /etc/nexvary/fusionpbx-sofia.key
             if runuser -u nexvary-cx-fusionpbx -- cat /etc/nexvary/fusionpbx-sofia.key >/dev/null 2>&1; then
               echo "FAIL: the broker read the private Sofia key after identity isolation." >&2
