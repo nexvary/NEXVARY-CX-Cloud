@@ -38,6 +38,22 @@ class FusionPbxCompatibilityTest(unittest.TestCase):
         self.assertNotIn(secret.encode(), template)
         self.assertIn(b"/etc/nexvary/fusionpbx-cdr.xml", template)
 
+    def test_pins_the_fusionpbx_writer_scope_fix_and_is_idempotent(self):
+        source = (
+            b"if (!function_exists('xml_cdr_conf_xml')) {"
+            b"function xml_cdr_conf_xml() {"
+            b'$fout = fopen($switch_configuration_dir . "/autoload_configs/xml_cdr.conf.xml","w");'
+            b"}"
+            b"if (!function_exists('save_sip_profile_xml')) {"
+        )
+        patched = runtime.fusionpbx_generator_source(source)
+        self.assertIn(b"function xml_cdr_conf_xml() {\\n\\t\\tglobal $settings;", patched)
+        self.assertEqual(runtime.fusionpbx_generator_source(patched), patched)
+
+    def test_rejects_unqualified_fusionpbx_generator_source(self):
+        with self.assertRaises(RuntimeError):
+            runtime.fusionpbx_generator_source(b"<?php function xml_cdr_conf_xml() {} ?>")
+
     def test_module_prerequisite_is_idempotent_and_leaves_native_modules_untouched(self):
         initial = runtime.preload_config(None)
         repeated = runtime.preload_config(initial)
