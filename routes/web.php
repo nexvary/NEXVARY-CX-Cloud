@@ -82,6 +82,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::get('/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
     Route::post('/profile/avatar', [ProfileController::class, 'saveAvatar'])
         ->middleware('throttle:6,1,profile-avatar:')->name('profile.avatar.save');
+    Route::patch('/profile/session-policy', [ProfileController::class, 'sessionPolicy'])
+        ->middleware('throttle:4,1,owner-session-policy:')->name('profile.session-policy');
     Route::delete('/profile/sessions/{session}', [ProfileController::class, 'revoke'])
         ->whereUuid('session')->middleware('throttle:12,1,account-session:')->name('profile.sessions.revoke');
     Route::get('/settings/clock', [OperationsController::class, 'clock'])->middleware('throttle:30,1,server-clock:')->name('settings.clock');

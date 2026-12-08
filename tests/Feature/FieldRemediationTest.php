@@ -112,13 +112,14 @@ it('restricts managed PBX email preferences to the stepped-up owner', function (
     [$owner, $code] = fieldOwner();
     $administrator = User::factory()->create(['tenant_id' => null]);
     $administrator->assignRole(Role::findOrCreate('superadmin', 'web'));
-    $settings = ['outages' => true, 'recoveries' => false, 'password' => 'field-example-owner-password', 'code' => $code];
+    $settings = ['outages' => true, 'recoveries' => false, 'security' => true, 'password' => 'field-example-owner-password', 'code' => $code];
     $this->actingAs($administrator)->putJson('/email/notifications', $settings)->assertForbidden();
     $this->actingAs($owner)->putJson('/email/notifications', array_replace($settings, ['password' => 'incorrect']))
         ->assertUnprocessable()->assertJsonValidationErrors('password');
     $this->put('/email/notifications', $settings)->assertRedirect('/email');
     $this->get('/email')->assertInertia(fn (Assert $page) => $page->component('Settings/Email')
-        ->where('pbxNotifications', ['outages' => true, 'recoveries' => false]));
+        ->where('pbxNotifications', ['outages' => true, 'recoveries' => false, 'security' => true]));
+    expect(\App\Services\PBX\FraudAlertDelivery::recipient())->toBe($owner->email);
     $this->assertDatabaseHas('audit_logs', ['action' => 'email.pbx_notifications.configured', 'user_id' => $owner->id]);
 });
 
@@ -149,4 +150,18 @@ it('retries PBX service email once and keeps the receipt across scheduler invoca
     (new \App\Services\Mail\PbxHealthNotifications)->dispatch($monitor);
     $this->travel(10)->minutes();
     (new \App\Services\Mail\PbxHealthNotifications)->dispatch($monitor);
+});
+
+it('applies the owner-configured idle limit to tracked browser devices', function () {
+    [$owner, $code] = fieldOwner();
+    $this->actingAs($owner)->patch('/profile/session-policy', [
+        'minutes' => 15, 'password' => 'field-example-owner-password', 'code' => $code,
+    ])->assertRedirect('/profile');
+    $this->assertDatabaseHas('audit_logs', ['action' => 'account.session.policy_updated', 'user_id' => $owner->id]);
+    $device = (string) \Illuminate\Support\Str::uuid();
+    DB::table('platform_browser_sessions')->insert([
+        'id' => $device, 'user_id' => $owner->id, 'device' => 'Idle fixture',
+        'generation' => 0, 'last_seen_at' => now()->subMinutes(16),
+    ]);
+    $this->withSession(['platform_browser_session' => $device])->getJson('/profile')->assertUnauthorized();
 });

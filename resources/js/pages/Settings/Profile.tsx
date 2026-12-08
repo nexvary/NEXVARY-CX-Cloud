@@ -6,12 +6,13 @@ import { AccountSecurity, type RoleDefinition, type SecurityRecord } from '@/com
 import { ProductIcon } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
-export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabled }: {
+export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabled, sessionPolicy }: {
     identity: { name: string; email: string; locale: string; timezone: string | null };
     avatarUrl: string | null;
     sessions: SecurityRecord[];
     roles: RoleDefinition[];
     mfaEnabled: boolean;
+    sessionPolicy: { minutes: number; options: number[] } | null;
 }) {
     const { i18n, t } = useTranslation();
     const ar = i18n.resolvedLanguage === 'ar';
@@ -22,6 +23,7 @@ export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabl
         timezone: identity.timezone ?? 'UTC',
     });
     const password = useForm({ current_password: '', password: '', password_confirmation: '', code: '' });
+    const idle = useForm({ minutes: sessionPolicy?.minutes ?? 0, password: '', code: '' });
     const avatar = useForm<{ avatar: File | null }>({ avatar: null });
     const avatarInput = useRef<HTMLInputElement>(null);
     const timeZones = [...new Set([identity.timezone ?? 'UTC', 'UTC', 'Africa/Cairo',
@@ -114,6 +116,31 @@ export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabl
                     </label>}
                     <button type="submit" className="nx-btn-primary justify-self-start" disabled={password.processing}>{ar ? 'تغيير كلمة المرور' : 'Change password'}</button>
                 </form>
+                {sessionPolicy && <form className="nx-card grid gap-3 p-5" onSubmit={event => {
+                    event.preventDefault();
+                    idle.patch('/profile/session-policy', { preserveScroll: true, onFinish: () => idle.reset('password', 'code') });
+                }}>
+                    <h2 className="font-semibold">{ar ? 'انتهاء جلسات إدارة المنصة' : 'Platform administrator session expiry'}</h2>
+                    <label>{ar ? 'مهلة الخمول بالدقائق' : 'Idle timeout in minutes'}
+                        <select className="nx-input block" value={idle.data.minutes} onChange={event => idle.setData('minutes', Number(event.target.value))}>
+                            {sessionPolicy.options.map(minutes => <option key={minutes} value={minutes}>{minutes}</option>)}
+                        </select>
+                    </label>
+                    {idle.errors.minutes && <p role="alert">{idle.errors.minutes}</p>}
+                    <label>{ar ? 'كلمة المرور الحالية' : 'Current password'}
+                        <input className="nx-input block" type="password" autoComplete="current-password" required
+                            value={idle.data.password} onChange={event => idle.setData('password', event.target.value)} />
+                    </label>
+                    {idle.errors.password && <p role="alert">{idle.errors.password}</p>}
+                    <label>{ar ? 'رمز المصادقة' : 'Authenticator code'}
+                        <input className="nx-input block" inputMode="numeric" autoComplete="one-time-code" required
+                            value={idle.data.code} onChange={event => idle.setData('code', event.target.value)} />
+                    </label>
+                    {idle.errors.code && <p role="alert">{idle.errors.code}</p>}
+                    <button className="nx-btn-primary justify-self-start" type="submit" disabled={idle.processing}>
+                        {ar ? 'احفظ مهلة الجلسة' : 'Save session timeout'}
+                    </button>
+                </form>}
                 <AccountSecurity locale={ar ? 'ar' : 'en'} records={sessions} roles={roles} revoke={revoke} />
             </div>
         </AppLayout>

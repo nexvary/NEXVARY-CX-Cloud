@@ -17,7 +17,7 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
     canTest: boolean;
     allowedHosts: string[];
     settings: SmtpSettings | null;
-    pbxNotifications: { outages: boolean; recoveries: boolean } | null;
+    pbxNotifications: { outages: boolean; recoveries: boolean; security: boolean } | null;
     attempts: { id: string; action: string; created_at: string }[];
 }) {
     const ar = usePage().props.locale === 'ar';
@@ -47,6 +47,7 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
     });
     const notifications = useForm({
         outages: pbxNotifications?.outages ?? false, recoveries: pbxNotifications?.recoveries ?? false,
+        security: pbxNotifications?.security ?? false,
         password: '', code: '',
     });
     const stepUpFields = [
@@ -147,6 +148,11 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                             <input type="checkbox" checked={notifications.data.recoveries}
                                 onChange={event => notifications.setData('recoveries', event.target.checked)} />
                             {ar ? 'استعادة الخدمة' : 'Service recoveries'}
+                        </label>
+                        <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={notifications.data.security}
+                                onChange={event => notifications.setData('security', event.target.checked)} />
+                            {ar ? 'تنبيهات رفض المكالمات وفق سياسة الأمان' : 'Call policy denial alerts'}
                         </label>
                         {stepUpFields.map(([key, label, type]) => <label className="block" key={key}>{label}
                             <input className="nx-input" type={type} value={notifications.data[key]} required

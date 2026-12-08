@@ -9,6 +9,32 @@ use Illuminate\Support\Str;
 
 class PlatformBrowserSession
 {
+    private const POLICY = 'platform.browser_session_idle_minutes';
+
+    public static function idleMinutes(): int
+    {
+        $maximum = max(1, (int) config('session.lifetime'));
+        $stored = DB::table('organization_settings')->where('key', self::POLICY)->value('value');
+
+        return is_numeric($stored) ? min($maximum, max(1, (int) $stored)) : $maximum;
+    }
+
+    public static function idleOptions(): array
+    {
+        $maximum = max(1, (int) config('session.lifetime'));
+        $options = array_filter([15, 30, 60, 120, 240], static fn (int $minutes): bool => $minutes < $maximum);
+
+        return [...$options, $maximum];
+    }
+
+    public static function setIdleMinutes(int $minutes): void
+    {
+        DB::table('organization_settings')->upsert([[
+            'id' => Str::uuid(), 'key' => self::POLICY, 'value' => (string) $minutes,
+            'type' => 'integer', 'group' => 'security', 'created_at' => now(), 'updated_at' => now(),
+        ]], ['key'], ['value', 'updated_at']);
+    }
+
     public static function begin(Request $request, User $user): void
     {
         if (!$user->isPlatformAdministrator()) {
@@ -36,7 +62,7 @@ class PlatformBrowserSession
             ->where('id', $request->session()->get('platform_browser_session'))
             ->where('user_id', $user->id)
             ->where('generation', $user->mfa_generation)
-            ->whereNull('revoked_at')
+            ->whereNull('revoked_at')->where('last_seen_at', '>', now()->subMinutes(self::idleMinutes()))
             ->update(['last_seen_at' => now()]) === 1;
     }
 

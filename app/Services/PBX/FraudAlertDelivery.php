@@ -2,7 +2,9 @@
 
 namespace App\Services\PBX;
 
+use App\Models\User;
 use App\Services\Mail\ManagedSmtp;
+use App\Services\Mail\PbxHealthNotifications;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -15,6 +17,13 @@ final class FraudAlertDelivery
     public static function recipient(): ?string
     {
         $configured = config('nexvary.fraud_alert_recipient');
+        if (PbxMode::fusionPbx()) {
+            $preferences = PbxHealthNotifications::preference();
+            if (array_key_exists('security', $preferences)) {
+                $owner = $preferences['security'] ? User::query()->where('active', true)->find($preferences['owner']) : null;
+                $configured = $owner?->isSystemOwner() ? $owner->email : null;
+            }
+        }
 
         return is_string($configured) && filter_var($configured, FILTER_VALIDATE_EMAIL) ? $configured : null;
     }

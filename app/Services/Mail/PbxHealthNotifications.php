@@ -22,12 +22,17 @@ final class PbxHealthNotifications
         return self::read(self::PREFERENCE);
     }
 
-    public static function configure(User $user, bool $outages, bool $recoveries): void
+    public static function configure(User $user, bool $outages, bool $recoveries, ?bool $security = null): void
     {
-        self::write(self::PREFERENCE, [
+        $previous = self::preference();
+        $settings = [
             'owner' => $user->id, 'outages' => $outages, 'recoveries' => $recoveries,
             'changed_at' => now()->toIso8601String(),
-        ]);
+        ];
+        if ($security !== null || array_key_exists('security', $previous)) {
+            $settings['security'] = $security ?? $previous['security'];
+        }
+        self::write(self::PREFERENCE, $settings);
     }
 
     public function dispatch(PbxServiceMonitor $monitor): void

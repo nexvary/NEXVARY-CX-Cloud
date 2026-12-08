@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\PlatformBrowserSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,9 +28,11 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $current = $request->session()->get('platform_browser_session');
-        $sessions = $user->isPlatformAdministrator()
+        $idle = $user->isPlatformAdministrator() ? PlatformBrowserSession::idleMinutes() : null;
+        $sessions = $idle !== null
             ? DB::table('platform_browser_sessions')->where('user_id', $user->id)
                 ->where('generation', $user->mfa_generation)->whereNull('revoked_at')
+                ->where('last_seen_at', '>', now()->subMinutes($idle))
                 ->latest('last_seen_at')->limit(20)->get(['id', 'device', 'last_seen_at'])
                 ->map(static fn ($row) => [
                     'id' => $row->id, 'label' => $row->device, 'detail' => $row->last_seen_at,
@@ -46,6 +50,8 @@ class ProfileController extends Controller
                 : null,
             'mfaEnabled' => (bool) $user->mfa_enabled,
             'sessions' => $sessions,
+            'sessionPolicy' => $user->isSystemOwner() && $user->mfa_enabled
+                ? ['minutes' => $idle, 'options' => PlatformBrowserSession::idleOptions()] : null,
             'roles' => $user->roles()->with('permissions')->get()->map(static fn ($role) => [
                 'id' => (string) $role->id, 'label' => $role->name, 'capabilities' => $role->permissions->pluck('name'),
             ]),
@@ -108,6 +114,30 @@ class ProfileController extends Controller
         $request->session()->regenerateToken();
 
         return to_route('login')->with('success', __('profile.password_changed'));
+    }
+
+    public function sessionPolicy(Request $request, Google2FA $totp): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isSystemOwner() && $user->mfa_enabled && filled($user->mfa_secret), 403);
+        $data = $request->validate([
+            'minutes' => ['required', 'integer', Rule::in(PlatformBrowserSession::idleOptions())],
+            'password' => ['required', 'current_password'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        if (!$totp->verifyKey(Crypt::decryptString($user->mfa_secret), $data['code'])) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
+        DB::transaction(function () use ($request, $user, $data) {
+            PlatformBrowserSession::setIdleMinutes((int) $data['minutes']);
+            DB::table('audit_logs')->insert([
+                'id' => Str::uuid(), 'user_id' => $user->id, 'action' => 'account.session.policy_updated',
+                'new_values' => json_encode(['idle_minutes' => (int) $data['minutes']], JSON_THROW_ON_ERROR),
+                'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+
+        return to_route('profile')->with('success', __('profile.saved'));
     }
 
     public function avatar(Request $request): StreamedResponse

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Services\Mail\ManagedSmtp;
 use App\Services\Mail\PbxHealthNotifications;
+use App\Services\PBX\FraudAlertDelivery;
 use App\Services\PBX\PbxMode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +33,8 @@ class EmailController extends Controller
         $preferences = $owner && PbxMode::fusionPbx() ? PbxHealthNotifications::preference() : null;
         if ($preferences !== null) {
             $preferences = ['outages' => (bool) ($preferences['outages'] ?? false),
-                'recoveries' => (bool) ($preferences['recoveries'] ?? false)];
+                'recoveries' => (bool) ($preferences['recoveries'] ?? false),
+                'security' => FraudAlertDelivery::recipient() !== null];
         }
 
         return Inertia::render('Settings/Email', [
@@ -89,12 +91,14 @@ class EmailController extends Controller
         $data = $request->validate([
             'outages' => ['required', 'boolean'],
             'recoveries' => ['required', 'boolean'],
+            'security' => ['sometimes', 'boolean'],
             'password' => ['required', 'current_password'],
             'code' => ['required', 'digits:6'],
         ]);
         $this->verifyAuthenticator($request, $data['code']);
         DB::transaction(function () use ($request, $data) {
-            PbxHealthNotifications::configure($request->user(), (bool) $data['outages'], (bool) $data['recoveries']);
+            PbxHealthNotifications::configure($request->user(), (bool) $data['outages'], (bool) $data['recoveries'],
+                isset($data['security']) ? (bool) $data['security'] : null);
             $this->audit($request, 'email.pbx_notifications.configured');
         });
 
