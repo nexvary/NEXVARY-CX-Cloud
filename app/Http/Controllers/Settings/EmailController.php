@@ -34,7 +34,11 @@ class EmailController extends Controller
             'allowedHosts' => $owner ? ManagedSmtp::hosts() : [],
             'settings' => $settings,
             'attempts' => $owner ? DB::table('audit_logs')->whereNull('tenant_id')
-                ->whereIn('action', ['email.test.accepted', 'email.test.failed', 'email.connection.accepted', 'email.connection.failed'])
+                ->whereIn('action', [
+                    'email.test.accepted', 'email.test.failed', 'email.connection.accepted', 'email.connection.failed',
+                    'email.account_recovery.transport_completed', 'email.account_recovery.failed',
+                    'email.account_recovery.transport_unavailable', 'email.account_recovery.discarded',
+                ])
                 ->latest()->limit(10)->get(['id', 'action', 'created_at']) : [],
         ]);
     }

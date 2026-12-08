@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Jobs\SendAccountRecoveryMail;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -216,17 +218,16 @@ class PlatformAdministratorController
 
     private function requireMail(): void
     {
-        $transport = config('mail.mailers.'.config('mail.default').'.transport');
         if (parse_url((string) config('app.url'), PHP_URL_SCHEME) !== 'https'
-            || !in_array($transport, ['smtp', 'ses', 'ses-v2', 'postmark', 'resend', 'sendmail'], true)) {
+            || !SendAccountRecoveryMail::transportConfigured()) {
             throw ValidationException::withMessages(['email' => __('platform_admin.mail_unavailable')]);
         }
     }
 
-    private function deliver(User $target, string $token): RedirectResponse
+    private function deliver(User $target, #[\SensitiveParameter] string $token): RedirectResponse
     {
         try {
-            $target->sendPasswordResetNotification($token);
+            Bus::dispatch(new SendAccountRecoveryMail($target->id, $token));
         } catch (\Throwable $error) {
             logger()->warning('Platform administrator email failed', ['exception' => $error::class]);
 

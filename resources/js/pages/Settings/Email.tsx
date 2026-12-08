@@ -21,6 +21,16 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
 }) {
     const ar = usePage().props.locale === 'ar';
     const title = ar ? 'إشعارات البريد الإلكتروني' : 'Email notifications';
+    const attemptLabels: Record<string, string> = {
+        'email.connection.accepted': ar ? 'نجح اتصال SMTP' : 'Connection succeeded',
+        'email.connection.failed': ar ? 'أخفق اتصال SMTP' : 'Connection failed',
+        'email.test.accepted': ar ? 'قبل SMTP رسالة الاختبار' : 'SMTP accepted the test message',
+        'email.test.failed': ar ? 'أخفقت رسالة الاختبار' : 'Test submission failed',
+        'email.account_recovery.transport_completed': ar ? 'عالج مزوّد البريد رسالة استرداد الحساب' : 'Mail transport processed account recovery',
+        'email.account_recovery.failed': ar ? 'أخفق إرسال رسالة استرداد الحساب' : 'Account recovery mail failed',
+        'email.account_recovery.transport_unavailable': ar ? 'خدمة البريد غير متاحة لرسالة استرداد الحساب' : 'Account recovery mail transport unavailable',
+        'email.account_recovery.discarded': ar ? 'انتهت صلاحية طلب الاسترداد أو استُبدل' : 'Account recovery request expired or was superseded',
+    };
     const form = useForm({ password: '', operation: 'send' });
     const smtp = useForm({
         host: settings?.host ?? allowedHosts[0] ?? '',
@@ -112,13 +122,10 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                     </form>
                 </section>}
                 {attempts.length > 0 && <section className="nx-card p-5 space-y-3">
-                    <h2 className="font-semibold">{ar ? 'محاولات الاختبار الأخيرة' : 'Recent test attempts'}</h2>
+                    <h2 className="font-semibold">{ar ? 'نشاط البريد الأخير' : 'Recent email activity'}</h2>
                     <ul className="space-y-2">{attempts.map(attempt => <li key={attempt.id} className="flex flex-wrap gap-x-3">
                         <bdi>{attempt.created_at}</bdi>
-                        {attempt.action === 'email.connection.accepted' ? (ar ? 'نجح اتصال SMTP' : 'Connection succeeded')
-                            : attempt.action === 'email.connection.failed' ? (ar ? 'أخفق اتصال SMTP' : 'Connection failed')
-                            : attempt.action === 'email.test.accepted' ? (ar ? 'قبلها SMTP' : 'Accepted by SMTP')
-                            : (ar ? 'أخفقت محاولة الإرسال' : 'Submission failed')}
+                        {attemptLabels[attempt.action]}
                     </li>)}</ul>
                 </section>}
             </div>

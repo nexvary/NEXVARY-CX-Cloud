@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use DateTimeInterface;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,7 @@ use Laravel\Sanctum\NewAccessToken;
 use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Traits\HasRoles;
 
-class User extends Authenticatable
+class User extends Authenticatable implements HasLocalePreference
 {
     use HasFactory, HasUuids, HasRoles, Notifiable;
     use HasApiTokens { createToken as private issueSanctumToken; }
@@ -39,6 +40,11 @@ class User extends Authenticatable
             'mfa_recovery_codes' => 'array',
             'mfa_generation'     => 'integer',
         ];
+    }
+
+    public function preferredLocale(): string
+    {
+        return in_array($this->locale, ['ar', 'en'], true) ? $this->locale : config('app.fallback_locale');
     }
 
     public function tenantAccessGeneration(): ?int

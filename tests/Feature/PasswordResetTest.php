@@ -1,16 +1,18 @@
 <?php
 
+use App\Jobs\SendAccountRecoveryMail;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
-    config(['nexvary.installed' => true]);
+    config(['nexvary.installed' => true, 'mail.default' => 'smtp']);
 });
 
 // ── Forgot password ───────────────────────────────────────────────────────────
@@ -41,6 +43,34 @@ it('sends a password reset notification to a registered user', function () {
          ->assertRedirect();
 
     Notification::assertSentTo($user, ResetPassword::class);
+});
+
+it('queues the account recovery notification and discards replaced tokens', function () {
+    Queue::fake();
+    Notification::fake();
+    $user = User::factory()->create(['locale' => 'ar']);
+
+    $this->post('/forgot-password', ['email' => $user->email])->assertSessionHas('status');
+    $pending = Queue::pushed(SendAccountRecoveryMail::class)->sole();
+    expect($pending)->toBeInstanceOf(\Illuminate\Contracts\Queue\ShouldBeEncrypted::class);
+
+    Password::broker()->createToken($user);
+    $pending->handle();
+
+    Notification::assertNothingSent();
+    $this->assertDatabaseHas('audit_logs', [
+        'model_id' => $user->id, 'action' => 'email.account_recovery.discarded',
+    ]);
+});
+
+it('never sends an account recovery token through the log transport', function () {
+    config(['mail.default' => 'log']);
+    Queue::fake();
+    $user = User::factory()->create();
+
+    $this->post('/forgot-password', ['email' => $user->email])->assertSessionHas('status');
+    Queue::assertNothingPushed();
+    $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
 });
 
 it('POST /forgot-password rejects an invalid email format', function () {
