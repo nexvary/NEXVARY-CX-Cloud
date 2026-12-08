@@ -98,8 +98,14 @@ def migrate_status(php, archive):
         'migrate:status', '--pending=1', '--no-interaction', timeout=60, archive=archive)
 
 
+def wait_fpm_socket():
+    wait = runpy.run_path(str(Path(__file__).with_name('legacy-clean.py')))['wait_fpm_socket']
+    wait()
+
+
 def verify(domain, php, archive):
     run('systemctl', 'is-active', '--quiet', UNIT)
+    wait_fpm_socket()
     body = run('curl', '--disable', '--noproxy', '*', '--retry', '4', '--retry-connrefused',
                '--retry-max-time', '15', '--max-time', '6', '--fail', '--silent', '--show-error',
                '--resolve', f'{domain}:443:127.0.0.1', f'https://{domain}/api/health',
@@ -264,6 +270,17 @@ def recover(archive):
     finish_switch(archive)
 
 
+def record_recent_service_log(archive):
+    try:
+        output = run('journalctl', '--unit', UNIT, '--lines', '30', '--no-pager',
+                     '--output', 'short-iso', timeout=5)
+        with (archive / 'service-journal.log').open('a') as log:
+            log.write(output[-12000:])
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        # Preserve the original activation error when the journal is unavailable.
+        pass
+
+
 def switch(candidate, previous, domain, php, archive, database=None):
     label = 'runtime switch'
     begin_switch(archive, candidate, previous, domain, php)
@@ -280,6 +297,7 @@ def switch(candidate, previous, domain, php, archive, database=None):
         verify(domain, php, archive)
     except BaseException:
         print(f'Failure during {label}. Recovery directory: {archive}', file=sys.stderr)
+        record_recent_service_log(archive)
         previous_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
         try:
             recover(archive)

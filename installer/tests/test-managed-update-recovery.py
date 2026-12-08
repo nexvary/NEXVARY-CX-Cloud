@@ -45,6 +45,7 @@ class ManagedUpdateRecovery(unittest.TestCase):
         self.enterContext(patch.object(Path, 'stat', fixture_stat))
         self.service = self.enterContext(patch.object(updater, 'run'))
         self.health = self.enterContext(patch.object(updater, 'verify'))
+        self.enterContext(patch.object(updater, 'record_recent_service_log'))
         self.transfer_runtime = updater.transfer_runtime
         self.transfer = self.enterContext(patch.object(updater, 'transfer_runtime'))
 
@@ -145,15 +146,26 @@ class ManagedUpdateRecovery(unittest.TestCase):
 class ManagedActivationHealth(unittest.TestCase):
     def test_requires_cx_health_and_rejects_pending_migrations(self):
         archive = Path('/unused-fixture')
-        with patch.object(updater, 'run', side_effect=['', '{"status":"ok"}', 'No pending migrations']) as run:
+        with (patch.object(updater, 'wait_fpm_socket') as ready,
+              patch.object(updater, 'run', side_effect=['', '{"status":"ok"}', 'No pending migrations']) as run):
             updater.verify(DOMAIN, '8.4', archive)
             self.assertIn('--pending=1', run.call_args.args)
             self.assertIn('migrate:status', run.call_args.args)
+            ready.assert_called_once_with()
+
+    def test_stops_before_https_if_the_dedicated_socket_does_not_accept_connections(self):
+        archive = Path('/unused-fixture')
+        with (patch.object(updater, 'wait_fpm_socket', side_effect=RuntimeError('socket unavailable')),
+              patch.object(updater, 'run') as run):
+            with self.assertRaisesRegex(RuntimeError, 'socket unavailable'):
+                updater.verify(DOMAIN, '8.4', archive)
+            run.assert_called_once_with('systemctl', 'is-active', '--quiet', updater.UNIT)
 
     def test_rejects_wrong_site_even_if_https_responds(self):
         archive = Path('/unused-fixture')
         for body in ('<html>Another site</html>', '{"status":"unavailable"}', '[]'):
-            with self.subTest(body=body), patch.object(updater, 'run', side_effect=['', body]) as run:
+            with (self.subTest(body=body), patch.object(updater, 'wait_fpm_socket'),
+                  patch.object(updater, 'run', side_effect=['', body]) as run):
                 with self.assertRaisesRegex(RuntimeError, 'managed HTTPS endpoint'):
                     updater.verify(DOMAIN, '8.4', archive)
                 self.assertEqual(run.call_count, 2)
