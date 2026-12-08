@@ -2,9 +2,9 @@
 
 ## Decision
 
-**Engineering coverage is partial. Release readiness and field acceptance remain blocked.**
+**The laboratory upgrade is qualified for the exercised profile. Release readiness and field acceptance remain open.**
 The gateway write and native upgrade experiments below cover the matched
-field revisions. Managed routing and call continuity during the update
+field revisions. The remaining managed functionality and the field session
 remain release gates. PR #10 is the integration branch's draft review. The
 field host inventory confirmed the managed layout, active services, five
 FusionPBX table definitions and deployed CX revision. The field release was
@@ -155,13 +155,16 @@ An isolated FusionPBX 5.6.8 and PostgreSQL 16.16 test verified encrypted
 write, cross-domain denial, apply-failure compensation and deletion.
 FreeSWITCH 1.10.11 registered through the matched handler using the resolved
 credential, rejected an obsolete password and registered with its replacement.
+A logical gateway export held the sealed envelopes. Neither fixture password
+appeared in the export or in the retained FreeSWITCH logs.
 The opt-in CX HTTP fixture exercised create, activate, scoped status,
 cross-organization denial, rejection of an invalid update, deactivate
-and delete against the live broker and Sofia. A separately staged inbound
-dialplan and an outbound call through a generated gateway returned
-bidirectional PCMU in the isolated switch. CX management
-of inbound and outbound routing, organization isolation during routed calls,
-and call continuity during the native update have separate acceptance gates.
+and delete against the live broker and Sofia. The matched vendor dialplan
+loaded routes from PostgreSQL. Two inbound numbers reached their respective
+tenant contexts, and direct public calls to their local extensions returned
+404. A call in the first context bridged through its configured gateway with
+bidirectional PCMU. The second context could not use that route. CX route
+authoring and attribution of routed calls to CX CDRs remain open.
 
 The managed mail path now uses a separate encrypted job queue on a private
 Redis Unix socket, while the managed deployment's default queue remains
@@ -189,9 +192,15 @@ created after upgrade and new application storage. Forced interruption
 between the directory renames and after the new PHP-FPM worker answered
 HTTPS both recovered the original revision and preserved tenant state. An
 authenticated HTTPS owner then requested rollback through the owner UI, and
-the bounded runner restored the original revision. The target-profile
-rehearsal and the SIP media tests ran in separate labs. Acceptance still
-requires a routed call across an update with the managed switch attached.
+the bounded runner restored the original revision.
+
+A second native run attached FreeSWITCH 1.10.11 to the matched FusionPBX
+5.6.8 dialplan and PostgreSQL 16.16 in the same Debian 13 guest. It established
+a routed SIP call before submitting the signed `f8f8cbc` to `5c5d548`
+update through the owner operation runner. The same FreeSWITCH invocation
+survived. The isolated peer received 11,599 bidirectional PCMU echo frames
+over 288 seconds, with a maximum inter-frame gap of 0.313 seconds. The
+admitted release remained healthy over HTTPS after activation.
 
 ## Release and field acceptance
 

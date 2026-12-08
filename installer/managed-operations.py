@@ -150,7 +150,8 @@ def operate(action):
         if action == 'restart-cx':
             execute('systemctl', 'restart', APP_UNIT, timeout=90)
         if action == 'renew-certificate':
-            execute('certbot', 'renew', '--cert-name', domain, '--non-interactive', timeout=600)
+            execute('certbot', 'renew', '--cert-name', domain, '--non-interactive',
+                    '--no-random-sleep-on-renew', timeout=600)
         if action in {'reload-nginx', 'renew-certificate'}:
             execute('nginx', '-t')
             execute('systemctl', 'reload', 'nginx.service')

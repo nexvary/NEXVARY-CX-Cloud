@@ -126,7 +126,9 @@ and install root-owned files. PHP-FPM uses its dedicated account.
 The owner update operation reads the root-staged `release.tar.gz`,
 `release.manifest` and `release.sig` in `/etc/nexvary/owner-update`.
 The updater checks the installed revision, approved publisher key and
-release sequence. Renewal targets the site's Certbot certificate and
+release sequence. Refresh installed root-owned helpers from the approved
+bundle when the release changes them. Interactive renewal targets the site's
+Certbot certificate without Certbot's scheduled-renewal delay and
 reloads Nginx after testing its configuration. Restore reads
 `database.dump.p7m` and `recovery.key` from `/etc/nexvary/owner-restore`,
 a root-only inbox on an authorized recovery host. It authenticates the
