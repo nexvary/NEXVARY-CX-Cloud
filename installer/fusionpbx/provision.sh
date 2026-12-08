@@ -4,9 +4,46 @@ umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 test "$EUID" -eq 0
-[[ "$#" -eq 1 || ( "$#" -eq 2 && "$2" == --call-runtime ) ]]
+[[ "$#" -ge 1 && "$#" -le 3 ]]
 switch_group="$1"
 [[ "$switch_group" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent group "$switch_group" >/dev/null
+call_runtime=false
+maintenance_approved=false
+for option in "${@:2}"; do
+  case "$option" in
+    --call-runtime) call_runtime=true ;;
+    --maintenance-window-approved) maintenance_approved=true ;;
+    *) exit 64 ;;
+  esac
+done
+[[ "$maintenance_approved" == false || "$call_runtime" == true ]]
+[[ "$call_runtime" == false || "$maintenance_approved" == true ]] || {
+  echo 'The runtime identity transition requires an approved maintenance window.' >&2
+  exit 64
+}
+
+FS_USER=nexvary-freeswitch
+FS_GROUP=nexvary-freeswitch
+SECRET_GROUP=nexvary-cx-fs-secrets
+BROKER_USER=nexvary-cx-fusionpbx
+BROKER_GROUP=nexvary-cx-fusionpbx
+ensure_group() { getent group "$1" >/dev/null || groupadd --system "$1"; }
+ensure_user() {
+  local user="$1" group="$2" home="$3"
+  if ! id "$user" >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir "$home" --shell /usr/sbin/nologin --gid "$group" "$user"
+  fi
+  [[ "$(id -gn "$user")" == "$group" ]]
+}
+ensure_group "$FS_GROUP"
+ensure_group "$SECRET_GROUP"
+ensure_group "$BROKER_GROUP"
+ensure_user "$FS_USER" "$FS_GROUP" /var/lib/freeswitch
+ensure_user "$BROKER_USER" "$BROKER_GROUP" /var/lib/nexvary-cx-fusionpbx
+usermod --append --groups "$SECRET_GROUP" "$FS_USER"
+! id -Gn "$FS_USER" | tr ' ' '\n' | grep -qx www-data
+! id -Gn "$BROKER_USER" | tr ' ' '\n' | grep -qx "$SECRET_GROUP"
+
 source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 vendor_dir=/usr/share/freeswitch/scripts/app/xml_handler/resources/scripts/configuration
 upstream=55c4957cecada90801d0fdc020f1ea76889ff159f8df5951f4e91b0a18b02bde
@@ -31,12 +68,12 @@ if [[ ! -e "$key" && ! -e "$pub" && ! -L "$key" && ! -L "$pub" ]]; then
     if (file_put_contents($argv[1], base64_encode($pair)."\n") === false ||
         file_put_contents($argv[2], base64_encode(sodium_crypto_box_publickey($pair))."\n") === false) exit(1);
   ' "$key" "$pub"
-  chgrp "$switch_group" "$key"
+  chgrp "$SECRET_GROUP" "$key"
   chmod 0640 "$key"
   chmod 0644 "$pub"
 fi
 test -f "$key" && test ! -L "$key" && test -f "$pub" && test ! -L "$pub"
-for file in GatewayWriter.php InboundRouteWriter.php SofiaCredentialEnvelope.php gateway-broker.php sofia-credential.php sofia.conf.lua outbound.lua; do
+for file in GatewayWriter.php InboundRouteWriter.php SofiaCredentialEnvelope.php gateway-broker.php sofia-credential.php sofia.conf.lua outbound.lua isolate-services.py; do
   install -m 0644 "$source_dir/$file" "$installed/$file"
 done
 replacement="$(mktemp "$vendor_dir/.sofia.conf.XXXXXXXX")"
@@ -48,7 +85,8 @@ for unit in nexvary-cx-fusionpbx.socket nexvary-cx-fusionpbx@.service; do
 done
 systemctl daemon-reload
 systemctl enable --now nexvary-cx-fusionpbx.socket
-if [[ "${2:-}" == --call-runtime ]]; then
+if [[ "$call_runtime" == true ]]; then
   bash "$source_dir/../provision-managed-services.sh" notifications
-  python3 -I "$source_dir/provision-runtime.py" "$switch_group"
+  python3 -I "$source_dir/isolate-services.py" --apply --maintenance-window-approved
+  python3 -I "$source_dir/provision-runtime.py" "$switch_group" --maintenance-window-approved
 fi
