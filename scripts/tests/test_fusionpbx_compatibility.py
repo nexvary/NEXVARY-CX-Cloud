@@ -47,7 +47,8 @@ class FusionPbxCompatibilityTest(unittest.TestCase):
             b"if (!function_exists('save_sip_profile_xml')) {"
         )
         patched = runtime.fusionpbx_generator_source(source)
-        self.assertIn(b"function xml_cdr_conf_xml() {\\n\\t\\tglobal $settings;", patched)
+        expected = b"function xml_cdr_conf_xml() {" + bytes((10, 9, 9)) + b"global $settings;"
+        self.assertIn(expected, patched)
         self.assertEqual(runtime.fusionpbx_generator_source(patched), patched)
 
     def test_rejects_unqualified_fusionpbx_generator_source(self):
