@@ -195,6 +195,22 @@ def cdr_template(original):
     return text.encode()
 
 
+def fusionpbx_generator_source(original):
+    """Add the missing 5.6.8 global import without replacing its native writer."""
+    start = original.find(b"if (!function_exists('xml_cdr_conf_xml')) {")
+    end = original.find(b"if (!function_exists('save_sip_profile_xml')) {", start + 1)
+    if start < 0 or end < 0:
+        raise RuntimeError("Unsupported FusionPBX XML CDR generator source.")
+    function = original[start:end]
+    signature = b"function xml_cdr_conf_xml() {"
+    if signature not in function or b'fopen($switch_configuration_dir . "/autoload_configs/xml_cdr.conf.xml","w")' not in function:
+        raise RuntimeError("Unsupported FusionPBX XML CDR generator source.")
+    if re.search(rb"function xml_cdr_conf_xml\(\) \{\s*global \$settings;", function):
+        return original
+    patched_function = function.replace(signature, signature + b"\n\t\tglobal $settings;", 1)
+    return original[:start] + patched_function + original[end:]
+
+
 def preload_config(previous):
     if previous is None:
         root = ET.Element("configuration", {
@@ -316,6 +332,9 @@ def provision(group, maintenance_approved=False):
     if loaded not in ("true", "false") or not os.access("/usr/bin/curl", os.X_OK):
         raise RuntimeError("Required FreeSWITCH modules are unavailable.")
 
+    generator_source = PBX / "resources/switch.php"
+    generator_source_before = capture(generator_source)
+    compatible_generator_source = fusionpbx_generator_source(generator_source_before["content"])
     template_dirs = []
     cursor = CDR_TEMPLATE.parent
     missing = []
@@ -346,6 +365,9 @@ def provision(group, maintenance_approved=False):
             os.chmod(directory, 0o755)
             template_dirs.append((directory, None))
         transitioned = activate_identity(maintenance_approved)
+        if compatible_generator_source != generator_source_before["content"]:
+            write(generator_source, compatible_generator_source, generator_source_before["mode"],
+                  generator_source_before["gid"], generator_source_before["uid"])
         # FusionPBX continues to own its active generated XML. The immutable
         # root template preserves a reference to this private CX-only include.
         write(CDR_TEMPLATE, template, 0o644, 0)
@@ -402,7 +424,7 @@ def provision(group, maintenance_approved=False):
         for path, before in (
             (marker, marker_before), (outbound, outbound_before), (APP_ENV, env_before),
             (key, key_before), (PRELOAD, preload_before), (CDR_INCLUDE, sidecar_before),
-            (CDR_TEMPLATE, template_before),
+            (CDR_TEMPLATE, template_before), (generator_source, generator_source_before),
         ):
             try:
                 restore(path, before)
