@@ -1,15 +1,17 @@
 # Field defect remediation
 
+The [managed acceptance record](FINAL-MANAGED-ACCEPTANCE.md) pins the engineering evidence and current deployment gates.
+
 | ID | Priority | Status | Evidence or remaining gate |
 |---|---|---|---|
 | FIELD-001 | P1 | TESTED | Reuse the existing verified session. An owner may choose a ten-minute browser lease after a real TOTP challenge in an explicitly enabled loopback local or testing instance. The production policy remains mandatory. |
-| FIELD-002 | P0 | IN PROGRESS | The standalone gateway saves provider defaults server-side, retains overrides and encrypted credentials, and activates through the existing tenant-scoped FreeSWITCH lifecycle. Live Sofia REGISTER against the synthetic digest registrar verified credential reuse and recovery after rotation. Real provider registration and the managed FusionPBX write adapter remain open. |
-| FIELD-003 | P0 | IN PROGRESS | CX now controls owner-approved SMTP configuration, transport tests and recorded test attempts. The managed-PBX write adapter, unified delivery queue and service notification preferences remain open. |
+| FIELD-002 | P0 | IN PROGRESS | The standalone gateway saves provider defaults server-side, retains overrides and encrypted credentials, and activates through the existing tenant-scoped FreeSWITCH lifecycle. Live Sofia REGISTER against the synthetic digest registrar verified credential reuse and recovery after rotation. The standalone catalog opens the searchable gateway editor and prefills the selected provider. Twilio TLS uses its documented port. The managed FusionPBX write adapter and managed carrier registration remain open. |
+| FIELD-003 | P0 | IN PROGRESS | CX now controls owner-approved SMTP configuration, transport tests and recorded test attempts. Password recovery and platform administrator invitations use encrypted jobs on configured asynchronous queues, with scoped delivery audit and transport retry. The managed-PBX write adapter, service and security alert coverage, and notification preferences remain open. |
 | FIELD-004 | P1 | TESTED | The developer page renders the social destinations published by nexvary.com. Browser evidence covers the links and marks. |
 | FIELD-005 | P1 | TESTED | The enrolled platform administrator sees the mandatory MFA policy in place of the disable form. Other eligible accounts retain the password-and-TOTP disable flow. |
 | FIELD-006 | P1 | TESTED | Profile route renders the authenticated account and its roles. Session tests cover revocation and cross-account denial. |
 | FIELD-007 | P1 | VERIFIED | Pinned NEXVARY-Design vectors, shared feature and action icons, sourced provider marks and before/after Chromium captures in both languages and themes. [Evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) |
-| FIELD-008 | P1 | IN PROGRESS | The consolidated managed CLI updater verifies detached signatures, snapshots the PostgreSQL database and updates and rolls back under a lock. Debian 13 rehearsal retained the owner and post-upgrade data. The browser is still read-only for package installation. Production publisher, hosted runner, service and certificate operations remain open. [Runbook](../deployment/MANAGED-FIELD-UPDATE.md) |
+| FIELD-008 | P1 | IN PROGRESS | The consolidated managed CLI updater verifies detached signatures, snapshots the PostgreSQL database and updates and rolls back under a lock. Debian 13 rehearsal retained the owner and post-upgrade data. The browser is still read-only for package installation. The updater can recover an interrupted application switch and produces encrypted PostgreSQL recovery exports. Owner diagnostics can read the verified loopback HTTPS certificate lifetime. The production publisher, hosted runner and service control remain open. [Runbook](../deployment/MANAGED-FIELD-UPDATE.md) |
 
 The field installer items below retain their original identifiers. Prior approved engineering bundles and individual regression evidence remain recorded independently. The target host requires its own installation, upgrade and recovery evidence.
 
@@ -22,7 +24,7 @@ The field installer items below retain their original identifiers. Prior approve
 | INSTALL-005 | IMPLEMENTED | Use syslog rather than process descriptor forwarding for the dedicated FPM error log. |
 | INSTALL-006 | TESTED | Recognize the known legacy exact setup denial. Preserve other location rules and rely on the application setup token. |
 | INSTALL-007 | IMPLEMENTED | Verify that the dedicated FPM socket accepts connections before switching Nginx. |
-| INSTALL-008 | IN PROGRESS | Managed update and rollback rehearsed with live data. Interrupted clean installation still requires inventory of the protected remnants and an explicit recovery decision. |
+| INSTALL-008 | IN PROGRESS | Managed switch interruption and reversal are covered by fixture tests. A read-only legacy recovery inventory identifies preserved remnants. A native Debian 13 systemd rehearsal and an explicit decision on any legacy remnants remain open. |
 | INSTALL-009 | IMPLEMENTED | Report the failed readiness path. Keep bounded curl failure output in private installer logs. |
 
 ## Laboratory and field boundary

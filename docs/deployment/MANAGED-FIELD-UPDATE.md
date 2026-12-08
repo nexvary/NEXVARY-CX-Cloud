@@ -13,7 +13,11 @@ Use a trusted copy of UPDATE-NEXVARY.sh and the approved release files.
 The archived bytes, starting revision, target revision and monotonic
 sequence must match the detached signed manifest. Provision the approved
 publisher's public key as root at `/etc/nexvary/update-publisher.pem`.
-Keep the private signing key outside the web server. A GitHub download
+Keep the private signing key outside the web server. Provision the approved
+recovery recipient’s public certificate as a root-owned regular file at
+`/etc/nexvary/backup-recipient.pem`. Keep its private recovery key separately
+in approved custody. The updater validates the certificate before an upgrade
+can stop PHP-FPM. A GitHub download
 checksum alone is insufficient for this profile.
 
 From an authorized shell, with the actual manifest, signature and archive:
@@ -34,12 +38,41 @@ and preserves the existing database through both directions of the switch.
 
 The updater builds the signed target commit outside the serving tree,
 copies runtime data after stopping the dedicated FPM service, creates a
-PostgreSQL recovery dump in a protected directory, switches code and checks
-local HTTPS and DB-backed migration status. A normal activation failure
-restores the previous tree. Logs and the dump stay in the root-owned
-0700 snapshot directory. The dump contains live data. Treat it as sensitive.
-A forced process termination or power loss requires inspecting the
-reported snapshot before retrying.
+PostgreSQL recovery export in a protected directory, switches code and checks
+local HTTPS and DB-backed migration status. An activation failure restores the previous application tree when
+the preserved revisions match the switch record. Database exports are streamed
+through OpenSSL CMS with AES-256-GCM into `database.dump.p7m`. The durable
+filename is committed after the export and CMS structure checks complete.
+The protected snapshot also contains prior runtime files and private logs.
+Keep the snapshot and any decryption work in approved restricted storage.
+
+## Interrupted operation
+
+The updater holds the same operations lock for update, rollback and
+interruption recovery. It records the source, target and switch paths before
+stopping PHP-FPM. If an interruption leaves `pending-switch.json` in the
+reported snapshot, confirm the active service and snapshot provenance before
+using the trusted updater's recovery command.
+
+```sh
+sudo python3 -I installer/managed-update.py recover --snapshot="$APPROVED_MANAGED_SNAPSHOT"
+```
+
+Recovery verifies the recorded revisions before restarting the pre-switch
+application. If the candidate had already served traffic, recovery copies its
+runtime data back before the code switch. PostgreSQL data stays in place.
+An ambiguous layout or failed service verification keeps the recovery record
+for authorized inspection. A new operation is blocked while a pending switch
+exists.
+
+For a protected directory from an interrupted **legacy clean cutover**, use
+the read-only inventory. It reports the planned database or role, the on-disk
+vhost fingerprint comparison and the locations of retained trees. It never
+prints the setup token or retires a path.
+
+```sh
+sudo python3 -I installer/legacy-clean.py recovery-status --recovery="$APPROVED_LEGACY_RECOVERY_DIRECTORY"
+```
 
 ## Explicit rollback
 
@@ -53,9 +86,11 @@ sudo python3 -I installer/managed-update.py rollback \
 
 Rollback retains writes from the newer release in PostgreSQL and copies
 current application storage to the restored code. It does not roll back
-the admitted publisher sequence. The PostgreSQL dump is a recovery file
-for a separately authorized database restore. It is not imported by a
-code rollback.
+the admitted publisher sequence. The PostgreSQL recovery export requires a separately authorized restore.
+In the isolated recovery environment, decrypt it using the approved private
+recovery key into protected storage. Require successful authenticated
+decryption before inspecting it with `pg_restore --list` or importing it into
+the restore database. A code rollback retains the live PostgreSQL data.
 
 ## Field qualification
 
@@ -69,3 +104,8 @@ installation's gateways from CX. Keep the lifetime of any trusted-browser
 lease bounded to loopback engineering instances. SMTP configuration
 requires an operator-approved host allowlist and the owner’s password and
 authenticator code.
+
+
+See [final managed acceptance](../engineering/FINAL-MANAGED-ACCEPTANCE.md)
+for the simulated service and real database-restore evidence, and the
+remaining native Debian and field gates.

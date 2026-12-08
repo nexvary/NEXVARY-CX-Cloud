@@ -17,3 +17,15 @@ When GitHub denies writes, check available authorized authentication methods and
 Consolidate blockers that require owner intervention. Escalate only when personal authentication, new permissions, spending or an irreversible action requires it. Honor security controls and mandatory approvals throughout.
 
 Use the `nexvary` GitHub account for NEXVARY repositories and `Erthuna` for Erthi-Org repositories. Verify the active account before each push. If the CLI or credential helper selects the wrong account, use a repository-scoped credential for the correct account or select its authorized GitHub Connector. Preserve both account connections.
+
+
+## Managed Debian field acceptance
+
+Use [final managed acceptance](docs/engineering/FINAL-MANAGED-ACCEPTANCE.md) for
+the 17 field and installer items, alongside the existing V1 register. Check the
+deployment's installed CX and FusionPBX revisions, gateway and dialplan schema,
+and service topology through an authorized read-only channel before selecting a
+FusionPBX write interface. Rehearse changes on a matching isolated installation.
+Keep FusionPBX authoritative until an adapter has passed the managed lifecycle
+and tenant-isolation cases. Follow the [managed update runbook](docs/deployment/MANAGED-FIELD-UPDATE.md)
+for signed release admission, encrypted recovery exports and interrupted switches.
