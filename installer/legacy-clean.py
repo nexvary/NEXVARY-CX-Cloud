@@ -11,7 +11,6 @@ from pathlib import Path
 import pwd
 import re
 import secrets
-import shutil
 import signal
 import socket
 import stat
@@ -223,23 +222,23 @@ def check_dependencies(php):
 
 
 def packaged_tool(tool, php):
-    executable = shutil.which(tool)
-    if not executable:
-        return None
-    path = Path(executable).resolve(strict=True)
-    if not path.is_file() or not trusted(path) or not all(trusted(parent) for parent in path.parents):
-        return None
-    try:
-        if tool == 'composer':
-            version = run(f'php{php}', str(path), '--no-plugins', '--version', timeout=10)
-            supported = re.search(r'\bComposer(?: version)? 2\.\d+\.\d+\b', version)
-        else:
-            supported = re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][\w.-]+)?', run(str(path), '--version', timeout=10).strip())
-    except (RuntimeError, OSError, subprocess.TimeoutExpired):
-        return None
-    if not supported:
-        return None
-    return executable
+    for directory in ('/usr/local/bin', '/usr/bin', '/bin'):
+        executable = Path(directory) / tool
+        try:
+            path = executable.resolve(strict=True)
+            if not path.is_file() or not trusted(path) or not all(trusted(parent) for parent in path.parents):
+                continue
+            if tool == 'composer':
+                # Keep the original entry point for installers whose PHP wrapper uses __DIR__.
+                version = run(f'php{php}', str(executable), '--no-plugins', '--version', timeout=10)
+                supported = re.search(r'\bComposer(?: version)? 2\.\d+\.\d+\b', version)
+            else:
+                supported = re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][\w.-]+)?', run(str(executable), '--version', timeout=10).strip())
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            continue
+        if supported:
+            return str(executable)
+    return None
 
 
 def wait_fpm_socket(path=SOCKET):
@@ -430,11 +429,12 @@ def install(result):
         env_file.chmod(0o640)
         write_private(backup / 'setup-token', setup + '\n')
         composer = packaged_tool('composer', php)
-        require(composer, 'A root-managed Composer 2 executable is required.')
+        npm = packaged_tool('npm', php)
+        require(composer and npm, 'Root-managed Composer 2 and npm executables are required.')
         execute(*on_app, f'php{php}', composer, 'install', '--working-dir=' + str(APP),
             '--no-dev', '--no-interaction', '--prefer-dist', '--optimize-autoloader', timeout=900)
-        execute(*on_app, 'npm', '--prefix', str(APP), 'ci', '--no-audit', '--no-fund', timeout=900)
-        execute(*on_app, 'npm', '--prefix', str(APP), 'run', 'build', timeout=600)
+        execute(*on_app, npm, '--prefix', str(APP), 'ci', '--no-audit', '--no-fund', timeout=900)
+        execute(*on_app, npm, '--prefix', str(APP), 'run', 'build', timeout=600)
         require((APP / 'public/build/manifest.json').is_file(), 'Frontend build missing.')
         execute(*on_app, f'php{php}', str(APP / 'artisan'), 'migrate', '--force', '--no-interaction', timeout=300)
         # Root-owned release code; restrict write access to Laravel's runtime directories.

@@ -78,6 +78,23 @@ class LegacyCleanTest(unittest.TestCase):
         self.assertNotIn('location = /setup ', replacement)
         self.assertIn('location = /webhooks { return 404; }', replacement)
 
+    def test_uses_the_packaged_composer_when_the_local_wrapper_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for prefix in ('usr/local/bin', 'usr/bin'):
+                tool = root / prefix / 'composer'
+                tool.parent.mkdir(parents=True)
+                tool.touch()
+
+            def probe(*args, **kwargs):
+                if '/usr/local/' in args[1]:
+                    raise RuntimeError('Broken local wrapper')
+                return 'Composer version 2.8.8'
+
+            with patch.object(clean, 'Path', side_effect=lambda value: root / value.lstrip('/')), \
+                    patch.object(clean, 'trusted', return_value=True), patch.object(clean, 'run', side_effect=probe):
+                self.assertEqual(clean.packaged_tool('composer', '8.3'), str(root / 'usr/bin/composer'))
+
     def test_refuses_other_www_roots_and_hosts_and_extra_fastcgi_handlers(self):
         for site in (SITE.replace('cx.erthi.org;', 'cx.erthi.org other.test;', 1),
                      SITE.replace('/srv/nexvary-cx-web-5d90d10/public', '/var/www/fusionpbx'),

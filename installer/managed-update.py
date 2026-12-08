@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -162,6 +163,9 @@ def switch(candidate, previous, domain, php, archive, database=None):
 def upgrade(source, target):
     domain, database, php = deployment()
     require(installed() == source and source != target and REVISION.fullmatch(target), 'Release mismatch.')
+    packaged_tool = runpy.run_path(str(Path(__file__).with_name('legacy-clean.py')))['packaged_tool']
+    composer, npm = (packaged_tool(tool, php) for tool in ('composer', 'npm'))
+    require(composer and npm, 'Root-managed Composer 2 and npm executables are required.')
     account = pwd.getpwnam(USER)
     archive = Path(tempfile.mkdtemp(prefix='.nexvary-cx-update-', dir='/srv'))
     stage = Path(tempfile.mkdtemp(prefix='.nexvary-cx-stage-', dir='/srv'))
@@ -177,10 +181,10 @@ def upgrade(source, target):
         require(build('git', '-C', str(stage), 'rev-parse', 'HEAD').strip() == target, 'Fetched source did not match the signed target.')
         require(tree_hashes(APP) == tree_hashes(stage), 'This managed update requires the same PostgreSQL schema migrations.')
         build('mkdir', '-p', str(stage / 'bootstrap/cache'), str(stage / 'storage'))
-        build(f'php{php}', shutil.which('composer'), 'install', '--working-dir=' + str(stage),
+        build(f'php{php}', composer, 'install', '--working-dir=' + str(stage),
               '--no-dev', '--no-interaction', '--prefer-dist', '--optimize-autoloader', timeout=900)
-        build('npm', '--prefix', str(stage), 'ci', '--no-audit', '--no-fund', timeout=900)
-        build('npm', '--prefix', str(stage), 'run', 'build', timeout=600)
+        build(npm, '--prefix', str(stage), 'ci', '--no-audit', '--no-fund', timeout=900)
+        build(npm, '--prefix', str(stage), 'run', 'build', timeout=600)
         require((stage / 'public/build/manifest.json').is_file(), 'The frontend build is missing.')
         run('chown', '-R', f'root:{USER}', str(stage), archive=archive)
         run('chmod', '-R', 'g+rX,g-w,o-rwx', str(stage), archive=archive)
