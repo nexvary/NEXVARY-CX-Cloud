@@ -118,7 +118,7 @@ def app_configuration(original):
         if len(lines) > 1:
             raise RuntimeError("Duplicated telephony setting.")
         if lines:
-            values[key] = lines[0].strip().strip('"\\'')
+            values[key] = lines[0].strip().strip('"\'')
     url = values.get("APP_URL", "").rstrip("/")
     host = urlsplit(url).netloc
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+", url) or "." not in host:
@@ -126,11 +126,11 @@ def app_configuration(original):
     for key in keys[1:3]:
         if key not in values:
             values[key] = secrets.token_hex(32)
-            original += f"\\n{key}={values[key]}\\n"
+            original += f"\n{key}={values[key]}\n"
         if not re.fullmatch(r"[A-Za-z0-9._~-]{32,128}", values[key]):
             raise RuntimeError("Unsupported telephony credential format.")
     if keys[3] not in values:
-        original += f"\\n{keys[3]}={url}\\n"
+        original += f"\n{keys[3]}={url}\n"
     elif values[keys[3]].rstrip("/") != url:
         raise RuntimeError("Outbound admission URL differs from the installed service.")
     return original, url, values[keys[1]], values[keys[2]]
@@ -167,7 +167,7 @@ def cdr_fragment(url, secret):
     }
     for key, value in entries.items():
         ET.SubElement(settings, "param", {"name": key, "value": value})
-    return b"\\n".join(ET.tostring(node, encoding="utf-8") for node in list(settings)) + b"\\n"
+    return b"\n".join(ET.tostring(node, encoding="utf-8") for node in list(settings)) + b"\n"
 
 
 def cdr_template(original):
@@ -185,10 +185,10 @@ def cdr_template(original):
     # recreates the active file. It writes no CX credential into that file.
     text = original.decode()
     uncommented = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    if re.search(r"<param\\s+name=[\\x22\\x27](?:url|cred)[\\x22\\x27]", uncommented, re.I):
+    if re.search(r"<param\s+name=[\x22\x27](?:url|cred)[\x22\x27]", uncommented, re.I):
         raise RuntimeError("The FusionPBX CDR template already owns an HTTP credential.")
     if CDR_MARKER not in text:
-        text, count = re.subn(r"(<settings\\b[^>]*>)", r"\\1\\n    " + CDR_MARKER, text, count=1, flags=re.I)
+        text, count = re.subn(r"(<settings\b[^>]*>)", r"\1\n    " + CDR_MARKER, text, count=1, flags=re.I)
         if count != 1:
             raise RuntimeError("Could not add the protected CX CDR include.")
     ET.fromstring(text)
@@ -198,7 +198,7 @@ def cdr_template(original):
 def preload_config(previous):
     if previous is None:
         return (b'<configuration name="pre_load_modules.conf" description="NEXVARY managed modules">'
-                b'<modules><load module="mod_xml_cdr"/></modules></configuration>\\n')
+                b'<modules><load module="mod_xml_cdr"/></modules></configuration>\n')
     if b"<!DOCTYPE" in previous.upper() or b"<!ENTITY" in previous.upper():
         raise RuntimeError("Unsafe FreeSWITCH pre-load configuration.")
     root = ET.fromstring(previous)
@@ -212,7 +212,7 @@ def preload_config(previous):
         raise RuntimeError("Duplicate mod_xml_cdr pre-load entries.")
     if not found:
         ET.SubElement(modules, "load", {"module": "mod_xml_cdr"})
-    return ET.tostring(root, encoding="utf-8") + b"\\n"
+    return ET.tostring(root, encoding="utf-8") + b"\n"
 
 
 def freeswitch(command_text):
@@ -225,7 +225,7 @@ def freeswitch(command_text):
 
 def active_calls_zero():
     result = freeswitch("show calls count")
-    if not re.fullmatch(r"0(?:\\s+total\\.)?", result):
+    if not re.fullmatch(r"0(?:\s+total\.)?", result):
         raise RuntimeError("FreeSWITCH has active calls; refusing the identity transition.")
 
 
@@ -250,21 +250,23 @@ def activate_identity(approved):
         raise RuntimeError("The FreeSWITCH secret group is not assigned.")
     if SECRET_GROUP in subprocess.check_output(["id", "-Gn", BROKER_USER], text=True).split():
         raise RuntimeError("The FusionPBX broker must not access FreeSWITCH secrets.")
-    if service_user() == user.pw_uid:
+    running_uid = service_user()
+    if running_uid == user.pw_uid:
         return False
     if not approved:
         raise RuntimeError("A maintenance-window approval is required for the FreeSWITCH identity change.")
-    active_calls_zero()
+    if running_uid is not None:
+        active_calls_zero()
     exec_start = subprocess.check_output(["systemctl", "show", "--property=ExecStart", "--value", "freeswitch.service"],
                                          text=True, stderr=subprocess.DEVNULL, timeout=8)
     if "/usr/bin/freeswitch" not in exec_start or "-ncwait" not in exec_start or "-nonat" not in exec_start:
         raise RuntimeError("The installed FreeSWITCH start command is outside the qualified service profile.")
-    override = ("[Service]\\n"
-                f"User={FS_USER}\\nGroup={FS_GROUP}\\nSupplementaryGroups={SECRET_GROUP}\\n"
-                "ExecStart=\\nExecStart=/usr/bin/freeswitch -ncwait -nonat\\n"
-                "WorkingDirectory=/var/lib/freeswitch\\nRuntimeDirectory=freeswitch\\n"
-                "RuntimeDirectoryMode=0750\\nStateDirectory=freeswitch\\nLogsDirectory=freeswitch\\n"
-                "CacheDirectory=freeswitch\\n").encode()
+    override = ("[Service]\n"
+                f"User={FS_USER}\nGroup={FS_GROUP}\nSupplementaryGroups={SECRET_GROUP}\n"
+                "ExecStart=\nExecStart=/usr/bin/freeswitch -ncwait -nonat\n"
+                "WorkingDirectory=/var/lib/freeswitch\nRuntimeDirectory=freeswitch\n"
+                "RuntimeDirectoryMode=0750\nStateDirectory=freeswitch\nLogsDirectory=freeswitch\n"
+                "CacheDirectory=freeswitch\n").encode()
     DROPIN.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     write(DROPIN, override, 0o644, 0)
     subprocess.run(["systemctl", "daemon-reload"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
@@ -290,7 +292,7 @@ def provision(group, maintenance_approved=False):
     trusted(POLICY, True)
     trusted(APP_ENV)
     config_status = CONFIG.lstat()
-    if not stat.S_ISDIR(config_status.st_mode) or config_status.st_uid != pwd.getpwnam("www-data").pw_uid \\
+    if not stat.S_ISDIR(config_status.st_mode) or config_status.st_uid != pwd.getpwnam("www-data").pw_uid \
             or config_status.st_mode & 0o002 or config_status.st_mode & 0o770 != 0o770:
         raise RuntimeError("FusionPBX configuration directory does not match the verified writable group profile.")
     pbx_status = PBX.lstat()
@@ -363,8 +365,8 @@ def provision(group, maintenance_approved=False):
         os.chown(key, 0, secret_group.gr_gid)
         os.chmod(key, 0o640)
         token = hmac.new(admission_secret.encode(), b"fusionpbx-outbound-dispatch", hashlib.sha256).hexdigest()
-        outbound_content = (f'url = "{url}/webhooks/freeswitch/outbound-admission"\\n'
-                            f'user = "nexvary-outbound:{token}"\\n').encode()
+        outbound_content = (f'url = "{url}/webhooks/freeswitch/outbound-admission"\n'
+                            f'user = "nexvary-outbound:{token}"\n').encode()
         write(outbound, outbound_content, 0o640, secret_group.gr_gid)
         write(APP_ENV, env.encode(), 0o640, reader.pw_gid, reader.pw_uid)
         # Invoke FusionPBX 5.6.8's own generator, which reads the protected
