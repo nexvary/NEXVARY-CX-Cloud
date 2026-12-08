@@ -3,8 +3,8 @@ Description=NEXVARY CX scoped FusionPBX gateway request
 
 [Service]
 Type=exec
-User=www-data
-Group=www-data
+User=nexvary-cx-fusionpbx
+Group=nexvary-cx-fusionpbx
 WorkingDirectory=/var/www/fusionpbx
 ExecStart=/usr/bin/php8.3 -d display_errors=0 -d log_errors=0 /usr/local/lib/nexvary/fusionpbx/gateway-broker.php
 StandardInput=socket
