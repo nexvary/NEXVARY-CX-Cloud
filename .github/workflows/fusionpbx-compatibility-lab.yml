@@ -137,6 +137,7 @@ jobs:
             chmod 0600 /etc/nexvary/fusionpbx-sofia.key /etc/nexvary/fusionpbx-sofia.pub /etc/nexvary/fusionpbx-domains.json /etc/nexvary/fusionpbx-outbound.conf
             cat > /usr/bin/freeswitch << "FS"
             #!/bin/sh
+            if test -e /run/fail-freeswitch-start; then exit 1; fi
             exec sleep 600
             FS
             chmod 0755 /usr/bin/freeswitch
