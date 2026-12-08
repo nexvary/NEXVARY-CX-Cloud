@@ -38,8 +38,9 @@ and preserves the existing database through both directions of the switch.
 
 The updater builds the signed target commit outside the serving tree,
 copies runtime data after stopping the dedicated FPM service, creates a
-PostgreSQL recovery export in a protected directory, switches code and checks
-local HTTPS and DB-backed migration status. An activation failure restores the previous application tree when
+PostgreSQL recovery export in a protected directory and switches the application
+tree. Activation requires a valid local HTTPS health report and a database
+with no pending migrations. An activation failure restores the previous application tree when
 the preserved revisions match the switch record. Database exports are streamed
 through OpenSSL CMS with AES-256-GCM into `database.dump.p7m`. The durable
 filename is committed after the export and CMS structure checks complete.

@@ -238,13 +238,13 @@ if [[ -n "$EXPECTED_TARGET" ]] || $SIGNED_UPDATE; then
   fi
 fi
 
+if $MANAGED_FUSIONPBX && [[ ! -f "$WORK_DIR/bundle/installer/managed-update.py" || -L "$WORK_DIR/bundle/installer/managed-update.py" ]]; then
+  update_error 'The signed bundle does not contain the managed updater.'
+fi
+
 if $CHECK_ONLY; then
   printf '[INFO] Upgrade archive verified. No installer was run.\n'
   exit 0
-fi
-
-if $MANAGED_FUSIONPBX && [[ ! -f "$WORK_DIR/bundle/installer/managed-update.py" || -L "$WORK_DIR/bundle/installer/managed-update.py" ]]; then
-  update_error 'The signed bundle does not contain the managed updater.'
 fi
 
 LOG=$(mktemp "/var/log/nexvary-update-$(date +%Y%m%d-%H%M%S).XXXXXX.log")

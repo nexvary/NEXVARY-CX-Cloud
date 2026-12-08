@@ -6,7 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 umask 077
-mkdir -p "$fixture"/{etc/nexvary,log,run,payload/installer}
+mkdir -p "$fixture"/{etc/nexvary,log,run,srv/nexvary-cx-managed/.git,payload/installer}
 cp /etc/passwd /etc/group "$fixture/etc/"
 openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$fixture/publisher-private.pem"
 openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$fixture/unknown-private.pem"
@@ -19,6 +19,7 @@ exercise_updates() {
   mount --bind "$fixture/etc" /etc
   mount --bind "$fixture/log" /var/log
   mount --bind "$fixture/run" /run
+  mount --bind "$fixture/srv" /srv
 
   export UPDATE_FIXTURE_MARKER="$fixture/invoked"
   export UPDATE_FIXTURE_FAILURE="$fixture/fail"
@@ -26,6 +27,7 @@ exercise_updates() {
   printf -v target '%040d' 2
   printf -v incompatible '%040d' 3
   printf '%s\n' "$installed" >/etc/nexvary/installed_revision
+  printf '%s\n' "$installed" >/srv/nexvary-cx-managed/.git/HEAD
   printf '%s\n' "$target" > "$fixture/payload/installer/RELEASE"
   cat > "$fixture/payload/INSTALL-NEXVARY.sh" <<'INSTALLER'
 #!/usr/bin/env bash
@@ -105,6 +107,19 @@ INSTALLER
   sign 10 "$installed"
   run_update "${metadata[@]}" --reuse-cert
   grep -Fxq -- '--reuse-cert' "$UPDATE_FIXTURE_MARKER"
+  rm -- "$UPDATE_FIXTURE_MARKER"
+  expect_rejection 'does not contain the managed updater' "${metadata[@]}" --managed-fusionpbx --check-only
+
+  printf 'raise SystemExit("check-only executed the managed updater")\n' > "$fixture/payload/installer/managed-update.py"
+  (cd "$fixture/payload" && sha256sum INSTALL-NEXVARY.sh installer/RELEASE installer/managed-update.py > SHA256SUMS)
+  tar -C "$fixture" -czf "$fixture/update.tar.gz" payload
+  digest=$(sha256sum < "$fixture/update.tar.gz")
+  digest=${digest%% *}
+  sign 11 "$installed"
+  run_update "${metadata[@]}" --managed-fusionpbx --check-only
+  test ! -e "$UPDATE_FIXTURE_MARKER"
+  grep -q '^10 ' /etc/nexvary/update-sequence
+
   printf 'Signed updater enforced publisher identity, compatibility, integrity and downgrade protection.\n'
 }
 
