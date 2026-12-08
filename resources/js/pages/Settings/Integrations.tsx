@@ -1,5 +1,5 @@
 import React from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { Package, CheckCircle, XCircle, ExternalLink } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
@@ -8,10 +8,11 @@ interface Props {
   telnyx_configured: boolean;
   sipProviders: { key: string; label: string; docsUrl: string | null }[];
   fusionPbx: boolean;
+  canAddGateway: boolean;
   fusionPbxAdminUrl: string | null;
 }
 
-const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, fusionPbxAdminUrl, sipProviders }) => {
+const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, fusionPbxAdminUrl, sipProviders, canAddGateway }) => {
   const { t, i18n } = useTranslation();
   const ar = i18n.dir() === 'rtl';
 
@@ -77,20 +78,25 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
               {ar ? 'كتالوج مزوّدي SIP' : 'SIP provider catalog'} ({sipProviders.length})
             </h2>
             <p className="text-sm text-nx-muted mt-1">
-              {ar
-                ? 'قوالب إعداد. حالة اتصال البوابات تُراجع في لوحة إدارة السنترال.'
-                : 'Configuration presets. Check gateway connection status in your PBX administration console.'}
+              {t(canAddGateway ? 'gateway_editor.catalog_add' : 'gateway_editor.catalog_info')}
             </p>
           </div>
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {sipProviders.map(provider => (
               <li key={provider.key} className="rounded-lg border border-[var(--nx-border)] p-3">
-                {provider.docsUrl ? <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer"
-                   className="flex items-center justify-between gap-3 text-sm hover:underline"
-                   aria-label={ar ? `وثائق ${provider.label}` : `${provider.label} documentation`}>
-                  <span>{provider.label}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                </a> : <span className="text-sm">{provider.label}</span>}
+                <div className="flex items-center justify-between gap-3">
+                  {canAddGateway ? (
+                    <Link href={`/pbx/trunks/create?preset=${encodeURIComponent(provider.key)}`} className="text-sm hover:underline">
+                      {provider.label}
+                    </Link>
+                  ) : <span className="text-sm">{provider.label}</span>}
+                  {provider.docsUrl && (
+                    <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 p-1"
+                       aria-label={ar ? `وثائق ${provider.label}` : `${provider.label} documentation`}>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

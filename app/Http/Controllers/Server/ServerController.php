@@ -9,6 +9,7 @@ use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,7 +54,7 @@ class ServerController extends Controller
         ]);
     }
 
-    public function integrations(): Response
+    public function integrations(Request $request): Response
     {
         $fusionPbx = PbxMode::fusionPbx();
         $url = filter_var(config('nexvary.freeswitch.fusionpbx_admin_url'), FILTER_VALIDATE_URL);
@@ -61,6 +62,7 @@ class ServerController extends Controller
 
         return Inertia::render('Settings/Integrations', [
             'telnyx_configured' => TelnyxService::configured(),
+            'canAddGateway' => !$fusionPbx && TenantContext::selectedId($request) !== null,
             'sipProviders' => array_values(array_map(
                 static fn (array $preset): array => [
                     'key' => $preset['key'],

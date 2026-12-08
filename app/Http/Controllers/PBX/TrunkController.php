@@ -48,7 +48,11 @@ class TrunkController extends Controller
     {
         $this->tenantId($request);
 
+        $preset = $request->query('preset');
+        $initialPreset = is_string($preset) ? SipProviderPresets::get($preset) : null;
+
         return Inertia::render('PBX/Trunks/Form', [
+            'initialPresetKey' => $initialPreset['key'] ?? null,
             'presets' => SipProviderPresets::all(),
         ]);
     }
@@ -289,11 +293,11 @@ class TrunkController extends Controller
             return response()->json(['status' => 'DISABLED']);
         }
         $status = $this->pbx->api("sofia status gateway nexvary-{$trunk->id}");
-        if ($request->routeIs('mobile.trunks.*')) {
-            return response()->json(['status' => $this->parseGatewayStatus($status ?: '')]);
-        }
+        $result = ['status' => $this->parseGatewayStatus($status ?: '')];
 
-        return response()->json(['raw' => $status]);
+        return response()->json($request->routeIs('mobile.trunks.*')
+            ? $result
+            : $result + ['reachability' => $this->parseGatewayReachability($status)]);
     }
 
     /**
@@ -333,7 +337,9 @@ class TrunkController extends Controller
             'configured' => true,
             'enabled'    => true,
             'status'     => $status,
-        ] + ($request->routeIs('mobile.trunks.*') ? [] : ['raw' => $raw]));
+        ] + ($request->routeIs('mobile.trunks.*') ? [] : [
+            'reachability' => $this->parseGatewayReachability($raw),
+        ]));
     }
 
     /**

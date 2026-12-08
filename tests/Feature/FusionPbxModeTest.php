@@ -288,7 +288,8 @@ it('shows FusionPBX integration navigation only to administrators with a safe ad
     $this->actingAs(User::factory()->create())->get('/settings/integrations')->assertForbidden();
     $this->actingAs(fusionPbxAdministrator())->get('/settings/integrations')
         ->assertInertia(fn ($page) => $page->component('Settings/Integrations')
-            ->where('fusionPbx', true)->where('fusionPbxAdminUrl', 'https://pbx.example.test')
+            ->where('fusionPbx', true)->where('canAddGateway', false)
+            ->where('fusionPbxAdminUrl', 'https://pbx.example.test')
             ->has('sipProviders', 25)
             ->has('sipProviders.0', fn ($provider) => $provider
                 ->where('key', 'telnyx')->where('label', 'Telnyx')->has('docsUrl'))

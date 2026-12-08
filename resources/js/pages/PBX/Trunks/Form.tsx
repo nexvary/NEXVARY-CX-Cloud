@@ -2,7 +2,7 @@ import { ProviderIcon } from '@/components/icons/ProviderIcon';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
-import { ArrowLeft, ExternalLink, Info, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Info } from 'lucide-react';
 import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -53,66 +53,36 @@ interface Trunk {
 interface Props {
     trunk?: Trunk;
     presets: Record<string, Preset>;
+    initialPresetKey?: string | null;
 }
-
-// ── Provider pill ─────────────────────────────────────────────────────────────
-
-const PROVIDER_COLORS: Record<string, string> = {
-    telnyx:     'var(--nx-blue)',
-    twilio:     '#e8232e',
-    signalwire: '#049f8b',
-    voicetel:   'var(--nx-warning)',
-    generic:    'var(--nx-silver)',
-};
-
-const ProviderPill: React.FC<{ label: string; pKey: string; selected: boolean; onClick: () => void }> = ({
-    label, pKey, selected, onClick,
-}) => {
-    const color = PROVIDER_COLORS[pKey] ?? 'var(--nx-silver)';
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-pressed={selected}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all"
-            style={{
-                background:   selected ? 'var(--nx-bg-card)' : 'var(--nx-bg-elevated)',
-                borderColor:  selected ? color : 'var(--nx-border)',
-                color:        selected ? 'var(--nx-text-primary)' : 'var(--nx-text-secondary)',
-                boxShadow:    selected ? `0 0 0 1px ${color}` : 'none',
-            }}
-        >
-            <ProviderIcon provider={pKey} />
-            {selected && <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />}
-            <span className="text-sm font-medium">{label}</span>
-        </button>
-    );
-};
 
 // ── Main Form ─────────────────────────────────────────────────────────────────
 
-const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
+const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
     const { t, i18n } = useTranslation();
     const isEdit     = Boolean(trunk?.id);
-    const presetList = Object.values(presets);
+    const initialPreset = !isEdit && initialPresetKey ? presets[initialPresetKey] : undefined;
+    const initialMode = initialPreset?.auth_modes[0] ?? 'credential';
+    const initialDefaults = initialPreset?.defaults[initialMode];
+    const [providerSearch, setProviderSearch] = useState('');
 
     const { data, setData, transform, post, patch, processing, errors } = useForm({
         name:               trunk?.name ?? '',
-        preset_key:         trunk?.preset_key ?? '',
-        auth_mode:          trunk?.auth_mode ?? 'credential',
-        sip_host:           trunk?.sip_host ?? '',
-        sip_port:           trunk?.sip_port ?? 5060,
-        transport:          trunk?.transport ?? 'udp',
-        proxy:              trunk?.proxy ?? '',
+        preset_key:         trunk?.preset_key ?? initialPreset?.key ?? '',
+        auth_mode:          trunk?.auth_mode ?? initialMode,
+        sip_host:           trunk?.sip_host ?? initialDefaults?.sip_host ?? '',
+        sip_port:           trunk?.sip_port ?? initialDefaults?.sip_port ?? 5060,
+        transport:          trunk?.transport ?? initialDefaults?.transport ?? 'udp',
+        proxy:              trunk?.proxy ?? initialDefaults?.proxy ?? '',
         username:           trunk?.username ?? '',
         sip_password:       '',
-        realm:              trunk?.realm ?? '',
+        realm:              trunk?.realm ?? initialDefaults?.realm ?? '',
         caller_id_name:     trunk?.caller_id_name ?? '',
         caller_id_number:   trunk?.caller_id_number ?? '',
-        caller_id_in_from:  trunk?.caller_id_in_from ?? true,
-        register:           trunk?.register ?? true,
+        caller_id_in_from:  trunk?.caller_id_in_from ?? initialDefaults?.caller_id_in_from ?? true,
+        register:           trunk?.register ?? initialDefaults?.register ?? true,
         enabled:            trunk?.enabled ?? false,
-        preset_version:     trunk?.preset_version ?? '',
+        preset_version:     trunk?.preset_version ?? initialPreset?.version ?? '',
         // SignalWire space derivation
         _space_name:        '',
     });
@@ -121,34 +91,42 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
     const [fieldsUnlocked, setFieldsUnlocked] = useState(false);
 
     const selectedPreset   = data.preset_key ? presets[data.preset_key] : null;
-    const authModes        = selectedPreset?.auth_modes ?? ['credential', 'ip_acl'];
+    const providerQuery = providerSearch.trim().toLowerCase();
+    const matchingPresets = Object.values(presets).filter(preset => preset.key === data.preset_key
+        || preset.label.toLowerCase().includes(providerQuery) || preset.key.includes(providerQuery));
+    const authModes = selectedPreset?.auth_modes ?? ['credential', 'ip_acl'];
+    const ipAuthentication = data.auth_mode === 'ip_acl';
     const presetFieldsLocked = fieldsUnlocked ? [] : (selectedPreset?.preset_fields ?? []);
     const presetInstructions = (i18n.resolvedLanguage === 'ar' ? selectedPreset?.instructions.ar : selectedPreset?.instructions.en) ?? '';
     const docsUrl            = selectedPreset?.docs_url ?? null;
 
     const applyPresetDefaults = (key: string, mode: string) => {
-        const p = presets[key];
-        if (!p) return;
-        const defaults = p.defaults[mode] ?? p.defaults[p.auth_modes[0]] ?? {};
-        setData(prev => ({
-            ...prev,
-            preset_key:        key,
-            auth_mode:         mode,
-            _space_name:       '',
-            sip_host:          defaults.sip_host          ?? prev.sip_host,
-            sip_port:          defaults.sip_port          ?? prev.sip_port,
-            transport:         defaults.transport          ?? prev.transport,
-            realm:             defaults.realm              ?? prev.realm,
-            proxy:             defaults.proxy              ?? prev.proxy ?? '',
-            register:          defaults.register           ?? prev.register,
-            caller_id_in_from: defaults.caller_id_in_from ?? prev.caller_id_in_from,
-            preset_version:    p.version,
-        }));
+        const preset = presets[key];
+        const defaults = preset?.defaults[mode] ?? {};
+        setData(previous => {
+            const sameProvider = key === previous.preset_key;
+            return {
+                ...previous,
+                preset_key: key,
+                auth_mode: mode,
+                _space_name: sameProvider ? previous._space_name : '',
+                sip_host: defaults.sip_host ?? (sameProvider ? previous.sip_host : ''),
+                sip_port: defaults.sip_port ?? (sameProvider ? previous.sip_port : 5060),
+                transport: defaults.transport ?? (sameProvider ? previous.transport : 'udp'),
+                realm: defaults.realm ?? (sameProvider ? previous.realm : ''),
+                proxy: defaults.proxy ?? (sameProvider ? previous.proxy : ''),
+                username: sameProvider ? previous.username : '',
+                sip_password: sameProvider ? previous.sip_password : '',
+                register: defaults.register ?? mode === 'credential',
+                caller_id_in_from: defaults.caller_id_in_from ?? (sameProvider ? previous.caller_id_in_from : true),
+                preset_version: preset?.version ?? '',
+            };
+        });
     };
 
     const selectProvider = (key: string) => {
-        const mode = presets[key]?.auth_modes[0] ?? 'credential';
-        applyPresetDefaults(key, mode);
+        applyPresetDefaults(key, presets[key].auth_modes[0]);
+        setProviderSearch('');
         setShowUnlockWarning(false);
         setFieldsUnlocked(false);
     };
@@ -157,8 +135,8 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
         setData(prev => ({
             ...prev,
             _space_name: spaceName,
-            sip_host: spaceName ? `${spaceName}.sip.signalwire.com` : prev.sip_host,
-            realm:    spaceName ? `${spaceName}.sip.signalwire.com` : prev.realm,
+            sip_host: spaceName ? `${spaceName}.sip.signalwire.com` : (trunk?.sip_host ?? ''),
+            realm:    spaceName ? `${spaceName}.sip.signalwire.com` : (trunk?.realm ?? ''),
         }));
     };
 
@@ -167,9 +145,11 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        transform(({ _space_name, ...fields }) => !isEdit && fields.preset_key === 'signalwire' && _space_name
-            ? { ...fields, space_name: _space_name }
-            : fields);
+        transform(({ _space_name, ...fields }) => ({
+            ...fields,
+            ...(ipAuthentication ? { username: '', sip_password: '', register: false } : {}),
+            ...(!isEdit && fields.preset_key === 'signalwire' && _space_name ? { space_name: _space_name } : {}),
+        }));
         if (isEdit) {
             patch(`/pbx/trunks/${trunk!.id}`);
         } else {
@@ -200,17 +180,27 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                     {/* ── Provider selection ─────────────────────────────────── */}
                     <div className="nx-card p-4 sm:p-6 space-y-4">
                         <h2 className="text-sm font-semibold text-nx-primary">{t('gateway_editor.provider')}</h2>
-                        <div className="flex flex-wrap gap-2">
-                            {presetList.map(p => (
-                                <ProviderPill
-                                    key={p.key}
-                                    pKey={p.key}
-                                    label={p.label}
-                                    selected={data.preset_key === p.key}
-                                    onClick={() => selectProvider(p.key)}
-                                />
-                            ))}
-                        </div>
+                        {!isEdit ? (
+                            <div className="space-y-2">
+                                <label htmlFor="provider-search" className="nx-label">{t('gateway_editor.provider_search')}</label>
+                                <input id="provider-search" type="search" className="nx-input" value={providerSearch}
+                                    onChange={event => setProviderSearch(event.target.value)} />
+                                <label htmlFor="gateway-provider" className="nx-label">{t('gateway_editor.provider_select')}</label>
+                                <select id="gateway-provider" className="nx-input" value={data.preset_key}
+                                    onChange={event => selectProvider(event.target.value)}>
+                                    <option value="" disabled>{t('gateway_editor.provider_select')}</option>
+                                    {matchingPresets.map(preset => (
+                                        <option key={preset.key} value={preset.key}>{preset.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        ) : null}
+                        {selectedPreset && (
+                            <p className="flex items-center gap-2 text-sm">
+                                <ProviderIcon provider={selectedPreset.key} />
+                                {selectedPreset.label}
+                            </p>
+                        )}
 
                         {selectedPreset && presetInstructions && (
                             <div
@@ -399,6 +389,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                         dir="ltr"
                                         autoComplete="new-password"
                                     />
+                                    {errors.sip_password && <p role="alert" className="nx-error">{errors.sip_password}</p>}
                                 </label>
                             </div>
                         </div>
@@ -463,9 +454,9 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                 style={{ background: 'var(--nx-bg-elevated)' }}>
                                 <input
                                     type="checkbox"
-                                    checked={data.register}
+                                    checked={!ipAuthentication && data.register}
                                     onChange={e => setData('register', e.target.checked)}
-                                    disabled={isPresetLocked('register')}
+                                    disabled={ipAuthentication || isPresetLocked('register')}
                                     className="w-4 h-4"
                                 />
                                 <div>

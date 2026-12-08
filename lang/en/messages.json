@@ -67,6 +67,10 @@
     "telnyx_open": "Open the Telnyx portal"
   },
   "gateway_editor": {
+    "provider_search": "Search providers",
+    "provider_select": "Choose a provider",
+    "catalog_add": "Choose a provider to open its gateway configuration.",
+    "catalog_info": "Browse the provider configuration catalog.",
     "edit": "Edit SIP gateway",
     "new": "New SIP gateway",
     "intro": "SIP gateway configuration",
@@ -94,7 +98,7 @@
     "from_header": "Caller ID in the From header",
     "from_help": "When this is off, the From user is the SIP account username. The outbound caller ID can still be configured separately.",
     "registration": "SIP registration",
-    "registration_help": "Credential authentication requires registration. IP authentication disables it.",
+    "registration_help": "Enable registration when your provider requires it. IP authentication uses the provider allowlist.",
     "enable_help": "New gateways stay disabled until activated.",
     "override_help": "Check the provider’s current documentation before overriding preset values.",
     "unlock": "Unlock fields",

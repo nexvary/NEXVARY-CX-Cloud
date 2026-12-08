@@ -429,12 +429,12 @@ it('health uses the correct FreeSWITCH gateway name nexvary-{uuid}', function ()
     $pbx->shouldReceive('api')
         ->once()
         ->with("sofia status gateway nexvary-{$trunk->id}")
-        ->andReturn('REGED');
+        ->andReturn("State REGED\nStatus UP\nPassword synthetic-never-serialize\n");
 
     $this->actingAs($user)
         ->get("/pbx/trunks/{$trunk->id}/health")
         ->assertOk()
-        ->assertJsonFragment(['raw' => 'REGED']);
+        ->assertExactJson(['status' => 'REGED', 'reachability' => 'UP']);
 });
 
 it('reconciles active gateway edits without replacing its existing SIP password', function (bool $applied) {

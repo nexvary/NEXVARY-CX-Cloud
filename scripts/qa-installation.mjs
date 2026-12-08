@@ -41,11 +41,18 @@ const checkDashboardCards = async () => {
     const ownerDestinations = [
         '/admin/extensions', '/admin/sms', '/admin/contacts', '/admin/billing', '/admin/voice', '/settings/server',
     ];
-    const icons = modules.locator('img[data-product-icon]');
+    const icons = modules.locator('[data-product-icon]');
     await icons.last().waitFor();
     assert.deepEqual(await modules.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))), ownerDestinations);
     assert.equal(await icons.count(), ownerDestinations.length);
-    assert.ok(await icons.evaluateAll(images => images.every(image => image.complete && image.naturalWidth === 24 && image.alt === '')));
+    assert.ok(await icons.evaluateAll(icons => icons.every(icon => {
+        if (icon instanceof HTMLImageElement) {
+            return icon.complete && icon.naturalWidth > 0 && icon.width === 24 && icon.alt === '';
+        }
+        return icon instanceof SVGSVGElement && icon.getAttribute('aria-hidden') === 'true'
+            && icon.viewBox.baseVal.width === 24 && icon.getBoundingClientRect().width === 24
+            && icon.querySelector('path') !== null;
+    })));
     const headings = modules.getByRole('heading', { level: 2 });
     assert.equal(await headings.count(), ownerDestinations.length, 'Dashboard module titles are missing');
     const clipped = await headings.evaluateAll(items => items.filter(heading => {
@@ -210,16 +217,37 @@ try {
         name: locale === 'ar' ? 'كتالوج مزوّدي SIP (25)' : 'SIP provider catalog (25)',
     });
     await catalog.waitFor();
-    const providerLinks = await catalog.getByRole('link').evaluateAll(links => links.map(link => link.href));
+    const providerLinks = await catalog.locator('a[target="_blank"]').evaluateAll(links => links.map(link => link.href));
     assert.equal(providerLinks.length, 24);
     assert.equal(await catalog.getByText('Localphone', { exact: true }).count(), 1);
-    assert.equal(await catalog.getByRole('link', { name: /Localphone/i }).count(), 0);
+    assert.equal(await catalog.locator('a[target="_blank"][aria-label*="Localphone"]').count(), 0);
     assert.ok(providerLinks.every(url => new URL(url).protocol === 'https:'));
     for (const provider of ['Telnyx', 'Sinch']) {
         const label = locale === 'ar' ? `وثائق ${provider}` : `${provider} documentation`;
         await catalog.getByRole('link', { name: label, exact: true }).waitFor();
     }
     await record('22-sip-provider-catalog');
+
+    const telnyx = catalog.getByRole('link', { name: 'Telnyx', exact: true });
+    await telnyx.click();
+    await page.waitForURL('**/pbx/trunks/create?preset=telnyx');
+    const providerPicker = page.locator('#gateway-provider');
+    assert.equal(await providerPicker.inputValue(), 'telnyx');
+    assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), 'sip.telnyx.com');
+    await page.locator('#provider-search').fill('twilio');
+    assert.deepEqual(await providerPicker.locator('option').evaluateAll(options => options.map(option => option.value)),
+        ['', 'telnyx', 'twilio']);
+    await providerPicker.selectOption('twilio');
+    assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), '');
+    await record('22-sip-provider-picker');
+    await providerPicker.selectOption('generic');
+    const ipAuthentication = locale === 'ar' ? 'المصادقة بعنوان IP' : 'IP authentication';
+    await page.getByRole('button', { name: ipAuthentication, exact: true }).click();
+    await page.getByPlaceholder('e.g. Telnyx-Primary').fill('Synthetic gateway from catalog');
+    await page.getByPlaceholder('sip.example.com').fill('gateway.example.test');
+    await page.locator('form button[type=submit]').click();
+    await page.waitForURL('**/pbx/trunks');
+    await page.getByText('Synthetic gateway from catalog', { exact: true }).first().waitFor();
 
     const openInformation = async (slug) => {
         if (view === 'mobile') {
