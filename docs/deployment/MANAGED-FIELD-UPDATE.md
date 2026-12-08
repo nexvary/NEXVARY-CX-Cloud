@@ -30,7 +30,7 @@ order, with one line feed after each:
 
 ```text
 schema=nexvary-update-v1
-publisher_key_sha256=<SHA-256 of the admitted public-key PEM file>
+publisher_key_sha256=<SHA-256 of the admitted public key in DER encoding>
 sequence=<approved release sequence>
 from_revision=<exact field revision>
 target_revision=<exact qualified commit>
@@ -38,11 +38,12 @@ archive_sha256=<SHA-256 of the frozen archive>
 ```
 
 Sign in the publisher's approved signing environment. Confirm the signature
-using the same public-key PEM bytes that the deployment admits. Generate
+using the approved public key that the deployment admits. Generate
 the checksum list after signing. Keep the private key out of the archive
 and the deployment.
 
 ```sh
+openssl pkey -pubin -in "$PUBLISHER_PUBLIC_KEY" -outform DER | sha256sum
 openssl dgst -sha256 -sign "$PUBLISHER_PRIVATE_KEY" -out release.sig release.manifest
 openssl dgst -sha256 -verify "$PUBLISHER_PUBLIC_KEY" -signature release.sig release.manifest
 ```
