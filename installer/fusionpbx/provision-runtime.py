@@ -184,6 +184,9 @@ def cdr_template(original):
     # The FusionPBX 5.6.8 writer reads this protected template each time it
     # recreates the active file. It writes no CX credential into that file.
     text = original.decode()
+    uncommented = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    if re.search(r"<param\\s+name=[\\x22\\x27](?:url|cred)[\\x22\\x27]", uncommented, re.I):
+        raise RuntimeError("The FusionPBX CDR template already owns an HTTP credential.")
     if CDR_MARKER not in text:
         text, count = re.subn(r"(<settings\\b[^>]*>)", r"\\1\\n    " + CDR_MARKER, text, count=1, flags=re.I)
         if count != 1:
@@ -280,22 +283,27 @@ def activate_identity(approved):
 
 
 def provision(group, maintenance_approved=False):
-    switch_group = grp.getgrnam(group)
+    grp.getgrnam(group)  # Keep the existing command-line group compatibility check.
+    switch_group = grp.getgrnam(FS_GROUP)
     secret_group = grp.getgrnam(SECRET_GROUP)
     reader = pwd.getpwnam(APP_USER)
     trusted(POLICY, True)
+    trusted(APP_ENV)
     config_status = CONFIG.lstat()
     if not stat.S_ISDIR(config_status.st_mode) or config_status.st_uid != pwd.getpwnam("www-data").pw_uid \\
             or config_status.st_mode & 0o002 or config_status.st_mode & 0o770 != 0o770:
         raise RuntimeError("FusionPBX configuration directory does not match the verified writable group profile.")
-    trusted(PBX, True)
+    pbx_status = PBX.lstat()
+    if not stat.S_ISDIR(pbx_status.st_mode):
+        raise RuntimeError("FusionPBX source directory is unsafe.")
     previous_env = read_regular(APP_ENV)
     env, url, cdr_secret, admission_secret = app_configuration(previous_env.decode())
     active_cdr = CONFIG / "xml_cdr.conf.xml"
     active_status = active_cdr.lstat()
     if not stat.S_ISREG(active_status.st_mode) or active_status.st_uid != pwd.getpwnam("www-data").pw_uid:
         raise RuntimeError("FusionPBX CDR configuration is not owned by the expected writer.")
-    old_cdr = read_regular(active_cdr)
+    active_before = capture(active_cdr)
+    old_cdr = active_before["content"]
     validate_existing_cdr(old_cdr, url + "/webhooks/freeswitch/cdr")
     loaded = freeswitch("module_exists mod_xml_cdr")
     if loaded not in ("true", "false") or not os.access("/usr/bin/curl", os.X_OK):
@@ -308,12 +316,6 @@ def provision(group, maintenance_approved=False):
         missing.append(cursor)
         cursor = cursor.parent
     trusted(cursor, True)
-    for directory in reversed(missing):
-        before = capture(directory)
-        directory.mkdir(mode=0o755)
-        os.chown(directory, 0, 0)
-        os.chmod(directory, 0o755)
-        template_dirs.append((directory, before))
     template_before = capture(CDR_TEMPLATE) if CDR_TEMPLATE.exists() else None
     template_source = read_regular(CDR_TEMPLATE) if template_before else read_regular(CDR_SOURCE_TEMPLATE)
     template = cdr_template(template_source)
@@ -331,6 +333,11 @@ def provision(group, maintenance_approved=False):
     changes = False
     transitioned = False
     try:
+        for directory in reversed(missing):
+            directory.mkdir(mode=0o755)
+            os.chown(directory, 0, 0)
+            os.chmod(directory, 0o755)
+            template_dirs.append((directory, None))
         transitioned = activate_identity(maintenance_approved)
         # FusionPBX continues to own its active generated XML. The immutable
         # root template preserves a reference to this private CX-only include.
@@ -395,9 +402,7 @@ def provision(group, maintenance_approved=False):
             except FileNotFoundError:
                 pass
         try:
-            restore(active_cdr, {"mode": stat.S_IMODE(active_status.st_mode), "uid": active_status.st_uid,
-                                 "gid": active_status.st_gid, "directory": False, "content": old_cdr,
-                                 "xattrs": {}})
+            restore(active_cdr, active_before)
         except Exception:
             pass
         for path, before in reversed(list(spool_before.items())):
