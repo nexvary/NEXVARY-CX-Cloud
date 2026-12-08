@@ -116,7 +116,7 @@ def apply(maintenance_approved):
         result = command(["runuser", "-u", "www-data", "--", "/usr/bin/php8.3",
                           "-d", "display_errors=0", "-r",
                           'require "/var/www/fusionpbx/resources/require.php"; event_socket::create(); echo event_socket::api("show calls count");'])
-        if not re.fullmatch(r"0(?:\\s+total\\.)?", result):
+        if not re.fullmatch(r"0(?:\s+total\.)?", result):
             raise RuntimeError("FreeSWITCH has active calls; refusing the identity transition.")
     original_exec = command(["systemctl", "show", "--property=ExecStart", "--value", "freeswitch.service"])
     if "/usr/bin/freeswitch" not in original_exec or "-ncwait" not in original_exec or "-nonat" not in original_exec:
@@ -152,18 +152,18 @@ def apply(maintenance_approved):
 
         if needs_identity_change:
             override = (
-                "[Service]\\n"
-                f"User={FS_USER}\\n"
-                f"Group={FS_GROUP}\\n"
-                f"SupplementaryGroups={SECRET_GROUP}\\n"
-                "ExecStart=\\n"
-                "ExecStart=/usr/bin/freeswitch -ncwait -nonat\\n"
-                "WorkingDirectory=/var/lib/freeswitch\\n"
-                "RuntimeDirectory=freeswitch\\n"
-                "RuntimeDirectoryMode=0750\\n"
-                "StateDirectory=freeswitch\\n"
-                "LogsDirectory=freeswitch\\n"
-                "CacheDirectory=freeswitch\\n"
+                "[Service]\n"
+                f"User={FS_USER}\n"
+                f"Group={FS_GROUP}\n"
+                f"SupplementaryGroups={SECRET_GROUP}\n"
+                "ExecStart=\n"
+                "ExecStart=/usr/bin/freeswitch -ncwait -nonat\n"
+                "WorkingDirectory=/var/lib/freeswitch\n"
+                "RuntimeDirectory=freeswitch\n"
+                "RuntimeDirectoryMode=0750\n"
+                "StateDirectory=freeswitch\n"
+                "LogsDirectory=freeswitch\n"
+                "CacheDirectory=freeswitch\n"
             ).encode()
             write_atomic(DROPIN, override)
             command(["systemctl", "daemon-reload"])
