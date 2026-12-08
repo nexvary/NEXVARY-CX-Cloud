@@ -40,7 +40,7 @@ authoritative for the broader release.
 | INSTALL-005 | TESTED | `f8f8cbc`, `d168b0b`, `071e0dc` | Actual CX under systemd 257 and PHP-FPM 8.4.28 on disposable Debian 13 | Dedicated FPM startup messages were present in the native journal after upgrade and rollback. Failed-activation journal retention passed a regression fixture | Qualify the PHP-FPM 8.3 production profile |
 | INSTALL-006 | TESTED | `f8f8cbc`, `d168b0b` | Legacy Nginx rewrite fixture | Known setup denial is rewritten and other location rules are preserved | Confirm the actual vhost remains eligible |
 | INSTALL-007 | TESTED | `d168b0b`, `071e0dc` | Managed updater fixtures and actual CX under systemd 257 with a dedicated Unix FPM socket | Managed upgrade, rollback and recovery now check the dedicated socket before HTTPS and database checks. The actual upgrade and rollback passed with the dedicated socket | Qualify the PHP-FPM 8.3 production profile |
-| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `be4f9cf`, `071e0dc` | Actual CX `f8f8cbc` and `071e0dc` under systemd 257, dedicated PHP-FPM 8.4.28, Nginx and PostgreSQL 17 on disposable Debian 13 | A lab-signed update activated the candidate. The encrypted PostgreSQL dump restored into a separate database. Explicit rollback retained the original owner identity, a tenant created after upgrade and post-upgrade application storage. Earlier interruption fixtures and native checks rejected an unhealthy HTTP 200 body | Qualify interruption, owner sign-in and call continuity under the combined field stack with PHP 8.3, PostgreSQL 16 and FusionPBX 5.6.8 |
+| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `be4f9cf`, `071e0dc` | Actual CX `f8f8cbc` and `071e0dc` under systemd 257, dedicated PHP-FPM 8.4.28, Nginx and PostgreSQL 17 on disposable Debian 13 | A lab-signed update and separate encrypted restore passed. Explicit rollback and recovery after two forced interruptions preserved CX data. Earlier native checks rejected an unhealthy HTTP 200 body | Qualify upgrade, interruption, owner sign-in and call continuity under the combined field stack with PHP 8.3, PostgreSQL 16 and FusionPBX 5.6.8 |
 | INSTALL-009 | TESTED | `d168b0b`, `763d448` | Failed HTTPS health check and failed managed activation fixtures | Fixture output reports the failed phase and protected snapshot path | Verify privacy and usefulness of native service logs |
 
 ## Managed gateway acceptance still required
@@ -121,8 +121,12 @@ reported no pending migrations. Authenticated CMS decryption and
 `pg_restore --exit-on-error` restored the encrypted backup into a separate
 database. The application recognized the same synthetic owner and password
 hash after upgrade and rollback. The original CX revision retained new
-tenant data and storage written after upgrade. The native FPM journal held
-the startup records. The candidate test covered actual CX code with PHP
+tenant data and storage written after upgrade. Reusing the built candidate,
+the lab killed the real switch process between directory renames and again
+after the new PHP-FPM worker passed HTTPS and database checks. The recovery
+command restored the baseline in both cases and preserved database state and
+the storage write made while the interrupted candidate was active. The native
+FPM journal held the startup records. The candidate test covered actual CX code with PHP
 8.4.28 and PostgreSQL 17. The matched FusionPBX lab covered PHP 8.3.37 and
 PostgreSQL 16.16 separately. A combined field-profile rehearsal, browser
 sign-in and call continuity remain open.
