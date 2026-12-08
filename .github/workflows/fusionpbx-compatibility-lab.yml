@@ -38,7 +38,7 @@ jobs:
           FROM debian:trixie
           RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
               systemd systemd-sysv dbus acl procps python3 ca-certificates curl gnupg git php-cli postgresql-common && \
-              curl -fsSL https://packages.sury.org/php/apt.gpg -o /usr/share/keyrings/sury-php.gpg && \
+              curl -fsSL https://packages.sury.org/php/apt.gpg | gpg --dearmor -o /usr/share/keyrings/sury-php.gpg && \
               echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ trixie main" > /etc/apt/sources.list.d/sury-php.list && \
               curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/keyrings/pgdg.asc && \
               echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
@@ -77,7 +77,7 @@ jobs:
             systemctl start postgresql
             systemctl is-active --quiet postgresql
             python3 -m py_compile /workspace/installer/fusionpbx/isolate-services.py /workspace/installer/fusionpbx/provision-runtime.py
-            python3 -m unittest /workspace/scripts/tests/test_fusionpbx_compatibility.py
+            cd /workspace && python3 -m unittest discover -s scripts/tests -p test_fusionpbx_compatibility.py
             git clone --filter=blob:none --no-checkout https://github.com/fusionpbx/fusionpbx.git /opt/fusionpbx
             git -C /opt/fusionpbx fetch --depth=1 origin 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
             git -C /opt/fusionpbx checkout --detach 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
@@ -113,7 +113,7 @@ jobs:
               exit 1
             fi
             rm -f /tmp/freeswitch-fixture.pid
-            runuser -u nexvary-freeswitch -- sh -c 'echo $ > /tmp/freeswitch-fixture.pid; exec sleep 60' &
+            runuser -u nexvary-freeswitch -- python3 -c "import os,time; open(\"/tmp/freeswitch-fixture.pid\",\"w\").write(str(os.getpid())); time.sleep(60)" &
             launcher_pid=$!
             trap 'kill "$launcher_pid" 2>/dev/null || true' EXIT
             for attempt in $(seq 1 20); do
