@@ -122,13 +122,22 @@ def apply(maintenance_approved):
     if "/usr/bin/freeswitch" not in original_exec or "-ncwait" not in original_exec or "-nonat" not in original_exec:
         raise RuntimeError("The installed FreeSWITCH start command is outside the qualified service profile.")
 
-    acl_paths = (FS_CONFIG, PBX, SOFIA_KEY, OUTBOUND)
+    acl_paths = (FS_CONFIG, PBX, POLICY, SOFIA_KEY, OUTBOUND)
     saved_acls = save_acls(acl_paths)
-    prior_dropin = DROPIN.read_bytes() if DROPIN.exists() and not DROPIN.is_symlink() else None
-    prior_dropin_mode = DROPIN.stat().st_mode & 0o777 if prior_dropin is not None else None
+    if DROPIN.exists() and DROPIN.is_symlink():
+        raise RuntimeError("The FreeSWITCH identity drop-in must not be a symbolic link.")
+    prior_dropin = DROPIN.read_bytes() if DROPIN.exists() else None
+    prior_dropin_stat = DROPIN.stat(follow_symlinks=False) if prior_dropin is not None else None
+    if prior_dropin_stat is not None and not __import__("stat").S_ISREG(prior_dropin_stat.st_mode):
+        raise RuntimeError("The FreeSWITCH identity drop-in must be a regular file.")
+    prior_dropin_mode = prior_dropin_stat.st_mode & 0o777 if prior_dropin_stat is not None else None
     key_stat = SOFIA_KEY.stat(follow_symlinks=False)
+    if not __import__("stat").S_ISREG(key_stat.st_mode):
+        raise RuntimeError("The Sofia key must be a regular file.")
     key_metadata = (key_stat.st_uid, key_stat.st_gid, key_stat.st_mode & 0o777)
-    outbound_stat = OUTBOUND.stat(follow_symlinks=False) if OUTBOUND.exists() and not OUTBOUND.is_symlink() else None
+    outbound_stat = OUTBOUND.stat(follow_symlinks=False) if OUTBOUND.exists() else None
+    if outbound_stat is not None and not __import__("stat").S_ISREG(outbound_stat.st_mode):
+        raise RuntimeError("The outbound admission file must be a regular file.")
     outbound_metadata = ((outbound_stat.st_uid, outbound_stat.st_gid, outbound_stat.st_mode & 0o777)
                          if outbound_stat else None)
 
