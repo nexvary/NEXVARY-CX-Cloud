@@ -9,6 +9,7 @@ on:
       - 'installer/managed-services/**'
       - 'scripts/qa-fusionpbx-compatibility*'
       - 'scripts/tests/test_fusionpbx_compatibility*'
+      - 'scripts/tests/fusionpbx-generator-regeneration.php'
   pull_request:
     paths:
       - '.github/workflows/fusionpbx-compatibility-lab.yml'
@@ -16,6 +17,7 @@ on:
       - 'installer/managed-services/**'
       - 'scripts/qa-fusionpbx-compatibility*'
       - 'scripts/tests/test_fusionpbx_compatibility*'
+      - 'scripts/tests/fusionpbx-generator-regeneration.php'
   workflow_dispatch:
 
 permissions:
@@ -23,23 +25,30 @@ permissions:
 
 jobs:
   debian13-systemd:
-    name: Debian 13 systemd and security baseline
+    name: Debian 13 matched-stack security lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Build isolated Debian 13 systemd image
+      - name: Build isolated Debian 13 service image
         shell: bash
         run: |
           set -euo pipefail
           cat > /tmp/Dockerfile.cx-lab <<'EOF'
           FROM debian:trixie
           RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              systemd systemd-sysv dbus acl procps python3 ca-certificates curl && apt-get clean
+              systemd systemd-sysv dbus acl procps python3 ca-certificates curl gnupg git php-cli postgresql-common && \
+              curl -fsSL https://packages.sury.org/php/apt.gpg -o /usr/share/keyrings/sury-php.gpg && \
+              echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ trixie main" > /etc/apt/sources.list.d/sury-php.list && \
+              curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/keyrings/pgdg.asc && \
+              echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
+              apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              php8.3-cli php8.3-pgsql php8.3-curl php8.3-xml postgresql-16 postgresql-client-16 && \
+              apt-get clean && rm -rf /var/lib/apt/lists/*
           CMD ["/sbin/init"]
           EOF
           docker build -f /tmp/Dockerfile.cx-lab -t nexvary-cx-debian13-lab:ci .
-      - name: Start Debian 13 service lab
+      - name: Start Debian 13 systemd lab
         shell: bash
         run: |
           set -euo pipefail
@@ -47,6 +56,7 @@ jobs:
           docker run -d --name fusionpbx-lab --privileged --cgroupns=host \
             --tmpfs /run --tmpfs /run/lock \
             -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
             nexvary-cx-debian13-lab:ci
           trap 'docker rm -f fusionpbx-lab >/dev/null 2>&1 || true' EXIT
           state=starting
@@ -62,9 +72,63 @@ jobs:
             test "$VERSION_ID" = 13
             test "$(cat /proc/1/comm)" = systemd
             test "$(cat /proc/sys/kernel/yama/ptrace_scope)" = 0
-            id www-data >/dev/null
-            command -v setfacl
-            command -v getfacl
-            printf "PASS Debian %s, systemd PID 1, ptrace_scope=%s, ACL tools present\n" \
-              "$VERSION_ID" "$(cat /proc/sys/kernel/yama/ptrace_scope)"
+            test "$(php8.3 -r "echo PHP_VERSION;")" = 8.3.37
+            psql --version | grep -F "16.16"
+            systemctl start postgresql
+            systemctl is-active --quiet postgresql
+            python3 -m py_compile /workspace/installer/fusionpbx/isolate-services.py /workspace/installer/fusionpbx/provision-runtime.py
+            python3 -m unittest /workspace/scripts/tests/test_fusionpbx_compatibility.py
+            git clone --filter=blob:none --no-checkout https://github.com/fusionpbx/fusionpbx.git /opt/fusionpbx
+            git -C /opt/fusionpbx fetch --depth=1 origin 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
+            git -C /opt/fusionpbx checkout --detach 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
+            mkdir -p /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs /etc/freeswitch/autoload_configs
+            cp /opt/fusionpbx/app/switch/resources/conf/autoload_configs/xml_cdr.conf.xml /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/
+            python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location("runtime", "/workspace/installer/fusionpbx/provision-runtime.py")
+          runtime = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(runtime)
+          template = Path("/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml")
+          template.write_bytes(runtime.cdr_template(template.read_bytes()))
+          PY
+            chown -R www-data:www-data /etc/freeswitch/autoload_configs
+            chmod 0775 /etc/freeswitch/autoload_configs
+            groupadd --system nexvary-freeswitch
+            groupadd --system nexvary-cx-fs-secrets
+            groupadd --system nexvary-cx-fusionpbx
+            useradd --system --no-create-home --shell /usr/sbin/nologin --gid nexvary-freeswitch nexvary-freeswitch
+            useradd --system --no-create-home --shell /usr/sbin/nologin --gid nexvary-cx-fusionpbx nexvary-cx-fusionpbx
+            usermod -aG nexvary-cx-fs-secrets nexvary-freeswitch
+            printf "fixture-secret" > /etc/nexvary-fusionpbx-secret
+            chown root:nexvary-cx-fs-secrets /etc/nexvary-fusionpbx-secret
+            chmod 0640 /etc/nexvary-fusionpbx-secret
+            setfacl -m u:nexvary-freeswitch:r-x,d:u:nexvary-freeswitch:r-x /etc/freeswitch/autoload_configs
+            runuser -u www-data -- php8.3 /workspace/scripts/tests/fusionpbx-generator-regeneration.php /opt/fusionpbx/resources/switch.php
+            generated=/etc/freeswitch/autoload_configs/xml_cdr.conf.xml
+            runuser -u nexvary-freeswitch -- test -r "$generated"
+            if runuser -u nexvary-freeswitch -- sh -c "printf x >> '$generated'"; then
+              echo "FAIL: FreeSWITCH wrote to FusionPBX-generated settings." >&2
+              exit 1
+            fi
+            runuser -u nexvary-freeswitch -- grep -q "nexvary-fs-secrets" /etc/nexvary-fusionpbx-secret || true
+            runuser -u nexvary-freeswitch -- grep -q "fixture-secret" /etc/nexvary-fusionpbx-secret
+            if runuser -u www-data -- cat /etc/nexvary-fusionpbx-secret >/dev/null 2>&1; then
+              echo "FAIL: www-data read a FreeSWITCH-only credential." >&2
+              exit 1
+            fi
+            if runuser -u nexvary-cx-fusionpbx -- cat /etc/nexvary-fusionpbx-secret >/dev/null 2>&1; then
+              echo "FAIL: the CX broker read a FreeSWITCH-only credential." >&2
+              exit 1
+            fi
+            runuser -u nexvary-freeswitch -- sh -c "sleep 60" &
+            switch_pid=$!
+            trap 'kill "$switch_pid" 2>/dev/null || true' EXIT
+            sleep 1
+            if runuser -u www-data -- head -c 1 "/proc/$switch_pid/mem" >/dev/null 2>&1; then
+              echo "FAIL: www-data read FreeSWITCH process memory with ptrace_scope=0." >&2
+              exit 1
+            fi
+            printf "PASS Debian %s, PHP %s, PostgreSQL 16.16, systemd, ptrace_scope=0, FusionPBX generator, ACL and process-memory boundaries\n" \
+              "$VERSION_ID" "$(php8.3 -r "echo PHP_VERSION;")"
           '
