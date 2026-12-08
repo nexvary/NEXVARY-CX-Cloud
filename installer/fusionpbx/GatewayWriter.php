@@ -76,7 +76,7 @@ final class GatewayWriter
                 return null;
             }
             $desired = $action === 'upsert' ? $this->desired($request, $gateway, $domain, $marker) : null;
-            if ($action === 'delete' && !$old) {
+            if ($this->matches($old, $desired)) {
                 return null;
             }
             $this->record(['gateway' => $gateway, 'domain' => $domain, 'marker' => $marker, 'old' => $old]);
@@ -155,8 +155,26 @@ final class GatewayWriter
         return $value;
     }
 
+    private function matches(?array $saved, ?array $expected): bool
+    {
+        if ($saved === null || $expected === null) {
+            return $saved === $expected;
+        }
+        foreach ($expected as $column => $value) {
+            $current = $saved[$column] ?? null;
+            if (($current === '' ? null : $current) !== ($value === '' ? null : $value)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function write(string $gateway, ?array $row): void
     {
+        if ($this->matches($this->read($gateway), $row)) {
+            return;
+        }
         $this->database->uuid($gateway);
         if ($row === null) {
             $delete = ['gateways' => [['gateway_uuid' => $gateway]]];
@@ -167,13 +185,15 @@ final class GatewayWriter
 
             return;
         }
+        $expected = $row;
         foreach (['enabled', 'register', 'caller_id_in_from'] as $boolean) {
             if (is_bool($row[$boolean] ?? null)) {
                 $row[$boolean] = $row[$boolean] ? 'true' : 'false';
             }
         }
         $save = ['gateways' => [$row]];
-        if (($this->database->save($save)['code'] ?? null) !== '200') {
+        $this->database->save($save);
+        if (!$this->matches($this->read($gateway), $expected)) {
             throw new RuntimeException('FusionPBX did not save the gateway.');
         }
     }

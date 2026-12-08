@@ -62,13 +62,25 @@ try {
         if (!is_string($removed) || (!str_starts_with(trim($removed), '+OK') && trim($removed) !== '-ERR no such gateway.')) {
             return false;
         }
-        $rescanned = event_socket::api('sofia profile external rescan reloadxml');
-        if (!is_string($rescanned) || !str_contains($rescanned, '+OK scan complete')) {
+        $reached = static function (bool $present) use ($gateway): bool {
+            for ($attempt = 0; $attempt < 25; $attempt++) {
+                $raw = event_socket::api('sofia status gateway '.$gateway);
+                if (is_string($raw) && (preg_match('/^State\s+/m', $raw) === 1) === $present) {
+                    return true;
+                }
+                usleep(100000);
+            }
+
+            return false;
+        };
+        // Sofia removes a gateway asynchronously. Rescanning too soon can
+        // keep the removed entry and discard the newly saved definition.
+        if (!$reached(false)) {
             return false;
         }
-        $raw = event_socket::api('sofia status gateway '.$gateway);
+        $rescanned = event_socket::api('sofia profile external rescan reloadxml');
 
-        return is_string($raw) && (preg_match('/^State\s+/m', $raw) === 1) === $expected;
+        return is_string($rescanned) && str_contains($rescanned, '+OK scan complete') && $reached($expected);
     };
     $observe = static function (string $gateway): array {
         $raw = event_socket::api('sofia status gateway '.$gateway);
