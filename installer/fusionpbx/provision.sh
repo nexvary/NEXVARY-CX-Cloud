@@ -36,7 +36,7 @@ if [[ ! -e "$key" && ! -e "$pub" && ! -L "$key" && ! -L "$pub" ]]; then
   chmod 0644 "$pub"
 fi
 test -f "$key" && test ! -L "$key" && test -f "$pub" && test ! -L "$pub"
-for file in GatewayWriter.php SofiaCredentialEnvelope.php gateway-broker.php sofia-credential.php sofia.conf.lua; do
+for file in GatewayWriter.php InboundRouteWriter.php SofiaCredentialEnvelope.php gateway-broker.php sofia-credential.php sofia.conf.lua; do
   install -m 0644 "$source_dir/$file" "$installed/$file"
 done
 replacement="$(mktemp "$vendor_dir/.sofia.conf.XXXXXXXX")"

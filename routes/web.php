@@ -132,6 +132,22 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('trunks/presets/all',         [TrunkController::class, 'presets'])->name('trunks.presets');
     });
 
+    Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', \App\Http\Middleware\RequireGatewayManagement::class])->group(function () {
+        // DIDs
+        Route::resource('dids', DidController::class);
+
+        // Inbound & Outbound Routes
+        Route::prefix('inbound-routes')->name('inbound_routes.')->group(function () {
+            Route::get('/',          [RouteController::class, 'index'])->name('index');
+            Route::get('/create',    [RouteController::class, 'create'])->name('create');
+            Route::post('/',         [RouteController::class, 'store'])->name('store');
+            Route::get('/{id}',      [RouteController::class, 'show'])->name('show');
+            Route::get('/{id}/edit', [RouteController::class, 'edit'])->name('edit');
+            Route::patch('/{id}',    [RouteController::class, 'update'])->name('update');
+            Route::delete('/{id}',   [RouteController::class, 'destroy'])->name('destroy');
+        });
+    });
+
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
         Route::get('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'index'])->name('fax.index');
         Route::get('/fax/outbox', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'index'])->name('fax.outbox');
@@ -185,19 +201,6 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('extensions/{extension}/forward', [ExtensionController::class, 'setForward'])->name('extensions.forward');
         Route::get('extensions/{extension}/status',   [ExtensionController::class, 'status'])->name('extensions.status');
 
-        // DIDs
-        Route::resource('dids', DidController::class);
-
-        // Inbound & Outbound Routes
-        Route::prefix('inbound-routes')->name('inbound_routes.')->group(function () {
-            Route::get('/',          [RouteController::class, 'index'])->name('index');
-            Route::get('/create',    [RouteController::class, 'create'])->name('create');
-            Route::post('/',         [RouteController::class, 'store'])->name('store');
-            Route::get('/{id}',      [RouteController::class, 'show'])->name('show');
-            Route::get('/{id}/edit', [RouteController::class, 'edit'])->name('edit');
-            Route::patch('/{id}',    [RouteController::class, 'update'])->name('update');
-            Route::delete('/{id}',   [RouteController::class, 'destroy'])->name('destroy');
-        });
         Route::prefix('outbound-routes')->name('outbound_routes.')->group(function () {
             Route::get('/',          [RouteController::class, 'index'])->name('index');
             Route::get('/create',    [RouteController::class, 'create'])->name('create');
@@ -300,6 +303,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::redirect('/reports', '/call-center/records')->name('reports');
     Route::get('/email', [EmailController::class, 'index'])->middleware('nexvary.admin')->name('email');
     Route::put('/email', [EmailController::class, 'configure'])->middleware(['nexvary.admin', 'throttle:4,1,owner-email-config:'])->name('email.configure');
+    Route::put('/email/notifications', [EmailController::class, 'notifications'])->middleware(['nexvary.admin', 'throttle:4,1,owner-pbx-notifications:'])->name('email.notifications');
     Route::post('/email/test', [EmailController::class, 'test'])->middleware(['nexvary.admin', 'throttle:3,1,owner-email-test:'])->name('email.test');
 
     // ── SMS ───────────────────────────────────────────────────────────────

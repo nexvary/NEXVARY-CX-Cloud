@@ -12,6 +12,8 @@ use App\Services\Billing\RatingEngine;
 use App\Services\PBX\FaxInbox;
 use App\Services\PBX\FaxOutbox;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\ManagedFusionPbxGateway;
+use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -58,10 +60,20 @@ class FreeSwitchCdrController extends Controller
         $billsec = (int) $vars->billsec;
         $managedOutbound = (string) $vars->nexvary_managed_outbound === 'true';
         $gateway = (string) $vars->nexvary_gateway_id;
-        $tenant = $this->tenant((string) $vars->domain_name, (string) $vars->nexvary_tenant_id);
+        $tenantId = (string) $vars->nexvary_tenant_id;
+        $inboundContext = rawurldecode((string) $vars->nexvary_fusionpbx_inbound_context);
+        $nativeInbound = PbxMode::fusionPbx() && $inboundContext !== '';
+        if ($nativeInbound) {
+            abort_unless((string) $vars->direction === 'inbound' && Str::isUuid($tenantId)
+                && app(ManagedFusionPbxGateway::class)->inboundContext($tenantId) === $inboundContext, 422, 'Unknown CDR tenant.');
+            $tenant = Tenant::find($tenantId);
+        } else {
+            $tenant = $this->tenant((string) $vars->domain_name, $tenantId);
+        }
         abort_if($tenant === null, 422, 'Unknown CDR tenant.');
         $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
-        $direction = $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction;
+        abort_if($nativeInbound && $gateway !== '' && $trunk === null, 422, 'Unknown CDR gateway.');
+        $direction = $nativeInbound ? 'inbound' : ($managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
         abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
             && ($answer === 0 || ($answer >= $start && $answer <= $end))
             && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
@@ -72,7 +84,11 @@ class FreeSwitchCdrController extends Controller
         $destination = isset($vars->destination_number) ? rawurldecode((string) $vars->destination_number) : (string) $profile?->destination_number;
         $name = isset($vars->caller_id_name) ? rawurldecode((string) $vars->caller_id_name) : (string) $profile?->caller_id_name;
         $extensionNumber = $direction === 'outbound' ? $caller : $destination;
-        if ($managedOutbound || $trunk !== null) {
+        if ($nativeInbound) {
+            $destination = (string) $vars->nexvary_fusionpbx_did;
+            abort_unless(preg_match('/\A[0-9]{3,20}\z/D', $destination), 422, 'Invalid CDR destination.');
+        }
+        if (!$nativeInbound && ($managedOutbound || $trunk !== null)) {
             $realm = rawurldecode((string) $vars->sip_auth_realm);
             $number = rawurldecode((string) $vars->sip_auth_username);
             $extensionNumber = $realm === $tenant->sipDomain() && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
@@ -115,7 +131,7 @@ class FreeSwitchCdrController extends Controller
             'updated_at' => now(),
         ];
 
-        if ($managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
+        if (!$nativeInbound && $managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
             DB::transaction(function () use ($tenant, $record, $rating) {
                 Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
                 $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)

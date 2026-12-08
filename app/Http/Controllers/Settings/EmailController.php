@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Services\Mail\ManagedSmtp;
+use App\Services\Mail\PbxHealthNotifications;
+use App\Services\PBX\PbxMode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
@@ -27,12 +29,18 @@ class EmailController extends Controller
 
         $settings = $owner ? ManagedSmtp::read() : null;
         unset($settings['smtp_password']);
+        $preferences = $owner && PbxMode::fusionPbx() ? PbxHealthNotifications::preference() : null;
+        if ($preferences !== null) {
+            $preferences = ['outages' => (bool) ($preferences['outages'] ?? false),
+                'recoveries' => (bool) ($preferences['recoveries'] ?? false)];
+        }
 
         return Inertia::render('Settings/Email', [
             'configured' => $this->configured(),
             'canTest' => $owner,
             'allowedHosts' => $owner ? ManagedSmtp::hosts() : [],
             'settings' => $settings,
+            'pbxNotifications' => $preferences,
             'attempts' => $owner ? DB::table('audit_logs')->whereNull('tenant_id')
                 ->whereIn('action', [
                     'email.test.accepted', 'email.test.failed', 'email.connection.accepted', 'email.connection.failed',
@@ -58,11 +66,7 @@ class EmailController extends Controller
             'password' => ['required', 'current_password'],
             'code' => ['required', 'digits:6'],
         ]);
-        $user = $request->user();
-        abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403);
-        if (!(new Google2FA)->verifyKey(Crypt::decryptString($user->mfa_secret), $data['code'])) {
-            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
-        }
+        $this->verifyAuthenticator($request, $data['code']);
         unset($data['password'], $data['code']);
         $data += ['username' => null, 'smtp_password' => null, 'reply_to' => null];
         $previous = ManagedSmtp::read();
@@ -74,6 +78,24 @@ class EmailController extends Controller
         DB::transaction(function () use ($request, $data) {
             ManagedSmtp::store($data);
             $this->audit($request, 'email.configured');
+        });
+
+        return redirect()->route('email');
+    }
+
+    public function notifications(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isSystemOwner() && PbxMode::fusionPbx(), 403);
+        $data = $request->validate([
+            'outages' => ['required', 'boolean'],
+            'recoveries' => ['required', 'boolean'],
+            'password' => ['required', 'current_password'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        $this->verifyAuthenticator($request, $data['code']);
+        DB::transaction(function () use ($request, $data) {
+            PbxHealthNotifications::configure($request->user(), (bool) $data['outages'], (bool) $data['recoveries']);
+            $this->audit($request, 'email.pbx_notifications.configured');
         });
 
         return redirect()->route('email');
@@ -119,6 +141,15 @@ class EmailController extends Controller
         return redirect()->route('email')->with($sent ? 'success' : 'error', $sent
             ? ($arabic ? 'قبل خادم SMTP رسالة الاختبار.' : 'SMTP accepted the test message.')
             : ($arabic ? 'لم يقبل خادم SMTP رسالة الاختبار.' : 'SMTP did not accept the test message.'));
+    }
+
+    private function verifyAuthenticator(Request $request, string $code): void
+    {
+        $user = $request->user();
+        abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403);
+        if (!(new Google2FA)->verifyKey(Crypt::decryptString($user->mfa_secret), $code)) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
     }
 
     private function audit(Request $request, string $action): void

@@ -322,11 +322,12 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const unread = rawProps.unread ?? { sms: 0, email: 0, tickets: 0 };
   const navItems = useNavItems(unread, rawProps.browserRegistration === true, auth.managePlatformAdministrators === true, auth.systemOwner === true);
   const roles = auth.roles ?? [];
+  const managedPbxPages = ['/pbx/trunks', '/pbx/inbound-routes', '/pbx/dids'];
   const canSee = (item: NavItem) => {
     if (item.roles && !item.roles.some(role => roles.includes(role))) return false;
     if (auth.tenantAssigned === false) {
       const path = item.href;
-      if (path === '/pbx/flows' || (path === '/pbx/trunks' && rawProps.managedGateways)) return auth.tenantContext === true;
+      if (path === '/pbx/flows' || (managedPbxPages.includes(path) && rawProps.managedGateways)) return auth.tenantContext === true;
       if (path === '/pbx/feature-codes') return true;
       if (path.startsWith('/pbx/') || path.startsWith('/crm/') || path.startsWith('/call-center/') ||
           ['/billing/accounts', '/billing/invoices', '/reports', '/sms', '/voice-ai'].includes(path)) return false;
@@ -340,7 +341,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const visibleNavItems = rawProps.fusionPbx
     ? permittedNavItems.filter(item => item.href !== '/admin/call-freeze' && (item.href !== '#pbx' || rawProps.managedGateways)).map(item => ({
         ...item,
-        children: item.children?.filter(child => item.href === '#pbx' ? child.href === '/pbx/trunks' : !['/call-center/live', '/pbx/agents'].includes(child.href)),
+        children: item.children?.filter(child => item.href === '#pbx' ? managedPbxPages.includes(child.href) : !['/call-center/live', '/pbx/agents'].includes(child.href)),
       }))
     : permittedNavItems;
   const destinations = visibleNavItems

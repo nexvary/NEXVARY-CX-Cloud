@@ -13,6 +13,8 @@ use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\InboundNumberPolicy;
+use App\Services\PBX\ManagedFusionPbxGateway;
+use App\Services\PBX\PbxMode;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,7 @@ class DidController extends Controller
     public function __construct(
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $pbx,
+        private readonly ManagedFusionPbxGateway $managed,
     ) {}
 
     public function index(Request $request): Response
@@ -110,7 +113,7 @@ class DidController extends Controller
         $this->tenantId($request, $did);
         DB::transaction(function () use ($did) {
             $current = Did::forTenant($did->tenant_id)->lockForUpdate()->findOrFail($did->id);
-            $this->config->reconcileInboundRoute(['id' => $current->id], false, $this->pbx->reloadDialplan(...));
+            $this->removeDialplan($current);
             $current->delete();
         });
 
@@ -125,6 +128,18 @@ class DidController extends Controller
     private function form(Request $request, ?Did $did = null, bool $readonly = false): Response
     {
         $tenantId = $this->tenantId($request, $did);
+        $destinations = PbxMode::fusionPbx() ? ['extension' => $this->managed->inboundExtensions($tenantId)] : $this->localDestinations($tenantId);
+
+        return Inertia::render('PBX/DIDs/Form', [
+            'did' => $did,
+            'readonly' => $readonly,
+            'trunks' => Trunk::forTenant($tenantId)->orderBy('name')->get(['id', 'name']),
+            'destinations' => $destinations,
+        ]);
+    }
+
+    private function localDestinations(string $tenantId): array
+    {
         $destinations = [];
         foreach (['extension' => Extension::class, 'ivr' => IvrMenu::class, 'queue' => CallQueue::class, 'ring_group' => RingGroup::class] as $type => $model) {
             $label = $type === 'extension' ? 'number' : 'name';
@@ -134,12 +149,7 @@ class DidController extends Controller
                 ]);
         }
 
-        return Inertia::render('PBX/DIDs/Form', [
-            'did' => $did,
-            'readonly' => $readonly,
-            'trunks' => Trunk::forTenant($tenantId)->orderBy('name')->get(['id', 'name']),
-            'destinations' => $destinations,
-        ]);
+        return $destinations;
     }
 
     private function tenantId(Request $request, ?Did $did = null): string
@@ -153,7 +163,7 @@ class DidController extends Controller
     private function applyDialplan(Did $did): void
     {
         if (!$did->enabled || !$did->destination_type) {
-            $this->config->reconcileInboundRoute(['id' => $did->id], false, $this->pbx->reloadDialplan(...));
+            $this->removeDialplan($did);
 
             return;
         }
@@ -167,6 +177,14 @@ class DidController extends Controller
         InboundNumberPolicy::assertAvailable($number, $did->id, 'number');
         $destination = $this->resolveDestination($did, $tenant);
 
+        if (PbxMode::fusionPbx()) {
+            $this->managed->inbound($tenant->id, $did->id, [
+                'enabled' => true, 'number' => $number, 'destination' => $destination, 'trunk' => $did->trunk_id,
+            ]);
+
+            return;
+        }
+
         $this->config->reconcileInboundRoute([
             'id' => $did->id,
             'did' => $number,
@@ -176,8 +194,27 @@ class DidController extends Controller
         ], true, $this->pbx->reloadDialplan(...));
     }
 
+    private function removeDialplan(Did $did): void
+    {
+        if (PbxMode::fusionPbx()) {
+            $this->managed->inbound($did->tenant_id, $did->id, ['enabled' => false]);
+
+            return;
+        }
+        $this->config->reconcileInboundRoute(['id' => $did->id], false, $this->pbx->reloadDialplan(...));
+    }
+
     private function resolveDestination(Did $did, Tenant $tenant): string
     {
+        if (PbxMode::fusionPbx()) {
+            $extensions = $did->destination_type === 'extension' ? $this->managed->inboundExtensions($tenant->id) : [];
+            $destination = collect($extensions)->firstWhere('id', $did->destination_id);
+            if (!$destination) {
+                throw ValidationException::withMessages(['destination_id' => __('Choose an enabled FusionPBX extension in this organization.')]);
+            }
+
+            return $destination['name'];
+        }
         $model = match ($did->destination_type) {
             'extension' => Extension::class,
             'ivr' => IvrMenu::class,

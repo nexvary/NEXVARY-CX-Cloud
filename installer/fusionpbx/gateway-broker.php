@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Nexvary\ManagedFusionPbx\GatewayWriter;
+use Nexvary\ManagedFusionPbx\InboundRouteWriter;
 use Nexvary\ManagedFusionPbx\SofiaCredentialEnvelope;
 
 if (PHP_SAPI !== 'cli') {
@@ -76,7 +77,42 @@ try {
 
         return ['state' => $status, 'reachability' => $reachable];
     };
-    $result = (new GatewayWriter($database, $domains, $key, $reload, '/var/lib/nexvary-cx-fusionpbx', $observe))->apply($request);
+    if (in_array($request['action'] ?? null, ['inbound-route', 'inbound-scope', 'inbound-extensions'], true)) {
+        foreach ([
+            'dialplans' => 'bf06d5d58a95903ddd814f663ab6659df647a6cdb8e9a14a2ede2a3fe7d7ec78',
+            'destinations' => '5c0b6dc223e35502eef434ed4e3d78fdc488efa3137d597e17d85a75a1abef70',
+            'extensions' => 'cfadfd4705253b73296799fe1d9148ddd3de91698ebe574005e3f55d66d4f957',
+        ] as $app => $hash) {
+            if (hash_file('sha256', $driver.'/app/'.$app.'/app_config.php') !== $hash) {
+                throw new RuntimeException('The FusionPBX route schema is unqualified.');
+            }
+        }
+        $dialplan = dirname($vendorDirectory).'/dialplan/dialplan.lua';
+        if (hash_file('sha256', $dialplan) !== 'e54b789f02e6c457238e85c84f5c2894ee8f6392dd49c128c1c1f72e25937293') {
+            throw new RuntimeException('The FusionPBX dialplan handler is unqualified.');
+        }
+        require __DIR__.'/InboundRouteWriter.php';
+        foreach (['dialplan', 'destination'] as $resource) {
+            foreach (['add', 'edit', 'delete'] as $operation) {
+                $permissions->add($resource.'_'.$operation, 'temp');
+            }
+        }
+        $reloadDialplan = static function (array $numbers): bool {
+            $cache = new cache;
+            $cache->delete('dialplan:public');
+            foreach ($numbers as $number) {
+                $cache->delete('dialplan:public:'.$number);
+                $cache->delete('dialplan:public:+'.$number);
+            }
+            event_socket::create();
+            $result = event_socket::api('reloadxml');
+
+            return is_string($result) && str_starts_with(trim($result), '+OK');
+        };
+        $result = (new InboundRouteWriter($database, $domains, '/var/lib/nexvary-cx-fusionpbx', $reloadDialplan))->apply($request);
+    } else {
+        $result = (new GatewayWriter($database, $domains, $key, $reload, '/var/lib/nexvary-cx-fusionpbx', $observe))->apply($request);
+    }
     $response = ['ok' => true] + ($result ?? []);
 } catch (Throwable) {
     $response = ['ok' => false];

@@ -52,21 +52,45 @@ final class ManagedFusionPbxGateway
         return $state === 'MISSING' ? 'Invalid Gateway' : "State\t".$state."\nStatus\t".(in_array($reachability, ['UP', 'DOWN'], true) ? $reachability : '');
     }
 
+    public function inbound(string $tenant, string $id, array $settings): void
+    {
+        $this->exchange(['tenant' => $tenant, 'route' => $id, 'action' => 'inbound-route', 'settings' => $settings]);
+    }
+
+    public function inboundContext(string $tenant): string
+    {
+        $reply = $this->exchange(['tenant' => $tenant, 'action' => 'inbound-scope']);
+
+        return $reply['context'] ?? '';
+    }
+
+    public function inboundExtensions(string $tenant): array
+    {
+        $result = $this->exchange(['tenant' => $tenant, 'action' => 'inbound-extensions']);
+
+        return $result['extensions'] ?? [];
+    }
+
     private function request(Trunk $trunk, string $action, #[\SensitiveParameter] array $settings = []): array
     {
-        abort_unless(self::available() && $trunk->tenant_id !== null, 503, 'Managed FusionPBX gateway service is unavailable.');
-        $request = json_encode([
+        return $this->exchange([
             'gateway' => $trunk->id, 'tenant' => $trunk->tenant_id, 'action' => $action, 'settings' => $settings,
-        ], JSON_THROW_ON_ERROR)."\n";
+        ]);
+    }
+
+    private function exchange(#[\SensitiveParameter] array $data): array
+    {
+        abort_unless(self::available() && isset($data['tenant']), 503, 'Managed FusionPBX service is unavailable.');
+        $request = json_encode($data, JSON_THROW_ON_ERROR)."\n";
         abort_if(strlen($request) >= 8192, 422, 'Gateway settings are too large.');
         $connection = @stream_socket_client('unix://'.self::SOCKET, $error, $message, 1);
-        abort_unless($connection !== false, 503, 'Managed FusionPBX gateway service is unavailable.');
+        abort_unless($connection !== false, 503, 'Managed FusionPBX service is unavailable.');
         try {
             stream_set_timeout($connection, 27);
-            abort_unless(fwrite($connection, $request) === strlen($request), 503, 'Managed FusionPBX gateway service is unavailable.');
-            $response = fgets($connection, 256);
+            abort_unless(fwrite($connection, $request) === strlen($request), 503, 'Managed FusionPBX service is unavailable.');
+            $response = fgets($connection, 65536);
             $decoded = $response && str_ends_with($response, "\n") ? json_decode($response, true) : null;
-            abort_unless(is_array($decoded) && ($decoded['ok'] ?? null) === true, 503, 'FusionPBX did not acknowledge the gateway operation.');
+            abort_unless(is_array($decoded) && ($decoded['ok'] ?? null) === true, 503, 'FusionPBX did not acknowledge the operation.');
 
             return $decoded;
         } finally {

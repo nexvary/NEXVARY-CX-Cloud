@@ -13,7 +13,9 @@ use App\Models\Trunk;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\InboundNumberPolicy;
+use App\Services\PBX\ManagedFusionPbxGateway;
 use App\Services\PBX\OutboundRouteProvisioningService;
+use App\Services\PBX\PbxMode;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -37,6 +39,7 @@ class RouteController extends Controller
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $pbx,
         private readonly OutboundRouteProvisioningService $outbound,
+        private readonly ManagedFusionPbxGateway $managed,
     ) {}
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -80,6 +83,7 @@ class RouteController extends Controller
 
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $type,
+            'managedInbound' => $type === 'inbound' && PbxMode::fusionPbx(),
             'trunks' => $this->trunks($tenantId),
             ...($type === 'inbound' ? $this->inboundChoices($tenantId) : []),
         ]);
@@ -174,6 +178,7 @@ class RouteController extends Controller
 
         return Inertia::render('PBX/Routes/Form', [
             'type'     => $this->routeType($request),
+            'managedInbound' => $route instanceof InboundRoute && PbxMode::fusionPbx(),
             'route'    => $route->load('trunk'),
             'readonly' => true,
             'trunks'   => $this->trunks($route->tenant_id),
@@ -189,6 +194,7 @@ class RouteController extends Controller
 
         return Inertia::render('PBX/Routes/Form', [
             'type'   => $this->routeType($request),
+            'managedInbound' => $route instanceof InboundRoute && PbxMode::fusionPbx(),
             'route'  => $route->load('trunk'),
             ...($route instanceof InboundRoute ? $this->inboundChoices($route->tenant_id) : []),
             'trunks' => $this->trunks($route->tenant_id),
@@ -311,6 +317,19 @@ class RouteController extends Controller
         $did = preg_replace('/\D/', '', $route->did ?? '');
         if ($enabled && $did !== '') {
             InboundNumberPolicy::assertAvailable($did, $route->id, 'did');
+        }
+
+        if (PbxMode::fusionPbx()) {
+            if ($enabled && ($route->destination_type !== 'extension' || !is_string($route->did)
+                || !preg_match('/\A\+?[0-9(). -]+\z/D', $route->did) || !preg_match('/\A[0-9]{3,20}\z/D', $did))) {
+                throw ValidationException::withMessages(['destination' => __('Choose a numeric DID and an enabled FusionPBX extension.')]);
+            }
+            $this->managed->inbound($route->tenant_id, $route->id, [
+                'enabled' => $enabled, 'number' => $did, 'destination' => $route->destination,
+                'priority' => (int) $route->priority, 'trunk' => $route->trunk_id,
+            ]);
+
+            return;
         }
 
         $this->config->reconcileInboundRoute([

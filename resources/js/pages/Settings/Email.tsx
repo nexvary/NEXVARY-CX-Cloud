@@ -12,11 +12,12 @@ type SmtpSettings = {
     reply_to: string | null;
 };
 
-export default function EmailSettings({ configured, canTest, attempts, allowedHosts, settings }: {
+export default function EmailSettings({ configured, canTest, attempts, allowedHosts, settings, pbxNotifications }: {
     configured: boolean;
     canTest: boolean;
     allowedHosts: string[];
     settings: SmtpSettings | null;
+    pbxNotifications: { outages: boolean; recoveries: boolean } | null;
     attempts: { id: string; action: string; created_at: string }[];
 }) {
     const ar = usePage().props.locale === 'ar';
@@ -44,14 +45,21 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
         password: '',
         code: '',
     });
+    const notifications = useForm({
+        outages: pbxNotifications?.outages ?? false, recoveries: pbxNotifications?.recoveries ?? false,
+        password: '', code: '',
+    });
+    const stepUpFields = [
+        ['password', ar ? 'كلمة المرور الحالية' : 'Current password', 'password'],
+        ['code', ar ? 'رمز المصادقة' : 'Authenticator code', 'text'],
+    ] as const;
     const fields = [
         ['username', ar ? 'اسم مستخدم SMTP' : 'SMTP username', 'text'],
         ['smtp_password', ar ? 'كلمة مرور SMTP' : 'SMTP password', 'password'],
         ['from_name', ar ? 'اسم المرسل' : 'Sender name', 'text'],
         ['from_address', ar ? 'بريد المرسل' : 'Sender email', 'email'],
         ['reply_to', ar ? 'بريد الرد' : 'Reply-to email', 'email'],
-        ['password', ar ? 'كلمة المرور الحالية' : 'Current password', 'password'],
-        ['code', ar ? 'رمز المصادقة' : 'Authenticator code', 'text'],
+        ...stepUpFields,
     ] as const;
 
     return (
@@ -118,6 +126,36 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                         </label>)}
                         <button type="submit" className="nx-btn-primary sm:col-span-2" disabled={smtp.processing}>
                             {ar ? 'احفظ إعدادات البريد' : 'Save mail settings'}
+                        </button>
+                    </form>
+                </section>}
+                {pbxNotifications && <section className="nx-card p-5 space-y-3">
+                    <h2 className="font-semibold">{ar ? 'تنبيهات خدمات PBX' : 'PBX service alerts'}</h2>
+                    <p>{ar ? 'تصل التنبيهات إلى بريد حساب المالك.' : 'Alerts go to the owner account email.'}</p>
+                    <form className="space-y-3" onSubmit={event => {
+                        event.preventDefault();
+                        notifications.put('/email/notifications', {
+                            preserveScroll: true, onFinish: () => notifications.reset('password', 'code'),
+                        });
+                    }}>
+                        <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={notifications.data.outages}
+                                onChange={event => notifications.setData('outages', event.target.checked)} />
+                            {ar ? 'انقطاع الخدمة' : 'Service outages'}
+                        </label>
+                        <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={notifications.data.recoveries}
+                                onChange={event => notifications.setData('recoveries', event.target.checked)} />
+                            {ar ? 'استعادة الخدمة' : 'Service recoveries'}
+                        </label>
+                        {stepUpFields.map(([key, label, type]) => <label className="block" key={key}>{label}
+                            <input className="nx-input" type={type} value={notifications.data[key]} required
+                                autoComplete={key === 'code' ? 'one-time-code' : 'current-password'}
+                                onChange={event => notifications.setData(key, event.target.value)} />
+                            {notifications.errors[key] && <p role="alert">{notifications.errors[key]}</p>}
+                        </label>)}
+                        <button type="submit" className="nx-btn-primary" disabled={notifications.processing}>
+                            {ar ? 'احفظ تفضيلات التنبيهات' : 'Save alert preferences'}
                         </button>
                     </form>
                 </section>}

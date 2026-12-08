@@ -38,6 +38,7 @@ interface Props {
   dayNightModes?: { id: string; name: string }[];
   workflows?: { id: string; name: string }[];
   readonly?: boolean;
+  managedInbound?: boolean;
 }
 
 const DESTINATION_TYPES = {
@@ -48,7 +49,7 @@ const DESTINATION_TYPES = {
   voicemail: 'operation_forms.voicemail',
 };
 
-const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [], workflows = [] }) => {
+const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules = [], dayNightModes = [], workflows = [], managedInbound = false }) => {
   const { t } = useTranslation();
   const isInbound = type === 'inbound';
   const prefix    = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
@@ -136,12 +137,14 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
                   className="nx-input w-full"
                   disabled={readonly}
                 >
-                  {Object.entries(DESTINATION_TYPES).map(([value, label]) => (
+                  {Object.entries(DESTINATION_TYPES).filter(([value]) => !managedInbound || value === 'extension').map(([value, label]) => (
                     <option key={value} value={value}>{t(label)}</option>
                   ))}
-                  <option value="business_hours">{t('nav.business_hours')}</option>
-                  <option value="day_night">{t('business_hours.day_night')}</option>
-                  <option value="workflow">{t('pbx_flow.published_workflow')}</option>
+                  {!managedInbound && <>
+                    <option value="business_hours">{t('nav.business_hours')}</option>
+                    <option value="day_night">{t('business_hours.day_night')}</option>
+                    <option value="workflow">{t('pbx_flow.published_workflow')}</option>
+                  </>}
                 </select>
                 {errors.destination_type && <p role="alert" className="nx-error">{errors.destination_type}</p>}
               </div>

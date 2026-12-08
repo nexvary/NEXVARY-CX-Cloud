@@ -106,3 +106,47 @@ it('stores SMTP credentials encrypted and applies secure transport only for an a
     $this->get('/email')->assertInertia(fn (Assert $page) => $page->component('Settings/Email')
         ->where('configured', true)->missing('settings.smtp_password'));
 });
+
+it('restricts managed PBX email preferences to the stepped-up owner', function () {
+    config(['nexvary.freeswitch.fusionpbx' => true]);
+    [$owner, $code] = fieldOwner();
+    $administrator = User::factory()->create(['tenant_id' => null]);
+    $administrator->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $settings = ['outages' => true, 'recoveries' => false, 'password' => 'field-example-owner-password', 'code' => $code];
+    $this->actingAs($administrator)->putJson('/email/notifications', $settings)->assertForbidden();
+    $this->actingAs($owner)->putJson('/email/notifications', array_replace($settings, ['password' => 'incorrect']))
+        ->assertUnprocessable()->assertJsonValidationErrors('password');
+    $this->put('/email/notifications', $settings)->assertRedirect('/email');
+    $this->get('/email')->assertInertia(fn (Assert $page) => $page->component('Settings/Email')
+        ->where('pbxNotifications', ['outages' => true, 'recoveries' => false]));
+    $this->assertDatabaseHas('audit_logs', ['action' => 'email.pbx_notifications.configured', 'user_id' => $owner->id]);
+});
+
+it('retries PBX service email once and keeps the receipt across scheduler invocations', function () {
+    config(['nexvary.freeswitch.fusionpbx' => true, 'mail.default' => 'smtp']);
+    [$owner] = fieldOwner();
+    \App\Services\Mail\PbxHealthNotifications::configure($owner, true, false);
+    $event = [
+        'id' => (string) \Illuminate\Support\Str::uuid(), 'service' => 'freeswitch',
+        'opened_at' => now()->toIso8601String(), 'recovered_at' => now()->toIso8601String(),
+    ];
+    $monitor = Mockery::mock(\App\Services\PBX\PbxServiceMonitor::class);
+    $monitor->shouldReceive('latest')->andReturn(['history' => [$event]]);
+    \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()
+        ->andThrow(new \Symfony\Component\Mailer\Exception\TransportException('Synthetic temporary rejection'));
+    \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()->andReturnUsing(function ($body, $mail) use ($owner, $event) {
+        $message = new \Illuminate\Mail\Message(new \Symfony\Component\Mime\Email);
+        $mail($message);
+        $email = $message->getSymfonyMessage();
+        expect($email->getTo()[0]->getAddress())->toBe($owner->email);
+        expect($email->getHeaders()->get('Message-ID')->getBodyAsString())->toBe('<'.$event['id'].'.outages@alerts.nexvary.invalid>');
+
+        return new stdClass;
+    });
+    (new \App\Services\Mail\PbxHealthNotifications)->dispatch($monitor);
+    (new \App\Services\Mail\PbxHealthNotifications)->dispatch($monitor);
+    $this->travel(2)->minutes();
+    (new \App\Services\Mail\PbxHealthNotifications)->dispatch($monitor);
+    $this->travel(10)->minutes();
+    (new \App\Services\Mail\PbxHealthNotifications)->dispatch($monitor);
+});

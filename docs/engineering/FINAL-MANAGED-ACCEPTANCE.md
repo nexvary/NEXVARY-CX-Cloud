@@ -32,14 +32,14 @@ authoritative for the broader release.
 
 | ID | Result | Implementation commit | Test and environment | Evidence | Remaining gate |
 |---|---|---|---|---|---|
-| INSTALL-001 | TESTED | `f8f8cbc`, `d168b0b` | Unified installer fixture in disposable Debian 13 | Profile detection, existing app protection and rollback delegation passed | Verify installed layout using a read-only field inventory |
+| INSTALL-001 | TESTED | `f8f8cbc`, `d168b0b` | Unified installer fixture in disposable Debian 13 | Profile detection, existing app protection and rollback delegation passed | Confirm that the inventoried deployment still meets the signed package admission checks |
 | INSTALL-002 | TESTED | `f8f8cbc`, `9fdd82e` | Legacy PHP-FPM and custom-socket fixtures | `test-legacy-clean.py` exercises tagged and custom socket configurations | Confirm the field pool and listener |
 | INSTALL-003 | TESTED | `9fdd82e` | Existing trusted-tool discovery fixtures | Installer matrix and `test-legacy-clean.py` cover managed executable selection. [Installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410424) | Confirm actual Node/npm ownership and versions during admission |
 | INSTALL-004 | TESTED | `9fdd82e` | Trusted local Composer selection in legacy fixtures | Root-managed local Composer is recognized by the existing tool probe | Verify actual binary with the installed PHP runtime |
-| INSTALL-005 | TESTED | `f8f8cbc`, `d168b0b`, `071e0dc` | Actual CX under systemd 257 and PHP-FPM 8.4.28 on disposable Debian 13 | Dedicated FPM startup messages were present in the native journal after upgrade and rollback. Failed-activation journal retention passed a regression fixture | Qualify the PHP-FPM 8.3 production profile |
+| INSTALL-005 | TESTED | `f8f8cbc`, `d168b0b`, `071e0dc` | Native Debian 13, systemd 257 and PHP-FPM 8.3.37 | The matched-stack rehearsal recorded the dedicated FPM startup in the native journal. Earlier regressions also covered failed-activation journal retention | Check journal output on the approved field deployment |
 | INSTALL-006 | TESTED | `f8f8cbc`, `d168b0b` | Legacy Nginx rewrite fixture | Known setup denial is rewritten and other location rules are preserved | Confirm the actual vhost remains eligible |
-| INSTALL-007 | TESTED | `d168b0b`, `071e0dc` | Managed updater fixtures and actual CX under systemd 257 with a dedicated Unix FPM socket | Managed upgrade, rollback and recovery now check the dedicated socket before HTTPS and database checks. The actual upgrade and rollback passed with the dedicated socket | Qualify the PHP-FPM 8.3 production profile |
-| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `be4f9cf`, `071e0dc` | Actual CX `f8f8cbc` and `071e0dc` under systemd 257, dedicated PHP-FPM 8.4.28, Nginx and PostgreSQL 17 on disposable Debian 13 | A lab-signed update and separate encrypted restore passed. Explicit rollback and recovery after two forced interruptions preserved CX data. Earlier native checks rejected an unhealthy HTTP 200 body | Qualify upgrade, interruption, owner sign-in and call continuity under the combined field stack with PHP 8.3, PostgreSQL 16 and FusionPBX 5.6.8 |
+| INSTALL-007 | TESTED | `d168b0b`, `071e0dc` | Native Debian 13, systemd 257 and PHP-FPM 8.3.37 with the dedicated Unix socket | Matched-stack upgrade and rollback exercised socket readiness before the HTTPS and database checks | Check socket readiness on the approved field deployment |
+| INSTALL-008 | TESTED | `763d448`, `3514d5e`, `3cfe61d`, `5c5d548`, `05f52b2` | Debian 13, systemd 257, PHP 8.3.37, PostgreSQL 16.16 and FusionPBX 5.6.8 | Actual CX `f8f8cbc` passed lab-signed upgrade, encrypted restore, owner HTTPS and MFA, explicit rollback and forced-interruption recovery. The separate live-call upgrade retained the same FreeSWITCH invocation and bidirectional RTP | Qualify the final candidate from `f8f8cbc` and obtain field acceptance |
 | INSTALL-009 | TESTED | `d168b0b`, `763d448` | Failed HTTPS health check and failed managed activation fixtures | Fixture output reports the failed phase and protected snapshot path | Verify privacy and usefulness of native service logs |
 
 ## Managed gateway acceptance still required
@@ -87,9 +87,8 @@ gateway disappeared after refresh. For a separate IP-auth gateway, the
 synthetic peer answered a real outbound SIP INVITE and received 12 PCMU frames
 back from the switch's echo application. This exercised both directions of
 the outbound media path. Fixtures inserted and changed lab records directly
-for the switch test. Qualification through the CX UI, inbound routes, tenant
-call isolation and commercial providers remain open. A field adapter requires
-an approved machine-write interface and an encrypted credential path through Sofia.
+for the switch test. Later evidence below covers CX gateway authoring and isolated route behavior.
+Commercial provider acceptance remains open.
 
 The upstream gateway editor checks FusionPBX login, its domain scope and form
 token, writes through its application database layer, invalidates the Sofia
@@ -126,19 +125,17 @@ after the new PHP-FPM worker passed HTTPS and database checks. The recovery
 command restored the baseline in both cases and preserved database state and
 the storage write made while the interrupted candidate was active. The native
 FPM journal held the startup records. The candidate test covered actual CX code with PHP
-8.4.28 and PostgreSQL 17. The matched FusionPBX lab covered PHP 8.3.37 and
-PostgreSQL 16.16 separately. A combined field-profile rehearsal, browser
-sign-in and call continuity remain open.
+8.4.28 and PostgreSQL 17. The matched field-profile test and subsequent owner sign-in, forced recovery
+and SIP continuity evidence appear below.
 
 ## Managed email and notifications
 
-The dedicated managed installer configures `QUEUE_CONNECTION=sync`, and the
-current managed updater requires that profile. The encrypted Redis worker
-test covers the existing asynchronous path. It leaves the managed worker
-lifecycle unqualified. Laravel schedules the fraud-alert dispatcher every
-minute and retains its pending records when no delivery transport is
-configured. The dedicated managed unit runs PHP-FPM. Field evidence for a
-separately configured worker or scheduler has not been supplied.
+The managed deployment retains `QUEUE_CONNECTION=sync` as its default for
+rollback compatibility. Managed recovery notifications use the dedicated
+private Redis socket. In the native Debian 13 lab, the managed systemd
+timer scheduled a heartbeat that the managed worker consumed. The TLS SMTP
+rehearsal recorded rejection and retry. The worker and scheduler still
+require final-candidate transition and field evidence.
 
 ## Managed integration evidence after `c07636b`
 
@@ -221,6 +218,28 @@ switch record. The runner reported the abandoned operation as interrupted,
 restored the baseline through the scoped recovery action, and retained the
 tenant state and the storage write created before interruption.
 
+## Changes after `05f52b2`
+
+The CX inbound route and DID screens now publish extension bindings through
+the scoped FusionPBX broker. The broker rejects a mismatched tenant context
+or destination, verifies the vendor dialplan handler, and preserves a prior
+route if a switch apply fails. A lab writer test rejected a cross-domain route
+UUID, a foreign extension and a duplicate DID and restored the prior entry
+after a forced apply failure. The matched FreeSWITCH runtime returned 12
+PCMU echo frames for each of two synthetic organizations. The rejected
+route number and a direct public request for a local extension returned
+SIP 404. The opt-in CX web test exercised authoring and deletion, a rejected
+cross-tenant write and rejected a conflicting domain on a synthetic CDR.
+Replaying an authentic A-leg XML record from an isolated FreeSWITCH SIP
+call through the CX endpoint stored one inbound record for the mapped
+organization. The deployment's automatic CDR transport and managed outbound policy, caller ID and failover
+still require qualification.
+
+The owner can opt in independently to outage and recovery email in CX.
+The scheduler uses saved incident state and retries with a stable message ID.
+The final signed transition, worker and timer restarts and carrier acceptance
+remain open.
+
 ## Release and field acceptance
 
 Use the actual installed CX revision and verify its migration tree against the
@@ -232,13 +251,24 @@ interruption and rollback. Confirm ownership, data and secrets through
 redacted checks. Require the authorized publisher's signature and the
 approved backup public certificate.
 
-After engineering qualification, combine the owner actions into one field
-session. Confirm publisher authorization and the maintenance window. Verify
-the installed publisher key and recovery certificate against the approved
-public fingerprints. Use the qualified update and verify owner sign-in,
-HTTPS, service health and protected snapshot metadata. Observe the SIP
-lifecycle, two-tenant isolation, authorized calls and RTP. Exercise the
-owner-only SMTP configuration with the approved endpoint, including a
-delivered message and its queue outcome. Record the installed revision and
-artifact digest in the field record. Use the rehearsed rollback if an
-agreed acceptance gate fails. [Managed field update runbook](../deployment/MANAGED-FIELD-UPDATE.md)
+After final engineering qualification, use one approved field session:
+
+1. The owner confirms the maintenance window, publisher and recovery
+   certificate fingerprints, approved carrier test numbers and SMTP endpoint.
+   Record the exact installed revision and the admitted artifact digest.
+2. Run check-only admission, take the protected recovery snapshot, then apply
+   the signed update. Verify HTTPS, owner MFA, the dedicated FPM socket and
+   journal, scheduler and worker heartbeats, and retained service health.
+3. Use the approved carrier for registration, credential rotation, inbound
+   DID, outbound caller ID and failover, and bidirectional RTP. Compare call
+   records to the two approved tenant contexts and check denied cross-tenant
+   operations. Revert synthetic changes within the same field session.
+4. Verify owner operations, SMTP delivery and the queue outcome. Check the
+   developer links, administrator MFA, profile and session controls, and the
+   approved browser appearance in the deployed revision.
+5. Record the result against all 17 rows. If an agreed gate fails, use the
+   rehearsed rollback and verify the restored revision, owner access and
+   service health. Keep recovery artifacts and call records in restricted
+   storage.
+
+[Managed field update runbook](../deployment/MANAGED-FIELD-UPDATE.md)

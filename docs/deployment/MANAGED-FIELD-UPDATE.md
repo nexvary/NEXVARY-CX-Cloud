@@ -20,6 +20,33 @@ in approved custody. The updater validates the certificate before an upgrade
 can stop PHP-FPM. A GitHub download
 checksum alone is insufficient for this profile.
 
+After the final lab qualification, freeze the archive and the matching
+CycloneDX runtime SBOMs. Validate the SBOMs against the dependency locks with
+`node scripts/check-runtime-sboms.mjs`. Prepare `SHA256SUMS` for the archive,
+manifest, detached signature and SBOMs. The authorized publisher verifies
+the archive digest, exact starting revision `f8f8cbc5a1e330c03e73969959f8506f5aa5cec2`,
+target revision and next sequence before signing the following six lines in
+order, with one line feed after each:
+
+```text
+schema=nexvary-update-v1
+publisher_key_sha256=<SHA-256 of the admitted public-key PEM file>
+sequence=<approved release sequence>
+from_revision=<exact field revision>
+target_revision=<exact qualified commit>
+archive_sha256=<SHA-256 of the frozen archive>
+```
+
+Sign in the publisher's approved signing environment. Confirm the signature
+using the same public-key PEM bytes that the deployment admits. Generate
+the checksum list after signing. Keep the private key out of the archive
+and the deployment.
+
+```sh
+openssl dgst -sha256 -sign "$PUBLISHER_PRIVATE_KEY" -out release.sig release.manifest
+openssl dgst -sha256 -verify "$PUBLISHER_PUBLIC_KEY" -signature release.sig release.manifest
+```
+
 From an authorized shell, with the actual manifest, signature and archive:
 
 ```sh
