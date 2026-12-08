@@ -197,8 +197,13 @@ def cdr_template(original):
 
 def preload_config(previous):
     if previous is None:
-        return (b'<configuration name="pre_load_modules.conf" description="NEXVARY managed modules">'
-                b'<modules><load module="mod_xml_cdr"/></modules></configuration>\n')
+        root = ET.Element("configuration", {
+            "name": "pre_load_modules.conf",
+            "description": "NEXVARY managed modules",
+        })
+        modules = ET.SubElement(root, "modules")
+        ET.SubElement(modules, "load", {"module": "mod_xml_cdr"})
+        return ET.tostring(root, encoding="utf-8") + b"\n"
     if b"<!DOCTYPE" in previous.upper() or b"<!ENTITY" in previous.upper():
         raise RuntimeError("Unsafe FreeSWITCH pre-load configuration.")
     root = ET.fromstring(previous)
