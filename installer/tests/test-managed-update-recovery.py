@@ -1,0 +1,143 @@
+"""Exercise managed update recovery using disposable trees and a service fixture."""
+
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+spec = importlib.util.spec_from_file_location(
+    'managed_update', Path(__file__).resolve().parents[1] / 'managed-update.py',
+)
+updater = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(updater)
+
+OLD = '1' * 40
+NEW = '2' * 40
+DOMAIN = 'pbx.example.test'
+
+
+class ManagedUpdateRecovery(unittest.TestCase):
+    def setUp(self):
+        temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(temporary)
+        self.app = self.root / 'nexvary-cx-managed'
+        self.stage = self.root / '.nexvary-cx-stage-fixture1'
+        self.archive = self.root / '.nexvary-cx-update-fixture1'
+        self.archive.mkdir(mode=0o700)
+        self.previous = self.archive / 'previous'
+        self.enterContext(patch.object(updater, 'APP', self.app))
+        self.enterContext(patch.object(updater, 'root_file', lambda path: path.is_file() and not path.is_symlink()))
+
+        original_stat = Path.stat
+
+        def fixture_stat(path, *args, **kwargs):
+            result = original_stat(path, *args, **kwargs)
+            if path in {self.app, self.stage, self.archive, self.previous, self.archive / 'rolled-back'}:
+                fields = list(result)
+                fields[4] = 0
+                return type(result)(fields)
+            return result
+
+        self.enterContext(patch.object(Path, 'stat', fixture_stat))
+        self.service = self.enterContext(patch.object(updater, 'run'))
+        self.health = self.enterContext(patch.object(updater, 'verify'))
+        self.transfer_runtime = updater.transfer_runtime
+        self.transfer = self.enterContext(patch.object(updater, 'transfer_runtime'))
+
+    def tree(self, path, revision):
+        (path / '.git').mkdir(parents=True)
+        (path / '.git/HEAD').write_text(revision + '\n')
+
+    def start_upgrade(self):
+        self.tree(self.app, OLD)
+        self.tree(self.stage, NEW)
+        updater.begin_switch(self.archive, self.stage, self.previous, DOMAIN, '8.3')
+
+    def assert_recovered(self, revision=OLD):
+        self.assertEqual(updater.installed(), revision)
+        self.assertFalse((self.archive / updater.SWITCH_RECORD).exists())
+        self.health.assert_called_with(DOMAIN, '8.3', self.archive)
+
+    def test_restarts_original_when_interrupted_before_first_rename(self):
+        self.start_upgrade()
+        updater.recover(self.archive)
+        self.assert_recovered()
+        self.transfer.assert_not_called()
+
+    def test_restores_original_when_interrupted_between_renames(self):
+        self.start_upgrade()
+        self.app.rename(self.previous)
+        updater.recover(self.archive)
+        self.assert_recovered()
+        self.assertEqual(updater.installed(self.stage), NEW)
+        self.transfer.assert_not_called()
+
+    def test_retains_current_runtime_when_reversing_unfinished_activation(self):
+        self.start_upgrade()
+        self.app.rename(self.previous)
+        self.stage.rename(self.app)
+        updater.recover(self.archive)
+        self.assert_recovered()
+        self.transfer.assert_called_once_with(self.app, self.previous)
+        self.assertEqual(updater.installed(self.stage), NEW)
+
+    def test_restores_pre_rollback_tree_when_rollback_was_interrupted(self):
+        self.tree(self.app, NEW)
+        self.tree(self.previous, OLD)
+        parked = self.archive / 'rolled-back'
+        updater.begin_switch(self.archive, self.previous, parked, DOMAIN, '8.3')
+        self.app.rename(parked)
+        self.previous.rename(self.app)
+        updater.recover(self.archive)
+        self.assert_recovered(NEW)
+        self.transfer.assert_called_once_with(self.app, parked)
+        self.assertEqual(updater.installed(self.previous), OLD)
+
+    def test_refuses_an_unrecognized_revision_without_changing_services(self):
+        self.start_upgrade()
+        (self.stage / '.git/HEAD').write_text('3' * 40)
+        with self.assertRaisesRegex(RuntimeError, 'manual review'):
+            updater.recover(self.archive)
+        self.assertEqual(updater.installed(), OLD)
+        self.assertTrue((self.archive / updater.SWITCH_RECORD).exists())
+        self.service.assert_not_called()
+
+    def test_leaves_record_if_recovery_cannot_confirm_service_health(self):
+        self.start_upgrade()
+        self.app.rename(self.previous)
+        self.stage.rename(self.app)
+        self.health.side_effect = RuntimeError('service unavailable')
+        with self.assertRaisesRegex(RuntimeError, 'service unavailable'):
+            updater.recover(self.archive)
+        self.assertEqual(updater.installed(), OLD)
+        self.assertTrue((self.archive / updater.SWITCH_RECORD).exists())
+        self.health.side_effect = None
+        updater.recover(self.archive)
+        self.assert_recovered()
+
+    def test_recopies_runtime_after_interrupted_storage_replacement(self):
+        self.tree(self.app, NEW)
+        self.tree(self.previous, OLD)
+        (self.app / 'storage/app').mkdir(parents=True)
+        (self.app / 'storage/app/after-switch.txt').write_text('data written after activation')
+        (self.previous / 'bootstrap/cache').mkdir(parents=True)
+        for name in ('.env', 'cx-fpm.conf'):
+            (self.app / name).write_text('synthetic runtime')
+        with patch.object(updater.pwd, 'getpwnam'), patch.object(updater.os, 'chown'):
+            self.transfer_runtime(self.app, self.previous)
+        self.assertEqual((self.previous / 'storage/app/after-switch.txt').read_text(), 'data written after activation')
+
+    def test_regular_activation_failure_recovers_before_raising(self):
+        self.tree(self.app, OLD)
+        self.tree(self.stage, NEW)
+        self.health.side_effect = [RuntimeError('activation check failed'), None]
+        with self.assertRaisesRegex(RuntimeError, 'activation check failed'):
+            updater.switch(self.stage, self.previous, DOMAIN, '8.3', self.archive)
+        self.assert_recovered()
+        self.assertEqual(updater.installed(self.stage), NEW)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -527,17 +527,66 @@ WantedBy=multi-user.target
         raise
 
 
+def recovery_status(backup):
+    require(backup.parent == APP.parent and re.fullmatch(r'\.nexvary-cx-retired-[a-z0-9_]{8}', backup.name)
+            and backup.is_dir() and not backup.is_symlink() and trusted(backup)
+            and stat.S_IMODE(backup.stat().st_mode) == 0o700,
+            'Use the protected recovery directory reported by the interrupted installer.')
+    plan_file = backup / 'plan.json'
+    require(plan_file.is_file() and not plan_file.is_symlink() and trusted(plan_file),
+            'The protected installer plan is unavailable.')
+    plan = json.loads(plan_file.read_text())
+    domain = plan['domain']
+    database = plan['database']
+    site = Path(plan['site'])
+    require(plan.get('profile') == 'debian13-legacy-fusionpbx' and
+            re.fullmatch(r'[a-z0-9]+(?:[.-][a-z0-9]+)+', domain)
+            and re.fullmatch(r'nexvary_cx_clean_[a-z0-9_]{1,30}', database)
+            and site in {Path('/etc/nginx/sites-enabled') / domain, Path('/etc/nginx/sites-available') / domain},
+            'The protected plan does not identify this installer profile.')
+    site_matches = (site.is_file() and not site.is_symlink() and trusted(site)
+                    and hashlib.sha256(site.read_bytes()).hexdigest() == plan.get('site_sha256'))
+    return {
+        'recovery_path': str(backup),
+        'planned_revision': plan['release'],
+        'application_tree_present': present(APP),
+        'managed_unit_present': present(UNIT_FILE),
+        'managed_socket_present': Path(SOCKET).is_socket(),
+        'original_site_file_matches': site_matches,
+        'legacy_paths': [
+            {'path': str(path), 'in_place': present(path), 'in_recovery': present(backup / path.name)}
+            for path in OLD
+        ],
+        'planned_database_or_role_present': bool(pg(
+            "BEGIN READ ONLY; "
+            f"SELECT datname FROM pg_database WHERE datname = '{database}' "
+            f"UNION ALL SELECT rolname FROM pg_roles WHERE rolname = '{database}'; COMMIT;"
+        )),
+        'database_dump_present': (backup / 'old-database.dump').is_file(),
+        'completion_marker_present': (backup / 'installed-revision').is_file(),
+        'mutations_performed': False,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['plan', 'install'])
-    parser.add_argument('--domain', required=True)
-    parser.add_argument('--database', required=True)
-    parser.add_argument('--revision', required=True)
+    parser.add_argument('mode', choices=['plan', 'install', 'recovery-status'])
+    parser.add_argument('--domain')
+    parser.add_argument('--database')
+    parser.add_argument('--revision')
     parser.add_argument('--approve-plan')
+    parser.add_argument('--recovery', type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     os.environ.update(PATH='/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C', DEBIAN_FRONTEND='noninteractive')
     try:
+        if args.mode == 'recovery-status':
+            if not args.recovery or any((args.domain, args.database, args.revision, args.approve_plan)):
+                parser.error('recovery-status requires only --recovery.')
+            print(json.dumps(recovery_status(args.recovery), indent=2, sort_keys=True))
+            return 0
+        if args.recovery or not all((args.domain, args.database, args.revision)):
+            parser.error('plan and install require --domain, --database and --revision.')
         result = inventory(args.domain, args.database, args.revision)
         plan = json.dumps(result[0], indent=2, sort_keys=True)
         digest = hashlib.sha256((plan + '\n').encode()).hexdigest()
@@ -552,7 +601,7 @@ def main():
             confirmed = inventory(args.domain, args.database, args.revision)
             require(confirmed[0] == result[0], 'The live plan changed while waiting for approval.')
             install(confirmed)
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         # Subprocess exceptions may include configuration or credentials; never echo them.
         print(f'[ERROR] {error if isinstance(error, RuntimeError) else "Legacy installer failed. Inspect its protected recovery directory and local service journal."}', file=sys.stderr)
         return 1

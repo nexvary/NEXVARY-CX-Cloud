@@ -11,6 +11,7 @@ import pwd
 import re
 import runpy
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -24,6 +25,8 @@ REPOSITORY = 'https://github.com/nexvary/NEXVARY-CX-Cloud.git'
 PHP = re.compile(r'/usr/sbin/php-fpm(8\.[34])')
 REVISION = re.compile(r'[0-9a-f]{40}')
 SNAPSHOT = re.compile(r'\.nexvary-cx-update-[a-z0-9_]{8}')
+STAGE = re.compile(r'\.nexvary-cx-stage-[a-z0-9_]{8}')
+SWITCH_RECORD = 'pending-switch.json'
 
 
 def require(condition, message):
@@ -46,8 +49,8 @@ def run(*args, timeout=90, archive=None):
     return result.stdout
 
 
-def installed(path=APP):
-    head = path / '.git/HEAD'
+def installed(path=None):
+    head = (path or APP) / '.git/HEAD'
     require(root_file(head), 'Installed release marker is unsafe.')
     revision = head.read_text().strip()
     require(REVISION.fullmatch(revision), 'The managed application must be pinned to a detached release.')
@@ -108,7 +111,11 @@ def transfer_runtime(source, destination):
     for name in ('.env', 'cx-fpm.conf'):
         shutil.copy2(source / name, destination / name, follow_symlinks=False)
         os.chown(destination / name, 0, account.pw_gid)
-    for directory in (source / 'storage', destination / 'storage', destination / 'bootstrap/cache'):
+    destination_storage = destination / 'storage'
+    runtime_directories = [source / 'storage', destination / 'bootstrap/cache']
+    if os.path.lexists(destination_storage):
+        runtime_directories.append(destination_storage)
+    for directory in runtime_directories:
         require(directory.is_dir() and not directory.is_symlink() and not directory.is_mount(),
                 'The application runtime directories must be local and dedicated.')
     with tempfile.TemporaryDirectory(prefix='.runtime-', dir=destination) as temp:
@@ -118,8 +125,9 @@ def transfer_runtime(source, destination):
             if directory.is_dir() and not directory.is_symlink():
                 shutil.rmtree(directory)
                 directory.mkdir(mode=0o750)
-        (destination / 'storage').rename(Path(temp) / 'prior')
-        copied.rename(destination / 'storage')
+        if destination_storage.exists():
+            move_tree(destination_storage, Path(temp) / 'prior')
+        move_tree(copied, destination_storage)
     for name in ('storage', 'bootstrap/cache'):
         run('chown', '-R', f'{USER}:{USER}', str(destination / name))
 
@@ -132,32 +140,115 @@ def dump_database(database, archive):
     run('pg_restore', '--list', str(path), timeout=60)
 
 
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def move_tree(source, destination):
+    source.rename(destination)
+    for parent in {source.parent, destination.parent}:
+        sync_directory(parent)
+
+
+def protected_snapshot(archive):
+    require(archive.parent == APP.parent and SNAPSHOT.fullmatch(archive.name)
+            and archive.is_dir() and not archive.is_symlink() and archive.stat().st_uid == 0
+            and stat.S_IMODE(archive.stat().st_mode) == 0o700,
+            'Use a protected snapshot from this installation.')
+
+
+def begin_switch(archive, candidate, previous, domain, php):
+    record = {
+        'candidate': candidate.name,
+        'parked': previous.name,
+        'original': installed(),
+        'target': installed(candidate),
+        'domain': domain,
+        'php': php,
+    }
+    with tempfile.NamedTemporaryFile(mode='w', dir=archive, delete=False) as temporary:
+        json.dump(record, temporary)
+        temporary.flush()
+        os.fsync(temporary.fileno())
+    move_tree(Path(temporary.name), archive / SWITCH_RECORD)
+
+
+def finish_switch(archive):
+    (archive / SWITCH_RECORD).unlink()
+    sync_directory(archive)
+
+
+def recover(archive):
+    protected_snapshot(archive)
+    marker = archive / SWITCH_RECORD
+    require(marker.exists() and root_file(marker), 'No protected interrupted switch was found.')
+    record = json.loads(marker.read_text())
+    candidate_name = record['candidate']
+    parked_name = record['parked']
+    require(isinstance(candidate_name, str) and len(candidate_name) < 80
+            and REVISION.fullmatch(record['original']) and REVISION.fullmatch(record['target'])
+            and record['original'] != record['target']
+            and re.fullmatch(r'[a-z0-9]+(?:[.-][a-z0-9]+)+', record['domain'])
+            and record['php'] in {'8.3', '8.4'}, 'Invalid interrupted switch metadata.')
+    if parked_name == 'previous' and STAGE.fullmatch(candidate_name):
+        candidate = APP.parent / candidate_name
+    else:
+        require(parked_name == 'rolled-back' and candidate_name == 'previous',
+                'Invalid interrupted switch paths.')
+        candidate = archive / 'previous'
+    parked = archive / parked_name
+    original, target = record['original'], record['target']
+
+    def revision(tree):
+        if not os.path.lexists(tree):
+            return None
+        require(tree.is_dir() and not tree.is_symlink() and tree.stat().st_uid == 0
+                and not tree.stat().st_mode & 0o022, 'An interrupted switch tree is unsafe.')
+        return installed(tree)
+
+    layout = (revision(APP), revision(candidate), revision(parked))
+    if layout == (target, None, original):
+        run('systemctl', 'stop', UNIT, archive=archive)
+        transfer_runtime(APP, parked)
+        move_tree(APP, candidate)
+        move_tree(parked, APP)
+    elif layout == (None, target, original):
+        move_tree(parked, APP)
+    else:
+        require(layout == (original, target, None), 'The interrupted switch layout requires manual review.')
+
+    run('systemctl', 'start', UNIT, archive=archive)
+    verify(record['domain'], record['php'], archive)
+    finish_switch(archive)
+
+
 def switch(candidate, previous, domain, php, archive, database=None):
     label = 'runtime switch'
-    moved = active = False
-    run('systemctl', 'stop', UNIT, archive=archive)
+    begin_switch(archive, candidate, previous, domain, php)
     try:
+        run('systemctl', 'stop', UNIT, archive=archive)
         transfer_runtime(APP, candidate)
         if database:
             label = 'database snapshot'
             dump_database(database, archive)
         label = 'application activation'
-        APP.rename(previous)
-        moved = True
-        candidate.rename(APP)
-        active = True
+        move_tree(APP, previous)
+        move_tree(candidate, APP)
         run('systemctl', 'start', UNIT, archive=archive)
         verify(domain, php, archive)
     except BaseException:
         print(f'Failure during {label}. Recovery directory: {archive}', file=sys.stderr)
-        if active:
-            run('systemctl', 'stop', UNIT, archive=archive)
-            APP.rename(candidate)
-        if moved:
-            previous.rename(APP)
-        run('systemctl', 'start', UNIT, archive=archive)
-        verify(domain, php, archive)
+        previous_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            recover(archive)
+        finally:
+            signal.signal(signal.SIGTERM, previous_handler)
         raise
+    finish_switch(archive)
 
 
 def upgrade(source, target):
@@ -196,16 +287,13 @@ def upgrade(source, target):
         switch(stage, archive / 'previous', domain, php, archive, database)
         print(f'Installed {target}. Rollback snapshot: {archive}')
     finally:
-        if stage.exists():
+        if stage.exists() and not (archive / SWITCH_RECORD).exists():
             shutil.rmtree(stage)
 
 
 def rollback(archive):
     domain, _, php = deployment()
-    require(archive.parent == APP.parent and SNAPSHOT.fullmatch(archive.name)
-            and archive.is_dir() and not archive.is_symlink() and archive.stat().st_uid == 0
-            and stat.S_IMODE(archive.stat().st_mode) == 0o700,
-            'Use a protected snapshot from this installation.')
+    protected_snapshot(archive)
     marker = archive / 'release.json'
     require(root_file(marker), 'Snapshot release metadata is unsafe.')
     record = json.loads(marker.read_text())
@@ -219,6 +307,10 @@ def rollback(archive):
     print('Restored application code; the current PostgreSQL database was preserved.')
 
 
+def interrupt(*_):
+    raise RuntimeError('Managed update was interrupted.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(required=True, dest='mode')
@@ -227,6 +319,8 @@ def main():
     update.add_argument('--target', required=True)
     restore = modes.add_parser('rollback')
     restore.add_argument('--snapshot', type=Path, required=True)
+    recover_parser = modes.add_parser('recover')
+    recover_parser.add_argument('--snapshot', type=Path, required=True)
     args = parser.parse_args()
     os.umask(0o077)
     os.environ.update(PATH='/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
@@ -236,6 +330,15 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise RuntimeError('Another managed application operation is running.') from error
+        if args.mode == 'recover':
+            recover(args.snapshot)
+            print('Recovered the pre-switch application; PostgreSQL data was preserved.')
+            return
+        require(not any((path / SWITCH_RECORD).exists() for path in APP.parent.glob('.nexvary-cx-update-*')
+                        if path.is_dir() and not path.is_symlink() and SNAPSHOT.fullmatch(path.name)
+                        and path.stat().st_uid == 0 and stat.S_IMODE(path.stat().st_mode) == 0o700),
+                'An interrupted switch requires recovery before another update or rollback.')
+        signal.signal(signal.SIGTERM, interrupt)
         if args.mode == 'upgrade':
             upgrade(args.source, args.target)
         else:
@@ -245,7 +348,7 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f'[ERROR] {error if isinstance(error, RuntimeError) else "Managed update failed; inspect the protected snapshot and service status."}',
               file=sys.stderr)
         sys.exit(1)

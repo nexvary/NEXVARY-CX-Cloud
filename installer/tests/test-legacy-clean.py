@@ -36,6 +36,37 @@ server {
 
 
 class LegacyCleanTest(unittest.TestCase):
+    def test_interrupted_cutover_inventory_preserves_remnants_and_redacts_secrets(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            app = root / 'nexvary-cx-managed'
+            app.mkdir()
+            old = (root / 'nexvary-cx-web', root / 'nexvary-cx-web-5d90d10')
+            old[0].mkdir()
+            archive = root / '.nexvary-cx-retired-fixture1'
+            archive.mkdir(mode=0o700)
+            (archive / old[1].name).mkdir()
+            (archive / 'setup-token').write_text('synthetic-secret-that-must-not-print')
+            (archive / 'plan.json').write_text(json.dumps({
+                'profile': 'debian13-legacy-fusionpbx',
+                'domain': 'recovery.example.test',
+                'database': 'nexvary_cx_clean_recovery',
+                'site': '/etc/nginx/sites-available/recovery.example.test',
+                'release': '5' * 40,
+            }))
+            with (patch.object(clean, 'APP', app), patch.object(clean, 'OLD', old),
+                  patch.object(clean, 'trusted', return_value=True),
+                  patch.object(clean, 'pg', return_value='nexvary_cx_clean_recovery') as postgres):
+                status = clean.recovery_status(archive)
+            self.assertTrue(status['planned_database_or_role_present'])
+            self.assertTrue(status['application_tree_present'])
+            self.assertFalse(status['completion_marker_present'])
+            self.assertFalse(status['mutations_performed'])
+            self.assertTrue(status['legacy_paths'][1]['in_recovery'])
+            self.assertTrue((archive / 'setup-token').is_file())
+            self.assertNotIn('synthetic-secret', json.dumps(status))
+            self.assertTrue(postgres.call_args.args[0].startswith('BEGIN READ ONLY;'))
+
     def test_dedicated_vhost_changes_only_document_root_and_app_socket(self):
         old, cert, key, rendered, upstream = clean.rewrite_site(SITE, HOST)
         self.assertEqual(old, clean.OLD[1])
