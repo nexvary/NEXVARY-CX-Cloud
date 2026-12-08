@@ -39,6 +39,16 @@ it('returns a live UTC timestamp and enforces owner-only diagnostics and release
     $this->assertDatabaseHas('audit_logs', ['user_id' => $actor->id, 'action' => 'operations.diagnostic.run']);
 });
 
+it('reports no local HTTPS certificate for a non-HTTPS installation', function () {
+    config(['app.url' => 'http://example.test']);
+    $this->actingAs(designActor(true))->postJson('/settings/operations/diagnostics', [
+        'organization' => 'platform', 'workspace' => 'cx-cloud',
+        'operation' => 'run', 'mode' => 'local', 'preset' => 'tls-certificate',
+    ])->assertOk()
+        ->assertJsonPath('checks.0.status', 'unavailable')
+        ->assertJsonPath('checks.0.evidence.certificateValidDays', null);
+});
+
 it('shows actual repository releases without presenting public archives as signed updates', function () {
     Http::preventStrayRequests();
     Http::fake(['https://api.github.com/repos/nexvary/NEXVARY-CX-Cloud/releases*' => Http::response([[

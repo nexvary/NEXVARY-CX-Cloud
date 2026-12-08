@@ -1,6 +1,7 @@
 {
   "categories": [
     {"id":"system-health","en":"System health","ar":"صحة النظام","baseline":true},
+    {"id":"tls-certificate","en":"Local HTTPS certificate","ar":"شهادة HTTPS المحلية","baseline":false},
     {"id":"ssh-baseline","en":"SSH security","ar":"أمان SSH","baseline":true},
     {"id":"privilege-review","en":"User and privilege review","ar":"مراجعة المستخدمين والصلاحيات","baseline":true},
     {"id":"file-permissions","en":"File permissions","ar":"أذونات الملفات","baseline":true},

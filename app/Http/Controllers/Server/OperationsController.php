@@ -15,7 +15,7 @@ use Inertia\Response;
 
 class OperationsController extends Controller
 {
-    private const PRESETS = ['quick', 'system-health', 'network-baseline', 'file-permissions', 'ssh-baseline', 'privilege-review'];
+    private const PRESETS = ['quick', 'system-health', 'network-baseline', 'file-permissions', 'ssh-baseline', 'privilege-review', 'tls-certificate'];
 
     private const REPOSITORY = 'nexvary/NEXVARY-CX-Cloud';
 
@@ -99,8 +99,12 @@ class OperationsController extends Controller
             'privilege-review' => [
                 'webRuntimeIsRoot' => function_exists('posix_geteuid') ? posix_geteuid() === 0 : null,
             ],
+            'tls-certificate' => [
+                'certificateValidDays' => $this->certificateValidDays(),
+            ],
         };
-        $review = ($evidence['worldWritableAppFiles'] ?? 0) > 0 || ($evidence['webRuntimeIsRoot'] ?? false);
+        $review = ($evidence['worldWritableAppFiles'] ?? 0) > 0
+            || ($evidence['webRuntimeIsRoot'] ?? false) || ($evidence['certificateValidDays'] ?? PHP_INT_MAX) < 14;
         $available = $id !== 'ssh-baseline' && !in_array(null, $evidence, true);
 
         return [
@@ -139,6 +143,35 @@ class OperationsController extends Controller
         }
 
         return count(array_filter($permissions, static fn (int $mode) => ($mode & 0002) !== 0));
+    }
+
+    private function certificateValidDays(): ?int
+    {
+        $url = parse_url((string) config('app.url'));
+        $host = $url['host'] ?? null;
+        if (($url['scheme'] ?? null) !== 'https' || ($url['port'] ?? 443) !== 443
+            || !is_string($host) || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            return null;
+        }
+
+        $context = stream_context_create(['ssl' => [
+            'peer_name' => $host,
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+            'capture_peer_cert' => true,
+        ]]);
+        $connection = @stream_socket_client('tcp://127.0.0.1:443', $number, $message, 2, STREAM_CLIENT_CONNECT, $context);
+        if (!$connection) {
+            return null;
+        }
+        stream_set_timeout($connection, 2);
+        $verified = @stream_socket_enable_crypto($connection, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+        $certificate = $verified === true ? (stream_context_get_options($connection)['ssl']['peer_certificate'] ?? null) : null;
+        fclose($connection);
+
+        $expires = $certificate ? (openssl_x509_parse($certificate)['validTo_time_t'] ?? null) : null;
+
+        return is_int($expires) ? (int) floor(($expires - time()) / 86400) : null;
     }
 
     public function releases(Request $request): JsonResponse

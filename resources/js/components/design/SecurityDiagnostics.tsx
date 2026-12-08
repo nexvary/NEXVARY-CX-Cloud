@@ -79,6 +79,7 @@ const reportLabels = {
   notYetValidTlsCertificates: { en: 'Certificates not yet valid', ar: 'شهادات لم تبدأ صلاحيتها' },
   coverageIncomplete: { en: 'Incomplete input coverage', ar: 'تغطية المدخلات غير مكتملة' },
   oneMinuteLoad: { en: 'One-minute load', ar: 'الحمل خلال دقيقة' },
+  certificateValidDays: { en: 'Certificate validity remaining (days)', ar: 'المدة المتبقية لصلاحية الشهادة (أيام)' },
   availableMemoryPercent: { en: 'Available memory (%)', ar: 'الذاكرة المتاحة (٪)' },
   loadAboveBaseline: { en: 'Load above baseline', ar: 'الحمل أعلى من خط الأساس' },
   memoryBelowBaseline: { en: 'Available memory below baseline', ar: 'الذاكرة المتاحة أقل من خط الأساس' },
@@ -125,7 +126,7 @@ function Evidence({ evidence, locale }: { evidence: Readonly<Record<string, unkn
 }
 
 const diagnosticIcons: Readonly<Partial<Record<string, IconName>>> = {
-  'system-health': 'pulse', 'ssh-baseline': 'terminal', 'privilege-review': 'roles', 'file-permissions': 'folder',
+  'system-health': 'pulse', 'ssh-baseline': 'terminal', 'privilege-review': 'roles', 'file-permissions': 'folder', 'tls-certificate': 'shield',
   'runtime-baseline': 'clock', 'memory-indicators': 'memory', 'persistence-baseline': 'history', 'service-inventory': 'service',
   'network-baseline': 'network', 'firewall-posture': 'firewall', 'tls-posture': 'certificate', 'software-integrity': 'integrity',
   accounts: 'users', ssh: 'key', network: 'network', runtime: 'clock', quick: 'shield',
