@@ -7,9 +7,13 @@ if (PHP_SAPI !== 'cli' || $argc !== 2) {
 
 $sourcePath = $argv[1];
 $source = file_get_contents($sourcePath);
+if (!is_string($source)) {
+    fwrite(STDERR, "Pinned FusionPBX CDR generator could not be read.\\n");
+    exit(1);
+}
 $start = strpos($source, "if (!function_exists('xml_cdr_conf_xml')) {");
 $end = strpos($source, "if (!function_exists('save_sip_profile_xml')) {", $start ?: 0);
-if (!is_string($source) || $start === false || $end === false) {
+if ($start === false || $end === false) {
     fwrite(STDERR, "Pinned FusionPBX CDR generator was not found.\n");
     exit(1);
 }
@@ -21,6 +25,12 @@ function generate_password(): string
 }
 
 $_SESSION = [];
+$settings = new class {
+    public function get(string $section, string $key): string
+    {
+        return '/etc/freeswitch';
+    }
+};
 eval(substr($source, $start, $end - $start));
 
 $directory = '/etc/freeswitch/autoload_configs';
