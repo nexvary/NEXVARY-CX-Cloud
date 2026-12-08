@@ -151,6 +151,18 @@ jobs:
             WantedBy=multi-user.target
             UNIT
             systemctl daemon-reload
+            prior_acl="$(getfacl --omit-header /etc/freeswitch/autoload_configs)"
+            prior_key="$(stat -c "%u:%g:%a" /etc/nexvary/fusionpbx-sofia.key)"
+            touch /run/fail-freeswitch-start
+            if python3 -I /workspace/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved; then
+              echo "FAIL: injected FreeSWITCH startup failure was accepted." >&2
+              exit 1
+            fi
+            rm -f /run/fail-freeswitch-start
+            systemctl reset-failed freeswitch.service
+            test "$(getfacl --omit-header /etc/freeswitch/autoload_configs)" = "$prior_acl"
+            test "$(stat -c "%u:%g:%a" /etc/nexvary/fusionpbx-sofia.key)" = "$prior_key"
+            test ! -e /etc/systemd/system/freeswitch.service.d/90-nexvary-identity.conf
             python3 -I /workspace/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved
             systemctl is-active --quiet freeswitch.service
             test "$(stat -c %u /proc/$(systemctl show -p MainPID --value freeswitch.service))" = "$(id -u nexvary-freeswitch)"
