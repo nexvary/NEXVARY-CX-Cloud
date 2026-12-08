@@ -26,8 +26,14 @@ LOCK_PATH = Path("/run/nexvary/telephony.lock")
 
 
 def command(args, *, check=True):
-    return subprocess.run(args, check=check, text=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, timeout=60).stdout.strip()
+    try:
+        result = subprocess.run(args, check=False, text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=60)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"{Path(args[0]).name} timed out.") from error
+    if check and result.returncode:
+        raise RuntimeError(f"{Path(args[0]).name} failed with exit {result.returncode}.")
+    return result.stdout.strip()
 
 
 def require_distinct_identities():
@@ -439,8 +445,14 @@ def main():
         if args.apply:
             apply(args.maintenance_window_approved)
         print("PASS: service identities and read-only ACL boundaries are valid.")
-    except (OSError, KeyError, RuntimeError, subprocess.SubprocessError):
-        raise SystemExit("Managed service isolation failed.")
+    except (OSError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+        if isinstance(error, RuntimeError):
+            detail = str(error)
+        elif isinstance(error, OSError):
+            detail = error.strerror or "operating-system error"
+        else:
+            detail = type(error).__name__
+        raise SystemExit(f"Managed service isolation failed: {detail}")
     finally:
         if close_lock:
             os.close(lock_fd)
