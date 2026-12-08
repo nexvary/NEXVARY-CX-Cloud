@@ -1,0 +1,61 @@
+name: FusionPBX Debian 13 compatibility lab
+
+on:
+  push:
+    branches: [feature/cx-engineering-integration]
+    paths:
+      - '.github/workflows/fusionpbx-compatibility-lab.yml'
+      - 'installer/fusionpbx/**'
+      - 'installer/managed-services/**'
+      - 'scripts/qa-fusionpbx-compatibility*'
+      - 'scripts/tests/test_fusionpbx_compatibility*'
+  pull_request:
+    paths:
+      - '.github/workflows/fusionpbx-compatibility-lab.yml'
+      - 'installer/fusionpbx/**'
+      - 'installer/managed-services/**'
+      - 'scripts/qa-fusionpbx-compatibility*'
+      - 'scripts/tests/test_fusionpbx_compatibility*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debian13-systemd:
+    name: Debian 13 systemd and security baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the runner can host an isolated Debian 13 service lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull debian:trixie
+          sudo sysctl -w kernel.yama.ptrace_scope=0
+          docker run -d --name fusionpbx-lab --privileged --cgroupns=host \
+            --tmpfs /run --tmpfs /run/lock \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            debian:trixie /sbin/init
+          trap 'docker rm -f fusionpbx-lab >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec fusionpbx-lab systemctl is-system-running >/tmp/lab-systemd-state 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec fusionpbx-lab bash -euc '
+            . /etc/os-release
+            test "$ID" = debian
+            test "$VERSION_ID" = 13
+            test "$(cat /proc/1/comm)" = systemd
+            test "$(cat /proc/sys/kernel/yama/ptrace_scope)" = 0
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends acl procps python3
+            id www-data >/dev/null
+            command -v setfacl
+            command -v getfacl
+            printf "PASS Debian %s, systemd PID 1, ptrace_scope=%s, ACL tools present\n" \
+              "$VERSION_ID" "$(cat /proc/sys/kernel/yama/ptrace_scope)"
+          '
