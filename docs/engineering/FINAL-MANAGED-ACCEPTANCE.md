@@ -134,8 +134,8 @@ The managed deployment retains `QUEUE_CONNECTION=sync` as its default for
 rollback compatibility. Managed recovery notifications use the dedicated
 private Redis socket. In the native Debian 13 lab, the managed systemd
 timer scheduled a heartbeat that the managed worker consumed. The TLS SMTP
-rehearsal recorded rejection and retry. The worker and scheduler still
-require final-candidate transition and field evidence.
+rehearsal recorded rejection and retry. The native transition and restart receipts for the latest exercised build
+appear below. Field delivery and qualification of the final release remain open.
 
 ## Managed integration evidence after `c07636b`
 
@@ -237,8 +237,20 @@ still require qualification.
 
 The owner can opt in independently to outage and recovery email in CX.
 The scheduler uses saved incident state and retries with a stable message ID.
-The final signed transition, worker and timer restarts and carrier acceptance
-remain open.
+The PHP regression suite passed 600 tests. The opt-in live CX inbound test
+passed 35 assertions with the captured native CDR.
+
+A native Debian 13 systemd rehearsal upgraded actual `f8f8cbc` to
+`54e76974187a0d7578139bd8c4390c37fba4d33d` using a disposable publisher
+signature, PHP 8.3.37, PostgreSQL 16.16 and the matching FusionPBX checkout.
+It verified HTTPS owner password and TOTP sign-in, restored an encrypted
+snapshot into a separate database, and processed a heartbeat on the native
+scheduler and private Redis worker. Restarting the dedicated PHP-FPM unit
+reactivated the timer and the worker recorded a fresh heartbeat. Rollback
+preserved the owner, post-update writes and private storage. The rolled-back
+`f8f8cbc` release then restarted successfully and its condition prevented the
+managed worker from processing candidate jobs. This rehearsal did not
+exercise production SMTP delivery or live-call continuity at this revision.
 
 ## Release and field acceptance
 
@@ -251,7 +263,7 @@ interruption and rollback. Confirm ownership, data and secrets through
 redacted checks. Require the authorized publisher's signature and the
 approved backup public certificate.
 
-After final engineering qualification, use one approved field session:
+Use one approved field session after final engineering qualification.
 
 1. The owner confirms the maintenance window, publisher and recovery
    certificate fingerprints, approved carrier test numbers and SMTP endpoint.
