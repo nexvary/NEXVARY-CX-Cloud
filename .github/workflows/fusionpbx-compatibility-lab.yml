@@ -76,14 +76,18 @@ jobs:
             psql --version | grep -F "16.16"
             systemctl start postgresql
             systemctl is-active --quiet postgresql
-            python3 -m py_compile /workspace/installer/fusionpbx/isolate-services.py /workspace/installer/fusionpbx/provision-runtime.py
-            cd /workspace && python3 -m unittest discover -s scripts/tests -p test_fusionpbx_compatibility.py
+            lab_workspace=/tmp/nexvary-cx-lab
+            mkdir -p "$lab_workspace/installer/fusionpbx" "$lab_workspace/scripts/tests"
+            cp /workspace/installer/fusionpbx/isolate-services.py /workspace/installer/fusionpbx/provision-runtime.py "$lab_workspace/installer/fusionpbx/"
+            cp /workspace/scripts/tests/test_fusionpbx_compatibility.py /workspace/scripts/tests/fusionpbx-generator-regeneration.php "$lab_workspace/scripts/tests/"
+            python3 -m py_compile "$lab_workspace/installer/fusionpbx/isolate-services.py" "$lab_workspace/installer/fusionpbx/provision-runtime.py"
+            cd "$lab_workspace" && python3 -m unittest discover -s scripts/tests -p test_fusionpbx_compatibility.py
             git clone --filter=blob:none --no-checkout https://github.com/fusionpbx/fusionpbx.git /opt/fusionpbx
             git -C /opt/fusionpbx fetch --depth=1 origin 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
             git -C /opt/fusionpbx checkout --detach 53c822ddd8bd1b470ba3107e89503e6d08a9f91f
             mkdir -p /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs /etc/freeswitch/autoload_configs
             cp /opt/fusionpbx/app/switch/resources/conf/autoload_configs/xml_cdr.conf.xml /usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/
-            python3 -c "import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location(\\"runtime\\",\\"/workspace/installer/fusionpbx/provision-runtime.py\\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path(\\"/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml\\"); p.write_bytes(m.cdr_template(p.read_bytes())); q=Path(\\"/opt/fusionpbx/resources/switch.php\\"); q.write_bytes(m.fusionpbx_generator_source(q.read_bytes()))"
+            python3 -c "import importlib.util; from pathlib import Path; s=importlib.util.spec_from_file_location(\\"runtime\\",\\"/tmp/nexvary-cx-lab/installer/fusionpbx/provision-runtime.py\\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); p=Path(\\"/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml\\"); p.write_bytes(m.cdr_template(p.read_bytes())); q=Path(\\"/opt/fusionpbx/resources/switch.php\\"); q.write_bytes(m.fusionpbx_generator_source(q.read_bytes()))"
             chown -R www-data:www-data /etc/freeswitch/autoload_configs
             chmod 0775 /etc/freeswitch/autoload_configs
             groupadd --system nexvary-freeswitch
@@ -96,7 +100,7 @@ jobs:
             chown root:nexvary-cx-fs-secrets /etc/nexvary-fusionpbx-secret
             chmod 0640 /etc/nexvary-fusionpbx-secret
             setfacl -m u:nexvary-freeswitch:r-x,d:u:nexvary-freeswitch:r-x /etc/freeswitch/autoload_configs
-            runuser -u www-data -- php8.3 /workspace/scripts/tests/fusionpbx-generator-regeneration.php /opt/fusionpbx/resources/switch.php
+            runuser -u www-data -- php8.3 /tmp/nexvary-cx-lab/scripts/tests/fusionpbx-generator-regeneration.php /opt/fusionpbx/resources/switch.php
             generated=/etc/freeswitch/autoload_configs/xml_cdr.conf.xml
             runuser -u nexvary-freeswitch -- test -r "$generated"
             if runuser -u nexvary-freeswitch -- test -w "$generated"; then
@@ -125,8 +129,23 @@ jobs:
               exit 1
             fi
             useradd --system --no-create-home --shell /usr/sbin/nologin --gid www-data nexvary-cx-managed
-            mkdir -p /var/www/fusionpbx /etc/nexvary /usr/share/freeswitch/scripts
-            chown -R www-data:www-data /var/www/fusionpbx
+            mkdir -p /var/www/fusionpbx/resources/classes /var/www/fusionpbx/core/authentication/resources/classes /etc/nexvary /etc/fusionpbx /usr/share/freeswitch/scripts
+            for module in gateways dialplans destinations extensions; do mkdir -p "/var/www/fusionpbx/app/$module/resources/classes"; printf '<configuration/>' > "/var/www/fusionpbx/app/$module/app_config.php"; printf '<?php // fixture\\n' > "/var/www/fusionpbx/app/$module/resources/classes/${module}-fixture.php"; done
+            mkdir -p /var/www/fusionpbx/app/users
+            printf '<?php // unrelated fixture\\n' > /var/www/fusionpbx/app/users/unrelated.php
+            printf '<?php // FusionPBX runtime fixture\\n' > /var/www/fusionpbx/resources/require.php
+            printf 'database_fixture=not-a-real-secret\\n' > /etc/fusionpbx/config.conf
+            printf 'private-fixture' > /var/www/fusionpbx/resources/non-php-private.fixture
+            chown -R root:root /var/www/fusionpbx /etc/fusionpbx
+            chmod -R go-w /var/www/fusionpbx
+            chmod 0750 /etc/fusionpbx
+            chmod 0640 /etc/fusionpbx/config.conf
+            mkdir -p /var/cache/fusionpbx /var/lib/fusionpbx/cache
+            chown -R root:root /var/cache/fusionpbx /var/lib/fusionpbx
+            chmod 0750 /var/cache/fusionpbx /var/lib/fusionpbx /var/lib/fusionpbx/cache
+            printf 'credential-fixture' > /etc/freeswitch/autoload_configs/credential.fixture
+            chown root:root /etc/freeswitch/autoload_configs/credential.fixture
+            chmod 0600 /etc/freeswitch/autoload_configs/credential.fixture
             chmod 0750 /etc/nexvary
             printf "fixture-only-key-material" > /etc/nexvary/fusionpbx-sofia.key
             printf "fixture-only-key-material" > /etc/nexvary/fusionpbx-sofia.pub
@@ -134,36 +153,31 @@ jobs:
             printf "fixture-outbound" > /etc/nexvary/fusionpbx-outbound.conf
             chown root:root /etc/nexvary/fusionpbx-sofia.key /etc/nexvary/fusionpbx-sofia.pub /etc/nexvary/fusionpbx-domains.json /etc/nexvary/fusionpbx-outbound.conf
             chmod 0600 /etc/nexvary/fusionpbx-sofia.key /etc/nexvary/fusionpbx-sofia.pub /etc/nexvary/fusionpbx-domains.json /etc/nexvary/fusionpbx-outbound.conf
-            cat > /usr/bin/freeswitch << "FS"
-            #!/bin/sh
-            if test -e /run/fail-freeswitch-start; then exit 1; fi
-            exec sleep 600
-            FS
+            printf '%s\n' '#!/bin/sh' 'if test -e /run/fail-freeswitch-start; then exit 1; fi' 'exec sleep 600' > /usr/bin/freeswitch
             chmod 0755 /usr/bin/freeswitch
-            cat > /etc/systemd/system/freeswitch.service << "UNIT"
-            [Unit]
-            Description=Isolated FreeSWITCH fixture
-            [Service]
-            Type=simple
-            ExecStart=/usr/bin/freeswitch -u www-data -g www-data -ncwait -nonat
-            Restart=on-failure
-            [Install]
-            WantedBy=multi-user.target
-            UNIT
+            printf '%s\n' '[Unit]' 'Description=Isolated FreeSWITCH fixture' '[Service]' 'Type=simple' 'ExecStart=/usr/bin/freeswitch -u www-data -g www-data -ncwait -nonat' 'Restart=on-failure' '[Install]' 'WantedBy=multi-user.target' > /etc/systemd/system/freeswitch.service
             systemctl daemon-reload
-            prior_acl="$(getfacl --omit-header /etc/freeswitch/autoload_configs)"
+            prior_fs_acl="$(getfacl -R --absolute-names /etc/freeswitch)"
+            prior_policy_acl="$(getfacl -R --absolute-names /etc/nexvary)"
             prior_key="$(stat -c "%u:%g:%a" /etc/nexvary/fusionpbx-sofia.key)"
+            prior_cache_acl="$(getfacl --absolute-names /var/cache /var/lib/fusionpbx; getfacl -R --absolute-names /var/cache/fusionpbx /var/lib/fusionpbx/cache)"
             touch /run/fail-freeswitch-start
-            if python3 -I /workspace/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved; then
+            if python3 -I /tmp/nexvary-cx-lab/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved; then
               echo "FAIL: injected FreeSWITCH startup failure was accepted." >&2
               exit 1
             fi
             rm -f /run/fail-freeswitch-start
             systemctl reset-failed freeswitch.service
-            test "$(getfacl --omit-header /etc/freeswitch/autoload_configs)" = "$prior_acl"
+            test "$(getfacl -R --absolute-names /etc/freeswitch)" = "$prior_fs_acl"
+            test "$(getfacl -R --absolute-names /etc/nexvary)" = "$prior_policy_acl"
+            if systemctl is-active --quiet freeswitch.service; then
+              echo "FAIL: failed isolation left FreeSWITCH active." >&2
+              exit 1
+            fi
             test "$(stat -c "%u:%g:%a" /etc/nexvary/fusionpbx-sofia.key)" = "$prior_key"
+            test "$(getfacl --absolute-names /var/cache /var/lib/fusionpbx; getfacl -R --absolute-names /var/cache/fusionpbx /var/lib/fusionpbx/cache)" = "$prior_cache_acl"
             test ! -e /etc/systemd/system/freeswitch.service.d/90-nexvary-identity.conf
-            python3 -I /workspace/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved
+            python3 -I /tmp/nexvary-cx-lab/installer/fusionpbx/isolate-services.py --apply --maintenance-window-approved
             systemctl is-active --quiet freeswitch.service
             test "$(stat -c %u /proc/$(systemctl show -p MainPID --value freeswitch.service))" = "$(id -u nexvary-freeswitch)"
             systemctl restart freeswitch.service
@@ -171,6 +185,34 @@ jobs:
             runuser -u nexvary-freeswitch -- test -r /etc/nexvary/fusionpbx-sofia.key
             if runuser -u nexvary-cx-fusionpbx -- cat /etc/nexvary/fusionpbx-sofia.key >/dev/null 2>&1; then
               echo "FAIL: the broker read the private Sofia key after identity isolation." >&2
+              exit 1
+            fi
+            runuser -u nexvary-cx-fusionpbx -- test -r /etc/fusionpbx/config.conf
+            runuser -u nexvary-cx-fusionpbx -- test -r /var/www/fusionpbx/resources/require.php
+            runuser -u nexvary-cx-fusionpbx -- test -r /var/www/fusionpbx/app/gateways/app_config.php
+            if runuser -u nexvary-cx-fusionpbx -- cat /etc/freeswitch/autoload_configs/credential.fixture >/dev/null 2>&1; then
+              echo "FAIL: the broker read a FreeSWITCH configuration credential." >&2
+              exit 1
+            fi
+            if runuser -u nexvary-cx-fusionpbx -- cat /var/www/fusionpbx/resources/non-php-private.fixture >/dev/null 2>&1; then
+              echo "FAIL: the broker read a non-runtime FusionPBX resource." >&2
+              exit 1
+            fi
+            if runuser -u nexvary-cx-fusionpbx -- cat /var/www/fusionpbx/app/users/unrelated.php >/dev/null 2>&1; then
+              echo "FAIL: the broker inherited world-readable access to unrelated FusionPBX code." >&2
+              exit 1
+            fi
+            printf '<?php // created after isolation\\n' > /var/www/fusionpbx/app/users/created-after-isolation.php
+            if runuser -u nexvary-cx-fusionpbx -- cat /var/www/fusionpbx/app/users/created-after-isolation.php >/dev/null 2>&1; then
+              echo "FAIL: a new FusionPBX file escaped the broker default-deny ACL." >&2
+              exit 1
+            fi
+            if runuser -u www-data -- cat /etc/nexvary/fusionpbx-sofia.key >/dev/null 2>&1; then
+              echo "FAIL: www-data read the private Sofia key." >&2
+              exit 1
+            fi
+            if runuser -u www-data -- cat /etc/nexvary/fusionpbx-outbound.conf >/dev/null 2>&1; then
+              echo "FAIL: www-data read the outbound admission credential." >&2
               exit 1
             fi
             runuser -u nexvary-cx-fusionpbx -- test -r /etc/nexvary/fusionpbx-domains.json
@@ -184,5 +226,27 @@ jobs:
               echo "FAIL: www-data read systemd-managed FreeSWITCH process memory." >&2
               exit 1
             fi
+            if runuser -u nexvary-cx-fusionpbx -- head -c 1 "/proc/$switch_pid/mem" >/dev/null 2>&1; then
+              echo "FAIL: the CX broker read FreeSWITCH process memory." >&2
+              exit 1
+            fi
+            runuser -u nexvary-cx-managed -- python3 -c 'import os,time; open("/tmp/cx-app-fixture.pid","w").write(str(os.getpid())); time.sleep(60)' &
+            app_launcher_pid=$!
+            for attempt in $(seq 1 20); do
+              test -s /tmp/cx-app-fixture.pid && break
+              sleep 0.1
+            done
+            app_pid="$(cat /tmp/cx-app-fixture.pid)"
+            if runuser -u nexvary-cx-fusionpbx -- head -c 1 "/proc/$app_pid/mem" >/dev/null 2>&1; then
+              echo "FAIL: the CX broker read managed application process memory." >&2
+              exit 1
+            fi
+            if runuser -u nexvary-freeswitch -- head -c 1 "/proc/$app_pid/mem" >/dev/null 2>&1; then
+              echo "FAIL: FreeSWITCH read managed application process memory." >&2
+              exit 1
+            fi
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_launcher_pid" 2>/dev/null || true
+            rm -f /tmp/cx-app-fixture.pid
             echo "PASS Debian 13 matched stack and service-isolation checks"
           '

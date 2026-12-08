@@ -3,7 +3,9 @@
 import grp
 import hashlib
 import hmac
+import importlib.util
 import os
+import fcntl
 from pathlib import Path
 import pwd
 import re
@@ -21,11 +23,9 @@ APP_USER = "nexvary-cx-managed"
 CONFIG = Path("/etc/freeswitch/autoload_configs")
 SPOOL = Path("/var/spool/nexvary-cx-cdr")
 PBX = Path("/var/www/fusionpbx")
-FS_USER = "nexvary-freeswitch"
 FS_GROUP = "nexvary-freeswitch"
 SECRET_GROUP = "nexvary-cx-fs-secrets"
-BROKER_USER = "nexvary-cx-fusionpbx"
-DROPIN = Path("/etc/systemd/system/freeswitch.service.d/90-nexvary-identity.conf")
+LOCK_PATH = Path("/run/lock/nexvary-cx-telephony.lock")
 CDR_INCLUDE = POLICY / "fusionpbx-cdr.xml"
 CDR_TEMPLATE = Path("/usr/share/examples/fusionpbx/resources/templates/conf/autoload_configs/xml_cdr.conf.xml")
 CDR_SOURCE_TEMPLATE = PBX / "app/switch/resources/conf/autoload_configs/xml_cdr.conf.xml"
@@ -70,6 +70,23 @@ def write(path, content, mode, gid, uid=0):
         except FileNotFoundError:
             pass
         raise
+
+
+def acquire_operation_lock():
+    if os.environ.get("NEXVARY_CX_TELEPHONY_LOCK_HELD") == "1":
+        inherited = os.fstat(9)
+        expected = LOCK_PATH.lstat()
+        if stat.S_ISLNK(expected.st_mode) or (inherited.st_dev, inherited.st_ino) != (expected.st_dev, expected.st_ino):
+            raise RuntimeError("The inherited telephony lock is invalid.")
+        fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return 9, False
+    fd = os.open(LOCK_PATH, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except Exception:
+        os.close(fd)
+        raise
+    return fd, True
 
 
 def capture(path):
@@ -244,65 +261,14 @@ def freeswitch(command_text):
                                    cwd=PBX, timeout=12, stderr=subprocess.DEVNULL).decode().strip()
 
 
-def active_calls_zero():
-    result = freeswitch("show calls count")
-    if not re.fullmatch(r"0(?:\s+total\.)?", result):
-        raise RuntimeError("FreeSWITCH has active calls; refusing the identity transition.")
-
-
-def service_user():
-    pid = subprocess.check_output(["systemctl", "show", "--property=MainPID", "--value", "freeswitch.service"],
-                                  text=True, stderr=subprocess.DEVNULL, timeout=8).strip()
-    if not pid.isdigit() or int(pid) == 0:
-        return None
-    return os.stat(f"/proc/{pid}").st_uid
-
-
-def activate_identity(approved):
-    user = pwd.getpwnam(FS_USER)
-    broker = pwd.getpwnam(BROKER_USER)
-    web = pwd.getpwnam("www-data")
-    app = pwd.getpwnam(APP_USER)
-    if len({user.pw_uid, broker.pw_uid, web.pw_uid, app.pw_uid}) != 4:
-        raise RuntimeError("Telephony service identities are not isolated.")
-    if "www-data" in subprocess.check_output(["id", "-Gn", FS_USER], text=True).split():
-        raise RuntimeError("FreeSWITCH must not join the FusionPBX application group.")
-    if SECRET_GROUP not in subprocess.check_output(["id", "-Gn", FS_USER], text=True).split():
-        raise RuntimeError("The FreeSWITCH secret group is not assigned.")
-    if SECRET_GROUP in subprocess.check_output(["id", "-Gn", BROKER_USER], text=True).split():
-        raise RuntimeError("The FusionPBX broker must not access FreeSWITCH secrets.")
-    running_uid = service_user()
-    if running_uid == user.pw_uid:
-        return False
-    if not approved:
-        raise RuntimeError("A maintenance-window approval is required for the FreeSWITCH identity change.")
-    if running_uid is not None:
-        active_calls_zero()
-    exec_start = subprocess.check_output(["systemctl", "show", "--property=ExecStart", "--value", "freeswitch.service"],
-                                         text=True, stderr=subprocess.DEVNULL, timeout=8)
-    if "/usr/bin/freeswitch" not in exec_start or "-ncwait" not in exec_start or "-nonat" not in exec_start:
-        raise RuntimeError("The installed FreeSWITCH start command is outside the qualified service profile.")
-    override = ("[Service]\n"
-                f"User={FS_USER}\nGroup={FS_GROUP}\nSupplementaryGroups={SECRET_GROUP}\n"
-                "ExecStart=\nExecStart=/usr/bin/freeswitch -ncwait -nonat\n"
-                "WorkingDirectory=/var/lib/freeswitch\nRuntimeDirectory=freeswitch\n"
-                "RuntimeDirectoryMode=0750\nStateDirectory=freeswitch\nLogsDirectory=freeswitch\n"
-                "CacheDirectory=freeswitch\n").encode()
-    DROPIN.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    write(DROPIN, override, 0o644, 0)
-    subprocess.run(["systemctl", "daemon-reload"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-    try:
-        subprocess.run(["systemctl", "restart", "freeswitch.service"], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
-        if service_user() != user.pw_uid:
-            raise RuntimeError("FreeSWITCH did not start under its dedicated identity.")
-        return True
-    except Exception:
-        DROPIN.unlink(missing_ok=True)
-        subprocess.run(["systemctl", "daemon-reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-        subprocess.run(["systemctl", "restart", "freeswitch.service"], check=False,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
-        raise
+def load_isolator():
+    path = Path(__file__).with_name("isolate-services.py")
+    spec = importlib.util.spec_from_file_location("nexvary_fusionpbx_isolator", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("The shared FusionPBX isolation transaction is unavailable.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def provision(group, maintenance_approved=False):
@@ -356,15 +322,18 @@ def provision(group, maintenance_approved=False):
     marker_before = capture(marker) if marker.exists() else None
     key = POLICY / "fusionpbx-sofia.key"
     key_before = capture(key)
-    changes = False
-    transitioned = False
+    isolator = load_isolator()
+    isolation_snapshot = None
     try:
         for directory in reversed(missing):
             directory.mkdir(mode=0o755)
             os.chown(directory, 0, 0)
             os.chmod(directory, 0o755)
             template_dirs.append((directory, None))
-        transitioned = activate_identity(maintenance_approved)
+        # One shared transaction applies the ACL boundary and service identity
+        # before writing runtime files; its snapshot remains available until
+        # every FusionPBX regeneration and FreeSWITCH reload check succeeds.
+        isolation_snapshot = isolator.apply(maintenance_approved)
         if compatible_generator_source != generator_source_before["content"]:
             write(generator_source, compatible_generator_source, generator_source_before["mode"],
                   generator_source_before["gid"], generator_source_before["uid"])
@@ -416,8 +385,8 @@ def provision(group, maintenance_approved=False):
         if freeswitch("module_exists mod_xml_cdr") != "true":
             raise RuntimeError("The native CDR sender is not available.")
         write(marker, b"", 0o644, 0)
-        changes = True
-    except Exception:
+    except Exception as cause:
+        rollback_errors = []
         # Restore exact file contents, ownership, mode, ACL and xattrs for all
         # transaction-owned files and directories. Active FusionPBX XML is
         # restored with the same metadata after a failed native regeneration.
@@ -428,39 +397,40 @@ def provision(group, maintenance_approved=False):
         ):
             try:
                 restore(path, before)
-            except FileNotFoundError:
-                pass
+            except Exception as error:
+                rollback_errors.append(error)
         try:
             restore(active_cdr, active_before)
-        except Exception:
-            pass
+        except Exception as error:
+            rollback_errors.append(error)
         for path, before in reversed(list(spool_before.items())):
             try:
                 restore(path, before)
-            except FileNotFoundError:
-                pass
+            except Exception as error:
+                rollback_errors.append(error)
         for path, before in reversed(template_dirs):
             try:
                 restore(path, before)
-            except (FileNotFoundError, OSError):
-                pass
+            except Exception as error:
+                rollback_errors.append(error)
         try:
-            freeswitch("reloadxml")
+            if not freeswitch("reloadxml").startswith("+OK"):
+                raise RuntimeError("FreeSWITCH rejected the configuration rollback reload.")
             if loaded == "true":
-                freeswitch("reload mod_xml_cdr")
+                if not freeswitch("reload mod_xml_cdr").startswith("+OK"):
+                    raise RuntimeError("FreeSWITCH rejected the CDR module rollback reload.")
             elif freeswitch("module_exists mod_xml_cdr") == "true":
-                freeswitch("unload mod_xml_cdr")
-        except subprocess.SubprocessError:
-            pass
-        if transitioned:
+                if not freeswitch("unload mod_xml_cdr").startswith("+OK"):
+                    raise RuntimeError("FreeSWITCH rejected the CDR module rollback unload.")
+        except Exception as error:
+            rollback_errors.append(error)
+        if isolation_snapshot is not None:
             try:
-                DROPIN.unlink(missing_ok=True)
-                subprocess.run(["systemctl", "daemon-reload"], check=False,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-                subprocess.run(["systemctl", "restart", "freeswitch.service"], check=False,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
-            except (OSError, subprocess.SubprocessError):
-                pass
+                isolator.restore(isolation_snapshot)
+            except Exception as error:
+                rollback_errors.append(error)
+        if rollback_errors:
+            raise RuntimeError("Telephony provisioning failed and automatic rollback was incomplete.") from cause
         raise
 
 
@@ -470,7 +440,12 @@ if __name__ == "__main__":
         raise SystemExit(64)
     approved = len(sys.argv) == 3 and sys.argv[2] == "--maintenance-window-approved"
     try:
-        provision(sys.argv[1], approved)
+        lock_fd, close_lock = acquire_operation_lock()
+        try:
+            provision(sys.argv[1], approved)
+        finally:
+            if close_lock:
+                os.close(lock_fd)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, ET.ParseError):
         # Native output and credential-bearing files are never logged.
         raise SystemExit("Managed telephony provisioning failed.")

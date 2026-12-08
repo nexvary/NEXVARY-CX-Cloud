@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 import pwd
 import re
+import stat
 import subprocess
 import tempfile
+import fcntl
 
 FS_USER = "nexvary-freeswitch"
 FS_GROUP = "nexvary-freeswitch"
@@ -18,6 +20,9 @@ FS_CONFIG = Path("/etc/freeswitch")
 POLICY = Path("/etc/nexvary")
 SOFIA_KEY = POLICY / "fusionpbx-sofia.key"
 OUTBOUND = POLICY / "fusionpbx-outbound.conf"
+FUSIONPBX_CONFIG = Path("/etc/fusionpbx/config.conf")
+FUSIONPBX_CACHES = (Path("/var/cache/fusionpbx"), Path("/var/lib/fusionpbx/cache"))
+LOCK_PATH = Path("/run/lock/nexvary-cx-telephony.lock")
 
 
 def command(args, *, check=True):
@@ -48,8 +53,14 @@ def service_uid():
 
 
 def save_acls(paths):
-    return {path: command(["getfacl", "--absolute-names", "--recursive", str(path)])
-            for path in paths if path.exists()}
+    saved = {}
+    for path, recursive in paths:
+        if path.exists():
+            args = ["getfacl", "--absolute-names"]
+            if recursive:
+                args.append("--recursive")
+            saved[path] = command([*args, str(path)])
+    return saved
 
 
 def restore_acls(saved):
@@ -77,6 +88,121 @@ def apply_acl_tree(path, users):
              "setfacl", "-m", defaults, "{}", "+"])
 
 
+def deny_broker_tree(path):
+    """Override world-readable fallback access, including files created later."""
+    broker = pwd.getpwnam(BROKER_USER).pw_name
+    command(["find", str(path), "-xdev", "(", "-type", "d", "-o", "-type", "f", ")",
+             "-exec", "setfacl", "-m", f"u:{broker}:---", "{}", "+"])
+    command(["find", str(path), "-xdev", "-type", "d", "-exec",
+             "setfacl", "-m", f"d:u:{broker}:---", "{}", "+"])
+
+
+def require_single_device_tree(path):
+    """Keep recursive ACL snapshots and changes inside the approved filesystem."""
+    device = path.lstat().st_dev
+    for root, directories, files in os.walk(path, followlinks=False):
+        for name in directories + files:
+            child = Path(root) / name
+            status = child.lstat()
+            if not stat.S_ISLNK(status.st_mode) and status.st_dev != device:
+                raise RuntimeError("A privileged telephony tree crosses a mounted filesystem.")
+
+
+def require_readonly_code_tree(path):
+    """Reject web-writable code before granting the broker permission to load it."""
+    status = path.lstat()
+    if not stat.S_ISDIR(status.st_mode) or status.st_uid != 0 or status.st_mode & 0o022:
+        raise RuntimeError("FusionPBX runtime code must be root-owned and not group/world writable.")
+    device = status.st_dev
+    for root, directories, files in os.walk(path, followlinks=False):
+        current = Path(root)
+        current_status = current.lstat()
+        if not stat.S_ISDIR(current_status.st_mode) or current_status.st_uid != 0 \
+                or current_status.st_dev != device or current_status.st_mode & 0o022:
+            raise RuntimeError("FusionPBX runtime code crosses an untrusted directory boundary.")
+        for name in directories + files:
+            child = current / name
+            item = child.lstat()
+            if stat.S_ISLNK(item.st_mode) or item.st_uid != 0 or item.st_dev != device \
+                    or item.st_mode & 0o022 or not (stat.S_ISDIR(item.st_mode) or stat.S_ISREG(item.st_mode)):
+                raise RuntimeError("FusionPBX runtime code contains an unsafe path.")
+
+
+def grant_broker_runtime_access():
+    """Expose only FusionPBX PHP runtime code, its DB config, and its cache to the broker."""
+    broker = pwd.getpwnam(BROKER_USER).pw_name
+    # Named-user deny entries prevent the broker inheriting access through
+    # the usual 0755/0644 permissions. Regrant only its runtime code below.
+    deny_broker_tree(PBX)
+    deny_broker_tree(FS_CONFIG)
+    parent_dirs = [PBX, PBX / "app", PBX / "core", PBX / "core/authentication"]
+    app_roots = sorted(PBX.glob("app/*")) if (PBX / "app").is_dir() else []
+    resource_trees = [PBX / "resources", *sorted(PBX.glob("app/*/resources")),
+                      PBX / "core/authentication/resources"]
+    resource_trees = [path for path in resource_trees if path.exists()]
+    if PBX / "resources" not in resource_trees:
+        raise RuntimeError("FusionPBX base runtime code is missing.")
+    for path in parent_dirs + app_roots:
+        if path.is_symlink() or not path.is_dir() or path.stat().st_uid != 0 \
+                or path.stat().st_mode & 0o022:
+            raise RuntimeError("FusionPBX runtime path is unsafe.")
+        command(["setfacl", "-m", f"u:{broker}:--x", str(path)])
+    for tree in resource_trees:
+        require_readonly_code_tree(tree)
+        for root, directories, files in os.walk(tree, followlinks=False):
+            command(["setfacl", "-m", f"u:{broker}:r-x", root])
+            for name in directories:
+                path = Path(root) / name
+                if path.is_symlink():
+                    raise RuntimeError("FusionPBX runtime code contains a symbolic link.")
+            for name in files:
+                path = Path(root) / name
+                if path.suffix == ".php":
+                    command(["setfacl", "-m", f"u:{broker}:r--", str(path)])
+
+    for module in ("gateways", "dialplans", "destinations", "extensions"):
+        module_dir = PBX / "app" / module
+        app_config = module_dir / "app_config.php"
+        if not module_dir.is_dir() or module_dir.is_symlink() or not app_config.is_file() \
+                or app_config.is_symlink():
+            raise RuntimeError("A required FusionPBX application schema is missing.")
+        app_status = app_config.stat()
+        if app_status.st_uid != 0 or app_status.st_mode & 0o022:
+            raise RuntimeError("A required FusionPBX application schema is web-writable.")
+        command(["setfacl", "-m", f"u:{broker}:r--", str(app_config)])
+
+    config_status = FUSIONPBX_CONFIG.lstat()
+    if not stat.S_ISREG(config_status.st_mode) or config_status.st_uid != 0 \
+            or config_status.st_mode & 0o022:
+        raise RuntimeError("FusionPBX runtime configuration is unsafe for broker access.")
+    config_directory = FUSIONPBX_CONFIG.parent
+    if config_directory.is_symlink() or config_directory.stat().st_uid != 0 \
+            or config_directory.stat().st_mode & 0o022:
+        raise RuntimeError("FusionPBX configuration directory is unsafe.")
+    command(["setfacl", "-m", f"u:{broker}:--x", str(config_directory)])
+    command(["setfacl", "-m", f"u:{broker}:r--", str(FUSIONPBX_CONFIG)])
+
+    for cache in FUSIONPBX_CACHES:
+        if cache.exists():
+            if cache.is_symlink() or not cache.is_dir() or cache.stat().st_uid != 0:
+                raise RuntimeError("FusionPBX cache path is unsafe.")
+            parent = cache.parent
+            parent_status = parent.lstat()
+            if parent.is_symlink() or not stat.S_ISDIR(parent_status.st_mode) \
+                    or parent_status.st_uid != 0:
+                raise RuntimeError("FusionPBX cache parent is unsafe.")
+            # /var/cache is intentionally sticky and searchable by all users;
+            # do not alter its ACL. Add a traverse-only entry only where the
+            # broker otherwise has no search permission.
+            if not parent_status.st_mode & 0o001:
+                if parent_status.st_mode & 0o022:
+                    raise RuntimeError("FusionPBX cache parent is writable by untrusted users.")
+                command(["setfacl", "-m", f"u:{broker}:--x", str(parent)])
+            command(["setfacl", "-R", "-m", f"u:{broker}:rwX", str(cache)])
+            command(["find", str(cache), "-xdev", "-type", "d", "-exec",
+                     "setfacl", "-m", f"d:u:{broker}:rwx", "{}", "+"])
+
+
 def protect_policy_files():
     command(["setfacl", "-m", f"u:{FS_USER}:--x,u:{BROKER_USER}:--x", str(POLICY)])
     for name in ("fusionpbx-domains.json", "fusionpbx-sofia.pub"):
@@ -85,11 +211,11 @@ def protect_policy_files():
             command(["setfacl", "-m", f"u:{BROKER_USER}:r--", str(path)])
 
 
-def write_atomic(path, content, mode=0o644):
+def write_atomic(path, content, mode=0o644, uid=0, gid=0):
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".nexvary-", dir=path.parent)
     try:
-        os.fchown(fd, 0, 0)
+        os.fchown(fd, uid, gid)
         os.fchmod(fd, mode)
         with os.fdopen(fd, "wb", closefd=True) as stream:
             stream.write(content)
@@ -104,8 +230,34 @@ def write_atomic(path, content, mode=0o644):
         raise
 
 
+def acquire_operation_lock():
+    if os.environ.get("NEXVARY_CX_TELEPHONY_LOCK_HELD") == "1":
+        inherited = os.fstat(9)
+        expected = LOCK_PATH.lstat()
+        if stat.S_ISLNK(expected.st_mode) or (inherited.st_dev, inherited.st_ino) != (expected.st_dev, expected.st_ino):
+            raise RuntimeError("The inherited telephony lock is invalid.")
+        fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return 9, False
+    fd = os.open(LOCK_PATH, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except Exception:
+        os.close(fd)
+        raise
+    return fd, True
+
+
 def apply(maintenance_approved):
     require_distinct_identities()
+    for directory in (FS_CONFIG, PBX, POLICY, FUSIONPBX_CONFIG.parent):
+        status = directory.lstat()
+        if not stat.S_ISDIR(status.st_mode) or status.st_uid != 0 or status.st_mode & 0o022:
+            raise RuntimeError("A privileged telephony directory is not root-owned and protected.")
+    for cache in FUSIONPBX_CACHES:
+        if cache.exists():
+            status = cache.lstat()
+            if not stat.S_ISDIR(status.st_mode) or status.st_uid != 0:
+                raise RuntimeError("A FusionPBX cache directory is unsafe.")
     active = command(["systemctl", "is-active", "freeswitch.service"], check=False) == "active"
     current_uid = service_uid()
     target_uid = pwd.getpwnam(FS_USER).pw_uid
@@ -122,15 +274,28 @@ def apply(maintenance_approved):
     if "/usr/bin/freeswitch" not in original_exec or "-ncwait" not in original_exec or "-nonat" not in original_exec:
         raise RuntimeError("The installed FreeSWITCH start command is outside the qualified service profile.")
 
-    acl_paths = (FS_CONFIG, PBX, POLICY, SOFIA_KEY, OUTBOUND)
-    saved_acls = save_acls(acl_paths)
+    recursive_acl_paths = {FS_CONFIG, PBX, POLICY, *FUSIONPBX_CACHES}
+    acl_paths = (FS_CONFIG, PBX, POLICY, SOFIA_KEY, OUTBOUND, FUSIONPBX_CONFIG.parent,
+                 *FUSIONPBX_CACHES, *(cache.parent for cache in FUSIONPBX_CACHES))
+    for path in recursive_acl_paths:
+        if path.exists() and path.is_dir():
+            require_single_device_tree(path)
+    saved_acls = save_acls((path, path in recursive_acl_paths) for path in acl_paths)
     if DROPIN.exists() and DROPIN.is_symlink():
         raise RuntimeError("The FreeSWITCH identity drop-in must not be a symbolic link.")
     prior_dropin = DROPIN.read_bytes() if DROPIN.exists() else None
     prior_dropin_stat = DROPIN.stat(follow_symlinks=False) if prior_dropin is not None else None
-    if prior_dropin_stat is not None and not __import__("stat").S_ISREG(prior_dropin_stat.st_mode):
+    if prior_dropin_stat is not None and (not stat.S_ISREG(prior_dropin_stat.st_mode)
+                                         or prior_dropin_stat.st_uid != 0
+                                         or prior_dropin_stat.st_mode & 0o022):
         raise RuntimeError("The FreeSWITCH identity drop-in must be a regular file.")
     prior_dropin_mode = prior_dropin_stat.st_mode & 0o777 if prior_dropin_stat is not None else None
+    prior_dropin_uid = prior_dropin_stat.st_uid if prior_dropin_stat is not None else 0
+    prior_dropin_gid = prior_dropin_stat.st_gid if prior_dropin_stat is not None else 0
+    prior_dropin_xattrs = ({name: os.getxattr(DROPIN, name, follow_symlinks=False)
+                            for name in os.listxattr(DROPIN, follow_symlinks=False)}
+                           if prior_dropin_stat is not None else {})
+    prior_dropin_parent_exists = DROPIN.parent.exists()
     key_stat = SOFIA_KEY.stat(follow_symlinks=False)
     if not __import__("stat").S_ISREG(key_stat.st_mode):
         raise RuntimeError("The Sofia key must be a regular file.")
@@ -141,14 +306,23 @@ def apply(maintenance_approved):
     outbound_metadata = ((outbound_stat.st_uid, outbound_stat.st_gid, outbound_stat.st_mode & 0o777)
                          if outbound_stat else None)
 
+    snapshot = {
+        "acls": saved_acls,
+        "dropin": prior_dropin,
+        "dropin_mode": prior_dropin_mode,
+        "dropin_uid": prior_dropin_uid,
+        "dropin_gid": prior_dropin_gid,
+        "dropin_xattrs": prior_dropin_xattrs,
+        "dropin_parent_exists": prior_dropin_parent_exists,
+        "key_metadata": key_metadata,
+        "outbound_metadata": outbound_metadata,
+        "was_active": active,
+        "prior_uid": current_uid,
+    }
+
     try:
-        apply_acl_tree(FS_CONFIG, (FS_USER, BROKER_USER))
-        apply_acl_tree(PBX, (BROKER_USER,))
-        for cache in (Path("/var/cache/fusionpbx"), Path("/var/lib/fusionpbx/cache")):
-            if cache.is_dir() and not cache.is_symlink():
-                command(["setfacl", "-R", "-m", f"u:{BROKER_USER}:rwX", str(cache)])
-                command(["find", str(cache), "-xdev", "-type", "d", "-exec",
-                         "setfacl", "-m", f"d:u:{BROKER_USER}:rwx", "{}", "+"])
+        apply_acl_tree(FS_CONFIG, (FS_USER,))
+        grant_broker_runtime_access()
         protect_policy_files()
         secret_gid = __import__("grp").getgrnam(SECRET_GROUP).gr_gid
         command(["setfacl", "-b", str(SOFIA_KEY)])
@@ -179,24 +353,58 @@ def apply(maintenance_approved):
             command(["systemctl", "restart" if active else "start", "freeswitch.service"])
         if service_uid() != target_uid:
             raise RuntimeError("FreeSWITCH did not start under its dedicated identity.")
-    except Exception:
+        snapshot["changed"] = True
+        return snapshot
+    except Exception as cause:
         try:
-            if prior_dropin is None:
-                DROPIN.unlink(missing_ok=True)
-            else:
-                write_atomic(DROPIN, prior_dropin, prior_dropin_mode or 0o644)
-            command(["systemctl", "daemon-reload"], check=False)
-            os.chown(SOFIA_KEY, *key_metadata[:2])
-            os.chmod(SOFIA_KEY, key_metadata[2])
-            if outbound_metadata and OUTBOUND.exists():
-                os.chown(OUTBOUND, *outbound_metadata[:2])
-                os.chmod(OUTBOUND, outbound_metadata[2])
-            restore_acls(saved_acls)
-            if active:
-                command(["systemctl", "restart", "freeswitch.service"], check=False)
-        except Exception:
-            raise RuntimeError("Service isolation failed and automatic metadata restoration was incomplete.")
+            restore(snapshot)
+        except Exception as error:
+            raise RuntimeError("Service isolation failed and automatic metadata restoration was incomplete.") from error
         raise
+
+
+def restore(snapshot):
+    """Restore permissions, drop-in metadata and prior service state from an apply snapshot."""
+    if snapshot.get("dropin") is None:
+        DROPIN.unlink(missing_ok=True)
+    else:
+        write_atomic(DROPIN, snapshot["dropin"], snapshot["dropin_mode"] or 0o644,
+                     snapshot["dropin_uid"], snapshot["dropin_gid"])
+        current = set(os.listxattr(DROPIN, follow_symlinks=False))
+        for name in current - set(snapshot["dropin_xattrs"]):
+            os.removexattr(DROPIN, name, follow_symlinks=False)
+        for name, value in snapshot["dropin_xattrs"].items():
+            os.setxattr(DROPIN, name, value, follow_symlinks=False)
+    key_uid, key_gid, key_mode = snapshot["key_metadata"]
+    os.chown(SOFIA_KEY, key_uid, key_gid)
+    os.chmod(SOFIA_KEY, key_mode)
+    outbound = snapshot["outbound_metadata"]
+    if outbound and OUTBOUND.exists():
+        os.chown(OUTBOUND, outbound[0], outbound[1])
+        os.chmod(OUTBOUND, outbound[2])
+    restore_acls(snapshot["acls"])
+    command(["systemctl", "daemon-reload"])
+
+    current_uid = service_uid()
+    if snapshot["was_active"]:
+        if current_uid != snapshot["prior_uid"]:
+            service_active = command(["systemctl", "is-active", "freeswitch.service"], check=False) == "active"
+            if service_active:
+                result = command(["runuser", "-u", "www-data", "--", "/usr/bin/php8.3",
+                                  "-d", "display_errors=0", "-r",
+                                  'require "/var/www/fusionpbx/resources/require.php"; event_socket::create(); echo event_socket::api("show calls count");'])
+                if not re.fullmatch(r"0(?:\s+total\.)?", result):
+                    raise RuntimeError("Active calls prevent restoring the prior FreeSWITCH identity.")
+            command(["systemctl", "restart" if service_active else "start", "freeswitch.service"])
+        if service_uid() != snapshot["prior_uid"]:
+            raise RuntimeError("FreeSWITCH did not return to its prior service identity.")
+    elif command(["systemctl", "is-active", "freeswitch.service"], check=False) == "active":
+        command(["systemctl", "stop", "freeswitch.service"])
+    if not snapshot["dropin_parent_exists"]:
+        try:
+            DROPIN.parent.rmdir()
+        except FileNotFoundError:
+            pass
 
 
 def main():
@@ -208,12 +416,19 @@ def main():
     if os.geteuid() != 0:
         raise SystemExit(64)
     try:
+        lock_fd, close_lock = acquire_operation_lock()
+    except (OSError, RuntimeError, BlockingIOError):
+        raise SystemExit("Another CX telephony operation is running.")
+    try:
         require_distinct_identities()
         if args.apply:
             apply(args.maintenance_window_approved)
         print("PASS: service identities and read-only ACL boundaries are valid.")
     except (OSError, KeyError, RuntimeError, subprocess.SubprocessError):
         raise SystemExit("Managed service isolation failed.")
+    finally:
+        if close_lock:
+            os.close(lock_fd)
 
 
 if __name__ == "__main__":

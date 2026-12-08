@@ -5,6 +5,15 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 test "$EUID" -eq 0
 [[ "$#" -ge 1 && "$#" -le 3 ]]
+install -d -o root -g root -m 0755 /run/lock
+telephony_lock=/run/lock/nexvary-cx-telephony.lock
+[[ ! -L "$telephony_lock" ]]
+exec 9>>"$telephony_lock"
+flock -n 9 || {
+  printf 'Another CX telephony operation is already running.\n' >&2
+  exit 75
+}
+export NEXVARY_CX_TELEPHONY_LOCK_HELD=1
 switch_group="$1"
 [[ "$switch_group" =~ ^[a-z_][a-z0-9_-]*$ ]] && getent group "$switch_group" >/dev/null
 call_runtime=false
@@ -17,10 +26,6 @@ for option in "${@:2}"; do
   esac
 done
 [[ "$maintenance_approved" == false || "$call_runtime" == true ]]
-[[ "$call_runtime" == false || "$maintenance_approved" == true ]] || {
-  echo 'The runtime identity transition requires an approved maintenance window.' >&2
-  exit 64
-}
 
 FS_USER=nexvary-freeswitch
 FS_GROUP=nexvary-freeswitch
@@ -86,7 +91,13 @@ done
 systemctl daemon-reload
 systemctl enable --now nexvary-cx-fusionpbx.socket
 if [[ "$call_runtime" == true ]]; then
+  if [[ "$maintenance_approved" == true ]]; then
+    python3 -I "$source_dir/provision-runtime.py" "$switch_group" --maintenance-window-approved
+  else
+    # The shared isolator only requires maintenance approval if it must change
+    # the identity of a running FreeSWITCH process. Idempotent updates retain
+    # the already-qualified identity without a needless outage window.
+    python3 -I "$source_dir/provision-runtime.py" "$switch_group"
+  fi
   bash "$source_dir/../provision-managed-services.sh" notifications
-  python3 -I "$source_dir/isolate-services.py" --apply --maintenance-window-approved
-  python3 -I "$source_dir/provision-runtime.py" "$switch_group" --maintenance-window-approved
 fi

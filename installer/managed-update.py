@@ -393,7 +393,9 @@ def main():
     os.umask(0o077)
     os.environ.update(PATH='/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
     require(os.geteuid() == 0, 'Run the authorized updater using sudo.')
-    with os.fdopen(os.open('/run/lock/nexvary-cx-managed.lock', os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as lock:
+    # Serialize application swaps with FusionPBX runtime provisioning so the
+    # broker never loads an application tree while it is being replaced.
+    with os.fdopen(os.open('/run/lock/nexvary-cx-telephony.lock', os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:

@@ -2,6 +2,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -62,6 +63,8 @@ class FusionPbxCompatibilityTest(unittest.TestCase):
         self.assertEqual(initial.count(b'module="mod_xml_cdr"'), 1)
         self.assertIn(b'pre_load_modules.conf', initial)
 
+    @unittest.skipUnless(shutil.which("setfacl") and shutil.which("getfacl"),
+                         "POSIX ACL tools are required for this rollback test.")
     def test_rollback_restores_content_owner_mode_and_access_acl(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "fixture.xml"
