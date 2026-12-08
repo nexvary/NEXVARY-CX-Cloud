@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\RequireLocalPbx;
+use App\Http\Middleware\RequireGatewayManagement;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,7 +12,7 @@ use Spatie\Permission\Models\Role;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
-it('registers V1 PBX actions behind the authenticated administrator and local switch gates', function () {
+it('registers V1 PBX actions behind the authenticated administrator and their scoped switch gates', function () {
     $routes = collect(Route::getRoutes()->getRoutes())
         ->filter(fn (HttpRoute $route) => str_starts_with($route->getName() ?? '', 'pbx.'));
 
@@ -21,7 +22,8 @@ it('registers V1 PBX actions behind the authenticated administrator and local sw
         $name = $route->getName();
         $this->assertContains('auth', $middleware, $name);
         $this->assertContains('nexvary.admin', $middleware, $name);
-        $this->assertContains(RequireLocalPbx::class, $middleware, $name);
+        $gate = str_starts_with($name, 'pbx.trunks.') ? RequireGatewayManagement::class : RequireLocalPbx::class;
+        $this->assertContains($gate, $middleware, $name);
         if ($route->getActionName() !== 'Closure') {
             $this->assertTrue(method_exists($route->getControllerClass(), $route->getActionMethod()), $name);
         }

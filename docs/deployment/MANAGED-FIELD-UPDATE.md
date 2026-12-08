@@ -97,6 +97,43 @@ recovery key into protected storage. Require successful authenticated
 decryption before inspecting it with `pg_restore --list` or importing it into
 the restore database. A code rollback retains the live PostgreSQL data.
 
+## Managed owner services
+
+Provision the managed services on the qualified host after the signed
+release is active. The provisioning scripts run as a host administrator
+and install root-owned files. PHP-FPM uses its dedicated account.
+
+- `installer/provision-managed-services.sh notifications` starts a private
+  Unix-only Redis instance and a PHP-version-specific systemd timer. The
+  timer runs Laravel scheduling and drains the encrypted recovery and
+  invitation queue. It stops with the dedicated CX service and skips
+  releases that predate the managed worker. Install `redis-server` and
+  `redis-cli` as host prerequisites.
+- `installer/provision-managed-services.sh operations` installs a socket
+  runner for the fixed operations shown under Settings. The web layer
+  requires the owner's password and a fresh authenticator code. The runner
+  accepts the dedicated CX Unix account and serializes changes. Its
+  protected state contains the most recent operation and backup files.
+- The gateway service uses the FusionPBX 5.6.8 gateway definition. A
+  root-owned `/etc/nexvary/fusionpbx-domains.json` maps each CX tenant UUID
+  to a distinct FusionPBX domain UUID. `installer/fusionpbx/provision.sh`
+  takes the local FreeSWITCH service group. It preserves the matched vendor
+  Sofia handler and substitutes encrypted gateway credentials after vendor
+  rendering and caching. Keep the private Sofia key in restricted service
+  custody separate from database backups. Qualify tenant call routing and
+  the dynamic XML handler before enabling this service on the field host.
+
+The owner update operation reads the root-staged `release.tar.gz`,
+`release.manifest` and `release.sig` in `/etc/nexvary/owner-update`.
+The updater checks the installed revision, approved publisher key and
+release sequence. Renewal targets the site's Certbot certificate and
+reloads Nginx after testing its configuration. Restore reads
+`database.dump.p7m` and `recovery.key` from `/etc/nexvary/owner-restore`,
+a root-only inbox on an authorized recovery host. It authenticates the
+ciphertext before importing into a separate PostgreSQL database using a
+temporary restricted login. Use PostgreSQL tools from the live server's
+major version for backup and restore.
+
 ## Field qualification
 
 An engineering test key proves the verification path only. A public

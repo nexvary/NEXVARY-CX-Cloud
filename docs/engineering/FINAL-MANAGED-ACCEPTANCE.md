@@ -3,13 +3,12 @@
 ## Decision
 
 **Engineering coverage is partial. Release readiness and field acceptance remain blocked.**
-The field host requires a compatible FusionPBX writer, a real Debian 13
-systemd rehearsal, the installed revision and schema inventory, independent
-recovery qualification, an authorized publisher and an approved maintenance
-window. PR #10 is the integration branch's draft review. The public HTTPS
-login endpoint responded. The owner's read-only inventory confirmed the managed layout, active services,
-five FusionPBX table definitions and deployed CX revision. The gateway machine-write
-interface remains open. The field release was not applied.
+The gateway write and native upgrade experiments below cover the matched
+field revisions. Managed routing and call continuity during the update
+remain release gates. PR #10 is the integration branch's draft review. The
+field host inventory confirmed the managed layout, active services, five
+FusionPBX table definitions and deployed CX revision. The field release was
+not applied.
 
 The managed and standalone paths are evaluated against the same outcomes in
 their own runtime profiles. Laboratory service fixtures and data below are
@@ -21,13 +20,13 @@ authoritative for the broader release.
 | ID | Result | Implementation commit | Test and environment | Evidence | Remaining gate |
 |---|---|---|---|---|---|
 | FIELD-001 | TESTED | `d168b0b` | Engineering MFA lease, local PHP and PostgreSQL | `FieldRemediationTest.php` validates local opt-in, expiry and forwarded-header denial | Confirm browser-session behavior on the approved field deployment |
-| FIELD-002 | BLOCKED | `68aeb4d`, `fe210fe` | Standalone browser journey and isolated FusionPBX 5.6.8, PostgreSQL 16.16 and FreeSWITCH 1.10.11 | Verified the vendor's gateway persistence, domain-scoped lookup, Digest registration and rotation, and an outbound PCMU echo call using the official Sofia XML generator. [Hosted standalone browser and SIP](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) | Implement the authenticated writer and encrypted runtime credential path. Verify the complete journey through CX, including inbound and outbound tenant routing, isolation, CDR and apply failure |
-| FIELD-003 | IN PROGRESS | `d168b0b`, `f72bae1`, `8dcc113` | Account recovery and administrator invitation tests with PostgreSQL, plus a real isolated Redis worker and TLS SMTP listener | Unit and feature tests covered stale tokens and fallback behavior. The fixture observed a temporary SMTP rejection, a second accepted Arabic message and one scoped successful outcome. The payload contained neither the raw token nor recipient. Outbound policy alerts stay queued while only the log mailer is configured. A failure and retry test checked a stable message identifier and tenant-scoped audit | Confirm field worker and scheduler availability. Managed PBX ownership, unified preferences and alert delivery remain open |
+| FIELD-002 | IN PROGRESS | `b18d69f`, `3cfe61d` | CX HTTP fixture with isolated FusionPBX 5.6.8, PostgreSQL 16.16 and FreeSWITCH 1.10.11 | Verified owner-scoped gateway writes, sealed credentials, Digest registration and rotation, denied cross-organization write, failure compensation and real PCMU echo calls | Qualify managed routing authoring, isolation during routed calls and managed CDR attribution |
+| FIELD-003 | IN PROGRESS | `d168b0b`, `f72bae1`, `8dcc113`, `b18d69f` | Managed Unix Redis queue with TLS SMTP and a Debian 13 PHP 8.3 scheduler/worker | The worker consumed a native heartbeat. The TLS fixture temporarily rejected an Arabic recovery message, then accepted one retry. Queue and audit assertions confirmed the encrypted payload and one delivery outcome | Complete field delivery, managed PBX notification ownership and remaining notification preferences |
 | FIELD-004 | TESTED | `d168b0b` | Developer links in Chromium Arabic and English | [Current hosted installation journey](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) · [Historical visual evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) | Field smoke check |
 | FIELD-005 | TESTED | `d168b0b` | Mandatory administrator MFA and eligible account tests, local PHP and PostgreSQL | `FieldRemediationTest.php` checks the platform policy and self-service form | Verify the expected policy on the field deployment |
 | FIELD-006 | TESTED | `d168b0b`, `57796b7` | Profile, avatar, password and session tests, PHP 8.3 and isolated PostgreSQL | `DesignIntegrationTest.php` verifies self-editing, avatar isolation, password step-up and authenticated session revocation | Verify the deployed profile, and qualify remaining self-service device and session-expiration controls |
 | FIELD-007 | VERIFIED | `53b895e`, `fe210fe` | Arabic and English Chromium with the pinned RC.3 assets | Before and after evidence covers both themes. Hosted checks verified image and inline SVG rendering. [Visual evidence](../design/FIELD-007-VISUAL-EVIDENCE.md) · [Hosted checks](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47957410431) | Keep visual evidence tied to the deployed revision |
-| FIELD-008 | IN PROGRESS | `53b895e`, `d168b0b`, `c84ddf4`, `763d448`, `3514d5e` | RC.3 operations tests, verified loopback HTTPS certificate fixture, simulated switch and real encrypted PostgreSQL restore | Certificate fixture measured a verified certificate and rejected a mismatched hostname. The owner-only endpoint fails closed when the local HTTPS listener is unavailable. [Template matrix](../design/FIELD-008-INTEGRATION.md) | Restrict, provision and qualify the privileged owner runner. Service control, approved key metadata and journal inspection, certificate renewal and update progress remain open |
+| FIELD-008 | IN PROGRESS | `c84ddf4`, `3514d5e`, `b18d69f`, `3cfe61d` | Native Debian 13 owner MFA and bounded socket runner | The runner rejected unapproved commands, reloaded Nginx, created an encrypted backup and recovered it into an independent PostgreSQL database. The owner UI applies password and MFA step-up, audit and operation status. [Template matrix](../design/FIELD-008-INTEGRATION.md) | Qualify ACME renewal and signed update initiation through the owner UI |
 
 ## Installer defects
 
@@ -140,6 +139,59 @@ lifecycle unqualified. Laravel schedules the fraud-alert dispatcher every
 minute and retains its pending records when no delivery transport is
 configured. The dedicated managed unit runs PHP-FPM. Field evidence for a
 separately configured worker or scheduler has not been supplied.
+
+## Managed integration evidence after `c07636b`
+
+The application routes gateway writes through a Unix socket to the matched
+FusionPBX application database layer. The broker checks a root-owned map
+that assigns one upstream domain to each CX organization. It journals a
+compensating write before changing a gateway. The password column contains
+a sodium sealed box bound to the gateway UUID and domain. The matched Lua
+handler keeps ciphertext in the vendor cache and resolves it in a pipe
+before handing the rendered XML to Sofia. The private key is held under
+the switch account's group permissions.
+
+An isolated FusionPBX 5.6.8 and PostgreSQL 16.16 test verified encrypted
+write, cross-domain denial, apply-failure compensation and deletion.
+FreeSWITCH 1.10.11 registered through the matched handler using the resolved
+credential, rejected an obsolete password and registered with its replacement.
+The opt-in CX HTTP fixture exercised create, activate, scoped status,
+cross-organization denial, rejection of an invalid update, deactivate
+and delete against the live broker and Sofia. A separately staged inbound
+dialplan and an outbound call through a generated gateway returned
+bidirectional PCMU in the isolated switch. CX management
+of inbound and outbound routing, organization isolation during routed calls,
+and call continuity during the native update have separate acceptance gates.
+
+The managed mail path now uses a separate encrypted job queue on a private
+Redis Unix socket, while the managed deployment's default queue remains
+compatible with the installed revision. In the isolated TLS SMTP fixture
+the worker scheduled a retry after a temporary rejection, delivered the
+Arabic message on the second attempt and recorded one successful delivery.
+The stored queue payload held neither the raw token nor the email address.
+
+The owner operations endpoint requires explicit role, password and MFA
+verification. The service account can connect to a bounded socket with a
+fixed operation list. The runner owns privileged files and accepts no paths,
+commands or service names from the client. PostgreSQL exports and restores
+select a client from the known Debian path for the server major version.
+The correction addresses the native mixed-client rehearsal that hit an
+unsupported PostgreSQL 17 session parameter while restoring into 16.16.
+
+On Debian 13 and systemd 257, actual CX `f8f8cbc` upgraded to `3cfe61d`
+under PHP 8.3.37 and PostgreSQL 16.16 using a disposable publisher key.
+The PostgreSQL 16 clients restored the encrypted snapshot to a separate
+database. A synthetic owner signed in through HTTPS with a password and
+TOTP. The native operations runner rejected an unknown action, reloaded
+Nginx, created an encrypted backup and restored it using a restricted
+PostgreSQL login. Explicit rollback preserved the original owner, a tenant
+created after upgrade and new application storage. Forced interruption
+between the directory renames and after the new PHP-FPM worker answered
+HTTPS both recovered the original revision and preserved tenant state. An
+authenticated HTTPS owner then requested rollback through the owner UI, and
+the bounded runner restored the original revision. The target-profile
+rehearsal and the SIP media tests ran in separate labs. Acceptance still
+requires a routed call across an update with the managed switch attached.
 
 ## Release and field acceptance
 
