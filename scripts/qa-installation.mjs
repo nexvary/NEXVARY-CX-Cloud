@@ -239,27 +239,39 @@ try {
     }
     await record('22-sip-provider-catalog');
 
-    const telnyx = catalog.getByRole('link', { name: 'Telnyx', exact: true });
-    await telnyx.click();
-    await page.waitForURL('**/pbx/trunks/create?preset=telnyx');
-    const providerPicker = page.locator('#gateway-provider');
-    assert.equal(await providerPicker.inputValue(), 'telnyx');
-    assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), 'sip.telnyx.com');
-    await page.locator('#provider-search').fill('twilio');
-    assert.deepEqual(await providerPicker.locator('option').evaluateAll(options => options.map(option => option.value)),
-        ['', 'telnyx', 'twilio']);
-    await providerPicker.selectOption('twilio');
-    assert.equal(await page.locator('main input[type=number]').inputValue(), '5061');
-    assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), '');
-    await record('22-sip-provider-picker');
-    await providerPicker.selectOption('generic');
-    const ipAuthentication = locale === 'ar' ? 'المصادقة بعنوان IP' : 'IP authentication';
-    await page.getByRole('button', { name: ipAuthentication, exact: true }).click();
-    await page.getByPlaceholder('e.g. Telnyx-Primary').fill('Synthetic gateway from catalog');
-    await page.getByPlaceholder('sip.example.com').fill('gateway.example.test');
-    await page.locator('form button[type=submit]').click();
-    await page.waitForURL('**/pbx/trunks');
-    await page.getByText('Synthetic gateway from catalog', { exact: true }).first().waitFor();
+    const telnyxPresetLink = catalog.locator('a[href="/pbx/trunks/create?preset=telnyx"]');
+    const telnyxPresetLinkCount = await telnyxPresetLink.count();
+    if (telnyxPresetLinkCount === 1) {
+        await telnyxPresetLink.click();
+        await page.waitForURL('**/pbx/trunks/create?preset=telnyx');
+        const providerPicker = page.locator('#gateway-provider');
+        assert.equal(await providerPicker.inputValue(), 'telnyx');
+        assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), 'sip.telnyx.com');
+        await page.locator('#provider-search').fill('twilio');
+        assert.deepEqual(await providerPicker.locator('option').evaluateAll(options => options.map(option => option.value)),
+            ['', 'telnyx', 'twilio']);
+        await providerPicker.selectOption('twilio');
+        assert.equal(await page.locator('main input[type=number]').inputValue(), '5061');
+        assert.equal(await page.locator('input[placeholder="sip.example.com"]').inputValue(), '');
+        await record('22-sip-provider-picker');
+        await providerPicker.selectOption('generic');
+        const ipAuthentication = locale === 'ar' ? 'المصادقة بعنوان IP' : 'IP authentication';
+        await page.getByRole('button', { name: ipAuthentication, exact: true }).click();
+        await page.getByPlaceholder('e.g. Telnyx-Primary').fill('Synthetic gateway from catalog');
+        await page.getByPlaceholder('sip.example.com').fill('gateway.example.test');
+        await page.locator('form button[type=submit]').click();
+        await page.waitForURL('**/pbx/trunks');
+        await page.getByText('Synthetic gateway from catalog', { exact: true }).first().waitFor();
+    } else {
+        assert.equal(telnyxPresetLinkCount, 0, 'The Telnyx preset action must not be duplicated.');
+        const gatewayStatus = await catalog.getByRole('status').innerText();
+        const validUnavailableState = locale === 'ar'
+            ? /اختر مؤسسة نشطة قبل إنشاء بوابة SIP|خدمة إدارة بوابات SIP غير متاحة على هذا الخادم/.test(gatewayStatus)
+            : /Select an active organization before creating a SIP gateway|SIP gateway management is unavailable on this server/.test(gatewayStatus);
+        assert.ok(validUnavailableState, `The catalog should explain why gateway actions are unavailable: ${gatewayStatus}`);
+        assert.equal(await catalog.locator('a[href^="/pbx/trunks/create"]').count(), 0);
+        await record('22-sip-provider-picker', 'not applicable: gateway creation is unavailable');
+    }
 
     await page.goto(base + '/profile');
     const profileDetails = page.locator('form').filter({ has: page.getByRole('heading', {
