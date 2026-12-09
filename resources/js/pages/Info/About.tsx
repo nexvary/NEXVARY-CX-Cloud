@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
-import {
-  Search, ChevronDown, ChevronRight,
-  Phone, Users, MessageSquare, CreditCard, Shield, Bot,
-  Download, Terminal, Settings, Globe, HelpCircle,
-} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ChevronDown, ChevronRight, Phone, Users, MessageSquare, CreditCard, Shield, Bot, Terminal, Settings, Globe, HelpCircle } from 'lucide-react';
+import { Search, Download } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 // ── Guide sections ────────────────────────────────────────────────────────────
@@ -29,14 +27,14 @@ const sections: Section[] = [
       {
         q_en: 'What are the server requirements?',
         q_ar: 'ما متطلبات الخادم؟',
-        a_en: 'PHP 8.3+, PostgreSQL 16+, Redis 7+, FreeSWITCH 1.10+. Minimum 2 vCPUs and 4 GB RAM. Ubuntu 22.04 LTS or Debian 12 is recommended.',
-        a_ar: 'PHP 8.3 أو أحدث، PostgreSQL 16 أو أحدث، Redis 7 أو أحدث، FreeSWITCH 1.10 أو أحدث. على الأقل 2 معالج وهمي و4 جيجابايت RAM. يُوصى بـ Ubuntu 22.04 LTS أو Debian 12.',
+        a_en: 'The native installer targets Debian 12, Debian 13 and Ubuntu 24.04 LTS. The application uses PHP 8.3+, PostgreSQL 16+, Redis 7+ and FreeSWITCH 1.10.',
+        a_ar: 'يدعم المثبّت Debian 12 وDebian 13 وUbuntu 24.04 LTS. يستخدم التطبيق PHP 8.3 وPostgreSQL 16 وRedis 7 أو إصدارات أحدث، وFreeSWITCH 1.10.',
       },
       {
         q_en: 'How do I run the installation wizard?',
         q_ar: 'كيف أشغّل معالج التثبيت؟',
-        a_en: 'Navigate to https://your-server/install. Enter the INSTALL_SECRET key from your .env file and follow the five-step wizard: requirements check, database, Redis, admin account, and confirmation.',
-        a_ar: 'انتقل إلى https://your-server/install. أدخل مفتاح INSTALL_SECRET من ملف .env واتبع خطوات المعالج الخمس: فحص المتطلبات، قاعدة البيانات، Redis، حساب المسؤول، والتأكيد.',
+        a_en: 'Open /setup on your server and enter NEXVARY_INSTALL_SECRET from your environment. The wizard checks readiness, PostgreSQL, Redis and FreeSWITCH before creating the administrator.',
+        a_ar: 'افتح /setup على خادمك وأدخل NEXVARY_INSTALL_SECRET من إعدادات البيئة. يتحقق المعالج من الجاهزية وPostgreSQL وRedis وFreeSWITCH قبل إنشاء حساب المسؤول.',
       },
       {
         q_en: 'What happens after installation completes?',
@@ -215,8 +213,8 @@ const sections: Section[] = [
       {
         q_en: 'Is the platform production-ready?',
         q_ar: 'هل المنصة جاهزة للإنتاج؟',
-        a_en: 'The core telephony, SMS, billing, and CRM modules are production-ready. Voice AI is in beta. Email channel integration is planned for a future phase.',
-        a_ar: 'وحدات الهاتفية الأساسية والرسائل والفوترة وCRM جاهزة للإنتاج. وحدة الذكاء الاصطناعي الصوتي في مرحلة تجريبية. تكامل قناة البريد الإلكتروني مخطط لمرحلة مستقبلية.',
+        a_en: 'The feature register lists acceptance evidence and remaining work for each module. Production deployment requires completing the installation, recovery and security acceptance checks.',
+        a_ar: 'توضح مصفوفة المتطلبات أدلة القبول والعمل المتبقي لكل وحدة. يتطلب النشر الإنتاجي استكمال اختبارات قبول التثبيت والاستعادة والأمان.',
       },
     ],
   },
@@ -226,8 +224,12 @@ const sections: Section[] = [
 
 const AboutSystem: React.FC = () => {
   const [search, setSearch] = useState('');
+  const { i18n } = useTranslation();
+  const [openSections, setOpenSections] = useState<string[]>([]);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [lang, setLang] = useState<'en' | 'ar'>('en');
+  const [lang, setLang] = useState<'en' | 'ar'>(() => i18n.dir() === 'rtl' ? 'ar' : 'en');
+  const title = lang === 'ar' ? 'حول نظام NEXVARY CX Cloud' : 'About NEXVARY CX Cloud';
+  const searchLabel = lang === 'ar' ? 'ابحث في الدليل' : 'Search the guide';
 
   const term = search.toLowerCase();
 
@@ -243,18 +245,20 @@ const AboutSystem: React.FC = () => {
   })).filter(sec => sec.items.length > 0);
 
   return (
-    <AppLayout title="About NEXVARY CX Cloud">
-      <Head title="About System" />
+    <AppLayout title={title}>
+      <Head title={title} />
 
       <div className="nx-page-header flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="nx-page-title">About NEXVARY CX Cloud</h1>
-          <p className="nx-page-subtitle">Installation · Setup · Module guide · FAQ</p>
+          <h1 className="nx-page-title">{title}</h1>
+          <p className="nx-page-subtitle">{lang === 'ar' ? 'التثبيت والإعداد ودليل الوحدات والأسئلة الشائعة' : 'Installation, setup, module guide and FAQ'}</p>
         </div>
         <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: 'var(--nx-bg-elevated)' }}>
           {(['en', 'ar'] as const).map(l => (
             <button
               key={l}
+              type="button"
+              aria-pressed={lang === l}
               onClick={() => setLang(l)}
               className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all"
               style={lang === l ? { background: 'var(--nx-green)', color: '#000' } : { color: 'var(--nx-text-secondary)' }}
@@ -265,7 +269,7 @@ const AboutSystem: React.FC = () => {
         </div>
       </div>
 
-      <div className="p-6 space-y-5 nx-animate-in" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+      <div className="p-6 space-y-5 nx-animate-in" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         {/* Search */}
         <div className="relative">
           <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-5 h-5 text-nx-muted" />
@@ -273,19 +277,23 @@ const AboutSystem: React.FC = () => {
             className="nx-input ps-10 text-base"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder={lang === 'ar' ? 'ابحث في الدليل...' : 'Search the guide...'}
+            aria-label={searchLabel}
+            placeholder={searchLabel}
           />
         </div>
 
         {filteredSections.map(sec => {
           const SecIcon = sec.icon;
+          const expanded = Boolean(term) || openSections.includes(sec.id);
           return (
             <div key={sec.id}>
               {/* Section header */}
               <button
                 className="w-full flex items-center gap-2 mb-2 text-sm font-semibold hover:opacity-80 transition-opacity"
-                onClick={() => setOpenKey(openKey === sec.id ? null : sec.id)}
-                aria-expanded={openKey === sec.id}
+                type="button"
+                onClick={() => setOpenSections(current => current.includes(sec.id) ? current.filter(id => id !== sec.id) : [...current, sec.id])}
+                aria-expanded={expanded}
+                aria-controls={`guide-${sec.id}`}
               >
                 <div
                   className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
@@ -295,12 +303,12 @@ const AboutSystem: React.FC = () => {
                 </div>
                 <span style={{ color: sec.color }}>{lang === 'ar' ? sec.title_ar : sec.title_en}</span>
                 <ChevronDown
-                  className={`w-4 h-4 ms-auto transition-transform text-nx-muted ${openKey === sec.id ? 'rotate-180' : ''}`}
+                  className={`w-4 h-4 ms-auto transition-transform text-nx-muted ${expanded ? 'rotate-180' : ''}`}
                 />
               </button>
 
               {/* Section items */}
-              <div className={`space-y-2 ${openKey !== null && openKey !== sec.id && !term ? 'hidden' : ''}`}>
+              <div id={`guide-${sec.id}`} className="space-y-2" hidden={!expanded}>
                 {sec.items.map((item, idx) => {
                   const itemKey = `${sec.id}-${idx}`;
                   const isOpen = openKey === itemKey;
@@ -310,7 +318,10 @@ const AboutSystem: React.FC = () => {
                     <div key={itemKey} className="nx-card overflow-hidden">
                       <button
                         className="w-full text-start flex items-center gap-3 p-4 hover:bg-nx-card-hover transition-colors"
-                        onClick={() => setOpenKey(isOpen ? sec.id : itemKey)}
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={`guide-${itemKey}`}
+                        onClick={() => setOpenKey(isOpen ? null : itemKey)}
                       >
                         <ChevronRight
                           className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`}
@@ -318,14 +329,14 @@ const AboutSystem: React.FC = () => {
                         />
                         <span className="text-sm font-medium text-nx-primary">{q}</span>
                       </button>
-                      {isOpen && (
                         <div
+                          id={`guide-${itemKey}`}
+                          hidden={!isOpen}
                           className="px-4 pb-4 text-sm text-nx-secondary leading-relaxed border-t pt-4"
                           style={{ background: 'var(--nx-bg-elevated)', borderColor: 'var(--nx-border)' }}
                         >
                           {a}
                         </div>
-                      )}
                     </div>
                   );
                 })}
@@ -345,11 +356,11 @@ const AboutSystem: React.FC = () => {
 
         {/* Platform footer */}
         <div className="nx-card p-5 flex items-center gap-4 flex-wrap">
-          <img src="/images/seal.webp" alt="NEXVARY Inc." className="w-10 h-10 rounded-full object-cover shrink-0"
+          <img src="/images/design/nexvary-corporate-seal.webp" alt="NEXVARY Inc." className="w-10 h-10 rounded-full object-cover shrink-0"
             style={{ boxShadow: '0 0 12px rgba(200,165,80,0.4)' }} />
           <div className="flex-1">
             <p className="text-sm font-semibold text-nx-primary">NEXVARY CX Cloud</p>
-            <p className="text-xs text-nx-muted">Version 1.0 · MIT License</p>
+            <p className="text-xs text-nx-muted">{lang === 'ar' ? 'الإصدار 1.0' : 'Version 1.0'}</p>
           </div>
           <a href="https://nexvary.com" target="_blank" rel="noopener noreferrer"
             className="flex items-center gap-1 text-xs" style={{ color: 'var(--nx-green)' }}>

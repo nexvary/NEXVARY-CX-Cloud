@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, AudioLines, Building2, Cable, ContactRound, CreditCard, Headphones, ListOrdered, MessageSquare, Route, Server, Shield, Workflow } from 'lucide-react';
@@ -10,15 +12,20 @@ const icons = {
 type Module = keyof typeof icons;
 type Row = Record<string, string | number | boolean | null>;
 type TenantOption = { id: string; name: string };
+type Retention = { hold: boolean; days: number };
+type Diagnostics = { collected_at: string; fax: Record<string, number>; messaging: Record<string, number>; workflows: Record<string, number> };
 
 export default function Guide({
     modules, module, columns = [], records, checks = {}, draftFields = [],
-    noTenantSelected = false, availableTenants = [], selectedTenant,
+    noTenantSelected = false, auditExportAvailable = false, auditRetention, organizationDiagnostics, availableTenants = [], selectedTenant,
 }: {
     modules: Module[]; module?: Module; columns?: string[]; draftFields?: string[];
     records?: { data: Row[]; next_page_url?: string; prev_page_url?: string };
     checks?: Record<string, boolean>;
     noTenantSelected?: boolean;
+    auditExportAvailable?: boolean;
+    auditRetention?: Retention | null;
+    organizationDiagnostics?: Diagnostics | null;
     availableTenants?: TenantOption[];
     selectedTenant?: string;
 }) {
@@ -58,7 +65,7 @@ export default function Guide({
         </div>}
 
         {module ? <>
-            <p className="mb-4 mt-2 text-sm nx-quiet">{t(`management.${module}_help`)}</p>
+            <p className="mb-4 mt-2 text-sm text-nx-secondary">{t(`management.${module}_help`)}</p>
 
             {noTenantSelected && <div className="nx-card mb-4 p-4 text-sm nx-quiet" role="alert">
                 {t('management.select_tenant_to_view')}
@@ -90,12 +97,31 @@ export default function Guide({
                 </p>)}
                 <Link href="/admin/maintenance" className="nx-btn-secondary w-fit">{t('setup.retry')}</Link>
             </section>}
+            {module === 'maintenance' && organizationDiagnostics && <section className="nx-card mt-4 space-y-3 p-4">
+                <h2 className="font-semibold">{t('management.diagnostics_title')}</h2>
+                <div className="grid gap-3 sm:grid-cols-3">
+                    {(['fax', 'messaging', 'workflows'] as const).map(group => <section key={group} className="nx-notice space-y-2">
+                        <h3 className="font-medium">{t(`management.diagnostics_${group}`)}</h3>
+                        <dl className="space-y-1 text-sm">
+                            {Object.entries(organizationDiagnostics[group]).map(([state, count]) => <div key={state} className="flex justify-between gap-2">
+                                <dt>{t(`management.diagnostics_${state}`)}</dt>
+                                <dd>{new Intl.NumberFormat(i18n.language).format(count)}</dd>
+                            </div>)}
+                        </dl>
+                    </section>)}
+                </div>
+                <a className="nx-btn-secondary" href="/admin/maintenance/export">{t('management.diagnostics_export')}</a>
+            </section>}
+            {module === 'security' && auditExportAvailable && <a className="nx-btn-secondary mb-3" href="/admin/security/export">
+                {t('management.audit_export')}
+            </a>}
+            {module === 'security' && auditRetention && <AuditRetention key={selectedTenant ?? 'current'} policy={auditRetention} />}
             {!noTenantSelected && module !== 'maintenance' && <section className="nx-card p-4">
                 {!hasRecords ? <p className="text-sm nx-quiet">{t('management.empty')}</p> :
                     <ul className="grid gap-2">
-                        {records?.data.map((row, index) => <li key={index} className="nx-notice grid gap-2 sm:grid-cols-2">
+                        {records?.data.map((row, index) => <li key={index} className="nx-card grid gap-2 p-3 text-nx-primary sm:grid-cols-2">
                             {columns.map(key => <div key={key} className="min-w-0">
-                                <p className="text-xs nx-quiet">{t(`management.field_${key}`)}</p>
+                                <p className="text-xs text-nx-secondary">{t(`management.field_${key}`)}</p>
                                 <p className="break-words text-sm"><bdi>{key === 'enabled' ? t(row[key] ? 'management.enabled' : 'management.disabled') : row[key] ?? '—'}</bdi></p>
                             </div>)}
                         </li>)}
@@ -139,5 +165,49 @@ function DraftConfiguration({ module, fields, saved }: { module: Module; fields:
             <button className="nx-btn-primary" disabled={form.processing}>{t('management.save_draft')}</button>
             {saved && <p className="mt-2 text-emerald-300" role="status">{t('management.draft_saved')}</p>}
         </div>
+    </form>;
+}
+
+function AuditRetention({ policy }: { policy: Retention }) {
+    const { t } = useTranslation();
+    const form = useForm({ hold: policy.hold, days: String(policy.days) });
+
+    const [confirming, setConfirming] = useState(false);
+    function save() {
+        form.patch('/admin/security/retention', {
+            preserveScroll: true,
+            onSuccess: () => { form.setDefaults(); setConfirming(false); },
+        });
+    }
+
+    return <form className="nx-card mb-4 space-y-3 p-4" onSubmit={event => {
+        event.preventDefault();
+        if (!form.data.hold && (policy.hold || Number(form.data.days) < policy.days)) {
+            form.clearErrors();
+            setConfirming(true);
+        } else {
+            save();
+        }
+    }}>
+        {confirming && <DestructiveActionDialog title={t('management.audit_retention_title')}
+            body={t('management.audit_retention_confirm')} cancelLabel={t('common.cancel')} confirmLabel={t('common.confirm')}
+            workingLabel={t('common.loading')} retryLabel={t('queue_page.retry')} working={form.processing}
+            error={Object.values(form.errors)[0]} onCancel={() => { form.clearErrors(); setConfirming(false); }} onConfirm={save} />}
+        <h2 className="font-semibold">{t('management.audit_retention_title')}</h2>
+        <p className="text-sm nx-quiet">{t('management.audit_retention_help')}</p>
+        <label className="flex items-center gap-2">
+            <input type="checkbox" checked={form.data.hold} onChange={event => form.setData('hold', event.target.checked)} />
+            {t('management.audit_retention_hold')}
+        </label>
+        {form.errors.hold && <p role="alert">{form.errors.hold}</p>}
+        <div className="grid max-w-56 gap-1">
+            <label htmlFor="audit-detail-days">{t('management.audit_retention_days')}</label>
+            <input id="audit-detail-days" className="nx-input" type="number" min={30} max={3650} step={1} required dir="ltr"
+                value={form.data.days} onChange={event => form.setData('days', event.target.value)}
+                aria-invalid={Boolean(form.errors.days)} />
+            {form.errors.days && <p role="alert">{form.errors.days}</p>}
+        </div>
+        <button className="nx-btn-secondary" disabled={form.processing || !form.isDirty}>{t('management.audit_retention_save')}</button>
+        {form.recentlySuccessful && <p role="status">{t('management.audit_retention_saved')}</p>}
     </form>;
 }

@@ -1,0 +1,315 @@
+<?php
+
+namespace App\Http\Controllers\Server;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use PragmaRX\Google2FA\Google2FA;
+
+class OperationsController extends Controller
+{
+    private const PRESETS = ['quick', 'system-health', 'network-baseline', 'file-permissions', 'ssh-baseline', 'privilege-review', 'tls-certificate'];
+
+    private const REPOSITORY = 'nexvary/NEXVARY-CX-Cloud';
+
+    private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'prepare-update', 'update', 'rollback', 'recover'];
+
+    private const SOCKET = '/run/nexvary-cx-operations/control.sock';
+
+    public function index(Request $request): Response
+    {
+        abort_unless($request->user()->isSystemOwner(), 403);
+
+        return Inertia::render('Settings/Operations', [
+            'update' => $this->updateReport('development'),
+            'managedOperations' => file_exists(self::SOCKET) ? self::ACTIONS : [],
+            'audit' => DB::table('audit_logs')->whereNull('tenant_id')
+                ->where('action', 'operations.diagnostic.run')->latest()->limit(12)
+                ->get(['id', 'created_at', 'new_values'])->map(static fn ($event) => [
+                    'id' => $event->id,
+                    'at' => $event->created_at,
+                    'preset' => json_decode($event->new_values, true)['preset'] ?? null,
+                ]),
+        ]);
+    }
+
+    public function managedStatus(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isSystemOwner(), 403);
+
+        return response()->json($this->managedRequest('status'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function runManaged(Request $request): JsonResponse
+    {
+        $owner = $request->user();
+        abort_unless($owner->isSystemOwner() && $owner->mfa_enabled && filled($owner->mfa_secret), 403);
+        $input = $request->validate([
+            'action' => ['required', Rule::in(self::ACTIONS)],
+            'tag' => ['required_if:action,prepare-update', 'prohibited_unless:action,prepare-update', 'nullable',
+                'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]{0,96}\z/D'],
+            'password' => ['required', 'current_password'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        $codeKey = 'owner-operation:'.$owner->id.':'.hash_hmac('sha256', $input['code'], config('app.key'));
+        if (!(new Google2FA)->verifyKey(Crypt::decryptString($owner->mfa_secret), $input['code'])
+            || !Cache::add($codeKey, true, 90)) {
+            throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+        }
+
+        DB::table('audit_logs')->insert([
+            'id' => Str::uuid(), 'user_id' => $owner->id, 'action' => 'operations.managed.requested',
+            'model_type' => 'operations', 'new_values' => json_encode(['action' => $input['action']], JSON_THROW_ON_ERROR),
+            'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $reply = $this->managedRequest($input['action'].(isset($input['tag']) ? ' '.$input['tag'] : ''));
+        abort_unless(($reply['accepted'] ?? false) === true, 409);
+
+        return response()->json(['accepted' => true], 202)->header('Cache-Control', 'private, no-store');
+    }
+
+    private function managedRequest(string $operation): array
+    {
+        $socket = @stream_socket_client('unix://'.self::SOCKET, $number, $message, 2);
+        abort_unless($socket !== false, 503);
+        try {
+            stream_set_timeout($socket, 8);
+            $request = $operation."\n";
+            abort_unless(fwrite($socket, $request) === strlen($request), 503);
+            $line = fgets($socket, 2048);
+            $response = $line && str_ends_with($line, "\n") ? json_decode($line, true) : null;
+            abort_unless(is_array($response), 503);
+
+            return $response;
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    public function clock(): JsonResponse
+    {
+        return response()->json([
+            'timestampMs' => now()->getTimestampMs(),
+            'timeZone' => date_default_timezone_get(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function diagnostics(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isSystemOwner(), 403);
+        $input = $request->validate([
+            'organization' => ['required', 'in:platform'],
+            'workspace' => ['required', 'in:cx-cloud'],
+            'operation' => ['required', 'in:capabilities,run'],
+            'mode' => ['required_if:operation,run', 'in:local'],
+            'preset' => ['required_if:operation,run', Rule::in(self::PRESETS)],
+        ]);
+
+        if ($input['operation'] === 'capabilities') {
+            return response()->json(['local' => self::PRESETS, 'agent' => []])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        $started = hrtime(true);
+        $preset = $input['preset'];
+        $ids = $preset === 'quick' ? ['system-health', 'network-baseline', 'file-permissions'] : [$preset];
+        $checks = array_map($this->inspect(...), $ids);
+        DB::table('audit_logs')->insert([
+            'id' => Str::uuid(),
+            'user_id' => $request->user()->id,
+            'action' => 'operations.diagnostic.run',
+            'model_type' => 'operations',
+            'new_values' => json_encode([
+                'preset' => $preset,
+                'results' => array_column($checks, 'status', 'id'),
+            ], JSON_THROW_ON_ERROR),
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return response()->json([
+            'scope' => 'local', 'preset' => $preset, 'freshness' => 'current',
+            'durationMs' => (hrtime(true) - $started) / 1_000_000, 'checks' => $checks,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function inspect(string $id): array
+    {
+        $evidence = match ($id) {
+            'system-health' => ['uptimeSeconds' => $this->uptime()],
+            'network-baseline' => [
+                'tcpListenerCount' => $this->localListeners(),
+            ],
+            'file-permissions' => [
+                'worldWritableAppFiles' => $this->publicWritableFiles(),
+            ],
+            'ssh-baseline' => [
+                'deniedFiles' => is_readable('/etc/ssh/sshd_config') ? 0 : 1,
+            ],
+            'privilege-review' => [
+                'webRuntimeIsRoot' => function_exists('posix_geteuid') ? posix_geteuid() === 0 : null,
+            ],
+            'tls-certificate' => [
+                'certificateValidDays' => $this->certificateValidDays(),
+            ],
+        };
+        $review = ($evidence['worldWritableAppFiles'] ?? 0) > 0
+            || ($evidence['webRuntimeIsRoot'] ?? false) || ($evidence['certificateValidDays'] ?? PHP_INT_MAX) < 14;
+        $available = $id !== 'ssh-baseline' && !in_array(null, $evidence, true);
+
+        return [
+            'id' => $id,
+            'status' => !$available ? 'unavailable' : ($review ? 'review' : 'completed'),
+            'severity' => !$available ? 'Unknown' : ($review ? 'Medium' : 'Informational'),
+            'confidence' => $available ? 'bounded' : 'unknown',
+            'evidence' => $evidence,
+        ];
+    }
+
+    private function uptime(): ?int
+    {
+        $value = @file_get_contents('/proc/uptime', false, null, 0, 128);
+        return is_string($value) && preg_match('/^([0-9]+)\./D', $value, $matches) ? (int) $matches[1] : null;
+    }
+
+    private function localListeners(): ?int
+    {
+        $tcp = @file_get_contents('/proc/net/tcp', false, null, 0, 262_145);
+        $tcp6 = @file_get_contents('/proc/net/tcp6', false, null, 0, 262_145);
+        if ($tcp === false || $tcp6 === false || strlen($tcp) > 262_144 || strlen($tcp6) > 262_144) {
+            return null;
+        }
+
+        return preg_match_all('/^\s*\d+:\s+[[:xdigit:]:]+\s+[[:xdigit:]:]+\s+0A\b/m', $tcp . $tcp6);
+    }
+
+    private function publicWritableFiles(): ?int
+    {
+        $permissions = array_map(static fn (string $path) => @fileperms($path), [
+            base_path('.env'), base_path('composer.lock'), public_path('index.php'),
+        ]);
+        if (in_array(false, $permissions, true)) {
+            return null;
+        }
+
+        return count(array_filter($permissions, static fn (int $mode) => ($mode & 0002) !== 0));
+    }
+
+    private function certificateValidDays(): ?int
+    {
+        $url = parse_url((string) config('app.url'));
+        $host = $url['host'] ?? null;
+        if (($url['scheme'] ?? null) !== 'https' || ($url['port'] ?? 443) !== 443
+            || !is_string($host) || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            return null;
+        }
+
+        $context = stream_context_create(['ssl' => [
+            'peer_name' => $host,
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+            'capture_peer_cert' => true,
+        ]]);
+        $connection = @stream_socket_client('tcp://127.0.0.1:443', $number, $message, 2, STREAM_CLIENT_CONNECT, $context);
+        if (!$connection) {
+            return null;
+        }
+        stream_set_timeout($connection, 2);
+        $verified = @stream_socket_enable_crypto($connection, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+        $certificate = $verified === true ? (stream_context_get_options($connection)['ssl']['peer_certificate'] ?? null) : null;
+        fclose($connection);
+
+        $expires = $certificate ? (openssl_x509_parse($certificate)['validTo_time_t'] ?? null) : null;
+
+        return is_int($expires) ? (int) floor(($expires - time()) / 86400) : null;
+    }
+
+    public function releases(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isSystemOwner(), 403);
+        $channel = $request->validate(['channel' => ['required', 'in:stable,beta,development,enterprise']])['channel'];
+        $report = $this->updateReport($channel);
+
+        try {
+            $published = Cache::remember('cx-release-index-v1', 120, static fn () =>
+                Http::acceptJson()->connectTimeout(2)->timeout(6)->withoutRedirecting()
+                    ->get('https://api.github.com/repos/' . self::REPOSITORY . '/releases', ['per_page' => 25])
+                    ->throw()->json()
+            );
+        } catch (\Exception) {
+            abort(503, 'Release index unavailable.');
+        }
+
+        $report['releases'] = [];
+        $report['managedReleases'] = [];
+        foreach (is_array($published) ? $published : [] as $release) {
+            $tag = $release['tag_name'] ?? '';
+            if (($release['draft'] ?? true) || !is_string($tag) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}$/D', $tag)
+                || !is_string($release['published_at'] ?? null)
+                || !preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/D', $release['published_at'])
+                || !(($channel === 'development' && ($release['prerelease'] ?? false) && str_contains($tag, 'engineering'))
+                    || ($channel === 'beta' && ($release['prerelease'] ?? false) && !str_contains($tag, 'engineering'))
+                    || ($channel === 'stable' && !($release['prerelease'] ?? true)))) {
+                continue;
+            }
+            $assets = is_array($release['assets'] ?? null) ? $release['assets'] : [];
+            if (array_diff(['release.tar.gz', 'release.manifest', 'release.sig'], array_column($assets, 'name')) === []) {
+                $report['managedReleases'][] = $tag;
+            }
+            $releaseUrl = 'https://github.com/' . self::REPOSITORY . '/releases/';
+            $report['releases'][] = ['version' => $tag, 'url' => $releaseUrl . 'tag/' . $tag, 'publishedAt' => $release['published_at']];
+            if (!isset($report['available'])) {
+                $report['available'] = $tag;
+                $report['notes'] = mb_substr((string) ($release['body'] ?? ''), 0, 4000);
+                foreach ($assets as $asset) {
+                    $name = $asset['name'] ?? '';
+                    if ($name === 'release.tar.gz') {
+                        $report['downloadUrl'] = $releaseUrl . 'download/' . $tag . '/' . $name;
+                        break;
+                    }
+                    if (is_string($name) && preg_match('/^nexvary-cx-[a-zA-Z0-9._-]+\.tar\.gz$/D', $name)) {
+                        $report['downloadUrl'] = $releaseUrl . 'download/' . $tag . '/' . $name;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return response()->json($report)->header('Cache-Control', 'private, no-store');
+    }
+
+    private function updateReport(string $channel): array
+    {
+        $revision = null;
+        foreach ([
+            base_path('.nexvary-version'), base_path('.git/HEAD'),
+            ...(base_path() === '/var/www/nexvary-cx' ? ['/etc/nexvary/installed_revision'] : []),
+        ] as $file) {
+            $value = trim((string) @file_get_contents($file, false, null, 0, 160));
+            if (preg_match('/^[0-9a-f]{40}$/D', $value)) {
+                $revision = $value;
+                break;
+            }
+        }
+
+        return [
+            'installed' => $revision,
+            'channel' => $channel,
+            'maintenance' => app()->isDownForMaintenance(),
+            'stages' => [],
+            'history' => [],
+        ];
+    }
+}

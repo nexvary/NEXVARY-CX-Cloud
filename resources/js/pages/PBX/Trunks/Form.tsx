@@ -1,6 +1,9 @@
+import { ProviderIcon } from '@/components/icons/ProviderIcon';
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Head, useForm, Link } from '@inertiajs/react';
-import { Save, ArrowLeft, ExternalLink, Info, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Info } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -50,64 +53,37 @@ interface Trunk {
 interface Props {
     trunk?: Trunk;
     presets: Record<string, Preset>;
+    initialPresetKey?: string | null;
 }
-
-// ── Provider pill ─────────────────────────────────────────────────────────────
-
-const PROVIDER_COLORS: Record<string, string> = {
-    telnyx:     'var(--nx-blue)',
-    twilio:     '#e8232e',
-    signalwire: '#049f8b',
-    voicetel:   'var(--nx-warning)',
-    generic:    'var(--nx-silver)',
-};
-
-const ProviderPill: React.FC<{ label: string; pKey: string; selected: boolean; onClick: () => void }> = ({
-    label, pKey, selected, onClick,
-}) => {
-    const color = PROVIDER_COLORS[pKey] ?? 'var(--nx-silver)';
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all"
-            style={{
-                background:   selected ? `${color}18` : 'var(--nx-bg-elevated)',
-                borderColor:  selected ? color : 'var(--nx-border)',
-                color:        selected ? color : 'var(--nx-text-secondary)',
-                boxShadow:    selected ? `0 0 12px ${color}30` : 'none',
-            }}
-        >
-            {selected && <CheckCircle2 className="w-3.5 h-3.5" />}
-            <span className="text-sm font-medium">{label}</span>
-        </button>
-    );
-};
 
 // ── Main Form ─────────────────────────────────────────────────────────────────
 
-const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
+const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
+    const { t, i18n } = useTranslation();
     const isEdit     = Boolean(trunk?.id);
-    const presetList = Object.values(presets);
+    const initialPreset = !isEdit && initialPresetKey ? presets[initialPresetKey] : undefined;
+    const initialMode = initialPreset?.auth_modes[0] ?? 'credential';
+    const initialDefaults = initialPreset?.defaults[initialMode];
+    const [providerSearch, setProviderSearch] = useState('');
 
-    const { data, setData, post, patch, processing, errors } = useForm({
+    const { data, setData, transform, post, patch, processing, errors } = useForm({
         name:               trunk?.name ?? '',
-        preset_key:         trunk?.preset_key ?? '',
-        auth_mode:          trunk?.auth_mode ?? 'credential',
-        sip_host:           trunk?.sip_host ?? '',
-        sip_port:           trunk?.sip_port ?? 5060,
-        transport:          trunk?.transport ?? 'udp',
-        proxy:              trunk?.proxy ?? '',
+        preset_key:         trunk?.preset_key ?? initialPreset?.key ?? '',
+        auth_mode:          trunk?.auth_mode ?? initialMode,
+        sip_host:           trunk?.sip_host ?? initialDefaults?.sip_host ?? '',
+        sip_port:           trunk?.sip_port ?? initialDefaults?.sip_port ?? 5060,
+        transport:          trunk?.transport ?? initialDefaults?.transport ?? 'udp',
+        proxy:              trunk?.proxy ?? initialDefaults?.proxy ?? '',
         username:           trunk?.username ?? '',
         sip_password:       '',
-        realm:              trunk?.realm ?? '',
+        realm:              trunk?.realm ?? initialDefaults?.realm ?? '',
         caller_id_name:     trunk?.caller_id_name ?? '',
         caller_id_number:   trunk?.caller_id_number ?? '',
-        caller_id_in_from:  trunk?.caller_id_in_from ?? true,
-        register:           trunk?.register ?? true,
+        caller_id_in_from:  trunk?.caller_id_in_from ?? initialDefaults?.caller_id_in_from ?? true,
+        register:           trunk?.register ?? initialDefaults?.register ?? true,
         enabled:            trunk?.enabled ?? false,
-        preset_version:     trunk?.preset_version ?? '',
-        // SignalWire space derivation (UI-only, not sent to server)
+        preset_version:     trunk?.preset_version ?? initialPreset?.version ?? '',
+        // SignalWire space derivation
         _space_name:        '',
     });
 
@@ -115,34 +91,42 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
     const [fieldsUnlocked, setFieldsUnlocked] = useState(false);
 
     const selectedPreset   = data.preset_key ? presets[data.preset_key] : null;
-    const authModes        = selectedPreset?.auth_modes ?? ['credential', 'ip_acl'];
+    const providerQuery = providerSearch.trim().toLowerCase();
+    const matchingPresets = Object.values(presets).filter(preset => preset.key === data.preset_key
+        || preset.label.toLowerCase().includes(providerQuery) || preset.key.includes(providerQuery));
+    const authModes = selectedPreset?.auth_modes ?? ['credential', 'ip_acl'];
+    const ipAuthentication = data.auth_mode === 'ip_acl';
     const presetFieldsLocked = fieldsUnlocked ? [] : (selectedPreset?.preset_fields ?? []);
-    const presetInstructions = selectedPreset?.instructions.en ?? '';
+    const presetInstructions = (i18n.resolvedLanguage === 'ar' ? selectedPreset?.instructions.ar : selectedPreset?.instructions.en) ?? '';
     const docsUrl            = selectedPreset?.docs_url ?? null;
 
     const applyPresetDefaults = (key: string, mode: string) => {
-        const p = presets[key];
-        if (!p) return;
-        const defaults = p.defaults[mode] ?? p.defaults[p.auth_modes[0]] ?? {};
-        setData(prev => ({
-            ...prev,
-            preset_key:        key,
-            auth_mode:         mode,
-            _space_name:       '',
-            sip_host:          defaults.sip_host          ?? prev.sip_host,
-            sip_port:          defaults.sip_port          ?? prev.sip_port,
-            transport:         defaults.transport          ?? prev.transport,
-            realm:             defaults.realm              ?? prev.realm,
-            proxy:             defaults.proxy              ?? prev.proxy ?? '',
-            register:          defaults.register           ?? prev.register,
-            caller_id_in_from: defaults.caller_id_in_from ?? prev.caller_id_in_from,
-            preset_version:    p.version,
-        }));
+        const preset = presets[key];
+        const defaults = preset?.defaults[mode] ?? {};
+        setData(previous => {
+            const sameProvider = key === previous.preset_key;
+            return {
+                ...previous,
+                preset_key: key,
+                auth_mode: mode,
+                _space_name: sameProvider ? previous._space_name : '',
+                sip_host: defaults.sip_host ?? (sameProvider ? previous.sip_host : ''),
+                sip_port: defaults.sip_port ?? (sameProvider ? previous.sip_port : 5060),
+                transport: defaults.transport ?? (sameProvider ? previous.transport : 'udp'),
+                realm: defaults.realm ?? (sameProvider ? previous.realm : ''),
+                proxy: defaults.proxy ?? (sameProvider ? previous.proxy : ''),
+                username: sameProvider ? previous.username : '',
+                sip_password: sameProvider ? previous.sip_password : '',
+                register: defaults.register ?? mode === 'credential',
+                caller_id_in_from: defaults.caller_id_in_from ?? (sameProvider ? previous.caller_id_in_from : true),
+                preset_version: preset?.version ?? '',
+            };
+        });
     };
 
     const selectProvider = (key: string) => {
-        const mode = presets[key]?.auth_modes[0] ?? 'credential';
-        applyPresetDefaults(key, mode);
+        applyPresetDefaults(key, presets[key].auth_modes[0]);
+        setProviderSearch('');
         setShowUnlockWarning(false);
         setFieldsUnlocked(false);
     };
@@ -151,8 +135,8 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
         setData(prev => ({
             ...prev,
             _space_name: spaceName,
-            sip_host: spaceName ? `${spaceName}.sip.signalwire.com` : prev.sip_host,
-            realm:    spaceName ? `${spaceName}.sip.signalwire.com` : prev.realm,
+            sip_host: spaceName ? `${spaceName}.sip.signalwire.com` : (trunk?.sip_host ?? ''),
+            realm:    spaceName ? `${spaceName}.sip.signalwire.com` : (trunk?.realm ?? ''),
         }));
     };
 
@@ -161,6 +145,11 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        transform(({ _space_name, ...fields }) => ({
+            ...fields,
+            ...(ipAuthentication ? { username: '', sip_password: '', register: false } : {}),
+            ...(!isEdit && fields.preset_key === 'signalwire' && _space_name ? { space_name: _space_name } : {}),
+        }));
         if (isEdit) {
             patch(`/pbx/trunks/${trunk!.id}`);
         } else {
@@ -172,41 +161,51 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
         `nx-input ${isPresetLocked(field) ? 'opacity-60 cursor-not-allowed' : ''} ${extra}`;
 
     return (
-        <AppLayout title={isEdit ? 'Edit SIP Trunk' : 'New SIP Trunk'}>
-            <Head title={isEdit ? 'Edit SIP Trunk' : 'New SIP Trunk'} />
+        <AppLayout title={isEdit ? t('gateway_editor.edit') : t('gateway_editor.new')}>
+            <Head title={isEdit ? t('gateway_editor.edit') : t('gateway_editor.new')} />
 
             <div className="nx-page-header flex items-center gap-3">
-                <Link href="/pbx/trunks" className="nx-btn-ghost p-1.5">
-                    <ArrowLeft className="w-4 h-4" />
+                <Link href="/pbx/trunks" className="nx-btn-ghost p-1.5" aria-label={t('common.back')}>
+                    <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
                 </Link>
                 <div>
-                    <h1 className="nx-page-title">{isEdit ? `Edit: ${trunk?.name}` : 'New SIP Trunk'}</h1>
-                    <p className="nx-page-subtitle">SIP Gateway Configuration</p>
+                    <h1 className="nx-page-title">{isEdit ? t('gateway_editor.edit') : t('gateway_editor.new')}</h1>
+                    <p className="nx-page-subtitle">{t('gateway_editor.intro')}</p>
                 </div>
             </div>
 
-            <div className="p-6 max-w-3xl nx-animate-in">
+            <div className="p-4 sm:p-6 max-w-3xl nx-animate-in">
                 <form onSubmit={submit} className="space-y-6">
 
                     {/* ── Provider selection ─────────────────────────────────── */}
-                    <div className="nx-card p-6 space-y-4">
-                        <h2 className="text-sm font-semibold text-nx-primary">1. Select Provider</h2>
-                        <div className="flex flex-wrap gap-2">
-                            {presetList.map(p => (
-                                <ProviderPill
-                                    key={p.key}
-                                    pKey={p.key}
-                                    label={p.label}
-                                    selected={data.preset_key === p.key}
-                                    onClick={() => selectProvider(p.key)}
-                                />
-                            ))}
-                        </div>
+                    <div className="nx-card p-4 sm:p-6 space-y-4">
+                        <h2 className="text-sm font-semibold text-nx-primary">{t('gateway_editor.provider')}</h2>
+                        {!isEdit ? (
+                            <div className="space-y-2">
+                                <label htmlFor="provider-search" className="nx-label">{t('gateway_editor.provider_search')}</label>
+                                <input id="provider-search" type="search" className="nx-input" value={providerSearch}
+                                    onChange={event => setProviderSearch(event.target.value)} />
+                                <label htmlFor="gateway-provider" className="nx-label">{t('gateway_editor.provider_select')}</label>
+                                <select id="gateway-provider" className="nx-input" value={data.preset_key}
+                                    onChange={event => selectProvider(event.target.value)}>
+                                    <option value="" disabled>{t('gateway_editor.provider_select')}</option>
+                                    {matchingPresets.map(preset => (
+                                        <option key={preset.key} value={preset.key}>{preset.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        ) : null}
+                        {selectedPreset && (
+                            <p className="flex items-center gap-2 text-sm">
+                                <ProviderIcon provider={selectedPreset.key} />
+                                {selectedPreset.label}
+                            </p>
+                        )}
 
                         {selectedPreset && presetInstructions && (
                             <div
                                 className="flex gap-3 p-4 rounded-xl text-sm"
-                                style={{ background: 'var(--nx-blue-muted)', borderLeft: '3px solid var(--nx-blue)' }}
+                                style={{ background: 'var(--nx-blue-muted)', borderInlineStart: '3px solid var(--nx-blue)' }}
                             >
                                 <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--nx-blue)' }} />
                                 <div>
@@ -217,9 +216,9 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="inline-flex items-center gap-1 mt-2 text-xs"
-                                            style={{ color: 'var(--nx-blue)' }}
+                                            style={{ color: 'var(--nx-text-primary)' }}
                                         >
-                                            Official documentation
+                                            {t('gateway_editor.docs')}
                                             <ExternalLink className="w-3 h-3" />
                                         </a>
                                     )}
@@ -231,14 +230,15 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                         {authModes.length > 1 && (
                             <div className="space-y-1.5">
                                 <label className="text-xs font-medium text-nx-secondary uppercase tracking-wide">
-                                    Authentication Mode
+                                    {t('gateway_editor.authentication')}
                                 </label>
-                                <div className="flex gap-2">
+                                <div className="flex flex-wrap gap-2">
                                     {authModes.map(mode => (
                                         <button
                                             key={mode}
                                             type="button"
                                             onClick={() => applyPresetDefaults(data.preset_key, mode)}
+                                            aria-pressed={data.auth_mode === mode}
                                             className="px-3 py-1.5 rounded-lg text-xs font-medium transition-all border"
                                             style={{
                                                 background:  data.auth_mode === mode ? 'var(--nx-green)' : 'var(--nx-bg-elevated)',
@@ -246,7 +246,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                                 borderColor: data.auth_mode === mode ? 'var(--nx-green)' : 'var(--nx-border)',
                                             }}
                                         >
-                                            {mode === 'credential' ? 'SIP Credentials' : 'IP Authentication'}
+                                            {mode === 'credential' ? t('gateway_editor.credential') : t('gateway_editor.ip')}
                                         </button>
                                     ))}
                                 </div>
@@ -255,11 +255,11 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                     </div>
 
                     {/* ── Gateway identity ───────────────────────────────────── */}
-                    <div className="nx-card p-6 space-y-4">
-                        <h2 className="text-sm font-semibold text-nx-primary">2. Gateway Identity</h2>
-                        <div className="grid grid-cols-2 gap-4">
-                            <label className="col-span-2 grid gap-1.5 text-sm">
-                                Gateway Name
+                    <div className="nx-card p-4 sm:p-6 space-y-4">
+                        <h2 className="text-sm font-semibold text-nx-primary">{t('gateway_editor.identity')}</h2>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <label className="sm:col-span-2 grid gap-1.5 text-sm">
+                                {t('gateway_editor.name')}
                                 <input
                                     className="nx-input"
                                     value={data.name}
@@ -267,13 +267,13 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                     required
                                     placeholder="e.g. Telnyx-Primary"
                                 />
-                                {errors.name && <p className="nx-error">{errors.name}</p>}
+                                {errors.name && <p role="alert" className="nx-error">{errors.name}</p>}
                             </label>
 
                             {/* SignalWire space name helper */}
                             {data.preset_key === 'signalwire' && (
-                                <label className="col-span-2 grid gap-1.5 text-sm">
-                                    SignalWire Space Name
+                                <label className="sm:col-span-2 grid gap-1.5 text-sm">
+                                    {t('gateway_editor.space')}
                                     <input
                                         className="nx-input"
                                         value={data._space_name}
@@ -288,7 +288,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
 
                             {/* SIP Host */}
                             {data.preset_key !== 'signalwire' && (
-                                <label className="col-span-2 grid gap-1.5 text-sm">
+                                <label className="sm:col-span-2 grid gap-1.5 text-sm">
                                     SIP Host
                                     {isPresetLocked('sip_host') && (
                                         <PresetBadge onOverride={() => setShowUnlockWarning(true)} />
@@ -302,7 +302,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                         dir="ltr"
                                         placeholder="sip.example.com"
                                     />
-                                    {errors.sip_host && <p className="nx-error">{errors.sip_host}</p>}
+                                    {errors.sip_host && <p role="alert" className="nx-error">{errors.sip_host}</p>}
                                 </label>
                             )}
 
@@ -330,12 +330,12 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                 >
                                     <option value="udp">UDP</option>
                                     <option value="tcp">TCP</option>
-                                    <option value="tls">TLS (recommended)</option>
+                                    <option value="tls">{t('gateway_editor.tls')}</option>
                                 </select>
                             </label>
 
                             <label className="grid gap-1.5 text-sm">
-                                Proxy
+                                {t('gateway_editor.proxy')}
                                 <input
                                     className="nx-input"
                                     value={data.proxy}
@@ -362,11 +362,11 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
 
                     {/* ── Credentials (credential mode only) ────────────────── */}
                     {data.auth_mode === 'credential' && (
-                        <div className="nx-card p-6 space-y-4">
-                            <h2 className="text-sm font-semibold text-nx-primary">3. SIP Credentials</h2>
-                            <div className="grid grid-cols-2 gap-4">
+                        <div className="nx-card p-4 sm:p-6 space-y-4">
+                            <h2 className="text-sm font-semibold text-nx-primary">{t('gateway_editor.credential')}</h2>
+                            <div className="grid gap-4 sm:grid-cols-2">
                                 <label className="grid gap-1.5 text-sm">
-                                    SIP Username
+                                    {t('gateway_editor.username')}
                                     <input
                                         className="nx-input"
                                         value={data.username}
@@ -375,20 +375,21 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                         dir="ltr"
                                         autoComplete="off"
                                     />
-                                    {errors.username && <p className="nx-error">{errors.username}</p>}
+                                    {errors.username && <p role="alert" className="nx-error">{errors.username}</p>}
                                 </label>
 
                                 <label className="grid gap-1.5 text-sm">
-                                    SIP Password
+                                    {t('gateway_editor.password')}
                                     <input
                                         type="password"
                                         className="nx-input"
                                         value={data.sip_password}
                                         onChange={e => setData('sip_password', e.target.value)}
-                                        placeholder={isEdit ? '(leave blank to keep current)' : ''}
+                                        placeholder={isEdit ? t('gateway_editor.password_unchanged') : ''}
                                         dir="ltr"
                                         autoComplete="new-password"
                                     />
+                                    {errors.sip_password && <p role="alert" className="nx-error">{errors.sip_password}</p>}
                                 </label>
                             </div>
                         </div>
@@ -397,26 +398,24 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                     {/* IP ACL info banner */}
                     {data.auth_mode === 'ip_acl' && (
                         <div
-                            className="nx-card p-4 flex gap-3 items-start"
-                            style={{ borderColor: 'var(--nx-warning)', borderLeftWidth: '3px' }}
+                            className="nx-card p-4 flex flex-wrap gap-3 items-start"
+                            style={{ borderColor: 'var(--nx-warning)', borderInlineStartWidth: '3px' }}
                         >
                             <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--nx-warning)' }} />
                             <p className="text-sm" style={{ color: 'var(--nx-text-secondary)' }}>
-                                IP Authentication mode — no SIP registration. Ensure this server's public IP
-                                is whitelisted in your provider's IP Access Control List. No username or
-                                password is required.
+                                {t('gateway_editor.ip_help')}
                             </p>
                         </div>
                     )}
 
                     {/* ── Caller ID & routing ────────────────────────────────── */}
-                    <div className="nx-card p-6 space-y-4">
+                    <div className="nx-card p-4 sm:p-6 space-y-4">
                         <h2 className="text-sm font-semibold text-nx-primary">
-                            {data.auth_mode === 'credential' ? '4.' : '3.'} Caller ID & Routing
+                            {t('gateway_editor.caller_routing')}
                         </h2>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <label className="grid gap-1.5 text-sm">
-                                Caller ID Name
+                                {t('gateway_editor.caller_name')}
                                 <input
                                     className="nx-input"
                                     value={data.caller_id_name}
@@ -425,7 +424,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                 />
                             </label>
                             <label className="grid gap-1.5 text-sm">
-                                Caller ID Number
+                                {t('gateway_editor.caller_number')}
                                 <input
                                     className="nx-input"
                                     value={data.caller_id_number}
@@ -435,7 +434,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                 />
                             </label>
 
-                            <label className="col-span-2 flex items-center gap-3 p-3 rounded-xl cursor-pointer"
+                            <label className="sm:col-span-2 flex items-center gap-3 p-3 rounded-xl cursor-pointer"
                                 style={{ background: 'var(--nx-bg-elevated)' }}>
                                 <input
                                     type="checkbox"
@@ -444,9 +443,9 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                     className="w-4 h-4"
                                 />
                                 <div>
-                                    <p className="text-sm text-nx-primary font-medium">Caller ID in From header</p>
+                                    <p className="text-sm text-nx-primary font-medium">{t('gateway_editor.from_header')}</p>
                                     <p className="text-xs text-nx-muted">
-                                        When unchecked (VoiceTel), From User is the SIP account username — independent of the outbound caller ID.
+                                        {t('gateway_editor.from_help')}
                                     </p>
                                 </div>
                             </label>
@@ -455,14 +454,14 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                 style={{ background: 'var(--nx-bg-elevated)' }}>
                                 <input
                                     type="checkbox"
-                                    checked={data.register}
+                                    checked={!ipAuthentication && data.register}
                                     onChange={e => setData('register', e.target.checked)}
-                                    disabled={isPresetLocked('register')}
+                                    disabled={ipAuthentication || isPresetLocked('register')}
                                     className="w-4 h-4"
                                 />
                                 <div>
-                                    <p className="text-sm text-nx-primary font-medium">SIP Registration</p>
-                                    <p className="text-xs text-nx-muted">Required for credential auth; disabled for IP ACL.</p>
+                                    <p className="text-sm text-nx-primary font-medium">{t('gateway_editor.registration')}</p>
+                                    <p className="text-xs text-nx-muted">{t('gateway_editor.registration_help')}</p>
                                 </div>
                             </label>
 
@@ -476,8 +475,8 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                         className="w-4 h-4"
                                     />
                                     <div>
-                                        <p className="text-sm text-nx-primary font-medium">Enabled</p>
-                                        <p className="text-xs text-nx-muted">New gateways are disabled until explicitly activated.</p>
+                                        <p className="text-sm text-nx-primary font-medium">{t('common.enabled')}</p>
+                                        <p className="text-xs text-nx-muted">{t('gateway_editor.enable_help')}</p>
                                     </div>
                                 </label>
                             )}
@@ -487,13 +486,12 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                     {/* Preset override warning */}
                     {showUnlockWarning && (
                         <div
-                            className="nx-card p-4 flex gap-3 items-start"
-                            style={{ borderColor: 'var(--nx-warning)', borderLeftWidth: '3px' }}
+                            className="nx-card p-4 flex flex-wrap gap-3 items-start"
+                            style={{ borderColor: 'var(--nx-warning)', borderInlineStartWidth: '3px' }}
                         >
                             <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--nx-warning)' }} />
                             <p className="text-sm" style={{ color: 'var(--nx-text-secondary)' }}>
-                                You are overriding preset-recommended values. Ensure the custom values match
-                                your provider's current documentation before saving.
+                                {t('gateway_editor.override_help')}
                             </p>
                             <button
                                 type="button"
@@ -501,17 +499,19 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
                                 onClick={() => { setFieldsUnlocked(true); setShowUnlockWarning(false); }}
                                 style={{ color: 'var(--nx-warning)' }}
                             >
-                                Unlock fields
+                                {t('gateway_editor.unlock')}
                             </button>
                         </div>
                     )}
 
-                    <div className="flex gap-3">
+                    {Object.entries(errors).filter(([field]) => !['name', 'sip_host', 'username'].includes(field)).map(([field, error]) =>
+                        <p key={field} role="alert" className="nx-error">{error}</p>)}
+                    <div className="flex flex-wrap gap-3">
                         <button type="submit" disabled={processing} className="nx-btn-primary flex items-center gap-2">
                             <Save className="w-4 h-4" />
-                            {isEdit ? 'Save Changes' : 'Create Gateway'}
+                            {processing ? t('common.loading') : isEdit ? t('common.save') : t('gateway_editor.create')}
                         </button>
-                        <Link href="/pbx/trunks" className="nx-btn-ghost">Cancel</Link>
+                        <Link href="/pbx/trunks" className="nx-btn-ghost">{t('common.cancel')}</Link>
                     </div>
                 </form>
             </div>
@@ -519,13 +519,16 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets }) => {
     );
 };
 
-const PresetBadge: React.FC<{ onOverride: () => void }> = ({ onOverride }) => (
+const PresetBadge: React.FC<{ onOverride: () => void }> = ({ onOverride }) => {
+    const { t } = useTranslation();
+    return (
     <span className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--nx-blue)' }}>
-        Preset value
+        {t('gateway_editor.preset')}
         <button type="button" onClick={onOverride} className="underline hover:opacity-70">
-            override?
+            {t('gateway_editor.override')}
         </button>
     </span>
-);
+    );
+};
 
 export default TrunkForm;

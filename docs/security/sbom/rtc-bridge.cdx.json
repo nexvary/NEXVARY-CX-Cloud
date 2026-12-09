@@ -1,0 +1,108 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:6a5376f9-050c-4cd9-bb85-c6270a576c64",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T12:16:47.149Z",
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "tools": [
+      {
+        "vendor": "npm",
+        "name": "cli",
+        "version": "11.19.1"
+      }
+    ],
+    "component": {
+      "bom-ref": "nexvary-cx-rtc-bridge@1.0.0",
+      "type": "library",
+      "name": "rtc-bridge",
+      "version": "1.0.0",
+      "scope": "required",
+      "description": "NEXVARY CX Cloud WebRTC signaling bridge",
+      "purl": "pkg:npm/nexvary-cx-rtc-bridge@1.0.0",
+      "properties": [],
+      "externalReferences": []
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "sip.js@0.21.2",
+      "type": "library",
+      "name": "sip.js",
+      "version": "0.21.2",
+      "scope": "required",
+      "purl": "pkg:npm/sip.js@0.21.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/sip.js/-/sip.js-0.21.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b52a9370882b39dd8884ffeb77bd0969b96f029f9f49f2d2c4ee2118d63a2e459163548aca04ceeceb49115fc141bf28231b4c471d0b13b9d417631aa866c5cc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "ws@8.23.1",
+      "type": "library",
+      "name": "ws",
+      "version": "8.23.1",
+      "scope": "required",
+      "purl": "pkg:npm/ws@8.23.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "nexvary-cx-rtc-bridge@1.0.0",
+      "dependsOn": [
+        "sip.js@0.21.2",
+        "ws@8.23.1"
+      ]
+    },
+    {
+      "ref": "sip.js@0.21.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "ws@8.23.1",
+      "dependsOn": []
+    }
+  ]
+}

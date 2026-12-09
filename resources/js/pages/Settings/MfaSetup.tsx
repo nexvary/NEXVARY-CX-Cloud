@@ -1,15 +1,21 @@
 import React, { useState } from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import { Shield, QrCode, KeyRound, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
-    qr_url: string;
-    secret: string;
+    qr_data_uri: string | null;
+    secret: string | null;
     enrolled: boolean;
+    replacing: boolean;
+    can_replace: boolean;
+    can_disable: boolean;
 }
 
-export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
+export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can_replace, can_disable }: Props) {
+    const { t, i18n } = useTranslation();
+    const ar = i18n.resolvedLanguage === 'ar';
     const [showSecret, setShowSecret] = useState(false);
     const { data, setData, post, processing, errors } = useForm({ code: '' });
 
@@ -25,20 +31,20 @@ export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
     };
 
     return (
-        <AppLayout title="Two-Factor Authentication">
-            <Head title="Two-Factor Authentication" />
+        <AppLayout title={t('mfa_settings.title')}>
+            <Head title={t('mfa_settings.title')} />
 
             <div className="nx-page-header">
                 <h1 className="nx-page-title flex items-center gap-2">
                     <Shield className="w-5 h-5" style={{ color: 'var(--nx-green)' }} />
-                    Two-Factor Authentication (MFA)
+                    {t('mfa_settings.title')}
                 </h1>
-                <p className="nx-page-subtitle">Protect your account with TOTP-based verification</p>
+                <p className="nx-page-subtitle">{t('mfa_settings.subtitle')}</p>
             </div>
 
             <div className="p-6 max-w-xl space-y-6 nx-animate-in">
 
-                {enrolled ? (
+                {enrolled && !replacing ? (
                     /* ── MFA already enabled ─────────────────────────────── */
                     <>
                         <div
@@ -47,34 +53,38 @@ export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
                         >
                             <CheckCircle2 className="w-6 h-6 shrink-0" style={{ color: 'var(--nx-green)' }} />
                             <div>
-                                <p className="text-sm font-semibold text-nx-primary">MFA is enabled</p>
-                                <p className="text-xs text-nx-muted">Your account requires a verification code at every sign-in.</p>
+                                <p className="text-sm font-semibold text-nx-primary">{t('mfa_settings.enabled')}</p>
+                                <p className="text-xs text-nx-muted">{t('mfa_settings.enabled_help')}</p>
                             </div>
                         </div>
 
                         <div className="nx-card p-6 space-y-4">
-                            <h2 className="text-sm font-semibold text-nx-primary">Recovery Codes</h2>
+                            <h2 className="text-sm font-semibold text-nx-primary">{t('mfa_settings.recovery')}</h2>
                             <p className="text-sm text-nx-secondary">
-                                Use a recovery code to sign in if you lose access to your authenticator app.
-                                Each code can be used only once.
+                                {t('mfa_settings.recovery_help')}
                             </p>
                             <a
                                 href="/settings/mfa/recovery"
                                 className="nx-btn-ghost inline-flex items-center gap-2 text-sm"
                             >
                                 <KeyRound className="w-4 h-4" />
-                                View / Regenerate Recovery Codes
+                                {t('mfa_settings.view_codes')}
                             </a>
+                            {can_replace && (
+                                <Link href="/settings/mfa/enroll?replace=1" className="nx-btn-ghost inline-flex items-center">
+                                    {t('mfa_replacement.action')}
+                                </Link>
+                            )}
                         </div>
 
-                        <div className="nx-card p-6 space-y-4">
-                            <h2 className="text-sm font-semibold" style={{ color: 'var(--nx-error)' }}>Disable MFA</h2>
+                        {can_disable ? <div className="nx-card p-6 space-y-4">
+                            <h2 className="text-sm font-semibold" style={{ color: 'var(--nx-error)' }}>{t('mfa_settings.disable')}</h2>
                             <p className="text-sm text-nx-secondary">
-                                Requires your current password and a valid authentication code.
+                                {t('mfa_settings.disable_help')}
                             </p>
                             <form onSubmit={handleDisable} className="space-y-3">
                                 <label className="grid gap-1.5 text-sm">
-                                    Current Password
+                                    {t('mfa_settings.password')}
                                     <input
                                         type="password"
                                         className="nx-input"
@@ -89,7 +99,7 @@ export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
                                     )}
                                 </label>
                                 <label className="grid gap-1.5 text-sm">
-                                    Authentication Code
+                                    {t('mfa_settings.code')}
                                     <input
                                         type="text"
                                         inputMode="numeric"
@@ -112,44 +122,44 @@ export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
                                     className="nx-btn-ghost text-sm"
                                     style={{ color: 'var(--nx-error)', borderColor: 'var(--nx-error)' }}
                                 >
-                                    Disable MFA
+                                    {t('mfa_settings.disable')}
                                 </button>
                             </form>
-                        </div>
+                        </div> : <p className="nx-card p-4 text-sm text-nx-secondary">{ar
+                            ? 'المصادقة الثنائية إلزامية لحسابات إدارة المنصة. استخدم رمز الاسترداد لاستبدال تطبيق المصادقة عند الحاجة.'
+                            : 'Two-factor authentication is required for platform administrators. Use a recovery code to replace your authenticator if needed.'}</p>}
                     </>
                 ) : (
                     /* ── Enrollment flow ────────────────────────────────── */
                     <>
+                        {replacing && <p className="nx-card p-4">{t('mfa_replacement.help')}</p>}
                         <div className="nx-card p-6 space-y-5">
                             <div className="flex items-center gap-2 mb-1">
                                 <QrCode className="w-4 h-4" style={{ color: 'var(--nx-blue)' }} />
-                                <h2 className="text-sm font-semibold text-nx-primary">1. Scan QR Code</h2>
+                                <h2 className="text-sm font-semibold text-nx-primary">{t('mfa_settings.scan')}</h2>
                             </div>
                             <p className="text-sm text-nx-secondary">
-                                Open your authenticator app (Google Authenticator, Authy, 1Password, etc.)
-                                and scan this QR code.
+                                {t('mfa_settings.scan_help')}
                             </p>
 
-                            {/* QR Code — displayed via img tag pointing to a QR generator URL */}
-                            <div className="flex justify-center p-4 rounded-xl bg-white">
-                                <img
-                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qr_url)}`}
-                                    alt="MFA QR Code"
-                                    className="w-48 h-48"
-                                />
-                            </div>
+                            {qr_data_uri && (
+                                <div className="flex justify-center p-4 rounded-xl bg-white">
+                                    <img src={qr_data_uri} alt={t('mfa_replacement.qr_alt')} className="w-48 h-48" />
+                                </div>
+                            )}
 
                             <div>
-                                <p className="text-xs text-nx-muted mb-1">Manual entry key:</p>
+                                <p className="text-xs text-nx-muted mb-1">{t('mfa_settings.manual_key')}</p>
                                 <div
                                     className="flex items-center gap-2 p-3 rounded-xl font-mono text-sm"
                                     style={{ background: 'var(--nx-bg-elevated)' }}
                                 >
-                                    <span className={showSecret ? '' : 'blur-sm select-none'}>
+                                    <span dir="ltr" className={showSecret ? '' : 'blur-sm select-none'}>
                                         {secret}
                                     </span>
                                     <button
                                         type="button"
+                                        aria-label={t(showSecret ? 'mfa_settings.hide_key' : 'mfa_settings.show_key')}
                                         onClick={() => setShowSecret(v => !v)}
                                         className="ms-auto"
                                     >
@@ -162,13 +172,13 @@ export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
                         </div>
 
                         <div className="nx-card p-6 space-y-4">
-                            <h2 className="text-sm font-semibold text-nx-primary">2. Confirm Code</h2>
+                            <h2 className="text-sm font-semibold text-nx-primary">{t('mfa_settings.confirm')}</h2>
                             <p className="text-sm text-nx-secondary">
-                                Enter the 6-digit code from your authenticator app to complete enrollment.
+                                {t('mfa_settings.confirm_help')}
                             </p>
                             <form onSubmit={handleEnable} className="space-y-3">
                                 <label className="grid gap-1.5 text-sm">
-                                    Verification Code
+                                    {t('mfa_settings.code')}
                                     <input
                                         type="text"
                                         inputMode="numeric"
@@ -187,7 +197,7 @@ export default function MfaSetup({ qr_url, secret, enrolled }: Props) {
                                     )}
                                 </label>
                                 <button type="submit" disabled={processing} className="nx-btn-primary w-full">
-                                    Enable MFA
+                                    {replacing ? t('mfa_replacement.action') : t('mfa_settings.activate')}
                                 </button>
                             </form>
                         </div>

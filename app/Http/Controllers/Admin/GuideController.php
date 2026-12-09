@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\PBX\PbxMode;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\Operations\TenantDiagnostics;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -12,6 +15,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GuideController extends Controller
 {
@@ -35,13 +39,13 @@ class GuideController extends Controller
         'trunks', 'extensions', 'inbound', 'outbound', 'ivr', 'queues', 'sms', 'contacts',
     ];
 
-    // Modules whose underlying table has no tenant_id; accessible to superadmin only
+    // Modules reserved for the platform administrator.
     private const SUPERADMIN_ONLY = ['voice'];
 
     public function index(): Response
     {
         $user = auth()->user();
-        $availableTenants = $user->hasRole('superadmin')
+        $availableTenants = $user->isPlatformAdministrator()
             ? Tenant::get(['id', 'name'])->toArray()
             : [];
 
@@ -52,7 +56,7 @@ class GuideController extends Controller
         ]);
     }
 
-    public function show(string $module, FreeSwitchService $pbx): Response
+    public function show(string $module, FreeSwitchService $pbx, TenantDiagnostics $diagnostics): Response
     {
         abort_unless(array_key_exists($module, self::MODULES), 404);
 
@@ -62,12 +66,15 @@ class GuideController extends Controller
         $records    = null;
         $columns    = [];
         $noTenantSelected = false;
+        $auditExportAvailable = false;
+        $auditRetention = null;
+        $organizationDiagnostics = null;
 
         if (in_array($module, self::SUPERADMIN_ONLY, true)) {
-            abort_unless($user->hasRole('superadmin'), 403);
+            abort_unless($user->isPlatformAdministrator(), 403);
         }
 
-        $availableTenants = $user->hasRole('superadmin')
+        $availableTenants = $user->isPlatformAdministrator()
             ? Tenant::get(['id', 'name'])->toArray()
             : [];
 
@@ -90,20 +97,27 @@ class GuideController extends Controller
                         ->withQueryString();
                 }
             } elseif ($module === 'security') {
-                // audit_logs has no tenant_id; filter by users belonging to this tenant
+                $tenantId = $this->resolveEffectiveTenantId();
                 $query = DB::table('audit_logs');
-                if ($user->tenant_id !== null) {
-                    $tenantUserIds = DB::table('users')
-                        ->where('tenant_id', $user->tenant_id)
-                        ->pluck('id');
-                    $query->whereIn('user_id', $tenantUserIds);
+                if ($tenantId !== null) {
+                    $tenant = Tenant::where('status', 'active')->findOrFail($tenantId);
+                    $query->where('tenant_id', $tenantId);
+                    $auditExportAvailable = true;
+                    if ($user->isPlatformAdministrator()) {
+                        $auditRetention = ['hold' => $tenant->audit_details_hold, 'days' => $tenant->audit_details_days];
+                    }
+                } else {
+                    abort_unless($user->isPlatformAdministrator(), 403);
+                    $query->whereNull('tenant_id');
                 }
-                $records = $query->orderByDesc('created_at')
-                    ->paginate(20, $columns)
+                $records = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20, $columns)
+                    ->through(fn (object $entry) => ['action' => $this->auditAction($entry->action), 'created_at' => $entry->created_at])
                     ->withQueryString();
             } else {
-                // billing (rate_tables) and voice (ai_sessions): shared/system tables
                 $query = DB::table($table);
+                if ($module === 'voice') {
+                    $query->whereNull('tenant_id');
+                }
                 if ($hasDeletedAt) {
                     $query->whereNull('deleted_at');
                 }
@@ -118,6 +132,9 @@ class GuideController extends Controller
                 'freeswitch'  => $this->healthy(fn () => $pbx->probe()),
             ];
             $pbx->disconnect();
+            $scope = $user->tenant_id !== null || $user->isPlatformAdministrator() ? $this->resolveEffectiveTenantId() : null;
+            $tenant = $scope === null ? null : Tenant::where('status', 'active')->find($scope);
+            $organizationDiagnostics = $tenant === null ? null : $diagnostics->snapshot($tenant);
         }
 
         // Read selectedTenantId after resolveEffectiveTenantId() may have auto-selected one tenant.
@@ -127,21 +144,59 @@ class GuideController extends Controller
             'modules'          => array_keys(self::MODULES),
             'module'           => $module,
             'columns'          => $columns,
-            'draftFields'      => ConfigurationController::FIELDS[$module] ?? [],
+            'draftFields'      => match (true) {
+                $module === 'billing' && !$user->isPlatformAdministrator() => [],
+                $module !== 'billing' && PbxMode::fusionPbx() => [],
+                default => ConfigurationController::FIELDS[$module] ?? [],
+            },
             'records'          => $records,
             'checks'           => $checks,
             'noTenantSelected' => $noTenantSelected,
+            'auditExportAvailable' => $auditExportAvailable,
+            'auditRetention' => $auditRetention,
+            'organizationDiagnostics' => $organizationDiagnostics,
             'availableTenants' => $availableTenants,
             'selectedTenant'   => $selectedTenantId,
         ]);
     }
 
+    public function exportDiagnostics(Request $request, TenantDiagnostics $diagnostics): StreamedResponse
+    {
+        $tenant = Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('diagnostics.tenant')));
+        $snapshot = $diagnostics->snapshot($tenant);
+
+        return response()->streamDownload(static function () use ($snapshot): void {
+            echo json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        }, 'organization-diagnostics.json', ['Content-Type' => 'application/json', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function exportAudit(Request $request): StreamedResponse
+    {
+        $tenant = Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('audit.tenant')));
+
+        return response()->streamDownload(function () use ($tenant): void {
+            $out = fopen('php://output', 'wb');
+            fputcsv($out, ['action', 'created_at'], escape: '');
+            $records = DB::table('audit_logs')->where('tenant_id', $tenant->id)
+                ->orderByDesc('created_at')->orderByDesc('id')->select('action', 'created_at')->cursor();
+            foreach ($records as $record) {
+                fputcsv($out, [$this->auditAction($record->action), $record->created_at], escape: '');
+            }
+            fclose($out);
+        }, 'audit-events.csv', ['Content-Type' => 'text/csv; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+    }
+
+    private function auditAction(string $action): string
+    {
+        return preg_match('/\A[a-z][a-z0-9_.-]{0,79}\z/iD', $action) ? $action : 'event';
+    }
+
     public function selectTenant(Request $request): \Illuminate\Http\RedirectResponse
     {
-        abort_unless(auth()->user()?->hasRole('superadmin'), 403);
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
 
         $request->validate([
-            'tenant_id' => ['required', 'uuid', Rule::exists('tenants', 'id')],
+            'tenant_id' => ['required', 'uuid', Rule::exists('tenants', 'id')->where('status', 'active')->whereNull('deleted_at')],
         ]);
 
         session(['admin_selected_tenant_id' => $request->input('tenant_id')]);
@@ -191,7 +246,7 @@ class GuideController extends Controller
             return $user->tenant_id;
         }
 
-        if ($user->hasRole('superadmin')) {
+        if ($user->isPlatformAdministrator()) {
             $selected = session('admin_selected_tenant_id');
             if ($selected !== null) {
                 return $selected;

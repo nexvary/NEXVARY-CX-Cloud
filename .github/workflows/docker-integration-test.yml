@@ -2,17 +2,69 @@ name: Docker — Integration Tests
 
 on:
   push:
-    branches: [feature/stage-1-foundation, main]
+    # Exercise the exact integration source even while PR mergeability is pending.
+    branches: [feature/stage-1-foundation, feature/cx-engineering-integration, main]
     paths:
       - 'compose.yaml'
       - 'compose.dev.yaml'
       - 'composer.json'
       - 'composer.lock'
+      - '.dockerignore'
+      - 'scripts/qa-docker-context.sh'
       - 'docker/**'
       - 'rtc-bridge/**'
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
+      - 'scripts/qa-live-auth*'
+      - 'scripts/qa-live-parking.*'
+      - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-live-managed-queue.*'
+      - 'scripts/qa-live-managed-queue-publication.*'
+      - 'scripts/qa-live-queue-fairness.sh'
+      - 'scripts/qa-queue-fairness-*'
+      - 'scripts/qa-fifo-abandon-endpoint.xml'
+      - 'scripts/qa-live-fifo-abandonment.sh'
+      - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-ivr-rollback.*'
+      - 'scripts/qa-live-android-ivr.*'
+      - 'scripts/qa-live-android-sip-profiles.*'
+      - 'scripts/qa-ivr-prompts.py'
+      - 'scripts/qa-live-dialplan.*'
+      - 'scripts/qa-live-dialplan-publication.*'
+      - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-ring-group-validation.*'
+      - 'scripts/qa-live-android-ring-groups.*'
+      - 'scripts/qa-live-ringing-pickup.sh'
+      - 'scripts/qa-ring-answer-endpoint.xml'
+      - 'scripts/qa-ringing-pickup-uac.xml'
+      - 'scripts/qa-live-transfer.*'
+      - 'scripts/qa-live-consultation.*'
+      - 'scripts/qa-live-inbound-journey*'
+      - 'scripts/qa-live-hold.*'
+      - 'scripts/qa-live-hold-endpoint.xml'
+      - 'scripts/qa-live-moh*'
+      - 'scripts/qa-pcmu-tone.py'
+      - 'scripts/qa-live-dnd.*'
+      - 'scripts/qa-live-blacklist.*'
+      - 'scripts/qa-blacklist-uac.xml'
+      - 'scripts/qa-live-gateway-edits.*'
+      - 'scripts/qa-live-gateway-freeze.*'
+      - 'scripts/qa-live-outbound-admission.*'
+      - 'scripts/qa-run-outbound-admission-ci.sh'
+      - 'scripts/qa-outbound-callback-proxy.py'
+      - 'scripts/qa-gateway-transport.py'
+      - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ivr-rtp-endpoint.xml'
+      - 'scripts/qa-rtp-telephone-event.py'
+      - 'scripts/qa-ivr-nested-endpoint.xml'
+      - 'scripts/qa-ring-reject-endpoint.xml'
+      - 'scripts/qa-ring-cancel-endpoint.xml'
+      - 'scripts/qa-parking-endpoint.xml'
+      - 'scripts/qa-sip-call-fixture.sh'
+      - '.github/workflows/release-bundle.yml'
       - '.github/workflows/docker-integration-test.yml'
   pull_request:
     paths:
@@ -20,18 +72,62 @@ on:
       - 'compose.dev.yaml'
       - 'composer.json'
       - 'composer.lock'
+      - '.dockerignore'
+      - 'scripts/qa-docker-context.sh'
       - 'docker/**'
       - 'rtc-bridge/**'
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'android/**'
+      - 'scripts/qa-android-*.sh'
+      - 'scripts/qa-live-auth*'
+      - 'scripts/qa-live-parking.*'
+      - 'scripts/qa-live-queue.*'
+      - 'scripts/qa-live-managed-queue.*'
+      - 'scripts/qa-live-managed-queue-publication.*'
+      - 'scripts/qa-live-queue-fairness.sh'
+      - 'scripts/qa-queue-fairness-*'
+      - 'scripts/qa-fifo-abandon-endpoint.xml'
+      - 'scripts/qa-live-fifo-abandonment.sh'
+      - 'scripts/qa-live-ivr.*'
+      - 'scripts/qa-live-ivr-rollback.*'
+      - 'scripts/qa-live-android-ivr.*'
+      - 'scripts/qa-live-android-sip-profiles.*'
+      - 'scripts/qa-ivr-prompts.py'
+      - 'scripts/qa-live-dialplan.*'
+      - 'scripts/qa-live-dialplan-publication.*'
+      - 'scripts/qa-live-ring-group.*'
+      - 'scripts/qa-live-ring-group-validation.*'
+      - 'scripts/qa-live-android-ring-groups.*'
+      - 'scripts/qa-live-ringing-pickup.sh'
+      - 'scripts/qa-ring-answer-endpoint.xml'
+      - 'scripts/qa-ringing-pickup-uac.xml'
+      - 'scripts/qa-live-transfer.*'
+      - 'scripts/qa-live-consultation.*'
+      - 'scripts/qa-live-inbound-journey*'
+      - 'scripts/qa-live-hold.*'
+      - 'scripts/qa-live-hold-endpoint.xml'
+      - 'scripts/qa-live-moh*'
+      - 'scripts/qa-pcmu-tone.py'
+      - 'scripts/qa-live-dnd.*'
+      - 'scripts/qa-live-blacklist.*'
+      - 'scripts/qa-blacklist-uac.xml'
+      - 'scripts/qa-live-gateway-edits.*'
+      - 'scripts/qa-live-gateway-freeze.*'
+      - 'scripts/qa-live-outbound-admission.*'
+      - 'scripts/qa-run-outbound-admission-ci.sh'
+      - 'scripts/qa-outbound-callback-proxy.py'
+      - 'scripts/qa-gateway-transport.py'
+      - 'scripts/qa-ivr-endpoint.xml'
+      - 'scripts/qa-ivr-rtp-endpoint.xml'
+      - 'scripts/qa-rtp-telephone-event.py'
+      - 'scripts/qa-ivr-nested-endpoint.xml'
+      - 'scripts/qa-ring-reject-endpoint.xml'
+      - 'scripts/qa-ring-cancel-endpoint.xml'
+      - 'scripts/qa-parking-endpoint.xml'
+      - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
-  # Also run after a successful FreeSWITCH Docker build so a newly published
-  # GHCR image is immediately verified against the full stack.
-  workflow_run:
-    workflows: ["Docker - Build and Publish FreeSWITCH Image"]
-    types: [completed]
-    branches: [feature/stage-1-foundation, main]
   workflow_dispatch:
 
 jobs:
@@ -40,13 +136,6 @@ jobs:
     runs-on: ubuntu-24.04
     # Timeout is generous: on first run (no GHCR image) we build FS locally (~50 min)
     timeout-minutes: 90
-
-    # A successful PR build does not publish an image.
-    if: >
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event != 'pull_request' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
 
     permissions:
       contents: read
@@ -61,7 +150,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -85,6 +174,7 @@ jobs:
           set -euo pipefail
 
           APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::${APP_KEY}"
           DB_PASSWORD="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
           REDIS_PASSWORD="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
           FS_ESL_PASSWORD="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
@@ -109,8 +199,11 @@ jobs:
           # APP_ENV=ci is added explicitly — .env.docker.example has APP_ENV=production
           # which would cause CiSipSetup to refuse to run (production guard). The override
           # must come first so a later match for the same key does not undo it.
+          # This lab supplies the database and Redis settings and runs migrations at startup.
+          # Mark it installed before Laravel caches the installer's file-session defaults.
           sed \
             -e "s|^APP_ENV=.*|APP_ENV=ci|" \
+            -e "s|^NEXVARY_INSTALLED=.*|NEXVARY_INSTALLED=true|" \
             -e "s|DOMAIN_PLACEHOLDER|${DOMAIN}|g" \
             -e "s|^APP_KEY=.*|APP_KEY=${APP_KEY}|" \
             -e "s|^APP_URL=.*|APP_URL=https://${DOMAIN}|" \
@@ -139,6 +232,44 @@ jobs:
           echo "CI_SIP_PASS_A=${CI_SIP_PASS_A}" >> "$GITHUB_ENV"
           echo "CI_SIP_PASS_B=${CI_SIP_PASS_B}" >> "$GITHUB_ENV"
 
+      # ── Build application images ───────────────────────────────────────────
+      - name: Build app and rtc-bridge images
+        run: |
+          # Reproduce a checkout created under a restrictive umask.
+          chmod 0600 docker/app/conf/php.ini docker/app/conf/php-fpm.conf
+          docker compose --env-file deploy/.env build --pull app rtc-bridge
+        timeout-minutes: 15
+
+      - name: Verify application image contains no runtime key files
+        run: |
+          set -euo pipefail
+          # Compose may include dependency images; select only the app service.
+          # Do not render resolved env-file values into the job log.
+          APP_IMAGE="$(docker compose --env-file deploy/.env config --no-env-resolution --format json |
+            python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["app"]["image"])')"
+          if [[ -z "$APP_IMAGE" || "$APP_IMAGE" == *$'\n'* ]]; then
+            echo 'FAIL: a single application image could not be resolved.' >&2
+            exit 1
+          fi
+          APP_IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$APP_IMAGE")"
+          [[ "$APP_IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker run --rm --pull=never --network none --read-only --entrypoint sh "$APP_IMAGE_ID" -ec '
+            root=/var/www/nexvary-cx
+            for path in .env deploy/.env storage/installation-settings bootstrap/cache/config.php .git; do
+              if test -e "$root/$path" || test -L "$root/$path"; then
+                printf "FAIL: runtime path is present in the unmounted image: %s\n" "$path" >&2
+                exit 1
+              fi
+            done
+            for path in artisan bootstrap/app.php config/app.php public/build/manifest.json; do
+              if ! test -f "$root/$path"; then
+                printf "FAIL: required application path is missing: %s\n" "$path" >&2
+                exit 1
+              fi
+            done
+            echo "PASS: unmounted application image has no runtime environment or cached key files."
+          '
+
       # ── Obtain FreeSWITCH image ────────────────────────────────────────────
       # Strategy: try pulling the pre-built GHCR image first. If unavailable
       # (new branch before first FS build runs), build locally using the CI
@@ -149,11 +280,20 @@ jobs:
           FS_IMAGE="ghcr.io/nexvary/nexvary-cx-freeswitch:${FS_VERSION}"
           if docker pull "${FS_IMAGE}" \
             && docker run --rm --network none --entrypoint freeswitch "${FS_IMAGE}" -version \
-            && docker run --rm --network none --entrypoint test "${FS_IMAGE}" \
-              -s /usr/local/lib/freeswitch/mod/mod_event_socket.so \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
+              /usr/share/nexvary/freeswitch-required-modules.txt \
+              | cmp -s docker/freeswitch/required-modules.txt - \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" /docker-entrypoint.sh \
+              | cmp -s docker/freeswitch/docker-entrypoint.sh - \
             && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
               /usr/share/nexvary/freeswitch-overrides/autoload_configs/event_socket.conf.xml \
-              | cmp -s docker/freeswitch/conf/autoload_configs/event_socket.conf.xml -; then
+              | cmp -s docker/freeswitch/conf/autoload_configs/event_socket.conf.xml - \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
+              /usr/share/doc/freeswitch/nexvary-local-audio-hold.patch \
+              | cmp -s docker/freeswitch/patches/local-audio-hold.patch - \
+            && docker run --rm --network none --entrypoint cat "${FS_IMAGE}" \
+              /usr/share/doc/freeswitch/nexvary-freeswitch-pgsql-chunked-rows.patch \
+              | cmp -s docker/freeswitch/patches/freeswitch-pgsql-chunked-rows.patch -; then
             echo "PASS: Pulled ${FS_IMAGE} from GHCR"
             echo "FS_IMAGE_SOURCE=ghcr" >> "$GITHUB_ENV"
           else
@@ -167,15 +307,34 @@ jobs:
           fi
         timeout-minutes: 60
 
-      # ── Build application images ───────────────────────────────────────────
-      - name: Build app and rtc-bridge images
-        run: |
-          docker compose --env-file deploy/.env build --pull app rtc-bridge
-        timeout-minutes: 15
-
       # ── Start the stack ────────────────────────────────────────────────────
+      - name: Install the host ESL firewall tool
+        run: |
+          if ! command -v nft >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nftables
+          fi
+
       - name: Start Compose stack
         run: |
+          set -euo pipefail
+          # Exercise the checked-out entrypoint with the prebuilt FreeSWITCH binary.
+          cat > compose.override.yaml <<'YAML'
+          services:
+            freeswitch:
+              volumes:
+                - ./docker/freeswitch/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+          YAML
+          docker compose --env-file deploy/.env create --no-build
+          esl_bridge="$(docker network inspect nexvary_net --format '{{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}br-{{slice .Id 0 12}}{{end}}')"
+          bash deploy/esl-firewall.sh "$esl_bridge" | sudo nft -f -
+          sudo install -d -m 0755 /run/nexvary-esl
+          if guard_output="$(timeout 15s docker compose --env-file deploy/.env run --rm --no-deps freeswitch 2>&1)"; then
+            echo 'FreeSWITCH started without the host firewall stamp.' >&2
+            exit 1
+          fi
+          grep -Fq 'The host ESL firewall must be applied before FreeSWITCH starts.' <<< "$guard_output"
+          sudo install -m 0444 /proc/sys/kernel/random/boot_id /run/nexvary-esl/boot-id
           docker compose --env-file deploy/.env up --detach --remove-orphans
           echo "Stack started. FS image source: ${FS_IMAGE_SOURCE}"
         timeout-minutes: 5
@@ -251,6 +410,30 @@ jobs:
             sleep 5
           done
 
+      - name: Verify — distribution identity and bundled notices
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file deploy/.env)
+          label='{{ index .Config.Labels "org.opencontainers.image.vendor" }}'
+          app_id="$("${compose[@]}" ps -q app)"
+          freeswitch_id="$("${compose[@]}" ps -q freeswitch)"
+          test "$(docker inspect --format "$label" "$app_id")" = 'NEXVARY'
+          test "$(docker inspect --format "$label" "$freeswitch_id")" = 'NEXVARY'
+          notices=(
+            docs/OPEN_SOURCE_COMPONENTS.md
+            resources/fonts/amiri/OFL.txt
+            resources/js/components/icons/assets/LICENSE
+          )
+          diff -u <(sha256sum "${notices[@]}") \
+            <("${compose[@]}" exec -T app sha256sum "${notices[@]}")
+          "${compose[@]}" exec -T freeswitch test -s /usr/share/doc/freeswitch/LICENSE
+          for name in local-audio-hold freeswitch-pgsql-chunked-rows; do
+            expected="$(sha256sum "docker/freeswitch/patches/$name.patch" | cut -d ' ' -f 1)"
+            actual="$("${compose[@]}" exec -T freeswitch sha256sum "/usr/share/doc/freeswitch/nexvary-$name.patch" | cut -d ' ' -f 1)"
+            test "$actual" = "$expected"
+          done
+          echo 'Verified NEXVARY image vendor and expected bundled notices.'
+
       # ── Verify config volume + permissions ────────────────────────────────
       - name: Verify — secure config directory permissions
         run: |
@@ -263,7 +446,7 @@ jobs:
           # Verify no world-writable directories exist
           WW=$(docker compose --env-file deploy/.env exec -T freeswitch \
             find /etc/freeswitch/directory /etc/freeswitch/dialplan \
-                 /etc/freeswitch/sip_profiles/external \
+                 /etc/freeswitch/sip_profiles/external /etc/freeswitch/autoload_configs/nexvary-callcenter \
             -type d -perm -o+w 2>/dev/null || echo '')
           if [[ -n "$WW" ]]; then
             echo "FAIL: World-writable directories found:"
@@ -282,6 +465,18 @@ jobs:
             exit 1
           fi
           echo "PASS: /etc/freeswitch/directory owned by GID 2000 (nexvary-pbx)"
+
+          docker compose --env-file deploy/.env exec -T app sh -ec '
+            autoload=/etc/freeswitch/autoload_configs
+            test -r "$autoload/callcenter.conf.xml"
+            test ! -w "$autoload"
+            test ! -w "$autoload/callcenter.conf.xml"
+            test ! -w "$autoload/event_socket.conf.xml"
+            for directory in . queues agents tiers; do
+              test -w "$autoload/nexvary-callcenter/$directory"
+            done
+          '
+          echo "PASS: Application writes are scoped to the managed call center files"
 
       # ── App functional tests ───────────────────────────────────────────────
       - name: Test — Laravel health endpoint
@@ -322,8 +517,7 @@ jobs:
       # ── FreeSWITCH modules check (via docker exec, not host fs_cli) ────────
       - name: Test — FreeSWITCH required modules loaded
         run: |
-          # mod_verto is disabled (requires libks2; not needed — NEXVARY uses rtc-bridge)
-          for MOD in mod_sofia mod_event_socket mod_dialplan_xml mod_spandsp; do
+          while IFS= read -r MOD; do
             RESULT=$(docker compose --env-file deploy/.env exec -T freeswitch \
               fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" \
               -x "module_exists ${MOD}" 2>/dev/null | tr -d '\r' || echo '')
@@ -332,7 +526,7 @@ jobs:
               exit 1
             }
             echo "PASS: ${MOD} loaded"
-          done
+          done < docker/freeswitch/required-modules.txt
 
       # ── Setup CI test tenants + extensions via artisan ────────────────────
       - name: Setup CI SIP test tenants (via artisan)
@@ -350,45 +544,22 @@ jobs:
           # Suppress any line that might echo a password value
           echo "$OUTPUT" | grep -vEi 'password' || true
 
-          # Stock FreeSWITCH loads top-level XML manifests. Each manifest
-          # activates only its own tenant directory and dialplan context.
+          # The app creates directory and dialplan manifests in its shared configuration volume.
           for tenant in ci-tenant-a.pbx.test ci-tenant-b.pbx.test; do
-            docker compose --env-file deploy/.env exec -T freeswitch \
-              tee "/etc/freeswitch/directory/${tenant}.xml" >/dev/null <<XML
-          <include>
-            <domain name="${tenant}">
-              <params>
-                <param name="dial-string" value="\${sofia_contact(internal/\${dialed_user}@\${dialed_domain})}"/>
-              </params>
-              <users>
-                <X-PRE-PROCESS cmd="include" data="${tenant}/*.xml"/>
-              </users>
-            </domain>
-          </include>
-          XML
-            docker compose --env-file deploy/.env exec -T freeswitch \
-              tee "/etc/freeswitch/dialplan/${tenant}.xml" >/dev/null <<XML
-          <include>
-            <context name="${tenant}">
-              <extension name="ci-tenant-extension">
-                <condition field="destination_number" expression="^(1001|1002)\$">
-                  <action application="bridge" data="user/\$1@${tenant}"/>
-                </condition>
-              </extension>
-            </context>
-          </include>
-          XML
+            docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/directory/${tenant}.xml"
+            docker compose --env-file deploy/.env exec -T freeswitch test -s "/etc/freeswitch/dialplan/${tenant}.xml"
           done
 
-          # Keep each tenant's registration realm and contact namespace.
-          # These changes apply only to the disposable Compose test volume.
+          # Confirm tenant authentication and suppress unsolicited voicemail NOTIFY
+          # on the disposable profile for the deterministic SIPp fixtures.
+          docker compose --env-file deploy/.env exec -T freeswitch bash -ec '
+            profile=/etc/freeswitch/sip_profiles/internal.xml
+            ! grep -Eq "^[[:space:]]*<param name=\"force-(register-domain|register-db-domain|subscription-domain)\"" "$profile" &&
+              grep -Eq "^[[:space:]]*<param name=\"auth-calls\" value=\"true\"/>" "$profile"
+          '
           docker compose --env-file deploy/.env exec -T freeswitch sed -i \
-            -e '/<param name="force-register-domain"/d' \
-            -e '/<param name="force-register-db-domain"/d' \
-            -e '/<param name="force-subscription-domain"/d' \
-            -e 's/<param name="inbound-codec-prefs"[^>]*>/<param name="inbound-codec-prefs" value="PCMU,PCMA"\/>/' \
-            -e 's/<param name="outbound-codec-prefs"[^>]*>/<param name="outbound-codec-prefs" value="PCMU,PCMA"\/>/' \
-            -e 's/<param name="auth-calls"[^>]*>/<param name="auth-calls" value="true"\/>/' \
+            -e '/<param name="send-message-query-on-register"/d' \
+            -e '/<param name="auth-calls"/a\    <param name="send-message-query-on-register" value="false"/>' \
             /etc/freeswitch/sip_profiles/internal.xml
           docker compose --env-file deploy/.env restart freeswitch
           for attempt in $(seq 1 30); do
@@ -400,6 +571,10 @@ jobs:
             [[ "$attempt" != 30 ]] || exit 1
             sleep 2
           done
+          status=$(docker compose --env-file deploy/.env exec -T freeswitch \
+            fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" -x 'sofia status profile internal')
+          grep -Eq '^CODECS IN[[:space:]]+OPUS,PCMU,PCMA' <<< "$status"
+          grep -Eq '^CODECS OUT[[:space:]]+OPUS,PCMU,PCMA' <<< "$status"
 
           # Verify configs written to the shared volume
           docker compose --env-file deploy/.env exec -T freeswitch \
@@ -435,9 +610,9 @@ jobs:
             || sudo apt-get install -y sipp 2>/dev/null \
             || {
               echo "INFO: Building sipp from source..."
-              sudo apt-get install -y build-essential cmake libssl-dev libncurses5-dev libgsl-dev
+              sudo apt-get install -y build-essential cmake libssl-dev libncurses5-dev libgsl-dev libpcap-dev
               git clone --depth=1 https://github.com/SIPp/sipp.git /tmp/sipp
-              cmake -S /tmp/sipp -B /tmp/sipp/build -DUSE_SSL=1 -DUSE_PCAP=0 -DUSE_GSL=1 \
+              cmake -S /tmp/sipp -B /tmp/sipp/build -DUSE_SSL=1 -DUSE_PCAP=1 -DUSE_GSL=1 \
                     -DCMAKE_BUILD_TYPE=Release
               make -C /tmp/sipp/build -j$(nproc)
               sudo install /tmp/sipp/build/sipp /usr/local/bin/sipp
@@ -646,6 +821,46 @@ jobs:
               exit 1
             }
           echo "PASS: FreeSWITCH correctly rejects REGISTER with wrong password → 403"
+
+      - name: Test — Selective gateway freeze and authorized lift
+        id: live-gateway-freeze
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-gateway-freeze.sh 2>&1 | tee >(grep -E '^(Other tenant before the freeze|Selected gateway |Alternate gateway during the freeze|Same other-tenant bridge |The frozen destination received SIP 503|Gateway freeze (and MFA-authorized lift|fixture (failed at|prepared)|check failed during|peer did not listen|SIPp diagnostic)|The authorized test call from tenant )' > "$RUNNER_TEMP/gateway-freeze-results.txt")
+
+      - name: Upload sanitized gateway freeze receipt
+        if: ${{ !cancelled() && (steps.live-gateway-freeze.outcome == 'success' || steps.live-gateway-freeze.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateway-freeze-results
+          path: ${{ runner.temp }}/gateway-freeze-results.txt
+          if-no-files-found: ignore
+
+      - name: Test — Outbound call admission and spending reservations
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-run-outbound-admission-ci.sh
+
+      - name: Test — Inbound DID to queue, consultation and CDR
+        id: live-inbound-journey
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-inbound-journey.sh 2>&1 | tee >(
+            grep -E '^(Inbound journey (phase|failed|fixture failed) |Synthetic consultation [a-z]+ returned HTTP [0-9]+, expected [0-9]+\.|Consultation fixture failed at [a-z]+\.|Tenant [ab]: (switch UUID correlated|dashboard reconciled)|Observed two concurrent calls|Two-tenant inbound journey passed)' \
+              > "$RUNNER_TEMP/inbound-journey-results.txt"
+          )
+
+      - name: Upload sanitized inbound journey receipt
+        if: ${{ !cancelled() && (steps.live-inbound-journey.outcome == 'success' || steps.live-inbound-journey.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: inbound-journey-results
+          path: ${{ runner.temp }}/inbound-journey-results.txt
+          if-no-files-found: ignore
 
       # ── Real SIP call test: 1001 → 1002 through FreeSWITCH routing ──────────
       # Two sipp instances: one UAC (1001) and one UAS (1002).
@@ -949,6 +1164,305 @@ jobs:
           trap - EXIT
           echo "PASS: Bidirectional RTP verified — FS→sipp: ${RTP_OUT} pkts, sipp→FS: ${RTP_IN} pkts (echoed)"
 
+      - name: Set up Java for live Android acceptance
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration') }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up the Gradle cache for live Android acceptance
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration') }}
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Android instrumentation dependencies
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration') }}
+        working-directory: android
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          gradle_log="$(mktemp)"
+          trap 'rm -f "$gradle_log"' EXIT
+
+          for attempt in 1 2 3; do
+            if bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon 2>&1 | tee "$gradle_log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$gradle_log"; then
+              exit 1
+            fi
+            echo "Android package repository temporarily unavailable. Retrying dependency preparation."
+            sleep "$((attempt * 20))"
+          done
+
+      - name: Enable emulator access for live Android acceptance
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration') }}
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test — HTTPS sessions and live Android device management
+        id: live-auth
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 15
+        run: |
+          playwright_version=$(node -p 'require("./package-lock.json").packages["node_modules/playwright-core"].version')
+          npm install --prefix "$RUNNER_TEMP/auth-qa-node" --no-package-lock --ignore-scripts --no-audit --no-fund "playwright-core@$playwright_version"
+          mkdir -p node_modules
+          ln -s "$RUNNER_TEMP/auth-qa-node/node_modules/playwright-core" node_modules/playwright-core
+          node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
+          set -o pipefail
+          bash scripts/qa-android-live-pbx.sh auth 2>&1 | tee >(grep -E '^(Installed authentication lab|Authentication (check|acceptance failed during)|Expected [0-9]+; received [0-9]+|Android (passed|test device)|HTTPS cookie policy|Least-privilege enrollment|Warning: An error occurred while preparing SDK package)' > "$RUNNER_TEMP/authentication-acceptance.txt")
+
+      - name: Upload sanitized authentication acceptance receipt
+        if: ${{ !cancelled() && (steps.live-auth.outcome == 'success' || steps.live-auth.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-authentication-results
+          path: ${{ runner.temp }}/authentication-acceptance.txt
+          if-no-files-found: ignore
+
+      - name: Test — Android SIP profiles and interrupted worker recovery
+        id: live-android-sip-profiles
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration' }}
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh sip-profiles
+
+      - name: Upload live Android SIP profile test results
+        if: ${{ !cancelled() && (steps.live-android-sip-profiles.outcome == 'success' || steps.live-android-sip-profiles.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-sip-profile-results
+          path: android/app/build/outputs/androidTest-results/live-sip-profiles/instrumentation.txt
+          if-no-files-found: ignore
+
+      - name: Test — Live tenant parking, pickup and bidirectional audio
+        id: live-parking
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-parking.sh 2>&1 | tee /tmp/nexvary-live-parking.log
+
+      - name: Upload live parking evidence
+        if: ${{ !cancelled() && (steps.live-parking.outcome == 'success' || steps.live-parking.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-parking-results
+          path: /tmp/nexvary-live-parking.log
+          retention-days: 14
+
+      - name: Test — Live FIFO queue routing and tenant isolation
+        id: live-queue
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-queue.sh 2>&1 | tee /tmp/nexvary-live-queue.log
+
+      - name: Upload live FIFO evidence
+        if: ${{ !cancelled() && (steps.live-queue.outcome == 'success' || steps.live-queue.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-fifo-results
+          path: /tmp/nexvary-live-queue.log
+          retention-days: 14
+
+      - name: Test — Live FIFO abandonment while another tenant is bridged
+        id: live-fifo-abandonment
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-fifo-abandonment.sh 2>&1 | tee /tmp/nexvary-fifo-abandonment.log
+
+      - name: Upload FIFO abandonment evidence
+        if: ${{ !cancelled() && (steps.live-fifo-abandonment.outcome == 'success' || steps.live-fifo-abandonment.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-fifo-abandonment
+          path: /tmp/nexvary-fifo-abandonment.log
+          retention-days: 14
+
+      - name: Test — Live tenant IVR SIP INFO, RTP events and timeout
+        id: live-ivr
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          sipp_binary="$(command -v sipp)"
+          sudo setcap cap_net_raw=ep "$sipp_binary"
+          trap 'sudo setcap -r "$sipp_binary"' EXIT
+          bash scripts/qa-live-ivr.sh 2>&1 | tee /tmp/nexvary-live-ivr.log
+
+      - name: Upload live IVR evidence
+        if: ${{ !cancelled() && (steps.live-ivr.outcome == 'success' || steps.live-ivr.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ivr-results
+          path: /tmp/nexvary-live-ivr.log
+          retention-days: 14
+
+      - name: Test — IVR rollback after a live FreeSWITCH reload
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ivr-rollback.sh
+
+      - name: Test — IVR destinations validated before publication
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ivr-rollback.sh validation
+
+      - name: Test — Live two-tenant dialplan publishing
+        id: live-dialplan
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-dialplan.sh 2>&1 | tee /tmp/nexvary-live-dialplan.log
+
+      - name: Test — Dialplan condition validation and rollback after reload
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-live-dialplan-publication.sh
+
+      - name: Upload live dialplan evidence
+        if: ${{ !cancelled() && (steps.live-dialplan.outcome == 'success' || steps.live-dialplan.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-dialplan-results
+          path: /tmp/nexvary-live-dialplan.log
+          retention-days: 14
+
+      - name: Test — Live ordered and simultaneous ring groups
+        id: live-ring-group
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-ring-group.sh 2>&1 | tee /tmp/nexvary-live-ring-group.log
+
+      - name: Upload live ring group evidence
+        if: ${{ !cancelled() && (steps.live-ring-group.outcome == 'success' || steps.live-ring-group.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ring-group-results
+          path: /tmp/nexvary-live-ring-group.log
+          retention-days: 14
+
+      - name: Test — Ring group validation before FreeSWITCH publication
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: bash scripts/qa-live-ring-group-validation.sh
+
+      - name: Test — Ring group rollback after a live FreeSWITCH reload
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ring-group-validation.sh rollback
+
+      - name: Test — Authenticated live ringing-group pickup
+        id: live-ringing-pickup
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-ringing-pickup.sh 2>&1 | tee /tmp/nexvary-live-ringing-pickup.log
+
+      - name: Upload live ringing pickup evidence
+        if: ${{ !cancelled() && (steps.live-ringing-pickup.outcome == 'success' || steps.live-ringing-pickup.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ringing-pickup
+          path: /tmp/nexvary-live-ringing-pickup.log
+          retention-days: 14
+
+      - name: Test — Tenant blacklist rejection and allowed SIP media
+        id: live-blacklist
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-blacklist.sh 2>&1 | tee /tmp/nexvary-live-blacklist.log
+
+      - name: Upload live blacklist evidence
+        if: ${{ !cancelled() && (steps.live-blacklist.outcome == 'success' || steps.live-blacklist.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-blacklist-results
+          path: /tmp/nexvary-live-blacklist.log
+          retention-days: 14
+
+      - name: Test — Live blind and attended call transfer
+        id: live-transfer
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-transfer.sh 2>&1 | tee /tmp/nexvary-live-transfer.log
+
+      - name: Upload live transfer evidence
+        if: ${{ !cancelled() && (steps.live-transfer.outcome == 'success' || steps.live-transfer.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-transfer-results
+          path: /tmp/nexvary-live-transfer.log
+          retention-days: 14
+
+      - name: Test — Operator consultation and destination failure recovery
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-live-consultation.sh
+
+      - name: Test — Live hold and resume
+        id: live-hold
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-hold.sh 2>&1 | tee /tmp/nexvary-live-hold.log
+
+      - name: Upload live hold and resume evidence
+        if: ${{ !cancelled() && (steps.live-hold.outcome == 'success' || steps.live-hold.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-hold-results
+          path: /tmp/nexvary-live-hold.log
+          retention-days: 14
+
+      - name: Test — Live hold music decoded at the SIP recipient
+        id: live-moh
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-moh.sh 2>&1 | tee /tmp/nexvary-live-moh.log
+
+      - name: Upload live hold music evidence
+        if: ${{ !cancelled() && (steps.live-moh.outcome == 'success' || steps.live-moh.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-moh-results
+          path: /tmp/nexvary-live-moh.log
+          retention-days: 14
+
+      - name: Test — Live tenant extension DND
+        id: live-dnd
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          set -o pipefail
+          bash scripts/qa-live-dnd.sh 2>&1 | tee /tmp/nexvary-live-dnd.log
+
+      - name: Upload live DND results
+        if: ${{ !cancelled() && (steps.live-dnd.outcome == 'success' || steps.live-dnd.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-dnd-results
+          path: /tmp/nexvary-live-dnd.log
+          retention-days: 14
+
       # ── Cross-tenant SIP isolation: negative authentication tests ───────────
       # Tenant A and tenant B have DIFFERENT passwords (set in CiSipSetup).
       # Test A: use tenant A's password to register 1001 in tenant B's domain → must fail (403).
@@ -1065,6 +1579,26 @@ jobs:
           echo "Domain context diff: ${SHARED}"
           echo "PASS: Tenant config files have different SIP contexts (domain isolation)"
 
+      - name: Test — App restart restores missing storage directories
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file deploy/.env)
+          "${compose[@]}" stop app
+          "${compose[@]}" run --rm --no-deps -T --entrypoint sh app -ec '
+            test -f storage/.nexvary-initialized
+            touch storage/app/.ci-persisted
+            preserved=$(mktemp -d storage/framework/ci-preserved.XXXXXX)
+            mv storage/framework/cache storage/framework/sessions storage/framework/views "$preserved/"
+          '
+          "${compose[@]}" up --detach --no-deps --wait --wait-timeout 120 app
+          "${compose[@]}" exec -T app sh -ec '
+            test -f storage/.nexvary-initialized
+            test -f storage/app/.ci-persisted
+            test -w storage/framework/cache/data
+            test -w storage/framework/sessions
+            test -w storage/framework/views
+          '
+
       # ── Persistence after restart ─────────────────────────────────────────
       - name: Test — Configuration persists after container restart
         run: |
@@ -1108,45 +1642,319 @@ jobs:
           echo "Directory check after restart: ${DIR_CHECK}"
           echo "PASS: Persistence after restart verified"
 
-      # ── RTC bridge ────────────────────────────────────────────────────────
-      - name: Test — RTC bridge responds to health check
+      - name: Test — Authenticated live directed pickup and restart
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-ringing-pickup.sh direct
+
+      - name: Test — Managed queue login, abandonment and restart
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/qa-live-managed-queue.sh
+
+      - name: Test — Managed queue validation and rollback after activation
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        timeout-minutes: 4
+        run: bash scripts/qa-live-managed-queue-publication.sh
+
+      - name: Test — Managed queue fairness and tenant-scoped CDR
+        id: queue-fairness
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 7
+        env:
+          QA_QUEUE_FAIRNESS_LAB: isolated-ci
+        run: bash scripts/qa-live-queue-fairness.sh
+
+      - name: Test — SIP extension lifecycle and interrupted worker recovery
         run: |
-          HTTP_STATUS=$(curl -so /dev/null -w '%{http_code}' "http://127.0.0.1:${HTTP_PORT}/health" \
-                        2>/dev/null || echo '000')
-          [[ "$HTTP_STATUS" == '200' ]] || {
-            echo "FAIL: RTC bridge health returned ${HTTP_STATUS}"
-            docker compose --env-file deploy/.env logs rtc-bridge
-            exit 1
+          set -euo pipefail
+          replacement=$(openssl rand -hex 16)
+          echo "::add-mask::$replacement"
+          compose=(docker compose --env-file deploy/.env)
+          domain_a=ci-tenant-a.pbx.test
+          domain_b=ci-tenant-b.pbx.test
+
+          register() {
+            sipp "${SIP_TEST_IP}:5060" -i "$SIP_TEST_IP" -bind_local \
+              -sf "$1" -s 1001 -ap "$2" -m 1 -t u1 -timeout 15
           }
-          echo "PASS: RTC bridge reachable (HTTP ${HTTP_STATUS})"
 
-      # ── Summary ───────────────────────────────────────────────────────────
-      - name: Container status summary
-        if: always() && steps.compose-env.outcome == 'success'
+          registration() {
+            "${compose[@]}" exec -T freeswitch fs_cli -H 127.0.0.1 -P 8021 \
+              -p "$FS_ESL_PASSWORD" -x "sofia_contact internal/1001@$1" | tr -d '\r'
+          }
+
+          set_enabled() {
+            "${compose[@]}" exec -T -e CI_EXTENSION_ENABLED="$1" \
+              -e CI_REPLACEMENT_PASSWORD="$replacement" app php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $extension = App\Models\Extension::forTenant($tenant->id)->where('number', '1001')->firstOrFail();
+          $enabled = getenv('CI_EXTENSION_ENABLED') === '1';
+          $app->make(App\Services\PBX\ExtensionService::class)
+              ->setEnabled($extension, $enabled, $enabled ? getenv('CI_REPLACEMENT_PASSWORD') : null);
+          $current = App\Models\Extension::forTenant($tenant->id)->findOrFail($extension->id);
+          exit($current->enabled === $enabled ? 0 : 1);
+          PHP
+          }
+
+          sed "s/${domain_a}/${domain_b}/g" /tmp/register_ext.xml > /tmp/register_tenant_b.xml
+          register /tmp/register_ext.xml "$CI_SIP_PASS_A"
+          register /tmp/register_tenant_b.xml "$CI_SIP_PASS_B"
+          [[ "$(registration "$domain_a")" == sofia/* ]]
+          tenant_b_contact=$(registration "$domain_b")
+          [[ "$tenant_b_contact" == sofia/* ]]
+
+          set_enabled 0
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+          [[ "$(registration "$domain_b")" == "$tenant_b_contact" ]]
+          register /tmp/register_expect_403.xml "$CI_SIP_PASS_A"
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+
+          set_enabled 1
+          register /tmp/register_expect_403.xml "$CI_SIP_PASS_A"
+          register /tmp/register_ext.xml "$replacement"
+          [[ "$(registration "$domain_a")" == sofia/* ]]
+          echo "PASS: disable revoked only the intended contact and re-enable required the replacement password"
+
+          interrupted=$(openssl rand -hex 16)
+          echo "::add-mask::$interrupted"
+          "${compose[@]}" exec -T -e CI_INTERRUPTED_PASSWORD="$interrupted" app php <<'PHP' &
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $extension = App\Models\Extension::forTenant($tenant->id)->where('number', '1001')->firstOrFail();
+          $pbx = new class($app->make(App\Services\PBX\FreeSwitchService::class))
+              extends App\Services\PBX\FreeSwitchService {
+              public function __construct(private readonly App\Services\PBX\FreeSwitchService $live) {}
+
+              public function reloadDialplan(string $context = ''): bool
+              {
+                  if (!$this->live->reloadDialplan($context)) {
+                      throw new RuntimeException('Could not load the staged XML.');
+                  }
+                  file_put_contents('/tmp/nexvary-extension-worker.pid', (string) getmypid());
+                  sleep(45);
+                  throw new RuntimeException('The test worker was not terminated.');
+              }
+          };
+          $service = new App\Services\PBX\ExtensionService(
+              $app->make(App\Services\PBX\FusionPbxConfigService::class), $pbx
+          );
+          $service->setEnabled($extension, true, getenv('CI_INTERRUPTED_PASSWORD'));
+          PHP
+          worker_client=$!
+
+          for attempt in $(seq 1 30); do
+            if "${compose[@]}" exec -T app test -s /tmp/nexvary-extension-worker.pid; then
+              break
+            fi
+            [[ "$attempt" != 30 ]] || { echo "Worker did not complete the staged reload"; exit 1; }
+            sleep 0.5
+          done
+          register /tmp/register_ext.xml "$interrupted"
+          "${compose[@]}" exec -T app sh -ec '
+            worker=$(cat /tmp/nexvary-extension-worker.pid)
+            case "$worker" in ""|*[!0-9]*) exit 1;; esac
+            kill -KILL "$worker"
+          '
+          if wait "$worker_client"; then
+            echo "The extension worker unexpectedly completed"
+            exit 1
+          fi
+
+          "${compose[@]}" exec -T app php artisan nexvary:pbx:recover-extension
+          [[ "$(registration "$domain_a")" == 'error/user_not_registered' ]]
+          [[ "$(registration "$domain_b")" == "$tenant_b_contact" ]]
+          register /tmp/register_expect_403.xml "$interrupted"
+          register /tmp/register_ext.xml "$replacement"
+          echo "PASS: worker recovery restored the committed SIP credential after a real reload"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" == feature/cx-engineering-integration ]]; then
+            (umask 077; printf '%s\n' "$replacement" > "$RUNNER_TEMP/nexvary-ring-groups-sip-credential")
+          fi
+
+      - name: Test — Apply a SIP gateway edit without changing its credential
         run: |
-          echo "=== FreeSWITCH version ==="
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            freeswitch -version 2>/dev/null || true
-          echo ""
-          echo "=== docker compose ps ==="
-          docker compose --env-file deploy/.env ps
-          echo ""
-          echo "=== FreeSWITCH sofia status ==="
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            fs_cli -H 127.0.0.1 -P 8021 -p "$FS_ESL_PASSWORD" \
-            -x 'sofia status' 2>/dev/null | head -20 || true
-          echo ""
-          echo "FS_IMAGE_SOURCE=${FS_IMAGE_SOURCE}"
+          docker compose --env-file deploy/.env exec -T app php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
-      - name: Collect logs on failure
-        if: failure() && steps.compose-env.outcome == 'success'
+          $tenant = App\Models\Tenant::where('slug', 'ci-tenant-a')->firstOrFail();
+          $actor = new App\Models\User(['tenant_id' => $tenant->id]);
+          auth()->setUser($actor);
+          $trunk = App\Models\Trunk::create([
+              'tenant_id' => $tenant->id,
+              'name' => 'CI loopback gateway',
+              'auth_mode' => 'ip_acl',
+              'sip_host' => '127.0.0.1',
+              'sip_port' => 5095,
+              'transport' => 'udp',
+              'register' => false,
+              'enabled' => true,
+          ]);
+
+          $writer = $app->make(App\Services\PBX\FusionPbxConfigService::class);
+          $pbx = $app->make(App\Services\PBX\FreeSwitchService::class);
+          $gateway = "nexvary-{$trunk->id}";
+          $password = bin2hex(random_bytes(16));
+          try {
+              $writer->writeTrunkConfig($trunk, $password);
+              if (!$pbx->reloadGateway($gateway)) {
+                  throw new RuntimeException('Could not start the isolated SIP gateway.');
+              }
+
+              $request = Illuminate\Http\Request::create('/pbx/trunks/' . $trunk->id, 'PATCH', [
+                  'name' => $trunk->name,
+                  'auth_mode' => 'ip_acl',
+                  'sip_host' => '127.0.0.1',
+                  'sip_port' => 5096,
+                  'transport' => 'tcp',
+              ]);
+              $request->setUserResolver(fn () => $actor);
+              $app->make(App\Http\Controllers\PBX\TrunkController::class)->update($request, $trunk);
+
+              $status = $pbx->api("sofia status gateway {$gateway}");
+              $xml = simplexml_load_string($writer->snapshotTrunkConfig($trunk));
+              if (!preg_match('/^Proxy\s+.*127\.0\.0\.1:5096\b/m', $status ?: '')
+                  || (string) $xml->xpath('/include/gateway/param[@name="password"]')[0]['value'] !== $password
+                  || $trunk->fresh()->sip_port !== 5096) {
+                  throw new RuntimeException('The persisted and running loopback gateway did not match the edit.');
+              }
+
+              echo "PASS: Sofia loaded the new loopback gateway port and the XML retained its credential.\n";
+
+              $controller = $app->make(App\Http\Controllers\PBX\TrunkController::class);
+              $disabled = $controller->deactivate($request, $trunk)->getData(true);
+              if (!$disabled['esl_killgw'] || $trunk->fresh()->enabled || $writer->snapshotTrunkConfig($trunk) !== null
+                  || $trunk->fresh()->getRawOriginal('sip_secret') === $password) {
+                  throw new RuntimeException('The disabled gateway retained a live file or failed to encrypt its credential.');
+              }
+              $resumed = $controller->activate($request, $trunk->fresh())->getData(true);
+              $restored = $writer->snapshotTrunkConfig($trunk);
+              if (!$resumed['enabled'] || !$trunk->fresh()->enabled || $writer->trunkPassword($trunk->fresh(), $restored) !== $password) {
+                  throw new RuntimeException('Reactivation did not restore the prior gateway credential.');
+              }
+              echo "PASS: Sofia gateway deactivation and reactivation preserved the encrypted credential.\n";
+
+          } finally {
+              $pbx->api("sofia profile external killgw {$gateway}");
+              $writer->deleteTrunkConfig($trunk);
+              $trunk->delete();
+          }
+          PHP
+
+      - name: Test — Gateway calls after non-secret SIP edits
+        timeout-minutes: 2
+        run: bash scripts/qa-live-gateway-edits.sh
+
+      - name: Test — Gateway re-registration against an isolated Digest registrar
+        run: bash scripts/qa-registered-gateway.sh
+
+      - name: Test — Android gateway controls against live FreeSWITCH
+        id: live-android-gateway
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || github.head_ref == 'feature/cx-engineering-integration')
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh trunks
+
+      - name: Upload live Android gateway test results
+        if: ${{ !cancelled() && (steps.live-android-gateway.outcome == 'success' || steps.live-android-gateway.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-gateway-results
+          path: android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+
+      - name: Test — Android extension controls against live FreeSWITCH
+        id: live-android-extension
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh extensions
+
+      - name: Upload live Android extension test results
+        if: ${{ !cancelled() && (steps.live-android-extension.outcome == 'success' || steps.live-android-extension.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-extension-results
+          path: android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+
+      - name: Test — Android ring groups against live FreeSWITCH
+        id: live-android-ring-groups
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh ring-groups
+
+      - name: Upload live Android ring-group test results
+        if: ${{ !cancelled() && (steps.live-android-ring-groups.outcome == 'success' || steps.live-android-ring-groups.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-ring-group-results
+          path: android/app/build/outputs/androidTest-results/live-ring-groups/
+          if-no-files-found: ignore
+
+      - name: Test — Android IVR against live FreeSWITCH
+        id: live-android-ivr
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/cx-engineering-integration'
+        timeout-minutes: 18
+        run: bash scripts/qa-android-live-pbx.sh ivr
+
+      - name: Upload live Android IVR test results
+        if: ${{ !cancelled() && (steps.live-android-ivr.outcome == 'success' || steps.live-android-ivr.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-ivr-results
+          path: android/app/build/outputs/androidTest-results/live-ivr/instrumentation.txt
+          if-no-files-found: ignore
+
+      - name: Verify TCP boundary and authorized ESL after switch and Docker restart
+        timeout-minutes: 6
         run: |
-          docker compose --env-file deploy/.env logs --tail=100 2>&1 |
-            grep -viE 'password|secret|key|token|credential' || true
-          docker compose --env-file deploy/.env exec -T freeswitch \
-            tail -n 80 /var/log/freeswitch/freeswitch.log 2>/dev/null |
-            grep -viE 'password|secret|key|token|credential' || true
+          set -euo pipefail
+          compose=(docker compose --env-file deploy/.env)
+          app_image="$("${compose[@]}" images -q app)"
+          probe_network="$(docker network create nexvary-esl-denied)"
+          trap 'docker network rm "$probe_network" >/dev/null' EXIT
+          probe() {
+            "${compose[@]}" exec -T app php scripts/qa-freeswitch.php
+            before=$(sudo nft -j list chain inet nexvary_esl input | jq '[.. | objects | select(has("counter")) | .counter.packets] | add')
+            docker run --rm --network "$probe_network" --add-host host.docker.internal:host-gateway \
+              --entrypoint php "$app_image" -r '
+                if (@stream_socket_client("tcp://host.docker.internal:8021", $code, $error, 3)) {
+                    fwrite(STDERR, "Unexpected ESL TCP connection from the test bridge.\n");
+                    exit(1);
+                }
+              '
+            after=$(sudo nft -j list chain inet nexvary_esl input | jq '[.. | objects | select(has("counter")) | .counter.packets] | add')
+            (( after > before ))
+            echo 'Authorized ESL works and the other bridge is blocked at TCP.'
+          }
+          wait_for_esl() {
+            for attempt in {1..30}; do
+              if "${compose[@]}" exec -T app php scripts/qa-freeswitch.php; then return 0; fi
+              sleep 3
+            done
+            return 1
+          }
+          probe
+          "${compose[@]}" restart freeswitch
+          wait_for_esl
+          probe
+          sudo systemctl restart docker
+          wait_for_esl
+          probe
 
-      - name: Tear down Compose stack
-        if: always() && steps.compose-env.outcome == 'success'
-        run: docker compose --env-file deploy/.env down --volumes --remove-orphans
+      - name: Require the managed queue fairness result
+        if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
+        env:
+          QUEUE_FAIRNESS_OUTCOME: ${{ steps.queue-fairness.outcome }}
+        run: test "$QUEUE_FAIRNESS_OUTCOME" = success

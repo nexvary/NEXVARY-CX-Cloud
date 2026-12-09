@@ -8,9 +8,11 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
+    "dev": "node --watch src/index.js",
+    "test": "node --test"
   },
   "dependencies": {
-    "ws": "^8.18"
+    "sip.js": "0.21.2",
+    "ws": "8.23.1"
   }
 }

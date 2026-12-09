@@ -1,22 +1,22 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import {
-    Headphones, Phone, MessageSquare, Users, CreditCard,
-    Video, Bot, Settings, Plus, ChevronRight,
-    Server, Database, Radio, ArrowRight, ArrowLeft,
-} from 'lucide-react';
+import { ChevronRight, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Plus } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
+import { ProductIcon, type ProductIconName } from '@/components/icons/ProductIcon';
 
 interface Trunk { id: string; name: string; host: string; enabled: boolean }
 interface Services { freeswitch: boolean; database: boolean; redis: boolean }
 
 interface Props {
+    fusionPbx?: boolean;
+    organization_selected: boolean;
     stats: {
-        extensions: number; trunks: number; calls_today: number; open_tickets: number;
-        active_calls: number; available_trunks: number; unread_sms: number; today_call_minutes: number;
+        extensions: number | null; trunks: number | null; calls_today: number | null; open_tickets: number | null;
+        active_calls: number | null; available_trunks: number | null; unread_sms: number | null; today_call_minutes: number | null;
     };
     pbx_health: { connected: boolean; version?: string };
-    trunks: Trunk[];
+    trunks: Trunk[] | null;
     services: Services;
 }
 
@@ -29,7 +29,7 @@ const useModules = () => {
             key: 'call_center',
             title: t('nav.call_center'),
             desc: t('dashboard.hub_call_center_desc'),
-            icon: Headphones,
+            icon: 'contactCenter',
             href: '/call-center/live',
             color: 'var(--nx-blue)',
             glow: 'var(--nx-glow-blue-e)',
@@ -39,7 +39,7 @@ const useModules = () => {
             key: 'pbx',
             title: t('nav.pbx'),
             desc: t('dashboard.hub_telephony_desc'),
-            icon: Phone,
+            icon: 'telephony',
             href: '/pbx/extensions',
             color: 'var(--nx-pink)',
             glow: 'var(--nx-glow-pink)',
@@ -49,7 +49,7 @@ const useModules = () => {
             key: 'sms',
             title: t('nav.sms'),
             desc: t('dashboard.hub_messages_desc'),
-            icon: MessageSquare,
+            icon: 'messages',
             href: '/sms',
             color: 'var(--nx-blue)',
             glow: 'var(--nx-glow-blue-e)',
@@ -59,7 +59,7 @@ const useModules = () => {
             key: 'crm',
             title: t('nav.crm'),
             desc: t('dashboard.hub_crm_desc'),
-            icon: Users,
+            icon: 'crm',
             href: '/crm/contacts',
             color: 'var(--nx-pink)',
             glow: 'var(--nx-glow-pink)',
@@ -69,7 +69,7 @@ const useModules = () => {
             key: 'billing',
             title: t('nav.billing'),
             desc: t('dashboard.hub_billing_desc'),
-            icon: CreditCard,
+            icon: 'billing',
             href: '/billing/accounts',
             color: 'var(--nx-green)',
             glow: 'var(--nx-glow-green)',
@@ -79,8 +79,8 @@ const useModules = () => {
             key: 'collaboration',
             title: t('nav.call_center') + ' — WebRTC',
             desc: t('dashboard.hub_collaboration_desc'),
-            icon: Video,
-            href: '/call-center/live',
+            icon: 'video',
+            href: '/rtc/browser',
             color: '#8b5cf6',
             glow: '0 0 20px rgba(139,92,246,0.3)',
             muted: 'rgba(139,92,246,0.12)',
@@ -89,7 +89,7 @@ const useModules = () => {
             key: 'voice_ai',
             title: t('nav.voice_ai'),
             desc: t('dashboard.hub_voice_ai_desc'),
-            icon: Bot,
+            icon: 'voiceAi',
             href: '/voice-ai',
             color: 'var(--nx-pink)',
             glow: 'var(--nx-glow-pink)',
@@ -99,13 +99,13 @@ const useModules = () => {
             key: 'settings',
             title: t('nav.settings'),
             desc: t('dashboard.hub_system_desc'),
-            icon: Settings,
+            icon: 'settings',
             href: '/settings/server',
             color: 'var(--nx-blue)',
             glow: 'var(--nx-glow-blue-e)',
             muted: 'var(--nx-blue-muted)',
         },
-    ];
+    ] as const;
 };
 
 // ── Dot status indicator ──────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ const StatusDot: React.FC<{ ok: boolean }> = ({ ok }) => (
 
 // ── SIP Gateways Panel ────────────────────────────────────────────────────────
 
-const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, services }) => {
+const SipPanel: React.FC<{ trunks: Trunk[] | null; services: Services }> = ({ trunks, services }) => {
     const { t, i18n } = useTranslation();
     const isRtl = i18n.dir() === 'rtl';
     const NavArrow = isRtl ? ArrowLeft : ArrowRight;
@@ -148,7 +148,11 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
                     </Link>
                 </div>
 
-                {trunks.length === 0 ? (
+                {trunks === null ? (
+                    <p className="px-4 py-6 text-center text-xs" style={{ color: 'var(--nx-text-muted)' }}>
+                        {t('dashboard.service_unavailable')}
+                    </p>
+                ) : trunks.length === 0 ? (
                     <div className="px-4 py-6 text-center text-xs" style={{ color: 'var(--nx-text-muted)' }}>
                         {t('dashboard.not_configured')}
                     </div>
@@ -182,8 +186,8 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
                 {/* Quick nav */}
                 <div className="border-t" style={{ borderColor: 'var(--nx-border)' }}>
                     {[
-                        { label: t('dashboard.inbound_numbers'), href: '/pbx/dids' },
-                        { label: t('dashboard.outbound_routes_link'), href: '/pbx/outbound-routes' },
+                        { label: t('dashboard.inbound_numbers'), href: '/pbx/dids', icon: 'inbound' as const },
+                        { label: t('dashboard.outbound_routes_link'), href: '/pbx/outbound-routes', icon: 'outbound' as const },
                     ].map(item => (
                         <Link
                             key={item.href}
@@ -191,7 +195,7 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
                             className="flex items-center justify-between px-4 py-2 text-xs transition-colors hover:bg-nx-card"
                             style={{ color: 'var(--nx-text-secondary)', borderBottom: '1px solid var(--nx-border)' }}
                         >
-                            <span>{item.label}</span>
+                            <span className="flex items-center gap-1.5"><ProductIcon name={item.icon} size={16} />{item.label}</span>
                             <NavArrow className="w-3 h-3" />
                         </Link>
                     ))}
@@ -209,19 +213,22 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
                     </span>
                 </div>
                 <div className="p-4 flex flex-col gap-3">
-                    {[
-                        { icon: Radio, label: 'FreeSWITCH', ok: services.freeswitch },
-                        { icon: Database, label: 'PostgreSQL', ok: services.database },
-                        { icon: Server, label: 'Redis', ok: services.redis },
-                    ].map(({ icon: Icon, label, ok }) => (
+                    {([
+                        { icon: 'telephony', label: 'FreeSWITCH', ok: services.freeswitch },
+                        { icon: 'database', label: 'PostgreSQL', ok: services.database },
+                        { icon: 'memory', label: 'Redis', ok: services.redis },
+                    ] satisfies { icon: ProductIconName; label: string; ok: boolean }[]).map(({ icon, label, ok }) => (
                         <div key={label} className="flex items-center gap-3">
                             <div
                                 className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                                 style={{ background: ok ? 'var(--nx-green-muted)' : 'rgba(224,32,32,0.1)' }}
                             >
-                                <Icon className="w-4 h-4" style={{ color: ok ? 'var(--nx-green)' : 'var(--nx-error)' }} />
+                                <ProductIcon name={icon} size={18} />
                             </div>
                             <span className="flex-1 text-sm" style={{ color: 'var(--nx-text-primary)' }}>{label}</span>
+                            <span className="text-xs" style={{ color: 'var(--nx-text-secondary)' }}>
+                                {t(ok ? 'dashboard.service_available' : 'dashboard.service_unavailable')}
+                            </span>
                             <StatusDot ok={ok} />
                         </div>
                     ))}
@@ -234,9 +241,9 @@ const SipPanel: React.FC<{ trunks: Trunk[]; services: Services }> = ({ trunks, s
 // ── Module Card ───────────────────────────────────────────────────────────────
 
 const ModuleCard: React.FC<{
-    title: string; desc: string; icon: React.ElementType;
+    title: string; desc: string; icon: ProductIconName;
     href: string; color: string; glow?: string; muted: string;
-}> = ({ title, desc, icon: Icon, href, color, muted }) => (
+}> = ({ title, desc, icon, href, color, muted }) => (
     <Link
         href={href}
         className="nx-card group relative overflow-hidden flex items-center gap-4 p-4 transition-all hover:scale-[1.02]"
@@ -260,7 +267,7 @@ const ModuleCard: React.FC<{
             className="relative z-10 shrink-0 w-11 h-11 rounded-xl flex items-center justify-center transition-all group-hover:scale-110"
             style={{ background: muted, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08)` }}
         >
-            <Icon className="w-5 h-5" style={{ color, filter: `drop-shadow(0 0 6px ${color})` }} />
+            <ProductIcon name={icon} />
         </div>
 
         {/* Text */}
@@ -284,41 +291,65 @@ const ModuleCard: React.FC<{
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 
-export default function Dashboard({ stats, pbx_health, trunks = [], services }: Props) {
+export default function Dashboard({ fusionPbx, organization_selected, stats, pbx_health, trunks = [], services }: Props) {
     const { t } = useTranslation();
-    const modules = useModules();
+    const { auth, browserRegistration } = usePage<{
+        auth: { roles?: string[]; tenantAssigned?: boolean }; browserRegistration?: boolean;
+    }>().props;
+    const platform = auth.tenantAssigned === false && (auth.roles ?? []).includes('superadmin');
+    const admin = (auth.roles ?? []).some(role => role === 'admin' || role === 'superadmin');
+    const canManagePbx = !fusionPbx && organization_selected && admin && auth.tenantAssigned !== false;
+    const platformDestinations: Record<string, string> = {
+        pbx: '/admin/extensions', sms: '/admin/sms', crm: '/admin/contacts',
+        billing: '/admin/billing', voice_ai: '/admin/voice', settings: '/settings/server',
+    };
+    const modules = useModules().flatMap(module => {
+        if (platform) {
+            const href = platformDestinations[module.key];
+            return href && !(fusionPbx && module.key === 'pbx') ? [{ ...module, href }] : [];
+        }
+        if (module.key === 'collaboration' && !browserRegistration) return [];
+        if (!admin && ['pbx', 'billing', 'voice_ai', 'settings'].includes(module.key)) return [];
+        if (fusionPbx && ['pbx', 'call_center', 'collaboration'].includes(module.key)) return [];
+        return [module];
+    });
 
     return (
         <AppLayout title={t('dashboard.title')}>
             {/* Platform title */}
             <div className="mx-4 mt-4 mb-5 sm:mx-6 sm:mt-6">
-                <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
+                <h1 className="flex items-center gap-2 text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
+                  <ProductIcon name="dashboard" size={24} />
                     {t('dashboard.platform_title')}
                 </h1>
                 <div className="flex flex-wrap gap-4 mt-2 text-xs" style={{ color: 'var(--nx-text-muted)' }}>
-                    <span>
-                        <span style={{ color: pbx_health.connected ? 'var(--nx-green)' : 'var(--nx-error)' }}>●</span>
-                        {' '}FreeSWITCH{pbx_health.version ? ` ${pbx_health.version}` : ''}
-                    </span>
-                    <span>
-                        <span style={{ color: 'var(--nx-blue)' }}>●</span>
-                        {' '}{stats.active_calls} {t('dashboard.active_calls')}
-                    </span>
+                    {!fusionPbx && <>
+                        <span>
+                            <span style={{ color: pbx_health.connected ? 'var(--nx-green)' : 'var(--nx-error)' }}>●</span>
+                            {' '}FreeSWITCH{pbx_health.version ? ` ${pbx_health.version}` : ''}
+                            {' · '}{t(pbx_health.connected ? 'dashboard.service_available' : 'dashboard.service_unavailable')}
+                        </span>
+                        <span>
+                            <span style={{ color: 'var(--nx-blue)' }}>●</span>
+                            {' '}{t('dashboard.active_calls')} {stats.active_calls ?? t('dashboard.service_unavailable')}
+                        </span>
+                    </>}
+                    <span>{t('dashboard.today_calls')} {stats.calls_today ?? t('dashboard.service_unavailable')}</span>
                     <span>
                         <span style={{ color: 'var(--nx-pink)' }}>●</span>
-                        {' '}{stats.unread_sms} {t('dashboard.unread_sms')}
+                        {' '}{t('dashboard.unread_sms')} {stats.unread_sms ?? t('dashboard.service_unavailable')}
                     </span>
                     <span>
                         <span style={{ color: 'var(--nx-warning)' }}>●</span>
-                        {' '}{stats.open_tickets} {t('dashboard.open_tickets')}
+                        {' '}{t('dashboard.open_tickets')} {stats.open_tickets ?? t('dashboard.service_unavailable')}
                     </span>
                 </div>
             </div>
 
             {/* Two-column body */}
-            <div className="mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 xl:grid-cols-[260px_minmax(0,1fr)]">
+            <div className={`mx-4 mb-6 grid grid-cols-1 items-start gap-4 sm:mx-6 ${canManagePbx ? 'xl:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>
                 {/* LEFT: SIP + Services panel */}
-                <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: true, redis: true }} />
+                {canManagePbx && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
 
                 {/* RIGHT: Module cards grid */}
                 <div data-testid="dashboard-modules" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

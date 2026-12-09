@@ -1,36 +1,41 @@
 import { Head } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
-interface Code { code: string; name: string; description: string }
+interface Code { code: string; key: string }
 
 export default function FeatureCodesIndex({ codes }: { codes: Code[] }) {
+  const { t } = useTranslation();
   return (
-    <AppLayout>
-      <Head title="Feature Codes" />
-      <div className="p-6 max-w-3xl mx-auto space-y-4">
-        <h1 className="text-xl font-semibold text-white">Feature Codes</h1>
-        <p className="text-gray-400 text-sm">Dial these codes from any extension to activate PBX features.</p>
-
-        <div className="nx-card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-white/5 text-gray-400 text-xs uppercase">
-              <tr>
-                <th className="px-4 py-3 text-left">Code</th>
-                <th className="px-4 py-3 text-left">Feature</th>
-                <th className="px-4 py-3 text-left">Description</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {codes.map(c => (
-                <tr key={c.code} className="hover:bg-white/5">
-                  <td className="px-4 py-3 font-mono text-green-400 font-bold">{c.code}</td>
-                  <td className="px-4 py-3 text-white">{c.name}</td>
-                  <td className="px-4 py-3 text-gray-400">{c.description}</td>
+    <AppLayout title={t('nav.feature_codes')}>
+      <Head title={t('nav.feature_codes')} />
+      <header className="nx-page-header">
+        <h1 className="nx-page-title">{t('nav.feature_codes')}</h1>
+        <p className="nx-page-subtitle">{t('feature_codes.intro')}</p>
+      </header>
+      <div className="max-w-3xl space-y-4 p-4 sm:p-6">
+        {codes.length === 0 ? <p role="status" className="text-nx-muted">{t('feature_codes.empty')}</p> : (
+          <div className="nx-card overflow-x-auto" role="region" tabIndex={0} aria-label={t('nav.feature_codes')}>
+            <table className="nx-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('feature_codes.code')}</th>
+                  <th scope="col">{t('feature_codes.feature')}</th>
+                  <th scope="col">{t('feature_codes.description')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {codes.map(code => (
+                  <tr key={code.code}>
+                    <td><bdi dir="ltr" className="font-mono font-semibold">{code.code}</bdi></td>
+                    <td>{t(`feature_codes.${code.key}`)}</td>
+                    <td className="text-nx-secondary">{t(`feature_codes.${code.key}_info`)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </AppLayout>
   );

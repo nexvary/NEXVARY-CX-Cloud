@@ -1,46 +1,54 @@
-import React from 'react';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, GitBranch, Edit, Trash2 } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
+import { Plus, Edit, Trash2 } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
+import PbxDeleteDialog from '@/components/PbxDeleteDialog';
 
-interface Route { id: string; name: string; did?: string; dial_pattern?: string; destination?: string; priority: number; enabled: boolean }
+interface Route { id: string; name: string; did?: string; dial_pattern?: string; destination?: string; trunk?: { name: string } | null; priority: number; enabled: boolean }
 interface Props { type: 'inbound' | 'outbound'; routes: Route[] }
 
-const RoutesIndex: React.FC<Props> = ({ type, routes }) => {
+export default function RoutesIndex({ type, routes }: Props) {
+  const { t } = useTranslation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [selected, setSelected] = useState<Route | null>(null);
   const isInbound = type === 'inbound';
+  const title = t(isInbound ? 'nav.inbound_routes' : 'nav.outbound_routes');
   const prefix = isInbound ? '/pbx/inbound-routes' : '/pbx/outbound-routes';
 
-  const handleDelete = (id: string) => {
-    if (!confirm('Delete this route?')) return;
-    router.delete(`${prefix}/${id}`);
-  };
+  function deleted() {
+    setSelected(null);
+    const options = { only: ['routes'], onFinish: () => heading.current?.focus() };
+    router.reload(options);
+  }
 
   return (
-    <AppLayout title={isInbound ? 'Inbound Routes' : 'Outbound Routes'}>
-      <Head title={isInbound ? 'Inbound Routes' : 'Outbound Routes'} />
-      <div className="p-6 space-y-6">
-        <div className="flex items-center justify-between">
+    <AppLayout title={title}>
+      <Head title={title} />
+      <div className="p-4 sm:p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
-              {isInbound ? 'Inbound Routes' : 'Outbound Routes'}
+            <h1 ref={heading} tabIndex={-1} className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>
+              {title}
             </h1>
-            <p className="text-sm text-nx-muted mt-0.5">{routes.length} routes</p>
+            <p className="text-sm text-nx-muted mt-0.5">{t('pbx_lists.route_count', { count: routes.length })}</p>
           </div>
           <Link href={`${prefix}/create`} className="nx-btn-primary gap-2">
-            <Plus className="w-4 h-4" /> New Route
+            <Plus className="w-4 h-4" /> {t('pbx_lists.route_add')}
           </Link>
         </div>
 
-        <div className="nx-card overflow-hidden">
+        <div className="nx-card overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-nx text-nx-muted text-xs uppercase tracking-wider">
-                <th className="text-start px-4 py-3">Name</th>
-                <th className="text-start px-4 py-3">{isInbound ? 'DID' : 'Dial Pattern'}</th>
-                <th className="text-start px-4 py-3">Destination</th>
-                <th className="text-start px-4 py-3">Priority</th>
-                <th className="text-start px-4 py-3">Status</th>
-                <th className="px-4 py-3" />
+                <th className="text-start px-4 py-3">{t('pbx_lists.name')}</th>
+                <th className="text-start px-4 py-3">{isInbound ? 'DID' : t('pbx_lists.dial_pattern')}</th>
+                <th className="text-start px-4 py-3">{t(isInbound ? 'pbx_lists.destination' : 'nav.trunks')}</th>
+                <th className="text-start px-4 py-3">{t('pbx_lists.priority')}</th>
+                <th className="text-start px-4 py-3">{t('queue_page.status')}</th>
+                <th className="px-4 py-3 text-end">{t('queue_page.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-nx">
@@ -53,21 +61,23 @@ const RoutesIndex: React.FC<Props> = ({ type, routes }) => {
                     </div>
                   </td>
                   <td className="px-4 py-3 font-mono text-nx-muted">
-                    {isInbound ? (route.did || 'Any') : (route.dial_pattern || '—')}
+                    {isInbound ? (route.did || t('pbx_lists.any')) : (route.dial_pattern || '—')}
                   </td>
-                  <td className="px-4 py-3 text-nx-muted">{route.destination || '—'}</td>
+                  <td className="px-4 py-3 text-nx-muted">{(isInbound ? route.destination : route.trunk?.name) || '—'}</td>
                   <td className="px-4 py-3 text-nx-muted">{route.priority}</td>
                   <td className="px-4 py-3">
                     <span className={`nx-badge ${route.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
-                      {route.enabled ? 'Active' : 'Disabled'}
+                      {t(route.enabled ? 'common.enabled' : 'common.disabled')}
                     </span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2 justify-end">
-                      <Link href={`${prefix}/${route.id}/edit`} className="nx-btn-ghost p-1.5">
+                      <Link href={`${prefix}/${route.id}/edit`} className="nx-btn-ghost p-1.5"
+                        aria-label={t('pbx_lists.edit_named', { name: route.name })}>
                         <Edit className="w-4 h-4" />
                       </Link>
-                      <button onClick={() => handleDelete(route.id)} className="nx-btn-ghost p-1.5 text-red-400">
+                      <button type="button" onClick={() => setSelected(route)} className="nx-btn-ghost p-1.5 text-red-400"
+                        aria-label={t('pbx_lists.delete_route', { name: route.name })}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -77,7 +87,7 @@ const RoutesIndex: React.FC<Props> = ({ type, routes }) => {
               {routes.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-nx-muted">
-                    No {isInbound ? 'inbound' : 'outbound'} routes configured.
+                    {t(isInbound ? 'pbx_lists.inbound_empty' : 'pbx_lists.outbound_empty')}
                   </td>
                 </tr>
               )}
@@ -85,8 +95,9 @@ const RoutesIndex: React.FC<Props> = ({ type, routes }) => {
           </table>
         </div>
       </div>
+      {selected && <PbxDeleteDialog url={prefix + '/' + selected.id}
+        title={t('pbx_lists.delete_route', { name: selected.name })}
+        onCancel={() => setSelected(null)} onDeleted={deleted} />}
     </AppLayout>
   );
-};
-
-export default RoutesIndex;
+}

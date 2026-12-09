@@ -58,6 +58,15 @@ it('get() returns the preset for known keys', function () {
     }
 });
 
+it('uses the documented TLS port and account-specific host for Twilio termination', function () {
+    $twilio = SipProviderPresets::get('twilio');
+    foreach (['credential', 'ip_acl'] as $mode) {
+        expect($twilio['defaults'][$mode])
+            ->toMatchArray(['sip_port' => 5061, 'transport' => 'tls', 'register' => false])
+            ->not->toHaveKey('sip_host');
+    }
+});
+
 it('SignalWire preset requires space_name in required_fields', function () {
     $sw = SipProviderPresets::get('signalwire');
     expect($sw['required_fields'])->toContain('space_name');

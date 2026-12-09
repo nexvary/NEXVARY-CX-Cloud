@@ -5,6 +5,24 @@
 
 @import "tailwindcss";
 
+@font-face {
+  font-family: Amiri;
+  src: url('../fonts/amiri/regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: Amiri;
+  src: url('../fonts/amiri/bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 /* ── Design Tokens ─────────────────────────────────────────────────────────── */
 :root {
   /* Backgrounds — deep gloss black */
@@ -42,8 +60,12 @@
   /* Text */
   --nx-text-primary:   #eaecf5;
   --nx-text-secondary: #9497b0;
-  --nx-text-muted:     #5c5f7a;
+  --nx-text-muted:     #858ca8;
   --nx-text-inverse:   #080810;
+  --nx-success-text:   #69ffb0;
+  --nx-danger-text:    #ff8a94;
+  --nx-pink-text:      #ff8cbb;
+  --nx-pink-action:    #ad174d;
 
   /* Status */
   --nx-success:        #00e676;
@@ -96,14 +118,22 @@
 
   --nx-text-primary:   #1a1d2e;
   --nx-text-secondary: #4a4f6a;
-  --nx-text-muted:     #8a8fa8;
+  --nx-text-muted:     #5f647d;
   --nx-text-inverse:   #f0f2f8;
+  --nx-success-text:   #166534;
+  --nx-danger-text:    #991b1b;
+  --nx-pink-text:      #9d174d;
 
   --nx-green-muted:    rgba(0,180,80,0.12);
   --nx-green-glow:     rgba(0,180,80,0.20);
   --nx-glow-green:     0 0 20px rgba(0,180,80,0.25);
   --nx-glow-silver:    0 0 15px rgba(100,120,180,0.10);
 }
+
+[data-nx-theme="day"] .nx-badge-green { color: #166534; }
+[data-nx-theme="day"] .nx-badge-red { color: #991b1b; }
+[data-nx-theme="day"] .nx-badge-yellow { color: #854d0e; }
+[data-nx-theme="day"] .nx-badge-blue { color: #1e40af; }
 
 [data-nx-theme="day"] .nx-app-header {
   background: rgba(240,242,248,0.96);
@@ -131,6 +161,10 @@
   /* RTL support for Arabic/Persian/Urdu */
   html[dir="rtl"] {
     font-family: var(--nx-font-arabic), var(--nx-font-sans);
+  }
+
+  html:lang(ar) {
+    font-family: Amiri, var(--nx-font-sans);
   }
 
   body { background-color: var(--nx-bg-base); color: var(--nx-text-primary); }
@@ -246,7 +280,7 @@
 
   .nx-btn-danger {
     color: #fff;
-    background: var(--nx-error);
+    background: var(--nx-crimson-dark);
     border: 1px solid #dc2626;
   }
 
@@ -306,7 +340,7 @@
     @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
   }
   .nx-badge-green  { background: rgba(34,197,94,0.15); color: #22c55e; }
-  .nx-badge-red    { background: rgba(239,68,68,0.15); color: #ef4444; }
+  .nx-badge-red    { background: rgba(239,68,68,0.15); color: #ff8383; }
   .nx-badge-yellow { background: rgba(245,158,11,0.15); color: #f59e0b; }
   .nx-badge-blue   { background: rgba(59,130,246,0.15); color: #60a5fa; }
   .nx-badge-gray   { background: rgba(100,100,120,0.15); color: var(--nx-text-secondary); }
@@ -331,7 +365,7 @@
   }
   .nx-nav-item.active {
     background: var(--nx-green-muted);
-    color: var(--nx-green);
+    color: var(--nx-success-text);
     border-inline-start: 2px solid var(--nx-green);
   }
   .nx-nav-section {
@@ -472,3 +506,56 @@
 }
 
 .nx-setup-shell select { color-scheme: dark; }
+
+/* Operational text colors follow the active shell theme. */
+#app-main .nx-quiet { color: var(--nx-text-secondary); }
+#app-main .text-red-400 { color: var(--nx-danger-text); }
+#app-main .text-green-400 { color: var(--nx-success-text); }
+#app-main .text-blue-400 { color: #93c5fd; }
+[data-nx-theme="day"] #app-main .text-blue-400 { color: #1d4ed8; }
+
+/* NEXVARY-Design RC.3 component adapters */
+.nx-clock { display: flex; gap: .5rem; align-items: flex-start; }
+.nx-clock > div { display: grid; gap: .125rem; min-width: 0; }
+.nx-clock time { font-variant-numeric: tabular-nums; font-weight: 650; }
+.nx-clock :is(span, small) { font-size: .75rem; color: var(--nx-text-secondary); }
+.nx-clock-server { border-inline-start: 1px solid var(--nx-border); padding-inline-start: .5rem; }
+.nx-design-operations :is(.diagnostic-stack, .nx-update-center) { display: grid; gap: 1rem; }
+.nx-design-operations :is(.diagnostic-modes, .diagnostic-summary, .nx-chart-controls, h2, .developer-details) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .625rem;
+}
+.nx-design-operations :is(.developer-details, .diagnostic-evidence) dt { color: var(--nx-text-secondary); font-size: .875rem; }
+.nx-design-operations .developer-details > div { flex: 1 1 10rem; }
+.nx-design-operations :is(.nx-security-records li, .diagnostic-results li) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between;
+  padding-block: .5rem; border-block-start: 1px solid var(--nx-border);
+}
+.nx-design-operations :is(strong, .diagnostic-select span) { display: inline-flex; align-items: center; gap: .375rem; }
+.nx-design-operations :is(select, .icon-button, .primary-button) {
+  padding: .375rem .625rem; border: 1px solid var(--nx-border); border-radius: .5rem;
+  background: var(--nx-bg-elevated); color: var(--nx-text-primary);
+}
+.nx-design-operations :is(.icon-button, .primary-button) { display: inline-flex; align-items: center; gap: .375rem; }
+.nx-design-operations :is(.icon-button, .primary-button):disabled { opacity: .65; }
+.nx-design-operations .diagnostic-select { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.nx-design-operations .nx-update-notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.nx-design-background {
+  background: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 85%, transparent), var(--nx-bg-base)),
+    url('/images/design/nexvary-night-background-1280.webp') center top / cover fixed;
+}
+[data-nx-theme="day"] .nx-design-background {
+  background-image: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 87%, transparent), var(--nx-bg-base)),
+    url('/images/design/nexvary-day-background-1280.webp');
+}
+@media (max-width: 640px) {
+  .nx-design-background { background-attachment: scroll; background-size: auto 520px; background-repeat: no-repeat; }
+  .nx-design-background {
+    background-image: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 85%, transparent), var(--nx-bg-base)),
+      url('/images/design/nexvary-night-background-768.webp');
+  }
+  [data-nx-theme="day"] .nx-design-background {
+    background-image: linear-gradient(color-mix(in srgb, var(--nx-bg-base) 87%, transparent), var(--nx-bg-base)),
+      url('/images/design/nexvary-day-background-768.webp');
+  }
+}

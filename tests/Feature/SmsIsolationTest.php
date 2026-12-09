@@ -116,6 +116,17 @@ function statusPayload(string $eventType, string $messageId): array
     ];
 }
 
+function finalizedSmsPayload(string $messageId, string $number, string $status): array
+{
+    $payload = statusPayload('message.finalized', $messageId);
+    $payload['data']['payload']['to'] = [
+        ['phone_number' => '+15550000099', 'status' => 'delivered'],
+        ['phone_number' => $number, 'status' => $status],
+    ];
+
+    return $payload;
+}
+
 // ── Webhook signature verification ───────────────────────────────────────────
 
 it('rejects webhook when webhook_public_key is not configured', function () {
@@ -337,6 +348,91 @@ it('does not overwrite delivered status with a late sent event', function () {
     ]);
 });
 
+it('applies the addressed finalized result once and preserves stronger delivery evidence', function () {
+    $keys = sodium_crypto_sign_keypair();
+    $secretKey = sodium_crypto_sign_secretkey($keys);
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keys))]);
+
+    [$tenant] = makeSmsAdmin();
+    $conversation = SmsConversation::withoutGlobalScopes()->create([
+        'tenant_id' => $tenant->id, 'did_number' => '+10000000004', 'contact_number' => '+15550000004',
+    ]);
+    $message = $conversation->messages()->create([
+        'body' => 'Synthetic outgoing message', 'direction' => 'outbound', 'status' => 'sent',
+        'telnyx_message_id' => Str::uuid(),
+    ]);
+
+    $post = fn (array $payload) => postWebhook($this, buildWebhookRequest($payload, $secretKey));
+    $unconfirmed = finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'delivery_unconfirmed');
+    $post($unconfirmed)->assertOk();
+    expect($message->refresh()->status)->toBe('unconfirmed');
+
+    $failure = finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'delivery_failed');
+    $post($failure)->assertOk();
+    expect($message->refresh()->status)->toBe('failed');
+
+    $changedReplay = $unconfirmed;
+    $changedReplay['data']['payload']['to'][1]['status'] = 'delivered';
+    $post($changedReplay)->assertOk();
+    $post(statusPayload('message.sent', $message->telnyx_message_id))->assertOk();
+    expect($message->refresh()->status)->toBe('failed');
+
+    $delivered = finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'delivered');
+    $post($delivered)->assertOk();
+    $message->refresh();
+    expect($message->status)->toBe('delivered')->and($message->delivered_at)->not->toBeNull();
+    $firstDelivery = $message->delivered_at->toDateTimeString();
+
+    $this->travel(10)->seconds();
+    $post($delivered)->assertOk();
+    $post(finalizedSmsPayload($message->telnyx_message_id, $conversation->contact_number, 'sending_failed'))->assertOk();
+    $post(statusPayload('message.delivered', $message->telnyx_message_id))->assertOk();
+    $message->refresh();
+    expect($message->status)->toBe('delivered')->and($message->delivered_at->toDateTimeString())->toBe($firstDelivery);
+    $this->assertDatabaseCount('telnyx_webhook_receipts', 6);
+});
+
+it('retries finalized events received before the outbound message is saved', function () {
+    $keys = sodium_crypto_sign_keypair();
+    $secretKey = sodium_crypto_sign_secretkey($keys);
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keys))]);
+
+    $messageId = (string) Str::uuid();
+    $payload = finalizedSmsPayload($messageId, '+15550000004', 'delivered');
+    postWebhook($this, buildWebhookRequest($payload, $secretKey))->assertServiceUnavailable();
+    $this->assertDatabaseCount('telnyx_webhook_receipts', 0);
+
+    [$tenant] = makeSmsAdmin();
+    $conversation = SmsConversation::withoutGlobalScopes()->create([
+        'tenant_id' => $tenant->id, 'did_number' => '+10000000004', 'contact_number' => '+15550000004',
+    ]);
+    $message = $conversation->messages()->create([
+        'body' => 'Synthetic outgoing message', 'direction' => 'outbound', 'status' => 'sent',
+        'telnyx_message_id' => $messageId,
+    ]);
+
+    postWebhook($this, buildWebhookRequest($payload, $secretKey))->assertOk();
+    expect($message->refresh()->status)->toBe('delivered');
+    $this->assertDatabaseCount('telnyx_webhook_receipts', 1);
+});
+
+it('keeps a reassigned DID webhook out of the previous tenant conversation', function () {
+    $keys = sodium_crypto_sign_keypair();
+    $secretKey = sodium_crypto_sign_secretkey($keys);
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keys))]);
+
+    [$oldTenant] = makeSmsAdmin();
+    [$currentTenant] = makeSmsAdmin();
+    seedDid('+10000000004', $currentTenant->id);
+    SmsConversation::withoutGlobalScopes()->create([
+        'tenant_id' => $oldTenant->id, 'did_number' => '+10000000004', 'contact_number' => '+15550000004',
+    ]);
+
+    $payload = inboundPayload('+10000000004', '+15550000004');
+    postWebhook($this, buildWebhookRequest($payload, $secretKey))->assertOk();
+    $this->assertDatabaseCount('sms_messages', 0);
+});
+
 // ── Cross-tenant isolation ────────────────────────────────────────────────────
 
 it('prevents tenant A from reading tenant B SMS conversations via show route', function () {
@@ -410,4 +506,220 @@ it('handles a legacy null-tenant conversation without creating a duplicate', fun
         'direction' => 'inbound',
         'body'      => 'Hello',
     ]);
+});
+
+it('composes SMS from an eligible own number and reports the resulting status in the thread', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    [$otherTenant] = makeSmsAdmin();
+    $eligible = '+12025550101';
+    $disabled = '+12025550102';
+    $foreign = '+12025550103';
+    $recipient = '+12025550104';
+    seedDid($eligible, $tenant->id);
+    seedDid($disabled, $tenant->id);
+    seedDid($foreign, $otherTenant->id);
+    DB::table('dids')->where('number', $disabled)->update(['sms_enabled' => false]);
+
+    $this->actingAs($user)->get(route('sms.index'))->assertInertia(fn ($page) => $page
+        ->component('SMS/Index')->where('telnyx_available', false)->has('senders', 0));
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $provider = \Illuminate\Support\Facades\Http::class;
+    $provider::preventStrayRequests();
+    $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::sequence()
+        ->push(['data' => ['id' => (string) Str::uuid()]], 200)
+        ->push(['errors' => [['detail' => 'Synthetic refusal']]], 422)]);
+
+    $this->get(route('sms.index'))->assertInertia(fn ($page) => $page
+        ->where('telnyx_available', true)->where('senders', [$eligible]));
+    foreach ([$disabled, $foreign] as $from) {
+        $this->from(route('sms.index'))->post(route('sms.compose'), [
+            'from' => $from, 'to' => $recipient, 'body' => 'Fixture body',
+        ])->assertSessionHasErrors('from');
+    }
+    $provider::assertNothingSent();
+
+    $submission = ['from' => $eligible, 'to' => $recipient, 'body' => 'Fixture body', 'dispatch_id' => (string) Str::uuid()];
+    $this->post(route('sms.compose'), $submission)->assertRedirect();
+    $this->post(route('sms.compose'), $submission)->assertRedirect();
+    $this->post(route('sms.compose'), array_replace($submission, ['body' => 'Changed body']))
+        ->assertSessionHasErrors('body');
+    $conversation = SmsConversation::query()->where('contact_number', $recipient)->sole();
+    expect($conversation->tenant_id)->toBe($tenant->id);
+    expect($conversation->messages()->count())->toBe(1);
+    expect($conversation->messages()->sole()->status)->toBe('queued');
+    $provider::assertNothingSent();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+
+    $this->get(route('sms.show', $conversation))->assertInertia(fn ($page) => $page
+        ->where('senders', [$eligible])
+        ->where('active_conversation.messages.0.status', 'sent')
+        ->missing('active_conversation.messages.0.telnyx_message_id'));
+
+    $this->post(route('sms.send', $conversation), ['body' => 'Fixture reply'])->assertRedirect();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+
+    $this->get(route('sms.show', $conversation))->assertInertia(fn ($page) => $page
+        ->where('active_conversation.messages.1.status', 'failed')
+        ->missing('active_conversation.messages.1.error_message'));
+    $provider::assertSentCount(2);
+});
+
+it('retries a queued SMS with the same provider key and denies senders disabled before dispatch', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+12025550111';
+    seedDid($from, $tenant->id);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $provider = \Illuminate\Support\Facades\Http::class;
+    $provider::preventStrayRequests();
+    $ref = (string) Str::uuid();
+    $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::sequence()
+        ->push([], 503)
+        ->push(['data' => ['id' => $ref]], 200)]);
+
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550112', 'body' => 'Fixture retry'])
+        ->assertRedirect();
+    $message = SmsMessage::query()->sole();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    expect($message->refresh()->status)->toBe('queued');
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $provider::assertSentCount(1);
+    $this->travel(61)->seconds();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    expect($message->refresh()->status)->toBe('sent')->and($message->telnyx_message_id)->toBe($ref);
+    $provider::assertSentCount(2);
+    expect($provider::recorded()->map(fn ($entry) => $entry[0]->header('Idempotency-Key'))->all())
+        ->toBe([[$message->id], [$message->id]]);
+
+    $this->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550113', 'body' => 'Fixture no send'])
+        ->assertRedirect();
+    DB::table('dids')->where('number', $from)->update(['sms_enabled' => false]);
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $provider::assertSentCount(2);
+    expect(SmsMessage::query()->where('body', 'Fixture no send')->sole()->status)->toBe('failed');
+});
+
+it('applies signed STOP and START in order for the owning sender and recipient', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $sender = '+12025550121';
+    $otherSender = '+12025550122';
+    $recipient = '+12025550123';
+    seedDid($sender, $tenant->id);
+    seedDid($otherSender, $tenant->id);
+    $pair = sodium_crypto_sign_keypair();
+    config([
+        'nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($pair)),
+    ]);
+    $provider = \Illuminate\Support\Facades\Http::class;
+    $provider::preventStrayRequests();
+    $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::response(['data' => ['id' => (string) Str::uuid()]])]);
+    $base = now()->subMinutes(2);
+    $event = function (string $body, ?string $occurredAt) use ($sender, $recipient, $pair) {
+        $payload = inboundPayload($sender, $recipient, $body);
+        $payload['data']['occurred_at'] = $occurredAt;
+
+        return postWebhook($this, buildWebhookRequest($payload, sodium_crypto_sign_secretkey($pair)));
+    };
+
+    $request = ['from' => $sender, 'to' => $recipient, 'body' => 'Before opt-out'];
+    $this->actingAs($user)->post(route('sms.compose'), $request)->assertRedirect();
+    $event(' STOP ', $base->copy()->addSeconds(30)->toIso8601String())->assertOk();
+    $thread = SmsConversation::query()->where('did_number', $sender)->sole();
+    expect($thread->opted_out_at)->not->toBeNull();
+    expect(SmsMessage::query()->where('body', $request['body'])->sole()->status)->toBe('failed');
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $provider::assertNothingSent();
+    $this->get(route('sms.show', $thread))->assertInertia(fn ($page) => $page->has('active_conversation.opted_out_at'));
+    $this->post(route('sms.send', $thread), ['body' => 'Blocked reply'])->assertSessionHasErrors('body');
+    $event('START', null)->assertOk();
+    expect($thread->refresh()->opted_out_at)->not->toBeNull();
+    $this->post(route('sms.compose'), array_replace($request, ['from' => $otherSender]))->assertRedirect();
+
+    $event('START', $base->copy()->addSeconds(60)->toIso8601String())->assertOk();
+    $event('STOP', $base->copy()->addSeconds(20)->toIso8601String())->assertOk();
+    expect($thread->refresh()->opted_out_at)->toBeNull();
+    $this->post(route('sms.send', $thread), ['body' => 'After opt-in'])->assertRedirect();
+    expect(SmsMessage::query()->where('body', 'After opt-in')->sole()->status)->toBe('queued');
+});
+
+it('limits new sends per organization without charging duplicate submissions', function () {
+    [$tenant, $actor] = makeSmsAdmin();
+    [$otherTenant, $otherActor] = makeSmsAdmin();
+    $colleague = User::factory()->create(['tenant_id' => $tenant->id]);
+    $from = '+12025550131';
+    $otherFrom = '+12025550132';
+    seedDid($from, $tenant->id);
+    seedDid($otherFrom, $otherTenant->id);
+    config([
+        'nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.sms_per_tenant_minute' => 1,
+    ]);
+    $api = \Illuminate\Support\Facades\Http::class;
+    $api::preventStrayRequests();
+
+    $first = ['from' => $from, 'to' => '+12025550133', 'body' => 'First', 'dispatch_id' => (string) Str::uuid()];
+    $this->actingAs($actor)->post(route('sms.compose'), $first)->assertRedirect();
+    $this->post(route('sms.compose'), $first)->assertRedirect();
+    expect(SmsMessage::query()->count())->toBe(1);
+
+    $second = array_replace($first, ['to' => '+12025550134', 'dispatch_id' => (string) Str::uuid()]);
+    $this->actingAs($colleague)->post(route('sms.compose'), $second)
+        ->assertSessionHasErrors(['body' => 'sms.rate_limited']);
+    expect(SmsMessage::query()->count())->toBe(1);
+
+    $this->actingAs($otherActor)->post(route('sms.compose'), array_replace($second, ['from' => $otherFrom]))
+        ->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->travel(61)->seconds();
+    $this->actingAs($colleague)->post(route('sms.compose'), $second)
+        ->assertRedirect()->assertSessionDoesntHaveErrors();
+    expect(SmsMessage::query()->count())->toBe(3);
+    $api::assertNothingSent();
+});
+
+it('lists mobile SMS threads and messages within the authenticated organization', function () {
+    [$tenant, $actor] = makeSmsAdmin();
+    [$foreignTenant] = makeSmsAdmin();
+    $own = SmsConversation::create([
+        'tenant_id' => $tenant->id, 'did_number' => '+12025550141', 'contact_number' => '+12025550142',
+        'status' => 'new', 'last_message_at' => now(),
+    ]);
+    $other = SmsConversation::create([
+        'tenant_id' => $foreignTenant->id, 'did_number' => '+12025550143', 'contact_number' => '+12025550144',
+        'status' => 'new', 'last_message_at' => now(),
+    ]);
+    $own->messages()->create(['body' => 'My synthetic message', 'direction' => 'inbound', 'status' => 'received']);
+    $other->messages()->create(['body' => 'Other synthetic message', 'direction' => 'inbound', 'status' => 'received']);
+
+    $this->getJson('/api/mobile/v1/sms')->assertUnauthorized();
+    $token = $actor->createToken('Fixture inbox', ['mobile'])->plainTextToken;
+    $this->withToken($token)->getJson('/api/mobile/v1/status?include=details')
+        ->assertOk()->assertJsonPath('capabilities.sms_inbox', true);
+    $this->getJson('/api/mobile/v1/sms?per_page=0')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $own->id)->assertJsonPath('current_page', 1);
+    $this->getJson('/api/mobile/v1/sms/'.$own->id)->assertOk()
+        ->assertJsonPath('conversation.id', $own->id)->assertJsonCount(1, 'messages')
+        ->assertJsonPath('messages.0.body', 'My synthetic message');
+    $this->getJson('/api/mobile/v1/sms/'.$other->id)->assertNotFound();
+});
+
+it('links inbound and outgoing conversations only to the unique eligible contact in the same organization', function () {
+    [$tenant, $actor] = makeSmsAdmin();
+    [$foreign] = makeSmsAdmin();
+    $number = '+12025550181';
+    $own = \App\Models\Contact::create(['tenant_id' => $tenant->id, 'name' => 'Own fixture', 'phone' => $number]);
+    \App\Models\Contact::create(['tenant_id' => $foreign->id, 'name' => 'Foreign fixture', 'phone' => $number]);
+    $inbound = '+12025550182';
+    $outbound = '+12025550183';
+    seedDid($inbound, $tenant->id);
+    seedDid($outbound, $tenant->id);
+    $keyPair = sodium_crypto_sign_keypair();
+    config([
+        'nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($keyPair)),
+    ]);
+    postWebhook($this, buildWebhookRequest(inboundPayload($inbound, $number), sodium_crypto_sign_secretkey($keyPair)))->assertOk();
+    $this->actingAs($actor)->post(route('sms.compose'), ['from' => $outbound, 'to' => $number, 'body' => 'Queued fixture'])
+        ->assertRedirect();
+    expect(SmsConversation::forTenant($tenant->id)->where('contact_number', $number)->pluck('contact_id')->all())
+        ->toBe([$own->id, $own->id]);
 });

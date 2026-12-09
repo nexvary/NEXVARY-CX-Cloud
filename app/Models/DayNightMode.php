@@ -20,4 +20,15 @@ class DayNightMode extends Model
     protected $casts = [
         'enabled' => 'boolean',
     ];
+
+    public function hasDestinations(): bool
+    {
+        return filled($this->day_destination) && filled($this->night_destination);
+    }
+
+    public function scopeRoutable($query)
+    {
+        return $query->where('enabled', true)->whereNotNull('day_destination')->whereNotNull('night_destination')
+            ->where('day_destination', '!=', '')->where('night_destination', '!=', '');
+    }
 }

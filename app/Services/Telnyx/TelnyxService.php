@@ -88,13 +88,19 @@ class TelnyxService
         return $response->json('data', []);
     }
 
+    public function dispatchScope(): string
+    {
+        return hash_hmac('sha256', 'nexvary-sms-dispatch', $this->apiKey);
+    }
+
     // ── SMS Outbound ──────────────────────────────────────────────────────────
 
     public function sendSms(
         string $from,
         string $to,
         string $text,
-        ?string $messagingProfileId = null
+        ?string $messagingProfileId = null,
+        ?string $idempotencyKey = null,
     ): array {
         $payload = [
             'from' => $from,
@@ -106,11 +112,15 @@ class TelnyxService
             $payload['messaging_profile_id'] = $messagingProfileId;
         }
 
-        $response = $this->post('/messages', $payload);
+        $headers = $idempotencyKey === null ? [] : ['Idempotency-Key' => $idempotencyKey];
+        $response = $this->post('/messages', $payload, $headers);
         $data = $response->json('data', []);
+        $retryAfter = $response->header('Retry-After');
 
         return [
             'success'    => $response->successful(),
+            'http_status' => $response->status(),
+            'retry_after' => is_string($retryAfter) && ctype_digit($retryAfter) ? min((int) $retryAfter, 86400) : null,
             'message_id' => $data['id'] ?? null,
             'status'     => $data['to'][0]['status'] ?? 'unknown',
             'parts'      => $data['parts'] ?? 1,
@@ -172,9 +182,10 @@ class TelnyxService
             ->get(self::API_BASE . $path);
     }
 
-    private function post(string $path, array $data): \Illuminate\Http\Client\Response
+    private function post(string $path, array $data, array $headers = []): \Illuminate\Http\Client\Response
     {
         return Http::withToken($this->apiKey)
+            ->withHeaders($headers)
             ->timeout(15)
             ->post(self::API_BASE . $path, $data);
     }

@@ -67,7 +67,7 @@ nx_detect_os() {
       NX_PKG_MGR='apt'
       case "$NX_OS_VERSION" in
         24.04) NX_OS_CODENAME='noble';    NX_SUPPORTED='yes' ;;
-        22.04) NX_OS_CODENAME='jammy';    NX_SUPPORTED='yes' ;;
+        22.04) NX_OS_CODENAME='jammy';    NX_SUPPORTED='partial' ;;
         *)
           NX_SUPPORTED='partial'
           nx_warn "Ubuntu $NX_OS_VERSION is not an explicitly tested release."
@@ -259,60 +259,183 @@ nx_check_upgrade_safety() {
   fi
 }
 
-nx_backup_config_before_upgrade() {
-  # Create a timestamped backup of key config files before an upgrade.
-  # Backup is written to /var/backups/nexvary/pre-upgrade-<timestamp>/.
-  local ts
-  ts="$(date +%Y%m%d-%H%M%S)"
-  local backup_dir="/var/backups/nexvary/pre-upgrade-${ts}"
-  mkdir -p "$backup_dir"
-
-  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
-
-  for f in '.env' 'storage/app/freeswitch-conf' 'storage/app/backups'; do
-    local src="${app_dir}/${f}"
-    if [[ -e "$src" ]]; then
-      cp -a "$src" "${backup_dir}/" 2>/dev/null || true
-    fi
+nx_copy_upgrade_configuration() {
+  local source_dir="$1" destination_dir="$2" relative source_path destination_path
+  for relative in '.env' 'storage/installation-settings' 'storage/app/freeswitch-conf' 'storage/app/backups'; do
+    source_path="${source_dir}/${relative}"
+    destination_path="${destination_dir}/${relative}"
+    [[ -e "$source_path" || -L "$source_path" ]] || continue
+    mkdir -p -- "$(dirname -- "$destination_path")" || return 1
+    cp -aT -- "$source_path" "$destination_path" || return 1
   done
+}
 
-  # Back up FreeSWITCH config dir if present
-  if [[ -d /etc/freeswitch ]]; then
-    tar -czf "${backup_dir}/freeswitch-conf.tar.gz" /etc/freeswitch 2>/dev/null || true
+nx_upgrade_freeswitch_configuration() {
+  local configured=''
+  if [[ -r /etc/nexvary/freeswitch.conf ]]; then
+    configured=$(sed -n 's/^FREESWITCH_CONF_DIR=//p' /etc/nexvary/freeswitch.conf | head -n 1)
+  fi
+  case "$configured" in
+    /etc/freeswitch|/usr/local/freeswitch/conf)
+      printf '%s\n' "$configured"
+      ;;
+    *)
+      if [[ -d /usr/local/freeswitch/conf && ! -d /etc/freeswitch ]]; then
+        printf '%s\n' /usr/local/freeswitch/conf
+      else
+        printf '%s\n' /etc/freeswitch
+      fi
+      ;;
+  esac
+}
+
+nx_managed_pbx_directories() {
+  printf '%s\n' directory dialplan dialplan/public sip_profiles/external ivr_menus
+}
+
+nx_allow_pbx_group_traversal() {
+  local directory
+  for directory in "$@"; do
+    if runuser -u "${NX_APP_USER:-nexvary}" -- test -x "$directory"; then
+      continue
+    fi
+    [[ -d "$directory" && ! -L "$directory" ]] ||
+      nx_fatal "The managed FreeSWITCH ancestor $directory is missing or symbolic."
+    if ! command -v setfacl >/dev/null; then
+      DEBIAN_FRONTEND=noninteractive apt-get -y -q install acl
+    fi
+    setfacl -m g:nexvary-pbx:--x "$directory"
+  done
+}
+
+nx_backup_nginx_tls_paths() {
+  local nginx_config="$1" certificate resolved
+  [[ -r "$nginx_config" ]] || return 0
+
+  while IFS= read -r certificate; do
+    case "$certificate" in
+      /etc/letsencrypt/live/*|/etc/ssl/nexvary/*) ;;
+      *) return 1 ;;
+    esac
+    [[ "$(realpath -ms -- "$certificate")" == "$certificate" && -f "$certificate" && -r "$certificate" ]] || return 1
+    resolved=$(realpath -e -- "$certificate") || return 1
+    case "$resolved" in
+      /etc/letsencrypt/live/*|/etc/letsencrypt/archive/*|/etc/ssl/nexvary/*) ;;
+      *) return 1 ;;
+    esac
+
+    printf '%s\n' "$certificate"
+    if [[ "$resolved" != "$certificate" ]]; then
+      printf '%s\n' "$resolved"
+    fi
+  done < <(awk '$1 == "ssl_certificate" || $1 == "ssl_certificate_key" { sub(/;$/, "", $2); print $2 }' "$nginx_config")
+}
+
+nx_dump_native_postgresql() {
+  local app_dir="$1" app_user="$2" destination="$3" target port database
+  # Laravel may override .env with the encrypted settings saved by the wizard.
+  # Resolve the active connection as the application user without printing its credentials.
+  if ! target=$(sudo -u "$app_user" env NX_POSTGRES_APP_DIR="$app_dir" php 2>/dev/null <<'PHP'
+<?php
+if (!chdir(getenv('NX_POSTGRES_APP_DIR'))) {
+    exit(1);
+}
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$config = $app->make('db')->connection()->getConfig();
+if (($config['driver'] ?? null) !== 'pgsql'
+    || !in_array($config['host'] ?? null, ['127.0.0.1', 'localhost', '::1', '/var/run/postgresql'], true)) {
+    exit(1);
+}
+$port = filter_var($config['port'] ?? 5432, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+$database = $config['database'] ?? '';
+if ($port === false || !is_string($database) || !preg_match('/^[a-zA-Z0-9_.-]{1,63}$/D', $database)) {
+    exit(1);
+}
+echo "$port $database\n";
+PHP
+  ) || [[ ! "$target" =~ ^([0-9]{1,5})\ ([a-zA-Z0-9_.-]{1,63})$ ]]; then
+    nx_error "Could not identify the application's local PostgreSQL database. Use the database operator's backup procedure for externally managed PostgreSQL."
+    return 1
+  fi
+  port="${BASH_REMATCH[1]}"
+  database="${BASH_REMATCH[2]}"
+  local connection=(--no-password --host=/var/run/postgresql --port="$port" --username=postgres --dbname="$database")
+  if ! (umask 077; runuser -u postgres -- pg_dump "${connection[@]}" --format=custom --no-owner --no-privileges > "$destination") ||
+    ! pg_restore --list "$destination" >/dev/null; then
+    nx_error "Could not create and validate the PostgreSQL archive."
+    return 1
+  fi
+  runuser -u postgres -- psql "${connection[@]}" --no-psqlrc -Atq -c 'show server_version_num'
+}
+
+nx_backup_config_before_upgrade() {
+  local backup_root="${1:-/var/backups/nexvary}"
+  local fs_config="${2:-$(nx_upgrade_freeswitch_configuration)}"
+  local database_required="${3:-no}"
+  local source_revision="${4:-}"
+  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
+  local stage backup_dir
+
+  [[ -z "$source_revision" || "$source_revision" =~ ^[a-f0-9]{40}$ ]] || return 1
+  if [[ -L "$backup_root" ]] || ! (umask 077; mkdir -p -- "$backup_root") ||
+    [[ ! -O "$backup_root" ]] || ! chmod 0700 -- "$backup_root"; then
+    nx_error "Unable to secure the pre-upgrade backup directory."
+    return 1
   fi
 
-  nx_ok "Pre-upgrade backup written to: ${backup_dir}"
+  stage="$(mktemp -d -- "$backup_root/.pre-upgrade-$(date +%Y%m%d-%H%M%S).XXXXXX")" || return 1
+  backup_dir="${backup_root}/${stage##*/.}"
+  if ! nx_copy_upgrade_configuration "$app_dir" "$stage" ||
+    { [[ -n "$source_revision" ]] && ! printf '%s\n' "$source_revision" > "$stage/source-revision"; } ||
+    { [[ "$database_required" == yes ]] &&
+      ! nx_dump_native_postgresql "$app_dir" "${NX_APP_USER:-nexvary}" "${stage}/database.dump" > "${stage}/postgres-server-version"; } ||
+    { [[ -d "$fs_config" ]] && ! tar -czf "${stage}/freeswitch-conf.tar.gz" -C / -- "${fs_config#/}"; } ||
+    ! (cd "$stage" && find . -type f ! -path './SHA256SUMS' -print0 | sort -z |
+       xargs -0 -r sha256sum > SHA256SUMS) ||
+    ! mv -T -- "$stage" "$backup_dir"; then
+    rm -rf -- "$stage"
+    nx_error "Pre-upgrade backup failed."
+    return 1
+  fi
+
+  nx_ok "Pre-upgrade backup written to: ${backup_dir}" >&2
   printf '%s\n' "$backup_dir"
 }
 
 nx_rollback_config() {
-  # Restore the most recent pre-upgrade backup.
-  # Usage: nx_rollback_config [backup_dir]
   local backup_dir="${1:-}"
+  local backup_root="${2:-/var/backups/nexvary}"
+  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
 
-  if [[ -z "$backup_dir" ]]; then
-    # Find the most recent backup
-    backup_dir="$(find /var/backups/nexvary -maxdepth 1 -name 'pre-upgrade-*' -type d 2>/dev/null | sort | tail -1)"
+  if [[ -z "$backup_dir" && -d "$backup_root" ]]; then
+    backup_dir="$(find "$backup_root" -maxdepth 1 -name 'pre-upgrade-*' -type d | sort | tail -1)" || return 1
   fi
 
-  if [[ -z "$backup_dir" || ! -d "$backup_dir" ]]; then
-    nx_error "No backup directory found for rollback."
+  if [[ -z "$backup_dir" || ! -d "$backup_dir" || -L "$backup_dir" || ! -O "$backup_dir" ]]; then
+    nx_error "No trusted backup directory found for rollback."
+    return 1
+  fi
+
+  if [[ -s "$backup_dir/SHA256SUMS" ]] &&
+      ! (cd "$backup_dir" && sha256sum --check --strict --quiet SHA256SUMS); then
+    nx_error "The pre-upgrade snapshot failed checksum verification."
+    return 1
+  fi
+  if [[ -f "$backup_dir/freeswitch-conf.tar.gz" ]] &&
+      ! tar -tzf "$backup_dir/freeswitch-conf.tar.gz" >/dev/null; then
+    nx_error "The FreeSWITCH archive could not be verified. Configuration was left untouched."
     return 1
   fi
 
   nx_warn "Rolling back configuration from: ${backup_dir}"
-
-  local app_dir="${NX_EXISTING_APP_DIR:-/var/www/nexvary-cx}"
-
-  if [[ -f "${backup_dir}/.env" ]]; then
-    cp "${backup_dir}/.env" "${app_dir}/.env"
-    nx_ok "Restored .env"
+  if ! nx_copy_upgrade_configuration "$backup_dir" "$app_dir" ||
+    { [[ -f "${backup_dir}/freeswitch-conf.tar.gz" ]] &&
+      ! tar -xzf "${backup_dir}/freeswitch-conf.tar.gz" -C /; }; then
+    nx_error "Configuration rollback failed. Review the backup and target before restarting services."
+    return 1
   fi
 
-  if [[ -f "${backup_dir}/freeswitch-conf.tar.gz" ]]; then
-    tar -xzf "${backup_dir}/freeswitch-conf.tar.gz" -C / 2>/dev/null || true
-    nx_ok "Restored FreeSWITCH config"
-  fi
-
-  nx_ok "Rollback complete. Review the application state before restarting services."
+  nx_ok "Configuration restored. Review database and service state before restarting."
 }

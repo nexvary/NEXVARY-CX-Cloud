@@ -1,0 +1,150 @@
+<?php
+
+use App\Models\CallAgent;
+use App\Models\CallQueue;
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\PBX\QueueProvisioningService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+it('assigns only tenant agents and preserves retained membership state', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
+    $first = CallAgent::factory()->create(['tenant_id' => $tenant->id]);
+    $second = CallAgent::factory()->create(['tenant_id' => $tenant->id]);
+    $foreign = CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->times(3);
+    $fields = ['name' => 'Support', 'strategy' => 'ring-all', 'timeout' => 60];
+
+    $this->actingAs($admin)->postJson(route('pbx.queues.store'), $fields + ['agent_ids' => [$foreign->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('agent_ids.0');
+    $this->post(route('pbx.queues.store'), $fields + ['agent_ids' => [$first->id]])
+        ->assertRedirect(route('pbx.queues.index'));
+
+    $queue = CallQueue::where('tenant_id', $tenant->id)->sole();
+    $queue->agents()->updateExistingPivot($first->id, ['status' => 'available', 'priority' => 12]);
+
+    $this->get(route('pbx.queues.edit', $queue))->assertInertia(fn ($page) => $page
+        ->component('PBX/Queues/Form')->has('agents', 2)->where('assignedAgentIds', [$first->id]));
+    $this->patch(route('pbx.queues.update', $queue), $fields + ['agent_ids' => [strtoupper($first->id), $second->id]])
+        ->assertRedirect(route('pbx.queues.index'));
+
+    $this->assertDatabaseHas('call_queue_memberships', [
+        'call_queue_id' => $queue->id, 'call_agent_id' => $first->id, 'tenant_id' => $tenant->id,
+        'status' => 'available', 'priority' => 12,
+    ]);
+    $this->assertDatabaseHas('call_queue_memberships', [
+        'call_queue_id' => $queue->id, 'call_agent_id' => $second->id, 'tenant_id' => $tenant->id,
+        'status' => 'logged_out',
+    ]);
+    $this->patch(route('pbx.queues.update', $queue), $fields + ['agent_ids' => []])
+        ->assertRedirect(route('pbx.queues.index'));
+    expect($queue->agents()->count())->toBe(0);
+});
+
+it('signs in only an eligible assigned agent and rolls back if allocation cannot be applied', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $foreign = Tenant::factory()->create();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
+    $extension = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
+    $agent = CallAgent::factory()->create([
+        'tenant_id' => $tenant->id, 'extension_id' => $extension->id, 'enabled' => true, 'status' => 'available',
+        'skill_level' => 3,
+    ]);
+    $unassigned = CallAgent::factory()->create(['tenant_id' => $tenant->id]);
+    $outside = CallAgent::factory()->create(['tenant_id' => $foreign->id]);
+    $queue = CallQueue::create([
+        'tenant_id' => $tenant->id, 'name' => 'Managed support', 'enabled' => true,
+        'strategy' => CallQueue::MANAGED_STRATEGY, 'minimum_agent_skill' => 4,
+    ]);
+    $queue->agents()->attach($agent->id, ['tenant_id' => $tenant->id]);
+    $provisioning = $this->mock(QueueProvisioningService::class);
+    $provisioning->shouldReceive('provision')->once()->withArgs(fn (CallQueue $target) => $target->is($queue)
+        && $target->agents()->findOrFail($agent->id)->pivot->status === 'available');
+    $provisioning->shouldReceive('provision')->once()->withArgs(fn (CallQueue $target) => $target->is($queue)
+        && $target->agents()->findOrFail($agent->id)->pivot->status === 'logged_out')
+        ->andThrow(new Symfony\Component\HttpKernel\Exception\HttpException(503));
+    $url = fn (CallAgent $member) => route('pbx.queues.agent-availability', [$queue, $member]);
+
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $outsideAdmin = User::factory()->create(['tenant_id' => $foreign->id]);
+    $outsideAdmin->assignRole(Role::findOrCreate('admin', 'web'));
+
+    $this->actingAs($member)->patchJson($url($agent), ['available' => true])->assertForbidden();
+    $this->actingAs($outsideAdmin)->patchJson($url($agent), ['available' => true])->assertNotFound();
+    $this->actingAs($admin);
+    expect($queue->agents()->findOrFail($agent->id)->pivot->status)->toBe('logged_out');
+
+    $this->patch($url($outside), ['available' => true])->assertNotFound();
+    $this->patch($url($unassigned), ['available' => true])->assertNotFound();
+    $this->patchJson($url($agent), ['available' => true])->assertStatus(409);
+    $agent->update(['skill_level' => 4]);
+    $this->patch($url($agent), ['available' => true])->assertRedirect();
+    $this->patchJson($url($agent), ['available' => false])->assertStatus(503);
+    expect($queue->agents()->findOrFail($agent->id)->pivot->status)->toBe('available');
+});
+
+it('keeps platform queue and agent actions within the selected organization', function () {
+    config(['nexvary.installed' => true]);
+    $selected = Tenant::factory()->create();
+    $other = Tenant::factory()->create();
+    $owner = User::factory()->create(['tenant_id' => null])
+        ->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $extension = Extension::factory()->create(['tenant_id' => $selected->id, 'enabled' => true]);
+    $foreignExtension = Extension::factory()->create(['tenant_id' => $other->id, 'enabled' => true]);
+    $foreignAgent = CallAgent::factory()->create(['tenant_id' => $other->id]);
+    $foreignQueue = CallQueue::create([
+        'tenant_id' => $other->id, 'name' => 'Support', 'strategy' => CallQueue::MANAGED_STRATEGY,
+    ]);
+    $queueData = ['name' => 'Support', 'strategy' => CallQueue::MANAGED_STRATEGY, 'enabled' => true];
+    $agentData = ['name' => 'Support agent', 'status' => 'available', 'enabled' => true];
+    $provisioning = $this->mock(QueueProvisioningService::class);
+    $provisioning->shouldReceive('provision')->times(4)
+        ->withArgs(fn (CallQueue $queue) => $queue->tenant_id === $selected->id);
+    $provisioning->shouldReceive('deprovision')->once()
+        ->withArgs(fn (CallQueue $queue) => $queue->tenant_id === $selected->id);
+
+    $this->actingAs($owner)->getJson(route('pbx.queues.index'))->assertForbidden();
+    $this->postJson(route('pbx.agents.store'), $agentData)->assertForbidden();
+    $this->withSession(['admin_selected_tenant_id' => $selected->id]);
+    $this->get(route('pbx.queues.index'))->assertInertia(fn ($page) => $page->has('queues.data', 0));
+    $this->get(route('pbx.agents.index'))->assertInertia(fn ($page) => $page->has('agents.data', 0));
+    $this->get(route('pbx.agents.create'))->assertInertia(fn ($page) => $page
+        ->has('extensions', 1)->where('extensions.0.id', $extension->id));
+
+    foreach (['queues' => $foreignQueue, 'agents' => $foreignAgent] as $resource => $record) {
+        $this->getJson(route("pbx.{$resource}.show", $record))->assertNotFound();
+        $this->getJson(route("pbx.{$resource}.edit", $record))->assertNotFound();
+        $this->patchJson(route("pbx.{$resource}.update", $record), [])->assertNotFound();
+        $this->deleteJson(route("pbx.{$resource}.destroy", $record))->assertNotFound();
+    }
+    $this->postJson(route('pbx.agents.set-status', $foreignAgent), ['status' => 'on_break'])->assertNotFound();
+    $this->postJson(route('pbx.agents.store'), $agentData + ['extension_id' => $foreignExtension->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('extension_id');
+    $this->post(route('pbx.agents.store'), $agentData + ['extension_id' => $extension->id])->assertRedirect();
+    $agent = CallAgent::forTenant($selected->id)->sole();
+    $this->postJson(route('pbx.queues.store'), $queueData + ['agent_ids' => [$foreignAgent->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('agent_ids.0');
+    $this->post(route('pbx.queues.store'), $queueData + ['agent_ids' => [$agent->id]])->assertRedirect();
+    $queue = CallQueue::forTenant($selected->id)->sole();
+    $this->get(route('pbx.queues.edit', $queue))->assertInertia(fn ($page) => $page
+        ->has('agents', 1)->where('assignedAgentIds', [$agent->id])->has('overflowExtensions', 1));
+    $this->patch(route('pbx.queues.update', $queue), $queueData)->assertRedirect();
+    $this->patchJson(route('pbx.queues.agent-availability', [$queue, $foreignAgent]), ['available' => true])
+        ->assertNotFound();
+    $this->patchJson(route('pbx.queues.agent-availability', [$queue, $agent]), ['available' => true])
+        ->assertOk()->assertJsonPath('available', true);
+    $this->postJson(route('pbx.agents.set-status', $agent), ['status' => 'on_break'])->assertOk();
+    $this->deleteJson(route('pbx.queues.destroy', $queue))->assertOk()->assertJsonPath('id', $queue->id);
+    $this->delete(route('pbx.agents.destroy', $agent))->assertRedirect();
+    $this->assertDatabaseHas('call_queues', ['id' => $foreignQueue->id, 'name' => 'Support']);
+    $this->assertDatabaseHas('call_agents', ['id' => $foreignAgent->id, 'status' => $foreignAgent->status]);
+});

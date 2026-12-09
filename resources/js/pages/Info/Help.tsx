@@ -1,6 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
-import { HelpCircle, Search, ChevronDown, Phone, Server, Layers, Users, CreditCard, Shield } from 'lucide-react';
+import { HelpCircle, ChevronDown, Phone, Server, Layers, Users, CreditCard, Shield } from 'lucide-react';
+import { Search } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface FAQ {
@@ -79,9 +81,10 @@ const faqs: FAQ[] = [
 const categories = Array.from(new Set(faqs.map(f => f.category)));
 
 const HelpFAQ: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const [search, setSearch] = useState('');
   const [openIdx, setOpenIdx] = useState<number | null>(null);
-  const [lang, setLang] = useState<'en' | 'ar'>('en');
+  const [lang, setLang] = useState<'en' | 'ar'>(i18n.resolvedLanguage === 'ar' ? 'ar' : 'en');
 
   const filtered = faqs.filter(f => {
     const q = lang === 'ar' ? f.q_ar : f.q_en;
@@ -100,13 +103,12 @@ const HelpFAQ: React.FC = () => {
   };
 
   return (
-    <AppLayout title="Help & FAQ">
-      <Head title="Help & FAQ" />
+    <AppLayout title={t('nav.help_faq')}>
+      <Head title={t('nav.help_faq')} />
 
       <div className="nx-page-header flex items-center justify-between">
         <div>
-          <h1 className="nx-page-title">Help & FAQ</h1>
-          <p className="nx-page-subtitle">Bilingual guides — English / العربية</p>
+          <h1 className="nx-page-title">{t('nav.help_faq')}</h1>
         </div>
         <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: 'var(--nx-bg-elevated)' }}>
           {(['en', 'ar'] as const).map(l => (

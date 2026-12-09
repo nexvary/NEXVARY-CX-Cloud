@@ -10,7 +10,7 @@
 
 | Requirement | Minimum |
 |-------------|---------|
-| Operating system | Debian 13 (Trixie) or Ubuntu 24.04 LTS |
+| Operating system | Debian 12 (Bookworm), Debian 13 (Trixie) or Ubuntu 24.04 LTS |
 | RAM | 2 GB (4 GB recommended when building FreeSWITCH from source) |
 | Disk | 20 GB (add 2 GB if building FreeSWITCH from source) |
 | Root access | Required |
@@ -37,8 +37,19 @@ Build dependencies are installed automatically.
 If you have a SignalWire FOSS token, pass it to skip the source build:
 
 ```bash
-sudo NX_SW_TOKEN=your_token bash INSTALL-NEXVARY.sh --domain=your.domain.com
+sudo NX_SW_TOKEN=your_token bash ./install-cx.sh --install --domain=your.domain.com
 ```
+
+## Pre-installation audit and clean deployment
+
+Review the [pre-installation audit](docs/deployment/PRE-INSTALLATION-AUDIT.md)
+and [Work handover](docs/deployment/WORK-DEPLOYMENT-HANDOVER.md). The installer
+prints a read-only clean plan using `--clean-plan`. The matching `--clean-install`
+command requires the owner-approved plan digest and, for an existing managed
+installation, the approved recovery key and private backup destination. Finish
+the setup wizard with the single System Owner and complete MFA before using
+platform management. The owner can manage additional accounts under
+**Settings → Super Administrators**.
 
 ## Existing Let's Encrypt certificate
 
@@ -47,7 +58,7 @@ reuses it automatically when `--domain=` matches the certificate's domain name.
 No new certificate is requested and no Certbot flags are needed:
 
 ```bash
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com
+sudo bash ./install-cx.sh --install --domain=your.domain.com
 ```
 
 The installer detects `/etc/letsencrypt/live/your.domain.com/fullchain.pem`,
@@ -55,37 +66,27 @@ writes both a port-80 redirect and a port-443 TLS server block, and sets
 `APP_URL=https://your.domain.com` in the application `.env`.
 Automatic renewal via certbot's systemd timer or cron job is preserved.
 
-## Quick install
+## Inspect the host and plan the deployment
+
+Run these commands from the verified bundle on the authorized host.
 
 ```bash
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com
+sudo bash ./install-cx.sh --check
+sudo bash ./install-cx.sh --status
 ```
 
-The installer will:
-1. Detect your OS and verify prerequisites
-2. Install PHP 8.3, Node.js 22, PostgreSQL 16, Redis, Nginx
-3. Build FreeSWITCH v1.10.11 from source (or use SignalWire repo if token set)
-4. Fetch and deploy commit `${COMMIT_SHA}` from GitHub
-5. Run database migrations
-6. Configure Nginx (HTTP-only, or HTTPS if certificate detected)
-7. Configure systemd services and queue workers
-8. Print the setup wizard URL
+For an existing deployment, use the [Work handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
+to identify the installed revision, rehearse the authenticated update, and
+protect the database and configuration. The handoff also covers backup,
+verification, limited service repair, and recovery.
 
-## Upgrading an existing installation
-
-Re-run the installer with the **new** bundle, passing the SHA that is currently
-installed as `--upgrade-from`:
+For a host classified as fresh with an approved domain, preview and then run
+the native installer.
 
 ```bash
-# Find the currently installed SHA:
-cat /etc/nexvary/installed_revision
-
-# Then run the new bundle's installer:
-sudo bash INSTALL-NEXVARY.sh --domain=your.domain.com --upgrade-from=<installed-sha>
+sudo bash ./install-cx.sh --dry-run --for=install --domain=your.domain.com
+sudo bash ./install-cx.sh --install --domain=your.domain.com
 ```
-
-The installer will fail with a clear version-mismatch error if the installed
-SHA does not match what `--upgrade-from` specifies, or if the flag is omitted.
 
 ## Post-install verification
 
@@ -102,6 +103,14 @@ Verify the services:
 ```bash
 systemctl status nexvary-queue nexvary-scheduler.timer nginx postgresql redis-server freeswitch
 ```
+
+## Detaching the native installation
+
+Run `sudo nexvary uninstall --dry-run` to review the managed systemd units and Nginx configuration. Run `sudo nexvary uninstall --apply` to detach them and retain a protected configuration snapshot. The application tree, database, media, backups, certificates and shared services stay in place. Use the native installer to recreate the managed units when reinstalling.
+
+## Encrypted native backup schedule
+
+Use `sudo nexvary backup --schedule --dry-run <public-recovery-key> <private-backup-directory>` to validate the recipient and destination. Apply the daily schedule with `--apply`. The destination must be an administrator-owned directory with mode 0700. Keep the corresponding private key off the server. Use `sudo nexvary backup <public-recovery-key> <private-backup-directory>` for an immediate encrypted export.
 
 ## Android APK
 

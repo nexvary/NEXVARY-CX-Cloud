@@ -6,6 +6,7 @@ use App\Models\DialplanRule;
 use App\Models\Tenant;
 use App\Services\PBX\ConfigValidationService;
 use App\Services\PBX\DialplanRuleService;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -15,15 +16,17 @@ class DialplanRuleController extends Controller
         private readonly DialplanRuleService $service,
     ) {}
 
-    public function index(): \Inertia\Response
+    public function index(Request $request): \Inertia\Response
     {
         return Inertia::render('PBX/DialplanRules/Index', [
-            'rules' => DialplanRule::orderBy('priority')->orderBy('name')->get(),
+            'rules' => DialplanRule::forTenant($this->tenantId($request))->orderBy('priority')->orderBy('name')->get(),
         ]);
     }
 
-    public function create(): \Inertia\Response
+    public function create(Request $request): \Inertia\Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/DialplanRules/Form');
     }
 
@@ -34,44 +37,49 @@ class DialplanRuleController extends Controller
         if (!$check['valid']) {
             return back()->withErrors(['validation' => implode(' ', $check['errors'])]);
         }
-        $validated['tenant_id'] = $request->user()->tenant_id;
-        $domain = $this->tenantDomain($request);
+        $validated['tenant_id'] = $this->tenantId($request);
+        $domain = Tenant::findOrFail($validated['tenant_id'])->sipDomain();
         $this->service->create($validated, $domain);
         return redirect()->route('pbx.dialplan-rules.index')
             ->with('success', __('messages.dialplan_rule_created'));
     }
 
-    public function edit(DialplanRule $dialplanRule): \Inertia\Response
+    public function show(Request $request, DialplanRule $dialplanRule): \Inertia\Response
     {
+        return $this->edit($request, $dialplanRule);
+    }
+
+    public function edit(Request $request, DialplanRule $dialplanRule): \Inertia\Response
+    {
+        $this->tenantId($request, $dialplanRule);
+
         return Inertia::render('PBX/DialplanRules/Form', ['rule' => $dialplanRule]);
     }
 
     public function update(Request $request, DialplanRule $dialplanRule): \Illuminate\Http\RedirectResponse
     {
+        $domain = Tenant::findOrFail($this->tenantId($request, $dialplanRule))->sipDomain();
         $validated = $this->validateRule($request);
         $check     = ConfigValidationService::validateDialplanRule($validated);
         if (!$check['valid']) {
             return back()->withErrors(['validation' => implode(' ', $check['errors'])]);
         }
-        $domain = $this->tenantDomain($request);
         $this->service->update($dialplanRule, $validated, $domain);
         return redirect()->route('pbx.dialplan-rules.index')
             ->with('success', __('messages.dialplan_rule_updated'));
     }
 
-    public function destroy(Request $request, DialplanRule $dialplanRule): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, DialplanRule $dialplanRule): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse
     {
-        $domain = $this->tenantDomain($request);
+        $domain = Tenant::findOrFail($this->tenantId($request, $dialplanRule))->sipDomain();
         $this->service->delete($dialplanRule, $domain);
+
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
         return redirect()->route('pbx.dialplan-rules.index')
             ->with('success', __('messages.dialplan_rule_deleted'));
-    }
-
-    private function tenantDomain(Request $request): string
-    {
-        $tenantId = $request->user()->tenant_id;
-        abort_if(empty($tenantId), 403, 'Dialplan rules require a tenant context.');
-        return Tenant::findOrFail($tenantId)->sipDomain();
     }
 
     private function validateRule(Request $request): array
@@ -91,5 +99,13 @@ class DialplanRuleController extends Controller
             'actions.*.anti_action'   => ['boolean'],
             'enabled'    => ['boolean'],
         ]);
+    }
+
+    private function tenantId(Request $request, ?DialplanRule $dialplanRule = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Dialplan rule configuration requires a tenant context.');
+        abort_if($dialplanRule !== null && $dialplanRule->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
     }
 }

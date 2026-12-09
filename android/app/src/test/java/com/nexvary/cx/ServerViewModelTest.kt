@@ -29,11 +29,14 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────
@@ -73,6 +76,18 @@ class FailOnSaveCredentialRepository(initial: SipCredentials? = null) : Credenti
 class FakeMobileApiService(
     private val exception: Exception? = null,
 ) : MobileApiService {
+    override suspend fun extensions() = error("Not used in server status tests")
+
+    override suspend fun updateExtension(
+        id: String,
+        change: com.nexvary.cx.data.model.ExtensionChange,
+    ) = error("Not used in server status tests")
+
+    override suspend fun updateExtensionRouting(
+        id: String,
+        change: com.nexvary.cx.data.model.ExtensionRouting,
+    ) = error("Not used in server status tests")
+
     override suspend fun serverStatus(): ServerStatus {
         exception?.let { throw it }
         return ServerStatus(
@@ -149,6 +164,32 @@ class ServerViewModelTest {
     )
 
     @Test
+    fun `manual SIP setup preserves the paired API credentials`() {
+        val paired = SipCredentials("https://cx.example.com", "", "", "device-token")
+        val store = FakeCredentialRepository(paired)
+        val engine = FakeSipEngine()
+        val vm = makeVm(credentialStore = store, sipEngine = engine)
+
+        assertNull(vm.saveSipAccount("sip.example.net", "5062", "1001", "test-sip-password"))
+        assertTrue(engine.configured)
+        assertTrue(store.credentials.value == paired.copy(
+            extension = "1001", sipPassword = "test-sip-password", sipHost = "sip.example.net", sipPort = 5062,
+        ))
+    }
+
+    @Test
+    fun `invalid SIP setup leaves stored credentials and engine unchanged`() {
+        val paired = SipCredentials("https://cx.example.com", "", "", "device-token")
+        val store = FakeCredentialRepository(paired)
+        val engine = FakeSipEngine()
+        val vm = makeVm(credentialStore = store, sipEngine = engine)
+
+        assertTrue(vm.saveSipAccount("https://sip.example.net/path", "5061", "1001", "test-sip-password") != null)
+        assertTrue(!engine.configured)
+        assertTrue(store.credentials.value == paired)
+    }
+
+    @Test
     fun `Server tab does not crash when no credentials are stored`() {
         // Regression: previously, Retrofit.Builder().baseUrl("null/") was called
         // when no server was configured, causing an IllegalArgumentException on
@@ -191,6 +232,20 @@ class ServerViewModelTest {
             "Expected Error state after failed API call",
             vm.serverState.value is ServerUiState.Error,
         )
+    }
+
+    @Test
+    fun `revoked access prompts re-pairing without overwriting the current SIP setup`() = runTest {
+        val paired = SipCredentials("https://cx.example.com", "1001", "sip-test", "revoked-test-device")
+        val store = FakeCredentialRepository(paired)
+        val vm = makeVm(
+            apiService = FakeMobileApiService(HttpException(Response.error<ServerStatus>(401, "".toResponseBody()))),
+            credentialStore = store,
+        )
+
+        advanceUntilIdle()
+        assertTrue(vm.serverState.value is ServerUiState.RePairRequired)
+        assertTrue(store.credentials.value == paired)
     }
 
     @Test

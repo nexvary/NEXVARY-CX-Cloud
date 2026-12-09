@@ -1,0 +1,242 @@
+package com.nexvary.cx.ui.server
+
+import android.media.MediaPlayer
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexvary.cx.R
+import com.nexvary.cx.data.MobileMailboxDetail
+import com.nexvary.cx.data.MobileMailboxMessage
+import com.nexvary.cx.data.MobileMailboxes
+import com.nexvary.cx.data.VoicemailApiService
+import com.nexvary.cx.data.VoicemailRead
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class VoicemailViewModel @Inject constructor(internal val api: VoicemailApiService) : ViewModel()
+
+@Composable
+fun VoicemailScreen(onBack: () -> Unit, viewModel: VoicemailViewModel = hiltViewModel()) = VoicemailContent(viewModel.api, onBack)
+
+@Composable
+internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
+    val cache = LocalContext.current.cacheDir
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val jobs = rememberCoroutineScope()
+    var box by remember { mutableStateOf<String?>(null) }
+    var boxes by remember { mutableStateOf<MobileMailboxes?>(null) }
+    var mailbox by remember { mutableStateOf<MobileMailboxDetail?>(null) }
+    var page by remember { mutableIntStateOf(1) }
+    var revision by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var actionFailed by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<MobileMailboxMessage?>(null) }
+    var audio by remember { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var playbackFailed by remember { mutableStateOf(false) }
+
+    fun back() {
+        if (changing) return
+        if (confirm != null) confirm = null
+        else if (box == null) onBack()
+        else {
+            audio = null
+            mailbox = null
+            box = null
+            actionFailed = false
+            playbackFailed = false
+        }
+    }
+
+    fun change(work: suspend (String) -> Boolean) {
+        val id = box ?: return
+        if (changing) return
+        changing = true
+        actionFailed = false
+        jobs.launch {
+            try {
+                check(work(id))
+                confirm = null
+                revision++
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                actionFailed = true
+            } finally {
+                changing = false
+            }
+        }
+    }
+
+    BackHandler(enabled = box != null || changing || confirm != null) { back() }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) audio = null }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(box, page, revision) {
+        loading = true
+        loadFailed = false
+        try {
+            val id = box
+            if (id == null) boxes = api.mailboxes(page)
+            else mailbox = api.mailbox(id).also { check(it.mailbox.id == id) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(box, audio) {
+        val id = box ?: return@LaunchedEffect
+        val message = audio ?: return@LaunchedEffect
+        val player = MediaPlayer()
+        try {
+            preparePrivateWav(player, cache) { api.audio(id, message) }
+            player.setOnPreparedListener {
+                if (audio == message && box == id) {
+                    it.start()
+                    playing = true
+                }
+            }
+            player.setOnCompletionListener { if (audio == message) audio = null }
+            player.setOnErrorListener { _, _, _ ->
+                if (audio == message) {
+                    playbackFailed = true
+                    audio = null
+                }
+                true
+            }
+            player.prepareAsync()
+            awaitCancellation()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            playbackFailed = true
+            audio = null
+        } finally {
+            player.release()
+            playing = false
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = ::back, enabled = !changing) { Text(stringResource(R.string.ring_groups_back)) }
+                TextButton(onClick = { revision++ }, enabled = !changing && !loading) { Text(stringResource(R.string.ring_groups_refresh)) }
+            }
+            ManagementHeading(R.string.voicemail_title)
+        }
+        if (loading || changing) item { ManagementLoading() }
+        if (loadFailed) item { VoicemailError(R.string.voicemail_load_error) }
+        if (actionFailed && confirm == null) item { VoicemailError(R.string.voicemail_change_error) }
+        if (playbackFailed) item { VoicemailError(R.string.voicemail_audio_unavailable) }
+        if (audio != null) item { Text(stringResource(if (playing) R.string.voicemail_playing else R.string.recordings_preparing)) }
+        if (!loading && !loadFailed) {
+            if (box == null) {
+                boxes?.takeIf { it.mailboxes.currentPage == page }?.let { result ->
+                    if (result.unavailable) item { VoicemailError(R.string.voicemail_counts_unknown) }
+                    if (result.mailboxes.data.isEmpty()) item { Text(stringResource(R.string.voicemail_no_boxes)) }
+                    items(result.mailboxes.data, key = { it.id }) { entry ->
+                        OutlinedButton(onClick = { box = entry.id }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.voicemail_box, entry.extension))
+                                entry.description?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                                if (entry.messageCount != null && entry.unreadCount != null) {
+                                    Text(stringResource(R.string.voicemail_counts, entry.messageCount, entry.unreadCount))
+                                }
+                            }
+                        }
+                    }
+                    if (result.mailboxes.lastPage > 1) item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { page-- }, enabled = page > 1) { Text(stringResource(R.string.ring_groups_previous)) }
+                            TextButton(onClick = { page++ }, enabled = page < result.mailboxes.lastPage) { Text(stringResource(R.string.ring_groups_next)) }
+                        }
+                    }
+                }
+            } else {
+                mailbox?.takeIf { it.mailbox.id == box }?.let { entry ->
+                    item { Text(stringResource(R.string.voicemail_box, entry.mailbox.extension), style = MaterialTheme.typography.titleLarge) }
+                    if (entry.messages.isEmpty()) item { Text(stringResource(R.string.voicemail_no_messages)) }
+                    items(entry.messages, key = { it.id }) { message ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(message.callerName.ifBlank { message.callerNumber.ifBlank { stringResource(R.string.voicemail_unknown_caller) } },
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.voicemail_message_details, message.createdAt, message.durationSeconds))
+                            Text(stringResource(if (message.read) R.string.voicemail_read else R.string.voicemail_unread))
+                            Button(onClick = {
+                                playbackFailed = false
+                                audio = if (audio == message.id) null else message.id
+                            }, enabled = !changing) { Text(stringResource(if (audio == message.id) R.string.recordings_stop else R.string.voicemail_play)) }
+                            OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read)).saved } }, enabled = !changing) {
+                                Text(stringResource(if (message.read) R.string.voicemail_mark_unread else R.string.voicemail_mark_read))
+                            }
+                            OutlinedButton(onClick = { confirm = message; actionFailed = false }, enabled = !changing) {
+                                Text(stringResource(R.string.voicemail_delete))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    confirm?.let { message ->
+        AlertDialog(onDismissRequest = ::back, title = { Text(stringResource(R.string.voicemail_delete)) }, text = {
+            Column {
+                Text(stringResource(R.string.voicemail_delete_confirm))
+                if (actionFailed) VoicemailError(R.string.voicemail_change_error)
+            }
+        }, confirmButton = {
+            Button(onClick = { change {
+                val accepted = api.delete(it, message.id).saved
+                if (accepted && audio == message.id) audio = null
+                accepted
+            } }, enabled = !changing) { Text(stringResource(R.string.voicemail_confirm_delete)) }
+        }, dismissButton = { TextButton(onClick = ::back, enabled = !changing) { Text(stringResource(R.string.ring_groups_cancel)) } })
+    }
+}
+
+@Composable
+private fun VoicemailError(message: Int) {
+    ManagementFeedback(stringResource(message), isError = true)
+}
