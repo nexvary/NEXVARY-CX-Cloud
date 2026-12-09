@@ -288,7 +288,7 @@ it('shows FusionPBX integration navigation only to administrators with a safe ad
     $this->actingAs(User::factory()->create())->get('/settings/integrations')->assertForbidden();
     $this->actingAs(fusionPbxAdministrator())->get('/settings/integrations')
         ->assertInertia(fn ($page) => $page->component('Settings/Integrations')
-            ->where('fusionPbx', true)->where('canAddGateway', false)
+            ->where('fusionPbx', true)->where('gatewayManagementAvailable', false)->where('canAddGateway', false)
             ->where('fusionPbxAdminUrl', 'https://pbx.example.test')
             ->has('sipProviders', 25)
             ->has('sipProviders.0', fn ($provider) => $provider
@@ -298,5 +298,5 @@ it('shows FusionPBX integration navigation only to administrators with a safe ad
     $this->get('/settings/integrations')->assertInertia(fn ($page) => $page->where('fusionPbxAdminUrl', null));
     config(['nexvary.freeswitch.fusionpbx' => false]);
     $this->get('/settings/integrations')->assertInertia(fn ($page) => $page
-        ->where('fusionPbx', false)->where('fusionPbxAdminUrl', null));
+        ->where('fusionPbx', false)->where('gatewayManagementAvailable', true)->where('fusionPbxAdminUrl', null));
 });

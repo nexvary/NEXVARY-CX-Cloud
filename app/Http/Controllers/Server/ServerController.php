@@ -6,6 +6,7 @@ use App\Data\SipProviderPresets;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\ManagedFusionPbxGateway;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
@@ -60,9 +61,12 @@ class ServerController extends Controller
         $url = filter_var(config('nexvary.freeswitch.fusionpbx_admin_url'), FILTER_VALIDATE_URL);
         $parts = $url ? parse_url($url) : [];
 
+        $gatewayManagementAvailable = !$fusionPbx || ManagedFusionPbxGateway::available();
+
         return Inertia::render('Settings/Integrations', [
             'telnyx_configured' => TelnyxService::configured(),
-            'canAddGateway' => !$fusionPbx && TenantContext::selectedId($request) !== null,
+            'gatewayManagementAvailable' => $gatewayManagementAvailable,
+            'canAddGateway' => $gatewayManagementAvailable && TenantContext::selectedId($request) !== null,
             'sipProviders' => array_values(array_map(
                 static fn (array $preset): array => [
                     'key' => $preset['key'],

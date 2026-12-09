@@ -9,10 +9,11 @@ interface Props {
   sipProviders: { key: string; label: string; docsUrl: string | null }[];
   fusionPbx: boolean;
   canAddGateway: boolean;
+  gatewayManagementAvailable: boolean;
   fusionPbxAdminUrl: string | null;
 }
 
-const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, fusionPbxAdminUrl, sipProviders, canAddGateway }) => {
+const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, fusionPbxAdminUrl, sipProviders, canAddGateway, gatewayManagementAvailable }) => {
   const { t, i18n } = useTranslation();
   const ar = i18n.dir() === 'rtl';
 
@@ -29,7 +30,7 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
           <section className="nx-card p-6 space-y-3">
             <h2 className="font-medium">{t('operational_settings.external_pbx')}</h2>
             <ul className="space-y-2 text-sm text-nx-muted">
-              <li>{t('operational_settings.external_gateways')}</li>
+              {!gatewayManagementAvailable && <li>{t('operational_settings.external_gateways')}</li>}
               <li>{t('operational_settings.external_routes')}</li>
               <li>{t('operational_settings.external_destinations')}</li>
               <li>{t('operational_settings.external_extensions')}</li>
@@ -81,22 +82,38 @@ const IntegrationsSettings: React.FC<Props> = ({ telnyx_configured, fusionPbx, f
               {t(canAddGateway ? 'gateway_editor.catalog_add' : 'gateway_editor.catalog_info')}
             </p>
           </div>
+          {!canAddGateway && (
+            <div role="status" className="rounded-lg border border-[var(--nx-border)] p-3 text-sm space-y-2">
+              {gatewayManagementAvailable ? (
+                <>
+                  <p>{ar ? 'اختر مؤسسة نشطة قبل إنشاء بوابة SIP.' : 'Select an active organization before creating a SIP gateway.'}</p>
+                  <Link href="/admin" className="nx-btn-secondary">
+                    {ar ? 'اختيار المؤسسة' : 'Select organization'}
+                  </Link>
+                </>
+              ) : (
+                <p>{ar ? 'خدمة إدارة بوابات SIP غير متاحة على هذا الخادم. تحقق من تهيئة وسيط FusionPBX المعتمد؛ روابط الوثائق ليست بوابات جاهزة.' : 'SIP gateway management is unavailable on this server. Check the approved FusionPBX broker provisioning; documentation links are not configured gateways.'}</p>
+              )}
+            </div>
+          )}
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {sipProviders.map(provider => (
-              <li key={provider.key} className="rounded-lg border border-[var(--nx-border)] p-3">
-                <div className="flex items-center justify-between gap-3">
-                  {canAddGateway ? (
-                    <Link href={`/pbx/trunks/create?preset=${encodeURIComponent(provider.key)}`} className="text-sm hover:underline">
-                      {provider.label}
-                    </Link>
-                  ) : <span className="text-sm">{provider.label}</span>}
-                  {provider.docsUrl && (
-                    <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 p-1"
-                       aria-label={ar ? `وثائق ${provider.label}` : `${provider.label} documentation`}>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
+              <li key={provider.key} className="rounded-lg border border-[var(--nx-border)] flex flex-col overflow-hidden">
+                {canAddGateway ? (
+                  <Link href={`/pbx/trunks/create?preset=${encodeURIComponent(provider.key)}`}
+                        className="flex flex-1 flex-wrap items-center justify-between gap-2 p-3 hover:underline">
+                    <span className="text-sm font-medium break-words min-w-0">{provider.label}</span>
+                    <span className="text-sm text-nx-secondary">{ar ? 'إعداد البوابة' : 'Configure gateway'}</span>
+                  </Link>
+                ) : <span className="flex-1 p-3 text-sm break-words">{provider.label}</span>}
+                {provider.docsUrl && (
+                  <a href={provider.docsUrl} target="_blank" rel="noopener noreferrer"
+                     className="flex items-center justify-end gap-1 border-t border-[var(--nx-border)] px-3 py-2 text-xs text-nx-muted"
+                     aria-label={ar ? `وثائق ${provider.label}` : `${provider.label} documentation`}>
+                    <span>{ar ? 'وثائق المزود' : 'Provider documentation'}</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                )}
               </li>
             ))}
           </ul>

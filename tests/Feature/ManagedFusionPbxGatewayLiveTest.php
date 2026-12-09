@@ -1,5 +1,6 @@
 <?php
 
+use App\Data\SipProviderPresets;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Models\User;
@@ -18,6 +19,21 @@ it('drives a managed FusionPBX gateway through the CX web routes', function () {
     $role = Role::findOrCreate('admin', 'web');
     $owner->assignRole($role);
     $other->assignRole($role);
+    $this->actingAs($owner)->get('/settings/integrations')->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Settings/Integrations')
+            ->where('fusionPbx', true)
+            ->where('gatewayManagementAvailable', true)
+            ->where('canAddGateway', true)
+            ->has('sipProviders', 25));
+
+    foreach (SipProviderPresets::documented() as $key => $preset) {
+        $this->get('/pbx/trunks/create?preset='.rawurlencode($key))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('PBX/Trunks/Form')
+                ->where('initialPresetKey', $key)
+                ->where("presets.$key.key", $key)
+                ->where("presets.$key.defaults", $preset['defaults']));
+    }
+
     $credential = trim(file_get_contents('/qa/rotated.credential'));
     $form = [
         'name' => 'CX live scoped gateway', 'auth_mode' => 'credential', 'sip_host' => '127.0.0.1',
