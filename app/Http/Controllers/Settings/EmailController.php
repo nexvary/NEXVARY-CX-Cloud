@@ -111,7 +111,6 @@ class EmailController extends Controller
         $request->validate(['password' => ['required', 'current_password'], 'operation' => ['nullable', 'in:send,connection']]);
         abort_unless($this->configured(), 409, 'A NEXVARY SMTP transport is required.');
 
-        $recipient = $request->user()->email;
         $arabic = $request->user()->locale === 'ar';
         if ($request->input('operation') === 'connection') {
             $transport = Mail::getSymfonyTransport();
@@ -128,6 +127,12 @@ class EmailController extends Controller
             return redirect()->route('email')->with($connected ? 'success' : 'error', $connected
                 ? ($arabic ? 'نجح الاتصال بخادم SMTP.' : 'SMTP connection succeeded.')
                 : ($arabic ? 'أخفق الاتصال بخادم SMTP.' : 'SMTP connection failed.'));
+        }
+        $recipient = $request->user()->email;
+        if (blank($recipient)) {
+            return redirect()->route('email')->with('error', $arabic
+                ? 'يتطلب إرسال رسالة اختبار عنوان بريد إلكتروني لحسابك.'
+                : 'Sending a test message requires an email address on your account.');
         }
         try {
             $sent = Mail::raw(

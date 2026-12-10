@@ -185,7 +185,7 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   # shellcheck source=installer/lib/freeswitch.sh
   source "${INSTALLER_LIB}/freeswitch.sh"
   # shellcheck source=installer/lib/fresh-apt.sh
-  source "${INSTALLER_LIB}/trixie.sh"
+  source "${INSTALLER_LIB}/fresh-apt.sh"
   # shellcheck source=installer/lib/systemd.sh
   source "${INSTALLER_LIB}/systemd.sh"
   nx_fresh_admit "$NX_RELEASE_COMMIT" precheck

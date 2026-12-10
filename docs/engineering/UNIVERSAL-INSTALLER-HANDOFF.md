@@ -134,17 +134,19 @@ CPU architecture and systemd state. Keep the live host out of the lab.
 The plan uses the existing deployment domain `cx.erthi.org` only at the
 authorized installation. Use a separate DNS name for rehearsal.
 
-1. Prepare a blank Trixie guest with two vCPUs, 2 GB RAM and 20 GiB free on its
-   disk-backed build and installation filesystems. Install the base tools
-   `ca-certificates curl python3 sudo git iproute2 openssl` on the lab image.
+1. Prepare blank Debian 13.8 and Debian 12 amd64 guests, each with systemd, two
+   vCPUs, 2 GB RAM and 20 GiB free on its disk-backed build and installation
+   filesystems. Confirm that curl, CA certificates, sudo and Python 3 or jq
+   come with the image. The bootstrap installs missing Git, iproute2 and
+   OpenSSL from the detected Debian suite after it verifies the release.
    Record a recoverable checkpoint and check existing services and sockets.
    Admission stops if it finds a shared PostgreSQL, Redis, PHP-FPM, Nginx,
    FreeSWITCH or FusionPBX deployment. Review any remaining configuration
    with the operator before retrying.
 2. Use a fully qualified name resolved by lab DNS or the host resolver.
-   Make the signed Debian Trixie, Sury PHP, PGDG and NodeSource repositories
+   Make the signed Debian suite, Sury PHP, PGDG and NodeSource repositories
    reachable, together with the exact Git revision, source archives, Composer,
-   Packagist and npm. The private Trixie APT plan uses pinned archive keys,
+   Packagist and npm. The scoped APT plan uses pinned archive keys,
    resolves and downloads without changing the host's APT sources, and admits
    no package removals. Keep the package plan with the acceptance evidence.
 3. Verify the candidate archive SHA-256, internal checksums and release marker.
@@ -152,17 +154,17 @@ authorized installation. Use a separate DNS name for rehearsal.
    guest with the exact Git commit. Map the canonical repository URL for the
    installation process. The lab URL serves the generated bootstrap and
    exact archive over HTTPS using explicitly trusted lab certificate material.
+   Obtain `NEXVARY_BOOTSTRAP_SHA256` from the trusted lab build record.
 
    ```bash
-   sudo git --git-dir=/srv/nexvary-lab-source.git cat-file -e "$(cat installer/RELEASE)^{commit}"
-   curl -fsSL "$NEXVARY_BOOTSTRAP_URL" | sudo bash
+   (set -euo pipefail; file=$(mktemp); trap 'rm -f "$file"' EXIT; curl --disable -fsSL --proto '=https' --proto-redir '=https' "$NEXVARY_BOOTSTRAP_URL" -o "$file"; printf '%s  %s\n' "$NEXVARY_BOOTSTRAP_SHA256" "$file" | sha256sum --check --strict; sudo bash "$file")
    sudo env GIT_CONFIG_COUNT=1 \
      GIT_CONFIG_KEY_0=url.file:///srv/nexvary-lab-source.git.insteadOf \
      GIT_CONFIG_VALUE_0=https://github.com/nexvary/NEXVARY-CX-Cloud.git \
      nexvary install --domain=pbx.nexvary.test
    ```
 
-4. Use `sudo nexvary diagnose`, complete setup and verify the installed revision,
+4. Use `sudo nexvary diagnose`, sign in as the initial owner and verify the installed revision,
    app login, PostgreSQL and migrations, Nginx, PHP-FPM socket and FreeSWITCH
    ESL. Repeat after reboot. Qualify authenticated SIP, two-way RTP and the
    associated CDR with isolated test peers and repeat installation with the
@@ -192,17 +194,17 @@ exact bootstrap from the checkout with:
 bash installer/generate-bootstrap.sh "$VERSION" "$COMMIT" "$EXPECTED_SHA256" "$HTTPS_ARCHIVE_URL" > bootstrap.sh
 ```
 
-Use an immutable HTTPS URL for `nexvary-cx-$VERSION.tar.gz`. Smoke-test this
-generated bootstrap with the exact archive on the acceptance host before
-serving it from `https://install.nexvary.com/bootstrap.sh`. Protect the origin
-and its deployment workflow, validate DNS/TLS and verify the served bytes
-against the reviewed bootstrap. The initial bootstrap is trusted over HTTPS.
-The embedded SHA-256 pins the downstream archive. The managed upgrade signer
-only applies where a publisher key has already been provisioned. For public
-bootstrap signatures, approve and distribute a trusted publisher key and
-sign the exact manifest before changing the public trust policy. The endpoint
-and release remain a separate publication step. See the
-[Trixie acceptance record](CX-CLOUD-TRIXIE-ACCEPTANCE.md) before publication.
+The planned publication uses a fixed GitHub release for the reviewed commit
+in the official `nexvary/NEXVARY-CX-Cloud` repository. Publish the exact archive
+and generated bootstrap together after approval. Configure the bootstrap with
+that release's archive URL. Validate the served bytes and both approved
+digests before issuing the two deployment commands. HTTPS authenticates the
+transport. The first command checks a bootstrap SHA-256 from a trusted build
+record before running it. The script then checks its embedded archive SHA-256,
+every bundled file, and the pinned commit. Public bootstrap signatures are
+unconfigured. The managed upgrade signer applies where a publisher key was
+already provisioned. See the [native acceptance record](CX-CLOUD-TRIXIE-ACCEPTANCE.md)
+before requesting publication.
 
 ## Repair and recovery
 

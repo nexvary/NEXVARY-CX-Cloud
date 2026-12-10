@@ -52,7 +52,17 @@ class NativeOwnerInstallationTest extends TestCase
             'name' => 'New display name', 'locale' => 'en', 'timezone' => 'UTC',
             'uses_native_owner_login' => false, 'username' => 'replacement',
         ])->assertRedirect(route('profile'));
+        $this->patchJson(route('api.user'), ['username' => 'replacement'])->assertMethodNotAllowed();
         $this->assertSame('nexvary.com', $owner->fresh()->nativeOwnerLogin());
+
+        config([
+            'mail.default' => 'smtp',
+            'mail.mailers.smtp.host' => 'smtp.example.test',
+            'mail.from.address' => 'notifications@example.test',
+        ]);
+        $this->post(route('email.test'), ['operation' => 'send', 'password' => $password])
+            ->assertRedirect(route('email'))
+            ->assertSessionHas('error', 'Sending a test message requires an email address on your account.');
     }
 
     public function test_retries_recover_the_same_owner_and_never_reset_password(): void

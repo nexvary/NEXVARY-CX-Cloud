@@ -8,9 +8,10 @@
 
 ## Fresh installation
 
-The current production-target candidate is a clean Debian 13.8 (Trixie) amd64
-host with systemd, two vCPUs, 2 GB RAM and 20 GiB free on the relevant disk-backed
-filesystems. FreeSWITCH uses one compiler worker on the two-GB profile.
+The fresh installer admits clean Debian 12 (Bookworm) and Debian 13.8 (Trixie)
+amd64 hosts with systemd, at least two vCPUs, 2 GB RAM and 20 GiB free on the
+relevant disk-backed filesystems. FreeSWITCH uses one compiler worker on the
+two-GB profile. See the acceptance record for each suite's qualification status.
 The base image needs `curl`, Python 3 or `jq`, the system CA bundle and `sudo`.
 After verifying the release, bootstrap acquires any missing Git, iproute2 or
 OpenSSL tooling from signed metadata for the detected Debian suite. The install command
@@ -18,11 +19,11 @@ resolves and downloads the signed package plan before application package
 changes. Admission rejects existing shared web, PBX and database services or
 configuration, and requires a resolvable hostname.
 
-Use a verified private lab URL and DNS name pending approval. Enable Bash
-`pipefail` before running the pair.
+Use a private lab URL and name pending approval. Set `NEXVARY_BOOTSTRAP_SHA256`
+from the independently trusted lab build record.
 
 ```bash
-curl -fsSL "$NEXVARY_BOOTSTRAP_URL" | sudo bash
+(set -euo pipefail; file=$(mktemp); trap 'rm -f "$file"' EXIT; curl --disable -fsSL --proto '=https' --proto-redir '=https' "$NEXVARY_BOOTSTRAP_URL" -o "$file"; printf '%s  %s\n' "$NEXVARY_BOOTSTRAP_SHA256" "$file" | sha256sum --check --strict; sudo bash "$file")
 sudo nexvary install --domain=pbx.nexvary.test
 ```
 

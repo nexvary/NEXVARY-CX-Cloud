@@ -79,9 +79,9 @@ export BOOTSTRAP_FIXTURE_ARCHIVE="$fixture/bundle.tar.gz"
 generated "$BOOTSTRAP_FIXTURE_ARCHIVE" "$false_digest"
 assert_rejected 'Archive SHA-256 differs' bash "$fixture/bootstrap"
 generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
+assert_rejected 'Archive download failed' env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
 assert_rejected 'signed Debian APT metadata failed' env MISSING_GIT=1 APT_FAILURE=1 bash "$fixture/bootstrap"
 [[ ! -e /usr/local/bin/nexvary ]]
-assert_rejected 'Archive download failed' env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
 
 printf '%040d\n' 2 > "$tree/installer/RELEASE"
 archive

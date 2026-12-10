@@ -136,14 +136,9 @@ These commands install dependencies and validate/build frontend assets. They do 
 
 ### Run an isolated lab
 
-The current production-target candidate uses Debian 13.8 (Trixie) amd64 with
-systemd. Use the verified **private lab** bootstrap URL while qualification is
-pending. Run these commands in Bash with `pipefail` enabled.
-
-```bash
-curl -fsSL "$NEXVARY_BOOTSTRAP_URL" | sudo bash
-sudo nexvary install --domain=pbx.nexvary.test
-```
+The fresh installer targets Debian 13.8 (Trixie) and Debian 12 (Bookworm)
+amd64 with systemd. Follow the [private lab procedure](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md#fresh-native-installation)
+to verify the bootstrap and archive before installing on an isolated guest.
 
 The existing deployment domain is `cx.erthi.org`. Use that domain only during
 an authorized installation after the native acceptance gates close.
