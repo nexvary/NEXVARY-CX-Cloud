@@ -312,3 +312,17 @@ valid outer checksum, the concurrent install and the deliberate 1 GiB unit.
 Bookworm completed the signed package plan and PostgreSQL 16. FreeSWITCH
 source compilation began with one worker and 2,025,984 KiB effective RAM.
 The complete build measurement and native acceptance are still pending.
+
+### Clean Trixie admission for the fixed archive
+
+A new writable overlay on the verified Debian 13.8 cloud image booted with
+the same QEMU TCG, two vCPUs, 2 GiB and 60 GiB. It reported 1,973 MiB guest
+RAM, 1,717 MiB initially available and no swap. The exact `adcc4ba` private
+HTTPS bootstrap and archive were revalidated twice during the installation.
+Both runs kept the wrapper checksum
+`234fa0eac6224f53df96b5d766edbe782a8c4f5627a798edaca8d95918f31704`. The guest
+rejected the valid-outer-digest archive containing a modified file, refused
+a concurrent installer, and rejected the intentional 1 GiB systemd unit.
+The ongoing normal unit reported `MemoryMax=infinity` and
+`EffectiveMemoryMax=2069012480` bytes. Its full install, reboot and call
+remain separate from the recovered `323c3fc` run above.

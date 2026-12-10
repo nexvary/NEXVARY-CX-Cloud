@@ -1174,3 +1174,8 @@ endpoints completed a real bridged call. Packet counters increased in both
 directions on each leg, and the application CDR matched the switch UUID and
 test tenant. The targeted lab recovery remains distinct from the clean
 installation gate for the fixed archive.
+
+On a blank Debian 13.8 overlay, exact `adcc4ba` passed repeated bootstrap,
+modified archive rejection, concurrent operation rejection and the 1 GiB
+fault. Its clean native installation is in progress. The official GitHub
+release gate remains **BLOCKED**.
