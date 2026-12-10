@@ -193,6 +193,8 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
       # APT formats index signatures relative to wall-clock time; TLS checks also use it.
       (( $(date +%s) >= 1735689600 )) || nx_fatal 'Correct the system clock before checking HTTPS and APT.'
       NX_PREFLIGHT_DIR=$(mktemp -d /var/tmp/nexvary-preflight.XXXXXX)
+      install -d -m 0700 "$NX_PREFLIGHT_DIR/tmp"
+      export TMPDIR="$NX_PREFLIGHT_DIR/tmp"
       if (( NX_FRESH_STEP == 1 )); then nx_trixie_preflight_packages; fi
       nx_fs_prefetch "$NX_PREFLIGHT_DIR"
     fi

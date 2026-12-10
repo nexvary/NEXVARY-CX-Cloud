@@ -55,7 +55,7 @@ nx_fresh_preflight() {
   [[ "$memory" =~ ^[0-9]+$ ]] && (( memory >= 1800000 )) ||
     nx_fatal 'At least 2 GB RAM is required for the standalone build.'
   local -A checked_filesystems=()
-  for path in /var/www /usr/local /usr/src /var/cache /var/tmp /tmp /opt; do
+  for path in /var/www /usr/local /usr/src /var/cache /var/tmp /opt; do
     while [[ ! -d "$path" ]]; do path=$(dirname -- "$path"); done
     read -r source_path free_kib < <(df -Pk -- "$path" | awk 'NR==2 {print $1, $4}') ||
       nx_fatal "Unable to inspect available disk space at $path."
