@@ -166,3 +166,63 @@ Rehearse a supported forward upgrade with encrypted recovery and verify the
 restore on the independent host. The separate legacy FusionPBX gate still
 requires a matching inventory, backup and isolated cutover rehearsal. The
 public bootstrap requires owner approval of the candidate and the endpoint.
+
+## Follow-up review of the two-command installer · 2026-12-10
+
+The checkout of `installer/two-command-native` was clean. Both
+`82add0e6f40c83d773a6196b43b884e9b19fa1a2` and
+`30dc42e260e53a3d4888861598b8e43e966c87c1` exist locally. The latter was HEAD at
+intake. Reviewed the full change range from integration base
+`a4376862e6e1d128a4d1ae16ef5f73e98152db4f`. PR #10 remained open and draft.
+The fixes below are in `994b5c1cafe321ac2c21289638013c863980cce8`.
+
+- An exact Git fetch succeeded for the public integration base and GitHub
+  refused both reported local SHAs. The old path detected this only after
+  package and switch changes. The new preflight confirms the pinned commit
+  before the package stages or progress record. The fixture passed for a
+  reachable exact SHA and rejected a missing one without creating a progress
+  record. The reviewed candidate SHA also passed against a private bare
+  mirror using the invocation-scoped remap in the handoff.
+- Both Redis versions reproduced the original false positive. Implicit
+  authentication failed and the CLI still printed `PONG`. The fresh path now
+  requires explicit AUTH success before persisting the application
+  credential. The component tests accepted the configured credential and
+  rejected both the unauthenticated server and an incorrect credential.
+- The exact local archive for the implementation revision covered 172 files.
+  Its SHA-256 was
+  `785530c1ec3a8bd8b56aa4d3169241e288669d8a144cef3bf956b68bd609dcb0`.
+  The generated bootstrap passed the offline archive and cache checks, the
+  wrapper reached the unified install dry run, and the seven pin checks
+  passed. Debian 13.8 reported `fresh_platform_supported=no`. Bootstrap,
+  install, and blank-host check refused the platform before creating an
+  installation record or wrapper.
+
+| Component | New evidence from isolated amd64 containers |
+| --- | --- |
+| OS and systemd | Debian 12.15 and 13.8. systemd packages were 252.39 and 257.13. Both containers had Bash as PID 1 and systemd reported offline. The Cloud executor was Debian 13.7 with a non-systemd PID 1 and no KVM. |
+| APT and PHP | APT resolved and installed PHP 8.3.37 from Sury on both distributions. The PostgreSQL and Redis PHP extensions loaded. The production fresh repository checks still target Bookworm. |
+| PostgreSQL | PGDG installed 16.16. The live `16/main` cluster was online on `5432` in both containers. The seven-section Debian 13.8 idempotency and ownership fixture passed. |
+| Redis | 7.0.15 on Debian 12.15 and 8.0.2 on Debian 13.8. PING and explicit AUTH tests passed after the probe correction. |
+| FreeSWITCH from source | APT simulated the full source dependency list on both distributions. Trixie resolved the pinned build's PCRE1 development dependency through Sury. The pinned FreeSWITCH checkout, two patches, module manifest and SpanDSP and Sofia-SIP archive hashes passed. Compilation, systemd activation and SIP on a fresh Debian 13 host were outside this evidence. |
+| Nginx and TLS | Nginx 1.22.1 and 1.26.3 passed actual HTTPS, redirect and certificate reuse on the respective containers, including the self-signed certificate and permission checks. Certbot 2.1.0 and 4.0.0 installed. Public ACME issuance remains open. |
+
+Shell syntax, ShellCheck at error severity, both workflow YAML files, runtime
+inventories and the tracked APP_KEY scan passed. Fresh admission and retry,
+unified install/upgrade/repair dispatch, FusionPBX rejection, configuration
+rollback, archive checksum and signed upgrade, PostgreSQL key retry, native
+detachment, encrypted backup scheduling and standalone layout fixtures
+passed. The five Python fixture suites for the compatibility report, legacy
+inventory and clean plan, managed update recovery and native harness passed
+35 tests. The FusionPBX fixture retained its sentinel data.
+
+**Decision B.** Debian 12 amd64 with systemd remains the fresh-install target.
+The reported Debian 13.8 target is outside this gate. No protected host was
+contacted. **BLOCKED — native-host acceptance not executed.** Prepare a
+separate Debian 12 environment with recoverable state and isolated TLS/SIP
+peers as set out in the installer handoff. Qualify bootstrap and the unified
+command there, then prove application and service health after reboot,
+authenticated SIP, bidirectional RTP and correlated CDR. The historical
+native harness invokes the lower-level install script directly for its
+installation stage. Its fixture results establish harness behavior. The
+two-command path requires its own native execution and receipt. Public
+publication, DNS and the production target were outside this review.

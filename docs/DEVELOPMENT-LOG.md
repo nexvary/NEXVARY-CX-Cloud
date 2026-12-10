@@ -1099,3 +1099,16 @@ Separate maintenance and FusionPBX paths remain documented. Read the
 for the defects, candidate archive and local evidence. Native host acceptance
 and public publication remain pending. Existing release and requirement
 statuses retain their historical scope.
+
+## 2026-12-10 — Two-command installer review and Debian target decision
+
+Reopened the clean local `installer/two-command-native` checkout at
+`30dc42e260e53a3d4888861598b8e43e966c87c1`. Follow-up implementation
+`994b5c1cafe321ac2c21289638013c863980cce8` checks the exact Git source before
+package work and requires explicit Redis AUTH. Inventory now reports the
+fresh platform gate separately. Replayed the archive checks and installer
+fixtures, and tested APT, PHP, PostgreSQL, Redis and Nginx/TLS on amd64
+Debian 12.15 and 13.8 containers. Kept Debian 12 as the standalone target
+pending actual native acceptance. Documented how to prepare a separate host
+and rehearse the unpublished source through a private mirror.
+[Follow-up acceptance record](engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md#follow-up-review-of-the-two-command-installer--2026-12-10)
