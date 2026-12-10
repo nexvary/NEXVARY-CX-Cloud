@@ -26,8 +26,8 @@ export default function Login() {
                 post('/login', { onFinish: () => reset('password') });
             }}>
                 <label className="grid gap-1.5 text-sm">
-                    {t('auth.email')}
-                    <input name="email" type="email" value={data.email} required dir="ltr" aria-invalid={!!errors.email}
+                    {t('auth.email_or_login')}
+                    <input name="email" type="text" value={data.email} required dir="ltr" aria-invalid={!!errors.email}
                         onChange={event => setData('email', event.target.value)} className="nx-input" autoComplete="username" />
                 </label>
                 <label className="grid gap-1.5 text-sm">

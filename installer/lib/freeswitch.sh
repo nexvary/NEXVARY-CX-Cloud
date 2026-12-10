@@ -21,6 +21,8 @@ readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182
 readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
 readonly NX_FS_PGSQL_PATCH_SHA256='474118a53b38ead60139a78dff39b22c9dbbf6ab6ebf89679f660d9494a276c0'
 readonly NX_FS_PATCHED_PGSQL_SHA256='a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e'
+readonly NX_FS_GCC14_PATCH_SHA256='9ce3ef7ec8765044090a3518351b7de4fe6be2e41d8ed10b0c9d8dd67919f11c'
+readonly NX_FS_PATCHED_GCC14_SHA256='10a829f4801fdc1d04a66b68dc74881f53ec2c7d22a2e7d48b553040de5b3fc5'
 readonly NX_FS_MODULE_MANIFEST_SHA256='e1298d8fc62ee74618c5a786d7334c85bb7136ba4bbff72c6013d9e0d0b35bdc'
 readonly NX_FS_SPANDSP_REVISION='0d2e6ac65e0e8f53d652665a743015a88bf048d4'
 readonly NX_FS_SPANDSP_SHA256='151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5'
@@ -119,7 +121,7 @@ _nx_install_freeswitch_signalwire_debian() {
 # ── Path 2: Source build (no token) ───────────────────────────────────────────
 
 nx_apply_freeswitch_patches() {
-  local source_dir="$1" installer_dir patch digest media_digest pgsql_digest
+  local source_dir="$1" installer_dir patch digest media_digest pgsql_digest gcc_digest
   local pgsql=src/mod/databases/mod_pgsql/mod_pgsql.c
   installer_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   patch="${installer_dir}/patches/local-audio-hold.patch"
@@ -147,7 +149,19 @@ nx_apply_freeswitch_patches() {
   if git -C "$source_dir" diff --quiet HEAD -- "$pgsql"; then
     git -C "$source_dir" apply "$pgsql_patch" || return 1
   fi
-  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != "$pgsql"$'\n'src/switch_core_media.c ]] ||
+  local gcc_header=src/include/test/switch_fct.h
+  local gcc_patch="$installer_dir/patches/freeswitch-gcc14-test-copy.patch"
+  if [[ ! -f "$gcc_patch" ]] || ! read -r gcc_digest _ < <(sha256sum "$gcc_patch") ||
+     [[ "$gcc_digest" != "$NX_FS_GCC14_PATCH_SHA256" ]]; then
+    nx_fatal "The pinned FreeSWITCH GCC 14 test patch has an unexpected checksum."
+    return 1
+  fi
+  if git -C "$source_dir" diff --quiet HEAD -- "$gcc_header"; then
+    git -C "$source_dir" apply "$gcc_patch" || return 1
+  fi
+  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != "$gcc_header"$'\n'"$pgsql"$'\n'src/switch_core_media.c ]] ||
+     ! read -r gcc_digest _ < <(sha256sum "$source_dir/$gcc_header") ||
+     [[ "$gcc_digest" != "$NX_FS_PATCHED_GCC14_SHA256" ]] ||
      ! read -r media_digest _ < <(sha256sum "$source_dir/src/switch_core_media.c") ||
      [[ "$media_digest" != "$NX_FS_PATCHED_MEDIA_SHA256" ]] ||
      ! read -r pgsql_digest _ < <(sha256sum "$source_dir/$pgsql") ||
@@ -156,7 +170,7 @@ nx_apply_freeswitch_patches() {
     return 1
   fi
 
-  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold and PostgreSQL patches"
+  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold, PostgreSQL and GCC 14 test patches"
 }
 
 nx_stage_freeswitch_module_manifest() {
@@ -293,10 +307,11 @@ nx_fs_build_pcre() (
 
 nx_install_freeswitch_from_source() {
   nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
+  unset MAKEFLAGS MFLAGS GNUMAKEFLAGS
 
   local -a build_packages
   mapfile -t build_packages < <(nx_fs_build_packages)
-  if [[ "${NX_OS_CODENAME:-}" != trixie || -z "${NX_FRESH_DIR:-}" ]]; then
+  if [[ -z "${NX_FRESH_DIR:-}" ]]; then
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -y -q --no-install-recommends \
       install "${build_packages[@]}" 2>&1 | nx_log_passthrough
   fi
@@ -382,7 +397,7 @@ nx_fs_published_for_run() {
      -x "$NX_FS_INSTALL_PREFIX/bin/freeswitch" ]]
 }
 
-nx_fs_publish_trixie() (
+nx_fs_publish_fresh() (
   local source_dir="$1" staging prefix
   umask 022
   [[ ! -e "$NX_FS_INSTALL_PREFIX" && ! -L "$NX_FS_INSTALL_PREFIX" ]] ||
@@ -406,8 +421,8 @@ nx_fs_publish_trixie() (
 nx_install_built_freeswitch() {
   local source_dir="$1"
   nx_spinner_start "Installing FreeSWITCH to ${NX_FS_INSTALL_PREFIX}…"
-  if [[ "${NX_OS_CODENAME:-}" == trixie && -n "${NX_FRESH_DIR:-}" ]]; then
-    nx_fs_publish_trixie "$source_dir"
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    nx_fs_publish_fresh "$source_dir"
   else
     pushd "$source_dir" > /dev/null
     (umask 022; make install) 2>&1 | nx_log_passthrough

@@ -154,7 +154,8 @@ jobs:
             "${BUNDLE_DIR}/docs/"
           cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md docs/engineering/V1-FINAL-EXECUTION.md \
             docs/engineering/V1-ACCEPTANCE-CLOSURE.md docs/engineering/V1-INDEPENDENT-REVIEW.md \
-            docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md \
+            docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md docs/engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md \
+            docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md \
             docs/engineering/LEGACY-DEBIAN13-MIGRATION.md \
             "${BUNDLE_DIR}/docs/engineering/"
           mkdir -p "${BUNDLE_DIR}/docs/deployment" "${BUNDLE_DIR}/scripts"
@@ -308,7 +309,7 @@ jobs:
         env:
           ARCHIVE: ${{ needs.bundle.outputs.bundle_dir }}.tar.gz
         run: |
-          docker run --rm -v "$PWD/bundle:/bundle:ro" -v "$PWD/download:/download:ro" debian:12 \
+          docker run --rm -v "$PWD/bundle:/bundle:ro" -v "$PWD/download:/download:ro" debian:13.8 \
             bash -euo pipefail -c '
               apt-get -o APT::Update::Error-Mode=any update
               apt-get install -y --no-install-recommends ca-certificates curl jq iproute2 git
@@ -335,7 +336,7 @@ jobs:
       - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
-          for required in install-cx.sh installer/lib/operations.sh installer/lib/fresh.sh installer/generate-bootstrap.sh \
+          for required in install-cx.sh installer/lib/operations.sh installer/lib/fresh.sh installer/lib/fresh-apt.sh installer/generate-bootstrap.sh \
             installer/nexvary-bootstrap.sh installer/RELEASE RELEASE-MANIFEST.json \
             docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md docs/OPEN_SOURCE_COMPONENTS.md \
             docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md scripts/qa-pre-installation.mjs \

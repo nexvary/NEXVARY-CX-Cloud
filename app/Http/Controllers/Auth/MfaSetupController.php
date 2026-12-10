@@ -50,7 +50,7 @@ class MfaSetupController extends Controller
 
             $otpAuthUri = $this->totp->getQRCodeUrl(
                 company: config('app.name', 'NEXVARY CX'),
-                holder: $user->email,
+                holder: $user->nativeOwnerLogin() ?? $user->email ?? $user->name,
                 secret: $secret,
             );
             $writer = new Writer(new ImageRenderer(new RendererStyle(200), new SvgImageBackEnd()));

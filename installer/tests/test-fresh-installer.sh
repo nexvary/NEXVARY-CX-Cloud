@@ -27,9 +27,13 @@ reject() {
 }
 apt-get() { return 100; }
 reject 'apt-get update failed' nx_apt_update
-nx_apt_update() { :; }
 curl() { return 7; }
-reject 'Unable to reach the required repository' nx_fresh_dependencies
+reject 'FreeSWITCH PCRE 8.45 source download' env NX_OS_CODENAME=trixie bash -c '
+  source "$1/installer/lib/ui.sh"
+  source "$1/installer/lib/freeswitch.sh"
+  curl() { return 7; }
+  nx_fs_prefetch "$2"
+' bash "$repo" "$fixture"
 ss() { printf 'udp UNCONN 0 0 127.0.0.1:5060 0.0.0.0:* users:(("other",pid=42,fd=4))\n'; }
 reject 'Conflicting listener(s), protocol and port: udp 5060' nx_fresh_conflict 0
 ss() { printf 'tcp LISTEN 0 50 127.0.0.1:80 0.0.0.0:* users:(("nginx",pid=42,fd=4))\n'; }

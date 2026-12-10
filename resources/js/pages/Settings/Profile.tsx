@@ -7,7 +7,7 @@ import { ProductIcon } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabled, sessionPolicy }: {
-    identity: { name: string; email: string; locale: string; timezone: string | null };
+    identity: { name: string; email: string | null; ownerLogin?: string | null; locale: string; timezone: string | null };
     avatarUrl: string | null;
     sessions: SecurityRecord[];
     roles: RoleDefinition[];
@@ -45,7 +45,7 @@ export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabl
                         {avatarUrl ? <img src={avatarUrl} alt="" className="size-12 rounded-full object-cover" /> : <ProductIcon name="user" size={24} />}
                         <bdi>{identity.name}</bdi>
                     </h2>
-                    <p dir="ltr" className="break-all text-start text-nx-secondary">{identity.email}</p>
+                    <p dir="ltr" className="break-all text-start text-nx-secondary">{identity.ownerLogin ?? identity.email}</p>
                     <div className="flex flex-wrap items-center gap-3">
                         <span>{ar ? 'المصادقة الثنائية' : 'Two-factor authentication'} · {mfaEnabled ? (ar ? 'مفعّلة' : 'Enabled') : (ar ? 'غير مفعّلة' : 'Disabled')}</span>
                         <Link href="/settings/mfa/enroll" className="nx-btn-secondary">

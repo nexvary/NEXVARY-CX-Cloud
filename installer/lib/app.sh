@@ -290,7 +290,12 @@ nx_generate_env() {
   fi
 
   local app_key; app_key="base64:$(openssl rand -base64 32)"
-  local setup_token; setup_token="$(openssl rand -hex 32)"
+  local setup_token='' native_owner_setup=false
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    native_owner_setup=true
+  else
+    setup_token="$(openssl rand -hex 32)"
+  fi
 
   local pending_env
   pending_env=$(mktemp "$NX_APP_DIR/.env.XXXXXX")
@@ -326,6 +331,7 @@ FREESWITCH_ESL_PORT=${fs_port}
 FREESWITCH_ESL_PASSWORD=${fs_password}
 
 NEXVARY_INSTALL_SECRET=${setup_token}
+NEXVARY_NATIVE_OWNER_SETUP=${native_owner_setup}
 
 MAIL_MAILER=log
 EOF
@@ -333,11 +339,12 @@ EOF
   chown "${NX_APP_USER}:${NX_APP_USER}" "$pending_env"
   mv -Tf -- "$pending_env" "$env_file"
 
-  # Save the setup token for local retrieval by the administrator
-  printf '%s' "$setup_token" > /etc/nexvary/setup_token
-  chmod 600 /etc/nexvary/setup_token
+  if [[ -n "$setup_token" ]]; then
+    printf '%s' "$setup_token" > /etc/nexvary/setup_token
+    chmod 600 /etc/nexvary/setup_token
+  fi
 
-  nx_ok ".env generated (APP_KEY set, setup token saved to /etc/nexvary/setup_token)"
+  nx_ok "Application environment generated"
   nx_warn "Database and Redis passwords must be set before the browser wizard runs."
 }
 

@@ -4,6 +4,7 @@ return [
     // ── Installation State ────────────────────────────────────────────────
     'installed' => env('NEXVARY_INSTALLED', false),
     'developer_contact_email' => env('NEXVARY_DEVELOPER_CONTACT_EMAIL'),
+    'native_owner_setup' => env('NEXVARY_NATIVE_OWNER_SETUP', false),
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
     'fusionpbx_preconfigured_setup' => env('NEXVARY_FUSIONPBX_PRECONFIGURED_SETUP', false),
     'engineering_mfa_lease' => env('NEXVARY_ENGINEERING_MFA_LEASE', false),

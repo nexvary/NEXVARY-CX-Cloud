@@ -20,6 +20,26 @@ class User extends Authenticatable implements HasLocalePreference
     use HasFactory, HasUuids, HasRoles, Notifiable;
     use HasApiTokens { createToken as private issueSanctumToken; }
 
+    public const NATIVE_OWNER_LOGIN = 'nexvary.com';
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $user): void {
+            if ($user->exists && $user->isDirty('uses_native_owner_login')) {
+                throw new \LogicException('Native owner login is immutable.');
+            }
+            if ($user->uses_native_owner_login && (!$user->isOwnerMarker() || $user->tenant_id !== null)) {
+                throw new \LogicException('Native owner login belongs to the unbound system owner.');
+            }
+        });
+    }
+
+    public function nativeOwnerLogin(): ?string
+    {
+        return $this->uses_native_owner_login && $this->isSystemOwner()
+            ? self::NATIVE_OWNER_LOGIN : null;
+    }
+
     protected $fillable = [
         'tenant_id', 'name', 'email', 'password', 'locale', 'timezone',
         'mfa_enabled', 'mfa_secret', 'mfa_recovery_codes', 'mfa_enrolled_at',
@@ -37,6 +57,7 @@ class User extends Authenticatable implements HasLocalePreference
             'password'           => 'hashed',
             'mfa_enabled'        => 'boolean',
             'active'             => 'boolean',
+            'uses_native_owner_login' => 'boolean',
             'mfa_recovery_codes' => 'array',
             'mfa_generation'     => 'integer',
         ];

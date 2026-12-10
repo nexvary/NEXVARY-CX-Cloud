@@ -159,6 +159,9 @@ if [[ -n "$deployment_guard" ]]; then
   fi
 fi
 
+NX_OWNER_INTERACTIVE=0
+if [[ -t 0 && -t 1 ]]; then NX_OWNER_INTERACTIVE=1; fi
+
 # Keep verbose installer output private to the administrator.
 INSTALLER_LOG=$(mktemp "/var/log/nexvary-install-$(date +%Y%m%d-%H%M%S).XXXXXX.log")
 exec > >(tee -a "$INSTALLER_LOG") 2>&1
@@ -181,7 +184,7 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   source "${INSTALLER_LIB}/debian.sh"
   # shellcheck source=installer/lib/freeswitch.sh
   source "${INSTALLER_LIB}/freeswitch.sh"
-  # shellcheck source=installer/lib/trixie.sh
+  # shellcheck source=installer/lib/fresh-apt.sh
   source "${INSTALLER_LIB}/trixie.sh"
   # shellcheck source=installer/lib/systemd.sh
   source "${INSTALLER_LIB}/systemd.sh"
@@ -189,33 +192,39 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   if (( NX_FRESH_STEP != 8 )); then
     nx_fresh_preflight
     if [[ ! -d "$NX_APP_DIR" ]]; then nx_fresh_check_source "$NX_RELEASE_COMMIT"; fi
-    if [[ "$NX_OS_CODENAME" == trixie ]] && (( NX_FRESH_STEP <= 3 )); then
+    if (( NX_FRESH_STEP <= 3 )); then
       # APT formats index signatures relative to wall-clock time; TLS checks also use it.
       (( $(date +%s) >= 1735689600 )) || nx_fatal 'Correct the system clock before checking HTTPS and APT.'
       NX_PREFLIGHT_DIR=$(mktemp -d /var/tmp/nexvary-preflight.XXXXXX)
       install -d -m 0700 "$NX_PREFLIGHT_DIR/tmp"
       export TMPDIR="$NX_PREFLIGHT_DIR/tmp"
-      if (( NX_FRESH_STEP == 1 )); then nx_trixie_preflight_packages; fi
+      if (( NX_FRESH_STEP == 1 )); then nx_native_preflight_packages; fi
+      nx_fresh_check_source "$NX_FS_SOURCE_REVISION" https://github.com/signalwire/freeswitch.git FreeSWITCH
       nx_fs_prefetch "$NX_PREFLIGHT_DIR"
     fi
+  fi
+  if (( NX_FRESH_STEP != 8 )) || [[ -e "$NX_FRESH_DIR/owner-password.pending" ]]; then
+    nx_fresh_open_owner_terminal
   fi
   nx_fresh_admit "$NX_RELEASE_COMMIT"
   nx_ok "stage=preflight result=completed"
   if (( NX_FRESH_STEP == 8 )); then
     NX_STAGE=verification
     nx_fresh_verify
+    nx_fresh_display_owner
     nx_ok "This release is already installed on the requested domain."
     exit 0
   fi
-  nx_fresh_phase 1 dependencies nx_fresh_dependencies
+  nx_fresh_phase 1 dependencies nx_native_install_packages
   nx_fresh_phase 2 postgresql nx_install_postgresql_debian
   nx_fresh_phase 3 freeswitch nx_fresh_freeswitch
   nx_fresh_phase 4 application_and_migrations nx_fresh_app "$NX_RELEASE_COMMIT"
   nx_fresh_phase 5 nginx_and_tls nx_fresh_web
   nx_fresh_phase 6 services nx_fresh_services
   nx_fresh_phase 7 verification nx_fresh_finalize "$NX_RELEASE_COMMIT"
-  nx_print_setup_url
   nx_done "Installation complete. Log: $INSTALLER_LOG"
+  nx_info "Sign in at https://$NX_DOMAIN/login and enroll MFA."
+  nx_fresh_display_owner
   exit 0
 fi
 

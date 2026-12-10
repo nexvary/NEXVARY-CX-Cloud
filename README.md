@@ -136,14 +136,17 @@ These commands install dependencies and validate/build frontend assets. They do 
 
 ### Run an isolated lab
 
-The two-command native installer targets fresh Debian 12 amd64 systemd hosts.
-Run these commands in Bash with `pipefail` enabled once the release owner has
-activated the bootstrap endpoint.
+The current production-target candidate uses Debian 13.8 (Trixie) amd64 with
+systemd. Use the verified **private lab** bootstrap URL while qualification is
+pending. Run these commands in Bash with `pipefail` enabled.
 
 ```bash
-curl -fsSL https://install.nexvary.com/bootstrap.sh | sudo bash
-sudo nexvary install --domain=pbx.example.com
+curl -fsSL "$NEXVARY_BOOTSTRAP_URL" | sudo bash
+sudo nexvary install --domain=pbx.nexvary.test
 ```
+
+The existing deployment domain is `cx.erthi.org`. Use that domain only during
+an authorized installation after the native acceptance gates close.
 
 Use the [V1 operator guide](docs/V1_OPERATOR_GUIDE.md) for setup, synthetic SIP
 tests and recovery. Use the [installer handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)

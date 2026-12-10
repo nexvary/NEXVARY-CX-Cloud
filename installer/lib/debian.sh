@@ -108,7 +108,7 @@ nx_install_postgresql_debian() {
     return
   fi
 
-  if [[ "${NX_OS_CODENAME:-}" != trixie || -z "${NX_FRESH_DIR:-}" ]]; then
+  if [[ -z "${NX_FRESH_DIR:-}" ]]; then
     if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
       local keyring='/usr/share/keyrings/postgresql-keyring.gpg'
       local pending_keyring
@@ -135,7 +135,7 @@ nx_install_postgresql_debian() {
     nx_spinner_stop
 
   elif [[ "$(dpkg-query -W -f='${db:Status-Status}' postgresql-16 2>/dev/null)" != installed ]]; then
-    nx_fatal "PostgreSQL 16 was not installed by the Trixie package plan."
+    nx_fatal "PostgreSQL 16 was not installed by the Debian package plan."
   fi
 
   local clusters port

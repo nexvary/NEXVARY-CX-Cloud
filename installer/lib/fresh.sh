@@ -70,17 +70,17 @@ nx_fresh_preflight() {
 }
 
 nx_fresh_check_source() (
-  local target="$1" probe resolved
+  local target="$1" repository="${2:-$NX_REPO_URL}" label="${3:-application}" probe resolved
   command -v git >/dev/null || nx_fatal 'Git is required to verify the application source. Run the bootstrap first.'
   probe=$(mktemp -d) || nx_fatal 'Could not stage the application source check.'
   trap 'rm -rf -- "$probe"' EXIT
   export GIT_TERMINAL_PROMPT=0
   if ! git -C "$probe" init --quiet --bare ||
      ! timeout --kill-after=5s 60s git -C "$probe" fetch --quiet --depth=1 --filter=tree:0 \
-       "$NX_REPO_URL" "$target" >/dev/null 2>&1 ||
+       "$repository" "$target" >/dev/null 2>&1 ||
      ! resolved=$(git -C "$probe" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null) ||
      [[ "$resolved" != "$target" ]]; then
-    nx_fatal "Could not fetch the pinned application commit $target. Verify availability from the approved source before retrying."
+    nx_fatal "Could not fetch the pinned $label commit $target. Verify availability from the approved source before retrying."
   fi
 )
 
@@ -167,28 +167,6 @@ nx_fresh_phase() {
   nx_ok "stage=$name result=completed"
 }
 
-nx_fresh_dependencies() {
-  if [[ "${NX_OS_CODENAME:-}" == trixie ]]; then
-    nx_trixie_install_packages
-    return
-  fi
-  local origin
-  nx_apt_update
-  for origin in https://packages.sury.org/php/dists/${NX_OS_CODENAME:-bookworm}/InRelease \
-    https://apt.postgresql.org/pub/repos/apt/dists/${NX_OS_CODENAME:-bookworm}-pgdg/InRelease; do
-    curl --disable --fail --silent --location --proto '=https' --proto-redir '=https' \
-      --retry 2 --connect-timeout 10 --max-time 30 --output /dev/null "$origin" ||
-      nx_fatal "Unable to reach the required repository: ${origin%%\?*}."
-  done
-  _apt install --no-install-recommends git openssl unzip sudo ca-certificates curl iproute2 2>&1 | nx_log_passthrough
-  nx_install_php_debian
-  nx_install_redis_debian
-  nx_install_nginx_debian
-  nx_install_node_debian
-  nx_install_composer_debian
-  if [[ "$NX_HTTPS" == certbot ]]; then nx_install_certbot_debian; fi
-}
-
 nx_fresh_freeswitch() {
   nx_create_app_user
   # Recover a completed source installation whose service did not start.
@@ -196,7 +174,7 @@ nx_fresh_freeswitch() {
         -f /etc/systemd/system/freeswitch.service && ! -L /etc/systemd/system/freeswitch.service ]]; then
     systemctl daemon-reload
     systemctl enable freeswitch --now
-  elif [[ "$NX_OS_CODENAME" == trixie ]] && nx_fs_published_for_run; then
+  elif nx_fs_published_for_run; then
     nx_activate_built_freeswitch
   else
     [[ ! -e /etc/freeswitch && ! -L /etc/freeswitch ]] ||
@@ -210,12 +188,6 @@ nx_fresh_app() {
   local target="$1" elapsed=0
   if [[ ! -d "$NX_APP_DIR" ]]; then nx_deploy_app "$target"; fi
   nx_generate_env
-  if [[ ! -s /etc/nexvary/setup_token && ! -e "$NX_APP_DIR/storage/installed" ]]; then
-    local token
-    token=$(nx_op_env_value NEXVARY_INSTALL_SECRET "$NX_APP_DIR/.env")
-    [[ "$token" =~ ^[0-9a-f]{64}$ ]] || nx_fatal 'Could not recover the generated setup token.'
-    printf '%s' "$token" > /etc/nexvary/setup_token
-  fi
   until pg_isready -q -h 127.0.0.1 -p 5432; do
     (( elapsed < 30 )) || nx_fatal 'PostgreSQL did not become ready. Review the PostgreSQL unit.'
     elapsed=$((elapsed + 1))
@@ -230,7 +202,49 @@ nx_fresh_app() {
   nx_configure_redis
   nx_set_permissions
   nx_run_migrations
+  nx_fresh_create_owner
   if [[ -n "${NX_APP_STAGE:-}" ]]; then nx_finalize_app_deploy; fi
+}
+
+nx_fresh_open_owner_terminal() {
+  [[ "${NX_OWNER_INTERACTIVE:-0}" == 1 && -z "${CI:-}" ]] ||
+    nx_fatal 'Use an interactive SSH terminal to receive the initial owner credential.'
+  exec 8>/dev/tty || nx_fatal 'The initial owner credential requires an accessible terminal.'
+  [[ -t 8 ]] || nx_fatal 'The initial owner credential requires an accessible terminal.'
+}
+
+nx_fresh_create_owner() {
+  local password_file="$NX_FRESH_DIR/owner-password.pending" staged
+  if [[ ! -e "$password_file" && ! -L "$password_file" ]]; then
+    staged=$(mktemp "$NX_FRESH_DIR/.owner-password.XXXXXX")
+    if ! openssl rand -hex 32 > "$staged" || ! grep -Eq '^[0-9a-f]{64}$' "$staged"; then
+      rm -f -- "$staged"
+      nx_fatal 'Secure initial owner password generation failed.'
+    fi
+    mv -Tf -- "$staged" "$password_file"
+  fi
+  [[ -f "$password_file" && ! -L "$password_file" && -O "$password_file" &&
+     "$(stat -c %a -- "$password_file")" == 600 &&
+     "$(wc -c < "$password_file")" == 65 ]] ||
+    nx_fatal 'The pending owner credential is unsafe. Keep the installer state for recovery.'
+  runuser -u "$NX_APP_USER" -- php8.3 "$NX_APP_DIR/artisan" nexvary:install-native-owner \
+    < "$password_file" >/dev/null 2>&1 ||
+    nx_fatal 'Initial owner provisioning failed. The credential and progress remain protected for the same attempt.'
+}
+
+nx_fresh_display_owner() {
+  local password_file="$NX_FRESH_DIR/owner-password.pending" descriptor
+  [[ -e "$password_file" || -L "$password_file" ]] || return 0
+  [[ -t 8 && -f "$password_file" && ! -L "$password_file" && -O "$password_file" &&
+     "$(stat -c %a -- "$password_file")" == 600 ]] ||
+    nx_fatal 'Reconnect from an interactive SSH terminal to recover the pending owner credential.'
+  exec {descriptor}< "$password_file"
+  # Consume the on-disk copy before delivery. The terminal is the only output.
+  rm -- "$password_file"
+  if ! { printf '\nInitial owner login: nexvary.com\nInitial owner password: '; cat <&"$descriptor"; } >&8; then
+    nx_fatal 'Owner credential delivery failed. The installed account requires local operator recovery.'
+  fi
+  exec {descriptor}<&-
 }
 
 nx_fresh_web() {

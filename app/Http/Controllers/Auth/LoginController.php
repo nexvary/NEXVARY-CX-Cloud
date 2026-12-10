@@ -26,19 +26,22 @@ class LoginController extends Controller
 
     public function login(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $credentials = $request->validate([
-            'email'    => ['required', 'email'],
+        $provided = $request->input('email');
+        $nativeOwner = is_string($provided) && strtolower($provided) === User::NATIVE_OWNER_LOGIN;
+        $data = $request->validate([
+            'email' => ['required', 'string', 'max:255', ...($nativeOwner ? [] : ['email'])],
             'password' => ['required'],
         ]);
 
-        $credentials['email'] = strtolower($credentials['email']);
-        $credentials['active'] = true;
-        $credentials['deleted_at'] = null;
+        $credentials = $nativeOwner
+            ? ['uses_native_owner_login' => true, 'system_owner' => 1, 'tenant_id' => null]
+            : ['email' => strtolower($data['email'])];
+        $credentials += ['password' => $data['password'], 'active' => true, 'deleted_at' => null];
         $generation = null;
-        if (!Auth::attemptWhen($credentials, function (User $user) use (&$generation): bool {
+        if (!Auth::attemptWhen($credentials, function (User $user) use (&$generation, $nativeOwner): bool {
             $generation = $user->tenantAccessGeneration();
 
-            return $generation !== null;
+            return $generation !== null && (!$nativeOwner || $user->nativeOwnerLogin() !== null);
         })) {
             return back()->withErrors(['email' => __('auth.failed')]);
         }

@@ -8,26 +8,28 @@
 
 ## Fresh installation
 
-Use a dedicated Debian 12 (Bookworm) amd64 systemd host with at least 2 GB RAM
-(4 GB recommended), 20 GiB available on the installer build volumes, a fully
-qualified domain that resolves from the server, and outbound access to Debian APT, Sury PHP, PGDG, GitHub,
-NodeSource, Composer and npm. The installer builds its pinned FreeSWITCH
-source without a SignalWire token. Debian 13 and Ubuntu 24.04 dependency checks
-and the legacy Debian 13 procedure have their own scope.
+The current production-target candidate is a clean Debian 13.8 (Trixie) amd64
+host with systemd, two vCPUs, 2 GB RAM and 20 GiB free on the relevant disk-backed
+filesystems. FreeSWITCH uses one compiler worker on the two-GB profile.
+The base image needs `curl`, Python 3 or `jq`, the system CA bundle and `sudo`.
+After verifying the release, bootstrap acquires any missing Git, iproute2 or
+OpenSSL tooling from signed metadata for the detected Debian suite. The install command
+resolves and downloads the signed package plan before application package
+changes. Admission rejects existing shared web, PBX and database services or
+configuration, and requires a resolvable hostname.
 
-After the release owner activates the public endpoint, run the following in
-Bash with `pipefail` enabled so a failed download is reported by the pipeline.
+Use a verified private lab URL and DNS name pending approval. Enable Bash
+`pipefail` before running the pair.
 
 ```bash
-curl -fsSL https://install.nexvary.com/bootstrap.sh | sudo bash
-sudo nexvary install --domain=pbx.example.com
+curl -fsSL "$NEXVARY_BOOTSTRAP_URL" | sudo bash
+sudo nexvary install --domain=pbx.nexvary.test
 ```
 
-The first command requires `curl`, a working CA trust store, and `sudo` on
-the machine running it. On a minimal Debian image, install
-`ca-certificates curl sudo` through APT as root first. If the script is already
-running as root, it can install Git and the bundle verification and network
-inspection tools it needs.
+The planned deployment domain is `cx.erthi.org`. Public bootstrap publication
+and installation on that host require a separate decision. See
+[the native Trixie record](docs/engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md)
+for the exact tested scope.
 
 The bundle pins application commit `${COMMIT_SHA}`. The generated bootstrap
 pins the version, commit and archive SHA-256. It verifies the release metadata
@@ -53,12 +55,16 @@ domain, or newly detected service with the operator. Keep the installer log
 private. The [installer handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
 covers deployment inventory, the explicitly approved upgrade and same-revision
 configuration restore, limited repair and separate FusionPBX assessment.
-Complete the setup wizard with the initial System Owner and enroll MFA.
+Run the first installation in an interactive SSH terminal. Sign in as
+`nexvary.com` using the generated password shown only once on that terminal,
+then enroll MFA. The account starts without an email address. If the install
+is interrupted, repeat the same command from an interactive terminal. The
+progress record preserves the pending credential for the same attempt.
 
 ## Post-install verification
 
 After installation completes, open the printed HTTPS URL in a browser.
-The setup wizard page should load. Complete the wizard, then sign in.
+The sign-in page should load. Sign in using the initial owner credentials.
 
 Verify the installed revision:
 ```bash

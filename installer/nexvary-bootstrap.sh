@@ -54,20 +54,41 @@ main() (
     grep -qxF '# Managed by NEXVARY pinned bootstrap' "$bin" || fail 'Review the existing nexvary command.'
   fi
 
-  if ! command -v curl >/dev/null || ! command -v jq >/dev/null ||
-     ! command -v ss >/dev/null || ! command -v git >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
-    if [[ "${VERSION_CODENAME:-}" == trixie ]]; then
-      command -v curl >/dev/null && command -v python3 >/dev/null &&
-        [[ -s /etc/ssl/certs/ca-certificates.crt ]] ||
-        fail 'Trixie bootstrap requires curl, Python 3 and the system CA bundle.'
-    else
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get -qq -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update >/dev/null 2>&1 ||
-      fail 'Prerequisites: apt update failed. Review package sources and network access.'
-    apt-get -qq -y --no-install-recommends install ca-certificates curl jq iproute2 git >/dev/null 2>&1 ||
-      fail 'Prerequisites: apt install failed. Review dpkg and package sources.'
-    fi
+  command -v curl >/dev/null && [[ -s /etc/ssl/certs/ca-certificates.crt ]] ||
+    fail 'The download requires curl and the system CA trust bundle.'
+  if ! command -v jq >/dev/null && ! command -v python3 >/dev/null; then
+    fail 'Bundle verification requires the base image to include Python 3 or jq.'
   fi
+
+  install_base_tools() {
+    local apt_root="$stage/prerequisites"
+    local -a packages=() apt_options
+    command -v git >/dev/null || packages+=(git)
+    command -v ss >/dev/null || packages+=(iproute2)
+    command -v openssl >/dev/null || packages+=(openssl)
+    (( ${#packages[@]} )) || return 0
+
+    chmod 0711 "$stage"
+    install -d -m 0755 "$apt_root" "$apt_root/lists" "$apt_root/archives"
+    cat > "$apt_root/debian.list" <<SOURCES
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian $VERSION_CODENAME main
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian $VERSION_CODENAME-updates main
+deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security $VERSION_CODENAME-security main
+SOURCES
+    chmod 0644 "$apt_root/debian.list"
+    apt_options=(-o "Dir::Etc::sourcelist=$apt_root/debian.list" -o Dir::Etc::sourceparts=-
+      -o "Dir::State::lists=$apt_root/lists" -o "Dir::Cache::archives=$apt_root/archives"
+      -o APT::Get::List-Cleanup=0 -o Acquire::Retries=2)
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get "${apt_options[@]}" -qq -o APT::Update::Error-Mode=any update >/dev/null 2>&1 ||
+      fail 'Base tools: signed Debian APT metadata failed. Check repository access and the clock.'
+    apt-get "${apt_options[@]}" -qq -y --download-only --no-install-recommends --no-remove \
+      install "${packages[@]}" >/dev/null 2>&1 ||
+      fail 'Base tools: Debian could not resolve or download the required tooling.'
+    apt-get "${apt_options[@]}" -qq -y --no-download --no-install-recommends --no-remove \
+      install "${packages[@]}" >/dev/null 2>&1 ||
+      fail 'Base tools: the verified Debian tool packages could not be installed. Review dpkg.'
+  }
 
   verify_manifest() {
     if command -v jq >/dev/null; then
@@ -140,6 +161,7 @@ PYTHON
     mv -T -- "$stage/release" "$release"
   fi
 
+  install_base_tools
   wrapper=$(mktemp -- "${bin%/*}/.nexvary.XXXXXX")
   {
     cat <<'WRAPPER'

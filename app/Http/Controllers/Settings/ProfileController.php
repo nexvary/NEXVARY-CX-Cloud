@@ -44,7 +44,7 @@ class ProfileController extends Controller
         $storage = Storage::disk('local');
 
         return Inertia::render('Settings/Profile', [
-            'identity' => $user->only('name', 'email', 'locale', 'timezone'),
+            'identity' => $user->only('name', 'email', 'locale', 'timezone') + ['ownerLogin' => $user->nativeOwnerLogin()],
             'avatarUrl' => $storage->exists($avatar)
                 ? route('profile.avatar', ['v' => $storage->lastModified($avatar)], absolute: false)
                 : null,

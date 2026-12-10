@@ -687,6 +687,7 @@
     "hub_system_desc": "Server · Permissions · Backups"
   },
   "auth": {
+    "email_or_login": "Email or username",
     "forgot_title": "Reset password",
     "forgot_intro": "Enter your email address to request a password reset link.",
     "send_reset": "Send reset link",

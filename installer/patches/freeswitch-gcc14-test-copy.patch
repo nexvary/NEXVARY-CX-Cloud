@@ -1,0 +1,17 @@
+--- a/src/include/test/switch_fct.h
++++ b/src/include/test/switch_fct.h
+@@ -255,7 +255,13 @@
+ #if defined(WIN32) && _MSC_VER >= 1400
+     strncpy_s(dst, num, src, _TRUNCATE);
+ #else
+-    strncpy(dst, src, num - 1);
++    size_t length = 0;
++
++    while (length < num - 1 && src[length] != '\0') {
++        ++length;
++    }
++    memcpy(dst, src, length);
++    memset(dst + length, 0, num - length);
+ #endif
+     dst[num-1] = '\0';
+ }

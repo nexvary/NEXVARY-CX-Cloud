@@ -147,6 +147,9 @@ jobs:
             installer/nexvary-bootstrap.sh \
             installer/generate-bootstrap.sh \
             installer/lib/fresh.sh \
+            installer/lib/fresh-apt.sh \
+            installer/tests/test-trixie-plan.sh \
+            installer/tests/test-native-owner.sh \
             installer/tests/test-bootstrap.sh \
             installer/tests/test-fresh-installer.sh \
             installer/nexvary-install.sh \
@@ -169,13 +172,15 @@ jobs:
       - name: Check installer entry and compatibility reporting
         run: |
           bash installer/tests/test-install-command.sh
+          bash installer/tests/test-trixie-plan.sh
+          bash installer/tests/test-native-owner.sh
           python3 -B installer/tests/test-compatibility-report.py
           python3 -B installer/tests/test-legacy-preflight.py
           python3 -B installer/tests/test-managed-update-recovery.py
 
-      - name: Exercise pinned bootstrap and fresh install admission
+      - name: Exercise pinned bootstrap and fresh install admission on Trixie
         run: |
-          docker run --rm -v "$PWD:/repo:ro" debian:12 bash -euo pipefail -c '
+          docker run --rm -v "$PWD:/repo:ro" debian:13.8 bash -euo pipefail -c '
             apt-get -o APT::Update::Error-Mode=any update
             apt-get install -y --no-install-recommends ca-certificates curl jq iproute2 git
             bash /repo/installer/tests/test-bootstrap.sh

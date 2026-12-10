@@ -127,55 +127,46 @@ calls before restoring traffic.
 
 ## Fresh native installation
 
-The two-command target is Debian 12 amd64 with systemd, 2 GB RAM minimum and
-20 GiB free on build filesystems. Confirm that the host has no PBX, web or
-database deployment. The installer checks service paths, reserved listeners
-and domain identity before package changes. The package stages also require
-an exact fetch of the pinned application commit. The status field
-`fresh_platform_supported` reports the OS and architecture gate separately
-from general inventory and maintenance support. Use the two commands in the
-[README](../../README.md) after the public endpoint is activated.
+The current production-target candidate is Debian 13.8 amd64 with systemd.
+The lab should match the existing server profile of two vCPUs, 2 GB RAM and
+a 60 GB disk. Record actual free space on the disk-backed filesystems, memory,
+CPU architecture and systemd state. Keep the live host out of the lab.
+The plan uses the existing deployment domain `cx.erthi.org` only at the
+authorized installation. Use a separate DNS name for rehearsal.
 
-For a local rehearsal from the privately staged verified archive, use
-`sudo bash ./install-cx.sh install --domain=pbx.example.test`. The default
-certificate is self-signed. Configure the test name in lab DNS or the host
-resolver so FreeSWITCH can reach the HTTPS callback. Use `--https=existing-cert` for a validated standard
-Let's Encrypt deployment, or `--https=certbot --certbot-email=EMAIL` with
-working public DNS and inbound TCP/80.
-
-### Prepare a replacement Debian target
-
-The existing Debian 13.8 amd64 target is outside the standalone fresh-install
-matrix. Keep it available while qualifying a separate target. An owner decision
-is required before replacing it, especially when there is no restore snapshot.
-
-1. Prepare a blank Debian 12 (Bookworm) amd64 host with systemd. Allow at least
-   two vCPUs, 2 GB RAM and 20 GiB free on the relevant filesystems. Prefer 4 GB
-   RAM for the FreeSWITCH source build. Confirm release, architecture, service
-   state, capacity and any prior PBX, web or database inventory before install.
-2. Provide the Debian, Sury PHP, PGDG, GitHub, NodeSource, Composer and npm
-   dependencies with outbound access. Install CA certificates, Git, curl,
-   iproute2 and sudo when rehearsing directly from an extracted archive.
-   Resolve the lab FQDN via lab DNS or the host resolver and isolate the SIP
-   clients. Use the default self-signed TLS with explicit lab client trust.
-3. Rehearse from an approved installer archive and verify its exact SHA-256,
-   internal checksums and release marker. A local-only source commit can be
-   rehearsed using a trusted, root-owned bare Git mirror on the lab host. Seed it
-   privately from the reviewed branch and verify it contains the exact commit
-   in `installer/RELEASE`. Apply the URL remap for this invocation only.
+1. Prepare a blank Trixie guest with two vCPUs, 2 GB RAM and 20 GiB free on its
+   disk-backed build and installation filesystems. Install the base tools
+   `ca-certificates curl python3 sudo git iproute2 openssl` on the lab image.
+   Record a recoverable checkpoint and check existing services and sockets.
+   Admission stops if it finds a shared PostgreSQL, Redis, PHP-FPM, Nginx,
+   FreeSWITCH or FusionPBX deployment. Review any remaining configuration
+   with the operator before retrying.
+2. Use a fully qualified name resolved by lab DNS or the host resolver.
+   Make the signed Debian Trixie, Sury PHP, PGDG and NodeSource repositories
+   reachable, together with the exact Git revision, source archives, Composer,
+   Packagist and npm. The private Trixie APT plan uses pinned archive keys,
+   resolves and downloads without changing the host's APT sources, and admits
+   no package removals. Keep the package plan with the acceptance evidence.
+3. Verify the candidate archive SHA-256, internal checksums and release marker.
+   For local-only revisions, seed a root-owned bare mirror on the isolated
+   guest with the exact Git commit. Map the canonical repository URL for the
+   installation process. The lab URL serves the generated bootstrap and
+   exact archive over HTTPS using explicitly trusted lab certificate material.
 
    ```bash
    sudo git --git-dir=/srv/nexvary-lab-source.git cat-file -e "$(cat installer/RELEASE)^{commit}"
+   curl -fsSL "$NEXVARY_BOOTSTRAP_URL" | sudo bash
    sudo env GIT_CONFIG_COUNT=1 \
      GIT_CONFIG_KEY_0=url.file:///srv/nexvary-lab-source.git.insteadOf \
      GIT_CONFIG_VALUE_0=https://github.com/nexvary/NEXVARY-CX-Cloud.git \
-     bash ./install-cx.sh install --domain=pbx.example.test
+     nexvary install --domain=pbx.nexvary.test
    ```
 
-4. Record the installed revision, application login, migrations, local HTTPS,
-   service activation, restart, SIP registration, an actual call with
-   bidirectional RTP and its CDR. Keep a recoverable snapshot and rehearse
-   restore before approving production routing or any DNS change.
+4. Use `sudo nexvary diagnose`, complete setup and verify the installed revision,
+   app login, PostgreSQL and migrations, Nginx, PHP-FPM socket and FreeSWITCH
+   ESL. Repeat after reboot. Qualify authenticated SIP, two-way RTP and the
+   associated CDR with isolated test peers and repeat installation with the
+   same options.
 
 ### Diagnose and resume
 
@@ -210,7 +201,8 @@ The embedded SHA-256 pins the downstream archive. The managed upgrade signer
 only applies where a publisher key has already been provisioned. For public
 bootstrap signatures, approve and distribute a trusted publisher key and
 sign the exact manifest before changing the public trust policy. The endpoint
-and release remain a separate publication step.
+and release remain a separate publication step. See the
+[Trixie acceptance record](CX-CLOUD-TRIXIE-ACCEPTANCE.md) before publication.
 
 ## Repair and recovery
 
