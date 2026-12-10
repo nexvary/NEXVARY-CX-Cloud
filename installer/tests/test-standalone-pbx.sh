@@ -52,6 +52,8 @@ cat > "$tmp/config/sip_profiles/internal.xml" <<'XML'
     <param name="force-register-db-domain" value="old.invalid"/>
     <param name="force-subscription-domain" value="old.invalid"/>
     <param name="sip-port" value="5060"/>
+    <param name="ws-binding"  value=":5066"/>
+    <param name="wss-binding" value=":7443"/>
   </settings>
 </profile>
 XML
@@ -62,6 +64,12 @@ cat > "$tmp/config/vars.xml" <<'XML'
 <X-PRE-PROCESS cmd="set" data="operator_setting=unchanged"/>
 XML
 nx_prepare_managed_freeswitch "$tmp/config"
+profile="$tmp/config/sip_profiles/internal.xml"
+grep -Fq 'name="wss-binding" value=":7443"' "$profile"
+NX_FRESH_DIR="$tmp/fresh" nx_prepare_managed_freeswitch "$tmp/config"
+if grep -Eq 'name="wss?-binding"' "$profile"; then
+  exit 1
+fi
 install -d -o freeswitch -g freeswitch -m 0700 "$tmp/restricted-prefix"
 install -o freeswitch -g freeswitch -m 0600 /dev/null "$tmp/restricted-prefix/private.cfg"
 nx_allow_pbx_group_traversal "$tmp/restricted-prefix"

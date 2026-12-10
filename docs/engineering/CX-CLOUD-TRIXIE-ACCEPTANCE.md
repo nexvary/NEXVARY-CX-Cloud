@@ -216,3 +216,48 @@ The lab bootstrap points at a private fixture. The release owner must approve
 and publish the exact pinned revision and assets and provide an independent
 trusted bootstrap digest or verified attestation before the official download
 path can be exercised.
+
+### Native HTTPS and IPv4 SIP recovery
+
+The ESL correction was published at
+`16557fbe85a3da3328d6214e83e368ef000e36c8`. The branch ref was verified with
+`git ls-remote`. GitHub resolved the original `323c3fc` commit, but its release
+assets remained unavailable. The local `16557fb` archive verified 177 file
+checksums and had SHA-256
+`526e89f0ba11a0f4691452f8a4604f3c1f01c7f6dae830c0398f72a274eaa678`. Bootstrap
+twice and the wrapper dry run were exercised with that archive in a container.
+
+The original Debian 13.8 retry completed application deployment and
+migrations, then failed rendering CDR configuration. Laravel recorded a
+permission error opening the CDR lock under the root-only preflight `TMPDIR`.
+A retry from the web checkpoint no longer inherited that temporary path. It
+used a private lab-only bootstrap with the wrapper `PATH` correction and the
+unchanged `323c3fc` archive. Nginx, local HTTPS and CDR configuration then
+completed. This confirmed the stage could resume; the original archive's
+clean installation remained failed. CDR staging now uses a private directory
+under `/var/tmp` reachable by the application account and passes that directory
+as its process-local `TMPDIR`.
+
+The final verification on that retry found that the IPv4 `internal` Sofia
+profile had never opened. FreeSWITCH logged `Bad WSS.PEM certificate` when
+starting that profile. ESL and `mod_sofia` responded, and the application
+health endpoint, migrated PostgreSQL database, PHP-FPM, Redis, Nginx, queue
+and scheduler passed their checks. The fresh native configuration now leaves
+the upstream sample WS and WSS bindings disabled. Those bindings have no
+managed SIP certificate in this install path. The HTTPS web application and
+the ordinary IPv4 SIP transports have separate listeners.
+
+The Trixie guest reproduced the original CDR render failure with a private
+build `TMPDIR` and completed the same CDR function with the staging fix. A
+controlled restart with the new Sofia defaults opened ESL in 27 seconds,
+authenticated ESL, confirmed both modules and brought IPv4 UDP and TCP SIP
+up on port 5060. These targeted checks reused the VM's compiled switch and
+application. The isolated fixtures passed Bash syntax, ShellCheck at error
+severity, fresh admission and staged retry, the scoped preflight plan, and
+standalone SIP profile and ownership checks. The CDR fixture failed at the
+expected render error with the previous implementation.
+
+The exact Bookworm archive passed the private HTTPS bootstrap twice and
+started the signed Debian 12 package plan in a clean systemd VM. The Bookworm
+run uses the same QEMU TCG, two vCPUs, 2 GiB and 60 GiB as Trixie. Its full
+native acceptance remains in progress at this checkpoint.

@@ -623,6 +623,13 @@ nx_prepare_managed_freeswitch() {
   grep -Eq '^[[:space:]]*<param name="auth-calls" value="true"/>' "$profile" ||
     nx_fatal "The standalone internal SIP profile must require authentication."
 
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    # The vanilla WebSocket listeners have no managed SIP certificate on a fresh host.
+    # Sofia cannot start the IPv4 SIP profile when the default WSS listener fails.
+    sed -i -E '/^[[:space:]]*<param name="ws-binding"[[:space:]]+value=":5066"[[:space:]]*\/>/d;
+               /^[[:space:]]*<param name="wss-binding"[[:space:]]+value=":7443"[[:space:]]*\/>/d' "$profile"
+  fi
+
   # The upstream sample users share this password. Replace the shipped value
   # before the first listener starts so a fresh server accepts no known demo credentials.
   if [[ -f "$conf/vars.xml" ]] && grep -Fq 'data="default_password=1234"' "$conf/vars.xml"; then
@@ -810,7 +817,8 @@ nx_prepare_native_cdr() (
      "${FREESWITCH_CONF_DIR:-}" == "${NX_FS_INSTALL_PREFIX}/conf" ]] || return 0
 
   local staged password_file spool_dir target modules response options=()
-  staged=$(mktemp -d)
+  # The root-only build TMPDIR is not traversable by the application user.
+  staged=$(mktemp -d /var/tmp/nexvary-cdr.XXXXXX)
   trap 'rm -rf -- "$staged"' EXIT
   chown "$NX_APP_USER:$NX_APP_USER" "$staged"
   spool_dir="${NX_FS_INSTALL_PREFIX}/log/cdr-failed"
@@ -824,7 +832,7 @@ nx_prepare_native_cdr() (
     self|selfsigned) options+=(--ca-file="/etc/ssl/nexvary/${NX_DOMAIN}/fullchain.pem") ;;
   esac
   nx_ensure_cdr_secret
-  runuser -u "$NX_APP_USER" -- env FREESWITCH_CONF_DIR="$staged" APP_CONFIG_CACHE="$staged/config.php" \
+  runuser -u "$NX_APP_USER" -- env TMPDIR="$staged" FREESWITCH_CONF_DIR="$staged" APP_CONFIG_CACHE="$staged/config.php" \
     php "${NX_APP_DIR}/artisan" nexvary:pbx:write-cdr-config --error-directory="$spool_dir" "${options[@]}" \
     >/dev/null 2>&1 || nx_fatal "Could not generate protected FreeSWITCH CDR configuration."
 

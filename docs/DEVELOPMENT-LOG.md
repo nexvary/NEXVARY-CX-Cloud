@@ -1145,3 +1145,18 @@ the readiness timeout and the wrapper's missing `/usr/local/bin` in `PATH`.
 The follow-up corrects the readiness wait and wrapper. Full native
 acceptance and GitHub release qualification remain **BLOCKED**.
 [Measured Debian VM evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#exact-candidate-native-acceptance-rerun)
+
+## 2026-12-10 — Fresh native CDR staging and Sofia startup
+
+The Debian 13.8 VM resumed the original release through application migrations.
+CDR rendering failed as the application user under the root-only build
+temporary directory. A later checkpoint retry enabled local HTTPS and CDR,
+but verification exposed the missing IPv4 Sofia profile. FreeSWITCH logged a
+certificate failure from the upstream WSS sample binding. Use app-owned
+CDR staging below `/var/tmp`, and disable the unconfigured sample WS and WSS
+bindings on fresh native builds while keeping the ordinary SIP profile.
+Verified the CDR staging regression with a protected temporary directory,
+and authenticated ESL and IPv4 Sofia after restarting the disposable Trixie
+VM. Fresh installer, Trixie plan, standalone PBX and ShellCheck passed.
+The original release and the GitHub asset gate remain **BLOCKED**.
+[Native recovery evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#native-https-and-ipv4-sip-recovery)

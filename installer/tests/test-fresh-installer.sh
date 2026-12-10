@@ -2,7 +2,8 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-[[ "$EUID" == 0 && -f /.dockerenv && ! -e /run/nexvary && ! -e /etc/nexvary && ! -e /var/lib/nexvary-installer ]]
+[[ "$EUID" == 0 && -f /.dockerenv && ! -e /run/nexvary && ! -e /etc/nexvary &&
+   ! -e /var/lib/nexvary-installer && ! -e /usr/local/freeswitch ]]
 source "$repo/installer/lib/ui.sh"
 source "$repo/installer/lib/fresh.sh"
 source "$repo/installer/lib/debian.sh"
@@ -130,4 +131,35 @@ chmod 0755 "$fixture/bin/fs_cli"
 export PATH="$fixture/bin:$PATH"
 nx_op_sofia
 if SOFIA_STATE=DOWN nx_op_sofia; then exit 1; fi
+
+# Render CDR as the application user while the installer keeps its private build TMPDIR.
+useradd --system --user-group freeswitch
+useradd --system --user-group nx-cdr-fixture
+chmod 0711 "$fixture" "$fixture/bin"
+NX_APP_USER=nx-cdr-fixture
+NX_APP_DIR="$fixture/app"
+install -d -m 0700 "$fixture/private-build" "$fixture/private-build/tmp" \
+  "$NX_FS_INSTALL_PREFIX/conf/autoload_configs" "$NX_FS_INSTALL_PREFIX/mod"
+touch "$NX_FS_INSTALL_PREFIX/mod/mod_xml_cdr.so"
+printf '%s\n' 'FREESWITCH_MANAGE_TENANT_XML=true' "FREESWITCH_CONF_DIR=$NX_FS_INSTALL_PREFIX/conf" >> /etc/nexvary/freeswitch.conf
+cdr_config="$NX_FS_INSTALL_PREFIX/conf/autoload_configs/xml_cdr.conf.xml"
+printf '%s\n' '<!-- NEXVARY managed CDR delivery -->' > "$cdr_config"
+printf '%s\n' '<load module="mod_xml_cdr"/>' > "${cdr_config%/*}/modules.conf.xml"
+cat > "$fixture/bin/php" <<'PHP'
+#!/bin/bash
+set -euo pipefail
+[[ $(id -un) == nx-cdr-fixture && "$TMPDIR" == "$FREESWITCH_CONF_DIR" && $(stat -c %a "$TMPDIR") == 700 ]]
+mkdir "$FREESWITCH_CONF_DIR/autoload_configs"
+printf '%s\n' '<!-- NEXVARY managed CDR delivery -->' > "$FREESWITCH_CONF_DIR/autoload_configs/xml_cdr.conf.xml"
+PHP
+cat > "$fixture/bin/fs_cli" <<'CLI'
+#!/bin/bash
+[[ "$*" == '-x module_exists mod_xml_cdr' && -r "$HOME/.fs_cli_conf" ]] || exit 1
+printf '%s\n' true
+CLI
+chmod 0755 "$fixture/bin/php" "$fixture/bin/fs_cli"
+nx_ensure_cdr_secret() { :; }
+TMPDIR="$fixture/private-build/tmp" nx_prepare_native_cdr | tee "$fixture/output"
+grep -Fq 'Authenticated HTTPS CDR delivery is configured' "$fixture/output"
+printf '%s\n' 'The application rendered CDR in private staging with a root-only build TMPDIR.'
 printf '%s\n' 'Fresh admission, conflict checks, stage interruption, resume and native lock passed.'
