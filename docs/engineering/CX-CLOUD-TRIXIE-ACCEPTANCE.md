@@ -285,6 +285,23 @@ contain that credential. Running the original install command again
 retained the one owner record and its exact password hash with no pending
 delivery. These checks qualify the recovered installation only.
 
+The recovered Trixie guest rebooted and reported a different boot ID.
+Nginx, PHP-FPM, PostgreSQL 16, Redis, FreeSWITCH, the queue and scheduler were
+active, and migrations, ESL, the IPv4 Sofia profile and HTTPS health passed
+diagnostics. The owner signed in again, completed MFA and retained the
+fixed `nexvary.com` identity and null email after a profile update and an
+attempted API update. The private logs were scanned again without revealing
+the credential.
+
+Two synthetic extensions registered through SIP Digest after the reboot.
+They answered separate SIP legs bridged by FreeSWITCH. The inbound/outbound
+RTP packet counters increased by 147/147 and 152/151 on the two legs. The
+application stored a billable CDR for switch UUID
+`ece417f5-90a6-4255-bf89-6247e98f98ab` with tenant `ci-tenant-a` and seven
+billable seconds. This was an actual isolated native call through the
+recovered stack. Clean-install qualification requires another run from a
+blank guest with the published code fixes packaged into one pinned archive.
+
 The Debian 12.15 Bookworm run uses the same QEMU TCG, two vCPUs, 2 GiB and
 60 GiB as Trixie. Its initial install process used the corrected wrapper
 with the exact `323c3fc` archive. Repeated the original digest-pinned private

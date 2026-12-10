@@ -1167,3 +1167,10 @@ with generator and template bytes fetched from GitHub by full commit ID.
 The recovered Trixie VM completed the final checkpoint and a repeat command.
 Its native owner authenticated over HTTPS and retained the original hash.
 Debian 12.15 advanced through dependencies and PostgreSQL to source build.
+
+After a real reboot, the recovered Debian 13.8 stack passed local diagnostics,
+owner login, MFA, profile and API identity checks. Two registered SIPp
+endpoints completed a real bridged call. Packet counters increased in both
+directions on each leg, and the application CDR matched the switch UUID and
+test tenant. The targeted lab recovery remains distinct from the clean
+installation gate for the fixed archive.
