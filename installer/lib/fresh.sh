@@ -26,7 +26,7 @@ nx_fresh_conflict() {
 
   if (( previous == 0 )); then
     for path in /etc/freeswitch /usr/local/freeswitch /usr/local/freeswitch-dependencies \
-      /usr/src/freeswitch-build /etc/nginx /etc/apache2 /etc/redis /etc/postgresql \
+      /usr/src/freeswitch-build /usr/local/bin/freeswitch /usr/local/bin/fs_cli /etc/nginx /etc/apache2 /etc/redis /etc/postgresql \
       /var/lib/postgresql /var/lib/redis /etc/php /etc/ssl/nexvary \
       /etc/systemd/system/freeswitch.service; do
       [[ ! -e "$path" && ! -L "$path" ]] || nx_fatal "Existing service files at $path require operator review."
@@ -196,6 +196,8 @@ nx_fresh_freeswitch() {
         -f /etc/systemd/system/freeswitch.service && ! -L /etc/systemd/system/freeswitch.service ]]; then
     systemctl daemon-reload
     systemctl enable freeswitch --now
+  elif [[ "$NX_OS_CODENAME" == trixie ]] && nx_fs_published_for_run; then
+    nx_activate_built_freeswitch
   else
     [[ ! -e /etc/freeswitch && ! -L /etc/freeswitch ]] ||
       nx_fatal 'An unmanaged FreeSWITCH configuration appeared. Review it before retrying.'

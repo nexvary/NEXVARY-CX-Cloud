@@ -375,20 +375,50 @@ nx_install_freeswitch_from_source() {
   nx_install_built_freeswitch "$src_dir"
 }
 
+nx_fs_published_for_run() {
+  local marker="$NX_FS_INSTALL_PREFIX/.nexvary-source"
+  [[ -f "$marker" && ! -L "$marker" && -O "$marker" &&
+     "$(<"$marker")" == "$NX_FS_SOURCE_REVISION" &&
+     -x "$NX_FS_INSTALL_PREFIX/bin/freeswitch" ]]
+}
+
+nx_fs_publish_trixie() (
+  local source_dir="$1" staging prefix
+  umask 022
+  [[ ! -e "$NX_FS_INSTALL_PREFIX" && ! -L "$NX_FS_INSTALL_PREFIX" ]] ||
+    nx_fatal 'An existing FreeSWITCH runtime cannot be replaced by fresh installation.'
+  staging=$(mktemp -d /usr/local/.nexvary-freeswitch.XXXXXX)
+  trap 'rm -rf -- "$staging"' EXIT
+  prefix="$staging$NX_FS_INSTALL_PREFIX"
+  cd "$source_dir"
+  make install DESTDIR="$staging" 2>&1 | nx_log_passthrough
+  FS_SOUNDS_DIR="$NX_PREFLIGHT_DIR" make sounds-install moh-install DESTDIR="$staging" 2>&1 | nx_log_passthrough
+  local module
+  for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback; do
+    [[ -r "$prefix/mod/$module.so" ]] || nx_fatal "The staged FreeSWITCH runtime lacks $module."
+  done
+  [[ -x "$prefix/bin/freeswitch" && -r "$prefix/conf/freeswitch.xml" ]] ||
+    nx_fatal 'The staged FreeSWITCH runtime did not pass layout validation.'
+  printf '%s\n' "$NX_FS_SOURCE_REVISION" > "$prefix/.nexvary-source"
+  mv -T -- "$prefix" "$NX_FS_INSTALL_PREFIX"
+)
+
 nx_install_built_freeswitch() {
   local source_dir="$1"
-  pushd "$source_dir" > /dev/null
   nx_spinner_start "Installing FreeSWITCH to ${NX_FS_INSTALL_PREFIX}…"
-  (umask 022; make install) 2>&1 | nx_log_passthrough
-  if [[ -n "${NX_PREFLIGHT_DIR:-}" ]]; then
-    (umask 022; FS_SOUNDS_DIR="$NX_PREFLIGHT_DIR" make sounds-install moh-install) 2>&1 | nx_log_passthrough
+  if [[ "${NX_OS_CODENAME:-}" == trixie && -n "${NX_FRESH_DIR:-}" ]]; then
+    nx_fs_publish_trixie "$source_dir"
   else
+    pushd "$source_dir" > /dev/null
+    (umask 022; make install) 2>&1 | nx_log_passthrough
     make sounds-install moh-install 2>&1 | nx_log_passthrough
+    popd > /dev/null
   fi
   nx_spinner_stop
+  nx_activate_built_freeswitch
+}
 
-  popd > /dev/null
-
+nx_activate_built_freeswitch() {
   # Keep executables and libraries owned by root. Only runtime paths are writable.
   local directory
   for directory in run log db recordings storage; do

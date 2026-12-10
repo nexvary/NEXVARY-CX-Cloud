@@ -6,6 +6,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repo/installer/lib/ui.sh"
 source "$repo/installer/lib/fresh.sh"
 source "$repo/installer/lib/debian.sh"
+source "$repo/installer/lib/freeswitch.sh"
 
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
