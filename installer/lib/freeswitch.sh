@@ -21,8 +21,8 @@ readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182
 readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
 readonly NX_FS_PGSQL_PATCH_SHA256='474118a53b38ead60139a78dff39b22c9dbbf6ab6ebf89679f660d9494a276c0'
 readonly NX_FS_PATCHED_PGSQL_SHA256='a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e'
-readonly NX_FS_GCC14_PATCH_SHA256='9ce3ef7ec8765044090a3518351b7de4fe6be2e41d8ed10b0c9d8dd67919f11c'
-readonly NX_FS_PATCHED_GCC14_SHA256='10a829f4801fdc1d04a66b68dc74881f53ec2c7d22a2e7d48b553040de5b3fc5'
+readonly NX_FS_GCC14_PATCH_SHA256='da3a777d33a89724b5b7d45e0b9efb01a346cf06d67e754ea65ecc9a9833c105'
+readonly NX_FS_PATCHED_GCC14_SHA256='9ec805fb15f5f7c6fc308a1b13157241189bef4f70fc4a307d4ec85ff9167177'
 readonly NX_FS_MODULE_MANIFEST_SHA256='e1298d8fc62ee74618c5a786d7334c85bb7136ba4bbff72c6013d9e0d0b35bdc'
 readonly NX_FS_SPANDSP_REVISION='0d2e6ac65e0e8f53d652665a743015a88bf048d4'
 readonly NX_FS_SPANDSP_SHA256='151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5'
@@ -244,14 +244,21 @@ nx_fs_build_packages() {
 }
 
 nx_fs_memory_kib() {
-  local memory limit
+  local memory limit path directory=/sys/fs/cgroup
   memory=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
-  if [[ -r /sys/fs/cgroup/memory.max ]]; then
-    read -r limit < /sys/fs/cgroup/memory.max
-    if [[ "$limit" =~ ^[0-9]+$ ]] && (( limit / 1024 < memory )); then
+  path=$(awk '/^0::\// { print substr($0, 4); exit }' /proc/self/cgroup)
+  if [[ "$path" == /* && "$path" != */../* && "$path" != */.. ]]; then
+    directory+="${path%/}"
+  fi
+  # A systemd session can inherit a stricter limit from any parent slice.
+  while :; do
+    if [[ -r "$directory/memory.max" ]] && read -r limit < "$directory/memory.max" &&
+       [[ "$limit" =~ ^[0-9]+$ ]] && (( limit / 1024 < memory )); then
       memory=$((limit / 1024))
     fi
-  fi
+    [[ "$directory" != /sys/fs/cgroup ]] || break
+    directory="${directory%/*}"
+  done
   printf '%s\n' "$memory"
 }
 
