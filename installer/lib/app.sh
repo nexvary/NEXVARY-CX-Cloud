@@ -476,6 +476,14 @@ nx_configure_postgresql() {
 
 # ── Configure Redis password ───────────────────────────────────────────────────
 
+nx_redis_accepts_password() {
+  # Explicit AUTH proves the credential. With an unprotected server, redis-cli
+  # can fail implicit AUTH on stderr and still print PONG on stdout.
+  local response
+  response=$(printf '%s' "$1" | env -u REDISCLI_AUTH redis-cli --raw -x AUTH 2>/dev/null) &&
+    [[ "$response" == OK ]]
+}
+
 nx_configure_redis() {
   nx_step "Configuring Redis password"
 
@@ -498,10 +506,9 @@ nx_configure_redis() {
     fi
   fi
 
-  if [[ -n "${NX_FRESH_DIR:-}" ]] &&
-    [[ "$(REDISCLI_AUTH="$redis_pass" redis-cli --no-auth-warning ping 2>/dev/null)" != PONG ]]; then
+  if [[ -n "${NX_FRESH_DIR:-}" ]] && ! nx_redis_accepts_password "$redis_pass"; then
     systemctl restart redis-server
-    [[ "$(REDISCLI_AUTH="$redis_pass" redis-cli --no-auth-warning ping 2>/dev/null)" == PONG ]] ||
+    nx_redis_accepts_password "$redis_pass" ||
       nx_fatal "Redis did not accept the configured credentials."
   fi
 

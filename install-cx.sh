@@ -102,14 +102,17 @@ source "$directory/installer/lib/detect.sh"
 source "$directory/installer/lib/operations.sh"
 
 nx_detect_os || true
+fresh_platform_supported=no
+if nx_fresh_platform; then fresh_platform_supported=yes; fi
 nx_op_probe /
 release=''
 if [[ -f "$directory/installer/RELEASE" && ! -L "$directory/installer/RELEASE" ]]; then
   release=$(<"$directory/installer/RELEASE")
   [[ "$release" =~ ^[a-f0-9]{40}$ ]] || fail 'The bundle release marker is invalid.'
 fi
-printf 'platform=%s %s (%s)\nsupported=%s\ndeployment=%s\ninstalled_revision=%s\npbx_mode=%s\n' \
-  "$NX_OS_ID" "$NX_OS_VERSION" "$NX_ARCH" "$NX_SUPPORTED" "$NX_OP_LAYOUT" "$NX_OP_REVISION" "$NX_OP_MODE"
+printf 'platform=%s %s (%s)\nsupported=%s\nfresh_platform_supported=%s\ndeployment=%s\ninstalled_revision=%s\npbx_mode=%s\n' \
+  "$NX_OS_ID" "$NX_OS_VERSION" "$NX_ARCH" "$NX_SUPPORTED" "$fresh_platform_supported" \
+  "$NX_OP_LAYOUT" "$NX_OP_REVISION" "$NX_OP_MODE"
 if [[ -n "$NX_OP_DOMAIN" ]]; then printf 'local_origin=%s://%s\n' "$NX_OP_SCHEME" "$NX_OP_DOMAIN"; fi
 if [[ -n "$release" ]]; then printf 'bundle_revision=%s\n' "$release"; fi
 for detected_app in "${NX_OP_LEGACY_PATHS[@]}"; do printf 'legacy_app_path=%q\n' "$detected_app"; done
@@ -118,7 +121,10 @@ case "$operation" in
   check|'')
     case "$NX_OP_LAYOUT" in
       native) printf '%s\n' 'Plan: verify the native deployment, take an encrypted backup, and use a pinned upgrade bundle.' ;;
-      fresh) printf '%s\n' 'Plan: fresh native installation after host and release checks.' ;;
+      fresh)
+        [[ "$fresh_platform_supported" == yes ]] ||
+          fail 'The two-command fresh installer requires Debian 12 amd64.'
+        printf '%s\n' 'Plan: fresh native installation after host and release checks.' ;;
       *) fail 'Inventory requires manual classification before any native operation.' ;;
     esac
     [[ "$NX_SUPPORTED" == yes ]] || fail 'The detected platform requires operator review.'
@@ -231,7 +237,7 @@ case "$operation" in
     else
       [[ ! -v options[certbot-email] ]] || fail 'An email is only used with --https=certbot.'
     fi
-    [[ "$NX_OS_ID:$NX_OS_VERSION:$NX_ARCH" == debian:12:amd64 ]] ||
+    [[ "$fresh_platform_supported" == yes ]] ||
       fail 'The two-command fresh installer requires Debian 12 amd64.'
     if [[ "$NX_OP_LAYOUT" != fresh &&
        ( ! -s /var/lib/nexvary-installer/progress || "$NX_OP_LAYOUT" =~ ^(mixed|container|managed-pbx|fusionpbx)$ ) ]]; then

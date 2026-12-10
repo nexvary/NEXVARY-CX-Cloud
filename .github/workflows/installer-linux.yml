@@ -177,10 +177,9 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo:ro" debian:12 bash -euo pipefail -c '
             apt-get -o APT::Update::Error-Mode=any update
-            apt-get install -y --no-install-recommends ca-certificates curl jq iproute2
-            bash /repo/installer/tests/test-bootstrap.sh'
-          docker run --rm --network none -v "$PWD:/repo:ro" debian:12 \
-            bash /repo/installer/tests/test-fresh-installer.sh
+            apt-get install -y --no-install-recommends ca-certificates curl jq iproute2 git
+            bash /repo/installer/tests/test-bootstrap.sh
+            bash /repo/installer/tests/test-fresh-installer.sh'
 
       - name: Reject unverified update archives
         run: sudo bash installer/tests/test-update-checksum.sh

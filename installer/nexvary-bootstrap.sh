@@ -49,11 +49,11 @@ main() (
   fi
 
   if ! command -v curl >/dev/null || ! command -v jq >/dev/null ||
-     ! command -v ss >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+     ! command -v ss >/dev/null || ! command -v git >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get -qq -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update >/dev/null 2>&1 ||
       fail 'Prerequisites: apt update failed. Review package sources and network access.'
-    apt-get -qq -y --no-install-recommends install ca-certificates curl jq iproute2 >/dev/null 2>&1 ||
+    apt-get -qq -y --no-install-recommends install ca-certificates curl jq iproute2 git >/dev/null 2>&1 ||
       fail 'Prerequisites: apt install failed. Review dpkg and package sources.'
   fi
 

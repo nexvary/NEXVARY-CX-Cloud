@@ -183,7 +183,10 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   # shellcheck source=installer/lib/systemd.sh
   source "${INSTALLER_LIB}/systemd.sh"
   nx_fresh_admit "$NX_RELEASE_COMMIT" precheck
-  if (( NX_FRESH_STEP != 8 )); then nx_fresh_preflight; fi
+  if (( NX_FRESH_STEP != 8 )); then
+    nx_fresh_preflight
+    if [[ ! -d "$NX_APP_DIR" ]]; then nx_fresh_check_source "$NX_RELEASE_COMMIT"; fi
+  fi
   nx_fresh_admit "$NX_RELEASE_COMMIT"
   nx_ok "stage=preflight result=completed"
   if (( NX_FRESH_STEP == 8 )); then

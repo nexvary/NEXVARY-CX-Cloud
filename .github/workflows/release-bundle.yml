@@ -311,7 +311,7 @@ jobs:
           docker run --rm -v "$PWD/bundle:/bundle:ro" -v "$PWD/download:/download:ro" debian:12 \
             bash -euo pipefail -c '
               apt-get -o APT::Update::Error-Mode=any update
-              apt-get install -y --no-install-recommends ca-certificates curl jq iproute2
+              apt-get install -y --no-install-recommends ca-certificates curl jq iproute2 git
               bash /bundle/installer/tests/test-bootstrap.sh "/download/$1"
             ' bash "$ARCHIVE"
 

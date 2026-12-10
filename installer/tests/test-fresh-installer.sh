@@ -72,13 +72,40 @@ chmod 0750 /run/nexvary
 reject 'stage=preflight result=failed' bash "$fixture/bundle/installer/nexvary-install.sh" \
   --fresh-only --domain=pbx.example.test --https=self
 [[ ! -e /var/lib/nexvary-installer ]]
+
+# Exercise the same Git transport against an isolated repository and a missing SHA.
+git init --quiet "$fixture/source"
+git -C "$fixture/source" -c user.name=Fixture -c user.email=fixture@example.test \
+  commit --quiet --allow-empty -m fixture
+git -C "$fixture/source" config uploadpack.allowFilter true
+available=$(git -C "$fixture/source" rev-parse HEAD)
+missing=$(printf '%040d' 1)
+NX_REPO_URL="file://$fixture/source" nx_fresh_check_source "$available"
+reject 'Could not fetch the pinned application commit' env \
+  GIT_CONFIG_COUNT=1 "GIT_CONFIG_KEY_0=url.file://$fixture/source.insteadOf" \
+  GIT_CONFIG_VALUE_0=https://github.com/nexvary/NEXVARY-CX-Cloud.git \
+  bash -c 'source "$1/installer/lib/ui.sh"; source "$1/installer/lib/fresh.sh"
+    NX_REPO_URL=https://github.com/nexvary/NEXVARY-CX-Cloud.git nx_fresh_check_source "$2"' bash "$repo" "$missing"
+
+getent() {
+  if [[ "$1" == ahosts ]]; then return 0; fi
+  command getent "$@"
+}
+export -f systemctl df getent
+reject 'Could not fetch the pinned application commit' env \
+  GIT_CONFIG_COUNT=1 "GIT_CONFIG_KEY_0=url.file://$fixture/source.insteadOf" \
+  GIT_CONFIG_VALUE_0=https://github.com/nexvary/NEXVARY-CX-Cloud.git \
+  bash "$fixture/bundle/installer/nexvary-install.sh" --fresh-only --domain=pbx.example.test --https=self
+[[ ! -e /var/lib/nexvary-installer ]]
+export -n -f systemctl df getent
+
 mkdir -p /var/www/fusionpbx
 printf 'preserved\n' > /var/www/fusionpbx/fixture
 cp "$repo/install-cx.sh" "$fixture/bundle/"
 reject 'does not support this native operation' bash "$fixture/bundle/install-cx.sh" install --domain=pbx.example.test
 grep -Fxq 'preserved' /var/www/fusionpbx/fixture
 
-# Match the summary table from the pinned mod_sofia, not the profile detail view.
+# Match the summary table emitted by the pinned mod_sofia.
 source "$repo/installer/lib/operations.sh"
 install -d -m 0700 /etc/nexvary "$fixture/bin"
 printf 'FREESWITCH_ESL_PASSWORD=%048d\n' 0 > /etc/nexvary/freeswitch.conf

@@ -137,7 +137,8 @@ These commands install dependencies and validate/build frontend assets. They do 
 ### Run an isolated lab
 
 The two-command native installer targets fresh Debian 12 amd64 systemd hosts.
-Run these commands once the release owner has activated the bootstrap endpoint:
+Run these commands in Bash with `pipefail` enabled once the release owner has
+activated the bootstrap endpoint.
 
 ```bash
 curl -fsSL https://install.nexvary.com/bootstrap.sh | sudo bash

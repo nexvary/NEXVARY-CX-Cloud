@@ -15,7 +15,8 @@ NodeSource, Composer and npm. The installer builds its pinned FreeSWITCH
 source without a SignalWire token. Debian 13 and Ubuntu 24.04 dependency checks
 and the legacy Debian 13 procedure have their own scope.
 
-After the release owner activates the public endpoint, run:
+After the release owner activates the public endpoint, run the following in
+Bash with `pipefail` enabled so a failed download is reported by the pipeline.
 
 ```bash
 curl -fsSL https://install.nexvary.com/bootstrap.sh | sudo bash
@@ -25,13 +26,15 @@ sudo nexvary install --domain=pbx.example.com
 The first command requires `curl`, a working CA trust store, and `sudo` on
 the machine running it. On a minimal Debian image, install
 `ca-certificates curl sudo` through APT as root first. If the script is already
-running as root, it can install the bundle verification and network inspection
-tools it needs.
+running as root, it can install Git and the bundle verification and network
+inspection tools it needs.
 
 The bundle pins application commit `${COMMIT_SHA}`. The generated bootstrap
 pins the version, commit and archive SHA-256. It verifies the release metadata
 and every archived file before atomically activating the `nexvary` command.
-The application fetches the exact pinned Git commit. The default is a
+The fresh installer checks that the exact pinned Git commit can be fetched
+before it starts the package stages. The [installer handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
+describes rehearsal of a local-only commit. The default is a
 self-signed certificate for isolated or explicitly trusted clients. For public
 TLS, add `--https=certbot --certbot-email=operator@example.com` and ensure public
 A/AAAA records point to the host and TCP/80 reaches it. For an existing valid

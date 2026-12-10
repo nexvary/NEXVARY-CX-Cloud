@@ -32,6 +32,7 @@ reject() {
 }
 
 expect 'deployment=fresh' --check
+expect 'fresh_platform_supported=yes' status
 clean_args=(--domain=pbx.example.test --new-database=nexvary_cx_clean_fixture)
 expect 'deployment=fresh' --clean-plan "${clean_args[@]}"
 grep -Eq '^plan_sha256=[a-f0-9]{64}$' "$fixture/output"
@@ -130,4 +131,28 @@ export UNIT_STATE=inactive
 run --rollback "--snapshot=$snapshot"
 grep -Fxq '# rollback fixture' "$app/.env"
 
-printf '%s\n' 'Unified installer inventory, admission, delegation, and rollback passed.'
+# The repair command can start inactive application units only after infrastructure is available.
+cat > "$fixture/bin/systemctl" <<'SYSTEMCTL'
+#!/usr/bin/env bash
+case "$1" in
+  is-active)
+    [[ "$3" != php8.3-fpm && ! ( "$3" == postgresql && "${INFRA_DOWN:-}" == 1 ) ]] ;;
+  show) printf '%s\n' loaded ;;
+  start) shift; printf '%s\n' "$@" > "$REPAIR_JOURNAL" ;;
+  *) exit 1 ;;
+esac
+SYSTEMCTL
+printf '#!/usr/bin/env bash\n[[ "$*" == "-t -q" ]]\n' > "$fixture/bin/nginx"
+chmod +x "$fixture/bin/nginx"
+export REPAIR_JOURNAL="$fixture/started"
+# The isolated fixture tests dispatch and service selection without a running application.
+printf '\nnx_op_verify() { [[ -f "$REPAIR_JOURNAL" ]]; }\n' >> "$fixture/installer/lib/operations.sh"
+expect 'dry_run=validated operation=repair' --dry-run --for=repair
+INFRA_DOWN=1 reject 'Review the unavailable infrastructure unit' repair
+[[ ! -e "$REPAIR_JOURNAL" ]]
+cp "$app/.env" "$fixture/before-repair"
+run repair
+[[ "$(<"$REPAIR_JOURNAL")" == php8.3-fpm ]]
+cmp -s "$fixture/before-repair" "$app/.env"
+
+printf '%s\n' 'Unified installer inventory, admission, delegation, repair and rollback passed.'

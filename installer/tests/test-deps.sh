@@ -63,6 +63,20 @@ case "$ADAPTER" in
     nx_install_redis_debian
     test "$(redis-cli ping)" = PONG
     echo "  ✓ Redis responding to PING"
+
+    source "${INSTALLER_LIB}/app.sh"
+    probe_credential="$(openssl rand -hex 12)"
+    if nx_redis_accepts_password "$probe_credential"; then
+      nx_fatal "Redis accepted an AUTH probe before a password was configured."
+    fi
+    [[ "$(printf '%s' "$probe_credential" | redis-cli --raw -x CONFIG SET requirepass)" == OK ]]
+    nx_redis_accepts_password "$probe_credential" ||
+      nx_fatal "Redis rejected the configured AUTH probe."
+    if nx_redis_accepts_password invalid-fixture-credential; then
+      nx_fatal "Redis accepted an invalid credential."
+    fi
+    printf '%s' '' | env REDISCLI_AUTH="$probe_credential" redis-cli --raw -x CONFIG SET requirepass >/dev/null
+    echo "  ✓ Redis explicit AUTH rejects an unprotected server and an invalid credential"
     ;;
 
   *)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run on a disposable Debian 12 amd64 container with jq, curl, CA certificates and iproute2.
+# Run on a disposable Debian 12 amd64 container with jq, curl, CA certificates, iproute2 and Git.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [[ "$EUID" == 0 && -f /.dockerenv && ! -e /opt/nexvary && ! -e /usr/local/bin/nexvary ]]
 fixture=$(mktemp -d)
@@ -65,6 +65,8 @@ if [[ $# -eq 1 ]]; then
   bash "$fixture/bootstrap"
   env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
   nexvary install --help | grep -F 'install --domain=FQDN'
+  nexvary --dry-run --for=install --domain=pbx.example.test |
+    grep -Fx 'dry_run=validated operation=install'
   printf '%s\n' 'The exact release archive passed bootstrap and wrapper verification.'
   exit
 fi

@@ -2,10 +2,6 @@
 # Admission and progress for the pinned standalone fresh installer.
 # shellcheck disable=SC2034 # State is shared with the installer entry point.
 
-nx_fresh_platform() {
-  [[ "$NX_OS_ID:$NX_OS_VERSION:$NX_ARCH:$(dpkg --print-architecture)" == debian:12:amd64:amd64 ]]
-}
-
 nx_fresh_conflict() {
   local previous="$1" listeners suspicious path
   for path in /var/www/fusionpbx /usr/share/fusionpbx /etc/fusionpbx /usr/local/fusionpbx; do
@@ -65,6 +61,21 @@ nx_fresh_preflight() {
     nx_fatal 'The hostname does not resolve on the host. Configure local resolution for CDR delivery before installing.'
   fi
 }
+
+nx_fresh_check_source() (
+  local target="$1" probe resolved
+  command -v git >/dev/null || nx_fatal 'Git is required to verify the application source. Run the bootstrap first.'
+  probe=$(mktemp -d) || nx_fatal 'Could not stage the application source check.'
+  trap 'rm -rf -- "$probe"' EXIT
+  export GIT_TERMINAL_PROMPT=0
+  if ! git -C "$probe" init --quiet --bare ||
+     ! timeout --kill-after=5s 60s git -C "$probe" fetch --quiet --depth=1 --filter=tree:0 \
+       "$NX_REPO_URL" "$target" >/dev/null 2>&1 ||
+     ! resolved=$(git -C "$probe" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null) ||
+     [[ "$resolved" != "$target" ]]; then
+    nx_fatal "Could not fetch the pinned application commit $target. Verify availability from the approved source before retrying."
+  fi
+)
 
 nx_fresh_write_progress() {
   local next="$1" pending
@@ -153,8 +164,7 @@ nx_fresh_dependencies() {
   local origin
   nx_apt_update
   for origin in https://packages.sury.org/php/dists/bookworm/InRelease \
-    https://apt.postgresql.org/pub/repos/apt/dists/bookworm-pgdg/InRelease \
-    https://github.com/nexvary/NEXVARY-CX-Cloud.git/info/refs?service=git-upload-pack; do
+    https://apt.postgresql.org/pub/repos/apt/dists/bookworm-pgdg/InRelease; do
     curl --disable --fail --silent --location --proto '=https' --proto-redir '=https' \
       --retry 2 --connect-timeout 10 --max-time 30 --output /dev/null "$origin" ||
       nx_fatal "Unable to reach the required repository: ${origin%%\?*}."

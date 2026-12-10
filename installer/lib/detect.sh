@@ -94,6 +94,12 @@ nx_detect_os() {
   esac
 }
 
+# Fresh installation has stricter platform requirements than inventory and maintenance.
+nx_fresh_platform() {
+  [[ "$NX_OS_ID:$NX_OS_VERSION:$NX_ARCH" == debian:12:amd64 &&
+     "$(dpkg --print-architecture 2>/dev/null)" == amd64 ]]
+}
+
 # ── Hardware checks ────────────────────────────────────────────────────────────
 
 nx_check_hardware() {
