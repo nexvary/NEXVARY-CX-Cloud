@@ -153,3 +153,66 @@ command uses the installer's self-signed TLS mode. A publicly trusted
 certificate requires a separately qualified TLS mode and issuance setup.
 The approved GitHub artifact and independent bootstrap digest remain required.
 There was no production connection, deployment or DNS change.
+
+## Exact candidate native acceptance rerun
+
+The local worktree was clean at `03f4d07f925b9f2ae15b5ced3d37b84e567c4e73`.
+Only documentation differs from the executable candidate
+`323c3fcf8f1c4f0ce3c780a7fa6af1dfb36b6121`. The 6,584,260-byte rehearsal
+archive `nexvary-cx-1.0.0-rc.323c3fc.tar.gz` was independently rechecked.
+
+| Rehearsal file | SHA-256 |
+| --- | --- |
+| Archive | `7802e8849b846afd68a824b7d330121747ee5291f1e823ae8f601af33007d759` |
+| Archive's `SHA256SUMS` | `4553e2a4baf1b713722188e898f6b4f7848105c7b5b82dafb50176226965e8ac` |
+| HTTPS bootstrap for the private lab origin | `d2bcbc380961ca29530e5a952b89a6b79e5607503ff33e6f087000a65ad30591` |
+
+The published Debian checksums matched both downloaded cloud images. The
+Debian 13.8 run uses a new writable QCOW2 overlay over that verified base
+image in QEMU TCG, with amd64, systemd as PID 1, two vCPUs, 2 GiB configured
+RAM, and a 60 GiB virtual disk. At intake it reported 1,973 MiB of guest RAM,
+1,713 MiB available, no swap, and about 56 GiB available on the root disk.
+
+The 1 GiB limit came from the test invocation of `systemd-run -p MemoryMax=1G`.
+It applies to the deliberate fault unit only. The exact installer rejected
+that run before creating an installation checkpoint. The normal invocation
+uses the same release and domain with no imposed unit cap. Its systemd
+properties were `MemoryMax=infinity` and `EffectiveMemoryMax=2069008384` bytes,
+and its cgroup reported `memory.max=max`. The candidate reads cgroup limits.
+
+The Debian 13.8 guest downloaded the lab bootstrap over HTTPS and verified
+its separately computed digest on both invocations. Both selected the exact
+release. The installed wrapper SHA-256 was
+`b0061d103bb3f0233dd0dbfc170e9a37011daed56899b3d94e3d75b8d26916b3`. A valid
+outer digest wrapped a deliberately modified archive file, and bootstrap
+rejected it without replacing the wrapper. A second installer invocation
+received the active unified-operation lock rejection.
+
+The clean Trixie install completed dependency setup and PostgreSQL 16. The
+FreeSWITCH phase started at 20:24:05 UTC with one build worker and reported
+FreeSWITCH 1.10.11 installed at 22:15:08 UTC. The phase consumed 6,687 seconds
+through its readiness failure, including activation. The measured phase
+cgroup peak was 1,670,512,640 bytes, and peak additional guest disk use was
+391,024,640 bytes. The exact candidate built within the 2 GiB VM budget.
+
+The exact `323c3fc` readiness check expired at 22:15:31 UTC. FreeSWITCH
+logged that ESL opened on `127.0.0.1:8021` at 22:15:44 UTC, about 41 seconds
+after systemd reported the service started. A retry of the original command
+reused the switch installation and preserved its configuration checksum. It
+also exposed that the bootstrap wrapper omitted `/usr/local/bin`: `fs_cli`
+was installed, but the wrapper's readiness check skipped ESL authentication
+and module checks. The follow-up patch keeps `/usr/local/bin` after the
+system directories, uses a 90-second bounded ESL wait, aborts if the service
+stops, and requires `fs_cli` for fresh native verification. Fixture checks
+cover a 42-second startup, the timeout, and a missing CLI.
+
+The verified branch was first published at
+`03f4d07f925b9f2ae15b5ced3d37b84e567c4e73` to `installer/debian13-native`.
+Gitleaks found no leaks in the tracked tree or the 15 newly published
+commits. The candidate revision is now reachable through that branch. Its
+release returned HTTP 404 before publication of the branch, and no release
+was created by the branch push. PR #10 remained open and draft at `a437686`.
+The lab bootstrap points at a private fixture. The release owner must approve
+and publish the exact pinned revision and assets and provide an independent
+trusted bootstrap digest or verified attestation before the official download
+path can be exercised.

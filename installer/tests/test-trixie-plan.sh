@@ -64,4 +64,35 @@ nx_fs_checkout_source "$scratch/free-switch"
 [[ -f "$scratch/checkout-complete" ]]
 rm -- "$scratch/network-ready"
 nx_fs_checkout_source "$scratch/free-switch"
+
+# The 2 GiB native guest opened ESL 41 seconds after systemd reported Started.
+esl_elapsed=0
+esl_ready_at=42
+nx_freeswitch_running() { :; }
+ss() {
+  [[ "$*" == '-H -ltn sport = :8021' ]]
+  if (( esl_elapsed >= esl_ready_at )); then
+    printf '%s\n' 'LISTEN 0 5 127.0.0.1:8021 0.0.0.0:*'
+  fi
+}
+sleep() { esl_elapsed=$((esl_elapsed + $1)); }
+fs_cli() {
+  case "${*: -1}" in
+    'show status') printf '%s\n' 'UP 1 second' ;;
+    'module_exists mod_sofia'|'module_exists mod_event_socket') printf '%s\n' true ;;
+    *) return 1 ;;
+  esac
+}
+NX_FRESH_DIR="$scratch/fresh" nx_verify_freeswitch > "$scratch/stdout" 2>&1
+grep -Fq 'after 42s' "$scratch/stdout"
+grep -Fq 'authenticated connection verified' "$scratch/stdout"
+if (esl_elapsed=0; esl_ready_at=91; nx_verify_freeswitch) > "$scratch/stdout" 2>&1; then exit 1; fi
+grep -Fq 'did not open within 90 seconds' "$scratch/stdout"
+unset -f fs_cli
+command() {
+  if [[ "$*" == '-v fs_cli' ]]; then return 1; fi
+  builtin command "$@"
+}
+if (NX_FRESH_DIR="$scratch/fresh" nx_verify_freeswitch) > "$scratch/stdout" 2>&1; then exit 1; fi
+grep -Fq 'fs_cli is required to authenticate ESL' "$scratch/stdout"
 printf '%s\n' 'Trixie dependency planning, failure boundary, package isolation and build limits passed.'

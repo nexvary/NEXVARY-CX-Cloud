@@ -12,6 +12,7 @@ url="https://releases.example.test/nexvary-cx-$version.tar.gz"
 tree="$fixture/nexvary-cx-$version"
 mkdir -p "$tree/installer/lib"
 cp "$repo/install-cx.sh" "$tree/"
+sed -i '2a printf "wrapper_path=%s\\n" "$PATH"' "$tree/install-cx.sh"
 cp "$repo/installer/nexvary-install.sh" "$tree/installer/"
 printf '%s\n' "$commit" > "$tree/installer/RELEASE"
 jq -n --arg version "$version" --arg commit "$commit" '{version:$version, commit:$commit, tree:$commit,
@@ -111,6 +112,7 @@ generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
 bash "$fixture/bootstrap"
 env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
 nexvary install --help | grep -F 'install --domain=FQDN'
+nexvary install --help | grep -Fx 'wrapper_path=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin'
 assert_rejected 'Unknown, repeated or invalid option' nexvary install --unknown=value
 active_digest=$(sha256sum < "$BOOTSTRAP_FIXTURE_ARCHIVE")
 active_release="/opt/nexvary/bootstrap/$commit-${active_digest%% *}"

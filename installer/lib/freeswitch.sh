@@ -730,17 +730,26 @@ nx_verify_freeswitch() {
 
   # Wait for the ESL port to become bound — fatal if it does not open.
   local esl_port="${NX_FS_ESL_PORT}"
-  local esl_wait=0
-  until ss -ltnp 2>/dev/null | grep -q ":${esl_port}\b"; do
-    esl_wait=$((esl_wait + 1))
-    if [[ $esl_wait -ge 20 ]]; then
-      nx_fatal "FreeSWITCH ESL port ${esl_port} did not open within 20 seconds. Check: journalctl -xe -u freeswitch"
+  local esl_wait=0 esl_start_timeout=90 listeners
+  while :; do
+    if listeners=$(ss -H -ltn "sport = :${esl_port}" 2>/dev/null) && [[ -n "$listeners" ]]; then
+      break
+    fi
+    if ! nx_freeswitch_running; then
+      nx_fatal 'FreeSWITCH stopped before ESL became ready. Check: journalctl -xe -u freeswitch'
+    fi
+    if (( esl_wait >= esl_start_timeout )); then
+      nx_fatal "FreeSWITCH ESL port ${esl_port} did not open within ${esl_start_timeout} seconds. Check: journalctl -xe -u freeswitch"
     fi
     sleep 1
+    esl_wait=$((esl_wait + 1))
   done
   nx_ok "FreeSWITCH ESL is listening on 127.0.0.1:${esl_port} (after ${esl_wait}s)"
 
   if ! command -v fs_cli &>/dev/null; then
+    if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+      nx_fatal 'fs_cli is required to authenticate ESL and verify native FreeSWITCH modules.'
+    fi
     nx_warn "fs_cli not found — skipping authenticated ESL and module checks"
     return 0
   fi

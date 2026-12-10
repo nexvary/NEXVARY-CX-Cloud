@@ -169,7 +169,7 @@ PYTHON
 # Managed by NEXVARY pinned bootstrap
 set -euo pipefail
 if [[ $EUID -ne 0 ]]; then printf 'Run nexvary with sudo.\n' >&2; exit 1; fi
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 WRAPPER
     printf 'exec /bin/bash %q "$@"\n' "$release/install-cx.sh"
   } > "$wrapper"

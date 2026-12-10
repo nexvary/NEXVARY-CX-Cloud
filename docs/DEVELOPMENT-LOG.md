@@ -1130,3 +1130,18 @@ the Debian 13.8 VM C90 and memory-limit checks, and the resumed Trixie switch
 component build. Native acceptance and publication remain **BLOCKED**.
 GitHub refs, PR #10, production and DNS were untouched.
 [Acceptance evidence and pending gates](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md)
+
+## 2026-12-10 — Exact candidate native rerun and branch publication
+
+Published `installer/debian13-native` at `03f4d07` after the owner authorized
+the branch push. Verified that SHA on GitHub. Gitleaks checked the published
+tree and 15 commits, and the tracked APP_KEY check passed. The release and
+PR #10 were untouched.
+
+The exact `323c3fc` archive passed the clean Debian 13.8 bootstrap twice,
+tampering rejection, installer locking, the deliberate 1 GiB preflight fault,
+and native FreeSWITCH 1.10.11 compilation on 2 GiB RAM. The native run exposed
+the readiness timeout and the wrapper's missing `/usr/local/bin` in `PATH`.
+The follow-up corrects the readiness wait and wrapper. Full native
+acceptance and GitHub release qualification remain **BLOCKED**.
+[Measured Debian VM evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#exact-candidate-native-acceptance-rerun)
