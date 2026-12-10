@@ -257,7 +257,41 @@ severity, fresh admission and staged retry, the scoped preflight plan, and
 standalone SIP profile and ownership checks. The CDR fixture failed at the
 expected render error with the previous implementation.
 
-The exact Bookworm archive passed the private HTTPS bootstrap twice and
-started the signed Debian 12 package plan in a clean systemd VM. The Bookworm
-run uses the same QEMU TCG, two vCPUs, 2 GiB and 60 GiB as Trixie. Its full
-native acceptance remains in progress at this checkpoint.
+The native CDR and Sofia fixes were published and verified on the branch at
+`adcc4ba9e836618d311e235d4d105afddf639386`. The local package for that commit
+verified all 177 covered files. Its pinned-commit fixture passed seven
+checks. The unified operation fixture passed inventory, admission,
+delegation, repair and rollback. A separate fresh container passed bootstrap
+twice and validated the unified install dry run against the exact archive.
+
+| Local verification artifact for `adcc4ba` | SHA-256 |
+| --- | --- |
+| Release archive | `85225f4823f0ed0c4ab0d349a0d1d475fdfacdd1b4ec4e7935e33f3b4c067a4a` |
+| Archive's `SHA256SUMS` | `8833b47f383cfb26dedb456dcf5777da9490dba1d58cf17430248db598916231` |
+| Private HTTPS bootstrap | `eab42ab8dcc6b1954ce1c222fb420f17003bf3ed9521350033b5fba1902d15ec` |
+
+Retrieved the generator and template from GitHub by full `adcc4ba` commit
+ID, matched them to the tracked files and reproduced the local bootstrap
+byte for byte. GitHub had no release for either `323c3fc` or `adcc4ba`.
+Publication still requires the release owner's approval and a trusted
+bootstrap digest or attestation for the actual GitHub asset.
+
+On Trixie, a subsequent retry of the same `323c3fc` archive from its final
+checkpoint exited zero after the lab wrapper and generated Sofia profile
+changes described above. The owner reached MFA over local HTTPS with the
+original pre-failure credential. The lab PTY recorded one redacted delivery
+after verification, and the journal and installer/application logs did not
+contain that credential. Running the original install command again
+retained the one owner record and its exact password hash with no pending
+delivery. These checks qualify the recovered installation only.
+
+The Debian 12.15 Bookworm run uses the same QEMU TCG, two vCPUs, 2 GiB and
+60 GiB as Trixie. Its initial install process used the corrected wrapper
+with the exact `323c3fc` archive. Repeated the original digest-pinned private
+bootstrap twice on the guest during installation and obtained the same
+`b0061d103bb3f0233dd0dbfc170e9a37011daed56899b3d94e3d75b8d26916b3` wrapper
+checksum both times. The guest rejected a modified archived file with a
+valid outer checksum, the concurrent install and the deliberate 1 GiB unit.
+Bookworm completed the signed package plan and PostgreSQL 16. FreeSWITCH
+source compilation began with one worker and 2,025,984 KiB effective RAM.
+The complete build measurement and native acceptance are still pending.

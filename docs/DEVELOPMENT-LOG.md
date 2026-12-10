@@ -1160,3 +1160,10 @@ and authenticated ESL and IPv4 Sofia after restarting the disposable Trixie
 VM. Fresh installer, Trixie plan, standalone PBX and ShellCheck passed.
 The original release and the GitHub asset gate remain **BLOCKED**.
 [Native recovery evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#native-https-and-ipv4-sip-recovery)
+
+Locally built the published branch commit `adcc4ba` and verified its pinned
+archive and exact bootstrap in containers. Reproduced the private bootstrap
+with generator and template bytes fetched from GitHub by full commit ID.
+The recovered Trixie VM completed the final checkpoint and a repeat command.
+Its native owner authenticated over HTTPS and retained the original hash.
+Debian 12.15 advanced through dependencies and PostgreSQL to source build.
