@@ -6,6 +6,8 @@ The local branch `installer/debian13-native` descends from the clean
 `installer/two-command-native` checkpoint
 `d9cf4898e7b655de107225b120bcd47bd7a4ffaa`. Verified
 `994b5c1cafe321ac2c21289638013c863980cce8` as its local implementation ancestor.
+Also verified the earlier `82add0e6f40c83d773a6196b43b884e9b19fa1a2` implementation
+and `30dc42e260e53a3d4888861598b8e43e966c87c1` documentation checkpoint.
 The remote integration head was `a4376862e6e1d128a4d1ae16ef5f73e98152db4f` and
 PR #10 was open and draft.
 
@@ -36,3 +38,64 @@ The upstream compiler test helper failed on GCC 14 with
 `-Werror=stringop-truncation` during the FreeSWITCH build. The pinned fix
 preserves the bounded copy and zero padding, including the terminator, while
 retaining runtime modules and compiler error checking.
+
+| Stage | Observed cause and effect | Implemented control |
+| --- | --- | --- |
+| Distribution and APT | The original platform gate rejected Trixie. The optional SignalWire path named Bookworm and Trixie APT had no `libpcre3-dev` candidate. Forcing either source could mix incompatible packages. | Scope signed APT sources to the current suite and require a complete package download. Refuse the Bookworm SignalWire path on other systems. Build the verified, private PCRE 8.45 dependency on Trixie. |
+| Preflight space | The target-size Trixie image supplied a 987 MiB `/tmp` tmpfs. Package and source staging competed with RAM. | Use disk-backed `/var/tmp`, test free space on the relevant filesystems and calculate workers from effective RAM and CPU count. |
+| Switch compilation | A Trixie component build stopped at `-Werror=stringop-truncation` in the upstream test helper under GCC 14. Its container memory limit did not match the target VM. | Apply and verify the bounded-copy patch and preserve runtime modules. Measure the target-size guest build separately. |
+| Release installation | The generated guide lost its bootstrap URL variable during unrestricted template substitution. `4379df8` failed in both guests at startup because it named the previous APT helper file. | Substitute only build metadata and verify the resulting guide. Use the shared APT helper and exercise the real unified entry in the fresh admission fixture. |
+| Native login | The older setup wizard used email as the login and expected interactive web configuration. | Reserve `nexvary.com` for the unbound native owner, store a hashed random credential and gate one-time delivery on the controlling terminal. |
+
+## 2026-12-10 local and VM evidence
+
+The VM artifact was built with the release workflow at
+`8f5d9ed98d5f4e2f36d289a1c9ad9259cc80ff8a`. The build verified 177 file
+checksums. The exact private archive had SHA-256
+`b444e2760a026fdc144691ebd7fac8087e6bf29e47f1c05c1775f6d828bf02bc`.
+The generated private HTTPS bootstrap had SHA-256
+`cc61e5de58c5ae05fef1e76aae9d13ebb0c454d5d9427c15a8be9792ccb8d6f5`.
+Both artifacts are local and the application source was served through
+an exact-commit local Git mirror. For publication, the GitHub asset URLs and
+bootstrap bytes must be checked against their own approved digests.
+
+| Environment | Reproduced result |
+| --- | --- |
+| Debian 12.15 and 13.8 QEMU guests | Both ran a Debian cloud-image kernel with systemd as PID 1, two vCPUs, 2 GiB configured RAM, 60 GiB disk and about 56 GiB initially free. The Debian 13 `/tmp` was a 987 MiB tmpfs. Both accepted the digest-checked bootstrap twice over private trusted HTTPS, rejected a test archive with a modified file and the correct outer digest, and retained the active wrapper. Both reached the native package stage and rejected a concurrent installation. The lab used SSH and a PTY. |
+| Earlier Debian 13.8 VM candidate `3f7f335` | Rejected a bad archive digest and a concurrent installation. Completed dependency and PostgreSQL stages. Confirmed an online PostgreSQL 16 `main` cluster on port 5432 and active PHP-FPM, Redis and Nginx units. The build reported 2,020,520 KiB effective RAM and one compiler worker. The installation unit's observed peak before FreeSWITCH compilation was 1,724,616,704 bytes. The older run was paused during private PCRE compilation to leave resources for the newer guests. |
+| Debian 12 and 13 containers | Exercised CLI parsing, pinned release acceptance and tampering, test DNS and APT failures, conflicts, stage failure/retry with injected faults, and the fresh installer lock. The Debian 12 unified fixture exercised inventory, upgrade delegation, repair, configuration rollback, and the FusionPBX preservation check. |
+| PHP 8.4.28 and PostgreSQL 17 container | Pest ran `NativeOwnerInstallationTest`, `InstallTest`, `MfaSetupTest` and `PasswordResetTest`, with 38 tests and 252 assertions passing. This includes reserved owner login without a mailbox, original password hash on resume, API/profile persistence, and refusal of automatic setup for managed or populated environments. The shell fixture separately checked unique generation, redaction and one-time terminal delivery. |
+| PostgreSQL 16 and Nginx component checks | The Debian 13 PostgreSQL fixture passed seven cases, including repeat authentication, retention of known roles and data, and rejection of foreign database ownership. The Nginx fixture validated a local HTTPS response, stable reused and generated certificates, rejection of invalid certificate assets, and protected TLS backup paths. The separately isolated updater fixture validated signed update admission and downgrade rejection. |
+
+The preceding artifact at `4379df8` failed at the unified entry on both VMs
+because it sourced the renamed APT file via its former filename. The `8f5d9ed`
+artifact corrected the file path and proceeded to the signed suite-specific
+APT preflight on both guests.
+
+The earlier native Trixie run installed PHP-FPM `8.3.37-3+debsuryorg13.1+1`,
+PostgreSQL `16.16-1.pgdg13+1`, Redis `5:8.0.2-3+deb13u3`, Nginx
+`1.26.3-3+deb13u12` and Node.js `22.24.0-1nodesource1`. This is evidence of the
+scoped package plan and PostgreSQL cluster, before application TLS or calls.
+In the Debian 13 container, the optional Certbot plan also resolved the signed
+`4.0.0-2+deb13u1` package. Public ACME issuance remains open.
+
+`58ef1373e28d8e21626b8a7131d86c8d0d2f669b` removes the parallel option from
+the upstream configure preparation and extracts the two verified audio
+archives directly into the switch staging directory. Its local archive
+SHA-256 `2fa487f18538ca9780a92b7b332a55050f0ad6b1bd35bf4bbe9f77b33d0bd583`
+passed exact-artifact bootstrap and unified-wrapper dry-run in a container.
+The switch staging fixture used the actual pinned audio archives and a
+simulated compiled layout. It blocked publication for a modified archive and
+extracted both original archives successfully. Frontend type checking and the
+Vite build passed locally using Node 24. The build warned about runtime
+background image paths and bundle size.
+The `8f5d9ed` guest measurements apply to the corresponding earlier archive.
+
+Before installation on `cx.erthi.org`, complete the clean-install proof on
+both suites, including the measured FreeSWITCH build, successful re-run,
+post-reboot verification, first-owner login and an authenticated SIP call
+with two-way RTP and its correlated application CDR. The exact domain-only
+command uses the installer's self-signed TLS mode. A publicly trusted
+certificate requires a separately qualified TLS mode and issuance setup.
+The approved GitHub artifact and independent bootstrap digest remain required.
+There was no production connection, deployment or DNS change.

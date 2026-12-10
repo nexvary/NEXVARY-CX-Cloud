@@ -19,7 +19,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 
 | ID | Scope | Checkpoint or remaining acceptance |
 | --- | --- | --- |
-| M01 | Installer | Historical entry evidence retained. Pinned two-command bootstrap, deployment admission and retry checkpoints require exact candidate native acceptance and endpoint approval. [Operational scope](UNIVERSAL-INSTALLER-HANDOFF.md) |
+| M01 | Installer | Debian 12.15 and 13.8 VMs exercised the private pinned bootstrap, archive tampering rejection, and the unified installation lock. Complete the exact candidate installation, restart and media checks on both suites. Approved official GitHub assets remain a separate gate. [Current installer evidence](CX-CLOUD-TRIXIE-ACCEPTANCE.md) |
 | M02 | Gateway | Reconnection verified in the lab |
 | M03 | Forwarding and Follow Me | Scoped routing verified in the lab |
 | M04 | Secure media | Scoped two-party calls verified in the lab |

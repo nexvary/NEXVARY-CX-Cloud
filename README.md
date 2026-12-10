@@ -147,7 +147,7 @@ Use the [V1 operator guide](docs/V1_OPERATOR_GUIDE.md) for setup, synthetic SIP
 tests and recovery. Use the [installer handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
 for existing deployments, the approved release procedure and diagnostics.
 
-Before installation, verify the bundle checksums and its recorded source revision. Use a disposable host, dedicated test data and explicitly configured network access. The operator guide identifies the setup-token location and the required PostgreSQL, Redis and FreeSWITCH configuration.
+Before installation, verify the bundle checksums and its recorded source revision. Use a disposable host, dedicated test data and explicitly configured network access. On a fresh standalone install, the first owner signs in as `nexvary.com` with the generated password from the installation terminal. The operator guide documents the setup token for deployments that use the web setup wizard.
 
 For a new development environment, use `.env.example` as a template and generate unique local secrets. Preserve existing application keys and encrypted settings when working with an installed system; key rotation and recovery require a deliberate procedure. Never commit `.env` files or runtime credentials.
 

@@ -1112,3 +1112,19 @@ Debian 12.15 and 13.8 containers. Kept Debian 12 as the standalone target
 pending actual native acceptance. Documented how to prepare a separate host
 and rehearse the unpublished source through a private mirror.
 [Follow-up acceptance record](engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md#follow-up-review-of-the-two-command-installer--2026-12-10)
+
+## 2026-12-10 — Debian 12 and 13.8 fresh-install candidate and initial owner
+
+Started from the clean local `installer/two-command-native` head `d9cf489`.
+Developed on `installer/debian13-native` and kept the original branch in place.
+Added isolated, signed APT plans for each suite, pinned Trixie PCRE 8.45 and
+FreeSWITCH source dependencies, bounded the build on the 2 GiB profile, staged
+the switch runtime and moved preflight work to disk-backed space. The
+fresh-only owner now has the fixed login `nexvary.com`, no synthetic mailbox
+and a random, hashed credential delivered once through the controlling PTY.
+
+The exact `8f5d9ed` release archive passed the pinned bootstrap twice on both
+cloud-image VMs. The Debian 13 and 12 container checks and application fixture
+were recorded separately. Native acceptance and publication remain **BLOCKED**.
+GitHub refs, PR #10, production and DNS were untouched.
+[Acceptance evidence and pending gates](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md)

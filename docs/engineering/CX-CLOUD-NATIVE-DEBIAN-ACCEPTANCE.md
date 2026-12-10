@@ -226,3 +226,8 @@ native harness invokes the lower-level install script directly for its
 installation stage. Its fixture results establish harness behavior. The
 two-command path requires its own native execution and receipt. Public
 publication, DNS and the production target were outside this review.
+
+The later local branch implements Bookworm and Trixie package paths and
+records preliminary native VM evidence. Use its
+[Debian 12 and 13.8 acceptance record](CX-CLOUD-TRIXIE-ACCEPTANCE.md) for the
+current deployment gate.
