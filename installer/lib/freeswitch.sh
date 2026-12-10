@@ -364,7 +364,7 @@ nx_install_freeswitch_from_source() {
 
   nx_spinner_start "Bootstrapping FreeSWITCH…"
   touch src/mod/modules.inc
-  ./bootstrap.sh -j 2>&1 | nx_log_passthrough
+  ./bootstrap.sh 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   nx_spinner_start "Configuring FreeSWITCH…"
@@ -407,7 +407,15 @@ nx_fs_publish_fresh() (
   prefix="$staging$NX_FS_INSTALL_PREFIX"
   cd "$source_dir"
   make install DESTDIR="$staging" 2>&1 | nx_log_passthrough
-  FS_SOUNDS_DIR="$NX_PREFLIGHT_DIR" make sounds-install moh-install DESTDIR="$staging" 2>&1 | nx_log_passthrough
+  local voice_archive="$NX_PREFLIGHT_DIR/$NX_FS_VOICE_ARCHIVE"
+  local hold_archive="$NX_PREFLIGHT_DIR/$NX_FS_MOH_ARCHIVE"
+  printf '%s  %s\n' "$NX_FS_VOICE_SHA256" "$voice_archive" "$NX_FS_MOH_SHA256" "$hold_archive" |
+    sha256sum --check --strict --status || nx_fatal 'The staged FreeSWITCH audio archives failed verification.'
+  install -d -m 0755 "$prefix/sounds"
+  tar -xzf "$voice_archive" --no-same-owner --no-same-permissions -C "$prefix/sounds"
+  tar -xzf "$hold_archive" --no-same-owner --no-same-permissions -C "$prefix/sounds"
+  [[ -d "$prefix/sounds/en/us/callie" && -d "$prefix/sounds/music/8000" ]] ||
+    nx_fatal 'The staged FreeSWITCH audio directories are missing.'
   local module
   for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback; do
     [[ -r "$prefix/mod/$module.so" ]] || nx_fatal "The staged FreeSWITCH runtime lacks $module."

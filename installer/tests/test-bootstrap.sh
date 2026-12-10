@@ -112,7 +112,8 @@ bash "$fixture/bootstrap"
 env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
 nexvary install --help | grep -F 'install --domain=FQDN'
 assert_rejected 'Unknown, repeated or invalid option' nexvary install --unknown=value
-cache=(/opt/nexvary/bootstrap/"$commit"-*/)
-printf 'tampered\n' >> "${cache[0]}install-cx.sh"
+active_digest=$(sha256sum < "$BOOTSTRAP_FIXTURE_ARCHIVE")
+active_release="/opt/nexvary/bootstrap/$commit-${active_digest%% *}"
+printf 'tampered\n' >> "$active_release/install-cx.sh"
 assert_rejected 'Cached release verification failed' bash "$fixture/bootstrap"
 printf '%s\n' 'Pinned bootstrap generation, integrity, prerequisites, locking and wrapper passed.'

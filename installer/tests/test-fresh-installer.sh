@@ -40,6 +40,12 @@ ss() { printf 'tcp LISTEN 0 50 127.0.0.1:80 0.0.0.0:* users:(("nginx",pid=42,fd=
 nx_fresh_conflict 1
 nx_fresh_platform() { :; }
 systemctl() { printf 'running\n'; }
+nproc() { printf '1\n'; }
+reject 'At least two vCPUs are required' nx_fresh_preflight
+nproc() { printf '2\n'; }
+nx_fs_memory_kib() { printf '1000000\n'; }
+reject 'At least 2 GB RAM is required' nx_fresh_preflight
+nx_fs_memory_kib() { printf '2020000\n'; }
 df() { printf 'header\nmock 1000 999 1 1%% /\n'; }
 NX_HTTPS=self
 reject 'Less than 20 GiB available' nx_fresh_preflight
