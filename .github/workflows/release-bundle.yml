@@ -210,7 +210,9 @@ jobs:
           BUILD_TIMESTAMP:  ${{ steps.meta.outputs.timestamp }}
         run: |
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
-          envsubst < installer/INSTALL.md.in > "${BUNDLE_DIR}/INSTALL.md"
+          envsubst '${COMMIT_SHA} ${BUNDLE_VERSION} ${BUILD_TIMESTAMP}' \
+            < installer/INSTALL.md.in > "${BUNDLE_DIR}/INSTALL.md"
+          grep -Fq '$NEXVARY_BOOTSTRAP_URL' "${BUNDLE_DIR}/INSTALL.md"
           echo "INSTALL.md generated ($(wc -l < "${BUNDLE_DIR}/INSTALL.md") lines)"
 
       - name: Compute SHA-256 checksums
