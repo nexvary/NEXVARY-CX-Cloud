@@ -44,6 +44,7 @@ retaining runtime modules and compiler error checking.
 | Distribution and APT | The original platform gate rejected Trixie. The optional SignalWire path named Bookworm and Trixie APT had no `libpcre3-dev` candidate. Forcing either source could mix incompatible packages. | Scope signed APT sources to the current suite and require a complete package download. Refuse the Bookworm SignalWire path on other systems. Build the verified, private PCRE 8.45 dependency on Trixie. |
 | Preflight space | The target-size Trixie image supplied a 987 MiB `/tmp` tmpfs. Package and source staging competed with RAM. | Use disk-backed `/var/tmp`, test free space on the relevant filesystems and calculate workers from effective RAM and CPU count. |
 | Switch compilation | A Trixie component build stopped at `-Werror=stringop-truncation` in the upstream test helper under GCC 14. Its container memory limit did not match the target VM. | Apply and verify the bounded-copy patch and preserve runtime modules. Measure the target-size guest build separately. |
+| Switch source recovery | A container's Git fetch failed certificate verification and left an initialized repository with no `HEAD`. The original retry would skip the fetch when `.git` existed. | Retry the authenticated fetch when the repository has no commit. Verify the exact revision before applying source patches. |
 | Release installation | The generated guide lost its bootstrap URL variable during unrestricted template substitution. `4379df8` failed in both guests at startup because it named the previous APT helper file. | Substitute only build metadata and verify the resulting guide. Use the shared APT helper and exercise the real unified entry in the fresh admission fixture. |
 | Native login | The older setup wizard used email as the login and expected interactive web configuration. | Reserve `nexvary.com` for the unbound native owner, store a hashed random credential and gate one-time delivery on the controlling terminal. |
 
@@ -64,7 +65,7 @@ bootstrap bytes must be checked against their own approved digests.
 | Debian 12.15 and 13.8 QEMU guests | Both ran a Debian cloud-image kernel with systemd as PID 1, two vCPUs, 2 GiB configured RAM, 60 GiB disk and about 56 GiB initially free. The Debian 13 `/tmp` was a 987 MiB tmpfs. Both accepted the digest-checked bootstrap twice over private trusted HTTPS, rejected a test archive with a modified file and the correct outer digest, and retained the active wrapper. Both reached the native package stage and rejected a concurrent installation. The lab used SSH and a PTY. |
 | Earlier Debian 13.8 VM candidate `3f7f335` | Rejected a bad archive digest and a concurrent installation. Completed dependency and PostgreSQL stages. Confirmed an online PostgreSQL 16 `main` cluster on port 5432 and active PHP-FPM, Redis and Nginx units. The build reported 2,020,520 KiB effective RAM and one compiler worker. The installation unit's observed peak before FreeSWITCH compilation was 1,724,616,704 bytes. The older run was paused during private PCRE compilation to leave resources for the newer guests. |
 | Debian 12 and 13 containers | Exercised CLI parsing, pinned release acceptance and tampering, test DNS and APT failures, conflicts, stage failure/retry with injected faults, and the fresh installer lock. The Debian 12 unified fixture exercised inventory, upgrade delegation, repair, configuration rollback, and the FusionPBX preservation check. |
-| PHP 8.4.28 and PostgreSQL 17 container | Pest ran `NativeOwnerInstallationTest`, `InstallTest`, `MfaSetupTest` and `PasswordResetTest`, with 38 tests and 252 assertions passing. This includes reserved owner login without a mailbox, original password hash on resume, API/profile persistence, and refusal of automatic setup for managed or populated environments. The shell fixture separately checked unique generation, redaction and one-time terminal delivery. |
+| Application containers | Pest ran `NativeOwnerInstallationTest`, `InstallTest`, `MfaSetupTest` and `PasswordResetTest`, with 38 tests and 252 assertions passing on PHP 8.3.37 and PostgreSQL 16 on port 5432. The same suite passed against PHP 8.4.28 and PostgreSQL 17. This includes reserved owner login without a mailbox, original password hash on resume, API/profile persistence, and refusal of automatic setup for managed or populated environments. The shell fixture separately checked unique generation, redaction and one-time terminal delivery. |
 | PostgreSQL 16 and Nginx component checks | The Debian 13 PostgreSQL fixture passed seven cases, including repeat authentication, retention of known roles and data, and rejection of foreign database ownership. The Nginx fixture validated a local HTTPS response, stable reused and generated certificates, rejection of invalid certificate assets, and protected TLS backup paths. The separately isolated updater fixture validated signed update admission and downgrade rejection. |
 
 The preceding artifact at `4379df8` failed at the unified entry on both VMs
@@ -78,6 +79,21 @@ PostgreSQL `16.16-1.pgdg13+1`, Redis `5:8.0.2-3+deb13u3`, Nginx
 scoped package plan and PostgreSQL cluster, before application TLS or calls.
 In the Debian 13 container, the optional Certbot plan also resolved the signed
 `4.0.0-2+deb13u1` package. Public ACME issuance remains open.
+The Debian 12.15 guest's package stage selected PHP-FPM
+`8.3.37-3+debsuryorg12.1+1`, PostgreSQL `16.16-1.pgdg12+1`, Redis
+`5:7.0.15-1~deb12u10`, Nginx `1.22.1-9+deb12u12` and Node.js
+`22.24.0-1nodesource1`. The observed package-stage unit peaks were
+1,596,915,712 bytes on Bookworm and 1,737,080,832 bytes on Trixie in the
+`8f5d9ed` guest runs. These observations precede the switch builds.
+Both guests completed the dependencies and PostgreSQL stages and reported an
+online PostgreSQL 16 cluster on port 5432. The switch build started at
+19:50:43 UTC on Bookworm with 2,025,984 KiB effective RAM and at 19:50:59 UTC
+on Trixie with 2,020,520 KiB effective RAM. Both selected one compiler worker.
+The earlier guest runs were paused during the switch dependency builds after
+the component run exposed the C90 issue in their patch. Unit peaks observed
+by the pause were 1,601,187,840 bytes on Bookworm and 1,737,080,832 bytes on
+Trixie. `/var/tmp` still had about 55 GiB free on each guest. These are
+partial measurements, with no clean-install or finished-build claim.
 
 `58ef1373e28d8e21626b8a7131d86c8d0d2f669b` removes the parallel option from
 the upstream configure preparation and extracts the two verified audio
@@ -90,6 +106,44 @@ extracted both original archives successfully. Frontend type checking and the
 Vite build passed locally using Node 24. The build warned about runtime
 background image paths and bundle size.
 The `8f5d9ed` guest measurements apply to the corresponding earlier archive.
+
+The checkout recovery fix at `7e7bf17a008316fa676585bc589814b542db5fab`
+passed an interrupted-fetch fixture and a real retry from an initialized
+repository without `HEAD` against pinned upstream `f24064f7`. GCC 14 compiled
+the patched string helper with `-Werror=stringop-truncation`. Short, truncated
+and one-byte destination cases passed. The exact `7e7bf17` archive passed
+bootstrap twice and the unified-wrapper dry run in a container. Its archive
+SHA-256 was `5967de89925beada0a3ba00c4e84adccad8dccd1115bc535faeebd9daa8bd8d7`.
+
+The full Trixie component run then reached `mod_conference`, which compiles
+its tests with `-Werror=declaration-after-statement`. The first bounded-copy
+patch failed that check. `323c3fcf8f1c4f0ce3c780a7fa6af1dfb36b6121` confines
+the declaration to a C90 block. A Debian 13.8 VM test reproduced the old
+compiler error and built and ran the corrected helper using GCC 14 with both
+warnings promoted to errors.
+
+The same revision walks the installer process's systemd cgroup and parent
+slices when choosing effective memory. With a real `MemoryMax=1G` on Debian
+13.8, the original function reported 2,020,520 KiB. The corrected function
+reported 1,048,576 KiB and fresh preflight refused to start.
+
+The exact `323c3fc` archive passed bootstrap twice and the unified-wrapper
+dry run in a container. Archive SHA-256
+`7802e8849b846afd68a824b7d330121747ee5291f1e823ae8f601af33007d759` was verified.
+Bash syntax, ShellCheck at error severity, the scoped package and owner
+fixtures, and the tracked APP_KEY scan also passed.
+
+With the C90 fix, the Trixie component build resumed from its intermediate
+objects and completed compilation and staged publication. FreeSWITCH reported
+`1.10.11-release` at `f24064f7c9`. The runtime occupied 84 MiB. The five
+required modules `mod_sofia`, `mod_event_socket`, `mod_pgsql`, `mod_xml_cdr`
+and `mod_loopback` had no missing dynamic dependencies. This was an isolated
+container build with one compiler worker and a larger cgroup limit than the
+VMs. The resumed build time is separate from a full clean 2 GiB build.
+
+GitHub returned HTTP 422 for the candidate commit and HTTP 404 for
+`1.0.0-rc.323c3fc`. No approved official release or public bootstrap was
+verified. PR #10 was still open, draft and unmerged at `a437686`.
 
 Before installation on `cx.erthi.org`, complete the clean-install proof on
 both suites, including the measured FreeSWITCH build, successful re-run,

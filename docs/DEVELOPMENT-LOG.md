@@ -1124,7 +1124,9 @@ fresh-only owner now has the fixed login `nexvary.com`, no synthetic mailbox
 and a random, hashed credential delivered once through the controlling PTY.
 
 The exact `8f5d9ed` release archive passed the pinned bootstrap twice on both
-cloud-image VMs. The Debian 13 and 12 container checks and application fixture
-were recorded separately. Native acceptance and publication remain **BLOCKED**.
+cloud-image VMs and completed the dependencies and PostgreSQL stages. The
+final code candidate `323c3fc` passed exact-artifact bootstrap in a container,
+the Debian 13.8 VM C90 and memory-limit checks, and the resumed Trixie switch
+component build. Native acceptance and publication remain **BLOCKED**.
 GitHub refs, PR #10, production and DNS were untouched.
 [Acceptance evidence and pending gates](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md)
