@@ -4,9 +4,9 @@ This guide accompanies the V1 acceptance package. Use the pinned installer revis
 
 ## Install and verify
 
-1. Check the downloaded archive against its adjacent SHA-256 checksum. Extract the archive and enter its top-level directory.
+1. For the approved public bootstrap, follow the two commands in the [README](../README.md). For an archive rehearsal, check its SHA-256 against the independently approved build record, then extract the archive and enter its top-level directory.
 2. Run `sha256sum --check --strict SHA256SUMS`. Compare `installer/RELEASE` with the Git commit named on the acceptance package.
-3. Follow the package's top-level `INSTALL.md` for installation and upgrade arguments. Use a disposable host, lab SIP endpoints, and the intended TLS hostname.
+3. Follow the package's top-level `INSTALL.md` and the [installer handoff](engineering/UNIVERSAL-INSTALLER-HANDOFF.md) for setup, retry, repair and explicit upgrades. Use a disposable host, lab SIP endpoints and a hostname resolvable on the server.
 4. Retrieve the first-visit token on the host with `sudo cat /etc/nexvary/setup_token`. Enter it in the setup wizard and create the administrator. Check HTTPS and the PostgreSQL, Redis and FreeSWITCH status panels. For a local lab, use `--https=self` with a hostname that resolves to the server, and trust the generated certificate on the lab clients. Keep ESL and the data services private.
 5. Record the installed revision, OS, package hash, firewall policy, service status and results from the first call. Repeat the service and call checks after restart and reboot.
 

@@ -1086,3 +1086,16 @@ Branch fix/tel-002-extension-enable-guard, based on docs/engineering-charter. Co
 - ShellCheck 0.10 and 0.11 passed the uninstall lint scope. ShellCheck 0.11 passed the top-level and backup-scheduling scopes. `bash installer/tests/test-uninstall.sh` and `bash installer/tests/test-backup-schedule.sh` passed with disposable fixtures, including an encrypted backup round trip.
 - The pinned TruffleHog CLI, four matcher regression tests and the baseline PR-range scan passed with two exact synthetic URI matches and zero blocking findings. The APP_KEY scanner's 15 unit tests and the Docker context fixture passed. The incident remains blocked on deployment, retained artifacts and alert evidence. [Current acceptance](engineering/CURRENT-ACCEPTANCE.md#phase-0-ci-repair) · [Incident record](security/APP-KEY-INCIDENT-2026-12-01.md#g00-exit-evidence)
 - All reviewed legacy PR head commits are ancestors of the baseline integration head. Preserve their history and keep PR #10 open, Draft and unmerged. Qualification must use evidence from the repaired revision and an isolated native installation. Requirement counts remain unchanged.
+
+## 2026-12-10 — Pinned two-command native installer
+
+**Scope** CX01, CX07, installer and release workflows. Selected the integration
+head `a4376862e6e1d128a4d1ae16ef5f73e98152db4f` and implemented the candidate
+`82add0e6f40c83d773a6196b43b884e9b19fa1a2` locally on
+`installer/two-command-native`. The fresh path validates release provenance,
+host layout, ports, DNS and database ownership and resumes verified stages.
+Separate maintenance and FusionPBX paths remain documented. Read the
+[rehearsal record](engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md#two-command-installer-rehearsal--2026-12-10)
+for the defects, candidate archive and local evidence. Native host acceptance
+and public publication remain pending. Existing release and requirement
+statuses retain their historical scope.

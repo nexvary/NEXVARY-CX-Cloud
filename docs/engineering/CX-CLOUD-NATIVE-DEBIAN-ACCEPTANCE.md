@@ -115,3 +115,54 @@ The nine native harness fixtures, the historical `d084cbd` → `78004fa` archive
 The local switch receipts for ring groups and IVR use a disposable Docker bridge and PostgreSQL. The branch adds no migration relative to `78004fa`. The approved forward package and migration, the approved Debian 12 hosts and verified SSH settings are still required for the actual-pair dry run. G0.0 evidence was pending at this checkpoint. See the [subsequent closure decision](../SECURITY-INCIDENTS.md#g00-closure-decision--2026-12-04). [External gate owners](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
 The subsequent ring group, IVR destination, managed queue and dialplan batches used the isolated Docker lab. The nine harness tests and the `d084cbd` → `78004fa` archive-only dry run passed again. The actual-pair `--dry-run` is the first outstanding step. The lab operator supplies two approved Debian 12 hosts, verified SSH settings and the private hook. The release owner supplies the pinned forward package and an applicable migration. [Native lab procedure](NATIVE-DEBIAN-LAB.md)
+
+## Two-command installer rehearsal · 2026-12-10
+
+Clean checkout of default `feature/stage-1-foundation` at
+`37b587b9597a8b8ef51fe4175c94959c16907616`. Reviewed the installer and workflow
+trees across the remote refs. Most foundation, documentation and fix refs
+share the original installer tree. The TEL-002 and TEL-003 refs add standalone
+FreeSWITCH tests and Ubuntu PHP changes. `master` has the older top-level
+entry points. `ops/public-installer-5355363` has an independent history with
+a publishing workflow. Selected `feature/cx-engineering-integration` at
+`a4376862e6e1d128a4d1ae16ef5f73e98152db4f` for its native bundle, signed update
+admission, managed recovery and FusionPBX inventory. PR #10 was open and draft.
+
+The installer candidate is `82add0e6f40c83d773a6196b43b884e9b19fa1a2` on the
+local branch `installer/two-command-native`. The local Release Bundle replay
+built a 172-file inventory. The archive passed the generated bootstrap and
+seven pin checks. Rehearsal SHA-256
+`cda2e02c65ed685109c0b4a5464da6767cc4401fe4c3fe9e86bbeb861e3ed84f`.
+
+| Stage and defect | Baseline evidence and effect | Correction and regression check |
+| --- | --- | --- |
+| Bootstrap delivery | `installer/nexvary-bootstrap.sh` defaulted to `master` and ran `git reset --hard`. It only checked the entry point existed. It could change revisions between attempts and overwrite the existing installer checkout. | Generated HTTPS bootstrap pins version, commit and archive SHA-256. Archive and complete file checks precede wrapper activation. Fixtures reject the raw template, changed archive, mismatched marker or manifest and tampered cache. |
+| Admission and concurrency | The bootstrap wrapper called `nexvary-install.sh` directly, bypassing `install-cx.sh` admission. `nx_check_conflicts` warned and checked TCP listeners only. A pre-existing PBX or UDP listener could be discovered after a mutating step. | The wrapper delegates to `install-cx.sh`. Fresh admission distinguishes a recognized FusionPBX installation, occupied host, existing native revision and recoverable attempts. Fixtures cover locks, DNS, disk, repository failures, occupied SIP port and FusionPBX rejection. |
+| PostgreSQL and retries | The component rehearsal found that a preinstalled PostgreSQL metapackage could create a newer cluster instead of `16/main`. The old installer also rotated an existing role's password if its local password file was missing. | Dedicated fresh installation validates the cluster and port, records the generated credential before creating its role and refuses unmanaged role adoption. The PostgreSQL 16 fixture succeeded with credentials and fixture rows preserved and rejected foreign ownership. |
+| Nginx and certificates | The HTTP path added `conf.d/nexvary-cx.conf` and a link into the other directory included by stock Nginx. Certbot failure continued via HTTP. A self-signed public certificate could inherit the private installer umask and become unreadable by FreeSWITCH. | Load the vhost once. Fresh issuance uses a temporary standalone ACME listener, reports issuance failures, and uses TLS by default. The fresh path checkpoints app, web and service work separately. Container TLS checks proved stable cert reuse, HTTPS, correct permissions, and recovery of protected links. |
+| Local health and calls | The installer wrote the installed marker after service/ESL checks. Those checks provided no evidence of a successful Laravel PostgreSQL query, an active internal Sofia profile or media and CDR. | Record completion after checking migrations, PHP-FPM socket, services, local HTTPS and the Sofia profile. Fixture evidence covers admission and stage handling. SIP registration, bidirectional RTP and call CDR have separate acceptance outcomes. |
+
+| Environment | Evidence from this session | Native systemd acceptance |
+| --- | --- | --- |
+| Debian 12 amd64 container | OS detection, PHP 8.3/PostgreSQL 16/Redis, exact bundle and seven pin tests, bootstrap and wrapper, admission, failure checkpoints, resume and Sofia summary, PostgreSQL 16 credential recovery and ownership, real container Nginx TLS, signed updates, limited repair, recovery, encrypted scheduled-backup and detachment fixtures | BLOCKED — native-host acceptance not executed |
+| Debian 13 amd64 container | OS detection, PHP 8.3/PostgreSQL 16/Redis and bootstrap fresh-platform rejection. Debian 13 legacy inventory is covered by isolated fixtures without a cutover. | Outside the two-command fresh matrix |
+| Ubuntu 24.04 amd64 container | OS detection, PHP 8.3/PostgreSQL 16/Redis and bootstrap fresh-platform rejection | Outside the two-command fresh matrix |
+
+Local CI commands also passed Bash syntax, ShellCheck at error severity, YAML
+parsing for the changed workflows, runtime inventory (89 web, 2 bridge and
+95 PHP entries), the tracked-file APP_KEY scan, its 15 tests, and 45 Python
+tests for compatibility, inventory, managed operations, update recovery and
+the native harness. A disposable repair fixture passed dry-run and refused
+to act with PostgreSQL unavailable. With healthy infrastructure it started
+only the mock inactive PHP-FPM unit and preserved application configuration.
+The historical checks on the upstream PR are scoped to its remote head.
+The local changes were neither pushed nor used to trigger hosted CI.
+
+The Cloud executor itself was Debian 13 with a non-systemd PID 1 and no
+`/dev/kvm`. A clean approved Debian 12 systemd source and independent restore
+target are still required. Qualify install, restart and reboot, then verify
+SIP registration, a synthetic call with two-way RTP and correlated CDR.
+Rehearse a supported forward upgrade with encrypted recovery and verify the
+restore on the independent host. The separate legacy FusionPBX gate still
+requires a matching inventory, backup and isolated cutover rehearsal. The
+public bootstrap requires owner approval of the candidate and the endpoint.
