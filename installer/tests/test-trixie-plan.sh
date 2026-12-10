@@ -45,4 +45,23 @@ curl() { touch "$scratch/signalwire-accessed"; return 1; }
 if (_nx_install_freeswitch_signalwire_debian) > "$scratch/stdout" 2>&1; then exit 1; fi
 grep -Fq 'only available on Debian 12' "$scratch/stdout"
 [[ ! -e "$scratch/signalwire-accessed" ]]
+
+nx_log_passthrough() { cat; }
+git() {
+  case "$*" in
+    *'rev-parse --verify'*) [[ -f "$scratch/checkout-complete" ]] ;;
+    init*) touch "$scratch/checkout-started" ;;
+    *'fetch --depth=1'*) [[ -f "$scratch/network-ready" ]] ;;
+    *'checkout --quiet --detach FETCH_HEAD') touch "$scratch/checkout-complete" ;;
+    *) return 1 ;;
+  esac
+}
+if (nx_fs_checkout_source "$scratch/free-switch") > "$scratch/stdout" 2>&1; then exit 1; fi
+grep -Fq 'The pinned FreeSWITCH source checkout failed' "$scratch/stdout"
+[[ -f "$scratch/checkout-started" && ! -e "$scratch/checkout-complete" ]]
+touch "$scratch/network-ready"
+nx_fs_checkout_source "$scratch/free-switch"
+[[ -f "$scratch/checkout-complete" ]]
+rm -- "$scratch/network-ready"
+nx_fs_checkout_source "$scratch/free-switch"
 printf '%s\n' 'Trixie dependency planning, failure boundary, package isolation and build limits passed.'

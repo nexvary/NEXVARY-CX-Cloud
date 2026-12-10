@@ -305,6 +305,23 @@ nx_fs_build_pcre() (
     make -j"$jobs" && make install
 )
 
+nx_fs_checkout_source() {
+  local source_dir="$1"
+  if git -C "$source_dir" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1; then
+    nx_info "FreeSWITCH source already present at $source_dir"
+    return 0
+  fi
+  nx_spinner_start "Cloning FreeSWITCH ${NX_FS_BUILD_VERSION}…"
+  if ! git init --quiet "$source_dir" ||
+     ! git -C "$source_dir" fetch --depth=1 --quiet https://github.com/signalwire/freeswitch.git \
+       "$NX_FS_SOURCE_REVISION" 2>&1 | nx_log_passthrough ||
+     ! git -C "$source_dir" checkout --quiet --detach FETCH_HEAD; then
+    nx_spinner_stop
+    nx_fatal 'The pinned FreeSWITCH source checkout failed. Verify HTTPS access and retry the same release.'
+  fi
+  nx_spinner_stop
+}
+
 nx_install_freeswitch_from_source() {
   nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
   unset MAKEFLAGS MFLAGS GNUMAKEFLAGS
@@ -344,18 +361,7 @@ nx_install_freeswitch_from_source() {
   fi
 
   local src_dir='/usr/src/freeswitch-build'
-
-  if [[ ! -d "${src_dir}/.git" ]]; then
-    nx_spinner_start "Cloning FreeSWITCH ${NX_FS_BUILD_VERSION}…"
-    git init --quiet "$src_dir"
-    git -C "$src_dir" fetch --depth=1 --quiet https://github.com/signalwire/freeswitch.git \
-      "$NX_FS_SOURCE_REVISION" 2>&1 | nx_log_passthrough
-    git -C "$src_dir" checkout --quiet --detach FETCH_HEAD
-    nx_spinner_stop
-  else
-    nx_info "FreeSWITCH source already present at ${src_dir}"
-  fi
-
+  nx_fs_checkout_source "$src_dir"
   nx_apply_freeswitch_patches "$src_dir"
   nx_stage_freeswitch_module_manifest "$src_dir"
   nx_remove_empty_freeswitch_build_artifacts "$src_dir"
