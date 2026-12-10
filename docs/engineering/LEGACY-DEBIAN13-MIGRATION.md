@@ -4,6 +4,13 @@ This runbook describes the inspected CX host shape and the supported boundary of
 the installer at this revision. It is a Work-side engineering plan, not approval
 to mutate a production host. The instance must be re-inventoried before use.
 
+The two-command fresh installer has a separate gate and rejects recognized
+FusionPBX deployments. Begin the legacy path with a read-only inventory of
+the installed revisions, database ownership and schema, switch profiles and
+dialplan, TLS paths, live registrars and service identities. Rehearse on a
+matching isolated copy before an authorized cutover. Keep FusionPBX authoritative
+until the adapter, recovery and tenant isolation are demonstrated.
+
 ## Inspected deployment facts
 
 The supplied discovery record identifies Debian 13 at `cx.erthi.org`, with the

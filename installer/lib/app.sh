@@ -292,7 +292,9 @@ nx_generate_env() {
   local app_key; app_key="base64:$(openssl rand -base64 32)"
   local setup_token; setup_token="$(openssl rand -hex 32)"
 
-  cat > "$env_file" <<EOF
+  local pending_env
+  pending_env=$(mktemp "$NX_APP_DIR/.env.XXXXXX")
+  cat > "$pending_env" <<EOF
 APP_NAME="NEXVARY CX Cloud"
 APP_ENV=production
 APP_KEY=${app_key}
@@ -327,8 +329,9 @@ NEXVARY_INSTALL_SECRET=${setup_token}
 
 MAIL_MAILER=log
 EOF
-  chmod 600 "$env_file"
-  chown "${NX_APP_USER}:${NX_APP_USER}" "$env_file"
+  chmod 600 "$pending_env"
+  chown "${NX_APP_USER}:${NX_APP_USER}" "$pending_env"
+  mv -Tf -- "$pending_env" "$env_file"
 
   # Save the setup token for local retrieval by the administrator
   printf '%s' "$setup_token" > /etc/nexvary/setup_token
@@ -355,7 +358,15 @@ nx_configure_postgresql() {
   local db_user="${NX_CLEAN_DATABASE:-nexvary_cx}"
   local db_name="$db_user"
   local creds_file='/etc/nexvary/database.conf'
-  local db_pass=''
+  local db_pass='' fresh_password='' pending
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    if [[ -e "$NX_FRESH_DIR/database-password" || -L "$NX_FRESH_DIR/database-password" ]]; then
+      [[ -f "$NX_FRESH_DIR/database-password" && ! -L "$NX_FRESH_DIR/database-password" ]] ||
+        nx_fatal "Invalid fresh-install database recovery record."
+      fresh_password=$(<"$NX_FRESH_DIR/database-password")
+      [[ "$fresh_password" =~ ^[0-9a-f]{48}$ ]] || nx_fatal "Invalid fresh-install database recovery record."
+    fi
+  fi
 
   local role_exists database_owner
   if ! role_exists=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
@@ -371,11 +382,28 @@ nx_configure_postgresql() {
     nx_fatal "PostgreSQL database '$db_name' belongs to another role. Resolve ownership before installation."
   fi
 
+  if [[ -n "${NX_FRESH_DIR:-}" && -z "$fresh_password" ]]; then
+    [[ -z "$role_exists$database_owner" ]] ||
+      nx_fatal "The intended database or role already exists. Review ownership before proceeding."
+    fresh_password=$(openssl rand -hex 24)
+    pending=$(mktemp "$NX_FRESH_DIR/.database-password.XXXXXX")
+    printf '%s\n' "$fresh_password" > "$pending"
+    mv -Tf -- "$pending" "$NX_FRESH_DIR/database-password"
+  fi
+
   if [[ -z "$role_exists" ]]; then
-    db_pass="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
-    sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres \
-      -c "CREATE USER ${db_user} WITH PASSWORD '${db_pass}';"
+    db_pass="${fresh_password:-$(openssl rand -hex 24)}"
+    printf "CREATE USER %s WITH PASSWORD '%s';\n" "$db_user" "$db_pass" |
+      sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres >/dev/null 2>&1 ||
+      nx_fatal "Could not create the PostgreSQL role."
     nx_ok "PostgreSQL user '$db_user' created"
+  fi
+
+  if [[ -n "$fresh_password" && -n "$role_exists" ]]; then
+    local auth_db="${database_owner:+$db_name}"
+    PGPASSWORD="$fresh_password" psql -w -h 127.0.0.1 -U "$db_user" -d "${auth_db:-postgres}" -c '\q' \
+      >/dev/null 2>&1 || nx_fatal "The existing PostgreSQL role does not match the fresh-install recovery record."
+    db_pass="$fresh_password"
   fi
 
   # Creation can be interrupted after the role is committed.
@@ -385,7 +413,7 @@ nx_configure_postgresql() {
     nx_ok "PostgreSQL database '$db_name' created"
   fi
 
-  if [[ -n "$role_exists" ]]; then
+  if [[ -n "$role_exists" && -z "$fresh_password" ]]; then
     # ── Existing role: recover or rotate credentials ──────────────────────────
     # db_pass starts empty.  Generating a random value here (before checking
     # the credentials file) was the original bug: if the file was missing,
@@ -413,8 +441,10 @@ nx_configure_postgresql() {
     if [[ -z "$db_pass" ]]; then
       # Credentials unavailable or invalid.  Rotate the password on the
       # existing role; the database and its data are preserved.
-      db_pass="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
-      sudo -u postgres psql -c "ALTER USER ${db_user} WITH PASSWORD '${db_pass}';"
+      db_pass="$(openssl rand -hex 24)"
+      printf "ALTER USER %s WITH PASSWORD '%s';\n" "$db_user" "$db_pass" |
+        sudo -u postgres psql -v ON_ERROR_STOP=1 >/dev/null 2>&1 ||
+        nx_fatal "Could not recover PostgreSQL credentials."
       nx_info "PostgreSQL password rotated for existing role '${db_user}'"
     fi
 
@@ -449,7 +479,7 @@ nx_configure_postgresql() {
 nx_configure_redis() {
   nx_step "Configuring Redis password"
 
-  local redis_pass; redis_pass="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
+  local redis_pass; redis_pass="$(openssl rand -hex 24)"
   local redis_conf='/etc/redis/redis.conf'
   if [[ ! -f "$redis_conf" ]]; then redis_conf='/etc/redis.conf'; fi
 
@@ -458,9 +488,21 @@ nx_configure_redis() {
       redis_pass="$(grep '^requirepass ' "$redis_conf" | awk '{print $2}')"
       nx_info "Redis already has a password configured"
     else
+      if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+        cp -p -- "$redis_conf" "$NX_FRESH_DIR/redis.conf.before"
+      fi
       echo "requirepass $redis_pass" >> "$redis_conf"
-      systemctl restart redis-server 2>/dev/null || systemctl restart redis 2>/dev/null || true
+      if [[ -z "${NX_FRESH_DIR:-}" ]]; then
+        systemctl restart redis-server 2>/dev/null || systemctl restart redis 2>/dev/null || true
+      fi
     fi
+  fi
+
+  if [[ -n "${NX_FRESH_DIR:-}" ]] &&
+    [[ "$(REDISCLI_AUTH="$redis_pass" redis-cli --no-auth-warning ping 2>/dev/null)" != PONG ]]; then
+    systemctl restart redis-server
+    [[ "$(REDISCLI_AUTH="$redis_pass" redis-cli --no-auth-warning ping 2>/dev/null)" == PONG ]] ||
+      nx_fatal "Redis did not accept the configured credentials."
   fi
 
   # Update .env
@@ -535,7 +577,7 @@ nx_run_migrations() {
         nx_warn "Verify SHA256SUMS and restore database.dump into an isolated database before changing the live database."
       fi
     fi
-    nx_fatal "Aborting: migration failed. Run with --upgrade-from=<sha> after fixing the issue."
+    nx_fatal "Database migration failed. Review its state before retrying the same operation."
   fi
 
   nx_ok "Database migrations completed"

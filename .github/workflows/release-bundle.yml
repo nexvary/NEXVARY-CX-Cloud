@@ -145,7 +145,7 @@ jobs:
             "${BUNDLE_DIR}/installer/patches/local-audio-hold.patch"
           install -D -m 0644 docker/freeswitch/modules.conf \
             "${BUNDLE_DIR}/installer/patches/freeswitch-modules.conf"
-          cp INSTALL-NEXVARY.sh install-cx.sh "${BUNDLE_DIR}/"
+          cp README.md INSTALL-NEXVARY.sh install-cx.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
           mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security" "${BUNDLE_DIR}/docs/engineering"
           cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/V1_CANDIDATE_QUALIFICATION.md docs/FEATURE-PARITY.md \
@@ -217,6 +217,7 @@ jobs:
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
           (
             cd "${BUNDLE_DIR}"
+            export LC_ALL=C
             find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
             sha256sum --check --strict --quiet SHA256SUMS
           )
@@ -303,6 +304,17 @@ jobs:
           docker run --rm --network none -v "$PWD/bundle:/bundle:ro" debian:bookworm \
             bash /bundle/installer/tests/test-unified-installer.sh /bundle
 
+      - name: Smoke-test the pinned bootstrap against the exact release archive
+        env:
+          ARCHIVE: ${{ needs.bundle.outputs.bundle_dir }}.tar.gz
+        run: |
+          docker run --rm -v "$PWD/bundle:/bundle:ro" -v "$PWD/download:/download:ro" debian:12 \
+            bash -euo pipefail -c '
+              apt-get -o APT::Update::Error-Mode=any update
+              apt-get install -y --no-install-recommends ca-certificates curl jq iproute2
+              bash /bundle/installer/tests/test-bootstrap.sh "/download/$1"
+            ' bash "$ARCHIVE"
+
       - name: Verify RELEASE SHA survives artifact round-trip
         run: |
           COMMIT_SHA="${{ needs.bundle.outputs.commit_sha }}"
@@ -323,7 +335,8 @@ jobs:
       - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
-          for required in install-cx.sh installer/lib/operations.sh installer/RELEASE RELEASE-MANIFEST.json \
+          for required in install-cx.sh installer/lib/operations.sh installer/lib/fresh.sh installer/generate-bootstrap.sh \
+            installer/nexvary-bootstrap.sh installer/RELEASE RELEASE-MANIFEST.json \
             docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md docs/OPEN_SOURCE_COMPONENTS.md \
             docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md scripts/qa-pre-installation.mjs \
             docs/engineering/LEGACY-DEBIAN13-MIGRATION.md installer/legacy-preflight.py \

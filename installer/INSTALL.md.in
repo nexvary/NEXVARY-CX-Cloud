@@ -6,87 +6,51 @@
 
 ---
 
-## Prerequisites
+## Fresh installation
 
-| Requirement | Minimum |
-|-------------|---------|
-| Operating system | Debian 12 (Bookworm), Debian 13 (Trixie) or Ubuntu 24.04 LTS |
-| RAM | 2 GB (4 GB recommended when building FreeSWITCH from source) |
-| Disk | 20 GB (add 2 GB if building FreeSWITCH from source) |
-| Root access | Required |
-| Outbound internet | Required (package downloads, GitHub clone) |
+Use a dedicated Debian 12 (Bookworm) amd64 systemd host with at least 2 GB RAM
+(4 GB recommended), 20 GiB available on the installer build volumes, a fully
+qualified domain that resolves from the server, and outbound access to Debian APT, Sury PHP, PGDG, GitHub,
+NodeSource, Composer and npm. The installer builds its pinned FreeSWITCH
+source without a SignalWire token. Debian 13 and Ubuntu 24.04 dependency checks
+and the legacy Debian 13 procedure have their own scope.
 
-## Application source revision
-
-This bundle installs **exactly** commit `${COMMIT_SHA}`.
-The installer reads the pinned SHA from `installer/RELEASE` and uses
-`git fetch origin ${COMMIT_SHA_SHORT}… && git checkout FETCH_HEAD` — it never
-installs the default branch tip. The installed SHA is recorded to
-`/etc/nexvary/installed_revision` and verified before the installer exits.
-
-## FreeSWITCH
-
-FreeSWITCH is **installed by the installer** (`installer/lib/freeswitch.sh`).
-No SignalWire account or token is required.
-
-When `NX_SW_TOKEN` is not set the installer builds FreeSWITCH
-v1.10.11 from the official GitHub source.
-This takes **15–25 minutes** and requires ~2 GB of extra disk space.
-Build dependencies are installed automatically.
-
-If you have a SignalWire FOSS token, pass it to skip the source build:
+After the release owner activates the public endpoint, run:
 
 ```bash
-sudo NX_SW_TOKEN=your_token bash ./install-cx.sh --install --domain=your.domain.com
+curl -fsSL https://install.nexvary.com/bootstrap.sh | sudo bash
+sudo nexvary install --domain=pbx.example.com
 ```
 
-## Pre-installation audit and clean deployment
+The first command requires `curl`, a working CA trust store, and `sudo` on
+the machine running it. On a minimal Debian image, install
+`ca-certificates curl sudo` through APT as root first. If the script is already
+running as root, it can install the bundle verification and network inspection
+tools it needs.
 
-Review the [pre-installation audit](docs/deployment/PRE-INSTALLATION-AUDIT.md)
-and [Work handover](docs/deployment/WORK-DEPLOYMENT-HANDOVER.md). The installer
-prints a read-only clean plan using `--clean-plan`. The matching `--clean-install`
-command requires the owner-approved plan digest and, for an existing managed
-installation, the approved recovery key and private backup destination. Finish
-the setup wizard with the single System Owner and complete MFA before using
-platform management. The owner can manage additional accounts under
-**Settings → Super Administrators**.
+The bundle pins application commit `${COMMIT_SHA}`. The generated bootstrap
+pins the version, commit and archive SHA-256. It verifies the release metadata
+and every archived file before atomically activating the `nexvary` command.
+The application fetches the exact pinned Git commit. The default is a
+self-signed certificate for isolated or explicitly trusted clients. For public
+TLS, add `--https=certbot --certbot-email=operator@example.com` and ensure public
+A/AAAA records point to the host and TCP/80 reaches it. For an existing valid
+Let's Encrypt certificate at the standard path, pass `--https=existing-cert`.
 
-## Existing Let's Encrypt certificate
-
-If the host already has a valid Let's Encrypt certificate, the installer
-reuses it automatically when `--domain=` matches the certificate's domain name.
-No new certificate is requested and no Certbot flags are needed:
+## Inspect, retry, or maintain
 
 ```bash
-sudo bash ./install-cx.sh --install --domain=your.domain.com
+sudo nexvary status
+sudo nexvary diagnose
 ```
 
-The installer detects `/etc/letsencrypt/live/your.domain.com/fullchain.pem`,
-writes both a port-80 redirect and a port-443 TLS server block, and sets
-`APP_URL=https://your.domain.com` in the application `.env`.
-Automatic renewal via certbot's systemd timer or cron job is preserved.
-
-## Inspect the host and plan the deployment
-
-Run these commands from the verified bundle on the authorized host.
-
-```bash
-sudo bash ./install-cx.sh --check
-sudo bash ./install-cx.sh --status
-```
-
-For an existing deployment, use the [Work handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
-to identify the installed revision, rehearse the authenticated update, and
-protect the database and configuration. The handoff also covers backup,
-verification, limited service repair, and recovery.
-
-For a host classified as fresh with an approved domain, preview and then run
-the native installer.
-
-```bash
-sudo bash ./install-cx.sh --dry-run --for=install --domain=your.domain.com
-sudo bash ./install-cx.sh --install --domain=your.domain.com
-```
+Repeat the same command after correcting a reported stage failure. Completed
+stages are checkpointed in a root-only directory. Review a different target,
+domain, or newly detected service with the operator. Keep the installer log
+private. The [installer handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
+covers deployment inventory, the explicitly approved upgrade and same-revision
+configuration restore, limited repair and separate FusionPBX assessment.
+Complete the setup wizard with the initial System Owner and enroll MFA.
 
 ## Post-install verification
 
@@ -101,12 +65,12 @@ Expected: `${COMMIT_SHA}`
 
 Verify the services:
 ```bash
-systemctl status nexvary-queue nexvary-scheduler.timer nginx postgresql redis-server freeswitch
+sudo nexvary diagnose
 ```
 
 ## Detaching the native installation
 
-Run `sudo nexvary uninstall --dry-run` to review the managed systemd units and Nginx configuration. Run `sudo nexvary uninstall --apply` to detach them and retain a protected configuration snapshot. The application tree, database, media, backups, certificates and shared services stay in place. Use the native installer to recreate the managed units when reinstalling.
+Run `sudo nexvary uninstall --dry-run` to review the managed systemd units and Nginx configuration. Run `sudo nexvary uninstall --apply` to detach them and retain a protected configuration snapshot. The application tree, database, media, backups, certificates and shared services stay in place. Use the documented maintenance procedure to recreate managed units after detachment.
 
 ## Encrypted native backup schedule
 

@@ -36,7 +36,7 @@ sudo bash ./install-cx.sh --status
 
 A `native` result identifies the conventional Laravel native path, a trusted
 installed revision marker, and the standalone FreeSWITCH configuration.
-Inventory can also report `fresh`, `legacy`, `container`, `mixed`, `managed-pbx`,
+Inventory can also report `fresh`, `legacy`, `fusionpbx`, `container`, `mixed`, `managed-pbx`,
 or `unclassified`. Investigate any ambiguous deployment, missing version marker,
 external switch, custom TLS layout, Docker/Compose environment, or service
 manager before running a native mutation. For example, inspect local systemd
@@ -127,18 +127,51 @@ calls before restoring traffic.
 
 ## Fresh native installation
 
-Use this only after inventory and operator confirmation that the approved target
-is fresh. Set `DOMAIN` and the approved TLS options. With an active Let's
-Encrypt certificate in the conventional path, the installer can reuse it.
-Certbot requires the approved public DNS, port access and registration email.
-Use `--https=self` for an isolated rehearsal.
+The two-command target is Debian 12 amd64 with systemd, 2 GB RAM minimum and
+20 GiB free on build filesystems. Confirm that the host has no PBX, web or
+database deployment. The installer checks service paths, reserved listeners
+and release and domain identity before package changes. Use the two commands in
+the [README](../../README.md) after the public endpoint is activated.
+
+For a local rehearsal from the privately staged verified archive, use
+`sudo bash ./install-cx.sh install --domain=pbx.example.test`. The default
+certificate is self-signed. Configure the test name in lab DNS or the host
+resolver so FreeSWITCH can reach the HTTPS callback. Use `--https=existing-cert` for a validated standard
+Let's Encrypt deployment, or `--https=certbot --certbot-email=EMAIL` with
+working public DNS and inbound TCP/80.
+
+A failed stage returns its name and the path to a root-only report. Fix the
+cause and repeat with the same release and options. Keep
+`/var/lib/nexvary-installer` and the deployment artifacts for review after an
+interrupted run. Completed stages are reused. Interrupted phases validate known
+resources when retried. After a failed migration, confirm database state and
+review the migration before retrying. A fully completed rerun only performs
+local verification. Use `sudo nexvary status` or `sudo nexvary diagnose`.
+Diagnostics report unit health, the PHP-FPM socket, the Laravel PostgreSQL
+connection and migrations, loopback HTTPS, and the internal Sofia profile.
+Collect separate evidence for registered SIP endpoints, an end-to-end call
+with two-way RTP, and the associated CDR.
+
+### Release endpoint handoff
+
+Package the approved commit with the Release Bundle workflow and retain the
+verified artifact SHA-256 and Git tree. After owner approval, generate the
+exact bootstrap from the checkout with:
 
 ```bash
-: "${DOMAIN:?Set the approved fully qualified host name}"
-sudo bash ./install-cx.sh --dry-run --for=install "--domain=$DOMAIN"
-sudo bash ./install-cx.sh --install "--domain=$DOMAIN"
-sudo bash ./install-cx.sh --verify
+bash installer/generate-bootstrap.sh "$VERSION" "$COMMIT" "$EXPECTED_SHA256" "$HTTPS_ARCHIVE_URL" > bootstrap.sh
 ```
+
+Use an immutable HTTPS URL for `nexvary-cx-$VERSION.tar.gz`. Smoke-test this
+generated bootstrap with the exact archive on the acceptance host before
+serving it from `https://install.nexvary.com/bootstrap.sh`. Protect the origin
+and its deployment workflow, validate DNS/TLS and verify the served bytes
+against the reviewed bootstrap. The initial bootstrap is trusted over HTTPS.
+The embedded SHA-256 pins the downstream archive. The managed upgrade signer
+only applies where a publisher key has already been provisioned. For public
+bootstrap signatures, approve and distribute a trusted publisher key and
+sign the exact manifest before changing the public trust policy. The endpoint
+and release remain a separate publication step.
 
 ## Repair and recovery
 

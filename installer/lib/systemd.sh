@@ -109,8 +109,7 @@ nx_verify_services() {
 nx_print_setup_url() {
   local domain="${NX_DOMAIN:-localhost}"
   local scheme='http'
-  if systemctl is-active --quiet nginx 2>/dev/null && \
-     nginx -T 2>/dev/null | grep 'ssl_certificate' >/dev/null; then
+  if [[ "${NX_HTTPS_ACTIVE:-}" == yes || -n "${NX_FRESH_DIR:-}" ]]; then
     scheme='https'
   fi
 

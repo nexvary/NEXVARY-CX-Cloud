@@ -1,181 +1,122 @@
-#!/usr/bin/env bash
-# NEXVARY CX Cloud — Bootstrap Script (Step 1 of 2)
-#
-# This script prepares a fresh Linux server for NEXVARY CX Cloud installation.
-# It verifies OS compatibility, installs minimal prerequisites, downloads the
-# installer, and makes the `nexvary` command available.
-#
-# DO NOT pipe arbitrary scripts from the internet without inspection.
-# This script is published at a known GitHub URL and verified by TLS.
-#
-# Usage (single command):
-#   curl -fsSL https://raw.githubusercontent.com/nexvary/NEXVARY-CX-Cloud/master/installer/nexvary-bootstrap.sh | sudo bash
-#
-# After this completes, run:
-#   sudo nexvary install [OPTIONS]
-
+#!/bin/bash
+# Template. Generate a pinned bootstrap with installer/generate-bootstrap.sh.
+# Keep execution inside a function so a truncated download cannot run it.
 set -euo pipefail
 
-BOOTSTRAP_VERSION='1.0.0'
-REPO_URL='https://github.com/nexvary/NEXVARY-CX-Cloud.git'
-INSTALLER_REF="${NX_INSTALL_REF:-master}"
-INSTALL_BASE='/opt/nexvary'
-INSTALLER_DIR="${INSTALL_BASE}/installer"
-BIN_PATH='/usr/local/bin/nexvary'
+main() (
+  set +x
+  umask 077
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  local version='@VERSION@' commit='@COMMIT@' digest='@SHA256@' url='@URL@'
+  local base=/opt/nexvary/bootstrap bin=/usr/local/bin/nexvary stage='' wrapper=''
+  local release archive
 
-# ── Terminal colors ───────────────────────────────────────────────────────────
-if [[ -t 1 ]]; then
-  C_RESET='\033[0m'; C_BOLD='\033[1m'
-  C_GREEN='\033[0;32m'; C_YELLOW='\033[0;33m'; C_RED='\033[0;31m'
-else
-  C_RESET=''; C_BOLD=''; C_GREEN=''; C_YELLOW=''; C_RED=''
-fi
+  fail() { printf '[bootstrap] %s\n' "$*" >&2; exit 1; }
+  trap '[[ -z "$stage" ]] || rm -rf -- "$stage"; [[ -z "$wrapper" ]] || rm -f -- "$wrapper"' EXIT
 
-info()  { printf "${C_BOLD}  [*] %s${C_RESET}\n" "$*"; }
-ok()    { printf "${C_GREEN}  [✓] %s${C_RESET}\n" "$*"; }
-warn()  { printf "${C_YELLOW}  [!] %s${C_RESET}\n" "$*" >&2; }
-fail()  { printf "${C_RED}${C_BOLD}  [✗] %s${C_RESET}\n" "$*" >&2; exit 1; }
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ &&
+     "$commit" =~ ^[a-f0-9]{40}$ && "$digest" =~ ^[a-f0-9]{64}$ &&
+     "$url" =~ ^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9./_-]+$ &&
+     "${url##*/}" == "nexvary-cx-${version}.tar.gz" ]] ||
+    fail 'Unbuilt bootstrap. Use a generated bootstrap for an approved fixed release.'
+  [[ $# -eq 0 && $EUID -eq 0 ]] || fail 'Run the generated bootstrap with sudo bash and no arguments.'
 
-# ── Root check ────────────────────────────────────────────────────────────────
-if [[ "$EUID" -ne 0 ]]; then
-  fail "This bootstrap script must be run as root (sudo bash)"
-fi
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  [[ "${ID:-}:${VERSION_ID:-}:$(uname -m):$(dpkg --print-architecture 2>/dev/null)" == debian:12:x86_64:amd64 ]] ||
+    fail 'The two-command fresh installer requires Debian 12 amd64.'
 
-echo ""
-printf "${C_BOLD}${C_GREEN}  NEXVARY CX Cloud — Bootstrap v${BOOTSTRAP_VERSION}${C_RESET}\n"
-printf "${C_BOLD}  Preparing your server for installation...${C_RESET}\n"
-echo ""
+  trusted_dir() {
+    local path="$1" uid mode
+    [[ -d "$path" && ! -L "$path" ]] || fail "Unsafe directory: $path"
+    read -r uid mode < <(stat -c '%u %a' -- "$path")
+    [[ "$uid" == 0 ]] && (( (8#$mode & 8#022) == 0 )) || fail "Unsafe directory: $path"
+  }
 
-# ── OS compatibility check ────────────────────────────────────────────────────
-info "Checking operating system…"
+  trusted_dir /opt
+  trusted_dir /usr/local
+  if [[ ! -e /opt/nexvary && ! -L /opt/nexvary ]]; then install -d -m 0755 /opt/nexvary; fi
+  trusted_dir /opt/nexvary
+  if [[ ! -e "$base" && ! -L "$base" ]]; then mkdir -m 0700 -- "$base" || [[ -d "$base" ]]; fi
+  trusted_dir "$base"
+  trusted_dir "${bin%/*}"
+  [[ ! -L "$base/lock" && ( ! -e "$base/lock" || -f "$base/lock" ) ]] || fail 'Unsafe bootstrap lock.'
+  exec 9>>"$base/lock"
+  flock -n 9 || fail 'Another bootstrap is active.'
+  if [[ -e "$bin" || -L "$bin" ]]; then
+    [[ -f "$bin" && ! -L "$bin" && -O "$bin" ]] || fail 'Review the existing nexvary command.'
+    grep -qxF '# Managed by NEXVARY pinned bootstrap' "$bin" || fail 'Review the existing nexvary command.'
+  fi
 
-if [[ ! -f /etc/os-release ]]; then
-  fail "/etc/os-release not found. This system is not supported."
-fi
+  if ! command -v curl >/dev/null || ! command -v jq >/dev/null ||
+     ! command -v ss >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get -qq -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update >/dev/null 2>&1 ||
+      fail 'Prerequisites: apt update failed. Review package sources and network access.'
+    apt-get -qq -y --no-install-recommends install ca-certificates curl jq iproute2 >/dev/null 2>&1 ||
+      fail 'Prerequisites: apt install failed. Review dpkg and package sources.'
+  fi
 
-# shellcheck source=/dev/null
-source /etc/os-release
+  verify() (
+    cd -- "$1" || return 1
+    [[ -z "$(find . ! -type d ! -type f -print -quit)" ]] &&
+      [[ -f SHA256SUMS && -f RELEASE-MANIFEST.json && -f install-cx.sh &&
+         -f installer/nexvary-install.sh && -f installer/RELEASE ]] &&
+      jq -e --arg version "$version" --arg commit "$commit" '
+        .version == $version and .commit == $commit and
+        (.tree | type == "string" and test("^[0-9a-f]{40}$")) and
+        .artifact == "native-installer-rehearsal" and .application_source == "fetch-pinned-commit" and
+        .release_marker == "installer/RELEASE" and .checksums == "SHA256SUMS"
+      ' RELEASE-MANIFEST.json >/dev/null 2>&1 &&
+      cmp -s installer/RELEASE <(printf '%s\n' "$commit") &&
+      # Regenerate the inventory to check completeness as well as every hash.
+      export LC_ALL=C &&
+      find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 -r sha256sum > "$stage/actual" &&
+      cmp -s SHA256SUMS "$stage/actual"
+  )
 
-OS_ID="${ID:-unknown}"
-OS_VERSION="${VERSION_ID:-unknown}"
+  stage=$(mktemp -d -- "$base/.stage.XXXXXX")
+  release="$base/$commit-$digest"
+  if [[ -e "$release" || -L "$release" ]]; then
+    trusted_dir "$release"
+    archive="$release.tar.gz"
+    [[ -f "$archive" && ! -L "$archive" ]] &&
+      printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict --status ||
+      fail 'Cached release archive differs from the pinned release.'
+    tar -xOzf "$archive" "nexvary-cx-${version}/SHA256SUMS" > "$stage/expected" &&
+      cmp -s "$release/SHA256SUMS" "$stage/expected" && verify "$release" ||
+      fail 'Cached release verification failed. Preserve it for operator review.'
+  else
+    archive="$stage/bundle.tar.gz"
+    curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --retry 2 --connect-timeout 10 --max-time 120 --max-filesize 134217728 \
+      --output "$archive" "$url" 2>/dev/null || fail 'Archive download failed. Check release availability and HTTPS connectivity.'
+    printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict --status ||
+      fail 'Archive SHA-256 differs from the pinned release.'
+    mkdir -- "$stage/release"
+    tar -xzf "$archive" --strip-components=1 --no-same-owner --no-same-permissions -C "$stage/release" ||
+      fail 'The verified archive could not be unpacked.'
+    verify "$stage/release" || fail 'Release manifest, revision or file checksum verification failed.'
+    tar -xOzf "$archive" "nexvary-cx-${version}/SHA256SUMS" > "$stage/expected" &&
+      cmp -s "$stage/release/SHA256SUMS" "$stage/expected" ||
+      fail 'The bundle top-level path does not match the pinned release.'
+    mv -Tf -- "$archive" "$release.tar.gz"
+    mv -T -- "$stage/release" "$release"
+  fi
 
-case "$OS_ID" in
-  debian)
-    case "$OS_VERSION" in
-      12|13) ok "Debian $OS_VERSION — Supported" ;;
-      11) warn "Debian 11 is nearing end-of-life. Proceeding with partial support." ;;
-      *) fail "Debian $OS_VERSION is not supported. Use Debian 12 or 13." ;;
-    esac
-    ;;
-  ubuntu)
-    case "$OS_VERSION" in
-      24.04) ok "Ubuntu $OS_VERSION — Supported" ;;
-      *) warn "Ubuntu $OS_VERSION is outside the installer CI matrix. Proceeding with partial support." ;;
-    esac
-    ;;
-  centos|rhel|rocky|almalinux|fedora)
-    fail "Unsupported OS: $OS_ID $OS_VERSION. Use Debian 12, Debian 13 or Ubuntu 24.04 LTS."
-    ;;
-  *)
-    fail "Unsupported OS: $OS_ID $OS_VERSION"
-    ;;
-esac
-
-# ── CPU architecture check ────────────────────────────────────────────────────
-ARCH="$(uname -m)"
-case "$ARCH" in
-  x86_64|aarch64) ok "Architecture: $ARCH — Supported" ;;
-  *)              warn "Architecture $ARCH is not tested. Installation may fail." ;;
-esac
-
-# ── Minimum requirements ──────────────────────────────────────────────────────
-info "Checking system requirements…"
-
-RAM_MB="$(awk '/MemTotal/ { printf "%d", $2/1024 }' /proc/meminfo 2>/dev/null || echo 0)"
-DISK_GB="$(df -BG / 2>/dev/null | awk 'NR==2 { gsub(/G/,"",$4); print $4 }' || echo 0)"
-
-if [[ "$RAM_MB" -lt 1024 ]]; then
-  warn "RAM: ${RAM_MB}MB detected. Minimum 1GB recommended. Proceeding anyway."
-else
-  ok "RAM: ${RAM_MB}MB"
-fi
-
-if [[ "$DISK_GB" -lt 10 ]]; then
-  fail "Insufficient disk space: ${DISK_GB}GB free, minimum 10GB required."
-else
-  ok "Disk: ${DISK_GB}GB free"
-fi
-
-# ── Install minimal prerequisites ────────────────────────────────────────────
-info "Installing prerequisites (git, curl, gnupg)…"
-
-DEBIAN_FRONTEND=noninteractive apt-get -y -q update >/dev/null 2>&1
-DEBIAN_FRONTEND=noninteractive apt-get -y -q install git curl gnupg ca-certificates >/dev/null 2>&1
-
-ok "Prerequisites installed"
-
-# ── Download installer ────────────────────────────────────────────────────────
-info "Downloading NEXVARY CX Cloud installer…"
-
-mkdir -p "$INSTALL_BASE"
-
-if [[ -d "${INSTALLER_DIR}/.git" ]]; then
-  info "Existing installer found — updating to ref $INSTALLER_REF"
-  git -C "$INSTALLER_DIR" fetch origin --quiet
-  git -C "$INSTALLER_DIR" checkout "$INSTALLER_REF" --quiet
-  git -C "$INSTALLER_DIR" reset --hard "origin/$INSTALLER_REF" --quiet
-else
-  git clone --depth=1 --branch "$INSTALLER_REF" "$REPO_URL" "$INSTALLER_DIR" --quiet
-fi
-
-# ── Verify installer integrity ────────────────────────────────────────────────
-info "Checking the downloaded installer entry point…"
-
-INSTALLER_SCRIPT="${INSTALLER_DIR}/installer/nexvary-install.sh"
-if [[ ! -f "$INSTALLER_SCRIPT" ]]; then
-  fail "Installer script not found at $INSTALLER_SCRIPT. The download may be incomplete."
-fi
-
-# Ensure scripts are executable
-chmod +x "$INSTALLER_SCRIPT"
-chmod +x "${INSTALLER_DIR}/installer/lib/"*.sh 2>/dev/null || true
-
-ok "Installer entry point found"
-
-# ── Install nexvary command ────────────────────────────────────────────────────
-info "Installing 'nexvary' command to $BIN_PATH…"
-
-cat > "$BIN_PATH" <<'WRAPPER'
-#!/usr/bin/env bash
-# NEXVARY CX Cloud — Command Wrapper
-INSTALLER_SCRIPT='/opt/nexvary/installer/installer/nexvary-install.sh'
-if [[ ! -f "$INSTALLER_SCRIPT" ]]; then
-  echo "Error: installer not found at $INSTALLER_SCRIPT" >&2
-  echo "Re-run the bootstrap script to reinstall." >&2
-  exit 1
-fi
-exec bash "$INSTALLER_SCRIPT" "$@"
+  wrapper=$(mktemp -- "${bin%/*}/.nexvary.XXXXXX")
+  {
+    cat <<'WRAPPER'
+#!/bin/bash
+# Managed by NEXVARY pinned bootstrap
+set -euo pipefail
+if [[ $EUID -ne 0 ]]; then printf 'Run nexvary with sudo.\n' >&2; exit 1; fi
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 WRAPPER
-
-chmod +x "$BIN_PATH"
-ok "'nexvary' command available at $BIN_PATH"
-
-# ── Print next step ────────────────────────────────────────────────────────────
-echo ""
-printf "${C_GREEN}${C_BOLD}╔══════════════════════════════════════════════════════╗${C_RESET}\n"
-printf "${C_GREEN}${C_BOLD}║           Bootstrap complete — Step 2 of 2           ║${C_RESET}\n"
-printf "${C_GREEN}${C_BOLD}╚══════════════════════════════════════════════════════╝${C_RESET}\n"
-echo ""
-printf "${C_BOLD}  Run the installer:${C_RESET}\n"
-printf "  ${C_GREEN}${C_BOLD}sudo nexvary install${C_RESET}\n"
-echo ""
-printf "${C_BOLD}  Options:${C_RESET}\n"
-printf "    --domain=your.domain.com     Set server domain\n"
-printf "    --https=certbot              Enable HTTPS via Let's Encrypt\n"
-printf "    --sw-token=TOKEN             SignalWire token for FreeSWITCH\n"
-printf "    --skip-freeswitch            Install without FreeSWITCH\n"
-printf "    --verbose                    Show detailed output\n"
-echo ""
-printf "${C_BOLD}  Documentation:${C_RESET} https://nexvary.com/docs/install\n"
-printf "${C_BOLD}  GitHub:${C_RESET}        https://github.com/nexvary/NEXVARY-CX-Cloud\n"
-echo ""
+    printf 'exec /bin/bash %q "$@"\n' "$release/install-cx.sh"
+  } > "$wrapper"
+  chmod 0755 "$wrapper"
+  mv -Tf -- "$wrapper" "$bin"
+  printf '[bootstrap] Ready for %s (%s). Run sudo nexvary install --domain=pbx.example.com\n' "$version" "$commit"
+)
+main "$@"

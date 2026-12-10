@@ -86,7 +86,19 @@ _read_stored_pass() {
 # TEST 1 — Fresh configuration
 # ════════════════════════════════════════════════════════════════════════════════
 printf '\n[TEST 1] Fresh configuration\n'
+NX_FRESH_DIR=$(mktemp -d)
 nx_configure_postgresql
+recovery_password=$(<"$NX_FRESH_DIR/database-password")
+nx_configure_postgresql
+[[ "$(_read_stored_pass)" == "$recovery_password" ]]
+rm -- "$NX_FRESH_DIR/database-password"
+if (nx_configure_postgresql); then
+  printf '%s\n' 'Fresh install should refuse to adopt a pre-existing role without an owned recovery record.' >&2
+  exit 1
+fi
+[[ "$(_read_stored_pass)" == "$recovery_password" ]]
+rmdir -- "$NX_FRESH_DIR"
+unset NX_FRESH_DIR recovery_password
 
 pass1="$(_read_stored_pass)"
 [[ -n "$pass1" ]] || { printf '[FAIL] No DB_PASSWORD in database.conf after run 1\n' >&2; exit 1; }

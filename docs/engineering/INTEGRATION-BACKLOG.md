@@ -19,7 +19,7 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 
 | ID | Scope | Checkpoint or remaining acceptance |
 | --- | --- | --- |
-| M01 | Installer | Entry and compatibility reporting verified |
+| M01 | Installer | Historical entry evidence retained. Pinned two-command bootstrap, deployment admission and retry checkpoints require exact candidate native acceptance and endpoint approval. [Operational scope](UNIVERSAL-INSTALLER-HANDOFF.md) |
 | M02 | Gateway | Reconnection verified in the lab |
 | M03 | Forwarding and Follow Me | Scoped routing verified in the lab |
 | M04 | Secure media | Scoped two-party calls verified in the lab |

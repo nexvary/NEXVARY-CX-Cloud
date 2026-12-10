@@ -106,7 +106,9 @@ nx_warn() { printf '%s\n' "$*"; }
 export NX_DOMAIN=selfsigned.pbx.test
 selfsigned_dir="/etc/ssl/nexvary/$NX_DOMAIN"
 [[ ! -e "$selfsigned_dir" ]] || nx_fatal 'An empty, disposable test host is required.'
-nx_configure_https_selfsigned
+(umask 077; nx_configure_https_selfsigned)
+[[ "$(stat -c %a "$selfsigned_dir/fullchain.pem")" == 644 ]]
+[[ "$(stat -c %a "$selfsigned_dir/privkey.pem")" == 600 ]]
 fingerprint=$(openssl x509 -in "$selfsigned_dir/fullchain.pem" -noout -fingerprint -sha256)
 nx_configure_https_selfsigned
 [[ "$(openssl x509 -in "$selfsigned_dir/fullchain.pem" -noout -fingerprint -sha256)" == "$fingerprint" ]]

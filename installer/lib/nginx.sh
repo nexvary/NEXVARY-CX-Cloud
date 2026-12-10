@@ -51,7 +51,7 @@ nx_configure_nginx() {
   local conf_file="${NX_NGINX_CONF_DIR}/${NX_NGINX_SITE}.conf"
 
   # Remove any existing default site that conflicts
-  if [[ -z "${NX_CLEAN_DATABASE:-}" ]]; then
+  if [[ -z "${NX_CLEAN_DATABASE:-}${NX_FRESH_DIR:-}" ]]; then
     rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf 2>/dev/null || true
   fi
 
@@ -120,8 +120,11 @@ server {
 NGINX
 
   # On systems using sites-enabled
-  if [[ -d /etc/nginx/sites-enabled ]]; then
-    ln -sf "$conf_file" "/etc/nginx/sites-enabled/${NX_NGINX_SITE}.conf"
+  # conf.d is already included by the distro's nginx.conf. Older installer
+  # revisions also linked this file into sites-enabled, loading it twice.
+  local duplicate_link="/etc/nginx/sites-enabled/${NX_NGINX_SITE}.conf"
+  if [[ -L "$duplicate_link" && "$(readlink -f -- "$duplicate_link")" == "$conf_file" ]]; then
+    rm -- "$duplicate_link"
   fi
 
   if nginx -t 2>&1 | nx_log_passthrough; then
@@ -177,7 +180,7 @@ nx_configure_php_fpm() {
   nx_step "Configuring PHP-FPM pool for NEXVARY"
 
   local pool_dir
-  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+  if [[ -n "${NX_CLEAN_DATABASE:-}${NX_FRESH_DIR:-}" ]]; then
     pool_dir=/etc/php/8.3/fpm/pool.d
     [[ -d "$pool_dir" ]] || nx_fatal "The PHP 8.3 FPM pool directory is missing."
   else
@@ -197,7 +200,9 @@ nx_configure_php_fpm() {
   local nginx_user='www-data'
   if getent passwd nginx &>/dev/null; then nginx_user='nginx'; fi
 
-  cat > "${pool_dir}/nexvary-cx.conf" <<FPM
+  local pending
+  pending=$(mktemp "${pool_dir}/.nexvary-cx.XXXXXX")
+  cat > "$pending" <<FPM
 ; NEXVARY CX Cloud PHP-FPM pool — dedicated socket, does not replace www pool
 [nexvary-cx]
 user  = ${NX_APP_USER:-nexvary}
@@ -222,13 +227,15 @@ php_admin_value[error_log] = ${NX_APP_DIR:-/var/www/nexvary-cx}/storage/logs/php
 php_admin_flag[log_errors]  = on
 php_flag[display_errors]    = off
 FPM
+  chmod 0644 "$pending"
+  mv -Tf -- "$pending" "${pool_dir}/nexvary-cx.conf"
 
   # Leave the default www pool intact so other services on the host are
   # unaffected.  The nexvary-cx pool uses its own socket and pool name.
 
   # Start/restart PHP-FPM
   local fpm_svc; fpm_svc="$(systemctl list-units 'php*-fpm.service' --no-legend 2>/dev/null | awk '{print $1}' | head -1)"
-  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then fpm_svc=php8.3-fpm.service; fi
+  if [[ -n "${NX_CLEAN_DATABASE:-}${NX_FRESH_DIR:-}" ]]; then fpm_svc=php8.3-fpm.service; fi
   if [[ -n "$fpm_svc" ]]; then
     nx_configure_php_fpm_pbx_paths "$fpm_svc"
     systemctl enable "$fpm_svc" --now
@@ -503,6 +510,7 @@ nx_configure_https_selfsigned() {
   nx_existing_certificate_path >/dev/null || nx_fatal "A valid HTTPS hostname is required."
   local cert_root='/etc/ssl/nexvary'
   local cert_dir="$cert_root/$domain" staged
+  [[ ! -L "$cert_root" && ! -L "$cert_dir" ]] || nx_fatal "Unsafe self-signed certificate directory."
 
   if [[ ! -e "$cert_dir" ]]; then
     nx_step "Generating self-signed TLS certificate (development only)"
@@ -515,10 +523,17 @@ nx_configure_https_selfsigned() {
       nx_fatal "Self-signed certificate generation failed."
     fi
     chmod 0600 "$staged/privkey.pem"
+    chmod 0644 "$staged/fullchain.pem"
     chmod 0755 "$staged"
     mv -T "$staged" "$cert_dir"
   fi
 
+  [[ -f "$cert_dir/fullchain.pem" && ! -L "$cert_dir/fullchain.pem" ]] ||
+    nx_fatal "The self-signed certificate file is missing or symbolic."
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    # FreeSWITCH reads this public certificate to validate local HTTPS CDR.
+    chmod 0644 -- "$cert_dir/fullchain.pem"
+  fi
   nx_configure_nginx_https "$cert_dir"
   nx_warn "Trust the self-signed certificate on clients connecting to this development host."
 }

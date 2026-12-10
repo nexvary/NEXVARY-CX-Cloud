@@ -136,7 +136,17 @@ These commands install dependencies and validate/build frontend assets. They do 
 
 ### Run an isolated lab
 
-Follow the [V1 operator guide](docs/V1_OPERATOR_GUIDE.md) for the versioned installation procedure, setup wizard, synthetic SIP tests, encrypted backup and recovery. Debian 12 is the primary documented native acceptance target; additional platform results and limits are recorded in the V1 scope.
+The two-command native installer targets fresh Debian 12 amd64 systemd hosts.
+Run these commands once the release owner has activated the bootstrap endpoint:
+
+```bash
+curl -fsSL https://install.nexvary.com/bootstrap.sh | sudo bash
+sudo nexvary install --domain=pbx.example.com
+```
+
+Use the [V1 operator guide](docs/V1_OPERATOR_GUIDE.md) for setup, synthetic SIP
+tests and recovery. Use the [installer handoff](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md)
+for existing deployments, the approved release procedure and diagnostics.
 
 Before installation, verify the bundle checksums and its recorded source revision. Use a disposable host, dedicated test data and explicitly configured network access. The operator guide identifies the setup-token location and the required PostgreSQL, Redis and FreeSWITCH configuration.
 

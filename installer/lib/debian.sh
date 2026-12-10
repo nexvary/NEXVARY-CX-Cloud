@@ -31,8 +31,16 @@ nx_add_sury_php() {
   _apt install -y ca-certificates apt-transport-https lsb-release gnupg curl
 
   local keyring='/usr/share/keyrings/sury-php.gpg'
-  curl -sSL https://packages.sury.org/php/apt.gpg | gpg --dearmor -o "$keyring"
-  chmod 644 "$keyring"
+  local staged
+  staged=$(mktemp "${keyring}.XXXXXX")
+  if ! curl --disable --fail --silent --location --proto '=https' --proto-redir '=https' \
+    --retry 2 --connect-timeout 10 --max-time 60 https://packages.sury.org/php/apt.gpg |
+    gpg --batch --yes --dearmor -o "$staged" || [[ ! -s "$staged" ]]; then
+    rm -f -- "$staged"
+    nx_fatal "Could not download and validate the Sury PHP archive key."
+  fi
+  chmod 644 "$staged"
+  mv -Tf -- "$staged" "$keyring"
 
   local codename
   codename="$(. /etc/os-release; echo "${VERSION_CODENAME:-$(lsb_release -cs)}")"
@@ -125,10 +133,26 @@ nx_install_postgresql_debian() {
   _apt install -y postgresql-16 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
-  if systemctl is-system-running --quiet 2>/dev/null; then
+  local clusters port
+  clusters=$(pg_lsclusters --no-header) || nx_fatal "Could not inspect PostgreSQL clusters."
+  port=$(awk '$1 == 16 && $2 == "main" {print $3}' <<< "$clusters")
+  if [[ -z "$port" && -n "${NX_FRESH_DIR:-}" ]]; then
+    if awk '$3 == 5432 {found=1} END {exit !found}' <<< "$clusters"; then
+      nx_fatal "A different PostgreSQL cluster already reserves port 5432. Review it before creating the native cluster."
+    fi
+    pg_createcluster --port 5432 16 main 2>&1 | nx_log_passthrough
+    port=5432
+  fi
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    [[ "$port" == 5432 ]] || nx_fatal "The PostgreSQL 16 main cluster must use port 5432."
+    systemctl enable postgresql --now
+    systemctl start postgresql@16-main.service
+  elif systemctl is-system-running --quiet 2>/dev/null; then
     systemctl enable postgresql --now
   else
-    pg_ctlcluster 16 main start 2>&1 | nx_log_passthrough
+    if ! pg_isready -q -h 127.0.0.1 -p 5432; then
+      pg_ctlcluster 16 main start 2>&1 | nx_log_passthrough
+    fi
     sleep 2
     if ! pg_isready -h 127.0.0.1 -p 5432 &>/dev/null; then
       nx_warn "PostgreSQL not ready after pg_ctlcluster start"
@@ -145,7 +169,9 @@ nx_install_redis_debian() {
   if [[ "$(dpkg-query -W -f='${db:Status-Status}' redis-server 2>/dev/null)" == installed ]] \
       && command -v redis-cli >/dev/null; then
     nx_ok "Redis already installed"
-    if systemctl is-system-running --quiet 2>/dev/null; then
+    if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+      systemctl enable redis-server --now
+    elif systemctl is-system-running --quiet 2>/dev/null; then
       systemctl enable redis-server --now || true
     else
       redis-server --daemonize yes 2>/dev/null || true
@@ -157,13 +183,13 @@ nx_install_redis_debian() {
   _apt install -y redis-server redis-tools 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
-  # Harden: bind to localhost only, disable protected-mode (we set a password later)
+  # Limit Redis to loopback. Keep protected mode enabled.
   local redis_conf='/etc/redis/redis.conf'
   if [[ -f "$redis_conf" ]]; then
     sed -i 's/^bind .*/bind 127.0.0.1 -::1/' "$redis_conf"
   fi
 
-  if systemctl is-system-running --quiet 2>/dev/null; then
+  if [[ -n "${NX_FRESH_DIR:-}" ]] || systemctl is-system-running --quiet 2>/dev/null; then
     systemctl enable redis-server --now
   else
     redis-server --daemonize yes 2>/dev/null || true
@@ -186,7 +212,11 @@ nx_install_nginx_debian() {
   fi
   nx_spinner_stop
 
-  systemctl enable nginx
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    systemctl enable nginx --now
+  else
+    systemctl enable nginx
+  fi
   nx_ok "Nginx $(nginx -v 2>&1 | awk -F'/' '{print $2}') installed"
 }
 

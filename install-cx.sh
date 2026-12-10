@@ -5,9 +5,10 @@ umask 077
 usage() {
   cat <<'HELP'
 NEXVARY CX Cloud — native installation and maintenance
+  install --domain=FQDN [--https=self|certbot|existing-cert] [--certbot-email=EMAIL]
+  status | diagnose [--ca-file=FILE]
   --check | --status | --verify [--ca-file=FILE]
   --dry-run [--for=install|upgrade|repair|backup|rollback] [operation options]
-  --install --domain=FQDN [--https=certbot|self] [--certbot-email=EMAIL]
   --upgrade --bundle=ARCHIVE --upgrade-from=SHA [--sha256=DIGEST |
       --manifest=FILE --signature=FILE]
   --repair [--ca-file=FILE]
@@ -32,8 +33,25 @@ fail() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 mode="${1:---help}"
 case "$mode" in
+  install)
+    if [[ "${2:-}" == --help || "${2:-}" == -h ]]; then usage; exit 0; fi
+    mode=--install ;;
+  status) mode=--status ;;
+  diagnose) mode=--diagnose ;;
+  upgrade|repair|rollback) mode="--$mode" ;;
+  backup)
+    if [[ "${2:-}" == --schedule || "${2:-}" != --recovery-key=* ]]; then
+      shift
+      exec bash "$directory/installer/nexvary-install.sh" backup "$@"
+    fi
+    mode=--backup ;;
+  uninstall)
+    shift
+    exec bash "$directory/installer/nexvary-install.sh" uninstall "$@" ;;
   --help|-h) usage; exit 0 ;;
-  --check|--status|--verify|--dry-run|--install|--upgrade|--repair|--backup|--rollback|--clean-plan|--clean-install) shift ;;
+esac
+case "$mode" in
+  --check|--status|--verify|--diagnose|--dry-run|--install|--upgrade|--repair|--backup|--rollback|--clean-plan|--clean-install) shift ;;
   *) usage >&2; fail 'Select a supported operation.' ;;
 esac
 
@@ -60,7 +78,7 @@ fi
 case "$operation" in
   '') [[ "$mode" == --dry-run ]] || fail 'Missing operation.'; allowed='' ;;
   check|status) allowed='' ;;
-  verify|repair) allowed='ca-file' ;;
+  verify|diagnose|repair) allowed='ca-file' ;;
   install) allowed='domain https certbot-email' ;;
   upgrade) allowed='bundle upgrade-from sha256 manifest signature' ;;
   backup) allowed='recovery-key output-dir' ;;
@@ -105,11 +123,19 @@ case "$operation" in
     esac
     [[ "$NX_SUPPORTED" == yes ]] || fail 'The detected platform requires operator review.'
     exit ;;
-  status)
+  status|diagnose)
+    if [[ -r /var/lib/nexvary-installer/progress && ! -L /var/lib/nexvary-installer/progress ]]; then
+      read -r progress_identity progress_step < /var/lib/nexvary-installer/progress || true
+      if [[ "${progress_step:-}" =~ ^[1-8]$ ]]; then printf 'fresh_next_stage=%s\n' "$progress_step"; fi
+    fi
     if [[ "$NX_OP_LAYOUT" == native ]]; then
       for service in nginx php8.3-fpm postgresql redis-server freeswitch nexvary-queue nexvary-scheduler.timer; do
         nx_op_service "$service" || true
       done
+    fi
+    if [[ "$operation" == diagnose && "$NX_OP_LAYOUT" == native ]]; then
+      nx_op_verify "${options[ca-file]:-}"
+      exit
     fi
     exit ;;
 esac
@@ -185,7 +211,7 @@ if [[ "$operation" == clean-plan || "$operation" == clean-install ]]; then
 fi
 
 case "$operation:$NX_OP_LAYOUT" in
-  install:fresh|upgrade:native|repair:native|backup:native|rollback:native|verify:native) ;;
+  install:*|upgrade:native|repair:native|backup:native|rollback:native|verify:native) ;;
   *) fail 'The detected deployment does not support this native operation.' ;;
 esac
 
@@ -196,9 +222,21 @@ case "$operation" in
   install)
     domain="${options[domain]:-}"
     nx_op_domain "$domain" || fail 'Supply a valid fully qualified domain name.'
-    tls="${options[https]:-}"
-    case "$tls" in ''|certbot|self) ;; *) fail 'Use certbot or self for HTTPS.' ;; esac
-    [[ "$tls" != certbot || "${options[certbot-email]:-}" == *@* ]] || fail 'Certbot requires an email address.'
+    domain="${domain,,}"
+    tls="${options[https]:-self}"
+    case "$tls" in self|certbot|existing-cert) ;; *) fail 'Use self, certbot or existing-cert for HTTPS.' ;; esac
+    if [[ "$tls" == certbot ]]; then
+      [[ "${options[certbot-email]:-}" =~ ^[a-zA-Z0-9_.+%-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] ||
+        fail 'Certbot requires an email address.'
+    else
+      [[ ! -v options[certbot-email] ]] || fail 'An email is only used with --https=certbot.'
+    fi
+    [[ "$NX_OS_ID:$NX_OS_VERSION:$NX_ARCH" == debian:12:amd64 ]] ||
+      fail 'The two-command fresh installer requires Debian 12 amd64.'
+    if [[ "$NX_OP_LAYOUT" != fresh &&
+       ( ! -s /var/lib/nexvary-installer/progress || "$NX_OP_LAYOUT" =~ ^(mixed|container|managed-pbx|fusionpbx)$ ) ]]; then
+      fail 'The detected deployment does not support this native operation. Use status and follow the maintenance runbook.'
+    fi
     [[ -n "$release" ]] || fail 'Run install from a verified installer bundle with a pinned revision.'
     ;;
   upgrade)
@@ -269,8 +307,7 @@ unset NX_APP_DIR NX_APP_USER NX_RELEASE_COMMIT NX_INSTALL_REF NX_DOMAIN NX_HTTPS
   NX_FS_SKIP NX_CERTBOT_EMAIL NX_YES NX_EXISTING_APP_DIR
 case "$operation" in
   install)
-    install_args=(--fresh-only "--domain=$domain")
-    if [[ -n "$tls" ]]; then install_args+=("--https=$tls"); fi
+    install_args=(--fresh-only "--domain=$domain" "--https=$tls")
     if [[ -v options[certbot-email] ]]; then install_args+=("--certbot-email=${options[certbot-email]}"); fi
     exec bash "$directory/INSTALL-NEXVARY.sh" "${install_args[@]}" ;;
   upgrade) exec bash "$directory/UPDATE-NEXVARY.sh" "${update_args[@]}" ;;

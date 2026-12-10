@@ -13,13 +13,15 @@
 #   --skip-freeswitch      Do not install FreeSWITCH (configure later)
 #   --verbose              Show full package installation output
 #   --yes                  Non-interactive (accept all prompts)
-#   --ref=BRANCH           Git branch/tag to install (default: master)
+#   --ref=REF              Development checkout only. Bundled installs use RELEASE.
 #
 # Environment variables (alternative to flags):
 #   NX_DOMAIN, NX_HTTPS, NX_CERTBOT_EMAIL, NX_SW_TOKEN,
 #   NX_FS_SKIP, NX_VERBOSE, NX_YES, NX_INSTALL_REF
 
+set +x
 set -euo pipefail
+umask 077
 
 INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALLER_LIB="${INSTALLER_DIR}/lib"
@@ -42,17 +44,19 @@ NX_APP_USER="${NX_APP_USER:-nexvary}"
 # ── Load pinned SHA from bundle RELEASE file ──────────────────────────────────
 # When installed from a versioned bundle, INSTALLER_DIR contains a RELEASE file
 # written by the CI pipeline at bundle time.  Its content is the full 40-hex
-# commit SHA that the bundle was built from.  This takes effect before argument
-# parsing so --ref= can still override it for development installs.
+# commit SHA that the bundle was built from. --ref is available for unbundled
+# development installs.
 _RELEASE_FILE="${INSTALLER_DIR}/RELEASE"
-if [[ -f "${_RELEASE_FILE}" ]]; then
-  _FILE_SHA="$(tr -d '[:space:]' < "${_RELEASE_FILE}")"
+if [[ -e "$_RELEASE_FILE" || -L "$_RELEASE_FILE" ]]; then
+  [[ -f "$_RELEASE_FILE" && ! -L "$_RELEASE_FILE" ]] ||
+    { printf 'Invalid bundle release marker.\n' >&2; exit 1; }
+  _FILE_SHA=$(<"$_RELEASE_FILE")
   if [[ "${_FILE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
     export NX_RELEASE_COMMIT="${_FILE_SHA}"
     printf '[INFO] Bundle release commit: %s\n' "${NX_RELEASE_COMMIT}"
   else
-    printf '[WARN] RELEASE file exists but does not contain a valid SHA (got: %s) — ignoring\n' \
-      "${_FILE_SHA}" >&2
+    printf 'Invalid bundle release marker.\n' >&2
+    exit 1
   fi
 fi
 unset _RELEASE_FILE _FILE_SHA
@@ -63,7 +67,7 @@ if [[ "${1:-}" == 'install' ]]; then
 fi
 
 deployment_guard=''
-unset NX_CLEAN_DATABASE
+unset NX_CLEAN_DATABASE NX_FRESH_DIR
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -85,12 +89,11 @@ for arg in "$@"; do
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
     --help|-h)
       printf "Usage: sudo nexvary install [OPTIONS]\n"
-      printf "Primary platforms: Debian 12, Debian 13 and Ubuntu 24.04 LTS.\n"
-      printf "See https://nexvary.com/docs/install for full documentation.\n"
+      printf "Public fresh installs: Debian 12 amd64. See the bundle INSTALL.md.\n"
       exit 0
       ;;
     *)
-      printf "Unknown option: %s\n" "$arg" >&2
+      printf "Unknown installer option.\n" >&2
       exit 1
       ;;
   esac
@@ -103,7 +106,13 @@ source "${INSTALLER_LIB}/ui.sh"
 source "${INSTALLER_LIB}/detect.sh"
 
 nx_require_root
-install -d -o root -g root -m 0750 /run/nexvary
+if [[ ! -e /run/nexvary && ! -L /run/nexvary ]]; then
+  install -d -o root -g root -m 0750 /run/nexvary
+fi
+[[ -d /run/nexvary && ! -L /run/nexvary && -O /run/nexvary &&
+   "$(stat -c %a /run/nexvary)" == 750 && ! -L /run/nexvary/install.lock &&
+   ( ! -e /run/nexvary/install.lock || -f /run/nexvary/install.lock ) ]] ||
+  nx_fatal "Unsafe installer lock directory or file."
 exec 9>>/run/nexvary/install.lock
 flock -n 9 || nx_fatal "Another NEXVARY installation is already running."
 
@@ -125,7 +134,18 @@ if [[ -n "$deployment_guard" ]]; then
   source "${INSTALLER_LIB}/operations.sh"
   nx_op_probe /
   if [[ "$deployment_guard" == --fresh-only ]]; then
-    [[ "$NX_OP_LAYOUT" == fresh ]] || nx_fatal "The deployment is no longer eligible for a fresh installation."
+    # shellcheck source=installer/lib/fresh.sh
+    source "${INSTALLER_LIB}/fresh.sh"
+    if [[ "$NX_OP_LAYOUT" != fresh && ! -s /var/lib/nexvary-installer/progress ]]; then
+      nx_fatal "The deployment is no longer eligible for a fresh installation."
+    fi
+    [[ -f "$INSTALLER_DIR/RELEASE" && "${NX_RELEASE_COMMIT:-}" =~ ^[0-9a-f]{40}$ &&
+       -z "${NX_INSTALL_REF:-}${NX_UPGRADE_FROM:-}${NX_CLEAN_DATABASE:-}${NX_FS_SKIP:-}" ]] ||
+      nx_fatal "Fresh installation requires the fixed release from the verified bundle."
+    nx_op_domain "${NX_DOMAIN:-}" || nx_fatal "Supply a valid fully qualified domain name."
+    [[ "${NX_HTTPS:-}" =~ ^(self|certbot|existing-cert)$ ]] || nx_fatal "Select a supported HTTPS mode."
+    readonly NX_FRESH_DIR=/var/lib/nexvary-installer
+    export NX_SW_TOKEN='' NX_VERBOSE=0
   else
     [[ "$NX_OP_LAYOUT" == native && "$NX_OP_REVISION" == "${NX_UPGRADE_FROM:-}" &&
        "$NX_OP_DOMAIN" == "${NX_DOMAIN:-}" ]] || nx_fatal "The native deployment changed before the upgrade lock was acquired."
@@ -145,6 +165,44 @@ exec > >(tee -a "$INSTALLER_LOG") 2>&1
 printf "NEXVARY CX Cloud installer — %s\n" "$(date -Iseconds)"
 
 nx_banner
+
+if [[ "$deployment_guard" == --fresh-only ]]; then
+  NX_STAGE=preflight
+  trap 'result=$?; if (( result != 0 )); then
+    printf "[ERROR] stage=%s result=failed exit=%s log=%s\n" "$NX_STAGE" "$result" "$INSTALLER_LOG" >&2
+    printf "%s\n" "Review the stage error and use sudo nexvary diagnose. Retry with the same options after correcting the cause." >&2
+  fi' EXIT
+  nx_section "stage=preflight result=started"
+  nx_detect_os
+  # shellcheck source=installer/lib/app.sh
+  source "${INSTALLER_LIB}/app.sh"
+  # shellcheck source=installer/lib/debian.sh
+  source "${INSTALLER_LIB}/debian.sh"
+  # shellcheck source=installer/lib/freeswitch.sh
+  source "${INSTALLER_LIB}/freeswitch.sh"
+  # shellcheck source=installer/lib/systemd.sh
+  source "${INSTALLER_LIB}/systemd.sh"
+  nx_fresh_admit "$NX_RELEASE_COMMIT" precheck
+  if (( NX_FRESH_STEP != 8 )); then nx_fresh_preflight; fi
+  nx_fresh_admit "$NX_RELEASE_COMMIT"
+  nx_ok "stage=preflight result=completed"
+  if (( NX_FRESH_STEP == 8 )); then
+    NX_STAGE=verification
+    nx_fresh_verify
+    nx_ok "This release is already installed on the requested domain."
+    exit 0
+  fi
+  nx_fresh_phase 1 dependencies nx_fresh_dependencies
+  nx_fresh_phase 2 postgresql nx_install_postgresql_debian
+  nx_fresh_phase 3 freeswitch nx_fresh_freeswitch
+  nx_fresh_phase 4 application_and_migrations nx_fresh_app "$NX_RELEASE_COMMIT"
+  nx_fresh_phase 5 nginx_and_tls nx_fresh_web
+  nx_fresh_phase 6 services nx_fresh_services
+  nx_fresh_phase 7 verification nx_fresh_finalize "$NX_RELEASE_COMMIT"
+  nx_print_setup_url
+  nx_done "Installation complete. Log: $INSTALLER_LOG"
+  exit 0
+fi
 
 # ── Existing-install recovery check ──────────────────────────────────────────
 # Surface any leftover backup directories from a previous failed run.
@@ -242,7 +300,7 @@ nx_create_app_user
 
 if [[ "${NX_FS_SKIP:-}" == '1' ]]; then
   nx_warn "FreeSWITCH installation skipped (--skip-freeswitch)"
-  nx_warn "Configure FreeSWITCH manually and re-run: nexvary configure-freeswitch"
+  nx_warn "Follow the deployment-specific FreeSWITCH procedure in the operator guide."
 else
   # shellcheck source=installer/lib/freeswitch.sh
   source "${INSTALLER_LIB}/freeswitch.sh"

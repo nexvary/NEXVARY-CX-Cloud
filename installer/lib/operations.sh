@@ -17,7 +17,7 @@ nx_op_env_value() {
 
 nx_op_domain() {
   local domain="$1"
-  [[ ${#domain} -le 253 &&
+  [[ ${#domain} -le 253 && "$domain" =~ [a-zA-Z] &&
     "$domain" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]]
 }
 
@@ -71,6 +71,12 @@ nx_op_probe() {
     return
   fi
   if [[ ! -e "$app" && ! -L "$app" && ! -e "$marker" && ! -L "$marker" && ! -e "$root/etc/nexvary" ]]; then
+    for candidate in "$root"/{var/www/fusionpbx,etc/fusionpbx,usr/share/fusionpbx,usr/local/fusionpbx}; do
+      if [[ -e "$candidate" || -L "$candidate" ]]; then
+        NX_OP_LAYOUT=fusionpbx
+        break
+      fi
+    done
     return
   fi
   NX_OP_LAYOUT=unclassified
@@ -121,11 +127,34 @@ nx_op_service() {
 }
 
 nx_op_verify() {
-  local ca="$1" port=80 body result=0 service
-  if [[ "$NX_OP_SCHEME" == https ]]; then port=443; fi
+  local ca="$1" port=80 body result=0 service default_ca
+  if [[ "$NX_OP_SCHEME" == https ]]; then
+    port=443
+    default_ca="/etc/ssl/nexvary/$NX_OP_DOMAIN/fullchain.pem"
+    if [[ -z "$ca" && -r "$default_ca" ]]; then ca="$default_ca"; fi
+  fi
   for service in nginx php8.3-fpm postgresql redis-server freeswitch nexvary-queue nexvary-scheduler.timer; do
     nx_op_service "$service" || result=1
   done
+  if [[ -S /run/php/nexvary-cx.sock ]]; then
+    printf '%s\n' 'php_fpm_socket=available'
+  else
+    printf '%s\n' 'php_fpm_socket=missing'
+    result=1
+  fi
+  if nx_op_database; then
+    printf '%s\n' 'postgresql_connection_and_migrations=ok'
+  else
+    printf '%s\n' 'postgresql_connection_and_migrations=unavailable_or_pending'
+    result=1
+  fi
+  if nx_op_sofia; then
+    printf '%s\n' 'local_esl_and_internal_sofia_profile=running'
+  else
+    printf '%s\n' 'local_esl_and_internal_sofia_profile=unavailable'
+    result=1
+  fi
+  printf '%s\n' 'sip_registration=not_run' 'bidirectional_rtp=not_run' 'call_cdr=not_run'
   local tls_flags=()
   if [[ -n "$ca" ]]; then tls_flags=(--cacert "$ca"); fi
   # shellcheck disable=SC2016 # Pass the PHP expression literally.
@@ -140,3 +169,33 @@ nx_op_verify() {
   fi
   return "$result"
 }
+
+
+nx_op_database() (
+  cd /var/www/nexvary-cx || return 1
+  timeout 30 runuser -u nexvary -- php8.3 -d display_errors=0 -d log_errors=0 >/dev/null 2>&1 <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if ($app->make('db')->connection()->getDriverName() !== 'pgsql') {
+    exit(1);
+}
+$migrator = $app->make('migrator');
+$expected = array_keys($migrator->getMigrationFiles([database_path('migrations')]));
+$applied = $migrator->getRepository()->getRan();
+exit($expected && !array_diff($expected, $applied) ? 0 : 1);
+PHP
+)
+
+nx_op_sofia() (
+  umask 077
+  local profile password output
+  password=$(nx_op_env_value FREESWITCH_ESL_PASSWORD /etc/nexvary/freeswitch.conf)
+  [[ "$password" =~ ^[0-9a-f]{48}$ ]] || return 1
+  profile=$(mktemp -d) || return 1
+  trap 'rm -rf -- "$profile"' EXIT
+  printf '[default]\nhost => 127.0.0.1\nport => 8021\npassword => %s\n' "$password" > "$profile/.fs_cli_conf"
+  output=$(timeout 8 env "HOME=$profile" fs_cli -x 'sofia status' 2>/dev/null) || return 1
+  awk '$1 == "internal" && $2 == "profile" && $4 == "RUNNING" {running=1} END {exit !running}' <<< "$output"
+)

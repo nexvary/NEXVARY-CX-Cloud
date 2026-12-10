@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+[[ "$EUID" == 0 && -f /.dockerenv && ! -e /run/nexvary && ! -e /etc/nexvary && ! -e /var/lib/nexvary-installer ]]
+source "$repo/installer/lib/ui.sh"
+source "$repo/installer/lib/fresh.sh"
+source "$repo/installer/lib/debian.sh"
+
+fixture=$(mktemp -d)
+trap 'rm -rf -- "$fixture"' EXIT
+NX_FRESH_DIR="$fixture/state"
+NX_FRESH_ID=$(printf '%064d' 1)
+NX_STAGE=preflight
+mkdir -m 0700 "$NX_FRESH_DIR"
+
+reject() {
+  local expected="$1"
+  shift
+  set +e
+  (set -e; "$@") > "$fixture/output" 2>&1
+  local result=$?
+  set -e
+  [[ "$result" != 0 ]]
+  grep -F -- "$expected" "$fixture/output"
+}
+apt-get() { return 100; }
+reject 'apt-get update failed' nx_apt_update
+nx_apt_update() { :; }
+curl() { return 7; }
+reject 'Unable to reach the required repository' nx_fresh_dependencies
+ss() { printf 'udp UNCONN 0 0 127.0.0.1:5060 0.0.0.0:* users:(("other",pid=42,fd=4))\n'; }
+reject 'Conflicting listener(s), protocol and port: udp 5060' nx_fresh_conflict 0
+ss() { printf 'tcp LISTEN 0 50 127.0.0.1:80 0.0.0.0:* users:(("nginx",pid=42,fd=4))\n'; }
+nx_fresh_conflict 1
+nx_fresh_platform() { :; }
+systemctl() { printf 'running\n'; }
+df() { printf 'header\nmock 1000 999 1 1%% /\n'; }
+NX_HTTPS=self
+reject 'Less than 20 GiB available' nx_fresh_preflight
+df() { printf 'header\nmock 50000000 1000 49000000 1%% /\n'; }
+getent() { return 2; }
+NX_DOMAIN=pbx.example.test
+reject 'hostname does not resolve' nx_fresh_preflight
+
+record() { printf '%s\n' "$NX_STAGE" >> "$fixture/journal"; }
+abort() { nx_fatal "injected failure $NX_STAGE"; }
+names=(dependencies postgresql freeswitch application_and_migrations nginx_and_tls services verification)
+nx_fresh_write_progress 1
+for number in "${!names[@]}"; do
+  stage="${names[$number]}"
+  next=$((number + 1))
+  reject "injected failure $stage" nx_fresh_phase "$next" "$stage" abort
+  read -r identity recorded < "$NX_FRESH_DIR/progress"
+  [[ "$identity" == "$NX_FRESH_ID" && "$recorded" == "$next" ]]
+  nx_fresh_phase "$next" "$stage" record
+  nx_fresh_phase "$next" "$stage" abort
+done
+[[ "$(cat "$fixture/journal")" == "$(printf '%s\n' "${names[@]}")" ]]
+[[ "$NX_FRESH_STEP" == 8 ]]
+
+mkdir -p "$fixture/bundle/installer" /run/nexvary
+cp -a "$repo/installer/." "$fixture/bundle/installer/"
+printf '%040d\n' 1 > "$fixture/bundle/installer/RELEASE"
+chmod 0750 /run/nexvary
+(
+  exec 8>>/run/nexvary/install.lock
+  flock -n 8
+  reject 'Another NEXVARY installation is already running' bash "$fixture/bundle/installer/nexvary-install.sh" \
+    --fresh-only --domain=pbx.example.test --https=self
+)
+reject 'stage=preflight result=failed' bash "$fixture/bundle/installer/nexvary-install.sh" \
+  --fresh-only --domain=pbx.example.test --https=self
+[[ ! -e /var/lib/nexvary-installer ]]
+mkdir -p /var/www/fusionpbx
+printf 'preserved\n' > /var/www/fusionpbx/fixture
+cp "$repo/install-cx.sh" "$fixture/bundle/"
+reject 'does not support this native operation' bash "$fixture/bundle/install-cx.sh" install --domain=pbx.example.test
+grep -Fxq 'preserved' /var/www/fusionpbx/fixture
+
+# Match the summary table from the pinned mod_sofia, not the profile detail view.
+source "$repo/installer/lib/operations.sh"
+install -d -m 0700 /etc/nexvary "$fixture/bin"
+printf 'FREESWITCH_ESL_PASSWORD=%048d\n' 0 > /etc/nexvary/freeswitch.conf
+cat > "$fixture/bin/fs_cli" <<'CLI'
+#!/bin/bash
+[[ "$*" == '-x sofia status' && -r "$HOME/.fs_cli_conf" ]] || exit 1
+printf '%25s\t%s\t  %40s\t%s\n' 'Name' '   Type' 'Data' 'State'
+printf '%25s\t%s\t  %40s\t%s (0)\n' internal profile 'sip:mod_sofia@127.0.0.1:5060' "${SOFIA_STATE:-RUNNING}"
+CLI
+chmod 0755 "$fixture/bin/fs_cli"
+export PATH="$fixture/bin:$PATH"
+nx_op_sofia
+if SOFIA_STATE=DOWN nx_op_sofia; then exit 1; fi
+printf '%s\n' 'Fresh admission, conflict checks, stage interruption, resume and native lock passed.'

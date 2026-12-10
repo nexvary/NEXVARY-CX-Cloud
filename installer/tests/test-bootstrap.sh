@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run on a disposable Debian 12 amd64 container with jq, curl, CA certificates and iproute2.
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+[[ "$EUID" == 0 && -f /.dockerenv && ! -e /opt/nexvary && ! -e /usr/local/bin/nexvary ]]
+fixture=$(mktemp -d)
+trap 'rm -rf -- "$fixture"' EXIT
+version=1.0.0-test.1
+printf -v commit '%040d' 1
+url="https://releases.example.test/nexvary-cx-$version.tar.gz"
+tree="$fixture/nexvary-cx-$version"
+mkdir -p "$tree/installer/lib"
+cp "$repo/install-cx.sh" "$tree/"
+cp "$repo/installer/nexvary-install.sh" "$tree/installer/"
+printf '%s\n' "$commit" > "$tree/installer/RELEASE"
+jq -n --arg version "$version" --arg commit "$commit" '{version:$version, commit:$commit, tree:$commit,
+  artifact:"native-installer-rehearsal", application_source:"fetch-pinned-commit",
+  release_marker:"installer/RELEASE", checksums:"SHA256SUMS"}' > "$tree/RELEASE-MANIFEST.json"
+
+archive() {
+  (cd "$tree" && find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
+  tar -C "$fixture" -czf "$fixture/bundle.tar.gz" "${tree##*/}"
+}
+generated() {
+  local digest
+  digest=$(sha256sum < "$1")
+  bash "$repo/installer/generate-bootstrap.sh" "$version" "$commit" "${2:-${digest%% *}}" "$url" > "$fixture/bootstrap"
+  bash -n "$fixture/bootstrap"
+}
+assert_rejected() {
+  local message="$1"
+  shift
+  if "$@" > "$fixture/out" 2>&1; then
+    printf 'Unexpected success. Expected %s\n' "$message" >&2
+    return 1
+  fi
+  grep -F -- "$message" "$fixture/out"
+}
+curl() {
+  [[ "${BLOCK_NETWORK:-}" == '' ]] || return 7
+  local next='' path=''
+  for arg; do
+    if [[ "$next" == 1 ]]; then path="$arg"; next=''; fi
+    if [[ "$arg" == --output ]]; then next=1; fi
+  done
+  cp -- "$BOOTSTRAP_FIXTURE_ARCHIVE" "$path"
+}
+command() {
+  if [[ "$*" == '-v curl' && "${MISSING_CURL:-}" == 1 ]]; then return 1; fi
+  builtin command "$@"
+}
+apt-get() {
+  [[ "${APT_FAILURE:-}" != 1 ]]
+}
+export -f curl command apt-get
+
+if [[ $# -eq 1 ]]; then
+  export BOOTSTRAP_FIXTURE_ARCHIVE="$1"
+  manifest=$(tar -xOzf "$1" --wildcards '*/RELEASE-MANIFEST.json')
+  version=$(jq -er .version <<< "$manifest")
+  commit=$(jq -er .commit <<< "$manifest")
+  url="https://releases.example.test/nexvary-cx-$version.tar.gz"
+  generated "$1"
+  bash "$fixture/bootstrap"
+  env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
+  nexvary install --help | grep -F 'install --domain=FQDN'
+  printf '%s\n' 'The exact release archive passed bootstrap and wrapper verification.'
+  exit
+fi
+
+assert_rejected 'Unbuilt bootstrap' bash "$repo/installer/nexvary-bootstrap.sh"
+printf -v false_digest '%064d' 1
+assert_rejected 'Invalid fixed release' bash "$repo/installer/generate-bootstrap.sh" "$version" master "$false_digest" "$url"
+archive
+export BOOTSTRAP_FIXTURE_ARCHIVE="$fixture/bundle.tar.gz"
+generated "$BOOTSTRAP_FIXTURE_ARCHIVE" "$false_digest"
+assert_rejected 'Archive SHA-256 differs' bash "$fixture/bootstrap"
+generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
+assert_rejected 'apt update failed' env MISSING_CURL=1 APT_FAILURE=1 bash "$fixture/bootstrap"
+assert_rejected 'Archive download failed' env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
+
+printf '%040d\n' 2 > "$tree/installer/RELEASE"
+archive
+generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
+assert_rejected 'Release manifest, revision or file checksum' bash "$fixture/bootstrap"
+printf '%s\n' "$commit" > "$tree/installer/RELEASE"
+cp "$tree/RELEASE-MANIFEST.json" "$fixture/good.json"
+jq '.version="1.0.0-other"' "$fixture/good.json" > "$tree/RELEASE-MANIFEST.json"
+archive
+generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
+assert_rejected 'Release manifest, revision or file checksum' bash "$fixture/bootstrap"
+cp "$fixture/good.json" "$tree/RELEASE-MANIFEST.json"
+archive
+printf 'unlisted\n' > "$tree/unlisted"
+tar -C "$fixture" -czf "$BOOTSTRAP_FIXTURE_ARCHIVE" "${tree##*/}"
+generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
+assert_rejected 'Release manifest, revision or file checksum' bash "$fixture/bootstrap"
+rm -- "$tree/unlisted"
+archive
+generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
+
+(
+  exec 8>>/opt/nexvary/bootstrap/lock
+  flock -n 8
+  assert_rejected 'Another bootstrap is active' bash "$fixture/bootstrap"
+)
+bash "$fixture/bootstrap"
+env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
+nexvary install --help | grep -F 'install --domain=FQDN'
+assert_rejected 'Unknown, repeated or invalid option' nexvary install --unknown=value
+cache=(/opt/nexvary/bootstrap/"$commit"-*/)
+printf 'tampered\n' >> "${cache[0]}install-cx.sh"
+assert_rejected 'Cached release verification failed' bash "$fixture/bootstrap"
+printf '%s\n' 'Pinned bootstrap generation, integrity, prerequisites, locking and wrapper passed.'
