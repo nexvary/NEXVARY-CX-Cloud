@@ -123,7 +123,7 @@ case "$operation" in
       native) printf '%s\n' 'Plan: verify the native deployment, take an encrypted backup, and use a pinned upgrade bundle.' ;;
       fresh)
         [[ "$fresh_platform_supported" == yes ]] ||
-          fail 'The two-command fresh installer requires Debian 12 amd64.'
+          fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
         printf '%s\n' 'Plan: fresh native installation after host and release checks.' ;;
       *) fail 'Inventory requires manual classification before any native operation.' ;;
     esac
@@ -238,7 +238,7 @@ case "$operation" in
       [[ ! -v options[certbot-email] ]] || fail 'An email is only used with --https=certbot.'
     fi
     [[ "$fresh_platform_supported" == yes ]] ||
-      fail 'The two-command fresh installer requires Debian 12 amd64.'
+      fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
     if [[ "$NX_OP_LAYOUT" != fresh &&
        ( ! -s /var/lib/nexvary-installer/progress || "$NX_OP_LAYOUT" =~ ^(mixed|container|managed-pbx|fusionpbx)$ ) ]]; then
       fail 'The detected deployment does not support this native operation. Use status and follow the maintenance runbook.'

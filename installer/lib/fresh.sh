@@ -15,7 +15,7 @@ nx_fresh_conflict() {
       process = substr($0, index($0, "users:"))
       if (step >= 1 && port == 80 && process ~ /^users:\(\("nginx",/) next
       if (step >= 5 && port == 443 && process ~ /^users:\(\("nginx",/) next
-      if (step >= 2 && port == 5432 && process ~ /^users:\(\("postgres",/) next
+      if (step >= 1 && port == 5432 && process ~ /^users:\(\("postgres",/) next
       if (step >= 1 && port == 6379 && process ~ /^users:\(\("redis-server",/) next
       if (step >= 3 && process ~ /^users:\(\("freeswitch",/ &&
           port !~ /^(80|443|5432|6379)$/) next
@@ -25,11 +25,15 @@ nx_fresh_conflict() {
   [[ -z "$suspicious" ]] || nx_fatal "Conflicting listener(s), protocol and port: ${suspicious//$'\n'/, }."
 
   if (( previous == 0 )); then
-    for path in /etc/freeswitch /usr/local/freeswitch /etc/nginx /etc/apache2 /etc/redis \
-      /etc/postgresql /var/lib/postgresql /var/lib/redis /etc/php/8.3/fpm /etc/ssl/nexvary \
+    for path in /etc/freeswitch /usr/local/freeswitch /usr/local/freeswitch-dependencies \
+      /usr/src/freeswitch-build /etc/nginx /etc/apache2 /etc/redis /etc/postgresql \
+      /var/lib/postgresql /var/lib/redis /etc/php /etc/ssl/nexvary \
       /etc/systemd/system/freeswitch.service; do
       [[ ! -e "$path" && ! -L "$path" ]] || nx_fatal "Existing service files at $path require operator review."
     done
+    if [[ "${NX_OS_CODENAME:-}" == trixie && ( -e /usr/local/bin/composer || -L /usr/local/bin/composer ) ]]; then
+      nx_fatal 'An existing local Composer executable requires operator review.'
+    fi
     local account
     for account in nexvary freeswitch postgres redis; do
       if getent passwd "$account" >/dev/null; then nx_fatal "Existing service account $account requires operator review."; fi
@@ -38,17 +42,20 @@ nx_fresh_conflict() {
 }
 
 nx_fresh_preflight() {
-  local runtime source_path memory path free_kib
-  nx_fresh_platform || nx_fatal 'The two-command fresh installer requires Debian 12 amd64.'
+  local runtime source_path memory path free_kib tool
+  nx_fresh_platform || nx_fatal 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
   runtime=$(systemctl show --property=SystemState --value 2>/dev/null) ||
     nx_fatal 'An operational systemd host is required.'
   [[ "$runtime" == running || "$runtime" == degraded ]] || nx_fatal 'An operational systemd host is required.'
-  command -v ss >/dev/null || nx_fatal 'Run the generated bootstrap first or install iproute2.'
-  memory=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+  for tool in ss git curl openssl; do
+    command -v "$tool" >/dev/null || nx_fatal "Missing base tool $tool. Prepare the documented Debian prerequisites."
+  done
+  (( $(nproc) >= 2 )) || nx_fatal 'At least two vCPUs are required for the standalone build.'
+  memory=$(nx_fs_memory_kib)
   [[ "$memory" =~ ^[0-9]+$ ]] && (( memory >= 1800000 )) ||
     nx_fatal 'At least 2 GB RAM is required for the standalone build.'
   local -A checked_filesystems=()
-  for path in /var/www /usr/local /var/cache /tmp /opt; do
+  for path in /var/www /usr/local /usr/src /var/cache /var/tmp /tmp /opt; do
     while [[ ! -d "$path" ]]; do path=$(dirname -- "$path"); done
     read -r source_path free_kib < <(df -Pk -- "$path" | awk 'NR==2 {print $1, $4}') ||
       nx_fatal "Unable to inspect available disk space at $path."
@@ -161,10 +168,14 @@ nx_fresh_phase() {
 }
 
 nx_fresh_dependencies() {
+  if [[ "${NX_OS_CODENAME:-}" == trixie ]]; then
+    nx_trixie_install_packages
+    return
+  fi
   local origin
   nx_apt_update
-  for origin in https://packages.sury.org/php/dists/bookworm/InRelease \
-    https://apt.postgresql.org/pub/repos/apt/dists/bookworm-pgdg/InRelease; do
+  for origin in https://packages.sury.org/php/dists/${NX_OS_CODENAME:-bookworm}/InRelease \
+    https://apt.postgresql.org/pub/repos/apt/dists/${NX_OS_CODENAME:-bookworm}-pgdg/InRelease; do
     curl --disable --fail --silent --location --proto '=https' --proto-redir '=https' \
       --retry 2 --connect-timeout 10 --max-time 30 --output /dev/null "$origin" ||
       nx_fatal "Unable to reach the required repository: ${origin%%\?*}."

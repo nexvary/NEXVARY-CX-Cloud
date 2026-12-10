@@ -23,8 +23,14 @@ main() (
 
   # shellcheck source=/dev/null
   . /etc/os-release
-  [[ "${ID:-}:${VERSION_ID:-}:$(uname -m):$(dpkg --print-architecture 2>/dev/null)" == debian:12:x86_64:amd64 ]] ||
-    fail 'The two-command fresh installer requires Debian 12 amd64.'
+    [[ "${ID:-}:$(uname -m):$(dpkg --print-architecture 2>/dev/null)" == debian:x86_64:amd64 ]] ||
+    fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
+  case "${VERSION_ID:-}:${VERSION_CODENAME:-}" in
+    12:bookworm) ;;
+    13:trixie) [[ -r /etc/debian_version && "$(< /etc/debian_version)" == 13.8 ]] ||
+      fail 'The Trixie candidate requires Debian 13.8.' ;;
+    *) fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.' ;;
+  esac
 
   trusted_dir() {
     local path="$1" uid mode
@@ -50,24 +56,54 @@ main() (
 
   if ! command -v curl >/dev/null || ! command -v jq >/dev/null ||
      ! command -v ss >/dev/null || ! command -v git >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+    if [[ "${VERSION_CODENAME:-}" == trixie ]]; then
+      command -v curl >/dev/null && command -v python3 >/dev/null &&
+        [[ -s /etc/ssl/certs/ca-certificates.crt ]] ||
+        fail 'Trixie bootstrap requires curl, Python 3 and the system CA bundle.'
+    else
     export DEBIAN_FRONTEND=noninteractive
     apt-get -qq -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update >/dev/null 2>&1 ||
       fail 'Prerequisites: apt update failed. Review package sources and network access.'
     apt-get -qq -y --no-install-recommends install ca-certificates curl jq iproute2 git >/dev/null 2>&1 ||
       fail 'Prerequisites: apt install failed. Review dpkg and package sources.'
+    fi
   fi
+
+  verify_manifest() {
+    if command -v jq >/dev/null; then
+      jq -e --arg version "$version" --arg commit "$commit" '
+        .version == $version and .commit == $commit and
+        (.tree | type == "string" and test("^[0-9a-f]{40}$")) and
+        .artifact == "native-installer-rehearsal" and .application_source == "fetch-pinned-commit" and
+        .release_marker == "installer/RELEASE" and .checksums == "SHA256SUMS"
+      ' RELEASE-MANIFEST.json >/dev/null 2>&1
+    else
+      python3 -I - "$version" "$commit" >/dev/null 2>&1 <<'PYTHON'
+import json
+import re
+import sys
+
+with open("RELEASE-MANIFEST.json", encoding="utf-8") as stream:
+    manifest = json.load(stream)
+expected = {
+    "version": sys.argv[1], "commit": sys.argv[2],
+    "artifact": "native-installer-rehearsal",
+    "application_source": "fetch-pinned-commit",
+    "release_marker": "installer/RELEASE", "checksums": "SHA256SUMS",
+}
+tree = manifest.get("tree")
+sys.exit(0 if isinstance(tree, str) and re.fullmatch("[0-9a-f]{40}", tree)
+         and all(manifest.get(key) == val for key, val in expected.items()) else 1)
+PYTHON
+    fi
+  }
 
   verify() (
     cd -- "$1" || return 1
     [[ -z "$(find . ! -type d ! -type f -print -quit)" ]] &&
       [[ -f SHA256SUMS && -f RELEASE-MANIFEST.json && -f install-cx.sh &&
          -f installer/nexvary-install.sh && -f installer/RELEASE ]] &&
-      jq -e --arg version "$version" --arg commit "$commit" '
-        .version == $version and .commit == $commit and
-        (.tree | type == "string" and test("^[0-9a-f]{40}$")) and
-        .artifact == "native-installer-rehearsal" and .application_source == "fetch-pinned-commit" and
-        .release_marker == "installer/RELEASE" and .checksums == "SHA256SUMS"
-      ' RELEASE-MANIFEST.json >/dev/null 2>&1 &&
+      verify_manifest &&
       cmp -s installer/RELEASE <(printf '%s\n' "$commit") &&
       # Regenerate the inventory to check completeness as well as every hash.
       export LC_ALL=C &&

@@ -108,30 +108,35 @@ nx_install_postgresql_debian() {
     return
   fi
 
-  if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
-    local keyring='/usr/share/keyrings/postgresql-keyring.gpg'
-    local pending_keyring
-    pending_keyring=$(mktemp "${keyring}.XXXXXX") || return 1
-    if ! curl --fail --silent --show-error --location --retry 2 --connect-timeout 10 \
-      https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --batch --yes --dearmor -o "$pending_keyring" \
-      || [[ ! -s "$pending_keyring" ]]; then
-      rm -f -- "$pending_keyring"
-      nx_fatal "Could not download and validate the PostgreSQL archive key. Recheck HTTPS connectivity before retrying."
-      return 1
+  if [[ "${NX_OS_CODENAME:-}" != trixie || -z "${NX_FRESH_DIR:-}" ]]; then
+    if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
+      local keyring='/usr/share/keyrings/postgresql-keyring.gpg'
+      local pending_keyring
+      pending_keyring=$(mktemp "${keyring}.XXXXXX") || return 1
+      if ! curl --fail --silent --show-error --location --retry 2 --connect-timeout 10 \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --batch --yes --dearmor -o "$pending_keyring" \
+        || [[ ! -s "$pending_keyring" ]]; then
+        rm -f -- "$pending_keyring"
+        nx_fatal "Could not download and validate the PostgreSQL archive key. Recheck HTTPS connectivity before retrying."
+        return 1
+      fi
+      chmod 0644 "$pending_keyring" && mv -f -- "$pending_keyring" "$keyring" || return 1
+
+      local codename
+      codename="$(. /etc/os-release; echo "${VERSION_CODENAME:-$(lsb_release -cs)}")"
+      printf 'deb [signed-by=%s] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+        "$keyring" "$codename" > /etc/apt/sources.list.d/pgdg.list
+
+      nx_apt_update
     fi
-    chmod 0644 "$pending_keyring" && mv -f -- "$pending_keyring" "$keyring" || return 1
 
-    local codename
-    codename="$(. /etc/os-release; echo "${VERSION_CODENAME:-$(lsb_release -cs)}")"
-    printf 'deb [signed-by=%s] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
-      "$keyring" "$codename" > /etc/apt/sources.list.d/pgdg.list
+    nx_spinner_start "Installing PostgreSQL 16…"
+    _apt install -y postgresql-16 2>&1 | nx_log_passthrough
+    nx_spinner_stop
 
-    nx_apt_update
+  elif [[ "$(dpkg-query -W -f='${db:Status-Status}' postgresql-16 2>/dev/null)" != installed ]]; then
+    nx_fatal "PostgreSQL 16 was not installed by the Trixie package plan."
   fi
-
-  nx_spinner_start "Installing PostgreSQL 16…"
-  _apt install -y postgresql-16 2>&1 | nx_log_passthrough
-  nx_spinner_stop
 
   local clusters port
   clusters=$(pg_lsclusters --no-header) || nx_fatal "Could not inspect PostgreSQL clusters."

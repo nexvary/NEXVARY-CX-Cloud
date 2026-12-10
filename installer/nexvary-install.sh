@@ -89,7 +89,7 @@ for arg in "$@"; do
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
     --help|-h)
       printf "Usage: sudo nexvary install [OPTIONS]\n"
-      printf "Public fresh installs: Debian 12 amd64. See the bundle INSTALL.md.\n"
+      printf "Fresh install candidates: Debian 12 or Debian 13.8, amd64. See the bundle INSTALL.md.\n"
       exit 0
       ;;
     *)
@@ -168,7 +168,8 @@ nx_banner
 
 if [[ "$deployment_guard" == --fresh-only ]]; then
   NX_STAGE=preflight
-  trap 'result=$?; if (( result != 0 )); then
+  NX_PREFLIGHT_DIR=''
+  trap 'result=$?; if [[ -n "$NX_PREFLIGHT_DIR" ]]; then rm -rf -- "$NX_PREFLIGHT_DIR"; fi; if (( result != 0 )); then
     printf "[ERROR] stage=%s result=failed exit=%s log=%s\n" "$NX_STAGE" "$result" "$INSTALLER_LOG" >&2
     printf "%s\n" "Review the stage error and use sudo nexvary diagnose. Retry with the same options after correcting the cause." >&2
   fi' EXIT
@@ -180,12 +181,21 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   source "${INSTALLER_LIB}/debian.sh"
   # shellcheck source=installer/lib/freeswitch.sh
   source "${INSTALLER_LIB}/freeswitch.sh"
+  # shellcheck source=installer/lib/trixie.sh
+  source "${INSTALLER_LIB}/trixie.sh"
   # shellcheck source=installer/lib/systemd.sh
   source "${INSTALLER_LIB}/systemd.sh"
   nx_fresh_admit "$NX_RELEASE_COMMIT" precheck
   if (( NX_FRESH_STEP != 8 )); then
     nx_fresh_preflight
     if [[ ! -d "$NX_APP_DIR" ]]; then nx_fresh_check_source "$NX_RELEASE_COMMIT"; fi
+    if [[ "$NX_OS_CODENAME" == trixie ]] && (( NX_FRESH_STEP <= 3 )); then
+      # APT formats index signatures relative to wall-clock time; TLS checks also use it.
+      (( $(date +%s) >= 1735689600 )) || nx_fatal 'Correct the system clock before checking HTTPS and APT.'
+      NX_PREFLIGHT_DIR=$(mktemp -d /var/tmp/nexvary-preflight.XXXXXX)
+      if (( NX_FRESH_STEP == 1 )); then nx_trixie_preflight_packages; fi
+      nx_fs_prefetch "$NX_PREFLIGHT_DIR"
+    fi
   fi
   nx_fresh_admit "$NX_RELEASE_COMMIT"
   nx_ok "stage=preflight result=completed"

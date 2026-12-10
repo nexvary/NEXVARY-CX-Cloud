@@ -96,8 +96,13 @@ nx_detect_os() {
 
 # Fresh installation has stricter platform requirements than inventory and maintenance.
 nx_fresh_platform() {
-  [[ "$NX_OS_ID:$NX_OS_VERSION:$NX_ARCH" == debian:12:amd64 &&
-     "$(dpkg --print-architecture 2>/dev/null)" == amd64 ]]
+  [[ "$NX_OS_ID:$NX_ARCH" == debian:amd64 &&
+     "$(dpkg --print-architecture 2>/dev/null)" == amd64 ]] || return 1
+  case "$NX_OS_VERSION:$NX_OS_CODENAME" in
+    12:bookworm) return 0 ;;
+    13:trixie) [[ -r /etc/debian_version && "$(< /etc/debian_version)" == 13.8 ]] ;;
+    *) return 1 ;;
+  esac
 }
 
 # ── Hardware checks ────────────────────────────────────────────────────────────

@@ -26,6 +26,11 @@ readonly NX_FS_SPANDSP_REVISION='0d2e6ac65e0e8f53d652665a743015a88bf048d4'
 readonly NX_FS_SPANDSP_SHA256='151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5'
 readonly NX_FS_SOFIA_REVISION='6dce59d35535e6dd3945c7b0f76dbf1ba884202d'
 readonly NX_FS_SOFIA_SHA256='0683c6a08750bd89780d8679c504b67b4c54de2e03beb62ae32c8c985562eeab'
+readonly NX_FS_PCRE_SHA256='4dae6fdcd2bb0bb6c37b5f97c33c2be954da743985369cddac3546e3218bffb8'
+readonly NX_FS_VOICE_ARCHIVE='freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz'
+readonly NX_FS_MOH_ARCHIVE='freeswitch-sounds-music-8000-1.0.52.tar.gz'
+readonly NX_FS_VOICE_SHA256='24a2baad88696169950c84cafc236124b2bfa63114c7c8ac7d330fd980c8db05'
+readonly NX_FS_MOH_SHA256='2491dcb92a69c629b03ea070d2483908a52e2c530dd77791f49a45a4d70aaa07'
 readonly NX_FS_INSTALL_PREFIX='/usr/local/freeswitch'
 readonly NX_FS_DEPENDENCY_PREFIX='/usr/local/freeswitch-dependencies'
 readonly NX_FS_ESL_PORT=8021
@@ -57,6 +62,8 @@ nx_install_freeswitch_debian() {
 # ── Path 1: SignalWire binary repository ──────────────────────────────────────
 
 _nx_install_freeswitch_signalwire_debian() {
+  [[ "${NX_OS_ID:-}" == debian && "${NX_OS_CODENAME:-}" == bookworm ]] ||
+    nx_fatal 'The SignalWire Bookworm package path is only available on Debian 12. Use the pinned source build on Trixie.'
   nx_step "Installing FreeSWITCH via SignalWire repository"
 
   nx_info "Validating SignalWire token…"
@@ -176,11 +183,8 @@ nx_build_freeswitch_dependency() {
     bootstrap=(sh autogen.sh)
   fi
 
-  if [[ ! -f "$archive" ]]; then
-    curl --fail --silent --show-error --location --retry 2 --max-time 120 \
-      "https://codeload.github.com/freeswitch/$package/tar.gz/$revision" -o "$archive" || return 1
-  fi
-  printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict --quiet || return 1
+  if [[ -n "${NX_PREFLIGHT_DIR:-}" ]]; then archive="$NX_PREFLIGHT_DIR/$package.tgz"; fi
+  nx_fs_download_verified "https://codeload.github.com/freeswitch/$package/tar.gz/$revision" "$digest" "$archive" || return 1
   mkdir "$source" || return 1
   tar -xzf "$archive" -C "$source" --strip-components=1 || return 1
   (
@@ -211,24 +215,108 @@ nx_remove_empty_freeswitch_build_artifacts() {
   find "$source_dir" -type f \( -name '*.o' -o -name '*.lo' -o -name '*.a' \) -size 0 -delete
 }
 
-nx_install_freeswitch_from_source() {
-  nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
-
-  # The pinned FreeSWITCH version uses PCRE1. Debian 12 provides libpcre3-dev.
-  nx_spinner_start "Installing FreeSWITCH build dependencies…"
-  DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -y -q --no-install-recommends install \
-    build-essential pkg-config libtool-bin autoconf automake cmake git curl ca-certificates gettext \
-    uuid-dev zlib1g-dev libjpeg-dev libsqlite3-dev libssl-dev libpcre3-dev libglib2.0-dev \
+nx_fs_build_packages() {
+  printf '%s\n' build-essential pkg-config libtool-bin autoconf automake cmake git curl ca-certificates gettext \
+    uuid-dev zlib1g-dev libjpeg-dev libsqlite3-dev libssl-dev libglib2.0-dev \
     libopus-dev libedit-dev libncurses-dev libyaml-dev libxml2-dev \
     libcurl4-openssl-dev libexpat1-dev libtiff-dev \
     libspeex-dev libspeexdsp-dev libsndfile1-dev libasound2-dev \
-    python3-dev liblua5.4-dev libpq-dev libvpx-dev libldns-dev nasm yasm \
-    2>&1 | nx_log_passthrough
-  nx_spinner_stop
+    python3-dev liblua5.4-dev libpq-dev libvpx-dev libldns-dev nasm yasm
+  if [[ "${NX_OS_CODENAME:-}" == trixie ]]; then
+    printf '%s\n' bzip2
+  else
+    printf '%s\n' libpcre3-dev
+  fi
+}
 
-  local jobs=4
+nx_fs_memory_kib() {
+  local memory limit
+  memory=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+  if [[ -r /sys/fs/cgroup/memory.max ]]; then
+    read -r limit < /sys/fs/cgroup/memory.max
+    if [[ "$limit" =~ ^[0-9]+$ ]] && (( limit / 1024 < memory )); then
+      memory=$((limit / 1024))
+    fi
+  fi
+  printf '%s\n' "$memory"
+}
+
+nx_fs_build_jobs() {
+  local ram="$1" cpus="$2"
+  local jobs=1
+  (( ram < 3800000 || cpus < 2 )) || jobs=2
+  (( ram < 7800000 || cpus < 4 )) || jobs=4
+  printf '%s\n' "$jobs"
+}
+
+nx_fs_download_verified() {
+  local url="$1" digest="$2" file="$3"
+  if [[ ! -s "$file" ]]; then
+    curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --retry 2 --connect-timeout 10 --max-time 180 --output "$file" "$url" || return 1
+  fi
+  printf '%s  %s\n' "$digest" "$file" | sha256sum --check --strict --status
+}
+
+nx_fs_prefetch() {
+  local directory="$1"
+  if [[ "${NX_OS_CODENAME:-}" == trixie ]]; then
+    nx_fs_download_verified https://ftp.exim.org/pub/pcre/pcre-8.45.tar.bz2 \
+      "$NX_FS_PCRE_SHA256" "$directory/pcre-8.45.tar.bz2" ||
+      nx_fatal 'FreeSWITCH PCRE 8.45 source download or SHA-256 verification failed.'
+  fi
+  nx_fs_download_verified "https://codeload.github.com/freeswitch/spandsp/tar.gz/$NX_FS_SPANDSP_REVISION" \
+    "$NX_FS_SPANDSP_SHA256" "$directory/spandsp.tgz" ||
+    nx_fatal 'FreeSWITCH SpanDSP download or SHA-256 verification failed.'
+  nx_fs_download_verified "https://codeload.github.com/freeswitch/sofia-sip/tar.gz/$NX_FS_SOFIA_REVISION" \
+    "$NX_FS_SOFIA_SHA256" "$directory/sofia-sip.tgz" ||
+    nx_fatal 'FreeSWITCH Sofia-SIP download or SHA-256 verification failed.'
+  nx_fs_download_verified "https://files.freeswitch.org/$NX_FS_VOICE_ARCHIVE" \
+    "$NX_FS_VOICE_SHA256" "$directory/$NX_FS_VOICE_ARCHIVE" ||
+    nx_fatal 'FreeSWITCH voice prompts download or SHA-256 verification failed.'
+  nx_fs_download_verified "https://files.freeswitch.org/$NX_FS_MOH_ARCHIVE" \
+    "$NX_FS_MOH_SHA256" "$directory/$NX_FS_MOH_ARCHIVE" ||
+    nx_fatal 'FreeSWITCH hold music download or SHA-256 verification failed.'
+}
+
+nx_fs_build_pcre() (
+  local archive="$1" jobs="$2" scratch
+  scratch=$(mktemp -d) || return 1
+  trap 'rm -rf -- "$scratch"' EXIT
+  printf '%s  %s\n' "$NX_FS_PCRE_SHA256" "$archive" | sha256sum --check --strict --status &&
+    tar -xjf "$archive" -C "$scratch" --strip-components=1 &&
+    cd "$scratch" &&
+    ./configure --prefix="$NX_FS_DEPENDENCY_PREFIX" --enable-static --disable-shared \
+      --with-pic --enable-utf --enable-unicode-properties &&
+    make -j"$jobs" && make install
+)
+
+nx_install_freeswitch_from_source() {
+  nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
+
+  local -a build_packages
+  mapfile -t build_packages < <(nx_fs_build_packages)
+  if [[ "${NX_OS_CODENAME:-}" != trixie || -z "${NX_FRESH_DIR:-}" ]]; then
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -y -q --no-install-recommends \
+      install "${build_packages[@]}" 2>&1 | nx_log_passthrough
+  fi
+
+  local ram jobs
+  ram=$(nx_fs_memory_kib)
+  jobs=$(nx_fs_build_jobs "$ram" "$(nproc)")
+  nx_info "FreeSWITCH build workers: $jobs (effective memory ${ram} KiB)"
+  if [[ "${NX_OS_CODENAME:-}" == trixie && ! -f "$NX_FS_DEPENDENCY_PREFIX/lib/pkgconfig/libpcre.pc" ]]; then
+    nx_step "Building private PCRE 8.45"
+    local pcre_archive="${NX_PREFLIGHT_DIR:-}/pcre-8.45.tar.bz2"
+    if [[ ! -s "$pcre_archive" ]]; then
+      nx_fatal "The verified Trixie PCRE source must be staged by the fresh preflight."
+    fi
+    (umask 022; nx_fs_build_pcre "$pcre_archive" "$jobs") 2>&1 | nx_log_passthrough ||
+      nx_fatal "Pinned PCRE 8.45 build failed."
+  fi
   nx_step "Building pinned SpanDSP and Sofia-SIP libraries"
-  nx_prepare_freeswitch_source_dependencies "$NX_FS_DEPENDENCY_PREFIX" "$jobs" 2>&1 | nx_log_passthrough
+  (umask 022; nx_prepare_freeswitch_source_dependencies "$NX_FS_DEPENDENCY_PREFIX" "$jobs") 2>&1 | nx_log_passthrough ||
+    nx_fatal "Pinned SpanDSP or Sofia-SIP build failed."
   local PKG_CONFIG_PATH="$NX_FS_DEPENDENCY_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
   local LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-rpath,$NX_FS_DEPENDENCY_PREFIX/lib"
   export PKG_CONFIG_PATH LDFLAGS
@@ -244,9 +332,10 @@ nx_install_freeswitch_from_source() {
 
   if [[ ! -d "${src_dir}/.git" ]]; then
     nx_spinner_start "Cloning FreeSWITCH ${NX_FS_BUILD_VERSION}…"
-    git clone --depth=1 --branch "${NX_FS_BUILD_VERSION}" \
-      https://github.com/signalwire/freeswitch.git "${src_dir}" --quiet \
-      2>&1 | nx_log_passthrough
+    git init --quiet "$src_dir"
+    git -C "$src_dir" fetch --depth=1 --quiet https://github.com/signalwire/freeswitch.git \
+      "$NX_FS_SOURCE_REVISION" 2>&1 | nx_log_passthrough
+    git -C "$src_dir" checkout --quiet --detach FETCH_HEAD
     nx_spinner_stop
   else
     nx_info "FreeSWITCH source already present at ${src_dir}"
@@ -290,15 +379,21 @@ nx_install_built_freeswitch() {
   local source_dir="$1"
   pushd "$source_dir" > /dev/null
   nx_spinner_start "Installing FreeSWITCH to ${NX_FS_INSTALL_PREFIX}…"
-  make install 2>&1 | nx_log_passthrough
-  make sounds-install moh-install 2>&1 | nx_log_passthrough
+  (umask 022; make install) 2>&1 | nx_log_passthrough
+  if [[ -n "${NX_PREFLIGHT_DIR:-}" ]]; then
+    (umask 022; FS_SOUNDS_DIR="$NX_PREFLIGHT_DIR" make sounds-install moh-install) 2>&1 | nx_log_passthrough
+  else
+    make sounds-install moh-install 2>&1 | nx_log_passthrough
+  fi
   nx_spinner_stop
 
   popd > /dev/null
 
-  # Ownership and PATH symlinks
-  mkdir -p "${NX_FS_INSTALL_PREFIX}/run" "${NX_FS_INSTALL_PREFIX}/log"
-  chown -R freeswitch:freeswitch "${NX_FS_INSTALL_PREFIX}"
+  # Keep executables and libraries owned by root. Only runtime paths are writable.
+  local directory
+  for directory in run log db recordings storage; do
+    install -d -o freeswitch -g freeswitch -m 0750 "$NX_FS_INSTALL_PREFIX/$directory"
+  done
 
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/freeswitch" /usr/local/bin/freeswitch 2>/dev/null || true
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/fs_cli"     /usr/local/bin/fs_cli     2>/dev/null || true

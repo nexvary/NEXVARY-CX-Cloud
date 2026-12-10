@@ -22,5 +22,5 @@ reject 'Options must have the form --name=value' install --domain=
 reject 'not valid for this operation' install --bundle=unused
 reject 'Select a supported operation' configure-freeswitch
 
-grep -Fq 'Public fresh installs: Debian 12 amd64' < <(bash "$repo_dir/installer/nexvary-install.sh" --help)
+grep -Fq 'Fresh install candidates: Debian 12 or Debian 13.8, amd64' < <(bash "$repo_dir/installer/nexvary-install.sh" --help)
 printf '%s\n' 'Installer command parsing passed.'
