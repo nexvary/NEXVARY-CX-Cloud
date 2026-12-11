@@ -1187,3 +1187,22 @@ stages and began the source build. The Debian 12.15 `323c3fc` archive is
 also in its native source build. Both runs have lab-side monitoring for
 the package, reboot, owner and SIP stages. Qualification remains **BLOCKED**
 pending the clean native results and the approved GitHub release assets.
+
+## 2026-12-11 — Clean Trixie native install and publisher review
+
+Collected the existing successful Debian 13.8 `adcc4ba` VM result. The
+installer achieved clean first-pass verification. A real reboot, original
+owner login and MFA, repeated install, bidirectional SIP audio and
+tenant-scoped CDR checks passed. A second SIP exercise used duplicate
+extension numbers across two tenants and rejected cross-tenant SIP Digest
+authentication with 403. The old Bookworm `323c3fc` run built FreeSWITCH and
+failed the original ESL timeout, with the same IPv4 WSS certificate error
+recorded in Trixie recovery. Kept both existing guests and began a fresh
+Bookworm run using the exact fixed archive. Native lab progress and public
+release qualification remain separate.
+
+Generated and checked the local publisher assets from the fixed archive
+and pinned GitHub source. The approved release tag and actual asset downloads
+remain **BLOCKED**. The hosted installer matrix passed on `428de0c`.
+[Clean VM evidence and publisher checks](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#clean-debian-138-result-and-debian-1215-rerun)
+· [Installer CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48709041313)

@@ -342,3 +342,65 @@ that starts the post-install checks if the installer exits successfully. The
 official version remains **BLOCKED**. Recovered Trixie evidence applies to
 the recorded lab interventions and the specified archive, and the clean
 results must come from the new runs.
+
+### Clean Debian 13.8 result and Debian 12.15 rerun
+
+The existing `adcc4ba9e836618d311e235d4d105afddf639386` Trixie run completed
+from its new overlay with archive SHA-256
+`85225f4823f0ed0c4ab0d349a0d1d475fdfacdd1b4ec4e7935e33f3b4c067a4a`.
+The installer exited zero at 02:39:29 UTC on December 11 without a manual
+recovery or mid-run package change. The isolated lab origin and exact-commit
+mirror supplied the bootstrap, archive and application source. FreeSWITCH
+1.10.11 built and passed readiness in 8,303 seconds from phase entry. The
+phase cgroup peak was 1,656,238,080 bytes and peak additional guest disk use
+was 497,266,688 bytes. The entire installer unit peaked at 1,716,658,176
+bytes. ESL bound, authenticated and passed the IPv4 Sofia readiness check.
+
+PHP-FPM 8.3, PostgreSQL 16 with application connectivity and migrations,
+Redis, Nginx HTTPS, FreeSWITCH, the queue and the scheduler passed before and
+after a verified guest reboot. The exact generated owner credential reached
+MFA over trusted local HTTPS and was delivered once after verification. The
+installer and application logs did not contain it. Rerunning the install
+command preserved one owner and the same password hash. The owner completed
+MFA after reboot and retained `nexvary.com` through profile and API changes.
+
+After reboot, SIP Digest registration and a bridged call recorded RTP
+increases of 122/121 and 124/124 packets on its two legs and stored UUID
+`ecdd525e-4580-4bad-9942-44361d4e369c` for `ci-tenant-a` with five billable
+seconds. A second verification used the same two extension numbers in two
+tenants. Tenant A credentials received SIP 403 on tenant B's registration.
+Both tenants' own credentials registered and each call had two-way RTP on
+both legs. The switch UUID matched a single CDR in each correct tenant with
+seven billable seconds: `10c9febd-8853-4571-8f85-22243126252b` for tenant A,
+and `f69d38bb-3385-472a-9926-b1268987e57e` for tenant B.
+
+The existing Debian 12.15 run completed the `323c3fc` FreeSWITCH build at
+01:53:06 UTC after a 7,830.5-second build and service phase. The sampled
+cgroup peak was 1,600,589,824 bytes and additional guest disk use peaked at
+486,256,640 bytes. The phase ended with the original 20-second ESL timeout
+at 01:53:30. ESL bound at 01:53:52, after the installer had already failed.
+The switch also logged the same `Bad WSS.PEM certificate` while creating the
+IPv4 Sofia profile. The failed guest and evidence were retained. A fresh
+Debian 12.15 overlay with the same two vCPUs, 2 GiB RAM and 60 GiB disk now
+rehearses the same fixed `adcc4ba` archive that passed the Trixie lab.
+
+The hosted multi-Linux installer matrix passed on branch head `428de0c`.
+It includes component and container checks, and the clean VM evidence
+above qualifies only its pinned package. [Installer CI run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48709041313)
+
+### Publisher review, pending approval
+
+GitHub provided both bootstrap source files at the full `adcc4ba` commit,
+and a fresh Git fetch by that SHA resolved it over the official GitHub Git
+endpoint. A local publisher bundle pairs the actual `adcc4ba` archive with
+a separate bootstrap pinned to its proposed GitHub Release asset URL under
+tag `1.0.0-rc.adcc4ba`. The SHA-256 of those exact bootstrap bytes is
+`3aeae8dab22806a42aa8d0cc945adeeb79cccbcbb8108bb57c7305e55f9c2940`.
+The publisher review also holds the archive digest and an independently
+reviewable copy of the internal file manifest. An offline fixture ran the
+proposed first command twice using the exact asset bytes and rejected a
+changed bootstrap before activation. It exercised the second command as a
+dry run. The native lab ran the actual install command with the private
+origin. GitHub returned HTTP 404 for the proposed release. Publishing the
+pinned assets, distributing the separately approved bootstrap digest and
+repeating the two commands against the official download remain required.
