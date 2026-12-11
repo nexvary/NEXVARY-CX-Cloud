@@ -391,10 +391,26 @@ The two suites preserved the active wrapper through four distinct rejection
 cases: a changed file with a valid outer checksum, an incorrect archive
 digest, an overlapping bootstrap and an overlapping install. The Bookworm
 guest also rejected the deliberately capped 1 GiB unit without a checkpoint.
+The fixed Bookworm run completed the signed dependency stage at 04:13:47
+UTC. Its PostgreSQL 16 `main` cluster was online on port 5432 before the
+FreeSWITCH build started at 04:14:02 UTC. One worker was selected at 2,025,984
+KiB effective RAM. Both guest-side measurements are active. To keep host
+disk headroom, the offline recovered Trixie overlay was compressed. Its
+compressed copy passed `qemu-img check` and virtual-disk equality verification
+before it was put in place. The active Bookworm overlay and archive were
+untouched by that operation.
 
 The hosted multi-Linux installer matrix passed on branch head `428de0c`.
 It includes component and container checks, and the clean VM evidence
 above qualifies only its pinned package. [Installer CI run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48709041313)
+
+The owner, tenant isolation and FreeSWITCH CDR feature files also passed on
+the exact `adcc4ba` application source with 19 tests and 169 assertions in
+a PHP 8.4.28/PostgreSQL 17.12 disposable container. The initial fixture lacked
+a writable Laravel view cache and a test `.env`, yielding two Inertia
+failures and fixture warnings. The corrected fixture passed with warnings
+treated as failures. The native VMs have their own PHP 8.3/PostgreSQL 16
+runtime evidence.
 
 ### Publisher review, pending approval
 

@@ -1212,3 +1212,9 @@ Verified bad archive digest and overlapping bootstrap rejection on Bookworm
 and Trixie without replacing the active wrapper. A separate direct GitHub
 fetch on the Trixie guest resolved the exact public application commit.
 The unpacked release candidate passed the redacted Gitleaks scan.
+
+Fixed Bookworm passed dependencies and started the FreeSWITCH source build
+with PostgreSQL 16 online. The pinned application's owner, tenant and CDR
+feature tests passed 19 tests and 169 assertions after correcting the
+disposable fixture's cache and environment setup. Reclaimed lab disk space
+with a verified lossless compaction of the inactive recovery overlay.
