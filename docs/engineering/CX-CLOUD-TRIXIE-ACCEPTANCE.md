@@ -468,3 +468,75 @@ Trixie result required recovery and the `323c3fc` Bookworm run failed the ESL
 deadline. The public two-command gate still requires the owner-approved
 GitHub release assets and actual official HTTPS download verification. The
 local self-signed TLS checks do not qualify public ACME or production.
+
+## Public candidate ad78a00 and the cx admission gate
+
+The previous `1.0.0-rc.adcc4ba` later passed public asset verification and
+an isolated Debian 12.15 install that resumed after a lab proxy correction.
+That rehearsal also passed reboot, owner, local SIP, two-way RTP and CDR.
+The newer candidate is pinned to
+`ad78a00a8abe1b584c5e8048c388023ab8bcf653`, with the SignalWire form fix from
+`ab60055` and the shell lint and PHP dependency fixes on
+`feature/release-1.0.0`. [Earlier prerelease](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.adcc4ba)
+
+The hosted bundle produced the candidate archive at that exact commit.
+The external archive digest, manifest version, commit and tree,
+`installer/RELEASE`, and all 177 entries in the internal `SHA256SUMS`
+passed independent verification. The redacted archive scan found no
+secrets. All four published assets were fetched without GitHub
+authentication from the native lab and returned HTTP 200. The prerelease
+tag points to the pinned commit and `cx-managed-3016b55` remained latest.
+[Bundle verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48854944805)
+· [Published assets](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.ad78a00)
+
+| Public asset | SHA-256 verified from the downloaded bytes |
+| --- | --- |
+| `nexvary-cx-1.0.0-rc.ad78a00.tar.gz` | `66f1716b2927b1def0d09d2ffc95ad83f98e897eb81909191ce28234602adbcf` |
+| `nexvary-cx-1.0.0-rc.ad78a00.tar.gz.sha256` | `b54e3d56b10c4992351b738de734b058fc2d58f2177cb66b03761919aa61625c` |
+| `bootstrap-ad78a00.sh` | `297eb7152a4d6a08071061130a14e22e0af253770d82eb88d423c996cad9c67b` |
+| `bootstrap-ad78a00.sh.sha256` | `47ff5fb7297364ce0cc71f802ee40c5164d554ad0daca1c0cdc2394ebbe01666` |
+
+The public bootstrap ran twice on a clean Debian 13.8 amd64 QEMU guest with
+systemd, two vCPUs, 2 GiB RAM and a 60 GiB virtual disk. Both runs activated
+identical wrappers for the pinned release. The invalid expected digest
+and modified bootstrap failed verification before execution. A run with the
+bootstrap lock already held failed without activating a wrapper. The
+internal file checksums and cached archive digest matched after both runs.
+The guest used the lab's HTTPS egress proxy. No full application installation
+of this candidate was performed in that guest.
+
+Hosted CI passed the application and frontend suites, Composer audit,
+secret scan and the installer matrix. Browser QA exercised synthetic gateway
+validation, disabled creation, edit, reload, credential redaction and
+tenant isolation. The separate hosted FreeSWITCH job passed the isolated
+internal call. Public carrier registration and calls, externally trusted
+production TLS, the production owner account, and production persistence
+after reboot await a host installation and acceptance.
+[Installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48854950147)
+· [Secret scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48854944900)
+· [Installation and visual QA](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48854955671)
+
+### Production admission
+
+From the connected Windows device, DNS resolved `cx.erthi.org` to
+`13.39.252.158`. Public HTTP returned 200 and a direct HTTPS connection
+failed. The AWS CLI session was expired and the browser terminal could
+not be controlled from this session. The host's current service inventory,
+APT simulation, firewall rules and recovery point remain unverified.
+There was no new AWS snapshot, production SSH session, package change,
+DNS change, or external SIP call.
+
+The owner-reported Nginx and PostgreSQL listeners were reproduced as an
+isolated input to the candidate's admission check. It refused the attempt
+with `Conflicting listener(s), protocol and port: tcp 5432, tcp 80`.
+Its fresh mode also checks for existing service configuration directories
+and service accounts. Stopping listeners alone would leave those checks
+in place. The Certbot path requires an explicitly supplied registration
+email and successful public HTTP validation.
+
+Production remains **BLOCKED** by the missing verified host inventory and
+recovery point, and by the conflict between the reported preinstalled
+services and the candidate's fresh-host contract. The owner directed
+that no AWS snapshot be created. Stable `1.0.0` and production installation
+commands remain gated on production acceptance, including authorized
+inbound and outbound provider calls with two-way RTP and matched CDRs.

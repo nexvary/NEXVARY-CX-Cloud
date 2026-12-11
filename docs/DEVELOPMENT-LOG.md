@@ -1233,3 +1233,32 @@ The locally prepared publisher bootstrap and archive retain their original
 reviewed SHA-256 values. Public delivery remains **BLOCKED** awaiting approval
 to publish the pinned GitHub assets and verify both commands against their
 official download. [Clean qualification and release gate](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#clean-native-acceptance-result-for-both-debian-suites)
+
+## 2026-12-11 — 1.0.0 candidate and production admission
+
+Preserved the installer branch and PR #10. Created `feature/release-1.0.0`
+from `ab60055229938beb52f743366fdbf949941ff087`, which contains both the
+default branch and the draft PR head as ancestors. The initial CI run
+reported three shell lint findings and Composer advisories in five runtime
+packages. Corrected the shell findings in `c5dff0594f096bffb49cbbc24974b7277c80a589`.
+Updated the lockfile and PHP SBOM in `ad78a00a8abe1b584c5e8048c388023ab8bcf653`.
+The update changed six locked packages. Composer reported zero advisories
+and the Laravel Redis connector returned PONG through Predis 3.8.0 on an
+isolated Redis instance. [Initial CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48853373941)
+
+The pinned candidate passed hosted application CI, secret scanning, the
+installer matrix, release bundle verification and installation and visual QA.
+The backend reported 604 passing tests, 8,197 assertions and three skipped
+tests. Browser QA passed the synthetic SignalWire create, validation, edit,
+reload, credential redaction and tenant isolation scenario. The hosted
+FreeSWITCH check passed an internal SIP call. [Corrected CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48854944846)
+· [Browser and SIP QA](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48854955671)
+
+Published the four verified assets as prerelease `1.0.0-rc.ad78a00` without
+changing the latest release. A dedicated Debian 13.8 systemd guest retrieved
+the public assets, verified the four digests, rejected invalid bootstrap
+bytes and an overlapping attempt, and ran the pinned bootstrap twice.
+Production and stable `1.0.0` remain **BLOCKED**. The published candidate
+requires a clean host or a separately qualified way to handle the existing
+services. [Candidate release](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.ad78a00)
+· [Debian and production evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#public-candidate-ad78a00-and-the-cx-admission-gate)
