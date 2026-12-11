@@ -384,6 +384,14 @@ IPv4 Sofia profile. The failed guest and evidence were retained. A fresh
 Debian 12.15 overlay with the same two vCPUs, 2 GiB RAM and 60 GiB disk now
 rehearses the same fixed `adcc4ba` archive that passed the Trixie lab.
 
+The clean Bookworm `adcc4ba` VM reported 1,978 MiB guest RAM and 1,771 MiB
+initially available with no swap. It verified the private bootstrap digest,
+archive manifest and pinned revision twice before starting the installer.
+The two suites preserved the active wrapper through four distinct rejection
+cases: a changed file with a valid outer checksum, an incorrect archive
+digest, an overlapping bootstrap and an overlapping install. The Bookworm
+guest also rejected the deliberately capped 1 GiB unit without a checkpoint.
+
 The hosted multi-Linux installer matrix passed on branch head `428de0c`.
 It includes component and container checks, and the clean VM evidence
 above qualifies only its pinned package. [Installer CI run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48709041313)
@@ -401,6 +409,9 @@ reviewable copy of the internal file manifest. An offline fixture ran the
 proposed first command twice using the exact asset bytes and rejected a
 changed bootstrap before activation. It exercised the second command as a
 dry run. The native lab ran the actual install command with the private
-origin. GitHub returned HTTP 404 for the proposed release. Publishing the
+origin. A separate fetch on the Debian 13.8 guest used the official public
+GitHub Git endpoint without the lab mirror and fetched the exact `adcc4ba`
+commit. Gitleaks reported no findings in the unpacked archive. GitHub
+returned HTTP 404 for the proposed release. Publishing the
 pinned assets, distributing the separately approved bootstrap digest and
 repeating the two commands against the official download remain required.

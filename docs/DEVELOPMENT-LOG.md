@@ -1206,3 +1206,9 @@ and pinned GitHub source. The approved release tag and actual asset downloads
 remain **BLOCKED**. The hosted installer matrix passed on `428de0c`.
 [Clean VM evidence and publisher checks](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#clean-debian-138-result-and-debian-1215-rerun)
 · [Installer CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48709041313)
+
+The fresh fixed Bookworm archive passed admission and both bootstraps.
+Verified bad archive digest and overlapping bootstrap rejection on Bookworm
+and Trixie without replacing the active wrapper. A separate direct GitHub
+fetch on the Trixie guest resolved the exact public application commit.
+The unpacked release candidate passed the redacted Gitleaks scan.
