@@ -14,8 +14,8 @@ PR #10 was open and draft.
 The deployment runbook identifies the existing domain as `cx.erthi.org`, which
 has an address in the local DNS lookup. These rehearsals use isolated names.
 **BLOCKED** until clean installation, restart, SIP/RTP/CDR and the approved
-official GitHub artifact are demonstrated at the applicable revisions. No
-approval to install or publish is recorded here.
+official GitHub artifact are demonstrated at the applicable revisions.
+Production installation and publication of release assets require separate approval.
 
 | Item | Debian 12 Bookworm amd64 | Debian 13.8 Trixie amd64 |
 | --- | --- | --- |
@@ -141,8 +141,8 @@ and `mod_loopback` had no missing dynamic dependencies. This was an isolated
 container build with one compiler worker and a larger cgroup limit than the
 VMs. The resumed build time is separate from a full clean 2 GiB build.
 
-GitHub returned HTTP 422 for the candidate commit and HTTP 404 for
-`1.0.0-rc.323c3fc`. No approved official release or public bootstrap was
+Before the branch push, GitHub returned HTTP 422 for the candidate commit
+and HTTP 404 for `1.0.0-rc.323c3fc`. No approved official release or public bootstrap was
 verified. PR #10 was still open, draft and unmerged at `a437686`.
 
 Before installation on `cx.erthi.org`, complete the clean-install proof on
@@ -326,3 +326,19 @@ a concurrent installer, and rejected the intentional 1 GiB systemd unit.
 The ongoing normal unit reported `MemoryMax=infinity` and
 `EffectiveMemoryMax=2069012480` bytes. Its full install, reboot and call
 remain separate from the recovered `323c3fc` run above.
+
+### Acceptance checkpoint, 2026-12-11 UTC
+
+| Gate | Debian 13.8 `323c3fc`, with recovery | Debian 13.8 `adcc4ba`, fresh | Debian 12.15 `323c3fc` archive |
+| --- | --- | --- | --- |
+| Pinned bootstrap twice, tampering and lock | Exercised on the original archive | Exercised on the fixed archive | Exercised on the original archive |
+| APT, PostgreSQL 16 and FreeSWITCH source build | Completed in the clean VM, then failed the original ESL wait | APT and PostgreSQL completed, source build began with one worker and 2,020,520 KiB effective RAM | APT and PostgreSQL completed, source build is in progress |
+| Native application, TLS, reboot and owner | Exercised after the wrapper and Sofia recovery | Pending completed source build | Pending completed source build |
+| Registration, bridged RTP and tenant CDR | Exercised after reboot on the recovered VM | Pending | Pending |
+| Official GitHub release bootstrap | Blocked on approved release assets and independent bootstrap verification | Blocked on approved release assets and independent bootstrap verification | Blocked on approved release assets and independent bootstrap verification |
+
+Both active VM runs have guest-side build telemetry and an isolated watcher
+that starts the post-install checks if the installer exits successfully. The
+official version remains **BLOCKED**. Recovered Trixie evidence applies to
+the recorded lab interventions and the specified archive, and the clean
+results must come from the new runs.

@@ -1179,3 +1179,11 @@ On a blank Debian 13.8 overlay, exact `adcc4ba` passed repeated bootstrap,
 modified archive rejection, concurrent operation rejection and the 1 GiB
 fault. Its clean native installation is in progress. The official GitHub
 release gate remains **BLOCKED**.
+
+## 2026-12-11 — Native qualification checkpoint
+
+The fixed `adcc4ba` Trixie guest completed its dependency and PostgreSQL 16
+stages and began the source build. The Debian 12.15 `323c3fc` archive is
+also in its native source build. Both runs have lab-side monitoring for
+the package, reboot, owner and SIP stages. Qualification remains **BLOCKED**
+pending the clean native results and the approved GitHub release assets.
