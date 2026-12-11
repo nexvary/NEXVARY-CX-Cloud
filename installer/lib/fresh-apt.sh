@@ -5,7 +5,7 @@ readonly NX_FRESH_COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014de
 
 nx_native_apt() {
   local apt_root="$NX_PREFLIGHT_DIR/apt"
-  DEBIAN_FRONTEND=noninteractive apt-get \
+  LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get \
     -o "Dir::Etc::sourcelist=$apt_root/debian.list" -o Dir::Etc::sourceparts=- \
     -o "Dir::State::lists=$apt_root/lists" -o "Dir::Cache::archives=$apt_root/archives" \
     -o APT::Get::List-Cleanup=0 -o Acquire::Retries=2 -o Acquire::https::Timeout=25 "$@"
@@ -53,8 +53,7 @@ nx_native_preflight_packages() {
   local -a packages
   mapfile -t packages < <(nx_native_package_plan)
   nx_native_prepare_apt
-  nx_native_apt -s --no-upgrade --no-install-recommends --no-remove install "${packages[@]}" > "$NX_PREFLIGHT_DIR/apt-plan" 2>&1 ||
-    { tail -30 "$NX_PREFLIGHT_DIR/apt-plan"; nx_fatal 'The signed Debian repositories cannot resolve the full package plan.'; }
+  nx_native_check_apt_plan "$NX_PREFLIGHT_DIR/apt-plan" "${packages[@]}"
   nx_native_apt -y -q --download-only --no-upgrade --no-install-recommends --no-remove install "${packages[@]}" ||
     nx_fatal 'Unable to download the full Debian package plan. No application packages have been changed.'
   nx_fs_download_verified "https://getcomposer.org/download/$NX_FRESH_COMPOSER_VERSION/composer.phar" \
@@ -62,9 +61,23 @@ nx_native_preflight_packages() {
     nx_fatal 'The pinned Composer release could not be downloaded or verified.'
 }
 
+nx_native_check_apt_plan() {
+  local plan="$1"
+  shift
+  nx_native_apt -s --no-upgrade --no-install-recommends --no-remove install "$@" > "$plan" 2>&1 ||
+    { tail -30 "$plan"; nx_fatal 'The signed Debian repositories cannot resolve the full package plan.'; }
+  if grep -Eq '^((Remv|Purg) |Inst [^ ]+ \[)' "$plan"; then
+    nx_fatal 'The package plan would upgrade or remove an existing package. Review it before installation.'
+  fi
+}
+
 nx_native_install_packages() {
   local -a packages
   mapfile -t packages < <(nx_native_package_plan)
+  nx_native_check_apt_plan "$NX_PREFLIGHT_DIR/apt-apply-plan" "${packages[@]}"
+  cmp -s <(awk '/^(Inst|Conf) /' "$NX_PREFLIGHT_DIR/apt-plan") \
+    <(awk '/^(Inst|Conf) /' "$NX_PREFLIGHT_DIR/apt-apply-plan") ||
+    nx_fatal 'The package plan changed after preflight. Retry after reviewing the host.'
   nx_native_apt -y -q --no-download --no-upgrade --no-install-recommends --no-remove install "${packages[@]}"
   local staged_composer
   staged_composer=$(mktemp /usr/local/bin/.nexvary-composer.XXXXXX)

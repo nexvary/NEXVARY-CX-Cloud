@@ -164,18 +164,23 @@ nx_install_postgresql_debian() {
     fi
   fi
   if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
+    nx_base_postgres_check
     local pg_conf=/etc/postgresql/16/main/postgresql.conf
     local pg_conf_backup="$NX_FRESH_DIR/postgresql.conf.before"
     [[ -f "$pg_conf" && ! -L "$pg_conf" ]] || nx_fatal 'The Debian PostgreSQL configuration file is missing or unsafe.'
     if [[ ! -e "$pg_conf_backup" && ! -L "$pg_conf_backup" ]]; then
       install -o root -g root -m 0600 -- "$pg_conf" "$pg_conf_backup"
     fi
-    [[ -f "$pg_conf_backup" && ! -L "$pg_conf_backup" && -O "$pg_conf_backup" &&
-       "$(stat -c %a -- "$pg_conf_backup")" == 600 ]] ||
+    [[ -f "$pg_conf_backup" && ! -L "$pg_conf_backup" &&
+       "$(stat -c '%u:%g:%a' -- "$pg_conf_backup")" == 0:0:600 ]] ||
       nx_fatal 'The local PostgreSQL configuration recovery copy is unsafe.'
-    pg_conftool 16 main set listen_addresses '127.0.0.1,::1'
-    systemctl restart postgresql@16-main.service
-    pg_isready -q -h 127.0.0.1 -p 5432 || nx_fatal 'PostgreSQL did not restart on its local-only address.'
+    if ! nx_base_pg_local_only; then
+      pg_conftool 16 main set listen_addresses '127.0.0.1,::1' ||
+        nx_fatal 'Could not restrict PostgreSQL to loopback.'
+      systemctl restart postgresql@16-main.service ||
+        nx_fatal 'Could not restart PostgreSQL with the local-only configuration.'
+      nx_base_pg_local_only || nx_fatal 'PostgreSQL is not confined to its verified loopback listeners.'
+    fi
   fi
   nx_ok "PostgreSQL 16 installed and started"
 }

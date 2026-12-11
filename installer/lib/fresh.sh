@@ -2,93 +2,8 @@
 # Admission and progress for the pinned standalone fresh installer.
 # shellcheck disable=SC2034 # State is shared with the installer entry point.
 
-nx_fresh_debian_base_check() {
-  local package entry path expected actual listener_dump databases roles
-  local -a required=(nginx nginx-common php8.3-fpm postgresql-16 redis-server redis-tools)
-  for package in "${required[@]}"; do
-    [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]] ||
-      nx_fatal "The Debian base profile requires the installed package $package."
-  done
-
-  # Only accept unmodified package defaults; custom vhosts, PHP pools, or DB
-  # settings need a reviewed migration path rather than silent adoption.
-  for package in nginx nginx-common php8.3-fpm postgresql-16 redis-server; do
-    while IFS= read -r entry; do
-      [[ "$entry" =~ ^([^[:space:]]+)[[:space:]]+([a-f0-9]{32})([[:space:]].*)?$ ]] || continue
-      path="${BASH_REMATCH[1]}"
-      expected="${BASH_REMATCH[2]}"
-      [[ -f "$path" && ! -L "$path" ]] || continue
-      if [[ "$package" == postgresql-16 && "$path" == /etc/postgresql/16/main/postgresql.conf ]]; then
-        continue
-      fi
-      actual=$(md5sum -- "$path") || nx_fatal "Cannot verify packaged configuration $path."
-      [[ "${actual%% *}" == "$expected" ]] || nx_fatal "Modified service configuration $path requires operator review."
-    done < <(dpkg-query -W -f='${Conffiles}\n' "$package" 2>/dev/null)
-  done
-
-  [[ -L /etc/nginx/sites-enabled/default &&
-     "$(readlink -f /etc/nginx/sites-enabled/default)" == /etc/nginx/sites-available/default ]] ||
-    nx_fatal 'The Debian default Nginx site is not the sole enabled site.'
-  [[ -d /etc/nginx/sites-enabled ]] || nx_fatal 'The Debian Nginx site directory is missing.'
-  local enabled_count
-  enabled_count=$(find /etc/nginx/sites-enabled -mindepth 1 -maxdepth 1 -printf x | wc -c)
-  [[ "$enabled_count" == 1 ]] || nx_fatal 'Custom Nginx sites require operator review.'
-
-  local pool_count
-  pool_count=$(find /etc/php/8.3/fpm/pool.d -mindepth 1 -maxdepth 1 -type f -printf x 2>/dev/null | wc -c)
-  [[ "$pool_count" == 1 && -f /etc/php/8.3/fpm/pool.d/www.conf ]] ||
-    nx_fatal 'Custom PHP-FPM pools require operator review.'
-  for package in nexvary freeswitch; do
-    if getent passwd "$package" >/dev/null; then nx_fatal "Existing service account $package requires operator review."; fi
-  done
-
-  listener_dump=$(ss -H -lntup 2>/dev/null) || nx_fatal 'Unable to inspect service listeners.'
-  awk '{ port=$5; sub(/^.*:/,"",port); process=substr($0,index($0,"users:"));
-    if ((port==80 && process !~ /^users:\(\("nginx",/) ||
-         (port==5432 && process !~ /^users:\(\("postgres",/) ||
-         (port==6379 && process !~ /^users:\(\("redis-server",/)) bad=1 }
-    END { exit bad }' <<< "$listener_dump" ||
-    nx_fatal 'A base-service port is owned by an unexpected process.'
-
-  local clusters
-  clusters=$(pg_lsclusters --no-header 2>/dev/null) || nx_fatal 'Cannot inspect PostgreSQL clusters.'
-  [[ "$(awk '$1==16 && $2=="main" && $3==5432 && $4=="online" && $6=="/var/lib/postgresql/16/main" {n++} END {print n+0}' <<< "$clusters")" == 1 &&
-     "$(awk 'NF {n++} END {print n+0}' <<< "$clusters")" == 1 ]] ||
-    nx_fatal 'The Debian base profile requires exactly one online PostgreSQL 16/main cluster on port 5432.'
-  databases=$(runuser -u postgres -- psql -XwAt -h /var/run/postgresql -p 5432 -d postgres \
-    -c 'SELECT datname FROM pg_database WHERE datistemplate=false ORDER BY datname' 2>/dev/null) ||
-    nx_fatal 'Cannot inventory existing PostgreSQL databases.'
-  [[ "$databases" == $'postgres' ]] || nx_fatal 'Existing PostgreSQL databases require operator review.'
-  roles=$(runuser -u postgres -- psql -XwAt -h /var/run/postgresql -p 5432 -d postgres \
-    -c "SELECT rolname FROM pg_roles WHERE rolcanlogin AND rolname !~ '^pg_' ORDER BY rolname" 2>/dev/null) ||
-    nx_fatal 'Cannot inventory existing PostgreSQL login roles.'
-  [[ "$roles" == postgres ]] || nx_fatal 'Existing PostgreSQL login roles require operator review.'
-  local pg_settings unknown_pg_settings
-  pg_settings=$(runuser -u postgres -- psql -XwAt -h /var/run/postgresql -p 5432 -d postgres \
-    -c "SELECT current_setting('listen_addresses'), current_setting('port'), current_setting('max_connections'), current_setting('shared_buffers')" 2>/dev/null) ||
-    nx_fatal 'Cannot verify PostgreSQL network and resource settings.'
-  [[ "$pg_settings" == $'*|5432|100|128MB' || "$pg_settings" == $'localhost|5432|100|128MB' ]] ||
-    nx_fatal 'PostgreSQL settings differ from the approved local base profile.'
-  unknown_pg_settings=$(runuser -u postgres -- psql -XwAt -h /var/run/postgresql -p 5432 -d postgres \
-    -c "SELECT count(*) FROM pg_file_settings WHERE sourcefile='/etc/postgresql/16/main/postgresql.conf' AND (error IS NOT NULL OR name NOT IN ('data_directory','hba_file','ident_file','external_pid_file','port','max_connections','unix_socket_directories','ssl','shared_buffers','dynamic_shared_memory_type','max_wal_size','min_wal_size','listen_addresses','cluster_name','include_dir'))" 2>/dev/null) ||
-    nx_fatal 'Cannot verify the PostgreSQL configuration file.'
-  [[ "$unknown_pg_settings" == 0 && ! -s /etc/postgresql/16/main/postgresql.auto.conf ]] ||
-    nx_fatal 'Custom PostgreSQL settings require operator review.'
-  if [[ -d /etc/postgresql/16/main/conf.d ]]; then
-    [[ -z "$(find /etc/postgresql/16/main/conf.d -mindepth 1 -maxdepth 1 -print -quit)" ]] ||
-      nx_fatal 'Custom PostgreSQL configuration fragments require operator review.'
-  fi
-  [[ ! -e /var/lib/redis/dump.rdb && ! -e /var/lib/redis/appendonly.aof &&
-     ! -e /var/lib/redis/appendonlydir ]] || nx_fatal 'Existing Redis data requires operator review.'
-
-  for path in /etc/freeswitch /usr/local/freeswitch /usr/local/freeswitch-dependencies \
-    /usr/src/freeswitch-build /usr/local/bin/freeswitch /usr/local/bin/fs_cli \
-    /etc/systemd/system/freeswitch.service /var/www/fusionpbx /etc/fusionpbx \
-    /usr/share/fusionpbx /usr/local/fusionpbx /var/www/nexvary-cx /opt/nexvary-cx \
-    /etc/nexvary /etc/systemd/system/nexvary-queue.service; do
-    [[ ! -e "$path" && ! -L "$path" ]] || nx_fatal "Existing application or PBX state at $path requires operator review."
-  done
-}
+# shellcheck source=installer/lib/debian-base.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/debian-base.sh"
 
 nx_fresh_conflict() {
   local previous="$1" listeners suspicious path
@@ -112,11 +27,18 @@ nx_fresh_conflict() {
   }' profile="${NX_FRESH_PROFILE:-}" <<< "$listeners" | sort -u)
   [[ -z "$suspicious" ]] || nx_fatal "Conflicting listener(s), protocol and port: ${suspicious//$'\n'/, }."
 
-  if (( previous == 0 )); then
-    if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
-      nx_fresh_debian_base_check
-      return 0
+  if (( previous <= 1 )) && [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
+    nx_fresh_debian_base_check "$listeners"
+    if [[ -e /usr/local/bin/composer || -L /usr/local/bin/composer ]]; then
+      [[ "$previous" == 1 && -f /usr/local/bin/composer && ! -L /usr/local/bin/composer &&
+         -O /usr/local/bin/composer && -n "${NX_FRESH_COMPOSER_SHA256:-}" ]] &&
+        printf '%s  %s\n' "$NX_FRESH_COMPOSER_SHA256" /usr/local/bin/composer | sha256sum --check --strict --status ||
+        nx_fatal 'An existing local Composer executable requires operator review.'
     fi
+    return 0
+  fi
+
+  if (( previous == 0 )); then
     for path in /etc/freeswitch /usr/local/freeswitch /usr/local/freeswitch-dependencies \
       /usr/src/freeswitch-build /usr/local/bin/freeswitch /usr/local/bin/fs_cli /etc/nginx /etc/apache2 /etc/redis /etc/postgresql \
       /var/lib/postgresql /var/lib/redis /etc/php /etc/ssl/nexvary \
@@ -186,7 +108,9 @@ nx_fresh_write_progress() {
 
 nx_fresh_admit() {
   local release="$1" mode="${2:-}" identity='' layout="$NX_OP_LAYOUT" app_url
-  NX_FRESH_ID=$(printf '%s\n' "$release" "$NX_DOMAIN" "$NX_HTTPS" "${NX_CERTBOT_EMAIL:-}" "${NX_FRESH_PROFILE:-}" | sha256sum)
+  local -a options=("$release" "$NX_DOMAIN" "$NX_HTTPS" "${NX_CERTBOT_EMAIL:-}")
+  if [[ -n "${NX_FRESH_PROFILE:-}" ]]; then options+=("$NX_FRESH_PROFILE"); fi
+  NX_FRESH_ID=$(printf '%s\n' "${options[@]}" | sha256sum)
   NX_FRESH_ID="${NX_FRESH_ID%% *}"
   NX_FRESH_STEP=1
   if [[ -e "$NX_FRESH_DIR" || -L "$NX_FRESH_DIR" ]]; then
@@ -226,11 +150,15 @@ nx_fresh_admit() {
       [[ "$layout" == native && "$NX_OP_SCHEME" == https ]] || nx_fatal 'The completed installation needs operator review.'
       return 0
     fi
-    if [[ "$mode" != precheck ]]; then nx_fresh_conflict "$NX_FRESH_STEP"; fi
+    if [[ "$mode" != precheck || ( "${NX_FRESH_PROFILE:-}" == debian-base && "$NX_FRESH_STEP" == 1 ) ]]; then
+      nx_fresh_conflict "$NX_FRESH_STEP"
+    fi
   else
     [[ "$layout" == fresh ]] || nx_fatal 'The deployment is no longer eligible for a fresh installation. Use status or the reviewed maintenance procedure.'
-    [[ "$mode" != precheck ]] || return 0
     nx_fresh_conflict 0
+    if [[ "$mode" == precheck ]]; then
+      return 0
+    fi
     if nx_has_existing_certificate && [[ "$NX_HTTPS" != existing-cert ]]; then
       nx_fatal 'An existing certificate was found. Review it and use --https=existing-cert to reuse it.'
     fi
@@ -278,6 +206,9 @@ nx_fresh_freeswitch() {
 
 nx_fresh_app() {
   local target="$1" elapsed=0
+  if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
+    nx_base_pg_local_only || nx_fatal 'PostgreSQL must remain confined to loopback before application setup.'
+  fi
   if [[ ! -d "$NX_APP_DIR" ]]; then nx_deploy_app "$target"; fi
   nx_generate_env
   until pg_isready -q -h 127.0.0.1 -p 5432; do

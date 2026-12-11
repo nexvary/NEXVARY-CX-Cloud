@@ -46,6 +46,8 @@ rm -- /srv/nexvary-fixture/composer.json
 rmdir -- /srv/nexvary-fixture
 
 expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test
+expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test --profile=debian-base
+reject 'Unknown installation profile' --dry-run --for=install --domain=pbx.example.test --profile=unknown
 reject 'fully qualified domain name' --dry-run --for=install '--domain=bad host'
 reject 'not valid for this operation' --status --bundle=unused
 mkdir -p /opt/nexvary-cx
@@ -64,6 +66,7 @@ printf 'FREESWITCH_FUSIONPBX=true\n' >> "$app/.env"
 expect 'deployment=managed-pbx' --status
 printf 'APP_URL="http://pbx.example.test"\nFREESWITCH_HOST=127.0.0.1\n' > "$app/.env"
 expect 'deployment=native' --check
+reject 'does not support this native operation' --dry-run --for=install --domain=pbx.example.test --profile=debian-base
 reject 'does not support this native operation' --install --domain=pbx.example.test
 reject 'exact detected revision' --dry-run --for=upgrade "--upgrade-from=$target"
 reject 'explicit private snapshot' --dry-run --for=rollback --snapshot=/tmp/unknown

@@ -241,7 +241,6 @@ case "$operation" in
       fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
     if [[ -v options[profile] ]]; then
       [[ "${options[profile]}" == debian-base ]] || fail 'Unknown installation profile.'
-      [[ "$NX_OP_LAYOUT" == fresh ]] || fail 'The Debian base profile cannot adopt an existing CX or PBX deployment.'
     fi
     if [[ "$NX_OP_LAYOUT" != fresh &&
        ( ! -s /var/lib/nexvary-installer/progress || "$NX_OP_LAYOUT" =~ ^(mixed|container|managed-pbx|fusionpbx)$ ) ]]; then

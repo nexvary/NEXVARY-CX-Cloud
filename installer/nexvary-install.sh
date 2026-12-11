@@ -67,7 +67,7 @@ if [[ "${1:-}" == 'install' ]]; then
 fi
 
 deployment_guard=''
-unset NX_CLEAN_DATABASE NX_FRESH_DIR
+unset NX_CLEAN_DATABASE NX_FRESH_DIR NX_FRESH_PROFILE
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -87,7 +87,10 @@ for arg in "$@"; do
       [[ "$NX_CLEAN_DATABASE" =~ ^nexvary_cx_clean_[a-z0-9_]{1,30}$ ]] || exit 2
       ;;
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
-    --profile=*)       export NX_FRESH_PROFILE="${arg#*=}" ;;
+    --profile=debian-base)
+      [[ ! -v NX_FRESH_PROFILE ]] || { printf 'Supply only one installation profile.\n' >&2; exit 1; }
+      readonly NX_FRESH_PROFILE=debian-base ;;
+    --profile=*)       printf 'Unknown fresh-install profile.\n' >&2; exit 1 ;;
     --help|-h)
       printf "Usage: sudo nexvary install [OPTIONS]\n"
       printf "Fresh install candidates: Debian 12 or Debian 13.8, amd64. See the bundle INSTALL.md.\n"
@@ -99,6 +102,12 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+if [[ -v NX_FRESH_PROFILE && ( "$deployment_guard" != --fresh-only ||
+        "$NX_APP_DIR" != /var/www/nexvary-cx || "$NX_APP_USER" != nexvary ) ]]; then
+  printf 'The Debian base profile requires the standard fresh installation paths.\n' >&2
+  exit 1
+fi
 
 # ── Load modules ──────────────────────────────────────────────────────────────
 # shellcheck source=installer/lib/ui.sh
@@ -143,8 +152,6 @@ if [[ -n "$deployment_guard" ]]; then
     [[ -f "$INSTALLER_DIR/RELEASE" && "${NX_RELEASE_COMMIT:-}" =~ ^[0-9a-f]{40}$ &&
        -z "${NX_INSTALL_REF:-}${NX_UPGRADE_FROM:-}${NX_CLEAN_DATABASE:-}${NX_FS_SKIP:-}" ]] ||
       nx_fatal "Fresh installation requires the fixed release from the verified bundle."
-    [[ -z "${NX_FRESH_PROFILE:-}" || "${NX_FRESH_PROFILE:-}" == debian-base ]] ||
-      nx_fatal "Unknown fresh-install profile."
     nx_op_domain "${NX_DOMAIN:-}" || nx_fatal "Supply a valid fully qualified domain name."
     [[ "${NX_HTTPS:-}" =~ ^(self|certbot|existing-cert)$ ]] || nx_fatal "Select a supported HTTPS mode."
     readonly NX_FRESH_DIR=/var/lib/nexvary-installer

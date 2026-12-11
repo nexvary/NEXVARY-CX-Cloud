@@ -147,11 +147,13 @@ jobs:
             installer/nexvary-bootstrap.sh \
             installer/generate-bootstrap.sh \
             installer/lib/fresh.sh \
+            installer/lib/debian-base.sh \
             installer/lib/fresh-apt.sh \
             installer/tests/test-trixie-plan.sh \
             installer/tests/test-native-owner.sh \
             installer/tests/test-bootstrap.sh \
             installer/tests/test-fresh-installer.sh \
+            installer/tests/test-debian-base-native.sh \
             installer/nexvary-install.sh \
             installer/lib/ui.sh \
             installer/lib/detect.sh \

@@ -43,6 +43,15 @@ TLS, add `--https=certbot --certbot-email=operator@example.com` and ensure publi
 A/AAAA records point to the host and TCP/80 reaches it. For an existing valid
 Let's Encrypt certificate at the standard path, pass `--https=existing-cert`.
 
+The optional `--profile=debian-base` install flag admits existing package-default
+Nginx, PHP-FPM 8.3, PostgreSQL 16/main and Redis. The profile refuses custom
+configuration, additional PostgreSQL databases or roles, Redis data and
+existing CX or PBX state. It requires the stock locale and UTC PostgreSQL
+baseline and refuses a package plan that upgrades or removes installed
+packages. Before application setup it verifies PostgreSQL on both loopback
+addresses and retains a root-only local configuration copy for retries.
+Keep the same profile on retries.
+
 ## Inspect, retry, or maintain
 
 ```bash

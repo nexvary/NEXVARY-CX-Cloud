@@ -338,7 +338,8 @@ jobs:
       - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
           test ! -e bundle/docs/DEVELOPMENT-LOG.md
-          for required in install-cx.sh installer/lib/operations.sh installer/lib/fresh.sh installer/lib/fresh-apt.sh installer/generate-bootstrap.sh \
+          for required in install-cx.sh installer/lib/operations.sh installer/lib/fresh.sh installer/lib/fresh-apt.sh \
+            installer/lib/debian-base.sh installer/tests/test-debian-base-native.sh installer/generate-bootstrap.sh \
             installer/nexvary-bootstrap.sh installer/RELEASE RELEASE-MANIFEST.json \
             docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md docs/OPEN_SOURCE_COMPONENTS.md \
             docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md scripts/qa-pre-installation.mjs \

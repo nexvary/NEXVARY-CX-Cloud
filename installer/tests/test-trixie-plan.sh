@@ -26,13 +26,24 @@ nx_fs_download_verified() { printf 'fixture\n' > "$3"; }
 nx_native_apt() {
   printf '%s\n' "$*" >> "$scratch/apt-calls"
   if [[ "${FAIL_SIMULATION:-}" == yes && "$1" == -s ]]; then return 1; fi
+  if [[ "$1" == -s && -n "${SIMULATED_ACTION:-}" ]]; then printf '%s\n' "$SIMULATED_ACTION"; fi
+  return 0
 }
 if (FAIL_SIMULATION=yes nx_native_preflight_packages) > "$scratch/stdout" 2>&1; then exit 1; fi
 grep -Fq 'cannot resolve the full package plan' "$scratch/stdout"
 if grep -Fq -- --download-only "$scratch/apt-calls"; then exit 1; fi
 
+for action in 'Inst libpq5 [16.0] (17.0 Test)' 'Remv nginx [1.26]'; do
+  if (SIMULATED_ACTION="$action" nx_native_preflight_packages) > "$scratch/stdout" 2>&1; then exit 1; fi
+  grep -Fq 'upgrade or remove an existing package' "$scratch/stdout"
+  if grep -Fq -- --download-only "$scratch/apt-calls"; then exit 1; fi
+done
+
 nx_native_preflight_packages
 grep -Fq -- --download-only "$scratch/apt-calls"
+if (SIMULATED_ACTION='Inst new-package (1.0 Test)' nx_native_install_packages) > "$scratch/stdout" 2>&1; then exit 1; fi
+grep -Fq 'package plan changed after preflight' "$scratch/stdout"
+if grep -Fq -- --no-download "$scratch/apt-calls"; then exit 1; fi
 grep -Fxq -- '-q -o APT::Update::Error-Mode=any update' "$scratch/apt-calls"
 sources="$NX_PREFLIGHT_DIR/apt/debian.list"
 grep -Fq 'debian trixie main' "$sources"
