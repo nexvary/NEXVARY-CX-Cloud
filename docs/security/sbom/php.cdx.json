@@ -238,11 +238,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:composer/guzzlehttp/guzzle@7.17.0",
+      "bom-ref": "pkg:composer/guzzlehttp/guzzle@7.18.0",
       "type": "library",
       "name": "guzzlehttp/guzzle",
-      "version": "7.17.0",
-      "purl": "pkg:composer/guzzlehttp/guzzle@7.17.0",
+      "version": "7.18.0",
+      "purl": "pkg:composer/guzzlehttp/guzzle@7.18.0",
       "licenses": [
         {
           "license": {
@@ -266,11 +266,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:composer/guzzlehttp/psr7@2.13.6",
+      "bom-ref": "pkg:composer/guzzlehttp/psr7@2.13.7",
       "type": "library",
       "name": "guzzlehttp/psr7",
-      "version": "2.13.6",
-      "purl": "pkg:composer/guzzlehttp/psr7@2.13.6",
+      "version": "2.13.7",
+      "purl": "pkg:composer/guzzlehttp/psr7@2.13.7",
       "licenses": [
         {
           "license": {
@@ -308,11 +308,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:composer/laravel/framework@v12.74.0",
+      "bom-ref": "pkg:composer/laravel/framework@v12.77.0",
       "type": "library",
       "name": "laravel/framework",
-      "version": "v12.74.0",
-      "purl": "pkg:composer/laravel/framework@v12.74.0",
+      "version": "v12.77.0",
+      "purl": "pkg:composer/laravel/framework@v12.77.0",
       "licenses": [
         {
           "license": {
@@ -378,11 +378,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:composer/league/commonmark@2.10.7",
+      "bom-ref": "pkg:composer/league/commonmark@2.10.12",
       "type": "library",
       "name": "league/commonmark",
-      "version": "2.10.7",
-      "purl": "pkg:composer/league/commonmark@2.10.7",
+      "version": "2.10.12",
+      "purl": "pkg:composer/league/commonmark@2.10.12",
       "licenses": [
         {
           "license": {
@@ -504,11 +504,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:composer/nesbot/carbon@3.15.1",
+      "bom-ref": "pkg:composer/nesbot/carbon@3.15.2",
       "type": "library",
       "name": "nesbot/carbon",
-      "version": "3.15.1",
-      "purl": "pkg:composer/nesbot/carbon@3.15.1",
+      "version": "3.15.2",
+      "purl": "pkg:composer/nesbot/carbon@3.15.2",
       "licenses": [
         {
           "license": {
@@ -650,11 +650,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:composer/predis/predis@v2.4.1",
+      "bom-ref": "pkg:composer/predis/predis@v3.8.0",
       "type": "library",
       "name": "predis/predis",
-      "version": "v2.4.1",
-      "purl": "pkg:composer/predis/predis@v2.4.1",
+      "version": "v3.8.0",
+      "purl": "pkg:composer/predis/predis@v3.8.0",
       "licenses": [
         {
           "license": {
@@ -1372,11 +1372,11 @@
         "pkg:composer/barryvdh/laravel-dompdf@v3.1.2",
         "pkg:composer/defuse/php-encryption@v2.4.0",
         "pkg:composer/inertiajs/inertia-laravel@v2.0.28",
-        "pkg:composer/laravel/framework@v12.74.0",
+        "pkg:composer/laravel/framework@v12.77.0",
         "pkg:composer/laravel/sanctum@v4.5.0",
         "pkg:composer/laravel/tinker@v2.11.1",
         "pkg:composer/pragmarx/google2fa@v8.0.3",
-        "pkg:composer/predis/predis@v2.4.1",
+        "pkg:composer/predis/predis@v3.8.0",
         "pkg:composer/spatie/laravel-activitylog@4.12.3",
         "pkg:composer/spatie/laravel-permission@6.25.0",
         "pkg:composer/symfony/http-kernel@v7.4.24",
@@ -1468,10 +1468,10 @@
       ]
     },
     {
-      "ref": "pkg:composer/guzzlehttp/guzzle@7.17.0",
+      "ref": "pkg:composer/guzzlehttp/guzzle@7.18.0",
       "dependsOn": [
         "pkg:composer/guzzlehttp/promises@2.6.2",
-        "pkg:composer/guzzlehttp/psr7@2.13.6",
+        "pkg:composer/guzzlehttp/psr7@2.13.7",
         "pkg:composer/psr/http-client@1.0.3",
         "pkg:composer/symfony/deprecation-contracts@v3.8.1",
         "pkg:composer/symfony/polyfill-php80@v1.43.0"
@@ -1484,7 +1484,7 @@
       ]
     },
     {
-      "ref": "pkg:composer/guzzlehttp/psr7@2.13.6",
+      "ref": "pkg:composer/guzzlehttp/psr7@2.13.7",
       "dependsOn": [
         "pkg:composer/psr/http-factory@1.1.0",
         "pkg:composer/psr/http-message@2.0",
@@ -1502,28 +1502,28 @@
     {
       "ref": "pkg:composer/inertiajs/inertia-laravel@v2.0.28",
       "dependsOn": [
-        "pkg:composer/laravel/framework@v12.74.0",
+        "pkg:composer/laravel/framework@v12.77.0",
         "pkg:composer/symfony/console@v7.4.23"
       ]
     },
     {
-      "ref": "pkg:composer/laravel/framework@v12.74.0",
+      "ref": "pkg:composer/laravel/framework@v12.77.0",
       "dependsOn": [
         "pkg:composer/brick/math@0.14.8",
         "pkg:composer/doctrine/inflector@2.1.1",
         "pkg:composer/dragonmantank/cron-expression@v3.6.1",
         "pkg:composer/egulias/email-validator@4.0.4",
         "pkg:composer/fruitcake/php-cors@v1.4.0",
-        "pkg:composer/guzzlehttp/guzzle@7.17.0",
+        "pkg:composer/guzzlehttp/guzzle@7.18.0",
         "pkg:composer/guzzlehttp/uri-template@v1.0.11",
         "pkg:composer/laravel/prompts@v0.3.27",
         "pkg:composer/laravel/serializable-closure@v2.2.0",
-        "pkg:composer/league/commonmark@2.10.7",
+        "pkg:composer/league/commonmark@2.10.12",
         "pkg:composer/league/flysystem-local@3.35.3",
         "pkg:composer/league/flysystem@3.36.0",
         "pkg:composer/league/uri@7.10.0",
         "pkg:composer/monolog/monolog@3.13.0",
-        "pkg:composer/nesbot/carbon@3.15.1",
+        "pkg:composer/nesbot/carbon@3.15.2",
         "pkg:composer/nunomaduro/termwind@v2.4.1",
         "pkg:composer/psr/container@2.0.2",
         "pkg:composer/psr/log@3.0.2",
@@ -1572,7 +1572,7 @@
       ]
     },
     {
-      "ref": "pkg:composer/league/commonmark@2.10.7",
+      "ref": "pkg:composer/league/commonmark@2.10.12",
       "dependsOn": [
         "pkg:composer/league/config@v1.2.0",
         "pkg:composer/psr/event-dispatcher@1.0.0",
@@ -1629,7 +1629,7 @@
       ]
     },
     {
-      "ref": "pkg:composer/nesbot/carbon@3.15.1",
+      "ref": "pkg:composer/nesbot/carbon@3.15.2",
       "dependsOn": [
         "pkg:composer/carbonphp/carbon-doctrine-types@3.2.1",
         "pkg:composer/psr/clock@1.0.0",
@@ -1678,8 +1678,10 @@
       ]
     },
     {
-      "ref": "pkg:composer/predis/predis@v2.4.1",
-      "dependsOn": []
+      "ref": "pkg:composer/predis/predis@v3.8.0",
+      "dependsOn": [
+        "pkg:composer/psr/http-message@2.0"
+      ]
     },
     {
       "ref": "pkg:composer/psr/clock@1.0.0",
