@@ -52,7 +52,19 @@ command() {
   builtin command "$@"
 }
 apt-get() {
-  [[ "${APT_FAILURE:-}" != 1 ]]
+  [[ "${APT_FAILURE:-}" != 1 ]] || return 1
+  case " $* " in
+    *' -s '*)
+      case "${APT_PLAN:-}" in
+        upgrade) printf '%s\n' 'Inst dependency [1.0] (2.0 Debian:stable [amd64])' ;;
+        remove) printf '%s\n' 'Remv dependency [1.0]' ;;
+        stable) printf '%s\n' 'Inst git (1.0 Debian:stable [amd64])' ;;
+        drift)
+          if [[ -e "$APT_DOWNLOADED" ]]; then printf '%s\n' 'Inst another (1.0 Debian:stable [amd64])'; fi ;;
+      esac ;;
+    *' --download-only '*) : > "$APT_DOWNLOADED" ;;
+    *' --no-download '*) : > "$APT_APPLIED" ;;
+  esac
 }
 export -f curl command apt-get
 
@@ -82,6 +94,15 @@ assert_rejected 'Archive SHA-256 differs' bash "$fixture/bootstrap"
 generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
 assert_rejected 'Archive download failed' env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
 assert_rejected 'signed Debian APT metadata failed' env MISSING_GIT=1 APT_FAILURE=1 bash "$fixture/bootstrap"
+export APT_DOWNLOADED="$fixture/apt-downloaded" APT_APPLIED="$fixture/apt-applied"
+for apt_plan in upgrade remove; do
+  assert_rejected 'would upgrade or remove an existing package' \
+    env MISSING_GIT=1 APT_PLAN="$apt_plan" bash "$fixture/bootstrap"
+  [[ ! -e "$APT_DOWNLOADED" && ! -e "$APT_APPLIED" ]]
+done
+assert_rejected 'package plan changed after download' \
+  env MISSING_GIT=1 APT_PLAN=drift bash "$fixture/bootstrap"
+[[ -e "$APT_DOWNLOADED" && ! -e "$APT_APPLIED" ]]
 [[ ! -e /usr/local/bin/nexvary ]]
 
 printf '%040d\n' 2 > "$tree/installer/RELEASE"
@@ -109,7 +130,9 @@ generated "$BOOTSTRAP_FIXTURE_ARCHIVE"
   flock -n 8
   assert_rejected 'Another bootstrap is active' bash "$fixture/bootstrap"
 )
-bash "$fixture/bootstrap"
+rm -- "$APT_DOWNLOADED"
+env MISSING_GIT=1 APT_PLAN=stable bash "$fixture/bootstrap"
+[[ -e "$APT_DOWNLOADED" && -e "$APT_APPLIED" ]]
 env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
 nexvary install --help | grep -F 'install --domain=FQDN'
 nexvary install --help | grep -Fx 'wrapper_path=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin'

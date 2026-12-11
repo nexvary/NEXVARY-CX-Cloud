@@ -62,7 +62,8 @@ main() (
 
   install_base_tools() {
     local apt_root="$stage/prerequisites"
-    local -a packages=() apt_options
+    local plan="$stage/base-tools-plan" apply_plan="$stage/base-tools-apply-plan"
+    local -a packages=() apt_options install_options
     command -v git >/dev/null || packages+=(git)
     command -v ss >/dev/null || packages+=(iproute2)
     command -v openssl >/dev/null || packages+=(openssl)
@@ -79,14 +80,26 @@ SOURCES
     apt_options=(-o "Dir::Etc::sourcelist=$apt_root/debian.list" -o Dir::Etc::sourceparts=-
       -o "Dir::State::lists=$apt_root/lists" -o "Dir::Cache::archives=$apt_root/archives"
       -o APT::Get::List-Cleanup=0 -o Acquire::Retries=2)
+    install_options=(--no-upgrade --no-install-recommends --no-remove install "${packages[@]}")
+    local LC_ALL=C
+    export LC_ALL
     export DEBIAN_FRONTEND=noninteractive
     apt-get "${apt_options[@]}" -qq -o APT::Update::Error-Mode=any update >/dev/null 2>&1 ||
       fail 'Base tools: signed Debian APT metadata failed. Check repository access and the clock.'
-    apt-get "${apt_options[@]}" -qq -y --download-only --no-install-recommends --no-remove \
-      install "${packages[@]}" >/dev/null 2>&1 ||
+    check_base_tools_plan() {
+      apt-get "${apt_options[@]}" -s "${install_options[@]}" > "$1" 2>&1 ||
+        fail 'Base tools: Debian could not resolve the required tooling.'
+      if grep -Eq '^((Remv|Purg) |Inst [^ ]+ \[)' "$1"; then
+        fail 'Base tools: the package plan would upgrade or remove an existing package.'
+      fi
+    }
+    check_base_tools_plan "$plan"
+    apt-get "${apt_options[@]}" -qq -y --download-only "${install_options[@]}" >/dev/null 2>&1 ||
       fail 'Base tools: Debian could not resolve or download the required tooling.'
-    apt-get "${apt_options[@]}" -qq -y --no-download --no-install-recommends --no-remove \
-      install "${packages[@]}" >/dev/null 2>&1 ||
+    check_base_tools_plan "$apply_plan"
+    cmp -s <(awk '/^(Inst|Conf) /' "$plan") <(awk '/^(Inst|Conf) /' "$apply_plan") ||
+      fail 'Base tools: the package plan changed after download. Review it before retrying.'
+    apt-get "${apt_options[@]}" -qq -y --no-download "${install_options[@]}" >/dev/null 2>&1 ||
       fail 'Base tools: the verified Debian tool packages could not be installed. Review dpkg.'
   }
 

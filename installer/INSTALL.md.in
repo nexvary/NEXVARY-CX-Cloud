@@ -14,10 +14,11 @@ relevant disk-backed filesystems. FreeSWITCH uses one compiler worker on the
 two-GB profile. See the acceptance record for each suite's qualification status.
 The base image needs `curl`, Python 3 or `jq`, the system CA bundle and `sudo`.
 After verifying the release, bootstrap acquires any missing Git, iproute2 or
-OpenSSL tooling from signed metadata for the detected Debian suite. The install command
-resolves and downloads the signed package plan before application package
-changes. Admission rejects existing shared web, PBX and database services or
-configuration, and requires a resolvable hostname.
+OpenSSL tooling from signed metadata for the detected Debian suite. Bootstrap
+and the install command resolve and download their package plans before applying
+them. Both require an unchanged plan that preserves installed package versions.
+Admission rejects existing shared web, PBX and database services or configuration
+by default, and requires a resolvable hostname.
 
 Use a private lab URL and name pending approval. Set `NEXVARY_BOOTSTRAP_SHA256`
 from the independently trusted lab build record.

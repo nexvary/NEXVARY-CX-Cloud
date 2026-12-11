@@ -286,6 +286,17 @@ jobs:
           cd ../bundle
           sha256sum --check --strict --quiet SHA256SUMS
 
+      - name: Fetch Debian verification images
+        run: |
+          for image in debian:bookworm debian:trixie debian:13.8; do
+            docker image inspect "$image" >/dev/null 2>&1 && continue
+            for attempt in 1 2 3 4 5; do
+              if docker pull "$image"; then break; fi
+              if (( attempt == 5 )); then exit 1; fi
+              sleep "$((attempt * 3))"
+            done
+          done
+
       - name: Run SHA contract tests in Debian 12 container
         run: |
           COMMIT_SHA="${{ needs.bundle.outputs.commit_sha }}"
