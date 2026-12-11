@@ -314,7 +314,7 @@ if [[ "$operation" =~ ^(repair|backup|rollback)$ ]]; then
 fi
 # Select the standard deployment paths and explicit release options.
 unset NX_APP_DIR NX_APP_USER NX_RELEASE_COMMIT NX_INSTALL_REF NX_DOMAIN NX_HTTPS NX_UPGRADE_FROM \
-  NX_FS_SKIP NX_CERTBOT_EMAIL NX_YES NX_EXISTING_APP_DIR
+  NX_FS_SKIP NX_CERTBOT_EMAIL NX_YES NX_EXISTING_APP_DIR NX_FRESH_PROFILE
 case "$operation" in
   install)
     install_args=(--fresh-only "--domain=$domain" "--https=$tls")
