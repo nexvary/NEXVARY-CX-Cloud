@@ -13,9 +13,10 @@ PR #10 was open and draft.
 
 The deployment runbook identifies the existing domain as `cx.erthi.org`, which
 has an address in the local DNS lookup. These rehearsals use isolated names.
-**BLOCKED** until clean installation, restart, SIP/RTP/CDR and the approved
-official GitHub artifact are demonstrated at the applicable revisions.
-Production installation and publication of release assets require separate approval.
+Clean lab acceptance passed on Debian 12.15 and 13.8 for `adcc4ba` and the
+exact archive recorded below. Public two-command delivery remains **BLOCKED**
+pending approval, publication and an official GitHub download rehearsal.
+Production installation and release publication require separate approval.
 
 | Item | Debian 12 Bookworm amd64 | Debian 13.8 Trixie amd64 |
 | --- | --- | --- |
@@ -327,7 +328,7 @@ The ongoing normal unit reported `MemoryMax=infinity` and
 `EffectiveMemoryMax=2069012480` bytes. Its full install, reboot and call
 remain separate from the recovered `323c3fc` run above.
 
-### Acceptance checkpoint, 2026-12-11 UTC
+### Checkpoint before the fixed archive finished, 2026-12-11 UTC
 
 | Gate | Debian 13.8 `323c3fc`, with recovery | Debian 13.8 `adcc4ba`, fresh | Debian 12.15 `323c3fc` archive |
 | --- | --- | --- | --- |
@@ -431,3 +432,39 @@ commit. Gitleaks reported no findings in the unpacked archive. GitHub
 returned HTTP 404 for the proposed release. Publishing the
 pinned assets, distributing the separately approved bootstrap digest and
 repeating the two commands against the official download remain required.
+
+### Clean native acceptance result for both Debian suites
+
+The fixed Debian 12.15 guest completed its first attempt with an exit status
+of zero at 06:38:12 UTC on December 11, without operator recovery or a change
+to the installer input. The exact archive and bootstrap were the ones listed
+for `adcc4ba` above. The build installed FreeSWITCH 1.10.11 and moved through
+authenticated ESL, verified modules, application migrations, local HTTPS and
+services. FreeSWITCH readiness completed 8,085.8 seconds after the phase
+started. The sampled cgroup peak was 1,588,310,016 bytes and peak additional
+guest disk usage was 498,049,024 bytes. The Bookworm kernel did not expose a
+resettable cgroup peak counter, so the memory figure is a sampled peak.
+
+| Check | Debian 12.15 Bookworm | Debian 13.8 Trixie |
+| --- | --- | --- |
+| Clean QEMU guest | amd64, systemd, 2 vCPUs, 2 GiB, 60 GiB, no swap | amd64, systemd, 2 vCPUs, 2 GiB, 60 GiB, no swap |
+| Bootstrap and admission | Exact bootstrap twice, incorrect digest, modified file, both locks and 1 GiB fault | Same |
+| Clean install and services | First attempt, FreeSWITCH 1.10.11, PHP-FPM 8.3.37, PostgreSQL 16.16, Redis 7.0.15, Nginx 1.22.1, queue and scheduler | First attempt, FreeSWITCH 1.10.11, PHP-FPM 8.3.37, PostgreSQL 16.16, Redis 8.0.2, Nginx 1.26.3, queue and scheduler |
+| HTTPS, database and real reboot | Trusted local TLS, migrations and authenticated ESL recovered after boot and passed diagnostics | Same |
+| Initial owner | `nexvary.com` logged in over HTTPS, enrolled MFA and resisted profile/API identity changes. Delivery once, no plaintext in checked logs, same hash after repeat install. | Same, with a different generated credential. A restricted comparison disclosed neither password nor fingerprint. |
+| SIP, RTP and tenant ownership | Both extensions registered and the first two-leg call increased incoming/outgoing RTP by 133/133 and 131/131 packets. Its CDR matched `a254f76b-ac54-45f3-b208-65b295bb708a` in `ci-tenant-a`, with seven billable seconds. | First call increased 122/121 and 124/124 packets and matched `ecdd525e-4580-4bad-9942-44361d4e369c` in `ci-tenant-a`, with five billable seconds. |
+
+The Bookworm follow-up rejected a registration using tenant A's credentials
+against the same extension number in tenant B with SIP 403. Both tenants
+registered using their own credentials and bridged real two-leg calls with
+positive incoming and outgoing RTP deltas. Their switch UUIDs matched single
+application CDRs: `78e0095c-801d-43e7-aadd-1e91e3a77287` in `ci-tenant-a`
+with six billable seconds, and `f9bf63ca-b710-44a5-9e35-25cffec99bbb` in
+`ci-tenant-b` with seven. This parallels the Trixie tenant-isolation evidence.
+
+Both clean runs qualify the same installer archive and exact application
+revision with the private lab download and Git mirror. The earlier `323c3fc`
+Trixie result required recovery and the `323c3fc` Bookworm run failed the ESL
+deadline. The public two-command gate still requires the owner-approved
+GitHub release assets and actual official HTTPS download verification. The
+local self-signed TLS checks do not qualify public ACME or production.

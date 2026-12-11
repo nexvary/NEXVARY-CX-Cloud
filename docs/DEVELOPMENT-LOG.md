@@ -1218,3 +1218,18 @@ with PostgreSQL 16 online. The pinned application's owner, tenant and CDR
 feature tests passed 19 tests and 169 assertions after correcting the
 disposable fixture's cache and environment setup. Reclaimed lab disk space
 with a verified lossless compaction of the inactive recovery overlay.
+
+## 2026-12-11 — Both clean native Debian runs passed
+
+Debian 12.15 completed the exact `adcc4ba` archive on its first attempt.
+FreeSWITCH 1.10.11 passed the corrected ESL readiness, followed by application
+migrations, HTTPS, services and verification. A new guest boot ID, repeat
+installation, one-time owner delivery and tenant-scoped SIP/RTP/CDR checks
+all passed. The two clean guests generated distinct `nexvary.com` credentials
+without recording either plaintext value. Earlier `323c3fc` recovery and
+failure results remain in the acceptance history.
+
+The locally prepared publisher bootstrap and archive retain their original
+reviewed SHA-256 values. Public delivery remains **BLOCKED** awaiting approval
+to publish the pinned GitHub assets and verify both commands against their
+official download. [Clean qualification and release gate](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#clean-native-acceptance-result-for-both-debian-suites)
