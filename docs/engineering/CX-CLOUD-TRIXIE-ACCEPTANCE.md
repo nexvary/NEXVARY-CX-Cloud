@@ -619,3 +619,57 @@ Full native application installation and production qualification remain
 **BLOCKED** pending full acceptance of this candidate, read-only host admission
 and validation of the final GitHub Release distribution. This archive is an
 Actions artifact. No release or final production commands were issued.
+
+## Public base-profile rehearsal at `3a16dec`
+
+GitHub Actions built the archive from `3a16decf6a8044c45d12191536f565482bd17df1`.
+The ZIP digest, archive SHA-256, exact `installer/RELEASE`, Git tree, all 179
+file checksums and the executable wrapper passed verification. The packaged
+installer files match their Git blobs. CI, the security audit and secret
+scanning passed for this source revision. The installer matrix result from
+`e2e4d9e` still applies to the identical installer code.
+[Build and archive verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48875840639)
+[CI and security audit](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48867891525)
+[Secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48867891609)
+
+The four checked assets were published under `1.0.0-rc.3a16dec` as a prerelease.
+The tag resolves to the source commit and the latest release remained
+`cx-managed-3016b55`.
+
+| Asset | SHA-256 |
+| --- | --- |
+| `nexvary-cx-1.0.0-rc.3a16dec.tar.gz` | `eae1d5848917fc8668800271a3dac8330434db1945b42cc2d73ec1ada1affcc1` |
+| `nexvary-cx-1.0.0-rc.3a16dec.tar.gz.sha256` | `131dfef7f246a6cbd42ee9ed2109613032f9dd79b5f4b75cc22de89572355ba0` |
+| `bootstrap-3a16dec.sh` | `1292b5827642cb159ce631c060edfcd3e3d9789d08e0c4633c791466710a499c` |
+| `bootstrap-3a16dec.sh.sha256` | `93f3843f007f94c6d1b75d05a2ab32d847475abd5d980a6339a979260a3506c0` |
+
+An isolated amd64 Debian 13.8 systemd guest with two vCPUs, 2 GiB of RAM and
+a 60 GiB virtual disk received HTTP 200 for the release page and all four
+public assets. It matched their bytes and rejected a wrong bootstrap digest,
+modified bootstrap bytes and a concurrent bootstrap. Two normal bootstrap
+runs retained a byte-identical wrapper and verified the pinned archive and
+its internal files. The guest used a disposable overlay of the previous
+stock-service fixture. The earlier bootstrap and an empty Redis persistence
+file from that fixture were kept separately inside the overlay. No CX
+application was present when the rehearsal began.
+[Public prerelease and assets](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.3a16dec)
+
+The first full-install attempt stopped before package installation because
+root's `sudo` stripped the configured lab proxy variables. With a lab-only
+sudoers rule to preserve those variables, the public GitHub source fetch,
+signed APT preflight, dependencies and PostgreSQL installation completed.
+The unchanged installer then started building FreeSWITCH 1.10.11 with one
+worker on the 2 GiB guest. A full-install result requires the remaining
+stages and post-reboot checks to finish.
+
+The Windows device resolved `cx.erthi.org` to `13.39.252.158` and received
+HTTP 200. Connection to TCP 443 failed. Read-only SSH could not authenticate
+without interaction, and the AWS CLI session had expired. The production OS,
+resources, service inventory, bindings and application state remain unchecked
+from inside the host. No installer, service or configuration changes were
+made on `cx`. No AWS or DNS resources were created or changed.
+
+The owner deferred the gateway and external carrier tests to a separate
+manual run after installation. No external call or provider credential was
+used in this rehearsal. Public stable `1.0.0` and production install commands
+remain gated.
