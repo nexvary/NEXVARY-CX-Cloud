@@ -53,9 +53,9 @@ nx_native_preflight_packages() {
   local -a packages
   mapfile -t packages < <(nx_native_package_plan)
   nx_native_prepare_apt
-  nx_native_apt -s --no-install-recommends --no-remove install "${packages[@]}" > "$NX_PREFLIGHT_DIR/apt-plan" 2>&1 ||
+  nx_native_apt -s --no-upgrade --no-install-recommends --no-remove install "${packages[@]}" > "$NX_PREFLIGHT_DIR/apt-plan" 2>&1 ||
     { tail -30 "$NX_PREFLIGHT_DIR/apt-plan"; nx_fatal 'The signed Debian repositories cannot resolve the full package plan.'; }
-  nx_native_apt -y -q --download-only --no-install-recommends --no-remove install "${packages[@]}" ||
+  nx_native_apt -y -q --download-only --no-upgrade --no-install-recommends --no-remove install "${packages[@]}" ||
     nx_fatal 'Unable to download the full Debian package plan. No application packages have been changed.'
   nx_fs_download_verified "https://getcomposer.org/download/$NX_FRESH_COMPOSER_VERSION/composer.phar" \
     "$NX_FRESH_COMPOSER_SHA256" "$NX_PREFLIGHT_DIR/composer.phar" ||
@@ -65,7 +65,7 @@ nx_native_preflight_packages() {
 nx_native_install_packages() {
   local -a packages
   mapfile -t packages < <(nx_native_package_plan)
-  nx_native_apt -y -q --no-download --no-install-recommends --no-remove install "${packages[@]}"
+  nx_native_apt -y -q --no-download --no-upgrade --no-install-recommends --no-remove install "${packages[@]}"
   local staged_composer
   staged_composer=$(mktemp /usr/local/bin/.nexvary-composer.XXXXXX)
   install -m 0755 "$NX_PREFLIGHT_DIR/composer.phar" "$staged_composer"

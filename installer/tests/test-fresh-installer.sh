@@ -39,6 +39,20 @@ ss() { printf 'udp UNCONN 0 0 127.0.0.1:5060 0.0.0.0:* users:(("other",pid=42,fd
 reject 'Conflicting listener(s), protocol and port: udp 5060' nx_fresh_conflict 0
 ss() { printf 'tcp LISTEN 0 50 127.0.0.1:80 0.0.0.0:* users:(("nginx",pid=42,fd=4))\n'; }
 nx_fresh_conflict 1
+NX_FRESH_PROFILE=debian-base
+NX_BASE_PROFILE_CHECKED=no
+nx_fresh_debian_base_check() { NX_BASE_PROFILE_CHECKED=yes; }
+ss() {
+  printf '%s\n' \
+    'tcp LISTEN 0 50 127.0.0.1:80 0.0.0.0:* users:(("nginx",pid=42,fd=4))' \
+    'tcp LISTEN 0 128 0.0.0.0:5432 0.0.0.0:* users:(("postgres",pid=42,fd=4))'
+}
+nx_fresh_conflict 0
+[[ "$NX_BASE_PROFILE_CHECKED" == yes ]]
+NX_BASE_PROFILE_CHECKED=no
+ss() { printf 'tcp LISTEN 0 50 127.0.0.1:80 0.0.0.0:* users:(("custom",pid=42,fd=4))\n'; }
+reject 'Conflicting listener(s), protocol and port: tcp 80' nx_fresh_conflict 0
+NX_FRESH_PROFILE=''
 nx_fresh_platform() { :; }
 systemctl() { printf 'running\n'; }
 nproc() { printf '1\n'; }

@@ -5,7 +5,7 @@ umask 077
 usage() {
   cat <<'HELP'
 NEXVARY CX Cloud — native installation and maintenance
-  install --domain=FQDN [--https=self|certbot|existing-cert] [--certbot-email=EMAIL]
+  install --domain=FQDN [--https=self|certbot|existing-cert] [--profile=debian-base] [--certbot-email=EMAIL]
   status | diagnose [--ca-file=FILE]
   --check | --status | --verify [--ca-file=FILE]
   --dry-run [--for=install|upgrade|repair|backup|rollback] [operation options]
@@ -79,7 +79,7 @@ case "$operation" in
   '') [[ "$mode" == --dry-run ]] || fail 'Missing operation.'; allowed='' ;;
   check|status) allowed='' ;;
   verify|diagnose|repair) allowed='ca-file' ;;
-  install) allowed='domain https certbot-email' ;;
+    install) allowed='domain https certbot-email profile' ;;
   upgrade) allowed='bundle upgrade-from sha256 manifest signature' ;;
   backup) allowed='recovery-key output-dir' ;;
   rollback) allowed='snapshot' ;;
@@ -239,6 +239,10 @@ case "$operation" in
     fi
     [[ "$fresh_platform_supported" == yes ]] ||
       fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
+    if [[ -v options[profile] ]]; then
+      [[ "${options[profile]}" == debian-base ]] || fail 'Unknown installation profile.'
+      [[ "$NX_OP_LAYOUT" == fresh ]] || fail 'The Debian base profile cannot adopt an existing CX or PBX deployment.'
+    fi
     if [[ "$NX_OP_LAYOUT" != fresh &&
        ( ! -s /var/lib/nexvary-installer/progress || "$NX_OP_LAYOUT" =~ ^(mixed|container|managed-pbx|fusionpbx)$ ) ]]; then
       fail 'The detected deployment does not support this native operation. Use status and follow the maintenance runbook.'
@@ -314,6 +318,7 @@ unset NX_APP_DIR NX_APP_USER NX_RELEASE_COMMIT NX_INSTALL_REF NX_DOMAIN NX_HTTPS
 case "$operation" in
   install)
     install_args=(--fresh-only "--domain=$domain" "--https=$tls")
+    if [[ -v options[profile] ]]; then install_args+=("--profile=${options[profile]}"); fi
     if [[ -v options[certbot-email] ]]; then install_args+=("--certbot-email=${options[certbot-email]}"); fi
     exec bash "$directory/INSTALL-NEXVARY.sh" "${install_args[@]}" ;;
   upgrade) exec bash "$directory/UPDATE-NEXVARY.sh" "${update_args[@]}" ;;
