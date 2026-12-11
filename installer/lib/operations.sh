@@ -190,12 +190,12 @@ PHP
 
 nx_op_sofia() (
   umask 077
-  local profile password output
+  local cli_profile password output
   password=$(nx_op_env_value FREESWITCH_ESL_PASSWORD /etc/nexvary/freeswitch.conf)
   [[ "$password" =~ ^[0-9a-f]{48}$ ]] || return 1
-  profile=$(mktemp -d) || return 1
-  trap 'rm -rf -- "$profile"' EXIT
-  printf '[default]\nhost => 127.0.0.1\nport => 8021\npassword => %s\n' "$password" > "$profile/.fs_cli_conf"
-  output=$(timeout 8 env "HOME=$profile" fs_cli -x 'sofia status' 2>/dev/null) || return 1
+  cli_profile=$(mktemp -d) || return 1
+  trap 'rm -rf -- "$cli_profile"' EXIT
+  printf '[default]\nhost => 127.0.0.1\nport => 8021\npassword => %s\n' "$password" > "$cli_profile/.fs_cli_conf"
+  output=$(timeout 8 env "HOME=$cli_profile" fs_cli -x 'sofia status' 2>/dev/null) || return 1
   awk '$1 == "internal" && $2 == "profile" && $4 == "RUNNING" {running=1} END {exit !running}' <<< "$output"
 )

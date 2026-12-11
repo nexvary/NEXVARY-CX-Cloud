@@ -146,7 +146,10 @@ printf '#!/usr/bin/env bash\n[[ "$*" == "-t -q" ]]\n' > "$fixture/bin/nginx"
 chmod +x "$fixture/bin/nginx"
 export REPAIR_JOURNAL="$fixture/started"
 # The isolated fixture tests dispatch and service selection without a running application.
-printf '\nnx_op_verify() { [[ -f "$REPAIR_JOURNAL" ]]; }\n' >> "$fixture/installer/lib/operations.sh"
+cat >> "$fixture/installer/lib/operations.sh" <<'VERIFY'
+
+nx_op_verify() { [[ -f "$REPAIR_JOURNAL" ]]; }
+VERIFY
 expect 'dry_run=validated operation=repair' --dry-run --for=repair
 INFRA_DOWN=1 reject 'Review the unavailable infrastructure unit' repair
 [[ ! -e "$REPAIR_JOURNAL" ]]

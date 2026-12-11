@@ -131,7 +131,7 @@ case "$operation" in
     exit ;;
   status|diagnose)
     if [[ -r /var/lib/nexvary-installer/progress && ! -L /var/lib/nexvary-installer/progress ]]; then
-      read -r progress_identity progress_step < /var/lib/nexvary-installer/progress || true
+      read -r _ progress_step < /var/lib/nexvary-installer/progress || true
       if [[ "${progress_step:-}" =~ ^[1-8]$ ]]; then printf 'fresh_next_stage=%s\n' "$progress_step"; fi
     fi
     if [[ "$NX_OP_LAYOUT" == native ]]; then
