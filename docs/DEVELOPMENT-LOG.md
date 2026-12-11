@@ -1276,3 +1276,20 @@ so this profile cannot turn the CX install into an unplanned host upgrade.
 This is an installer-code change only. The `cx` host has not been contacted or
 modified in this work, no AWS snapshot or backup was created, and host-specific
 admission plus full native installation acceptance remain unverified.
+
+## 2026-12-11 — Qualify Debian base-service admission
+
+`ecd2353e2b68d713ab6c5f140cd0fa8b9281b1c4` requires explicit `--profile=debian-base`
+at both installer entry points. It checks the packaged configuration and actual
+socket owners, rejects unrelated state, and validates the PostgreSQL cluster's
+effective settings, HBA, roles and database inventory. The accepted cluster is
+restricted to IPv4 and IPv6 loopback before application setup. The original
+configuration is kept locally with mode `0600` for retries. The package plan
+rejects installed-package upgrades and removals, and is checked again at apply.
+
+`e2e4d9e5312252dcbd3710d8f49e3edbe2f398d6` applies the same APT safeguard to
+bootstrap prerequisites. The regression exercises an allowed plan, upgrade,
+removal and plan drift after download. Release verification retries only failed
+Docker image pulls. The isolated Debian results, tested archive provenance and
+production boundaries are recorded in the acceptance log.
+[Debian base-profile evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#debian-base-profile-admission)

@@ -540,3 +540,82 @@ services and the candidate's fresh-host contract. The owner directed
 that no AWS snapshot be created. Stable `1.0.0` and production installation
 commands remain gated on production acceptance, including authorized
 inbound and outbound provider calls with two-way RTP and matched CDRs.
+
+## Debian base-profile admission
+
+The remote `feature/release-1.0.0` started this review at
+`ab32403d13355936c3a0997900af1407e0fb2aef`. The restored development log and
+executable mode `100755` of `install-cx.sh` were verified. Native admission
+tests used the GitHub Actions archive for
+`ecd2353e2b68d713ab6c5f140cd0fa8b9281b1c4`, whose SHA-256 was
+`8bb1537ad603cbe80b494ab71a4f283ddb9b77c3e843903fbd0b612415970266`.
+The follow-up `e2e4d9e5312252dcbd3710d8f49e3edbe2f398d6` hardens bootstrap
+APT preparation and keeps the tested native admission scripts and suite
+byte-identical. [Admission commit](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/ecd2353e2b68d713ab6c5f140cd0fa8b9281b1c4)
+[Bootstrap commit](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/e2e4d9e5312252dcbd3710d8f49e3edbe2f398d6)
+
+The isolated systems were amd64 Debian QEMU guests with systemd, two vCPUs,
+2 GiB of configured RAM and 60 GiB virtual disks. The guests ran Nginx, PHP-FPM,
+PostgreSQL and Redis installed from the signed repositories for each suite.
+
+| Guest | Nginx | PHP-FPM | PostgreSQL | Redis |
+| --- | --- | --- | --- | --- |
+| Debian 13.8 | 1.26.3 | 8.3.37 | 16.16 | 8.0.2 |
+| Debian 12.15 | 1.22.1 | 8.3.37 | 16.16 | 7.0.15 |
+
+`test-debian-base-native.sh` completed on both guests. It admitted the stock
+stack, refused the default and inherited-profile attempts on occupied ports,
+and rejected a custom Nginx site, extra PHP-FPM pool, PBX marker, changed
+PostgreSQL parameter and HBA rules, additional role, table and database, and
+a Redis key. It exercised an actual PostgreSQL listener started on `*`, verified
+confinement to `127.0.0.1` and `::1`, and compared the original configuration
+with the root-owned `0600` recovery copy. The retry preserved the copy and the
+PostgreSQL process. The workspace memory limit terminated the first exact
+Trixie run. The rerun from the downloaded archive exited zero.
+
+A signed APT simulation on Trixie reported 222 proposed new packages and zero
+upgrades or removals. The supplementary Bookworm APT simulation stopped at
+archive-key retrieval when the lab network proxy was unreachable. The CX
+installer's APT plan was left unapplied.
+
+The final bundle's wrapper accepted the explicit profile on Trixie with empty,
+inactive Redis and reached the expected failure for an intentionally unresolved
+lab name. On Bookworm it passed admission and reached the missing Git
+prerequisite. With the profile supplied only in the environment, the wrapper
+refused the occupied ports on both guests. The package database checksum and
+absence of installer progress were verified after both checks on each guest.
+
+The candidate archive `nexvary-cx-1.0.0-rc.e2e4d9e.tar.gz` was downloaded from
+GitHub Actions and verified against SHA-256
+`4dc7a65010b82c78c97e3bffa19cc2837efc778b5a2ea9b1b0195d371448be21`.
+The Actions ZIP digest, manifest version, Git tree, full commit in `installer/RELEASE`,
+all 179 internal checksums and the executable wrapper were verified. The stored
+installer code and tests were compared with the Git blobs. Gitleaks found no
+secrets in the expanded archive. A Debian 13.8 container ran the exact archive
+bootstrap twice using a local fixture, exercised the unified installer and ran
+the Trixie package-plan tests. Separate bootstrap tests exercised the lock,
+tamper refusal, and APT rejection before any unsafe plan could apply. These
+are container and artifact checks.
+[Release bundle verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48866723027)
+[Download the tested Actions artifact](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48866723027/artifacts/16563684751)
+
+CI, Composer security audit, secret scanning, the Linux installer matrix and
+release archive verification passed for `e2e4d9e`. Early CI attempts hit Docker
+Hub image authorization timeouts. Affected hosted jobs were retried. The
+completed runs exercised the tests after the images became available.
+[CI and security audit](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48866716648)
+[Installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48866718346)
+[Secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48866716600)
+
+`cx.erthi.org` resolved to `13.39.252.158` and returned HTTP 200 from an
+external probe. A public HTTPS connection failed. The authorized AWS CLI session
+was expired and the production terminal was unavailable in this session. The
+running host inventory, actual PostgreSQL binding and production admission remain
+unverified. The installer was never run on `cx`. AWS, DNS, production services,
+configurations and packages were left untouched. No AWS snapshot, AMI, S3 copy
+or other backup resource was created.
+
+Full native application installation and production qualification remain
+**BLOCKED** pending full acceptance of this candidate, read-only host admission
+and validation of the final GitHub Release distribution. This archive is an
+Actions artifact. No release or final production commands were issued.
