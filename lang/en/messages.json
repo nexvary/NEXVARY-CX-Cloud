@@ -82,6 +82,7 @@
     "identity": "Gateway identity",
     "name": "Gateway name",
     "space": "SignalWire space name",
+    "space_required": "Enter your SignalWire space name.",
     "host": "SIP host",
     "port": "Port",
     "transport": "Transport",

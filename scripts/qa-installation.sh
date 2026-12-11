@@ -152,6 +152,7 @@ foreach (['en' => 'admin', 'ar' => 'admin', 'operator' => 'agent'] as $fixture =
 }
 PHP
     node scripts/qa-v1-gateway-web.mjs
+    node scripts/qa-gateway-save.mjs
   fi
 
   kill "$app_pid"

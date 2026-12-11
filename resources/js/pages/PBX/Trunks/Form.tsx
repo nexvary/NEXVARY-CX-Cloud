@@ -64,6 +64,9 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
     const initialPreset = !isEdit && initialPresetKey ? presets[initialPresetKey] : undefined;
     const initialMode = initialPreset?.auth_modes[0] ?? 'credential';
     const initialDefaults = initialPreset?.defaults[initialMode];
+    const savedSpace = trunk?.preset_key === 'signalwire'
+        ? trunk.sip_host?.match(/^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.sip\.signalwire\.com$/i)?.[1]
+        : undefined;
     const [providerSearch, setProviderSearch] = useState('');
 
     const { data, setData, transform, post, patch, processing, errors } = useForm({
@@ -84,13 +87,17 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
         enabled:            trunk?.enabled ?? false,
         preset_version:     trunk?.preset_version ?? initialPreset?.version ?? '',
         // SignalWire space derivation
-        _space_name:        '',
+        space_name:         savedSpace ?? '',
     });
 
     const [showUnlockWarning, setShowUnlockWarning] = useState(false);
     const [fieldsUnlocked, setFieldsUnlocked] = useState(false);
 
     const selectedPreset   = data.preset_key ? presets[data.preset_key] : null;
+    const isSignalWire = data.preset_key === 'signalwire';
+    const spaceError = errors.space_name ?? (errors.sip_host && !data.sip_host
+        ? t('gateway_editor.space_required')
+        : errors.sip_host);
     const providerQuery = providerSearch.trim().toLowerCase();
     const matchingPresets = Object.values(presets).filter(preset => preset.key === data.preset_key
         || preset.label.toLowerCase().includes(providerQuery) || preset.key.includes(providerQuery));
@@ -109,7 +116,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
                 ...previous,
                 preset_key: key,
                 auth_mode: mode,
-                _space_name: sameProvider ? previous._space_name : '',
+                space_name: sameProvider ? previous.space_name : '',
                 sip_host: defaults.sip_host ?? (sameProvider ? previous.sip_host : ''),
                 sip_port: defaults.sip_port ?? (sameProvider ? previous.sip_port : 5060),
                 transport: defaults.transport ?? (sameProvider ? previous.transport : 'udp'),
@@ -134,7 +141,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
     const handleSpaceNameChange = (spaceName: string) => {
         setData(prev => ({
             ...prev,
-            _space_name: spaceName,
+            space_name: spaceName,
             sip_host: spaceName ? `${spaceName}.sip.signalwire.com` : (trunk?.sip_host ?? ''),
             realm:    spaceName ? `${spaceName}.sip.signalwire.com` : (trunk?.realm ?? ''),
         }));
@@ -145,10 +152,10 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        transform(({ _space_name, ...fields }) => ({
+        transform(({ space_name, ...fields }) => ({
             ...fields,
             ...(ipAuthentication ? { username: '', sip_password: '', register: false } : {}),
-            ...(!isEdit && fields.preset_key === 'signalwire' && _space_name ? { space_name: _space_name } : {}),
+            ...(!isEdit && isSignalWire && space_name ? { space_name } : {}),
         }));
         if (isEdit) {
             patch(`/pbx/trunks/${trunk!.id}`);
@@ -271,23 +278,28 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
                             </label>
 
                             {/* SignalWire space name helper */}
-                            {data.preset_key === 'signalwire' && (
-                                <label className="sm:col-span-2 grid gap-1.5 text-sm">
-                                    {t('gateway_editor.space')}
+                            {isSignalWire && (
+                                <div className="sm:col-span-2 grid gap-1.5 text-sm">
+                                    <label htmlFor="signalwire-space">{t('gateway_editor.space')}</label>
                                     <input
+                                        id="signalwire-space"
                                         className="nx-input"
-                                        value={data._space_name}
+                                        value={data.space_name}
                                         onChange={e => handleSpaceNameChange(e.target.value)}
                                         placeholder="mycompany"
+                                        aria-required={!isEdit}
+                                        aria-invalid={Boolean(spaceError)}
+                                        aria-describedby={spaceError ? 'signalwire-host signalwire-space-error' : 'signalwire-host'}
                                     />
-                                    <span className="text-xs text-nx-muted">
-                                        Derives SIP host: {data._space_name || '<space>'}.sip.signalwire.com
+                                    <span id="signalwire-host" className="text-xs text-nx-muted">
+                                        {t('gateway_editor.host')} <bdi>{data.sip_host || '<space>.sip.signalwire.com'}</bdi>
                                     </span>
-                                </label>
+                                    {spaceError && <p id="signalwire-space-error" role="alert" className="nx-error">{spaceError}</p>}
+                                </div>
                             )}
 
                             {/* SIP Host */}
-                            {data.preset_key !== 'signalwire' && (
+                            {!isSignalWire && (
                                 <label className="sm:col-span-2 grid gap-1.5 text-sm">
                                     SIP Host
                                     {isPresetLocked('sip_host') && (
@@ -504,7 +516,7 @@ const TrunkForm: React.FC<Props> = ({ trunk, presets, initialPresetKey }) => {
                         </div>
                     )}
 
-                    {Object.entries(errors).filter(([field]) => !['name', 'sip_host', 'username'].includes(field)).map(([field, error]) =>
+                    {Object.entries(errors).filter(([field]) => !['name', 'sip_host', 'username'].includes(field) && !(isSignalWire && field === 'space_name')).map(([field, error]) =>
                         <p key={field} role="alert" className="nx-error">{error}</p>)}
                     <div className="flex flex-wrap gap-3">
                         <button type="submit" disabled={processing} className="nx-btn-primary flex items-center gap-2">

@@ -593,7 +593,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         {flash?.success && (
           <div role="status" className="mx-6 mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm flex items-center gap-2">
             <span className="nx-dot nx-dot-green" />
-            {flash.success}
+            {t(flash.success, { defaultValue: flash.success })}
           </div>
         )}
         {flash?.error && (

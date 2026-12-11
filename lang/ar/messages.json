@@ -82,6 +82,7 @@
     "identity": "هوية البوابة",
     "name": "اسم البوابة",
     "space": "اسم مساحة SignalWire",
+    "space_required": "أدخل اسم مساحة SignalWire.",
     "host": "مضيف SIP",
     "port": "المنفذ",
     "transport": "بروتوكول النقل",
