@@ -1376,3 +1376,21 @@ delivery and test signing. CI and secret scanning passed. See
 [phase measurements, digests and workflow links](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#suite-specific-bootstrap-and-estimates-at-e074e6c).
 Branch only. Public signing, release download and ACME still require
 separate qualification. No changes to the production host.
+
+## 2026-12-12 — Actual SSH interruption on packaged Debian installations
+
+`6eabfea2aa1a0655730fa9861017166cbd6efc6f` extends the disposable KVM
+harness on `feature/release-1.0.0`. It disconnects a real SSH client during
+dependency installation without modifying the installed application or
+worker. Trixie reattached to the same active invocation. Bookworm completed
+without a client and delivered the pending password on return. Both refused
+concurrent clients and changed options. All six scenarios passed after one
+fresh retry of the normal Trixie base case. That first application staging
+failure remains unexplained. CI and secret scanning passed.
+
+The [acceptance record](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#ssh-loss-during-native-package-installation-on-2026-12-12)
+includes timings, test digests, worker and boot IDs, the failed attempt and
+the retry. The [operator handoff](engineering/UNIVERSAL-INSTALLER-HANDOFF.md#fresh-native-installation)
+now describes the packaged lab dependencies and safe reconnect procedure.
+Keep assets inside the lab with ephemeral test keys. Public signing,
+distribution, real ACME and external calls remain outside this run.

@@ -1161,3 +1161,85 @@ completion event has been declared. See the [operator procedure](TEST-LOGIN-MFA.
 These artifacts use test signing and private lab HTTPS. Public release
 transport, production signing, ACME, deployment on cx and carrier calls
 remain outside this evidence. No stable release or public timing claim.
+
+## SSH loss during native package installation on 2026-12-12
+
+[Workflow 48978212021](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021)
+tested `6eabfea2aa1a0655730fa9861017166cbd6efc6f` on GitHub-hosted KVM.
+Each isolated Debian amd64 systemd guest had 2 vCPUs, 2 GiB of RAM and a
+60 GiB disk. The same uploaded test-signed package was used across each
+suite's jobs. Host-side FreeSWITCH CI builds took 189 seconds for Trixie
+and 210 seconds for Bookworm, including container setup.
+
+The [first Trixie base run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150645821395)
+failed at application staging after dependencies, PostgreSQL and FreeSWITCH.
+The installer returned 1 and reported a checkpoint. The failure message
+does not distinguish checkout, revision verification, Composer or frontend
+installation. No root cause is established. Only the failed job was retried
+on a new guest with the identical archive and bootstrap. This was a fresh
+attempt. It does not establish recovery of that failed guest.
+
+### Real connection loss
+
+The host terminated the SSH client attached to the real install command
+during dependency installation. A second installation terminal was refused
+before disconnect. A changed domain was refused on reconnect. The systemd
+invocation ID matched on either side of the cut in each case.
+
+- 13.8 debian-base reconnect `9a38005261154422a5e782ea0162fcdf`. The same install command
+  reattached to the active worker.
+- 12.15 debian-base completed `802595119c36439ba9c9a603551d45d7`. The worker finished before the
+  operator returned. The pending password belonged to root with mode 0600.
+  The same command reverified the installation, skipped dependency work and
+  delivered the exact pending value.
+
+Every successful guest received the initial login once. Repetition did
+not replay it. The client checked the installer output, application logs
+and journal for the generated password. After a reboot with a different
+boot ID it verified services, migrations, local ESL and Sofia, HTTPS,
+the owner login and MFA policy. These tests cut SSH before password
+delivery. They do not cover loss of the terminal during the write itself.
+
+### Measured guest times and identities
+
+Elapsed seconds start with guest bootstrap download and end after initial
+success and credential checks. Reconnection cases include the interruption
+and recovery. Package sources used the internet through QEMU NAT. The
+archive and bootstrap used guest loopback HTTPS. Public transfer, guest
+provisioning, certificate creation, repeat invocation and reboot are
+excluded. Counters have one-second resolution. Strict used the reviewed
+PCRE2 transition and all guests used existing-cert.
+
+| Debian, profile and case | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150646900423) | 6 | 6 | 11 | 4 | 6 | 5 | 3 | 1 | 0 | 44 |
+| [13.8 debian-base reconnect](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150645821354) | 6 | 7 | 14 | 4 | 7 | 6 | 4 | 1 | 0 | 51 |
+| [13.8 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150645821349) | 9 | 10 | 41 | 0 | 7 | 7 | 4 | 1 | 1 | 80 |
+| [12.15 debian-base completed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150645821365) | 8 | 9 | 15 | 3 | 10 | 7 | 4 | 0 | 1 | 59 |
+| [12.15 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150645821351) | 6 | 8 | 12 | 3 | 7 | 6 | 3 | 1 | 0 | 49 |
+| [12.15 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212021/job/150645821419) | 10 | 33 | 40 | 1 | 8 | 9 | 4 | 1 | 1 | 106 |
+
+| Debian, profile and case | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base normal | `0823c904-58e6-42f4-b042-3e83373e59e9` | `9cf32ae2-0856-436a-92b0-d72f6a39d3af` |
+| 13.8 debian-base reconnect | `7b2bb13e-c2d0-4d1f-b275-deffbbab3efe` | `c006abc1-73c2-4c82-a15e-0d28ce6ab1dd` |
+| 13.8 strict normal | `8a6a0073-7a2a-4c7d-8184-ff0c312f55d5` | `15520e93-3058-4637-8f7a-272d8b3aadf2` |
+| 12.15 debian-base completed | `ce3d24cb-aa86-435b-a896-175c6d5a3f72` | `4aab4538-8a25-4ddf-b4e0-75e074abda27` |
+| 12.15 debian-base normal | `d504e879-1193-4e30-a2c6-708d7be6e79b` | `377ca4f6-4f1e-4710-ab47-6fa53f098f16` |
+| 12.15 strict normal | `fcb553d3-fc67-4543-82d1-a568546c9b29` | `8070f684-0347-4249-9eca-e1b1cf964c54` |
+
+| Internal test asset | SHA-256 |
+| --- | --- |
+| 13.8 archive | `0e1978faea4967c7524a355da7117cef422ce508af78f61ddfdc38f25992f9e4` |
+| 13.8 lab bootstrap | `2712f766d63bc831c61105480613d51ca373bcb9dfc36ee87ac51b7bfcd9d2f7` |
+| 13.8 FreeSWITCH | `38a169325ae101126b1de8ae866003776dcdcf27298b1c9d03a608a7da2a8e9d` |
+| 12.15 archive | `db18cd95f3479becb20f43852c1a29952c84a201e04583709827313cca33de43` |
+| 12.15 lab bootstrap | `98b5c32ffc22d4209fd43ebf3439c90396c383ed79fbfd273db4c2972e675ad6` |
+| 12.15 FreeSWITCH | `7b5f1b24326d61d022575ae221e2b9c881411b2de0495cf892804fe2354fb328` |
+| Shared frontend | `21683642daf60413b8dbee8a564c6ec97f92c8f16181b516597ec227253db1b8` |
+
+[General CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978211985)
+and [secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48978212000)
+passed. Backend results were 607 passed and 3 live managed FusionPBX tests
+skipped. Signing remains test-only by owner decision. No public release,
+ACME, production change, carrier test or public deployment timing claim.

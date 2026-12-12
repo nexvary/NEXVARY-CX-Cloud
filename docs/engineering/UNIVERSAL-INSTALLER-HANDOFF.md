@@ -6,6 +6,10 @@ inventory, record the Debian release, install method, detected revision, domain,
 and service states. Keep configuration files and operational records in
 restricted storage.
 
+For a new disposable installation, skip to [Fresh native installation](#fresh-native-installation).
+The maintenance bundle below lacks the signed native payloads required by
+the packaged fresh installer.
+
 ## Stage the pinned bundle
 
 Use the Release Bundle artifact for the approved commit. Confirm the workflow
@@ -127,50 +131,69 @@ calls before restoring traffic.
 
 ## Fresh native installation
 
-The current production-target candidate is Debian 13.8 amd64 with systemd.
-The lab should match the existing server profile of two vCPUs, 2 GB RAM and
-a 60 GB disk. Record actual free space on the disk-backed filesystems, memory,
-CPU architecture and systemd state. Keep the live host out of the lab.
-The plan uses the existing deployment domain `cx.erthi.org` only at the
-authorized installation. Use a separate DNS name for rehearsal.
+**Isolated lab only.** The [native package workflow](../../.github/workflows/native-packages.yml)
+builds FreeSWITCH and the production frontend before installation. The
+runner signs the packages and manifest with a temporary test key. Keep
+the `TEST-ONLY` archive, bootstrap and key inside this rehearsal. Never
+use them on a public host or publish them as release assets.
 
-1. Prepare blank Debian 13.8 and Debian 12 amd64 guests, each with systemd, two
-   vCPUs, 2 GB RAM and 20 GiB free on its disk-backed build and installation
-   filesystems. Confirm that curl, CA certificates, sudo and Python 3 or jq
-   come with the image. The bootstrap installs missing Git, iproute2 and
-   OpenSSL from the detected Debian suite after it verifies the release.
-   Record a recoverable checkpoint and check existing services and sockets.
-   Admission stops if it finds a shared PostgreSQL, Redis, PHP-FPM, Nginx,
-   FreeSWITCH or FusionPBX deployment. Review any remaining configuration
-   with the operator before retrying.
-2. Use a fully qualified name resolved by lab DNS or the host resolver.
-   Make the signed Debian suite, Sury PHP, PGDG and NodeSource repositories
-   reachable, together with the exact Git revision, source archives, Composer,
-   Packagist and npm. The scoped APT plan uses pinned archive keys,
-   resolves and downloads without changing the host's APT sources, and admits
-   no package removals. Keep the package plan with the acceptance evidence.
-3. Verify the candidate archive SHA-256, internal checksums and release marker.
-   For local-only revisions, seed a root-owned bare mirror on the isolated
-   guest with the exact Git commit. Map the canonical repository URL for the
-   installation process. The lab URL serves the generated bootstrap and
-   exact archive over HTTPS using explicitly trusted lab certificate material.
-   Obtain `NEXVARY_BOOTSTRAP_SHA256` from the trusted lab build record.
+| Requirement | What to check |
+| --- | --- |
+| Operating system | Debian 13.8 Trixie or Debian 12 Bookworm, amd64, booted with systemd |
+| CPU and RAM | At least 2 vCPUs and 2 GB RAM with at least 1,800,000 KiB effective under cgroup limits |
+| Disk | At least 20 GiB free on each filesystem backing /var/www, /usr/local, /usr/src, /var/cache, /var/tmp and /opt |
+| Base tools | Interactive sudo terminal, curl, CA certificates, Python 3 or jq. Bootstrap can install missing Git, iproute2 and OpenSSL. |
+| Network | Working clock and DNS, HTTPS access to the pinned Git revision, Debian, Sury PHP, PGDG, Composer and PHP package sources |
+| Lab TLS | A locally resolvable lab domain and a matching trusted certificate chain and private key on the guest |
 
-   ```bash
-   (set -euo pipefail; file=$(mktemp); trap 'rm -f "$file"' EXIT; curl --disable -fsSL --proto '=https' --proto-redir '=https' "$NEXVARY_BOOTSTRAP_URL" -o "$file"; printf '%s  %s\n' "$NEXVARY_BOOTSTRAP_SHA256" "$file" | sha256sum --check --strict; sudo bash "$file")
-   sudo env GIT_CONFIG_COUNT=1 \
-     GIT_CONFIG_KEY_0=url.file:///srv/nexvary-lab-source.git.insteadOf \
-     GIT_CONFIG_VALUE_0=https://github.com/nexvary/NEXVARY-CX-Cloud.git \
-     nexvary install --domain=pbx.nexvary.test
-   ```
+These minimums cover installation. Measure concurrent call capacity separately.
+The packaged fresh path performs no FreeSWITCH compilation or npm build on
+the guest. The pinned application checkout, PHP dependencies and runtime
+packages still require network access.
 
-4. Use `sudo nexvary diagnose`, sign in as the initial owner and verify the installed revision,
-   app login, PostgreSQL and migrations, Nginx, PHP-FPM socket and FreeSWITCH
-   ESL. Repeat after reboot. Qualify authenticated SIP, two-way RTP and the
-   associated CDR with isolated test peers and repeat installation with the
-   same options.
+Select one host profile before starting.
+
+- **Strict** requires a clean host. The pinned cloud images used for rehearsal
+  need explicit `--pcre2=10.49` approval for the [reviewed library transition](CX-CLOUD-TRIXIE-ACCEPTANCE.md#reproduced-failures-and-changes).
+  Verify the installed version and approved plan first.
+- **Debian base** requires explicit `--profile=debian-base` and supported stock
+  services. The rehearsal preinstalls Nginx, PHP 8.3 FPM, PostgreSQL 16,
+  empty Redis and a verified Composer executable. Never combine this profile
+  with the PCRE2 option. Stop and review conflicting ports, shared services,
+  custom configuration, data or existing PBX software. Preserve them.
+
+The [guest harness](../../scripts/qa-debian-vm/guest.sh) supplies the lab
+certificate and temporary HTTPS endpoint. It checks the bootstrap hash
+before execution. The bootstrap checks the suite, pinned archive digest,
+manifest, file inventory, revision and signed packages before activating
+`nexvary`. The second command is the single `nexvary install` invocation
+with the guest domain, `--https=existing-cert` and chosen profile options.
+The [test client](../../scripts/qa-debian-vm/probe.py) captures the initial
+credential privately for login and replay checks. No public installation
+commands are available for this test build.
+
+For future Certbot qualification, verify public DNS, inbound HTTP on TCP 80,
+a reachable ACME challenge and an approved email. Keep the temporary lab
+CA off real deployments. The guest's existing certificate does not test ACME.
 
 ### Diagnose and resume
+
+During installation, the terminal shows detected resources, the current
+stage and the percentage of completed stages. Each stage counts equally
+regardless of duration. Estimates use measured guest profiles with an existing
+certificate. An unavailable estimate, including on Certbot, is expected
+when there is no matching timing record.
+
+If PuTTY disconnects, reconnect to the same system and repeat the **same
+install command** in an interactive terminal. Preserve the release, domain,
+TLS mode, email and profile options. Leave the systemd worker and lock files
+alone. Only one terminal can attach. If it is still attached, close the
+old session before retrying. If the worker finished in your absence, the
+same command verifies the installed application before handing over any
+pending password. Disable terminal logging. Save the password for
+`nexvary.com` in a password manager immediately. A password already delivered
+is never replayed. If delivery itself was interrupted, use authorized
+account recovery.
 
 A failed stage returns its name and the path to a root-only report. Fix the
 cause and repeat with the same release and options. Keep
@@ -186,25 +209,18 @@ with two-way RTP, and the associated CDR.
 
 ### Release endpoint handoff
 
-Package the approved commit with the Release Bundle workflow and retain the
-verified artifact SHA-256 and Git tree. After owner approval, generate the
-exact bootstrap from the checkout with:
-
-```bash
-bash installer/generate-bootstrap.sh "$VERSION" "$COMMIT" "$EXPECTED_SHA256" "$HTTPS_ARCHIVE_URL" > bootstrap.sh
-```
-
-The planned publication uses a fixed GitHub release for the reviewed commit
-in the official `nexvary/NEXVARY-CX-Cloud` repository. Publish the exact archive
-and generated bootstrap together after approval. Configure the bootstrap with
-that release's archive URL. Validate the served bytes and both approved
-digests before issuing the two deployment commands. HTTPS authenticates the
-transport. The first command checks a bootstrap SHA-256 from a trusted build
-record before running it. The script then checks its embedded archive SHA-256,
-every bundled file, and the pinned commit. Public bootstrap signatures are
-unconfigured. The managed upgrade signer applies where a publisher key was
-already provisioned. See the [native acceptance record](CX-CLOUD-TRIXIE-ACCEPTANCE.md)
-before requesting publication.
+Fresh installation requires a suite-specific archive and bootstrap.
+The generic Release Bundle and the temporary test signer cannot authorize
+this path. Before any public handoff, obtain owner approval for a durable
+signing identity and distribute its fingerprint independently. Build
+and verify both Debian suites from the approved full revision. Bind the
+matching archive SHA-256 and exact GitHub release URL into each bootstrap.
+Independently record the bootstrap hashes. Verify the publicly served
+bytes, file inventory, signed packages and full install on clean guests
+before issuing operator commands. HTTPS authenticates transport. A digest
+downloaded with the asset alone does not authenticate the publisher.
+Public bootstrap signatures are unconfigured. See the
+[native acceptance record](CX-CLOUD-TRIXIE-ACCEPTANCE.md).
 
 ## Repair and recovery
 
