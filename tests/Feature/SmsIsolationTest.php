@@ -723,3 +723,44 @@ it('links inbound and outgoing conversations only to the unique eligible contact
     expect(SmsConversation::forTenant($tenant->id)->where('contact_number', $number)->pluck('contact_id')->all())
         ->toBe([$own->id, $own->id]);
 });
+
+it('uses only the server profile and holds ambiguous retries across profile changes', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+12025550111';
+    seedDid($from, $tenant->id);
+    $profile = (string) Str::uuid();
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.messaging_profile_id' => $profile]);
+    $http = \Illuminate\Support\Facades\Http::class;
+    $http::preventStrayRequests();
+    $http::fake(['https://api.telnyx.com/v2/messages' => $http::response([], 503)]);
+
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550112',
+        'body' => 'Synthetic profile test', 'messaging_profile_id' => (string) Str::uuid()])
+        ->assertSessionHasNoErrors();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $message = SmsMessage::query()->sole();
+    $http::assertSent(fn ($request) => $request['from'] === $from && $request['messaging_profile_id'] === $profile
+        && $request->header('Idempotency-Key') === [$message->id]);
+    config(['nexvary.telnyx.messaging_profile_id' => (string) Str::uuid()]);
+    $this->travel(61)->seconds();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $http::assertSentCount(1);
+    expect($message->refresh()->status)->toBe('unconfirmed');
+});
+
+it('normalizes Arabic destination digits before validating and rejects an invalid configured profile', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+12025550111';
+    seedDid($from, $tenant->id);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32)),
+        'nexvary.telnyx.messaging_profile_id' => 'invalid']);
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    \Illuminate\Support\Facades\Http::fake();
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+١٢٠٢٥٥۵۰۱۱۲',
+        'body' => 'Synthetic digit test'])->assertSessionHasNoErrors();
+    expect(SmsConversation::query()->sole()->contact_number)->toBe('+12025550112');
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+    expect(SmsMessage::query()->sole()->status)->toBe('failed');
+});

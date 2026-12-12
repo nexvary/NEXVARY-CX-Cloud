@@ -192,7 +192,17 @@ class SmsDispatchService
 
         try {
             $provider = TelnyxService::make();
-            $scope = $provider->dispatchScope();
+            $profile = config('nexvary.telnyx.messaging_profile_id');
+            if ($profile === '') {
+                $profile = null;
+            }
+            if ($profile !== null && (!is_string($profile) || !Str::isUuid($profile))) {
+                $this->finish($message, ['status' => $message->dispatch_provider === null ? 'failed' : 'unconfirmed',
+                    'error_message' => 'Messaging configuration is unavailable.']);
+
+                return;
+            }
+            $scope = $provider->dispatchScope($profile);
             if ($message->dispatch_provider !== null && !hash_equals($message->dispatch_provider, $scope)) {
                 $this->finish($message, ['status' => 'unconfirmed']);
 
@@ -207,6 +217,7 @@ class SmsDispatchService
                 from: $conversation->did_number,
                 to: $conversation->contact_number,
                 text: $message->body,
+                messagingProfileId: $profile,
                 idempotencyKey: $message->id,
             );
         } catch (ConnectionException) {

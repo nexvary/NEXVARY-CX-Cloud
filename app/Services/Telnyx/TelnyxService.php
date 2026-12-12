@@ -88,9 +88,12 @@ class TelnyxService
         return $response->json('data', []);
     }
 
-    public function dispatchScope(): string
+    public function dispatchScope(?string $profileId = null): string
     {
-        return hash_hmac('sha256', 'nexvary-sms-dispatch', $this->apiKey);
+        // Preserve the identity of previously queued requests without a profile.
+        $scope = 'nexvary-sms-dispatch'.($profileId === null ? '' : ':'.$profileId);
+
+        return hash_hmac('sha256', $scope, $this->apiKey);
     }
 
     // ── SMS Outbound ──────────────────────────────────────────────────────────

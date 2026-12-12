@@ -35,3 +35,20 @@ live provider.
    calls and customer shortcuts. Other adapters (Twilio, Vonage, Plivo,
    SignalWire and AWS End User Messaging SMS) require independent contract
    and lab qualification. No provider is enabled by this document.
+
+## First transport increment
+
+Reviewed the [official OpenAPI schema](https://raw.githubusercontent.com/team-telnyx/openapi/master/openapi/spec3.json)
+and [SMS documentation](https://developers.telnyx.com/public/llms/messaging/sms-mms-full.txt)
+on 2026-12-12. POST /messages accepts an explicit from address and a
+messaging profile. An alphanumeric sender needs a profile and is one-way.
+An idempotency key must identify one unchanged logical request.
+
+The worker now forwards the installation's optional TELNYX_MESSAGING_PROFILE_ID
+alongside the authorized numeric DID. Review any pre-existing value before
+upgrading. It must be a valid UUID for the configured account and intended
+numbers. Leave it unset for legacy DID dispatch. A profile change after
+an attempt holds the job as unconfirmed. The request cannot select a
+profile. This does not enable number pooling, per-tenant provider setup
+or alphanumeric sending. Do not configure an installation-wide profile
+for organizations that need independent accounts.
