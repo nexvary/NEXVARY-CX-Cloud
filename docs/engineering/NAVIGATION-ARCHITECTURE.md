@@ -34,3 +34,20 @@ record IDs, search terms, credentials or customer details in shortcuts.
 
 Run node scripts/check-navigation.mjs for duplicate and alias checks.
 Use [design rules](DESIGN-SYSTEM.md) for visual acceptance.
+
+## Interaction and regression checks
+
+The sidebar opens a section in a native dialog above the current page.
+This preserves form state and the original destination URLs. The home
+dashboard keeps its existing URL. Ctrl K or Command K searches the
+authorized catalog. Favorites store only fixed tool paths per user.
+Recent tools last for the browser session. Both are intersected with
+current permissions. Unread shortcuts appear only when counts are supplied.
+
+After a production asset build, set QA_CHROMIUM_PATH to the local Chrome
+executable and run node scripts/qa-navigation.mjs. QA_SCREENSHOTS optionally
+sets a capture directory. This test serves local assets with synthetic
+Inertia properties. It covers eight tenant-admin layouts and four extra
+visibility cases. See the [captures](../design/evidence/navigation).
+Server authorization, real activity feeds and authenticated end-to-end
+navigation require separate checks.

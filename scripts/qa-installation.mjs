@@ -200,7 +200,8 @@ try {
         await page.locator('button[aria-controls="app-navigation"]').click();
         await record('19-mobile-navigation');
     }
-    await page.locator('#app-navigation a[href="/admin"]').click();
+    await page.locator('#app-navigation [data-section="settings"]').click();
+    await page.locator('dialog a[data-tool="/admin"]').click();
     await page.waitForURL('**/admin');
     await record('20-administration-guide');
     for (const module of ['trunks', 'extensions', 'inbound', 'outbound', 'ivr', 'queues', 'sms', 'contacts', 'billing', 'voice', 'security', 'maintenance']) {
@@ -304,11 +305,8 @@ try {
         }
         const navigation = page.locator('#app-navigation');
         await navigation.waitFor({ state: 'visible' });
-        const group = navigation.locator('button[aria-expanded]').filter({
-            hasText: locale === 'ar' ? 'معلومات' : 'Info',
-        });
-        if (await group.getAttribute('aria-expanded') === 'false') await group.click();
-        await navigation.locator(`a[href="/info/${slug}"]`).click();
+        await navigation.locator('[data-section="info"]').click();
+        await navigation.locator(`dialog a[data-tool="/info/${slug}"]`).click();
         await page.waitForURL(`**/info/${slug}`);
     };
 

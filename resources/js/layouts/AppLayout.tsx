@@ -1,9 +1,11 @@
+import SectionNavigator from './SectionNavigator';
+import { groupTools } from './sections';
 import HeaderClock from '@/components/design/HeaderClock';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import { ChevronDown, LogOut, Menu, X, Sun, Moon } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, X, Sun, Moon } from 'lucide-react';
 import { ProductIcon, Search, type ProductIconName } from '@/components/icons/ProductIcon';
 
 interface PageProps {
@@ -116,7 +118,8 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
         { label: t('pbx_flow.title'), href: '/pbx/flows', icon: 'routing' },
         { label: t('conference.title'), href: '/pbx/conference', icon: 'telephony' },
         { label: t('announcements.title'), href: '/pbx/announcements', icon: 'telephony' },
-        { label: t('fax.title'), href: '/pbx/fax', icon: 'messages' },
+        { label: t('fax.title'), href: '/pbx/fax', icon: 'device' },
+        { label: t('fax.outbox'), href: '/pbx/fax/outbox', icon: 'inbound' },
         { label: t('nav.number_translations'), href: '/pbx/number-translations', icon: 'redirect' },
         { label: t('nav.device_provisions'), href: '/pbx/device-provisions', icon: 'device' },
         { label: t('nav.blacklist'), href: '/pbx/blacklist', icon: 'firewall' },
@@ -213,66 +216,6 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
   ];
 };
 
-// ── Sidebar NavItem Component ─────────────────────────────────────────────
-
-const NavItemComp: React.FC<{ item: NavItem; depth?: number; showMatches?: boolean }> = ({ item, depth = 0, showMatches = false }) => {
-  const { url } = usePage();
-  const [expanded, setExpanded] = useState(() =>
-    item.children?.some(c => url.startsWith(c.href)) ?? false
-  );
-
-  const path = url.split('?')[0];
-  const isActive = !item.children && (path === item.href || path.startsWith(`${item.href}/`));
-  const hasChildren = (item.children?.length ?? 0) > 0;
-  const icon = item.icon;
-
-  if (hasChildren) {
-    return (
-      <div>
-        <button
-          type="button"
-          aria-expanded={expanded || showMatches}
-          onClick={() => setExpanded(!expanded)}
-          disabled={showMatches}
-          className={`nx-nav-item w-full text-start ${expanded ? 'text-nx-primary' : ''}`}
-          style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
-        >
-          <ProductIcon name={icon} size={20} />
-          <span className="flex-1">{item.label}</span>
-          <ChevronDown
-            className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
-          />
-        </button>
-        {(expanded || showMatches) && (
-          <div className="mt-0.5">
-            {item.children!.map(child => (
-              <NavItemComp key={child.href} item={child} depth={depth + 1} showMatches={showMatches} />
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <Link
-      href={item.href}
-      aria-current={isActive ? 'page' : undefined}
-      className={`nx-nav-item ${isActive ? 'active' : ''}`}
-      style={{ paddingInlineStart: depth > 0 ? '2.5rem' : undefined }}
-    >
-      <ProductIcon name={icon} size={20} />
-      <span className="flex-1">{item.label}</span>
-      {item.badge && item.badge > 0 ? (
-        <span className="nx-badge nx-badge-red text-xs px-1.5 py-0 min-w-[18px] text-center">
-          {item.badge > 99 ? '99+' : item.badge}
-        </span>
-      ) : null}
-    </Link>
-  );
-};
-
-
 // ── PBX Status Chip ───────────────────────────────────────────────────────
 
 const PbxStatusChip: React.FC<{ status: NonNullable<PageProps['pbxStatus']> }> = ({ status }) => {
@@ -341,23 +284,26 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         children: item.children?.filter(child => item.href === '#pbx' ? managedPbxPages.includes(child.href) : !['/call-center/live', '/pbx/agents'].includes(child.href)),
       }))
     : permittedNavItems;
-  const destinations = visibleNavItems
-    .flatMap(item => item.children ?? [item])
+  const tools = visibleNavItems.flatMap(item => item.children ?? [item]);
+  const destinations = tools
     .filter(item => item.href.startsWith('/') && (currentPath === item.href || currentPath.startsWith(item.href + '/')));
   const section = destinations.reduce<NavItem | undefined>(
     (best, item) => !best || item.href.length > best.href.length ? item : best, undefined,
   );
   const currentIcon = section?.icon ?? (currentPath === '/dashboard' ? 'dashboard' : currentPath === '/profile' ? 'user' : undefined);
-  const [query, setQuery] = useState('');
+  const parent = groupTools(tools).find(home => home.items.some(item => item.href === section?.href));
+  const [selected, select] = useState<string | null>(null);
   const navigationToggle = useRef<HTMLButtonElement>(null);
-  const searchTerm = query.trim().toLocaleLowerCase();
-  const matches = (label: string) => label.toLocaleLowerCase().includes(searchTerm);
-  const filteredNavItems = visibleNavItems.flatMap(item => {
-    if (item.children?.length === 0) return [];
-    if (!searchTerm || matches(item.label)) return [item];
-    const children = item.children?.filter(child => matches(child.label));
-    return children?.length ? [{ ...item, children }] : [];
-  });
+  useEffect(() => {
+    const openSearch = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.isComposing && !event.defaultPrevented) {
+        event.preventDefault();
+        select('all');
+      }
+    };
+    document.addEventListener('keydown', openSearch);
+    return () => document.removeEventListener('keydown', openSearch);
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -418,7 +364,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
               className="w-8 h-8 rounded-full object-cover shrink-0"
               style={{ boxShadow: '0 0 10px rgba(200,165,80,0.4)' }}
             />
-            <span className="hidden min-[360px]:inline whitespace-nowrap font-semibold text-xs tracking-wide sm:text-sm" style={{ color: 'var(--nx-silver)' }}>
+            <span className="hidden sm:inline whitespace-nowrap font-semibold text-xs tracking-wide sm:text-sm" style={{ color: 'var(--nx-silver)' }}>
               NEXVARY <span style={{ color: 'var(--nx-success-text)' }}>CX</span>
             </span>
           </Link>
@@ -440,6 +386,13 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         <div className="flex-1" />
 
         <HeaderClock locale={i18n.resolvedLanguage === 'ar' ? 'ar' : 'en'} />
+
+        <button type="button" aria-label={t('workspace.all')} aria-keyshortcuts="Control+k Meta+k"
+          aria-haspopup="dialog" className="nx-btn-ghost !p-1.5" onClick={() => select('all')}>
+          <Search className="size-5"/><kbd className="hidden text-xs lg:inline">Ctrl K</kbd>
+        </button>
+        {tools.some(item => !!item.badge) && <button type="button" className="nx-btn-ghost !p-1.5" aria-haspopup="dialog"
+          aria-label={t('workspace.unread')} onClick={() => select('unread')}><Bell size={18}/></button>}
 
         {/* Day / Night theme toggle */}
         <button
@@ -516,7 +469,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       <aside
         id="app-navigation"
         onKeyDown={event => {
-          if (event.key !== 'Escape' || window.matchMedia('(min-width: 768px)').matches) return;
+          if (selected || event.key !== 'Escape' || window.matchMedia('(min-width: 768px)').matches) return;
           event.preventDefault();
           setSidebarOpen(false);
           navigationToggle.current?.focus();
@@ -524,23 +477,8 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         className={`nx-sidebar overflow-y-auto transition-transform ${sidebarOpen ? '' : 'invisible -translate-x-full rtl:translate-x-full'}`}
       >
         <nav aria-label={t('common.navigation')} className="py-3">
-          <div className="relative mx-3 mb-3">
-            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3.5 size-4 text-nx-muted" />
-            <input
-              type="search"
-              className="nx-input ps-9"
-              aria-label={t('common.search_navigation')}
-              placeholder={t('common.search_navigation')}
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-            />
-          </div>
-          {filteredNavItems.map(item => (
-            <NavItemComp key={item.href} item={item} showMatches={Boolean(searchTerm)} />
-          ))}
-          {filteredNavItems.length === 0 && (
-            <p role="status" className="px-4 text-sm text-nx-muted">{t('common.no_navigation_results')}</p>
-          )}
+          <SectionNavigator key={auth.user.id} items={tools} active={section?.href} userId={auth.user.id}
+            selected={selected} select={select} />
         </nav>
 
         {/* Version + Logout */}
@@ -569,6 +507,11 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <li><Link className="hover:underline" href="/dashboard">{t('nav.dashboard')}</Link></li>
               <li aria-hidden="true">/</li>
+              {parent && t('workspace.' + parent.id) !== section.label && <>
+                <li><button className="hover:underline" type="button" aria-haspopup="dialog"
+                  onClick={() => select(parent.id)}>{t('workspace.' + parent.id)}</button></li>
+                <li aria-hidden="true">/</li>
+              </>}
               {currentPath === section.href ? (
                 <li className="flex items-center gap-1.5" aria-current="page"><ProductIcon name={section.icon} size={16} />{section.label}</li>
               ) : (

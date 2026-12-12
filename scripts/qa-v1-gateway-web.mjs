@@ -165,10 +165,14 @@ try {
         await page.getByText(live.empty, { exact: true }).waitFor();
 
         await page.setViewportSize({ width: 1440, height: 900 });
+        await page.keyboard.press('Control+k');
         await page.getByRole('searchbox', { name: strings.common.search_navigation }).fill(strings.nav.trunks);
         await page.locator('nav').getByRole('link', { name: strings.nav.trunks, exact: true }).click();
         await page.waitForURL('**/pbx/trunks');
-        assert.equal(await page.locator('nav a[href="/pbx/trunks"]').getAttribute('aria-current'), 'page');
+        assert.equal(await page.locator('nav [data-section="pbx"]').getAttribute('aria-current'), 'true');
+        await page.locator('nav [data-section="pbx"]').click();
+        assert.equal(await page.locator('dialog a[data-tool="/pbx/trunks"]').getAttribute('aria-current'), 'page');
+        await page.keyboard.press('Escape');
         const details = page.getByRole('link', { name: 'Synthetic gateway', exact: true });
         await details.click();
         await page.getByRole('heading', { name: strings.trunk_list.statistics }).waitFor();
