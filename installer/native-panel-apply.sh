@@ -8,6 +8,10 @@ base=$(cd -- "$(dirname -- "$0")" && pwd -P)
 source "$base/installer/lib/ui.sh"
 source "$base/installer/lib/app.sh"
 source "$base/installer/lib/operations.sh"
+source "$base/installer/lib/panel-fax.sh"
+fax_site=/etc/nginx/conf.d/nexvary-cx.conf
+fax_pool=/etc/php/8.3/fpm/pool.d/nexvary-cx.conf
+fax_request=/etc/nexvary/panel-fax-target
 exec 9>>/run/nexvary/install.lock
 flock -n 9
 nx_op_probe /
@@ -30,9 +34,15 @@ for file in "$new"/*.php; do
      ${file##*/} == 2026_12_12_210000_add_fax_destination.php ]]
 done
 stage=$(mktemp -d /var/www/.nexvary-panel.XXXXXXXX)
+trap 'rm -rf -- "${stage:?}"' EXIT
 next="$stage/next"
 cp -a "$base/app" "$next"
 install -m 0640 -o root -g nexvary "$app/.env" "$next/.env"
+if [[ -e "$fax_request" || -L "$fax_request" ]]; then
+  [[ -f "$fax_request" && ! -L "$fax_request" && $(stat -c '%u:%a:%h' "$fax_request") == 0:600:1 &&
+     $(<"$fax_request") == "$2" ]]
+  nx_panel_fax_prepare "$stage"
+fi
 if [[ -L "$app/public/storage" ]]; then cp -a "$app/public/storage" "$next/public/storage"; fi
 nx_set_permissions "$next"
 mv -T "$next/storage" "$stage/unused"
@@ -47,6 +57,7 @@ restore() {
     if [[ -d "$app" ]]; then mv -T "$app" "$stage/failed"; fi
     mv -T "$stage/previous" "$app"
   fi
+  if [[ -e "$stage/revert-limits" ]]; then nx_panel_fax_switch "$stage" before; fi
   systemctl reload php8.3-fpm
   artisan up
   systemctl start nexvary-queue nexvary-scheduler.timer
@@ -71,6 +82,7 @@ artisan migrate --force
 artisan config:cache
 artisan route:cache
 artisan view:cache
+if [[ -e "$stage/site.after" ]]; then nx_panel_fax_switch "$stage" after; fi
 systemctl reload php8.3-fpm
 artisan up
 systemctl start nexvary-queue nexvary-scheduler.timer
@@ -78,6 +90,7 @@ nx_op_verify ''
 NX_DEPLOYED_COMMIT=$2
 nx_record_installed_sha
 trap - EXIT
+if [[ -e "$stage/site.after" ]]; then unlink "$fax_request"; fi
 unlink /etc/nexvary/panel-pending
 # The previous code is no longer needed. The live storage directory has moved.
 rm -rf -- "${stage:?}"

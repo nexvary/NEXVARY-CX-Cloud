@@ -1,6 +1,6 @@
 # Native mail and fax operator guide
 
-Review branch only. These settings target the native FreeSWITCH installation. Keep FusionPBX under its existing management. An application-only update preserves host configuration and cannot provision system packages, filesystem permissions or switch modules.
+These settings target the native FreeSWITCH installation. Keep FusionPBX under its existing management. Updates leave host configuration alone unless the administrator opts in to provisioning local fax for a specific signed target.
 
 ## SMTP and notifications
 
@@ -11,7 +11,15 @@ Review branch only. These settings target the native FreeSWITCH installation. Ke
 
 ## Fax service
 
-For an existing native deployment, verify the signed application update and apply its additive migration before dispatch. Verify that FreeSWITCH has loaded `mod_spandsp`, that the authenticated XML CDR receiver works, and that the scheduler runs every minute. Install Debian packages `ghostscript` and `libtiff-tools` if absent. Verify the configured executables. The native application and FreeSWITCH accounts need the shared group `nexvary-pbx`. Use a dedicated directory outside the web root, owned by root and that group, mode 2770 with inherited group access and no permissions for others. Protect stored documents and set a retention policy. Ensure PHP accepts 4 MiB uploads and the web server and PHP accept 5 MiB requests.
+### Existing native installations
+
+For the first fax upgrade of a standard native host, review the signed target and run an APT simulation for acl, ghostscript and libtiff-tools with no upgrades, removals or recommendations. Require current, authenticated Debian metadata. Check that the switch already loads mod_spandsp. Do not restart an active profile. Require the two service users in nexvary-pbx and an approved recovery procedure before maintenance.
+
+To authorize provisioning, the server administrator creates /etc/nexvary/panel-fax-target as a regular root-owned file with mode 0600 containing just the **full target commit** and a newline. The owner can then prepare and apply that signed target in the panel. The marker is consumed after success. Without this marker, the panel only updates the application. A stale marker blocks a different update. Explicit fax settings or customized upload limits require separate review. Keep SMTP host approval separate.
+
+The opt-in path checks the live module, prepares converters, the private spool, and upload sizes for the CX pool and site. It appends local-only fax settings to the staged environment. On switch failure the previous code, storage, environment and upload settings are restored. New Debian dependencies, additive database columns and spool contents remain intact. If a restore fails or power is interrupted, stop and inspect /etc/nexvary/panel-pending before retrying. Do not downgrade the signed sequence.
+
+For a manually managed fax deployment, verify the signed application update and apply its additive migration before dispatch. Verify that FreeSWITCH has loaded `mod_spandsp`, that the authenticated XML CDR receiver works, and that the scheduler runs every minute. Install Debian packages `ghostscript` and `libtiff-tools` if absent. Verify the configured executables. The native application and FreeSWITCH accounts need the shared group `nexvary-pbx`. Use a dedicated directory outside the web root, owned by root and that group, mode 2770 with inherited group access and no permissions for others. Protect stored documents and set a retention policy. Ensure PHP accepts 4 MiB uploads and the web server and PHP accept 5 MiB requests.
 
 Fresh native installations use the following settings. Keep external dispatch disabled until the operator approves the provider, routes and charges.
 

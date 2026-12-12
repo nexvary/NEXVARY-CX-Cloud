@@ -196,6 +196,10 @@ nx_op_sofia() (
   cli_profile=$(mktemp -d) || return 1
   trap 'rm -rf -- "$cli_profile"' EXIT
   printf '[default]\nhost => 127.0.0.1\nport => 8021\npassword => %s\n' "$password" > "$cli_profile/.fs_cli_conf"
+  if [[ ${1:-} == fax ]]; then
+    output=$(timeout 8 env "HOME=$cli_profile" fs_cli -x 'module_exists mod_spandsp' 2>/dev/null) || return 1
+    [[ "$output" == true ]] || return 1
+  fi
   output=$(timeout 8 env "HOME=$cli_profile" fs_cli -x 'sofia status' 2>/dev/null) || return 1
   awk '$1 == "internal" && $2 == "profile" && $4 == "RUNNING" {running=1} END {exit !running}' <<< "$output"
 )

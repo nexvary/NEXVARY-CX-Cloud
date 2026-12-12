@@ -6,6 +6,8 @@ on:
       - .github/workflows/panel-update.yml
       - scripts/panel/**
       - installer/native-panel-apply.sh
+      - installer/lib/panel-fax.sh
+      - installer/tests/test-panel-fax.sh
       - installer/provision-native-updates.sh
       - installer/managed-operations.py
       - UPDATE-NEXVARY.sh
@@ -24,6 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B installer/tests/test-managed-operations.py
+      - run: bash installer/tests/test-panel-fax.sh
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
