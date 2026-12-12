@@ -1523,3 +1523,93 @@ responses. The guest did not reboot again after the update. No interruption
 or rollback drill, external carrier call, public GitHub download of the
 application update, Debian 12 panel upgrade or customer deployment was
 qualified here. Test keys and packages remain internal.
+
+## 2026-12-12 — Unified mail and fax build 1.0.0-rc.0ac9846
+
+**INTEGRATION VERIFIED** for the following lab scenarios at
+[0ac9846a88cca072873d8aefbd5f6887643aa125](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/0ac9846a88cca072873d8aefbd5f6887643aa125).
+[Native run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531) completed all eight KVM guests with systemd,
+amd64, 2 vCPUs, 2048 MiB and a 60 GiB virtual disk each.
+The archive digest in each guest log matched its suite's verification job.
+The internal [Bookworm](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/artifacts/16631783292) and
+[Trixie](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/artifacts/16631932693) artifacts expire on 2026-12-19.
+They contain test keys and target an isolated hostname. Do not publish.
+
+```text
+408223393b5e203a4163c77df941fff21c4a5affb9415b1ac8f868fba07fcbc8  nexvary-cx-1.0.0-rc.0ac9846-trixie-amd64.tar.gz
+57d42821841d14830776ce3dd49353f4e421bfa785dbba234eb87ec513f881aa  bootstrap-1.0.0-rc.0ac9846-trixie-amd64.sh
+24c7a5b2956ccf11b4dbf04a7c4909a0e576bf83a21b181175d2133f2646b4d2  nexvary-cx-1.0.0-rc.0ac9846-bookworm-amd64.tar.gz
+3489abc72ab92540fb810298dabb4cfc85b12a82f0f306287b8a80989e22616b  bootstrap-1.0.0-rc.0ac9846-bookworm-amd64.sh
+```
+
+| Debian | Profile / scenario | Bootstrap seconds | Total seconds |
+| --- | --- | ---: | ---: |
+| 12.15 | [strict / normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901444) | 9 | 104 |
+| 12.15 | [debian-base / normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901462) | 8 | 91 |
+| 13.8 | [debian-base / resume](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901473) | 6 | 90 |
+| 13.8 | [debian-base / certbot](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901475) | 8 | 86 |
+| 13.8 | [debian-base / normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901494) | 7 | 63 |
+| 13.8 | [debian-base / reconnect](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901504) | 7 | 80 |
+| 12.15 | [debian-base / completed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901507) | 5 | 51 |
+| 13.8 | [strict / normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49009968531/job/150747901523) | 9 | 104 |
+
+Total time starts at loopback HTTPS bootstrap download and includes the
+first successful install with internet dependencies. It excludes VM setup,
+the second invocation and post-reboot checks. The resume case includes
+a deliberate staging failure. The timing target on a public host remains
+unmeasured. FreeSWITCH and frontend packages were built on Actions.
+Pinned source retrieval and Composer still require connectivity.
+
+All eight repeated the commands, verified the installed revision and
+checked HTTPS, the same owner password, MFA and email settings after reboot.
+The strict path had no approved SMTP host. Base guests saved then edited
+a synthetic account without replacing its secret. The ACME lab used
+Pebble. No public issuer or real mailbox participated.
+
+### Signed guest update and real local fax traffic
+
+The separate Debian 13.8 QEMU guest had 2 vCPUs, 2 GiB RAM, a 60 GiB
+virtual disk, systemd and restricted egress. Its original deployed revision
+was 66fd30e with synthetic data. The first step to 16f7175 exercised
+the local fax opt-in and a deliberate post-migration configuration failure.
+Rollback restored the previous application, environment, Nginx and FPM
+settings. Retrying the same signed bytes after clearing the lab conflict
+succeeded. The next step installed cccf903. The last signed update used
+`UPDATE-NEXVARY.sh --native-panel` with an ephemeral publisher. Its
+application archive SHA-256 was
+`836653d542b7b331592b8266bd05536bacca471f8b747035e86d3b3178bb04d4`.
+This archive differs from the fresh Debian installers. The final installed
+revision matched 0ac9846. The fixture's before and after checks matched,
+including tenant and account IDs, password hashes, extensions 109 and
+110, trunk credentials, encrypted SMTP settings and CDR identifiers.
+
+On 0ac9846, a real two-page T.38 transmission between two loopback Sofia
+profiles on a single switch finished with a delivered job, a two-page
+receipt and two CDR legs in one tenant. The scheduler delivered two
+messages to a verified synthetic inbox through authenticated local SMTPS.
+The only attachment was fax.pdf. It had a PDF header and two page objects.
+The receiver confirmed the pre-update SMTP credential by digest.
+
+The interruption fixture initially could not read its synthetic source in
+the switch's private directory. A separate readable test TIFF resolved
+fixture setup without changing spool permissions. Interrupting the next call after page one of eight yielded
+SpanDSP result 49 on both legs. The job failed, the one-page artifact was
+not marked received and both CDRs matched the tenant. An unused loopback
+SIP port returned NORMAL_TEMPORARY_FAILURE with a failed job, no receipt
+and one scoped CDR. These jobs were seeded as submitted and originated by
+local ESL. No carrier, charge, outbound routing or browser upload was
+involved. Authorization, ambiguous external outcomes and duplicate
+callbacks have separate application tests.
+
+The earlier single-page, multi-page, PCMU and T.38 pixel comparisons used
+the older 696e3d1 lab guest. A hot profile restart with interrupted channels
+on that guest crashed FreeSWITCH. Avoid live profile restarts. The cause
+of that crash remains open. No such restart is required by the updater.
+
+A new boot ID confirmed reboot after the final switch. Nginx, FPM,
+PostgreSQL, Redis, FreeSWITCH, queue and scheduler timer were active.
+Migrations, socket, internal Sofia, ESL, HTTP health, existing owner MFA,
+retained numeric SMTP port and file digests passed. No pending update,
+no FreeSWITCH restart on this boot and external fax remained disabled.
+A direct single-hop customer upgrade, its actual data and carrier delivery
+remain unverified. See the [operator guide](MAIL-FAX.md).

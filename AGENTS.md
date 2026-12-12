@@ -72,3 +72,7 @@ FusionPBX write interface. Rehearse changes on a matching isolated installation.
 Keep FusionPBX authoritative until an adapter has passed the managed lifecycle
 and tenant-isolation cases. Follow the [managed update runbook](docs/deployment/MANAGED-FIELD-UPDATE.md)
 for signed release admission, encrypted recovery exports and interrupted switches.
+
+## Product evolution
+
+Follow the [product vision](docs/PRODUCT-VISION.md) and [ordered delivery phases](docs/PRODUCT-ROADMAP.md). Extend existing services and the paired Android app. Preserve the release scope, requirement IDs, original verification criteria and security controls. Keep OTP Center deferred. Never import private repository contents, history, credentials or customer configuration into this public repository. Work from the current authorized release branch for the integrated release. Verify remote ancestry and CI after each normal push.
