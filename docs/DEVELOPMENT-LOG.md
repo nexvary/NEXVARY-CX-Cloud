@@ -1621,3 +1621,14 @@ cache on the runner. Supply those package files only on baseline retry
 inside the disposable guest. The guest installer still performs the
 real platform checks, installation and verification. No Composer
 credentials or metadata enter the guest or the release.
+
+## 2026-12-12 — Use the second owner panel contract
+
+49021158281 passed baseline, skipped-source refusal, tamper checks,
+migration recovery, first activation and next archive preparation. The
+probe sent the previous untagged update request to the new controller
+and received HTTP 302. Send the selected prepared tag on step two,
+exactly as the 3a35fd1 frontend does. Keep step one untagged on 66fd30e.
+After a passing chain, stage only a draft of the exact frozen 3882269
+Native archive, SBOMs, unsigned manifest and checksums. No publishing,
+key access or field changes. Require independent publisher authorization.

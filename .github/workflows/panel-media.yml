@@ -79,3 +79,40 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           echo "$PANEL_DIGEST  $RUNNER_TEMP/panel/native/release.tar.gz" | sha256sum -c --strict
           bash scripts/panel/rehearse.sh
+  quality-draft:
+    needs: upgrade
+    if: github.repository == 'nexvary/NEXVARY-CX-Cloud' && github.actor == 'nexvary' && github.ref == 'refs/heads/feature/verify-quality-chain'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TARGET: 388226977dd2a674891aaf7fae1ec2dc27681d0f
+      TAG: cx-native-engineering-3882269
+      PUBLISHER_DER_DIGEST: f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299
+      ARCHIVE: 3f1bc84b84c42f18508be5128577a392695d9cd1b4196ce82eaaa787089753d9
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49019744487
+          name: unsigned-panel-${{ env.TARGET }}
+      - name: Stage only a private draft with pinned unsigned inputs
+        working-directory: native
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: nexvary/NEXVARY-CX-Cloud
+        run: |
+          set -euo pipefail
+          test "$(cat REVISION)" = "$TARGET"
+          test "$(cat native-app-v1)" = "$TARGET"
+          echo "$ARCHIVE  release.tar.gz" | sha256sum -c --strict
+          sha256sum --check --strict SHA256SUMS.unsigned
+          printf '%s\n' schema=nexvary-update-v1 "publisher_key_sha256=$PUBLISHER_DER_DIGEST" sequence=4 from_revision=3a35fd1dc80617bbd4554d87368409a813a7347d "target_revision=$TARGET" "archive_sha256=$ARCHIVE" > release.manifest
+          assets=(release.tar.gz release.manifest native-app-v1 REVISION web.cdx.json php.cdx.json rtc-bridge.cdx.json NOTES.md)
+          sha256sum "${assets[@]}" > SHA256SUMS.unsigned
+          gh release create "$TAG" --draft --prerelease --target "$TARGET" \
+            --title 'DRAFT · Native 4 · optional browser call quality' \
+            --notes 'Unsigned. Do not publish. Requires publisher approval, signature, final checksums and verification. Only from 3a35fd1 after sequence 3. Browser audio playback stays local. NEXVARY_CALL_QUALITY defaults to false. No PBX restart or automatic mobile update.' \
+            "${assets[@]}" SHA256SUMS.unsigned
+          gh release view "$TAG" --json isDraft,targetCommitish,assets --jq '[.isDraft,.targetCommitish,(.assets|length)] | @tsv' | grep -Fx $'true\t'"$TARGET"$'\t9'

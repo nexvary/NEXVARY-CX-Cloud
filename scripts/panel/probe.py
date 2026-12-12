@@ -174,7 +174,7 @@ if (panel / 'next').exists():
     assert status == 200 and 'engineering-next' in json.loads(releases)['managedReleases']
     start_next = time.monotonic()
     assert operation('prepare-update', 'engineering-next')['prepared'] == 'engineering-next'
-    assert not operation('update')['prepared']
+    assert not operation('update', 'engineering-next')['prepared']
     expected = (panel / 'next').read_text().strip()
     assert marker.read_text().strip() == expected and seq.read_text().split()[:2] == ['4', expected]
     assert not Path('/etc/nexvary/panel-pending').exists() and (app / '.env').read_bytes() == original_env
