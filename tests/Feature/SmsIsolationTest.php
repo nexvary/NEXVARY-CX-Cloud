@@ -927,3 +927,37 @@ it('never falls back to global credentials after policy replacement or corruptio
     $this->get(route('sms.index'))->assertInertia(fn ($page) => $page->where('telnyx_available', false)->where('senders', []));
     \Illuminate\Support\Facades\Http::assertNothingSent();
 });
+
+it('requires a separate mobile grant and binds confirmation to the exact SMS and device', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $user->forceFill(['mfa_enabled' => true, 'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))])->save();
+    $from = '+12025550111';
+    seedDid($from, $tenant->id);
+    $policy = syntheticSmsPolicy($from, sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+    \App\Services\SMS\TenantMessaging::store($tenant->id, $policy);
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    $post = ['from' => $from, 'to' => '+12025550112', 'body' => str_repeat('س', 71), 'dispatch_id' => (string) Str::uuid()];
+    $url = '/api/mobile/v1/sms';
+    foreach ([['mobile'], ['mobile', 'mobile.admin'], ['mobile', '*']] as $abilities) {
+        auth()->forgetGuards();
+        $this->withToken($user->createToken('Inbox', $abilities)->plainTextToken)->postJson($url.'/preview', $post)->assertForbidden();
+    }
+    auth()->forgetGuards();
+    $device = $user->createToken('Sender', ['mobile', 'mobile.sms.send'], now()->addHour());
+    $this->withToken($device->plainTextToken)->getJson($url)->assertOk()->assertJsonPath('senders', [$from]);
+    $proof = $this->postJson($url.'/preview', $post)->assertOk()->assertJson(['usd_micros' => 10000, 'permitted' => true])
+        ->assertJsonMissingPath('body')->json('confirmation');
+    $this->postJson($url.'/send', $post)->assertUnprocessable();
+    $post['confirmation'] = $proof;
+    $this->postJson($url.'/send', ['to' => '+12025550113'] + $post)->assertStatus(409);
+    auth()->forgetGuards();
+    $other = $user->createToken('Other', ['mobile', 'mobile.sms.send'], now()->addHour());
+    $this->withToken($other->plainTextToken)->postJson($url.'/send', $post)->assertStatus(409);
+    auth()->forgetGuards();
+    $this->withToken($device->plainTextToken)->postJson($url.'/send', $post)->assertStatus(202)->assertJsonPath('status', 'queued');
+    $this->postJson($url.'/send', $post)->assertStatus(202);
+    expect(SmsMessage::query()->count())->toBe(1);
+    $device->accessToken->delete();
+    auth()->forgetGuards();
+    $this->postJson($url.'/send', $post)->assertUnauthorized();
+});

@@ -1627,3 +1627,20 @@ confirmation flows with no external sends. No new database schema.
 Next qualify this unsigned candidate and integrate the quality branch
 before any follow-on promotion. Add explicit mobile grants, authorized
 brand senders and administrative configuration. No live account changes.
+
+## 2026-12-12 — Phase one, Android numeric preview and confirmation
+
+Continue from 253b9f0. The preceding retry fix at 5bcdecf passed the
+Debian guest including migration recovery and reboot (49020840671).
+Add an MFA-paired one-hour mobile.sms.send grant independent of inbox,
+legacy mobile admin and wildcard tokens. Validate the actor and tenant,
+approved numeric sender and budget. Bind confirmation to the device,
+destination, exact submitted content, price and request ID. The server
+queues through the same reservation and deduplication path. Android
+offers localized compose and reply when the account has eligible numbers.
+An uncertain send shows a warning and cannot automatically send again.
+
+64 isolated SMS and mobile pairing tests passed with 730 assertions.
+Check the Android workflow for the debug APK, Compose fixture and emulator
+result. No physical device, paid carrier or signing for distribution.
+Rehearse the combined release with previous increments before promotion.

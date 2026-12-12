@@ -14,6 +14,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.nexvary.cx.data.SmsAccepted
+import com.nexvary.cx.data.SmsDraft
+import com.nexvary.cx.data.SmsQuote
 import com.nexvary.cx.data.SmsInboxApiService
 import com.nexvary.cx.data.SmsInboxMessage
 import com.nexvary.cx.data.SmsInboxPage
@@ -89,11 +92,46 @@ class SmsInboxScreenTest {
         }
     }
 
+    @Test
+    fun confirmsAQuotedReplyOnlyOnceOnAmbiguousNetworkResult() {
+        val api = InboxFixture(true)
+        compose.setContent { SmsInboxScreen(onBack = {}, viewModel = SmsInboxViewModel(api)) }
+        awaitLabel("Retry")
+        compose.onNodeWithText("Retry").performClick()
+        awaitLabel(api.first.contactNumber)
+        compose.onNodeWithText(api.first.contactNumber).performClick()
+        awaitLabel("Synthetic conversation")
+        compose.onNodeWithText("Compose SMS").performClick()
+        compose.onNodeWithText("Message").performTextReplacement("Synthetic reply")
+        compose.onNodeWithText("Review SMS").performClick()
+        awaitLabel("Estimated USD 0.005000")
+        check(api.sent == 0)
+        compose.onNodeWithText("Confirm send").performClick()
+        awaitLabel("Result uncertain. Check the conversation before sending again.")
+        compose.onNodeWithText("Confirm send").assertDoesNotExist()
+        check(api.sent == 1)
+    }
+
     private fun awaitLabel(label: String) {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().size == 1 }
     }
 
-    private class InboxFixture : SmsInboxApiService {
+    private class InboxFixture(private val outbound: Boolean = false) : SmsInboxApiService {
+        @Volatile var sent = 0
+        private var previewed: SmsDraft? = null
+
+        override suspend fun preview(draft: SmsDraft): SmsQuote {
+            check(outbound && draft.confirmation == null)
+            previewed = draft
+            return SmsQuote(1, "GSM-7", 5000L, true, "synthetic-proof")
+        }
+
+        override suspend fun send(draft: SmsDraft): SmsAccepted {
+            check(outbound && draft == previewed?.copy(confirmation = "synthetic-proof"))
+            sent++
+            throw IOException("Synthetic ambiguous response")
+        }
+
         val first = SmsThread("fixture-first", "+12025550100", "+12025550101", "new")
         val second = SmsThread("fixture-second", "+12025550100", "+12025550102", "read")
         @Volatile var detailRequests = 0
@@ -101,7 +139,7 @@ class SmsInboxScreenTest {
 
         override suspend fun threads(page: Int): SmsInboxPage {
             if (listRequests++ == 0) throw IOException("Synthetic unavailable inbox")
-            return SmsInboxPage(listOf(if (page == 1) first else second), page, 2)
+            return SmsInboxPage(listOf(if (page == 1) first else second), page, 2, if (outbound) listOf(first.senderNumber) else emptyList())
         }
 
         override suspend fun messages(thread: String): SmsThreadDetail {

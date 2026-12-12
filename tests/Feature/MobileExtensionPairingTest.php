@@ -678,3 +678,20 @@ it('matches Android management controls to explicit grants and preserves extensi
     'explicit extension scope' => [['mobile', 'mobile.extensions.manage'], true, true, 200],
     'explicit legacy mobile administrator' => [['mobile', 'mobile.admin'], true, true, 200],
 ]);
+
+it('pairs the SMS sending scope independently and denies unrelated privileged routes', function () {
+    $grant = $this->actingAs($this->admin)->postJson('/settings/devices/pair/sms', [
+        'current_password' => 'synthetic-web-password',
+        'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairing = json_decode($grant->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $device = $this->withToken($pairing)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    $stored = \Laravel\Sanctum\PersonalAccessToken::findToken($device);
+    expect($stored->abilities)->toBe(['mobile', 'mobile.sms.send']);
+    auth()->forgetGuards();
+    $this->withToken($device)->getJson('/api/mobile/v1/devices')->assertForbidden();
+    auth()->forgetGuards();
+    $this->getJson('/api/mobile/v1/sms')->assertOk()->assertJsonPath('senders', []);
+});

@@ -25,3 +25,8 @@ credentials and numeric sender lists. Review configured micro-USD
 estimates before sending. Unknown prices block policy-controlled sends.
 Existing global settings retain their previous price-unavailable mode.
 No provider sends or configuration changes occur during update.
+
+Mobile SMS requires a separate, one-hour sending grant issued by a tenant
+administrator using password and TOTP. A scoped provider policy and an
+approved sender are mandatory. Existing inbox tokens retain read access.
+Install the companion Android test APK separately after server upgrade.

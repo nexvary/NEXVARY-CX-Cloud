@@ -199,7 +199,7 @@ class MobileController extends Controller
         $conversations = SmsConversation::forTenant($this->mobileTenantId($request))->latest('last_message_at')->orderBy('id')
             ->paginate($perPage, ['id', 'did_number', 'contact_number', 'status', 'last_message_at']);
 
-        return response()->json($conversations)->header('Cache-Control', 'private, no-store');
+        return response()->json($conversations->toArray() + ['senders' => app(MobileSmsController::class)->senders($request)])->header('Cache-Control', 'private, no-store');
     }
 
     public function smsMessages(Request $request, string $conversation): JsonResponse
@@ -325,6 +325,7 @@ class MobileController extends Controller
             'expires_at' => $expiresAt,
             'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
+            'can_pair_sms' => $request->user()->tenant_id !== null,
             'can_pair_billing' => $request->user()->tenant_id !== null,
             'can_pair_organizations' => $request->user()->isPlatformAdministrator(),
             'can_pair_ring_groups' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
@@ -407,6 +408,11 @@ class MobileController extends Controller
     public function generateCallFlowPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::CallFlows);
+    }
+
+    public function generateSmsPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Sms);
     }
 
     public function generateBillingPairingToken(Request $request): JsonResponse
@@ -527,7 +533,7 @@ class MobileController extends Controller
 
         return match ($scope) {
             ManagementScope::Organizations => $user->isPlatformAdministrator(),
-            ManagementScope::Billing => $user->tenant_id !== null,
+            ManagementScope::Sms, ManagementScope::Billing => $user->tenant_id !== null,
             default => true,
         };
     }

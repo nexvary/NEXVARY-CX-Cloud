@@ -12,6 +12,7 @@ interface Props {
     payload: string;
     expires_at: string;
     can_pair_organizations?: boolean;
+    can_pair_sms?: boolean;
     can_pair_billing?: boolean;
     can_pair_call_flows?: boolean;
     can_pair_voicemail?: boolean;
@@ -116,6 +117,7 @@ export default function MobilePairing(standard: Props) {
         provisioning: t('mobile_pair_provisioning_active'),
         calls: t('mobile_pair_calls_active'),
         recordings: t('mobile_pair_recordings_active'),
+        sms: t('mobile_pair_sms_active'),
         billing: t('mobile_pair_billing_active'),
         'call-flows': t('mobile_pair_call_flows_active'),
         voicemail: t('mobile_pair_voicemail_active'),
@@ -131,6 +133,7 @@ export default function MobilePairing(standard: Props) {
         provisioning: t('mobile_pair_provisioning'),
         calls: t('mobile_pair_calls'),
         recordings: t('mobile_pair_recordings'),
+        sms: t('mobile_pair_sms'),
         billing: t('mobile_pair_billing'),
         'call-flows': t('mobile_pair_call_flows'),
         voicemail: t('mobile_pair_voicemail'),
@@ -259,6 +262,7 @@ export default function MobilePairing(standard: Props) {
                                 {standard.can_pair_pbx_provisioning && <option value="recordings">{t('mobile_pair_recordings')}</option>}
                                 {standard.can_pair_voicemail && <option value="voicemail">{t('mobile_pair_voicemail')}</option>}
                                 {standard.can_pair_call_flows && <option value="call-flows">{t('mobile_pair_call_flows')}</option>}
+                                {standard.can_pair_sms && <option value="sms">{t('mobile_pair_sms')}</option>}
                                 {standard.can_pair_billing && <option value="billing">{t('mobile_pair_billing')}</option>}
                                 <option value="devices">{t('mobile_pair_devices')}</option>
                                 {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}

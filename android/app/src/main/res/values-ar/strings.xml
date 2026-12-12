@@ -455,4 +455,18 @@
     <string name="server_ui_camera_unavailable">لا يمكن الوصول إلى الكاميرا</string>
     <string name="server_ui_camera_permission">فعّل إذن الكاميرا من إعدادات التطبيق.</string>
     <string name="management_loading">جارٍ التحميل…</string>
+    <string name="sms_compose">كتابة رسالة نصية</string>
+    <string name="sms_sender">من</string>
+    <string name="sms_recipient">المستلم مع رمز الدولة</string>
+    <string name="sms_body">الرسالة</string>
+    <string name="sms_parts">عدد الأجزاء %1$d · %2$s</string>
+    <string name="sms_not_priced">السعر غير متاح</string>
+    <string name="sms_amount">التكلفة التقديرية %1$s دولار أمريكي</string>
+    <string name="sms_blocked">الإرسال محظور. راجع التعرفة وسقف الإنفاق.</string>
+    <string name="sms_review">مراجعة الرسالة</string>
+    <string name="sms_confirm">تأكيد الإرسال</string>
+    <string name="sms_close">إغلاق</string>
+    <string name="sms_preview_failed">تعذّر تحميل التقدير. أعد المحاولة.</string>
+    <string name="sms_recorded">سُجل الطلب. حدّث المحادثة للتحقق من التسليم.</string>
+    <string name="sms_unknown">النتيجة غير مؤكدة. تحقّق من المحادثة قبل الإرسال مجددًا.</string>
 </resources>

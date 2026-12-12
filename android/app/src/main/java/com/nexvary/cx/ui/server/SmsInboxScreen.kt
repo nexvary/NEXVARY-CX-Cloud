@@ -40,6 +40,7 @@ class SmsInboxViewModel @Inject constructor(internal val api: SmsInboxApiService
 @Composable
 fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewModel()) {
     var threads by remember { mutableStateOf<List<SmsThread>>(emptyList()) }
+    var senders by remember { mutableStateOf<List<String>>(emptyList()) }
     var thread by remember { mutableStateOf<SmsThread?>(null) }
     var detail by remember { mutableStateOf<SmsThreadDetail?>(null) }
     var page by remember { mutableIntStateOf(1) }
@@ -68,6 +69,7 @@ fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewMo
             val selected = thread
             if (selected == null) {
                 val result = viewModel.api.threads(page)
+                senders = result.senders
                 threads = if (page == 1) result.data else (threads + result.data).distinctBy { it.id }
                 more = result.currentPage < result.lastPage
             } else {
@@ -99,6 +101,7 @@ fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewMo
 
         val numberStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr)
         val selected = thread
+        if (!failed && !loading) SmsCompose(viewModel.api, senders, selected) { page = 1; reload++ }
         if (selected == null) {
             OutlinedTextField(
                 value = numberQuery, onValueChange = { numberQuery = it.take(32) },

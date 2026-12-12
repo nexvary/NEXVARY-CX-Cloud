@@ -14,12 +14,17 @@ enum ManagementScope: string
     case Provisioning = 'provisioning';
     case Calls = 'calls';
     case Recordings = 'recordings';
+    case Sms = 'sms';
     case Billing = 'billing';
     case CallFlows = 'call-flows';
     case Voicemail = 'voicemail';
 
     public function ability(): string
     {
+        if ($this === self::Sms) {
+            return 'mobile.sms.send';
+        }
+
         return $this === self::Recordings ? 'mobile.recordings.read' : 'mobile.'.$this->value.'.manage';
     }
 

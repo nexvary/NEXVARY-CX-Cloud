@@ -191,6 +191,10 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     });
 
     // SMS — tenant isolation enforced via BelongsToTenant global scope
+    Route::middleware(['mobile.token:'.ManagementScope::Sms->ability(), 'nexvary.admin', 'throttle:30,1,mobile-sms:'])->group(function () {
+        Route::post('/sms/preview', [\App\Http\Controllers\API\MobileSmsController::class, 'preview'])->name('sms.preview');
+        Route::post('/sms/send', [\App\Http\Controllers\API\MobileSmsController::class, 'send'])->name('sms.send');
+    });
     Route::get('/sms',                [MobileController::class, 'smsInbox'])->name('sms');
     Route::get('/sms/{conversation}', [MobileController::class, 'smsMessages'])->whereUuid('conversation')->name('sms.messages');
     Route::get('/crm/contacts', [ContactController::class, 'mobileIndex'])->name('contacts.index');

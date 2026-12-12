@@ -456,4 +456,18 @@
     <string name="server_ui_camera_unavailable">Camera access is unavailable</string>
     <string name="server_ui_camera_permission">Enable camera permission in app settings.</string>
     <string name="management_loading">Loading…</string>
+    <string name="sms_compose">Compose SMS</string>
+    <string name="sms_sender">From</string>
+    <string name="sms_recipient">Recipient (+country code)</string>
+    <string name="sms_body">Message</string>
+    <string name="sms_parts">%1$d parts · %2$s</string>
+    <string name="sms_not_priced">Price unavailable</string>
+    <string name="sms_amount">Estimated USD %1$s</string>
+    <string name="sms_blocked">Sending blocked. Review the rate and spending limit.</string>
+    <string name="sms_review">Review SMS</string>
+    <string name="sms_confirm">Confirm send</string>
+    <string name="sms_close">Close</string>
+    <string name="sms_preview_failed">Could not load the estimate. Try again.</string>
+    <string name="sms_recorded">Request recorded. Refresh the conversation to check delivery.</string>
+    <string name="sms_unknown">Result uncertain. Check the conversation before sending again.</string>
 </resources>
