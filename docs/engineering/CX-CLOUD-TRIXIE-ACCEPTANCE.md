@@ -724,3 +724,56 @@ external carrier/media tests stayed deferred at the owner's direction. This
 qualifies the resumed installation and internal voice path on the isolated
 guest. Production admission, the deferred tests and stable publication
 remain open.
+
+## Debian 13.8 PHP extension admission at f6b3d8b
+
+The operator's production probe on the preceding RC reported template
+mismatches for igbinary.ini and redis.ini. The diagnostic omitted both
+from the expected conf.d set after template lookup failed. That result
+alone cannot establish customization or file integrity on the host.
+
+On an isolated Debian 13.8 amd64 systemd VM (2 vCPUs, 2 GiB RAM, 60 GiB
+virtual disk), the signed Sury Trixie index and package digests verified.
+Installing php8.3-igbinary 3.2.16-8+debsuryorg13.1+1 and php8.3-redis
+6.3.0-5+debsuryorg13.1+1 alongside PHP-FPM 8.3.37-4 reproduced the
+rejection with both conffiles intact. The packages register these files
+directly under /etc/php/8.3/mods-available. The preceding installer only
+searched for templates under /usr/share.
+
+Commit `f6b3d8bed448ba94b027aeb907b7232bc3e156a1` checks the corresponding
+installed package and its recorded digest for these two direct files and
+retains the ownership, mode, link and priority requirements. The isolated
+`installer/tests/test-debian-base-php.sh` accepted both stock files and
+rejected edits to either, a group-writable redis.ini and priority 20
+instead of 25 for Redis. The VM had an empty Redis persistence file from
+an earlier lab shutdown. After verifying zero keys, the lab fixture kept
+it separately and used inactive Redis and an empty data directory to match
+the reported baseline. Production Redis was untouched.
+
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48948390442),
+[secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48948390420)
+and [bundle verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48948390673)
+passed. The [prerelease](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.f6b3d8b)
+and its four assets returned HTTP 200 on the guest. Downloaded SHA-256 values
+matched the reviewed files.
+
+    26d7b901c461d4ba6f69bbf64bc680f6066ed46f199b0d32de1cc03975c743c1  nexvary-cx-1.0.0-rc.f6b3d8b.tar.gz
+    97b4c46ac9614f7166b0855403e0ed6ebb21eab67d18def3073f25e4c9fcdb9f  bootstrap-f6b3d8b.sh
+    c44db56b483df9b122d521d4e2de3b621af3538f00fd2217aa0a486687ce6247  nexvary-cx-1.0.0-rc.f6b3d8b.tar.gz.sha256
+    870c2974c4cb2b4459841080c426a0f309f1598d1799021a0b2b4a6b09d5b368  bootstrap-f6b3d8b.sh.sha256
+
+The manifest commit and tree, installer/RELEASE, 180 internal checksums and
+all tracked installer files matched the source. The lab rejected a bad
+digest, changed bootstrap and held lock. Two public bootstrap runs produced
+the same wrapper and pinned revision.
+The inherited profile was refused on occupied ports 80 and 5432. An
+explicit debian-base selection with Certbot arguments passed service
+admission, then stopped as intended at the deliberately unresolvable lab
+domain. The package database hash stayed unchanged and no installer
+checkpoint was created. A standalone read-only check of the public
+archive on the guest returned layout=fresh and debian_base=PASS.
+
+This is targeted qualification of the changed admission path. The full
+application, reboot, login and internal voice rehearsal above belongs to
+3a16dec. Production admission on the new archive and public ACME issuance
+remain unverified. External calls are deferred to the operator.

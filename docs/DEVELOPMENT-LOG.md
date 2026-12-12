@@ -1307,3 +1307,12 @@ deferred by the owner. Stable publication and production installation
 commands remain gated.
 [Public prerelease](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.3a16dec)
 · [Measured test evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#public-base-profile-rehearsal-at-3a16dec)
+
+## 2026-12-12 — Debian base PHP conffile admission
+
+Reproduced rejection of the stock Sury Redis and igbinary modules on an
+isolated Debian 13.8 guest. Released the narrow conffile fix and native
+regression test in [1.0.0-rc.f6b3d8b](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.f6b3d8b).
+The public download, bootstrap and base admission checks passed in the lab.
+Production installation and ACME issuance remain pending.
+[Revision, hashes and test boundaries](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#debian-138-php-extension-admission-at-f6b3d8b)
