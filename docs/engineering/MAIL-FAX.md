@@ -4,7 +4,7 @@ These settings target the native FreeSWITCH installation. Keep FusionPBX under i
 
 ## SMTP and notifications
 
-1. On the deployment host, allow only the intended SMTP hostname in `NEXVARY_SMTP_ADMIN_HOSTS`. Refresh cached Laravel configuration and restart queue workers after environment changes. Never commit credentials or paste them in a support ticket.
+1. For fresh installations, the optional `--smtp-host=FQDN` on the install command authorizes one hostname and is bound to resume. Supply no credentials on the command line. On existing hosts, allow only the intended SMTP hostname in `NEXVARY_SMTP_ADMIN_HOSTS`. Refresh cached Laravel configuration and restart queue workers after environment changes. Never commit credentials or paste them in a support ticket.
 2. In the owner's Email settings, choose the approved server. For implicit TLS on port 465 select TLS. For a server advertising STARTTLS on 587 select STARTTLS. Use the full mailbox name and its SMTP password, plus the sender allowed by the provider. Save using the owner's current password and authenticator code. A change of host, port, encryption or username requires entering the SMTP password again.
 3. Test the connection. For the fixed native login, request verification of a separate notification address. Enter the eight-digit code in the same session within ten minutes. This does not change the login or grant password recovery. Send a test and confirm receipt in the destination mailbox. SMTP acceptance alone cannot prove delivery.
 4. Select the intended tenant and opt in separately in each fax inbox. Notices contain no fax document. After changing the address re-enable notifications for that address.

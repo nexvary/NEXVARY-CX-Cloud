@@ -361,6 +361,10 @@ NEXVARY_NATIVE_OWNER_SETUP=${native_owner_setup}
 MAIL_MAILER=log
 EOF
   if [[ -n "${NX_FRESH_DIR:-}" && "$manage_tenants" == true ]]; then
+    if [[ -n "${NX_FRESH_SMTP_HOST:-}" ]]; then
+      nx_op_domain "$NX_FRESH_SMTP_HOST" || nx_fatal 'Invalid SMTP host.'
+      printf 'NEXVARY_SMTP_ADMIN_HOSTS=%s\n' "$NX_FRESH_SMTP_HOST" >> "$pending_env"
+    fi
     cat >> "$pending_env" <<'FAX'
 FREESWITCH_FAX_DIR=/var/lib/nexvary-fax
 NEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf

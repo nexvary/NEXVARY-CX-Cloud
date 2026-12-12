@@ -133,6 +133,7 @@ nx_fresh_admit() {
   local -a options=("$release" "$NX_DOMAIN" "$NX_HTTPS" "${NX_CERTBOT_EMAIL:-}")
   if [[ -n "${NX_FRESH_PROFILE:-}" ]]; then options+=("$NX_FRESH_PROFILE"); fi
   if [[ -n "${NX_FRESH_PCRE2:-}" ]]; then options+=("pcre2=$NX_FRESH_PCRE2"); fi
+  if [[ -n "${NX_FRESH_SMTP_HOST:-}" ]]; then options+=("smtp=$NX_FRESH_SMTP_HOST"); fi
   NX_FRESH_ID=$(printf '%s\n' "${options[@]}" | sha256sum)
   NX_FRESH_ID="${NX_FRESH_ID%% *}"
   NX_FRESH_STEP=1
@@ -376,6 +377,19 @@ nx_fresh_verify() {
   certificate=$(nx_native_tls_directory "$NX_DOMAIN") || nx_fatal 'The active TLS files failed validation.'
   if [[ "$certificate" == /etc/ssl/nexvary/* ]]; then ca="$certificate/fullchain.pem"; fi
   nx_op_verify "$ca" || nx_fatal 'Local acceptance failed. Use sudo nexvary diagnose.'
+  nx_op_sofia fax && [[ -x /usr/bin/gs && -x /usr/bin/tiff2pdf && ! -L /var/lib/nexvary-fax &&
+    $(stat -c '%U:%G:%a' /var/lib/nexvary-fax) == root:nexvary-pbx:2770 ]] &&
+    runuser -u "$NX_APP_USER" -- test -w /var/lib/nexvary-fax &&
+    runuser -u freeswitch -- test -w /var/lib/nexvary-fax ||
+    nx_fatal 'Native fax requires mod_spandsp, both converters and writable private storage.'
+  nx_ok 'Local fax prerequisites verified. Provider delivery requires separate testing.'
+  if [[ -n "${NX_FRESH_SMTP_HOST:-}" ]]; then
+    [[ $(nx_op_env_value NEXVARY_SMTP_ADMIN_HOSTS "$NX_APP_DIR/.env") == "$NX_FRESH_SMTP_HOST" ]] ||
+      nx_fatal 'SMTP host approval does not match the installation request.'
+    nx_info 'SMTP host approved. Complete credentials and recipient verification in Email settings.'
+  else
+    nx_info 'SMTP delivery not tested. Authorize a host with NEXVARY_SMTP_ADMIN_HOSTS before configuration.'
+  fi
 }
 
 nx_fresh_finalize() {

@@ -67,7 +67,7 @@ if [[ "${1:-}" == 'install' ]]; then
 fi
 
 deployment_guard=''
-unset NX_CLEAN_DATABASE NX_FRESH_DIR NX_FRESH_PROFILE NX_FRESH_PCRE2
+unset NX_CLEAN_DATABASE NX_FRESH_DIR NX_FRESH_PROFILE NX_FRESH_PCRE2 NX_FRESH_SMTP_HOST
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -87,6 +87,9 @@ for arg in "$@"; do
       [[ "$NX_CLEAN_DATABASE" =~ ^nexvary_cx_clean_[a-z0-9_]{1,30}$ ]] || exit 2
       ;;
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
+    --smtp-host=*)
+      [[ ! -v NX_FRESH_SMTP_HOST ]] || exit 2
+      readonly NX_FRESH_SMTP_HOST="${arg#*=}" ;;
     --pcre2=10.49)
       [[ ! -v NX_FRESH_PCRE2 ]] || exit 2
       readonly NX_FRESH_PCRE2=10.49 ;;
@@ -106,6 +109,10 @@ for arg in "$@"; do
   esac
 done
 
+if [[ -v NX_FRESH_SMTP_HOST && "$deployment_guard" != --fresh-only ]]; then
+  printf 'The SMTP host option requires a fresh installation.\n' >&2
+  exit 2
+fi
 if [[ -v NX_FRESH_PCRE2 && ( "$deployment_guard" != --fresh-only || -v NX_FRESH_PROFILE ) ]]; then
   printf 'The pinned PCRE2 transition requires the strict fresh profile.\n' >&2
   exit 2
@@ -149,6 +156,9 @@ fi
 if [[ -n "$deployment_guard" ]]; then
   # shellcheck source=installer/lib/operations.sh
   source "${INSTALLER_LIB}/operations.sh"
+  if [[ -v NX_FRESH_SMTP_HOST ]]; then
+    nx_op_domain "$NX_FRESH_SMTP_HOST" || nx_fatal 'Supply one approved SMTP hostname without credentials or port.'
+  fi
   nx_op_probe /
   if [[ "$deployment_guard" == --fresh-only ]]; then
     # shellcheck source=installer/lib/fresh.sh

@@ -152,7 +152,7 @@ if mode != 'verify':
         assert mode != 'certbot'
         args.append('--https=existing-cert')
     if profile == 'debian-base':
-        args.append('--profile=debian-base')
+        args.extend(['--profile=debian-base', '--smtp-host=mail.example.test'])
     else:
         args.append('--pcre2=10.49')
     previous = test_disconnect(args) if mode in ('concurrent', 'reconnect', 'completed') else b''
@@ -197,6 +197,8 @@ if mode != 'verify':
         else:
             assert estimates, 'Missing measured stage estimate'
             print('First stage', estimates[0])
+    assert 'Local fax prerequisites verified.' in output
+    assert ('SMTP host approved.' if profile == 'debian-base' else 'SMTP delivery not tested.') in output
     assert not pending.exists()
     if mode != 'repeat':
         assert output.count('Initial owner login: nexvary.com') == 1

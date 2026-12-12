@@ -97,7 +97,7 @@ else
   remote "sudo bash /root/lab/guest.sh prepare $major $profile $CANDIDATE"
   # Sever only the SSH client. Discard the PTY entirely, even on unexpected success.
   ssh -tt "${connection[@]}" sudo nexvary install --domain=pbx.nexvary.test \
-    --https=existing-cert --profile=debian-base </dev/null >/dev/null 2>&1 &
+    --https=existing-cert --profile=debian-base --smtp-host=mail.example.test </dev/null >/dev/null 2>&1 &
   client=$!
   remote "sudo python3 /root/lab/probe.py concurrent $profile"
   kill -KILL "$client"
