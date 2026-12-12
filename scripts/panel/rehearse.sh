@@ -13,21 +13,56 @@ cp installer/{provision-native-updates.sh,managed-operations.py} "$PANEL/install
 cp installer/lib/operations.sh "$PANEL/installer/lib/"
 cp -r installer/managed-services "$PANEL/installer/"
 cp scripts/panel/probe.py "$PANEL/"
-bash scripts/panel/build.sh "$GITHUB_SHA" "$PANEL/assets"
+if [[ -n ${PANEL_SOURCE:-} ]]; then
+  [[ $PANEL_SOURCE == "$(git -C source-app rev-parse HEAD)" ]]
+  echo "$PANEL_SOURCE" > "$PANEL/from"
+  git -C source-app archive "$PANEL_SOURCE" > "$PANEL/source.tar"
+  tar rf "$PANEL/source.tar" -C source-app public/build
+  gzip "$PANEL/source.tar"
+  cp scripts/panel/guest-source.sh "$PANEL/"
+  cp "$RUNNER_TEMP/panel/native/release.tar.gz" "$PANEL/assets/"
+else
+  bash scripts/panel/build.sh "$GITHUB_SHA" "$PANEL/assets"
+fi
 echo "$GITHUB_SHA" > "$PANEL/target"
 openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key"
 openssl pkey -in "$key" -pubout -out "$PANEL/test-public.pem"
 openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PANEL/pin"
 (
   cd "$PANEL/assets"
-  printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=1\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
-    "$(<../pin)" "$CANDIDATE" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+  printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=3\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+    "$(<../pin)" "${PANEL_SOURCE:-$CANDIDATE}" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
   openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
   openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
 )
 # Only substitute the download origin in this private copy. Keep TLS, signature and apply checks.
 sed -i 's|https://github.com/{REPOSITORY}/releases/download/|https://pbx.nexvary.test:14443/|' "$PANEL/installer/managed-operations.py"
+if [[ -n ${PANEL_SOURCE:-} ]]; then
+  # Exercise the bootstrap with a lab pin and a loopback-only download origin.
+  cp scripts/panel/bootstrap.sh "$PANEL/"
+  cp "$PANEL/pin" "$PANEL/PUBLISHER"
+  cp "$PANEL/from" "$PANEL/FROM"
+  echo development > "$PANEL/CHANNEL"
+  cp "$PANEL/test-public.pem" "$PANEL/publisher.pem"
+  (cd "$PANEL"; find installer -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+   sha256sum UPDATE-NEXVARY.sh bootstrap.sh PUBLISHER FROM CHANNEL publisher.pem >> SHA256SUMS)
+fi
 cd baseline
+if [[ -n ${PANEL_SOURCE:-} ]]; then
+  sed -i '/^before=$(remote /i remote "sudo bash /root/lab/panel/guest-source.sh"' scripts/qa-debian-vm/host.sh
+  cat >>scripts/qa-debian-vm/host.sh <<'REBOOT'
+before=$(remote 'cat /proc/sys/kernel/random/boot_id')
+remote 'sudo systemctl reboot --no-block'
+boot "$before"
+remote 'sudo bash -se' <<'HEALTH'
+test "$(cat /etc/nexvary/installed_revision)" = "$(cat /root/lab/panel/target)"
+test ! -e /etc/nexvary/panel-pending
+systemctl is-active --quiet nexvary-cx-operations.socket
+nexvary --verify >/dev/null
+HEALTH
+echo "PASS verified upgraded application after reboot"
+REBOOT
+fi
 # Run the pinned, previously qualified installation and owner enrollment first.
 sed -i '/^cp scripts\/qa-debian-vm\/{guest.sh,probe.py}/a cp -a "$PANEL" "$dir/lab/panel"' scripts/qa-debian-vm/host.sh
 sed -i '/^# Additional isolated QA test/,$d' scripts/qa-debian-vm/probe.py

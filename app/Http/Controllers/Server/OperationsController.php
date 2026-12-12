@@ -34,9 +34,14 @@ class OperationsController extends Controller
 
         $native = base_path() === '/var/www/nexvary-cx';
 
+        $channel = $native ? trim((string) @file_get_contents('/etc/nexvary/panel-channel', false, null, 0, 32)) : 'development';
+        if (!in_array($channel, ['development', 'beta', 'stable', 'enterprise'], true)) {
+            $channel = 'stable';
+        }
+
         return Inertia::render('Settings/Operations', [
             'nativePanel' => $native,
-            'update' => $this->updateReport($native ? 'stable' : 'development'),
+            'update' => $this->updateReport($channel),
             'managedOperations' => file_exists(self::SOCKET) ? ($native ? self::NATIVE_ACTIONS : self::ACTIONS) : [],
             'audit' => DB::table('audit_logs')->whereNull('tenant_id')
                 ->where('action', 'operations.diagnostic.run')->latest()->limit(12)

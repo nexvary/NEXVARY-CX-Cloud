@@ -1536,3 +1536,19 @@ still rejects different migration trees. Rehearse helper refresh, live guest
 upgrade, data retention, media and reboot before publication. Hot Sofia
 restart root cause remains open. No deployment, production signing or field
 acceptance. Resume at the panel candidate workflow for this commit.
+
+## 2026-12-12 — Native source qualification
+
+553e55c passed CI 49017682866, Gitleaks 49017682836 and archive build
+49017682945. Local PHP 8.4/PostgreSQL 17 passed 90 focused tests (1,262
+assertions), 15 managed recovery tests, five operations tests and fax plan
+fixtures. The deployment profile requires the native path instead.
+The source for this rehearsal is 66fd30e. Use a separate, independently
+verified first-run bootstrap. Preserve the development selector across
+the switch. The public DER pin was checked against the previous signed
+manifest, not against an installed key. The packaged host uses de17469,
+then the actual 66fd30e app and matching dependency lock and migrations
+before owner enrollment. Test the downloaded archive, a damaged copy,
+invalid signature, opt-in local fax, MFA, unchanged switch PID and reboot.
+This is an isolated rehearsal with an ephemeral signing key. Do not
+publish until reviewed and signed by the owner-approved publisher.

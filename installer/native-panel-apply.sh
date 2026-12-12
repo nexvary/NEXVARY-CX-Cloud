@@ -24,6 +24,8 @@ app=$NX_APP_DIR
 [[ ! -e "$base/app/.env" && ! -L "$base/app/.env" && ! -e "$base/app/storage" ]]
 [[ ! -e /etc/nexvary/panel-pending ]]
 nx_op_verify ''
+switch_pid=$(systemctl show --property MainPID --value freeswitch.service)
+[[ $switch_pid =~ ^[1-9][0-9]*$ ]]
 # Admit unchanged migration history and the additive MFA and fax migrations.
 # Never automatically reverse a migration or overwrite database contents.
 old="$app/database/migrations"
@@ -88,6 +90,7 @@ systemctl reload php8.3-fpm
 artisan up
 systemctl start nexvary-queue nexvary-scheduler.timer
 nx_op_verify ''
+[[ $(systemctl show --property MainPID --value freeswitch.service) == "$switch_pid" ]]
 NX_DEPLOYED_COMMIT=$2
 nx_record_installed_sha
 trap - EXIT

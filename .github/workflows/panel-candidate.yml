@@ -33,6 +33,7 @@ jobs:
           python3 -B installer/tests/test-managed-operations.py
           python3 -B installer/tests/test-managed-update-recovery.py
           bash installer/tests/test-panel-fax.sh
+          bash scripts/panel/check-media.sh
           sudo bash installer/tests/test-update-signature.sh
           node scripts/check-runtime-sboms.mjs
       - run: npm ci && npm run build
@@ -55,9 +56,60 @@ jobs:
             echo "$GITHUB_SHA" > "$out/REVISION"
             (cd "$out" && sha256sum release.tar.gz *.cdx.json NOTES.md REVISION > SHA256SUMS.unsigned)
           done
+          curl -fsSL --retry 3 https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-managed-3016b55/publisher.pem -o publisher.pem
+          bash scripts/panel/package-runner.sh publisher.pem f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299 66fd30e303a682fe5d79cbc561743165aed9923e
+          mv panel-runner.tar.gz "$RUNNER_TEMP/panel/native/"
+          (cd "$RUNNER_TEMP/panel/native" && sha256sum panel-runner.tar.gz native-app-v1 >> SHA256SUMS.unsigned)
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-panel-${{ github.sha }}
           path: ${{ runner.temp }}/panel/
           if-no-files-found: error
           retention-days: 14
+  upgrade:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PANEL_SOURCE: 66fd30e303a682fe5d79cbc561743165aed9923e
+      CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
+      TEST_PUBLIC_KEY_SHA256: c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-panel-${{ github.sha }}
+          path: ${{ runner.temp }}/panel/
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PANEL_SOURCE }}
+          path: source-app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run build
+        working-directory: source-app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48987122699
+          name: test-signed-trixie-${{ env.CANDIDATE }}
+          path: baseline/candidate
+      - name: Rehearse the downloaded native archive on Debian 13.8
+        run: |
+          (cd "$RUNNER_TEMP/panel/native" && sha256sum --check --strict SHA256SUMS.unsigned)
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash scripts/panel/rehearse.sh

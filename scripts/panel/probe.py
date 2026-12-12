@@ -21,9 +21,13 @@ storage = (app / 'storage').stat().st_ino
 fs = property_value('MainPID', 'freeswitch.service')
 endpoint = '/settings/operations/managed'
 assert not props(request('/settings/operations')[2])['managedOperations']
-shutil.copyfile(panel / 'test-public.pem', '/etc/nexvary/update-publisher.pem')
-subprocess.run(['bash', str(panel / 'installer/provision-native-updates.sh'),
-                (panel / 'pin').read_text().strip()], check=True)
+if (panel / 'from').is_file():
+    assert before.strip() == (panel / 'from').read_text().strip()
+    subprocess.run(['bash', str(panel / 'bootstrap.sh')], check=True)
+else:
+    shutil.copyfile(panel / 'test-public.pem', '/etc/nexvary/update-publisher.pem')
+    subprocess.run(['bash', str(panel / 'installer/provision-native-updates.sh'),
+                    (panel / 'pin').read_text().strip()], check=True)
 assert 'prepare-update' in props(request('/settings/operations')[2])['managedOperations']
 
 
@@ -33,7 +37,9 @@ class LabAssets(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         tag, name = path.lstrip('/').split('/')
-        assert tag in ('invalid', 'lab') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        assert tag in ('invalid', 'lab', 'tampered') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        if tag == 'tampered' and name == 'release.tar.gz':
+            return str(panel / 'assets/tampered.tar.gz')
         return str(panel / 'assets' / ('invalid.sig' if tag == 'invalid' and name == 'release.sig' else name))
 
 
@@ -89,10 +95,22 @@ def operation(action, tag=None, expected='completed'):
 assert not operation('prepare-update', 'invalid', 'failed')['prepared']
 assert marker.read_text() == before
 print('PASS rejected bad signature without activating')
+bad = panel / 'assets/tampered.tar.gz'
+shutil.copyfile(panel / 'assets/release.tar.gz', bad)
+with bad.open('ab') as stream:
+    stream.write(b'changed')
+assert not operation('prepare-update', 'tampered', 'failed')['prepared']
+assert marker.read_text() == before
+print('PASS rejected modified archive without activation')
+start_panel = time.monotonic()
 assert operation('prepare-update', 'lab')['prepared'] == 'lab'
 assert marker.read_text() == before
 print('PASS authenticated owner prepared verified application archive')
+start_apply = time.monotonic()
 assert not operation('update')['prepared']
+print('panel_elapsed_seconds', int(time.monotonic() - start_panel), 'apply_with_totp_seconds', int(time.monotonic() - start_apply))
+if (panel / 'from').is_file():
+    assert props(request('/settings/operations')[2])['update']['channel'] == 'development'
 assert marker.read_text().strip() == target
 assert (app / '.env').read_bytes() == original_env + (
     b'\nFREESWITCH_FAX_DIR=/var/lib/nexvary-fax\nNEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf\n'
