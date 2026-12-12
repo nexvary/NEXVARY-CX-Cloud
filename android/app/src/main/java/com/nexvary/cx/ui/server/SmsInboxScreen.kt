@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,12 +44,15 @@ fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewMo
     var detail by remember { mutableStateOf<SmsThreadDetail?>(null) }
     var page by remember { mutableIntStateOf(1) }
     var reload by remember { mutableIntStateOf(0) }
+    var numberQuery by remember { mutableStateOf("") }
+    var messageQuery by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
 
     fun goBack() {
         if (thread != null) {
+            messageQuery = ""
             thread = null
             detail = null
         } else {
@@ -96,9 +100,18 @@ fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewMo
         val numberStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr)
         val selected = thread
         if (selected == null) {
-            if (!loading && !failed && threads.isEmpty()) Text(stringResource(R.string.sms_inbox_empty))
+            OutlinedTextField(
+                value = numberQuery, onValueChange = { numberQuery = it.take(32) },
+                label = { Text(stringResource(R.string.sms_inbox_search_number)) },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            val digits = numberQuery.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+            val visible = threads.filter { digits in it.contactNumber || digits in it.senderNumber }
+            if (!loading && !failed && visible.isEmpty()) {
+                Text(stringResource(if (digits.isEmpty()) R.string.sms_inbox_empty else R.string.sms_inbox_no_results))
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(threads, key = { it.id }) { item ->
+                items(visible, key = { it.id }) { item ->
                     Card(
                         onClick = {
                             detail = null
@@ -121,8 +134,18 @@ fun SmsInboxScreen(onBack: () -> Unit, viewModel: SmsInboxViewModel = hiltViewMo
             }
         } else {
             Text(selected.contactNumber, style = numberStyle)
-            val messages = detail?.messages.orEmpty()
-            if (!loading && !failed && messages.isEmpty()) Text(stringResource(R.string.sms_inbox_empty_thread))
+            OutlinedButton(onClick = { reload++ }, enabled = !loading) {
+                Text(stringResource(R.string.sms_inbox_refresh))
+            }
+            OutlinedTextField(
+                value = messageQuery, onValueChange = { messageQuery = it.take(160) },
+                label = { Text(stringResource(R.string.sms_inbox_search_text)) },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            val messages = detail?.messages.orEmpty().filter { it.body.contains(messageQuery.trim(), ignoreCase = true) }
+            if (!loading && !failed && messages.isEmpty()) {
+                Text(stringResource(if (messageQuery.isBlank()) R.string.sms_inbox_empty_thread else R.string.sms_inbox_no_results))
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages, key = { it.id }) { message ->
                     Card(modifier = Modifier.fillMaxWidth()) {

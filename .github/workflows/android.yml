@@ -2,7 +2,7 @@ name: "NEXVARY CX Android — CI"
 
 on:
   push:
-    branches: ["feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
+    branches: ["feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
     paths:
       - "android/**"
       - "app/Http/Controllers/API/MobileController.php"
@@ -105,6 +105,17 @@ jobs:
           source ../scripts/qa-android-emulator.sh
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace \
             -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest,com.nexvary.cx.RecordingsScreenTest,com.nexvary.cx.SmsInboxScreenTest,com.nexvary.cx.CrmContactsScreenTest,com.nexvary.cx.BillingScreenTest,com.nexvary.cx.CallFlowsScreenTest,com.nexvary.cx.VoicemailScreenTest
+
+          adb exec-out run-as com.nexvary.cx cat files/sms-search.png > app/build/outputs/sms-search.png
+          test "$(file -b --mime-type app/build/outputs/sms-search.png)" = image/png
+
+      - name: Upload synthetic inbox capture
+        uses: actions/upload-artifact@v4
+        with:
+          name: sms-inbox-emulator
+          path: android/app/build/outputs/sms-search.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload device test results
         if: always()

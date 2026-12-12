@@ -258,6 +258,10 @@
     <string name="operator_ended">Call ended · %1$s</string>
     <string name="operator_complete">Complete transfer</string>
     <string name="operator_cancel">Cancel consultation</string>
+    <string name="sms_inbox_search_number">Search loaded numbers</string>
+    <string name="sms_inbox_search_text">Search loaded messages</string>
+    <string name="sms_inbox_no_results">No matches in loaded results</string>
+    <string name="sms_inbox_refresh">Refresh status</string>
     <string name="sms_inbox_title">SMS inbox</string>
     <string name="sms_inbox_back">Back</string>
     <string name="sms_inbox_retry">Retry</string>

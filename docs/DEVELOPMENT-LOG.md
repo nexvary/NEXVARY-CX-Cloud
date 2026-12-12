@@ -1503,3 +1503,8 @@ describe the remaining public qualification. Packages stay in the lab.
 
 - Added a throttled same-tenant preview and a ten-part enqueue limit. The existing web compose and reply forms now review sender, recipient, text, estimated parts and possible charges before submission. Prices are explicitly unavailable. No new tables, provider traffic or change to pending jobs.
 - PHP 8.4 and PostgreSQL 17 passed 25 tests with 211 assertions including GSM extension characters, Arabic and surrogate pairs, foreign sender denial and no side effects. TypeScript, ESLint and Vite passed with the existing bundle warning. The initial browser fixture returned a non-Inertia response and produced iframe storage errors. After returning an Inertia response, Chromium passed 12 navigation cases and two [localized SMS compose rehearsals](design/evidence/sms) covering unavailable estimates, excessive parts, cancellation and one intercepted request. No SMS left the browser lab. Reply interaction and field delivery remain unverified.
+
+## 2026-12-12 — Phase 3 Android inbox
+
+- Extended the paired Compose inbox with local number and message search and a manual delivery refresh. Added an instrumentation test with synthetic data and a capture step. No credentials, new pairing privileges or network destinations were introduced. The Android workflow now covers this feature branch.
+- Parsed both XML resources with 19 matching inbox keys, checked workflow YAML and syntax-checked the shell steps. The workspace had under 1 MiB of free disk and no local Android SDK. Compilation and emulator acceptance require the hosted Android job. No physical device acceptance claimed.

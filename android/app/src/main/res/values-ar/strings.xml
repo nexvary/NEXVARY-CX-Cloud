@@ -257,6 +257,10 @@
     <string name="operator_ended">انتهت المكالمة · %1$s</string>
     <string name="operator_complete">إتمام التحويل</string>
     <string name="operator_cancel">إلغاء الاستشارة</string>
+    <string name="sms_inbox_search_number">بحث في الأرقام المحمّلة</string>
+    <string name="sms_inbox_search_text">بحث في الرسائل المحمّلة</string>
+    <string name="sms_inbox_no_results">لا توجد مطابقة في النتائج المحمّلة</string>
+    <string name="sms_inbox_refresh">تحديث الحالة</string>
     <string name="sms_inbox_title">صندوق الرسائل النصية</string>
     <string name="sms_inbox_back">رجوع</string>
     <string name="sms_inbox_retry">إعادة المحاولة</string>

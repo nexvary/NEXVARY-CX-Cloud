@@ -17,3 +17,12 @@ Mobile fax must support private capture, boundary detection, lighting and
 deskew, merging, preview, upload, status and authorized download. Test
 temporary cleanup and denial after revocation. External processing
 requires explicit consent. These are pending mobile workflows.
+
+## Inbox search increment
+
+The existing inbox now filters loaded contact and sender numbers, including
+localized decimal digits. Thread search stays in memory and only examines
+loaded message text. Refresh requests the same scoped conversation again.
+Searches do not access device contacts or a provider. Base pairing still
+grants no new outbound capability. Device sending requires a distinct
+grant, server budget controls and a durable reconciliation strategy.
