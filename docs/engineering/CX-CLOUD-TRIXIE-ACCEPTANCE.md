@@ -1491,3 +1491,35 @@ The host artifact transfer and guest provisioning are excluded.
 No independent production trust anchor, public GitHub release download,
 public DNS or CA validation, real host change or carrier call is established.
 Never publish or deploy these test artifacts.
+
+## Native owner panel upgrade rehearsal on 2026-12-12
+
+[Debian 13.8 systemd VM evidence](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48991538487/job/150687004820)
+covers a disposable amd64 KVM guest with two vCPUs, 2 GiB RAM, a 60 GiB
+virtual disk and the Debian base profile. The starting installation was
+`de17469bf7dab753712659b4403d9498e8eb4f95`, archive SHA-256
+`c62fc0bc158814d438013208c902b6dc3a579e078ec2d4f2bd43d9a58a223427`.
+The guest rebooted **before** the update. The generated owner password and
+authenticator enrollment worked over guest HTTPS.
+
+The [first VM attempt](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48991132789/job/150685696227)
+stopped at Composer exit 100 while staging the baseline. The specific
+upstream cause was not captured. The fixture now allows one visible retry
+of that failure from the same checkpoint. The passing run did not use it.
+
+| Tested property | Observed result |
+| --- | --- |
+| Application target | `696e3d12b75352d41b9caf80837377555f1055b2` |
+| Test application release.tar.gz SHA-256 | `e80119228abaf3a10580045137a61f5807b65ceda02621b1c2c067232d64ef60` |
+| Transport and trust | Guest HTTPS asset server substituted for GitHub in a private runner copy. Ephemeral publisher key. No public update or published key. |
+| Old panel and service | No initial operations socket. Provisioned once in the VM. Owner API invoked via Nginx, PHP-FPM and the systemd socket with password and fresh TOTP. |
+| Negative and positive admission | Invalid signature rejected before archive download. Valid preparation left the installed revision unchanged. Apply completed at the exact target and cleared prepared state. |
+| Live state | Environment hash, storage directory inode and FreeSWITCH PID unchanged. Application verification ran before and after the switch. |
+| Login | Same owner password, authenticator challenge, opt-in, sign-out and password login with remembered browser, then revocation and renewed challenge. |
+
+This run exercised HTTP requests to the panel endpoints. Separate Chromium
+checks covered the Arabic form with a simulated release index and operation
+responses. The guest did not reboot again after the update. No interruption
+or rollback drill, external carrier call, public GitHub download of the
+application update, Debian 12 panel upgrade or customer deployment was
+qualified here. Test keys and packages remain internal.

@@ -1426,3 +1426,11 @@ passed post-reboot checks. Existing lineages retain their renewal policy.
 [Evidence, timing scope and hashes](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#signed-lab-delivery-and-acme-renewal-on-2026-12-12)
 and the [operator guide](engineering/UNIVERSAL-INSTALLER-HANDOFF.md#certbot-issuance-and-renewal)
 describe the remaining public qualification. Packages stay in the lab.
+
+## 2026-12-12 — Remembered browsers and signed updates in the owner panel
+
+- `7678b0a0f01b30f9d75df383c988c659e310c7bf` adds optional, revocable HTTPS browser trust for a fixed 30 days after an authenticator challenge. Existing QA login policy and owner operation step-up stay separate.
+- `61955639e7c8c0947c4a9f1a3c8e4a945028b32f` adds the native owner runner, app-only packaging and KVM rehearsal. Frontend lint rejected a render-time ref access. `3ded432c891345372ea948caf3555d1984517144` corrected action rendering.
+- `696e3d12b75352d41b9caf80837377555f1055b2` filters incomplete or incompatible native listings and records a single lab retry for baseline Composer exit 100. [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48991538430) passed with 622 tests, 8,510 assertions and three skipped tests. [Secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48991538490) passed.
+- Isolated PHP 8.4 and PostgreSQL 17 ran 44 focused tests and 554 assertions. All five runner unit tests passed. Local Chromium at 390 px used a synthetic owner, HTTPS proxy and PHP development server to exercise the Arabic checkbox, persistent secure cookie, password login, revocation and replay challenge. Simulated index and operation replies verified the panel submitted the selected tag with CSRF on both requests.
+- The [Debian 13.8 guest](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#native-owner-panel-upgrade-rehearsal-on-2026-12-12) exercised the actual owner endpoints and application switch. See the [operator handoff](engineering/UNIVERSAL-INSTALLER-HANDOFF.md#native-application-updates-from-the-owner-panel) for one-time provisioning, publisher approval and recovery limits. No customer server or public release changed.

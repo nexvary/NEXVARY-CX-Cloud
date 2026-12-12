@@ -294,3 +294,79 @@ production decision before changing live data or switching traffic.
 The integration-branch artifact is available for engineering rehearsal.
 Production qualification is tracked in the
 [V1 candidate ledger](../V1_CANDIDATE_QUALIFICATION.md).
+
+## Remembering a browser for 30 days
+
+On HTTPS, enter the password and choose **Remember this device for 30 days**
+on the authenticator challenge. Use this only in a private browser profile.
+The next login still requires the password. Signing out ends the session
+and keeps the device grant. **MFA settings → Forget all devices** revokes
+the account's grants, including any copied cookies. Sessions admitted through
+a grant are challenged on their next protected web request.
+
+The 30-day deadline starts at verification and does not slide. A recovery code,
+the isolated QA login pause and the local engineering lease cannot create a
+device grant. The password hash, authenticator generation and secret, account,
+tenant access generation, roles, host and browser user agent bind the grant.
+An update still requires the owner password and a fresh authenticator code.
+
+## Native application updates from the owner panel
+
+This is a separate application delivery path for a standalone HTTPS
+installation in `/var/www/nexvary-cx`. The first installation of the local
+runner is an administrative operation. The web application cannot provision
+its own privileged service. An old panel can already submit preparation and
+application requests if its owner operations API and socket protocol match.
+
+1. Verify the deployed revision, healthy services and maintenance window.
+   Check the protected recovery procedure before authorizing an update.
+   For this first transition, only the new MFA device table may be added.
+   The updater rejects removed or modified migrations and other new migrations.
+2. Independently verify the distribution containing the runner, service
+   templates and `UPDATE-NEXVARY.sh`. Install the approved publisher public
+   key as a root-owned regular file at `/etc/nexvary/update-publisher.pem`.
+   Supply the independently approved DER SHA-256 fingerprint as the sole
+   argument to `installer/provision-native-updates.sh` under Bash as root.
+   Never provision a rehearsal key on a customer server. The provisioner
+   checks the profile and pins the key before enabling the local socket.
+3. As system owner, open **Diagnostics and updates** and check the intended
+   release channel. Choose **Download and verify a signed release**, select
+   the version and confirm with your password and authenticator. Wait for
+   completion and verify the prepared version. Select **Apply the prepared
+   signed update** and enter your password and a new code. Acknowledgement
+   means the request was accepted. Wait for the completed state, refresh
+   the page, compare the installed revision, then verify login and services.
+   Expect a short maintenance interval as the app and workers switch.
+
+### Building and approving an update
+
+Use a clean, disposable checkout at the target SHA. Build the production UI
+and install locked production Composer dependencies in CI as in
+`.github/workflows/panel-update.yml`. Run `scripts/panel/build.sh` under Bash
+with the exact checkout SHA and a fresh output directory. Inspect and scan
+the resulting files. Never include the deployment's configuration, live
+storage, credentials or signing material. The owner runner only retrieves
+assets from the fixed project on GitHub.
+
+The four assets are `release.tar.gz`, `release.manifest`, `release.sig` and
+`native-app-v1`. The last is a discovery hint. Only the signed manifest
+authorizes a transition. Follow the [six-line signing format](../deployment/MANAGED-FIELD-UPDATE.md#release-admission)
+with the exact native starting SHA, target SHA, next monotonic sequence,
+publisher fingerprint and archive digest. The archive also carries
+`installer/NATIVE-APP`, `installer/RELEASE` and `SHA256SUMS`.
+The privileged runner authenticates the manifest before downloading the
+archive and repeats admission at installation. It accepts no arbitrary URL,
+shell command, package operation or managed PBX operation.
+
+### Recovery boundaries
+
+Application code and prebuilt assets switch locally. The active storage
+directory and environment are preserved. There is no APT, Node, Composer
+or FreeSWITCH build step on this path. A failed switch attempts to restore
+the previous code and verify it. An additive database migration may remain.
+No database restore is automatic. If the host loses power or recovery fails,
+stop and inspect the root-only stage named by `/etc/nexvary/panel-pending`,
+the revision marker, signed sequence and service state. Protect all copies of
+the environment and locate the single live storage tree before any manual
+recovery. A pending marker prevents another switch. Do not remove it to
+force admission. No AWS recovery resources are created by this path.
