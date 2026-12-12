@@ -35,7 +35,19 @@ final class ManagedSmtp
             return null;
         }
 
-        return is_array($settings) && in_array($settings['host'] ?? null, self::hosts(), true) ? $settings : null;
+        if (!is_array($settings) || !in_array($settings['host'] ?? null, self::hosts(), true)) {
+            return null;
+        }
+
+        // URL-encoded forms and older encrypted rows may contain a string port.
+        // The owner form compares a numeric port when deciding whether to reuse a secret.
+        $port = filter_var($settings['port'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+        if ($port === false) {
+            return null;
+        }
+        $settings['port'] = $port;
+
+        return $settings;
     }
 
     public static function store(array $values): void

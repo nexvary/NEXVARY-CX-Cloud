@@ -175,7 +175,9 @@ it('keeps SMTP validation on the email page and only reuses a secret on the same
     $this->actingAs($owner)->from('/')->put('/email', $input)->assertRedirect('/email')
         ->assertSessionHasErrors('smtp_password');
     expect(ManagedSmtp::read())->toBeNull();
-    $this->put('/email', $input + ['smtp_password' => 'synthetic-only'])->assertSessionHasNoErrors();
+    $this->put('/email', array_replace($input, ['port' => '465', 'smtp_password' => 'synthetic-only']))->assertSessionHasNoErrors();
+    $this->get('/email')->assertInertia(fn (Assert $page) => $page->where('settings.port', 465)
+        ->where('hasSecret', true)->missing('settings.smtp_password'));
     $this->put('/email', $input)->assertSessionHasNoErrors();
     $this->putJson('/email', array_replace($input, ['port' => 587, 'encryption' => 'starttls']))
         ->assertUnprocessable()->assertJsonValidationErrors('smtp_password');

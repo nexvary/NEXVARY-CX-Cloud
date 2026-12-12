@@ -287,6 +287,35 @@ identity = props(body)['identity']
 assert identity['ownerLogin'] == 'nexvary.com' and identity['email'] is None
 print('PASS verified HTTPS, post-reboot password, MFA and owner profile')
 
+code, _, body = request('/email')
+assert code == 200
+email = props(body)
+assert email['allowedHosts'] == (['mail.example.test'] if profile == 'debian-base' else [])
+assert email['settings'] is None and not email['hasSecret']
+if profile == 'debian-base':
+    # Use a URL-encoded port, as in a browser form. No DNS, connection or message.
+    smtp_secret = os.urandom(24).hex()
+    fields = {'host': 'mail.example.test', 'port': '465', 'encryption': 'smtps',
+              'username': 'qa', 'smtp_password': smtp_secret, 'from_name': 'Lab',
+              'from_address': 'qa@example.test', 'password': password}
+    for name in ('Lab', 'Revised'):
+        if int(time.time()) % 30 > 23:
+            time.sleep(8)
+        digest = hmac.new(key, struct.pack('>Q', int(time.time()) // 30), hashlib.sha1).digest()
+        offset = digest[-1] & 15
+        fields['code'] = f'{(struct.unpack(">I", digest[offset:offset+4])[0] & 0x7fffffff) % 1000000:06d}'
+        fields['from_name'] = name
+        assert request('/email', 'PUT', fields)[0] in (302, 303)
+        fields['smtp_password'] = ''
+        code, _, body = request('/email')
+        assert code == 200 and smtp_secret.encode() not in body
+        email = props(body)
+        assert email['hasSecret'] and email['settings']['port'] == 465 and email['settings']['from_name'] == name
+        assert 'smtp_password' not in email['settings']
+    print('PASS approved SMTP host, numeric port and credential-preserving owner edit over HTTPS')
+else:
+    print('PASS no SMTP host approval on default installation')
+
 # Additional isolated QA test after the real production-mode MFA checks.
 # The VM is destroyed after this test. Do not edit the installed .env file.
 app = Path('/var/www/nexvary-cx')
