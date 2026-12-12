@@ -313,6 +313,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('sms')->name('sms.')->group(function () {
         Route::get('/',                      [SmsController::class, 'index'])->name('index');
+        Route::post('/preview', [SmsController::class, 'preview'])->middleware('throttle:30,1,sms-preview:')->name('preview');
         Route::post('/new',                  [SmsController::class, 'compose'])->name('compose');
         Route::get('/{conversation}',         [SmsController::class, 'show'])->whereUuid('conversation')->name('show');
         Route::post('/{conversation}',        [SmsController::class, 'send'])->whereUuid('conversation')->name('send');

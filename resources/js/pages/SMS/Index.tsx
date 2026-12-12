@@ -3,6 +3,7 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send } from 'lucide-react';
 import { Plus, Search } from '@/components/icons/ProductIcon';
+import Review from './Review';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Message {
@@ -34,6 +35,7 @@ const deliveryStates = ['queued', 'sending', 'sent', 'unconfirmed', 'delivered',
 
 const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_available, senders }) => {
   const { t } = useTranslation();
+  const [review, setReview] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [composing, setComposing] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
@@ -53,6 +55,11 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
 
   function sendNewMessage(event: React.FormEvent) {
     event.preventDefault();
+    if (canCompose && !compose.processing) setReview('new');
+  }
+
+  function confirmNew() {
+    setReview(null);
     compose.post('/sms/new', { onSuccess: () => {
       compose.setData({ from: compose.data.from, to: '', body: '', dispatch_id: crypto.randomUUID() });
       setComposing(false);
@@ -61,7 +68,12 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
 
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!active_conversation || !canReply) return;
+    if (active_conversation && canReply && !processing) setReview(active_conversation.id);
+  };
+
+  const confirmReply = () => {
+    setReview(null);
+    if (!active_conversation || review !== active_conversation.id || !canReply || processing) return;
     post(`/sms/${active_conversation.id}`, { onSuccess: () => setData({ body: '', dispatch_id: crypto.randomUUID() }) });
   };
 
@@ -73,6 +85,11 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
     <AppLayout title={t('sms.title')}>
       <Head title={t('sms.title')} />
 
+      {review === 'new' && canCompose && <Review from={compose.data.from} to={compose.data.to}
+        body={compose.data.body} cancel={() => setReview(null)} confirm={confirmNew} />}
+      {active_conversation && review === active_conversation.id && canReply && <Review
+        from={active_conversation.did_number} to={active_conversation.contact_number} body={data.body}
+        cancel={() => setReview(null)} confirm={confirmReply} />}
       <div className="nx-page-header flex items-center justify-between">
         <div>
           <h1 className="nx-page-title">{t('sms.title')}</h1>
@@ -115,7 +132,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
           </label>
           {compose.errors.body && <p role="alert" className="text-sm text-nx-secondary">{t(compose.errors.body === 'sms.rate_limited' ? 'sms.rate_limited' : 'sms.send_error')}</p>}
           <div className="flex gap-2">
-            <button type="submit" className="nx-btn-primary" disabled={compose.processing || !compose.data.body.trim()}>{t('sms.send')}</button>
+            <button type="submit" className="nx-btn-primary" disabled={compose.processing || !compose.data.body.trim()}>{t('sms.review')}</button>
             <button type="button" className="nx-btn-secondary" onClick={() => setComposing(false)}>{t('sms.cancel')}</button>
           </div>
         </form>
@@ -233,7 +250,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
                 placeholder={t('sms.body')}
               />
               <button type="submit" disabled={processing || !data.body.trim() || !canReply}
-                aria-label={t('sms.send')} className="nx-btn-primary px-3">
+                aria-label={t('sms.review')} className="nx-btn-primary px-3">
                 <Send className="w-4 h-4" aria-hidden="true" />
               </button>
             </form>

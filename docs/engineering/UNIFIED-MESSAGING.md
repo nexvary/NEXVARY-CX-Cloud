@@ -52,3 +52,16 @@ an attempt holds the job as unconfirmed. The request cannot select a
 profile. This does not enable number pooling, per-tenant provider setup
 or alphanumeric sending. Do not configure an installation-wide profile
 for organizations that need independent accounts.
+
+## Review before web submission
+
+The compose and reply forms request a scoped preview from CX. It returns
+the encoding, units, estimated parts and limit. The preview does not
+contact Telnyx. GSM-7 uses 160 or 153 septets, extension characters
+consume two and Unicode uses 70 or 67 UTF-16 units. A provider can
+transform text. Use the final provider receipt for billable parts.
+Pricing remains unavailable until an approved tariff exists. The local
+estimate is capped at ten parts for new web submissions, including direct
+enqueue requests. The review dialog requires confirmation in the web UI.
+It does not attest user intent to an independent API client. Mobile
+authorization and server-side spending policy remain separate work.

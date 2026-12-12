@@ -764,3 +764,29 @@ it('normalizes Arabic destination digits before validating and rejects an invali
     \Illuminate\Support\Facades\Http::assertNothingSent();
     expect(SmsMessage::query()->sole()->status)->toBe('failed');
 });
+
+it('estimates billable units without queuing, disclosing message text or accepting another tenant sender', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    [$other] = makeSmsAdmin();
+    $from = '+12025550121';
+    seedDid($from, $tenant->id);
+    seedDid('+12025550122', $other->id);
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    \Illuminate\Support\Facades\Http::fake();
+    $this->actingAs($user);
+    foreach ([
+        ['A', 160, 'GSM-7', 160, 1], ['A', 161, 'GSM-7', 161, 2],
+        ['€', 81, 'GSM-7', 162, 2], ['س', 70, 'Unicode', 70, 1],
+        ['س', 71, 'Unicode', 71, 2], ["\u{1F30D}", 36, 'Unicode', 72, 2],
+        ['س', 671, 'Unicode', 671, 11],
+    ] as [$char, $count, $encoding, $units, $parts]) {
+        $this->postJson(route('sms.preview'), ['from' => $from, 'body' => str_repeat($char, $count)])
+            ->assertOk()->assertExactJson(compact('encoding', 'units', 'parts') + ['limit' => 10]);
+    }
+    $this->postJson(route('sms.preview'), ['from' => '+12025550122', 'body' => 'private'])->assertForbidden();
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $this->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550123', 'body' => str_repeat('س', 671)])
+        ->assertSessionHasErrors('body');
+    expect(SmsMessage::query()->count())->toBe(0);
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+});

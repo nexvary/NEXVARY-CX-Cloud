@@ -8,8 +8,10 @@ use App\Models\Scopes\TenantScope;
 use App\Models\SmsConversation;
 use App\Models\SmsMessage;
 use App\Services\SMS\SmsDispatchService;
+use App\Services\SMS\SmsSegments;
 use App\Services\Telnyx\TelnyxService;
 use App\Support\TenantContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -72,6 +74,19 @@ class SmsController extends Controller
             $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, $conversation);
 
         return redirect()->route('sms.show', $conversation);
+    }
+
+    public function preview(Request $request): JsonResponse
+    {
+        $tenant = $this->tenantId($request);
+        $data = $request->validate([
+            'from' => ['required', 'string', 'max:16'],
+            'body' => ['required', 'string', 'max:1600'],
+        ]);
+        abort_unless($this->dispatch->sendableDids($request->user())
+            ->where('tenant_id', $tenant)->where('number', $data['from'])->exists(), 403);
+
+        return response()->json(SmsSegments::estimate($data['body']))->header('Cache-Control', 'no-store');
     }
 
     public function compose(Request $request): RedirectResponse

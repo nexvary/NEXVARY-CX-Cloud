@@ -21,12 +21,30 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         tenantAssigned: !owner && scope !== 'unassigned', tenantContext: scope !== 'unassigned' },
     fusionPbx: scope === 'managed', managedGateways: scope === 'managed', browserRegistration: tenant };
     await page.addInitScript(value => localStorage.setItem('nx-theme', value), theme);
+    let estimates = 0;
+    const submissions = [];
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin !== 'https://qa.test') return route.abort();
         const path = url.pathname;
-        if (path === '/info/help') {
-            const data = JSON.stringify({ component: 'Info/Help', url: path, props, version: 'test' });
+        if (path === '/sms/preview') {
+            estimates++;
+            if (estimates === 1) return route.fulfill({ status: 503, json: {} });
+            return route.fulfill({ json: { parts: estimates === 2 ? 11 : 1, limit: 10, units: 5, encoding: 'Unicode' } });
+        }
+        if (path === '/sms/new') {
+            submissions.push(route.request().postDataJSON());
+            return route.fulfill({ headers: { 'X-Inertia': 'true' }, json: {
+                component: 'SMS/Index', url: '/sms', version: 'test',
+                props: { ...props, errors: {}, conversations: { data: [], total: 0, current_page: 1, last_page: 1 },
+                    telnyx_available: true, senders: ['+12025550111'] },
+            } });
+        }
+        if (path === '/info/help' || path === '/sms') {
+            const sms = path === '/sms';
+            const view = sms ? { ...props, conversations: { data: [], total: 0, current_page: 1, last_page: 1 },
+                telnyx_available: true, senders: ['+12025550111'] } : props;
+            const data = JSON.stringify({ component: sms ? 'SMS/Index' : 'Info/Help', url: path, props: view, version: 'test' });
             return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head>
                 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/build/${css}">
                 <script type="module" src="/build/${script.file}"></script></head>
@@ -78,6 +96,36 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         if (scope === 'reader') assert(!links.includes('/email'));
         if (scope === 'managed') assert(links.includes('/pbx/trunks') && !links.includes('/pbx/outbound-routes'));
         if (scope === 'unassigned') assert(!links.includes('/sms'));
+    }
+    if (tenant && theme === 'day' && mobile) {
+        await page.goto('https://qa.test/sms');
+        await page.locator('button[aria-controls="sms-compose"]').click();
+        const form = page.locator('#sms-compose');
+        await form.locator('input[type=tel]').fill('+12025550112');
+        await form.locator('textarea').fill('مرحبا');
+        const submit = form.locator('button[type=submit]');
+        const confirm = panel.locator('button.nx-btn-primary');
+        for (let index = 0; index < 2; index++) {
+            await submit.click();
+            await panel.locator('[role=alert]').waitFor();
+            assert(await confirm.isDisabled());
+            await page.keyboard.press('Escape');
+        }
+        await submit.click();
+        await panel.locator('[role=status]').waitFor();
+        if (evidence) await page.screenshot({ path: evidence + '/sms-' + locale + '.jpg', quality: 82 });
+        await panel.locator('button.nx-btn-secondary').click();
+        assert.equal(submissions.length, 0);
+        await submit.click();
+        const sent = page.waitForRequest('https://qa.test/sms/new');
+        await confirm.click();
+        await sent;
+        await form.waitFor({ state: 'hidden' });
+        assert.equal(submissions.length, 1);
+        assert.equal(submissions[0].body, 'مرحبا');
+        assert.equal(submissions[0].from, '+12025550111');
+        assert.match(submissions[0].dispatch_id, /^[0-9a-f-]{36}$/);
+        console.log('PASS SMS review', locale, 'unavailable, over limit, cancel, one intercepted submission');
     }
     await page.close();
     console.log('PASS', locale, theme, width, scope, links.length);

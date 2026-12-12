@@ -35,6 +35,10 @@ class SmsDispatchService
 
     public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, string $tenantId, ?SmsConversation $thread = null): SmsConversation
     {
+        if (SmsSegments::estimate($body)['parts'] > SmsSegments::LIMIT) {
+            throw ValidationException::withMessages(['body' => 'sms.too_many_parts']);
+        }
+
         return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $tenantId, $thread) {
             $did = $this->sendableDids($actor)->where('tenant_id', $tenantId)->where('number', $from)->first(['tenant_id']);
             if (!$did || ($thread && $thread->tenant_id !== $did->tenant_id)) {
