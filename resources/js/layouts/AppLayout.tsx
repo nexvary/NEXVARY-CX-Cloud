@@ -123,7 +123,6 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
         { label: t('nav.business_hours'), href: '/pbx/business-hours', icon: 'clock' },
         { label: t('nav.moh'), href: '/pbx/moh', icon: 'recordings' },
         { label: t('nav.feature_codes'), href: '/pbx/feature-codes', icon: 'keyboard' },
-        { label: t('nav.agents'), href: '/pbx/agents', icon: 'agents' },
       ],
     },
     {
@@ -176,11 +175,6 @@ const useNavItems = (unread: { sms: number; email: number; tickets: number }, br
       href: '/voice-ai',
       icon: 'voiceAi',
       roles: ['superadmin', 'admin'],
-    },
-    {
-      label: t('nav.reports'),
-      href: '/reports',
-      icon: 'reports',
     },
     {
       label: t('nav.settings'),
