@@ -40,7 +40,9 @@ class LabAssets(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         tag, name = path.lstrip('/').split('/')
-        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab', 'engineering-next') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab', 'engineering-next', 'engineering-final') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        if tag == 'engineering-final':
+            return str(panel / 'assets/final' / name)
         if tag == 'engineering-next':
             return str(panel / 'assets/next' / name)
         if tag == 'tampered' and name == 'release.tar.gz':
@@ -184,6 +186,18 @@ if (panel / 'next').exists():
     assert not operation('prepare-update', 'engineering-lab', 'failed')['prepared']
     assert seq.read_text().split()[:2] == ['4', expected] and marker.read_text().strip() == expected
     print('PASS rejected replay of sequence 3')
+    assert retention('final') == snapshot
+    status, _, releases = request('/settings/operations/releases?channel=development')
+    assert status == 200 and 'engineering-final' in json.loads(releases)['managedReleases']
+    start_final = time.monotonic()
+    assert operation('prepare-update', 'engineering-final')['prepared'] == 'engineering-final'
+    assert not operation('update', 'engineering-final')['prepared']
+    expected = (panel / 'final').read_text().strip()
+    assert marker.read_text().strip() == expected and seq.read_text().split()[:2] == ['5', expected]
+    assert not Path('/etc/nexvary/panel-pending').exists() and (app / '.env').read_bytes() == original_env
+    assert retention('check') == snapshot and (app / 'storage').stat().st_ino == storage
+    assert property_value('MainPID', 'freeswitch.service') == fs
+    print('PASS sequence 5 owner update and retention', expected, int(time.monotonic() - start_final))
 cookies.clear()
 
 

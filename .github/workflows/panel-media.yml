@@ -1,7 +1,7 @@
-name: Two-step Native update and loopback media
+name: Three-step Native update and loopback media
 on:
   push:
-    branches: [feature/verify-quality-chain]
+    branches: [feature/verify-messaging-chain]
 permissions:
   contents: read
   actions: read
@@ -13,6 +13,7 @@ jobs:
       actions: read
       contents: read
     env:
+      PANEL_FINAL: a9fde56c4d05cee43671949a28a1ae92e698cf6a
       PANEL_NEXT: 388226977dd2a674891aaf7fae1ec2dc27681d0f
       PANEL_TARGET: 3a35fd1dc80617bbd4554d87368409a813a7347d
       PANEL_DIGEST: ffe0c545279e318efd6f14aa93cb2fac3e7e2a650621a8c81c871698f690fa48
@@ -34,6 +35,18 @@ jobs:
           cd "$RUNNER_TEMP/next/native"
           sha256sum --check --strict SHA256SUMS.unsigned
           test "$(cat REVISION)" = "$PANEL_NEXT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49021962173
+          name: unsigned-panel-${{ env.PANEL_FINAL }}
+          path: ${{ runner.temp }}/final/
+      - name: Match third archive to build
+        run: |
+          cd "$RUNNER_TEMP/final/native"
+          sha256sum --check --strict SHA256SUMS.unsigned
+          test "$(cat REVISION)" = "$PANEL_FINAL"
+          echo "71f83eec1092c99d6288087c8bbff900db5d0b3fa5f99e27b6aaeddf9ba51e52  release.tar.gz" | sha256sum -c --strict
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -79,23 +92,23 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           echo "$PANEL_DIGEST  $RUNNER_TEMP/panel/native/release.tar.gz" | sha256sum -c --strict
           bash scripts/panel/rehearse.sh
-  quality-draft:
+  messaging-draft:
     needs: upgrade
-    if: github.repository == 'nexvary/NEXVARY-CX-Cloud' && github.actor == 'nexvary' && github.ref == 'refs/heads/feature/verify-quality-chain'
+    if: github.repository == 'nexvary/NEXVARY-CX-Cloud' && github.actor == 'nexvary' && github.ref == 'refs/heads/feature/verify-messaging-chain'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
     env:
-      TARGET: 388226977dd2a674891aaf7fae1ec2dc27681d0f
-      TAG: cx-native-engineering-3882269
+      TARGET: a9fde56c4d05cee43671949a28a1ae92e698cf6a
+      TAG: cx-native-engineering-a9fde56
       PUBLISHER_DER_DIGEST: f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299
-      ARCHIVE: 3f1bc84b84c42f18508be5128577a392695d9cd1b4196ce82eaaa787089753d9
+      ARCHIVE: 71f83eec1092c99d6288087c8bbff900db5d0b3fa5f99e27b6aaeddf9ba51e52
     steps:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49019744487
+          run-id: 49021962173
           name: unsigned-panel-${{ env.TARGET }}
       - name: Stage only a private draft with pinned unsigned inputs
         working-directory: native
@@ -108,11 +121,11 @@ jobs:
           test "$(cat native-app-v1)" = "$TARGET"
           echo "$ARCHIVE  release.tar.gz" | sha256sum -c --strict
           sha256sum --check --strict SHA256SUMS.unsigned
-          printf '%s\n' schema=nexvary-update-v1 "publisher_key_sha256=$PUBLISHER_DER_DIGEST" sequence=4 from_revision=3a35fd1dc80617bbd4554d87368409a813a7347d "target_revision=$TARGET" "archive_sha256=$ARCHIVE" > release.manifest
+          printf '%s\n' schema=nexvary-update-v1 "publisher_key_sha256=$PUBLISHER_DER_DIGEST" sequence=5 from_revision=388226977dd2a674891aaf7fae1ec2dc27681d0f "target_revision=$TARGET" "archive_sha256=$ARCHIVE" > release.manifest
           assets=(release.tar.gz release.manifest native-app-v1 REVISION web.cdx.json php.cdx.json rtc-bridge.cdx.json NOTES.md)
           sha256sum "${assets[@]}" > SHA256SUMS.unsigned
           gh release create "$TAG" --draft --prerelease --target "$TARGET" \
-            --title 'DRAFT · Native 4 · optional browser call quality' \
-            --notes 'Unsigned. Do not publish. Requires publisher approval, signature, final checksums and verification. Only from 3a35fd1 after sequence 3. Browser audio playback stays local. NEXVARY_CALL_QUALITY defaults to false. No PBX restart or automatic mobile update.' \
+            --title 'DRAFT · Native 5 · numeric messaging and mobile grant' \
+            --notes 'Unsigned. Do not publish. Requires publisher approval, signature, final checksums and verification. Only from 3882269 after sequence 4. Encrypted tenant policies, estimated spending limits and separate mobile SMS pairing. Install the companion APK separately. NEXVARY_CALL_QUALITY defaults to false. No PBX restart or automatic mobile update.' \
             "${assets[@]}" SHA256SUMS.unsigned
           gh release view "$TAG" --json isDraft,targetCommitish,assets --jq '[.isDraft,.targetCommitish,(.assets|length)] | @tsv' | grep -Fx $'true\t'"$TARGET"$'\t9'

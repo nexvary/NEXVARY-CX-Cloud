@@ -59,6 +59,19 @@ else
       openssl dgst -sha256 -verify ../../test-public.pem -signature release.sig release.manifest
     )
   fi
+  if [[ -n ${PANEL_FINAL:-} ]]; then
+    [[ $PANEL_FINAL =~ ^[0-9a-f]{40}$ ]]
+    mkdir "$PANEL/assets/final"
+    cp "$RUNNER_TEMP/final/native/release.tar.gz" "$PANEL/assets/final/"
+    echo "$PANEL_FINAL" > "$PANEL/final"
+    (
+      cd "$PANEL/assets/final"
+      printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=5\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+        "$(<../../pin)" "$PANEL_NEXT" "$PANEL_FINAL" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+      openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
+      openssl dgst -sha256 -verify ../../test-public.pem -signature release.sig release.manifest
+    )
+  fi
   # Only substitute the download origin in this private copy. Keep TLS, signature and apply checks.
   sed -i 's|https://github.com/{REPOSITORY}/releases/download/|https://pbx.nexvary.test:14443/|' "$PANEL/installer/managed-operations.py"
   if [[ -n ${PANEL_SOURCE:-} ]]; then
@@ -82,6 +95,7 @@ boot "$before"
 remote 'sudo bash -se' <<'HEALTH'
 expected=/root/lab/panel/target
 if [[ -f /root/lab/panel/next ]]; then expected=/root/lab/panel/next; fi
+if [[ -f /root/lab/panel/final ]]; then expected=/root/lab/panel/final; fi
 test "$(cat /etc/nexvary/installed_revision)" = "$(cat "$expected")"
 test ! -e /etc/nexvary/panel-pending
 systemctl is-active --quiet nexvary-cx-operations.socket

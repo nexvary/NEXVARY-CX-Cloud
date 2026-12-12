@@ -1632,3 +1632,13 @@ exactly as the 3a35fd1 frontend does. Keep step one untagged on 66fd30e.
 After a passing chain, stage only a draft of the exact frozen 3882269
 Native archive, SBOMs, unsigned manifest and checksums. No publishing,
 key access or field changes. Require independent publisher authorization.
+
+## 2026-12-12 — Rehearse the integrated numeric messaging candidate
+
+Add the third step using the frozen a9fde56 app from 49021962173
+after 66fd30e, 3a35fd1 and 3882269. Local download verification matched
+the unsigned build ZIP, Native inventory and archive
+`71f83eec1092c99d6288087c8bbff900db5d0b3fa5f99e27b6aaeddf9ba51e52`.
+Keep only a draft and only on a successful exercise. The third step is
+conditional on a future sequence 4 publication and owner authorization.
+No assumption about any user's installed revision.
