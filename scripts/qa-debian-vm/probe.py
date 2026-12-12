@@ -34,7 +34,7 @@ if mode == 'serve':
     server.serve_forever()
 
 profile = sys.argv[2]
-assert mode in ('install', 'repeat', 'verify', 'concurrent', 'reconnect', 'completed', 'resume')
+assert mode in ('install', 'repeat', 'verify', 'concurrent', 'reconnect', 'completed', 'resume', 'certbot')
 assert profile in ('strict', 'debian-base')
 state = Path('/run/nexvary/fresh')
 pending = Path('/var/lib/nexvary-installer/owner-password.pending')
@@ -142,7 +142,15 @@ def test_staging_failure(command):
 
 private = Path('/root/lab/owner')
 if mode != 'verify':
-    args = ['nexvary', 'install', f'--domain={domain}', '--https=existing-cert']
+    args = ['nexvary', 'install', f'--domain={domain}']
+    acme = Path('/root/lab/pebble').is_file()
+    if acme:
+        assert mode in ('certbot', 'repeat')
+        assert Path('/etc/letsencrypt/cli.ini').read_text().strip() == f'server = https://{domain}:14000/dir'
+        args.extend(['--https=certbot', '--certbot-email=qa@example.test'])
+    else:
+        assert mode != 'certbot'
+        args.append('--https=existing-cert')
     if profile == 'debian-base':
         args.append('--profile=debian-base')
     else:
@@ -183,8 +191,12 @@ if mode != 'verify':
         raise SystemExit(f'{mode} returned {result.returncode}')
     if mode != 'repeat':
         estimates = re.findall(r'ETA=~[0-9]+s \(lab estimate, network varies\)', output)
-        assert estimates, 'Missing measured stage estimate'
-        print('First stage', estimates[0])
+        if acme:
+            assert not estimates and 'ETA=unavailable' in output
+            print('PASS no uncalibrated ACME estimate')
+        else:
+            assert estimates, 'Missing measured stage estimate'
+            print('First stage', estimates[0])
     assert not pending.exists()
     if mode != 'repeat':
         assert output.count('Initial owner login: nexvary.com') == 1

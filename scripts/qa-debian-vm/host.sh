@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 suite=$1 profile=$2 scenario=${3:-normal}
 case "$scenario:$profile" in
-  normal:*|reconnect:debian-base|completed:debian-base|resume:debian-base) ;;
+  normal:*|reconnect:debian-base|completed:debian-base|resume:debian-base|certbot:debian-base) ;;
   *) exit 2 ;;
 esac
 [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE" == "$(git rev-parse HEAD)" ]]
@@ -43,6 +43,14 @@ cp "$archive" "$dir/lab/www/"
 cp scripts/qa-debian-vm/{guest.sh,probe.py} "$dir/lab/"
 cp "candidate/rehearsal/$bootstrap" "$dir/lab/www/bootstrap.sh"
 cd "$dir"
+if [[ "$scenario" == certbot ]]; then
+  curl --disable -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
+    https://github.com/letsencrypt/pebble/releases/download/v2.10.3/pebble-linux-amd64.tar.gz -o pebble.tar.gz
+  echo '7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2  pebble.tar.gz' | sha256sum -c --strict
+  tar -xOzf pebble.tar.gz pebble-linux-amd64/linux/amd64/pebble > lab/pebble
+  chmod 0700 lab/pebble
+  cp "$OLDPWD/scripts/qa-debian-vm/pebble.sh" lab/
+fi
 sha256sum lab/www/bootstrap.sh | tee lab/bootstrap.sha256
 build=20261209-2687
 curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
@@ -83,8 +91,8 @@ boot first
 tar cf - lab | remote 'sudo tar -C /root -xf -'
 if [[ "$scenario" == normal ]]; then
   remote "sudo bash /root/lab/guest.sh install $major $profile $CANDIDATE"
-elif [[ "$scenario" == resume ]]; then
-  remote "sudo bash /root/lab/guest.sh resume $major $profile $CANDIDATE"
+elif [[ "$scenario" == resume || "$scenario" == certbot ]]; then
+  remote "sudo bash /root/lab/guest.sh $scenario $major $profile $CANDIDATE"
 else
   remote "sudo bash /root/lab/guest.sh prepare $major $profile $CANDIDATE"
   # Sever only the SSH client. Discard the PTY entirely, even on unexpected success.

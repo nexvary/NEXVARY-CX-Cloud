@@ -30,6 +30,9 @@ jobs:
           - suite: trixie
             profile: debian-base
             scenario: resume
+          - suite: trixie
+            profile: debian-base
+            scenario: certbot
     env:
       CANDIDATE: ${{ github.sha }}
     steps:

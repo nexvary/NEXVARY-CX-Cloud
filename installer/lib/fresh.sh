@@ -331,26 +331,31 @@ nx_fresh_display_owner() {
   exec {descriptor}<&-
 }
 
+# Debian's admitted default site and the managed HTTPS site serve the same
+# HTTP-01 path. Keep Nginx on port 80 for both issuance and future renewals.
+nx_fresh_issue_certbot() {
+  local path root=/var/www/html
+  for path in /var/www "$root" "$root/.well-known" "$root/.well-known/acme-challenge"; do
+    if [[ ! -e "$path" && ! -L "$path" && "$path" == "$root/"* ]]; then continue; fi
+    [[ -d "$path" && ! -L "$path" && -O "$path" ]] && nx_base_protected_mode "$path" ||
+      nx_fatal 'The HTTP challenge path is missing or unsafe. Review the Debian webroot.'
+  done
+  systemctl is-active --quiet nginx ||
+    nx_fatal 'Nginx must serve the HTTP challenge on port 80. Review its status.'
+  certbot certonly --webroot --webroot-path "$root" --non-interactive --agree-tos \
+    --deploy-hook '/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx' \
+    --email "$NX_CERTBOT_EMAIL" -d "$NX_DOMAIN" >/dev/null 2>&1 ||
+    nx_fatal 'Certbot failed. Confirm public DNS and inbound TCP/80. Review the private Certbot log.'
+}
+
 nx_fresh_web() {
   nx_configure_php_fpm
   case "$NX_HTTPS" in
     existing-cert) nx_configure_nginx_https ;;
     self) nx_configure_https_selfsigned ;;
     certbot)
-      if nx_has_existing_certificate; then
-        nx_configure_nginx_https
-      else
-        local acme_result=0
-        # This nginx was installed on the blank host by this transaction.
-        # Give port 80 to the temporary standalone ACME listener only.
-        systemctl stop nginx
-        certbot certonly --standalone --non-interactive --agree-tos \
-          --email "$NX_CERTBOT_EMAIL" -d "$NX_DOMAIN" >/dev/null 2>&1 || acme_result=$?
-        systemctl start nginx
-        (( acme_result == 0 )) ||
-          nx_fatal 'Certbot failed. Confirm public DNS and inbound TCP/80. Review the private Certbot log.'
-        nx_configure_nginx_https
-      fi ;;
+      if ! nx_has_existing_certificate; then nx_fresh_issue_certbot; fi
+      nx_configure_nginx_https ;;
   esac
   [[ "${NX_HTTPS_ACTIVE:-}" == yes ]] || nx_fatal 'HTTPS has not been activated. Correct the certificate error and retry.'
   [[ -f "$NX_FS_INSTALL_PREFIX/mod/mod_xml_cdr.so" ]] ||

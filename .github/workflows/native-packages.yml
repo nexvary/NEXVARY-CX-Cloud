@@ -16,6 +16,7 @@ on:
       - installer/lib/native-*.sh
       - installer/tests/test-native-packages.sh
       - installer/tests/test-native-delivery.sh
+      - installer/tests/test-fresh-certbot.sh
       - installer/nexvary-bootstrap.sh
       - installer/nexvary-install.sh
       - installer/lib/fresh*.sh
@@ -35,6 +36,7 @@ jobs:
           persist-credentials: false
       - run: bash installer/tests/test-trixie-plan.sh
       - run: bash installer/tests/test-fresh-progress.sh
+      - run: bash installer/tests/test-fresh-certbot.sh
       - run: bash installer/tests/test-app-staging.sh
       - run: bash installer/tests/test-native-owner.sh
       - run: bash installer/tests/test-native-delivery.sh

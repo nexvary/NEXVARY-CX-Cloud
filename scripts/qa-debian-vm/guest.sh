@@ -53,6 +53,9 @@ prepare() (
     nx_native_prepare_apt > baseline.log
     nx_native_apt -q -y --no-install-recommends --no-remove install nginx postgresql-16 \
       redis-server php8.3-fpm php8.3-redis php8.3-pgsql >> baseline.log
+    if [[ "$phase" == certbot ]]; then
+      nx_native_apt -q -y --no-install-recommends --no-remove install certbot >> baseline.log
+    fi
     systemctl start postgresql@16-main nginx php8.3-fpm redis-server
     curl -fsSL --retry 3 https://getcomposer.org/download/2.11.2/composer.phar -o composer.phar
     echo 'dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028  composer.phar' | sha256sum -c --strict
@@ -75,6 +78,7 @@ prepare() (
 case "$phase" in
   prepare) prepare; exit 0 ;;
   install|resume) prepare ;;
+  certbot) prepare; bash pebble.sh start ;;
   reconnect|completed) [[ "$profile" == debian-base && -s started ]] ;;
   *) exit 2 ;;
 esac
@@ -102,5 +106,6 @@ fi
 elapsed=$(( $(cut -d. -f1 /proc/uptime) - $(cat started) ))
 echo "total_seconds=$elapsed transport=guest_loopback_https packages=internet scenario=$phase"
 test "$(< /etc/nexvary/installed_revision)" == "$commit"
+if [[ "$phase" == certbot ]]; then bash pebble.sh renew; fi
 bash bootstrap.sh
 python3 probe.py repeat "$profile"
