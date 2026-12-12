@@ -21,7 +21,7 @@ APP = Path('/srv/nexvary-cx-managed')
 UNIT = 'nexvary-cx-managed.service'
 UNIT_FILE = Path('/etc/systemd/system') / UNIT
 USER = 'nexvary-cx-managed'
-REPOSITORY = 'https://github.com/nexvary/NEXVARY-CX-Cloud.git'
+BUNDLE = Path(__file__).resolve().parents[1]
 PHP = re.compile(r'/usr/sbin/php-fpm(8\.[34])')
 REVISION = re.compile(r'[0-9a-f]{40}')
 SNAPSHOT = re.compile(r'\.nexvary-cx-update-[a-z0-9_]{8}')
@@ -94,6 +94,43 @@ def tree_hashes(path):
     require(migration_root.is_dir(), 'Missing application migrations.')
     return {entry.relative_to(migration_root): hashlib.sha256(entry.read_bytes()).hexdigest()
             for entry in migration_root.rglob('*.php')}
+
+
+# Only reviewed, backward-readable additions. Keep the schema on code rollback.
+ADDITIONS = {
+    Path('2026_12_10_000001_add_native_owner_login.php'): 'c82bec29d8a7f25eb6356ff44f09d3ee852fa12616378acf662875fa7a6268ab',
+    Path('2026_12_12_180000_create_mfa_devices.php'): '88c1b879032843a232c84977bca5961014f2642992fd590f0ee0763e4f4792ce',
+    Path('2026_12_12_210000_add_fax_destination.php'): '0fa5b11c7f2930ffc9f568261fe3d910077459fe26e32ce9944194a29962f6e1',
+    Path('2026_12_12_220000_add_fax_mail_options.php'): 'dc4bee70dfeadb037f3895222ecc339019c98e10709d0dba468b44c9418ec704',
+}
+
+
+def migration_plan(previous, candidate):
+    before, after = tree_hashes(previous), tree_hashes(candidate)
+    require(before and all(after.get(path) == digest for path, digest in before.items()),
+            'Existing migrations changed or disappeared.')
+    added = after.keys() - before.keys()
+    require(all(ADDITIONS.get(path) == after[path] for path in added),
+            'Unreviewed managed migration.')
+    return sorted(added)
+
+
+def stage_prebuilt(bundle, stage, target):
+    payload = bundle / 'app'
+    require((bundle / 'installer/MANAGED-APP').read_text().strip() == 'v1'
+            and (bundle / 'installer/RELEASE').read_text().strip() == target
+            and (payload / '.nexvary-version').read_text().strip() == target,
+            'Missing or mismatched managed build.')
+    require(not payload.is_symlink() and all(not file.is_symlink() and (file.is_file() or file.is_dir())
+            for file in payload.rglob('*')), 'Unexpected entry in the managed build.')
+    for name in ('.env', '.git', 'storage', 'cx-fpm.conf', 'vendor/auth.json'):
+        require(not (payload / name).exists(), 'Unexpected runtime data in the managed build.')
+    for name in ('vendor/autoload.php', 'public/build/manifest.json', 'artisan'):
+        require((payload / name).is_file() and (payload / name).stat().st_size, 'Incomplete managed build.')
+    shutil.copytree(payload, stage, dirs_exist_ok=True)
+    (stage / 'bootstrap/cache').mkdir(parents=True, exist_ok=True)
+    (stage / '.git').mkdir()
+    (stage / '.git/HEAD').write_text(target + '\n')
 
 
 def migrate_status(php, archive):
@@ -294,7 +331,7 @@ def record_recent_service_log(archive):
         pass
 
 
-def switch(candidate, previous, domain, php, archive, database=None):
+def switch(candidate, previous, domain, php, archive, database=None, additions=()):
     label = 'runtime switch'
     begin_switch(archive, candidate, previous, domain, php)
     try:
@@ -306,6 +343,14 @@ def switch(candidate, previous, domain, php, archive, database=None):
         label = 'application activation'
         move_tree(APP, previous)
         move_tree(candidate, APP)
+        if additions:
+            label = 'reviewed database additions'
+            run('runuser', '-u', USER, '--', f'php{php}', str(APP / 'artisan'),
+                'migrate', '--force', '--no-interaction',
+                *('--path=database/migrations/' + str(name) for name in additions),
+                timeout=300, archive=archive)
+            migrate_status(php, archive)
+            label = 'application activation'
         run('systemctl', 'start', UNIT, archive=archive)
         verify(domain, php, archive)
     except BaseException:
@@ -324,29 +369,15 @@ def upgrade(source, target):
     domain, database, php = deployment()
     require(installed() == source and source != target and REVISION.fullmatch(target), 'Release mismatch.')
     verify_backup_recipient(BACKUP_RECIPIENT)
-    packaged_tool = runpy.run_path(str(Path(__file__).with_name('legacy-clean.py')))['packaged_tool']
-    composer, npm = (packaged_tool(tool, php) for tool in ('composer', 'npm'))
-    require(composer and npm, 'Root-managed Composer 2 and npm executables are required.')
-    account = pwd.getpwnam(USER)
+    require(not any(APP.parent.glob('.nexvary-cx-update-*/pending-switch.json')),
+            'Recover the interrupted managed update first.')
     archive = Path(tempfile.mkdtemp(prefix='.nexvary-cx-update-', dir='/srv'))
     stage = Path(tempfile.mkdtemp(prefix='.nexvary-cx-stage-', dir='/srv'))
-    os.chown(stage, account.pw_uid, account.pw_gid)
     print(f'Protected update snapshot: {archive}', flush=True)
     try:
-        def build(*command, timeout=90):
-            return run('runuser', '-u', USER, '--', 'env', f'HOME={account.pw_dir}', *command,
-                       timeout=timeout, archive=archive)
-        build('git', '-C', str(stage), 'init', '--quiet')
-        build('git', '-C', str(stage), 'fetch', '--depth=1', REPOSITORY, target, timeout=300)
-        build('git', '-C', str(stage), 'checkout', '--detach', '--quiet', 'FETCH_HEAD')
-        require(build('git', '-C', str(stage), 'rev-parse', 'HEAD').strip() == target, 'Fetched source did not match the signed target.')
-        require(tree_hashes(APP) == tree_hashes(stage), 'This managed update requires the same PostgreSQL schema migrations.')
-        build('mkdir', '-p', str(stage / 'bootstrap/cache'), str(stage / 'storage'))
-        build(f'php{php}', composer, 'install', '--working-dir=' + str(stage),
-              '--no-dev', '--no-interaction', '--prefer-dist', '--optimize-autoloader', timeout=900)
-        build(npm, '--prefix', str(stage), 'ci', '--no-audit', '--no-fund', timeout=900)
-        build(npm, '--prefix', str(stage), 'run', 'build', timeout=600)
-        require((stage / 'public/build/manifest.json').is_file(), 'The frontend build is missing.')
+        stage_prebuilt(BUNDLE, stage, target)
+        additions = migration_plan(APP, stage)
+        migrate_status(php, archive)
         run('chown', '-R', f'root:{USER}', str(stage), archive=archive)
         run('chmod', '-R', 'g+rX,g-w,o-rwx', str(stage), archive=archive)
         stage.chmod(0o755)
@@ -354,7 +385,7 @@ def upgrade(source, target):
         run('chmod', '-R', 'o+rX', str(stage / 'public'), archive=archive)
         require(installed() == source, 'The application revision changed during the build.')
         (archive / 'release.json').write_text(json.dumps({'source': source, 'target': target, 'domain': domain}))
-        switch(stage, archive / 'previous', domain, php, archive, database)
+        switch(stage, archive / 'previous', domain, php, archive, database, additions)
         print(f'Installed {target}. Rollback snapshot: {archive}')
     finally:
         if stage.exists() and not (archive / SWITCH_RECORD).exists():
@@ -372,7 +403,7 @@ def rollback(archive):
             and not (archive / 'rolled-back').exists()
             and installed() == record['target'] and installed(previous) == record['source']
             and record['domain'] == domain, 'Snapshot no longer matches this application.')
-    require(tree_hashes(APP) == tree_hashes(previous), 'Rollback requires compatible PostgreSQL migrations.')
+    migration_plan(previous, APP)
     switch(previous, archive / 'rolled-back', domain, php, archive)
     print('Restored application code; the current PostgreSQL database was preserved.')
 

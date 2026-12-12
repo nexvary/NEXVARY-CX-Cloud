@@ -1519,3 +1519,20 @@ describe the remaining public qualification. Packages stay in the lab.
 - [7538b2c](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/7538b2c3a27ba3a7bd31dfcebd35091c79799a94) passed [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49013623369), [secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49013623445) and the [Android workflow](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49013623366). Backend passed 642 tests with 8,748 assertions, three skips and no failures. The hosted browser completed 12 navigation and two SMS cases. Gitleaks found no leaks across 14 commits from 13eb194 exclusive.
 - Android unit tests and debug assembly succeeded. The Android 15 emulator completed all 19 tests. The synthetic screenshot pull reported 52,883 bytes and passed PNG verification. [Screenshot](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49013623366/artifacts/16634395055) expires December 19. [Test results](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49013623366/artifacts/16633464066) and [debug APK](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49013623366/artifacts/16633673380) are temporary. Gradle workflow SHA-256 for app-debug.apk was c8ab0256b5e9a3d25f28dea76bc7332d1c4bd5ccb8fd8bc6a0e00ab8ca1a6205.
 - This is an integration checkpoint only. No device send grant, physical device, paid message, current customer migration or public Debian distribution was tested. The 0ac9846 installer evidence predates the navigation and messaging increments. Independent tenant provider policy, spending limits, alphanumeric authorization and mobile reconciliation remain open.
+
+## 2026-12-12 — First panel delivery, prebuilt managed path
+
+Baseline 176acff includes integration history and passed CI 49014632794
+and secret scanning 49014632774. Compare 3016b55 as a lab source only.
+Use scripts/panel/inventory.py from a trusted checkout for read-only metadata.
+Confirm the current selector in the owner panel. No persistent server channel
+was found. Do not infer the field source from tags.
+
+Build separate unsigned archives and lock-checked inventories. The signed
+managed payload stages CI assets and admits only four hash-pinned additions
+after the encrypted export. Local service fixtures cover interrupted switches,
+migration failure and code recovery. The older installed rollback helper
+still rejects different migration trees. Rehearse helper refresh, live guest
+upgrade, data retention, media and reboot before publication. Hot Sofia
+restart root cause remains open. No deployment, production signing or field
+acceptance. Resume at the panel candidate workflow for this commit.

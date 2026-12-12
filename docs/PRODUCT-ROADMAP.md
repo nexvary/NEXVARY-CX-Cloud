@@ -28,3 +28,25 @@ checks. Keep field trials separate. The owner operates real providers.
 Use synthetic isolated data for engineering. No customer systems, paid
 operations, AWS, DNS changes, stable publication or mainline merge are
 authorized by this roadmap.
+
+## 2026-12-12 owner delivery order
+
+Keep all existing IDs, criteria and historical counts. First freeze the
+SMTP, fax, navigation and numeric messaging checkpoint from 176acff
+independently of new features. Require per-profile signed upgrades from
+each supported source, increasing sequences, channel continuity, recovery,
+published byte checks and owner-operated panel installation for each drop.
+Qualify fresh Debian 12/13 installers separately.
+
+1. Finish tenant Telnyx accounts, authorized senders, prices and budgets,
+   signed receipts and explicitly granted mobile preview/confirm/send.
+   Start Call Quality Center with sourced measurements and fault injection.
+2. Deliver inbox and customer history, consent-based automation,
+   additional providers, Android multipage fax and bilingual section UI.
+   Qualify Web Connect, Verify, Live Chat and Video Meetings as independent
+   opt-in releases with PBX isolation. Verify email ownership via existing
+   SMTP, scoped expiring single-use codes and throttling. This supersedes
+   the email deferral. Keep SMS OTP excluded and administrative MFA intact.
+
+Retain later roadmap entries. No field messages, production changes or
+paid resources in the synthetic lab.

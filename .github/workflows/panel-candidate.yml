@@ -1,0 +1,63 @@
+name: Prebuilt CX panel candidates
+on:
+  push:
+    branches: [feature/unified-messaging, 'feature/panel-*']
+    paths:
+      - .github/workflows/panel-candidate.yml
+      - scripts/panel/**
+      - installer/managed-update.py
+      - installer/native-panel-apply.sh
+      - installer/tests/test-managed-update-recovery.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo, pdo_pgsql, redis, curl, mbstring, xml, zip, bcmath, intl, gd
+          coverage: none
+      - name: Exercise signature admission, recovery and inventories
+        run: |
+          python3 -B installer/tests/test-managed-operations.py
+          python3 -B installer/tests/test-managed-update-recovery.py
+          bash installer/tests/test-panel-fax.sh
+          sudo bash installer/tests/test-update-signature.sh
+          node scripts/check-runtime-sboms.mjs
+      - run: npm ci && npm run build
+      - run: composer install --no-dev --prefer-dist --no-interaction --no-scripts --no-progress --optimize-autoloader
+      - name: Freeze and recheck application archives independently of fresh installers
+        run: |
+          for profile in managed native; do
+            out="$RUNNER_TEMP/panel/$profile"
+            bash scripts/panel/build.sh "$GITHUB_SHA" "$out" "$profile"
+            mkdir "$out/recheck"
+            tar -xzf "$out/release.tar.gz" --strip-components=1 -C "$out/recheck"
+            (cd "$out/recheck" && sha256sum --check --strict --quiet SHA256SUMS)
+            test "$(cat "$out/recheck/app/.nexvary-version")" = "$GITHUB_SHA"
+            test -f "$out/recheck/installer/${profile^^}-APP"
+            test ! -e "$out/recheck/app/.env"
+            test "$(stat -c %s "$out/release.tar.gz")" -le 268435456
+            rm -rf "$out/recheck"
+            cp docs/security/sbom/{web,php,rtc-bridge}.cdx.json "$out/"
+            cp scripts/panel/NOTES.md "$out/"
+            echo "$GITHUB_SHA" > "$out/REVISION"
+            (cd "$out" && sha256sum release.tar.gz *.cdx.json NOTES.md REVISION > SHA256SUMS.unsigned)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-panel-${{ github.sha }}
+          path: ${{ runner.temp }}/panel/
+          if-no-files-found: error
+          retention-days: 14

@@ -132,6 +132,46 @@ class ManagedUpdateRecovery(unittest.TestCase):
             self.transfer_runtime(self.app, self.previous)
         self.assertEqual((self.previous / 'storage/app/after-switch.txt').read_text(), 'data written after activation')
 
+    def test_only_exact_reviewed_additions_can_cross_the_switch(self):
+        source = Path(__file__).resolve().parents[2] / 'database/migrations'
+        for tree in (self.app, self.stage):
+            (tree / 'database/migrations').mkdir(parents=True)
+            (tree / 'database/migrations/base.php').write_text('original')
+        new = self.stage / 'database/migrations'
+        for name in updater.ADDITIONS:
+            (new / name).write_bytes((source / name).read_bytes())
+        self.assertEqual(updater.migration_plan(self.app, self.stage), sorted(updater.ADDITIONS))
+        for name in ['unexpected.php', 'base.php', *updater.ADDITIONS]:
+            file = new / name
+            original = file.read_bytes() if file.exists() else None
+            file.write_bytes(b'changed')
+            with self.assertRaises(RuntimeError):
+                updater.migration_plan(self.app, self.stage)
+            file.unlink() if original is None else file.write_bytes(original)
+
+    def test_migration_failure_recovers_without_touching_switch_or_sip_profiles(self):
+        self.tree(self.app, OLD)
+        self.tree(self.stage, NEW)
+        commands = []
+
+        def run(*args, **kwargs):
+            commands.append(args)
+            if 'migrate' in args:
+                raise RuntimeError('synthetic migration failure')
+
+        self.service.side_effect = run
+        with patch.object(updater, 'dump_database') as dump, self.assertRaisesRegex(RuntimeError, 'synthetic'):
+            updater.switch(self.stage, self.previous, DOMAIN, '8.3', self.archive,
+                           'test_database', sorted(updater.ADDITIONS))
+        dump.assert_called_once_with('test_database', self.archive)
+        self.assert_recovered()
+        self.assertEqual([cmd[0] for cmd in commands], ['systemctl', 'runuser', 'systemctl', 'systemctl'])
+        self.assertEqual(commands[0], ('systemctl', 'stop', updater.UNIT))
+        self.assertEqual(commands[2], commands[0])
+        self.assertEqual(commands[-1], ('systemctl', 'start', updater.UNIT))
+        self.assertEqual(commands[1][1:4], ('-u', updater.USER, '--'))
+        self.assertEqual(sum(arg.startswith('--path=') for arg in commands[1]), 4)
+
     def test_regular_activation_failure_recovers_before_raising(self):
         self.tree(self.app, OLD)
         self.tree(self.stage, NEW)
