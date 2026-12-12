@@ -777,3 +777,58 @@ This is targeted qualification of the changed admission path. The full
 application, reboot, login and internal voice rehearsal above belongs to
 3a16dec. Production admission on the new archive and public ACME issuance
 remain unverified. External calls are deferred to the operator.
+
+## Debian 13.8 local Composer admission at 66fd30e
+
+The operator's read-only probe reached the local Composer gate on f6b3d8b
+after the base service checks. The executable matched the official
+[Composer 2.11.2](https://getcomposer.org/download/2.11.2/composer.phar.sha256sum)
+download by SHA-256 and size (3,815,650 bytes). The local directories and
+single-link regular file were root-owned with mode 0755. The old gate
+rejected this fixture and even the pinned 2.11.4 on a fresh attempt.
+
+An isolated Debian 13.8 amd64 systemd guest with two vCPUs, 2 GiB RAM and
+a 60 GiB virtual disk reproduced the refusal. For the explicit debian-base
+profile, [66fd30e](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/66fd30e303a682fe5d79cbc561743165aed9923e)
+preserves reviewed official 2.11.2 and 2.11.4 files. The installer keeps
+its verified 2.11.4 PHAR in private checkpoint storage and verifies the
+staged copy before invoking PHP 8.3 as the application user. Strict
+profile selection stays unchanged.
+
+The guest passed fresh and step-one conflict checks. The disposable
+Composer test used a private mount and an offline sample project with
+the Debian web user. Its autoload hook reported Composer 2.11.4 after
+the preflight directory had been removed. Repeated dependency setup
+preserved the existing file's bytes, inode, permissions and modification
+time. The test rejected modified bytes, an unsafe owner or mode, a second
+hard link, a symlink and a tampered private PHAR. The last case produced
+the expected verification error.
+
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48949770579),
+[secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48949770550)
+and the [release build](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48949770552)
+passed for `66fd30e303a682fe5d79cbc561743165aed9923e`. All tracked installer
+files matched that commit. The manifest, tree, installer/RELEASE and 181
+archive checksums passed verification.
+
+The VM downloaded the [prerelease](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.66fd30e)
+assets without GitHub credentials. The page and all four files returned
+HTTP 200. The measured SHA-256 values were
+
+    b1777b3777efaf34b4a631075242774b70d4935d028497a0d9e9247259dc23af  nexvary-cx-1.0.0-rc.66fd30e.tar.gz
+    6bba5accd6ec807837c09613288783d7a2111316d3de763c260dd0671359d20b  bootstrap-66fd30e.sh
+    778812a410f236a58cdacc3cd0aa5fe16236643b4120e5e346b99b5e8e522615  nexvary-cx-1.0.0-rc.66fd30e.tar.gz.sha256
+    52a37eb1eeed5f808848f78633d874bdea8d32dd82cd8f92b49dc9a5faf5a6bf  bootstrap-66fd30e.sh.sha256
+
+The guest rejected a modified bootstrap, a bad digest and a held lock.
+Two bootstrap runs resolved the same revision and wrapper. The proposed
+single-line bootstrap command also passed. An inherited profile still
+failed on the occupied ports. Explicit debian-base and Certbot arguments
+reached the expected DNS refusal for a deliberately unresolved test name.
+The package database hash did not change and no checkpoint was created.
+
+The separately downloaded read-only probe returned debian_base=PASS in
+the VM. The targeted test used the published installer with an offline
+sample project. Full CX installation, owner login, reboot and voice
+evidence from 3a16dec remains specific to that older release. No production
+installation, public ACME issuance or external call was attempted.

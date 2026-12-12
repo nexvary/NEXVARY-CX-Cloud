@@ -1316,3 +1316,12 @@ regression test in [1.0.0-rc.f6b3d8b](https://github.com/nexvary/NEXVARY-CX-Clou
 The public download, bootstrap and base admission checks passed in the lab.
 Production installation and ACME issuance remain pending.
 [Revision, hashes and test boundaries](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#debian-138-php-extension-admission-at-f6b3d8b)
+
+## 2026-12-12 — Preserve the reviewed local Composer on Debian base
+
+The previous candidate rejected the official Composer 2.11.2 PHAR.
+[66fd30e](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/66fd30e303a682fe5d79cbc561743165aed9923e)
+keeps this tool intact and verifies a separate pinned 2.11.4 copy for
+application installation. The Debian 13.8 guest reproduced the refusal
+and passed the targeted admission, dependency retry and tamper tests.
+[Evidence and limits](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#debian-138-local-composer-admission-at-66fd30e)
