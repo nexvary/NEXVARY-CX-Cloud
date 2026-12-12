@@ -34,7 +34,7 @@ cp scripts/qa-debian-vm/{guest.sh,probe.py} "$dir/lab/"
 tar -xzf "$archive" -C "$dir" --strip-components=1 "nexvary-cx-$version/installer"
 cmp -s "$dir/installer/RELEASE" <(printf '%s\n' "$CANDIDATE")
 bash "$dir/installer/generate-bootstrap.sh" "$version" "$CANDIDATE" "$digest" \
-  "https://pbx.nexvary.test:8443/$name" > "$dir/lab/www/bootstrap.sh"
+  "https://pbx.nexvary.test/$name" > "$dir/lab/www/bootstrap.sh"
 cd "$dir"
 sha256sum lab/www/bootstrap.sh | tee lab/bootstrap.sha256
 build=20261209-2687

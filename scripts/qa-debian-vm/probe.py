@@ -25,7 +25,7 @@ mode = sys.argv[1]
 os.umask(0o077)
 if mode == 'serve':
     os.chdir('www')
-    server = http.server.HTTPServer(('127.0.0.1', 8443), http.server.SimpleHTTPRequestHandler)
+    server = http.server.HTTPServer(('127.0.0.1', 443), http.server.SimpleHTTPRequestHandler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(f'/etc/letsencrypt/live/{domain}/fullchain.pem',
                         f'/etc/letsencrypt/live/{domain}/privkey.pem')

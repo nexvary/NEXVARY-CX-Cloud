@@ -60,10 +60,13 @@ server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 sleep 1
 start=$SECONDS
-curl --disable -fsS --proto '=https' "https://$domain:8443/bootstrap.sh" -o bootstrap.sh
+curl --disable -fsS --proto '=https' "https://$domain/bootstrap.sh" -o bootstrap.sh
 printf '%s  bootstrap.sh\n' "$(cut -d' ' -f1 bootstrap.sha256)" | sha256sum -c --strict
 bash bootstrap.sh
 echo "bootstrap_seconds=$((SECONDS - start))"
+kill "$server"
+wait "$server" || true
+trap - EXIT
 python3 -u probe.py install "$profile"
 echo "total_seconds=$((SECONDS - start)) transport=guest_loopback_https packages=internet"
 test "$(< /etc/nexvary/installed_revision)" == "$commit"
