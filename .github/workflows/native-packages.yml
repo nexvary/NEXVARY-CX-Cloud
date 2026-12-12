@@ -1,0 +1,104 @@
+name: Native Debian package rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/release-1.0.0]
+    paths:
+      - .github/workflows/native-packages.yml
+      - scripts/native/**
+      - installer/lib/native-*.sh
+      - installer/lib/freeswitch.sh
+      - installer/patches/**
+      - docker/freeswitch/**
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - run: bash scripts/native/package.sh frontend "$GITHUB_SHA" bookworm out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-deb
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 2
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build pinned runtime in matching Debian
+        run: |
+          mkdir out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src "debian:$SUITE" \
+            bash scripts/native/package.sh freeswitch "$GITHUB_SHA" "$SUITE" /out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.suite }}
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 2
+  verify:
+    needs: [frontend, runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-deb
+          path: packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime-${{ matrix.suite }}
+          path: packages
+      - run: bash installer/tests/test-native-packages.sh
+      - name: Rehearse detached signatures with an ephemeral test key
+        run: |
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key" 2>/dev/null
+          openssl pkey -in "$key" -pubout -out test-public.pem
+          bash scripts/native/sign.sh "$key" "$GITHUB_SHA" "$SUITE" packages
+          source installer/lib/native-packages.sh
+          nx_verify_packages packages test-public.pem "$GITHUB_SHA" "$SUITE"
+          cat packages/MANIFEST
+      - name: Check installability and dynamic linkage without build dependencies
+        run: |
+          docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD/scripts/native:/tests:ro" \
+            "debian:$SUITE" bash /tests/smoke.sh "$SUITE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-signed-${{ matrix.suite }}-${{ github.sha }}
+          path: |
+            packages/*.deb
+            packages/*.sig
+            packages/MANIFEST
+            test-public.pem
+          if-no-files-found: error
+          retention-days: 7
