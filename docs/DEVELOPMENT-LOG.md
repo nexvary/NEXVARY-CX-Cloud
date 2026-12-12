@@ -1717,3 +1717,21 @@ synthetic request. No Android source changed here. Web type checking,
 SMS lint, Vite, eight navigation variants and four permission fixtures
 passed. Arabic and English web confirmation checked the distinct brand
 quote, one-way warning, cancellation and ordinary numeric submission.
+
+## 2026-12-12 — Optional Nexvary Verify email proof preview
+
+Branch feature/panel-email-verify starts from e8b3849. The web sender
+source passed [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49022887786)
+with 659 tests, 8,966 assertions and three skips. Keep the signed sequence
+3 and all later draft candidates separate.
+
+The isolated [email API](engineering/VERIFY-EMAIL.md) uses a dedicated
+server credential, an active tenant, explicit feature flag, HTTPS JSON
+and SMTP. A challenge is scoped to purpose and exact mailbox. Only
+HMAC proofs are cached. Mutexes serialize consumption, expiry is fixed,
+and request, resend and failure limits apply. Administrative sign-in and
+TOTP are unchanged. No external mail or real credential was used.
+Fifty-six focused PHP tests and 740 assertions passed including six
+new proof tests, SMTP and MFA on isolated PostgreSQL. Check this branch's
+CI and candidate separately. Shared-cache concurrency, real delivery and
+optional passkey recovery remain open. Do not publish or sign this preview.

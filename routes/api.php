@@ -216,3 +216,10 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
 Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile.token:mobile.pair'])->group(function () {
     Route::post('/pair/exchange', [MobileController::class, 'exchangePairingToken'])->middleware('throttle:30,1')->name('pair.exchange');
 });
+
+// Server-to-server address proof. These routes never create an administrative session.
+Route::prefix('v1/verify/email/{tenant}')->whereUuid('tenant')->middleware(['installed', 'throttle:90,1,verify-email:'])
+    ->group(function () {
+        Route::post('/challenges', [\App\Http\Controllers\API\VerifyEmailController::class, 'issue'])->name('verify.email.issue');
+        Route::post('/confirm', [\App\Http\Controllers\API\VerifyEmailController::class, 'confirm'])->name('verify.email.confirm');
+    });
