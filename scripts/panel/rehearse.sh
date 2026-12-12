@@ -57,6 +57,15 @@ boot "$before"
 remote 'sudo bash -se' <<'HEALTH'
 test "$(cat /etc/nexvary/installed_revision)" = "$(cat /root/lab/panel/target)"
 test ! -e /etc/nexvary/panel-pending
+# SSH can accept connections before all services are ready. Retain the
+# mandatory final checks and stop after a bounded warm-up period.
+for attempt in {1..40}; do
+  if systemctl is-active --quiet nexvary-cx-operations.socket && nexvary --verify >/dev/null; then
+    echo "Service checks ready on post-boot attempt $attempt"
+    break
+  fi
+  sleep 3
+done
 systemctl is-active --quiet nexvary-cx-operations.socket
 nexvary --verify >/dev/null
 HEALTH

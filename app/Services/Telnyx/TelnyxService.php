@@ -188,6 +188,7 @@ class TelnyxService
     private function post(string $path, array $data, array $headers = []): \Illuminate\Http\Client\Response
     {
         return Http::withToken($this->apiKey)
+            ->withoutRedirecting()
             ->withHeaders($headers)
             ->timeout(15)
             ->post(self::API_BASE . $path, $data);

@@ -1,4 +1,10 @@
-# CX panel update 1 · application only
+# CX panel candidate · protect against uncertain SMS resubmission
+
+A provider timeout, disconnect, ambiguous response or abandoned bound
+request now stops dispatch as unconfirmed. Check delivery independently
+before composing a new message. Only a rate refusal without a message ID
+can retry automatically with the original account, profile and request ID.
+No new provider credentials, Android sending or billable traffic required.
 
 Existing SMTP port correction and sanitized errors, MFA device support,
 fax delivery records and optional notices, bilingual navigation and

@@ -158,7 +158,11 @@ class SmsDispatchService
             if (!$message || !in_array($message->status, ['queued', 'sending'], true) || $message->dispatch_due_at?->isFuture()) {
                 return null;
             }
-            if ($message->dispatch_attempts >= self::MAX_ATTEMPTS
+            // An expired lease with a bound provider can include a completed POST.
+            // An old worker can also leave an ambiguous retry in the queue.
+            // Only a recorded rate refusal is eligible to cross this boundary.
+            if (($message->dispatch_provider !== null && !str_starts_with($message->dispatch_provider, 'limited:'))
+                || $message->dispatch_attempts >= self::MAX_ATTEMPTS
                 || ($message->dispatch_attempts > 0 && $message->created_at->lt(now()->subHours(23)))) {
                 $message->update(['status' => 'unconfirmed', 'dispatch_claim' => null, 'dispatch_due_at' => null]);
 
@@ -207,7 +211,7 @@ class SmsDispatchService
                 return;
             }
             $scope = $provider->dispatchScope($profile);
-            if ($message->dispatch_provider !== null && !hash_equals($message->dispatch_provider, $scope)) {
+            if ($message->dispatch_provider !== null && !hash_equals($message->dispatch_provider, $this->limitedScope($scope))) {
                 $this->finish($message, ['status' => 'unconfirmed']);
 
                 return;
@@ -225,7 +229,7 @@ class SmsDispatchService
                 idempotencyKey: $message->id,
             );
         } catch (ConnectionException) {
-            $this->retry($message);
+            $this->finish($message, ['status' => 'unconfirmed']);
 
             return;
         } catch (DecryptException) {
@@ -240,14 +244,23 @@ class SmsDispatchService
                 'cost' => isset($result['cost']['amount']) ? (float) $result['cost']['amount'] : null,
                 'error_message' => null,
             ]);
-        } elseif ($result['success'] || in_array($result['http_status'], [408, 409, 429], true) || $result['http_status'] >= 500) {
-            $this->retry($message, $result['retry_after']);
+        } elseif ($result['http_status'] === 429 && $result['message_id'] === null) {
+            $this->retry($message, $scope, $result['retry_after']);
+        } elseif ($result['success'] || $result['message_id'] !== null || $result['http_status'] < 400
+            || in_array($result['http_status'], [408, 409], true) || $result['http_status'] >= 500) {
+            $this->finish($message, ['status' => 'unconfirmed']);
         } else {
             $this->finish($message, ['status' => 'failed', 'error_message' => 'The messaging provider declined the request.']);
         }
     }
 
-    private function retry(SmsMessage $message, ?int $retryAfter = null): void
+    private function limitedScope(string $scope): string
+    {
+        // Preserve all 256 bits of the scope inside the existing 64-character column.
+        return 'limited:'.base64_encode(hex2bin($scope));
+    }
+
+    private function retry(SmsMessage $message, string $scope, ?int $retryAfter = null): void
     {
         if ($message->dispatch_attempts >= self::MAX_ATTEMPTS) {
             $this->finish($message, ['status' => 'unconfirmed']);
@@ -257,7 +270,8 @@ class SmsDispatchService
 
         $delay = max($retryAfter ?? 0, 30 * (2 ** ($message->dispatch_attempts - 1)));
         $this->finish($message, [
-            'status' => 'queued', 'dispatch_due_at' => now()->addSeconds($delay),
+            'status' => 'queued', 'dispatch_provider' => $this->limitedScope($scope),
+            'dispatch_due_at' => now()->addSeconds($delay),
         ]);
     }
 

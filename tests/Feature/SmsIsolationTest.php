@@ -564,7 +564,7 @@ it('composes SMS from an eligible own number and reports the resulting status in
     $provider::assertSentCount(2);
 });
 
-it('retries a queued SMS with the same provider key and denies senders disabled before dispatch', function () {
+it('retries an explicitly rate-limited SMS with the same provider key and denies senders disabled before dispatch', function () {
     [$tenant, $user] = makeSmsAdmin();
     $from = '+12025550111';
     seedDid($from, $tenant->id);
@@ -573,7 +573,7 @@ it('retries a queued SMS with the same provider key and denies senders disabled 
     $provider::preventStrayRequests();
     $ref = (string) Str::uuid();
     $provider::fake(['https://api.telnyx.com/v2/messages' => $provider::sequence()
-        ->push([], 503)
+        ->push([], 429)
         ->push(['data' => ['id' => $ref]], 200)]);
 
     $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550112', 'body' => 'Fixture retry'])
@@ -724,7 +724,7 @@ it('links inbound and outgoing conversations only to the unique eligible contact
         ->toBe([$own->id, $own->id]);
 });
 
-it('uses only the server profile and holds ambiguous retries across profile changes', function () {
+it('uses only the server profile and holds rate-limited retries across profile changes', function () {
     [$tenant, $user] = makeSmsAdmin();
     $from = '+12025550111';
     seedDid($from, $tenant->id);
@@ -733,7 +733,7 @@ it('uses only the server profile and holds ambiguous retries across profile chan
         'nexvary.telnyx.messaging_profile_id' => $profile]);
     $http = \Illuminate\Support\Facades\Http::class;
     $http::preventStrayRequests();
-    $http::fake(['https://api.telnyx.com/v2/messages' => $http::response([], 503)]);
+    $http::fake(['https://api.telnyx.com/v2/messages' => $http::response([], 429)]);
 
     $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550112',
         'body' => 'Synthetic profile test', 'messaging_profile_id' => (string) Str::uuid()])
@@ -790,3 +790,45 @@ it('estimates billable units without queuing, disclosing message text or accepti
     expect(SmsMessage::query()->count())->toBe(0);
     \Illuminate\Support\Facades\Http::assertNothingSent();
 });
+
+it('holds uncertain SMS results across retries and duplicate submissions', function (int $code) {
+    [$tenant, $user] = makeSmsAdmin();
+    seedDid('+12025550111', $tenant->id);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $http = \Illuminate\Support\Facades\Http::class;
+    $http::preventStrayRequests();
+    $calls = 0;
+    $http::fake(function () use ($http, $code, &$calls) {
+        $calls++;
+        if ($code === 0) {
+            throw new \Illuminate\Http\Client\ConnectionException('Synthetic connection loss');
+        }
+
+        return $http::response($code === 429 ? ['data' => ['id' => (string) Str::uuid()]] : [], $code);
+    });
+    $payload = ['from' => '+12025550111', 'to' => '+12025550112', 'body' => 'Ambiguous outcome',
+        'dispatch_id' => (string) Str::uuid()];
+    $this->actingAs($user)->post(route('sms.compose'), $payload)->assertSessionHasNoErrors();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $this->travel(120)->seconds();
+    $this->post(route('sms.compose'), $payload)->assertSessionHasNoErrors();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $message = SmsMessage::query()->sole();
+    expect($calls)->toBe(1)->and($message->status)->toBe('unconfirmed')
+        ->and($message->dispatch_due_at)->toBeNull()->and($message->dispatch_claim)->toBeNull();
+})->with([0, 200, 307, 408, 409, 429, 500, 503]);
+
+it('never resubmits an expired bound claim or a legacy uncertain queue item', function (string $status) {
+    [$tenant, $user] = makeSmsAdmin();
+    seedDid('+12025550111', $tenant->id);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => '+12025550111', 'to' => '+12025550112',
+        'body' => 'Worker interruption'])->assertSessionHasNoErrors();
+    $message = SmsMessage::query()->sole();
+    $message->update(['status' => $status, 'dispatch_attempts' => 1, 'dispatch_claim' => (string) Str::uuid(),
+        'dispatch_due_at' => now()->subMinute(), 'dispatch_provider' => \App\Services\Telnyx\TelnyxService::make()->dispatchScope()]);
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    expect($message->refresh()->status)->toBe('unconfirmed')->and($message->dispatch_due_at)->toBeNull();
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+})->with(['queued', 'sending']);

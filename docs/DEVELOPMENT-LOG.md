@@ -1583,3 +1583,26 @@ Its default-off browser increment has a separate candidate and needs a
 rehearsal from sequence 3 and independent approval before publication.
 Continue phase-one organization SMS policy, pricing and mobile grants.
 Keep external calls, fax and live delivery outside automated verification.
+
+## 2026-12-12 — Phase one, stop uncertain SMS resubmission
+
+The public sequence 3 rehearsal passed on Debian 13.8 in [49019994815](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49019994815).
+The guest downloaded through the earlier HTTPS owner panel and applied
+the signed update in 57 seconds including verification and TOTP, 35 seconds
+for the application step. Verified synthetic row retention, stable switch
+PID, reboot and 50 PCMU tone packets in each direction. The wrapper at
+4261268 was retrieved, compared byte-for-byte and verified again. Both CI
+and scanning passed. No live installation was performed.
+
+On top of 4261268 stop uncertain provider requests even if the same
+idempotency key would be reused. Only a 429 without a message ID creates
+an explicit retry record bound to the same account and profile. An expired
+bound lease or ambiguous legacy retry is held for review. Prevent HTTP
+redirects on provider POST. Attach a bounded post-boot readiness wait to
+the candidate rehearsal with the final checks still mandatory.
+107 focused PHP tests and 1,389 assertions passed on PostgreSQL with
+synthetic traffic, including disconnects, 5xx, 409, 408, ambiguous 429,
+empty success, redirect, stale leases and duplicate submissions. No
+customer or provider traffic. Continue tenant policy and pricing next.
+Keep this unsigned candidate distinct from the published sequence 3
+and the separate quality branch until the integrated path is verified.
