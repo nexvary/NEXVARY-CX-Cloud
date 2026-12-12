@@ -1,9 +1,9 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 
-export default function Mfa({ canTrustEngineering = false }: { canTrustEngineering?: boolean }) {
+export default function Mfa({ canTrustEngineering = false, canRememberDevice = false }: { canTrustEngineering?: boolean; canRememberDevice?: boolean }) {
     const { t, i18n } = useTranslation();
-    const form = useForm({ code: '', trust_engineering: false });
+    const form = useForm({ code: '', trust_engineering: false, remember_device: false });
 
     return <main className="nx-setup-shell">
         <Head title={t('auth.mfa_code')} />
@@ -21,6 +21,16 @@ export default function Mfa({ canTrustEngineering = false }: { canTrustEngineeri
                     {t('mfa_settings.challenge_help')}
                 </span>
             </label>
+            {canRememberDevice && <div className="grid gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="remember_device" checked={form.data.remember_device}
+                        onChange={event => form.setData('remember_device', event.target.checked)} />
+                    {i18n.resolvedLanguage === 'ar' ? 'تذكّر هذا الجهاز لمدة 30 يومًا' : 'Remember this device for 30 days'}
+                </label>
+                <p className="text-xs text-nx-muted">{i18n.resolvedLanguage === 'ar'
+                    ? 'استخدمه على جهازك الشخصي فقط. يتطلب رمز تطبيق المصادقة وستظل كلمة المرور مطلوبة.'
+                    : 'Use only on a private device with an authenticator code. Your password is still required.'}</p>
+            </div>}
             {canTrustEngineering && <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.data.trust_engineering}
                     onChange={event => form.setData('trust_engineering', event.target.checked)} />

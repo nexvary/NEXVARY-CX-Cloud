@@ -432,6 +432,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::post('/enroll',              [MfaSetupController::class, 'enable'])->name('enable');
         Route::get('/recovery',             [MfaSetupController::class, 'showRecoveryCodes'])->name('recovery');
         Route::post('/recovery/regenerate', [MfaSetupController::class, 'regenerateCodes'])->name('regenerate');
+        Route::post('/forget-devices', [MfaController::class, 'forgetDevices'])->middleware('throttle:6,1')->name('forget-devices');
         Route::post('/disable',             [MfaSetupController::class, 'disable'])->name('disable');
     });
 

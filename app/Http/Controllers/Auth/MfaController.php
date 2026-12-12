@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\EngineeringMfaLease;
+use App\Services\RememberedMfaDevice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -22,7 +23,10 @@ class MfaController extends Controller
         }
         abort_unless($request->session()->get('mfa_pending'), 404);
 
-        return Inertia::render('Auth/Mfa', ['canTrustEngineering' => EngineeringMfaLease::eligible($request, $request->user())]);
+        return Inertia::render('Auth/Mfa', [
+            'canTrustEngineering' => EngineeringMfaLease::eligible($request, $request->user()),
+            'canRememberDevice' => RememberedMfaDevice::eligible($request, $request->user()),
+        ]);
     }
 
     public function verify(Request $request): \Illuminate\Http\RedirectResponse
@@ -31,7 +35,7 @@ class MfaController extends Controller
             return redirect()->route('dashboard');
         }
         abort_unless($request->session()->get('mfa_pending'), 404);
-        $request->validate(['code' => ['required', 'string', 'max:30'], 'trust_engineering' => ['sometimes', 'boolean']]);
+        $request->validate(['code' => ['required', 'string', 'max:30'], 'trust_engineering' => ['sometimes', 'boolean'], 'remember_device' => ['sometimes', 'boolean']]);
 
         $user  = Auth::user();
         $input = trim($request->input('code'));
@@ -57,7 +61,7 @@ class MfaController extends Controller
         }
 
         $request->session()->forget(['mfa_pending', 'mfa_recovery_grant', 'mfa_pending_secret']);
-        $request->session()->forget(EngineeringMfaLease::SESSION);
+        $request->session()->forget([EngineeringMfaLease::SESSION, RememberedMfaDevice::SESSION]);
         if (!$recovered && $request->boolean('trust_engineering') && EngineeringMfaLease::eligible($request, $user)) {
             EngineeringMfaLease::issue($request, $user);
         }
@@ -69,7 +73,10 @@ class MfaController extends Controller
                 'expires_at' => now()->addMinutes(10)->timestamp,
             ]);
         }
-        DB::transaction(function () use ($request, $user) {
+        DB::transaction(function () use ($request, $user, $recovered) {
+            if (!$recovered && $request->boolean('remember_device') && RememberedMfaDevice::eligible($request, $user)) {
+                RememberedMfaDevice::issue($request, $user);
+            }
             $user->update(['last_login_at' => now()]);
             DB::table('audit_logs')->insert([
                 'id' => Str::uuid(), 'user_id' => $user->id, 'tenant_id' => $user->tenant_id,
@@ -79,6 +86,13 @@ class MfaController extends Controller
         $request->session()->regenerate(true);
 
         return redirect()->intended(route('dashboard'));
+    }
+
+    public function forgetDevices(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        DB::transaction(fn () => RememberedMfaDevice::forgetAll($request, $request->user()));
+
+        return back();
     }
 
     private function verified(Request $request): bool

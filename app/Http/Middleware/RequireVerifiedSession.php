@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\EngineeringMfaLease;
+use App\Services\RememberedMfaDevice;
 use App\Services\TestLoginMfa;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,6 +20,12 @@ class RequireVerifiedSession
             if ($request->user()->mfa_enabled) {
                 $request->session()->put('mfa_pending', true);
             }
+        }
+
+        $device = $request->session()->get(RememberedMfaDevice::SESSION);
+        if ($device !== null && (!$request->isSecure() || !RememberedMfaDevice::active($request->user(), $device))) {
+            $request->session()->forget(RememberedMfaDevice::SESSION);
+            $request->session()->put('mfa_pending', true);
         }
 
         $lease = $request->session()->get(EngineeringMfaLease::SESSION);

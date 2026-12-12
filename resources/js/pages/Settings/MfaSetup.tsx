@@ -24,6 +24,7 @@ export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can
         post('/settings/mfa/enroll');
     };
 
+    const devices = useForm({});
     const disableForm = useForm({ password: '', code: '' });
     const handleDisable = (e: React.FormEvent) => {
         e.preventDefault();
@@ -75,6 +76,15 @@ export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can
                                     {t('mfa_replacement.action')}
                                 </Link>
                             )}
+                        </div>
+
+                        <div className="nx-card p-6 space-y-3">
+                            <p className="text-sm">{ar ? 'اطلب رمز المصادقة من جديد على كل المتصفحات التي تذكّرتها.' : 'Require an authenticator code again on all remembered browsers.'}</p>
+                            <button type="button" className="nx-btn-secondary" disabled={devices.processing}
+                                onClick={() => devices.post('/settings/mfa/forget-devices', { preserveScroll: true })}>
+                                {ar ? 'إلغاء تذكّر جميع الأجهزة' : 'Forget all devices'}
+                            </button>
+                            {devices.recentlySuccessful && <p role="status">{ar ? 'أُلغِي تذكّر الأجهزة.' : 'All devices forgotten.'}</p>}
                         </div>
 
                         {can_disable ? <div className="nx-card p-6 space-y-4">
