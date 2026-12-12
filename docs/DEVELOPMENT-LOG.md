@@ -1597,3 +1597,18 @@ activation and reboot. The administrator must separately provision trust
 and the socket if missing. No field installation or automatic channel
 change. Native recovery after failed activation retains added schema.
 On remaining panel-pending, stop for protected manual recovery.
+
+## 2026-12-12 — Public sequence 3 passed, exercise a two-step test chain
+
+Run 49019994815 at bdc65dc used the public index and publisher-signed
+assets. Owner preparation and application together took 57 seconds,
+including 35 seconds for apply with fresh TOTP. Retention, unchanged
+switch PID, reboot and two-way loopback passed with 50 distinct-tone
+packets per direction. No customer install or external media test.
+
+Quality build 49019744487 applied 3882269 on a separate guest and passed
+retention, then exited at the immediate post-boot check. Reuse its
+frozen archive in the bounded readiness harness, starting from 66fd30e
+through 3a35fd1 first. Both signatures in this chain use one disposable
+lab key. Reject out-of-order preparation, preserve the admitted sequence
+and check post-reboot media. This does not authorize a new publication.

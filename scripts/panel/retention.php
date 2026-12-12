@@ -22,10 +22,10 @@ if (($argv[1] ?? '') === 'clear-conflict') {
     }
     DB::statement('drop table mfa_devices');
 }
-if (($argv[1] ?? '') === 'seed') {
+if (in_array($argv[1] ?? '', ['seed', 'next'], true)) {
     // Exercise the old release controller against a synthetic cached GitHub index.
     Illuminate\Support\Facades\Cache::put('cx-release-index-v1', [[
-        'tag_name' => 'engineering-lab', 'published_at' => '2026-12-12T18:00:00Z',
+        'tag_name' => $argv[1] === 'next' ? 'engineering-next' : 'engineering-lab', 'published_at' => '2026-12-12T18:00:00Z',
         'draft' => false, 'prerelease' => true,
         'assets' => array_map(fn ($name) => ['name' => $name],
             ['release.tar.gz', 'release.manifest', 'release.sig', 'native-app-v1']),

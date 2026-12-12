@@ -1,7 +1,7 @@
-name: Published native update and loopback media
+name: Two-step Native update and loopback media
 on:
   push:
-    branches: [feature/verify-native-3a35fd1]
+    branches: [feature/verify-quality-chain]
 permissions:
   contents: read
   actions: read
@@ -13,7 +13,7 @@ jobs:
       actions: read
       contents: read
     env:
-      PANEL_PUBLIC: cx-native-engineering-3a35fd1
+      PANEL_NEXT: 388226977dd2a674891aaf7fae1ec2dc27681d0f
       PANEL_TARGET: 3a35fd1dc80617bbd4554d87368409a813a7347d
       PANEL_DIGEST: ffe0c545279e318efd6f14aa93cb2fac3e7e2a650621a8c81c871698f690fa48
       PANEL_SOURCE: 66fd30e303a682fe5d79cbc561743165aed9923e
@@ -23,21 +23,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Authenticate the published archive, publisher and one-time bootstrap
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49019744487
+          name: unsigned-panel-${{ env.PANEL_NEXT }}
+          path: ${{ runner.temp }}/next/
+      - name: Match second archive to build
         run: |
-          mkdir -p "$RUNNER_TEMP/panel/native"
-          cd "$RUNNER_TEMP/panel/native"
-          base="https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/$PANEL_PUBLIC"
-          for file in release.tar.gz release.manifest release.sig panel-runner.tar.gz panel-runner.sig SHA256SUMS REVISION native-app-v1 php.cdx.json web.cdx.json rtc-bridge.cdx.json NOTES.md SHA256SUMS.unsigned; do
-            curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$base/$file" -o "$file"
-          done
-          echo 'c58f6794ff589d33922cb1a87c652495a4558366776162e9d7ccc0f6a02e3280  SHA256SUMS' | sha256sum -c --strict
-          sha256sum -c --strict SHA256SUMS
-          tar xzf panel-runner.tar.gz
-          openssl pkey -pubin -in panel-runner/publisher.pem -outform DER -out publisher.der
-          echo 'f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299  publisher.der' | sha256sum -c --strict
-          openssl dgst -sha256 -verify panel-runner/publisher.pem -signature panel-runner.sig panel-runner.tar.gz
-          openssl dgst -sha256 -verify panel-runner/publisher.pem -signature release.sig release.manifest
+          cd "$RUNNER_TEMP/next/native"
+          sha256sum --check --strict SHA256SUMS.unsigned
+          test "$(cat REVISION)" = "$PANEL_NEXT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49018651001
+          name: unsigned-panel-${{ env.PANEL_TARGET }}
+          path: ${{ runner.temp }}/panel/
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.CANDIDATE }}

@@ -40,7 +40,9 @@ class LabAssets(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         tag, name = path.lstrip('/').split('/')
-        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab', 'engineering-next') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        if tag == 'engineering-next':
+            return str(panel / 'assets/next' / name)
         if tag == 'tampered' and name == 'release.tar.gz':
             return str(panel / 'assets/tampered.tar.gz')
         return str(panel / 'assets' / ('invalid.sig' if tag == 'invalid' and name == 'release.sig' else name))
@@ -123,6 +125,11 @@ if not published:
     assert marker.read_text() == before
     print('PASS rejected modified archive without activation')
 
+if (panel / 'next').exists():
+    assert not operation('prepare-update', 'engineering-next', 'failed')['prepared']
+    assert marker.read_text() == before
+    print('PASS rejected skipped source revision')
+
 start_panel = time.monotonic()
 assert operation('prepare-update', tag)['prepared'] == tag
 assert marker.read_text() == before
@@ -159,6 +166,24 @@ assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 
 assert not Path('/etc/nexvary/panel-pending').exists()
 assert props(request('/settings/operations')[2])['managedOperations'] == ['prepare-update', 'update']
 print('PASS panel activated', target, 'preserved settings, unchanged storage and FreeSWITCH PID')
+if (panel / 'next').exists():
+    seq = Path('/etc/nexvary/update-sequence')
+    assert seq.read_text().split()[:2] == ['3', target]
+    assert retention('next') == snapshot
+    status, _, releases = request('/settings/operations/releases?channel=development')
+    assert status == 200 and 'engineering-next' in json.loads(releases)['managedReleases']
+    start_next = time.monotonic()
+    assert operation('prepare-update', 'engineering-next')['prepared'] == 'engineering-next'
+    assert not operation('update')['prepared']
+    expected = (panel / 'next').read_text().strip()
+    assert marker.read_text().strip() == expected and seq.read_text().split()[:2] == ['4', expected]
+    assert not Path('/etc/nexvary/panel-pending').exists() and (app / '.env').read_bytes() == original_env
+    assert retention('check') == snapshot and (app / 'storage').stat().st_ino == storage
+    assert property_value('MainPID', 'freeswitch.service') == fs
+    print('PASS sequence 4 owner update and retention', expected, int(time.monotonic() - start_next))
+    assert not operation('prepare-update', 'engineering-lab', 'failed')['prepared']
+    assert seq.read_text().split()[:2] == ['4', expected] and marker.read_text().strip() == expected
+    print('PASS rejected replay of sequence 3')
 cookies.clear()
 
 
