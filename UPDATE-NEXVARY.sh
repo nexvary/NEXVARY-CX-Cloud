@@ -31,6 +31,7 @@ UPGRADE_FROM=''
 EXPECTED_TARGET=''
 CHECK_ONLY=false
 MANAGED_FUSIONPBX=false
+NATIVE_PANEL=false
 EXTRA_ARGS=()
 
 for _arg in "$@"; do
@@ -42,6 +43,7 @@ for _arg in "$@"; do
     --domain=*)       DOMAIN_ARG="$_arg" ;;
     --target=*)       EXPECTED_TARGET="${_arg#*=}" ;;
     --check-only)     CHECK_ONLY=true ;;
+    --native-panel)   NATIVE_PANEL=true ;;
     --managed-fusionpbx) MANAGED_FUSIONPBX=true ;;
     --managed-only)   EXTRA_ARGS+=("$_arg") ;;
     --upgrade-from=*) UPGRADE_FROM="${_arg#*=}" ;;
@@ -86,7 +88,7 @@ if $MANAGED_FUSIONPBX; then
   INSTALLED_MARKER='/srv/nexvary-cx-managed/.git/HEAD'
 fi
 SIGNED_UPDATE=false
-if $MANAGED_FUSIONPBX || [[ -e "$PUBLISHER_KEY" || -L "$PUBLISHER_KEY" || -e "$UPDATE_SEQUENCE" || -L "$UPDATE_SEQUENCE" ||
+if $NATIVE_PANEL || $MANAGED_FUSIONPBX || [[ -e "$PUBLISHER_KEY" || -L "$PUBLISHER_KEY" || -e "$UPDATE_SEQUENCE" || -L "$UPDATE_SEQUENCE" ||
       -n "$MANIFEST_PATH" || -n "$SIGNATURE_PATH" ]]; then
   SIGNED_UPDATE=true
 elif [[ ! "$BUNDLE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
@@ -242,6 +244,16 @@ if $MANAGED_FUSIONPBX && [[ ! -f "$WORK_DIR/bundle/installer/managed-update.py" 
   update_error 'The signed bundle does not contain the managed updater.'
 fi
 
+if $NATIVE_PANEL; then
+  if $MANAGED_FUSIONPBX || [[ "$target_revision" == "$UPGRADE_FROM" ||
+       ! -f "$WORK_DIR/bundle/installer/NATIVE-APP" || -L "$WORK_DIR/bundle/installer/NATIVE-APP" ||
+       ! -s "$WORK_DIR/bundle/app/public/build/manifest.json" || ! -s "$WORK_DIR/bundle/app/vendor/autoload.php" ]]; then
+    update_error 'Expected a distinct prebuilt native application update.'
+  fi
+elif [[ -e "$WORK_DIR/bundle/installer/NATIVE-APP" ]]; then
+  update_error 'This application update requires the native panel.'
+fi
+
 if $CHECK_ONLY; then
   printf '[INFO] Upgrade archive verified. No installer was run.\n'
   exit 0
@@ -258,6 +270,11 @@ if $SIGNED_UPDATE; then
   mv -f -- "$sequence_stage" "$UPDATE_SEQUENCE"
   sequence_stage=''
   printf '[INFO] Verified publisher signature and admitted release sequence %s.\n' "$sequence"
+fi
+
+if $NATIVE_PANEL; then
+  bash "$INSTALLER" "$UPGRADE_FROM" "$target_revision"
+  exit
 fi
 
 if $MANAGED_FUSIONPBX; then

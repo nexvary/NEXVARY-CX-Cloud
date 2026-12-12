@@ -61,6 +61,37 @@ class ManagedOperations(unittest.TestCase):
             self.assertIsNone(operations.prepared_release())
             self.assertEqual(list(self.root.glob('release-*')), [])
 
+    def test_native_only_uses_an_admitted_archive_for_the_current_revision(self):
+        self.enterContext(patch.object(operations, 'NATIVE', True))
+        self.enterContext(patch.object(operations, 'POLICY', self.root))
+        self.enterContext(patch.object(operations, 'root_entry', side_effect=lambda path, **kw: str(path)))
+        marker = self.root / 'installed_revision'
+        marker.write_text('a' * 40)
+        for action in ('update', 'rollback', 'restart-cx', 'restore-backup'):
+            with self.assertRaises(RuntimeError):
+                operations.operate(action)
+        directory = self.root / 'release-12345678'
+        directory.mkdir()
+        (directory / 'release.manifest').write_text('\n' * 4 + 'target_revision=' + 'b' * 40)
+        operations.atomic_json(self.root / 'prepared.json', {
+            'directory': directory.name, 'tag': 'v2', 'from_revision': 'a' * 40,
+        })
+        with patch.object(operations, 'execute') as invoke:
+            with self.assertRaises(RuntimeError):
+                operations.operate('update', 'wrong')
+            marker.write_text('c' * 40)
+            with self.assertRaises(RuntimeError):
+                operations.operate('update', 'v2')
+            invoke.assert_not_called()
+            marker.write_text('a' * 40)
+            with self.assertRaisesRegex(RuntimeError, 'not activated'):
+                operations.operate('update', 'v2')
+            self.assertIn('--native-panel', invoke.call_args.args)
+            self.assertNotIn('--managed-fusionpbx', invoke.call_args.args)
+            invoke.side_effect = lambda *args, **kwargs: marker.write_text('b' * 40)
+            self.assertEqual(operations.operate('update', 'v2'), 'v2')
+            self.assertIsNone(operations.prepared_release())
+
     def test_recovery_only_resolves_one_protected_pending_snapshot(self):
         first = self.root / '.nexvary-cx-update-fixture1'
         second = self.root / '.nexvary-cx-update-fixture2'

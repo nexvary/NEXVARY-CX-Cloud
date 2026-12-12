@@ -150,7 +150,7 @@ export function UpdateCenter({ locale, initial, source }: { locale: UpdateLocale
           {releaseChannels.map((entry) => <option key={entry} value={entry}>{t[entry]}</option>)}
         </select></label>
         <Button onClick={() => void check()} loading={checking} loadingLabel={t.checking} disabled={busy || !source}><Icon name="search" size={16} /> {t.check}</Button>
-        {(['install', 'rollback'] as const).map((action) => <ConfirmAction key={action} trigger={t[action]}
+        {source?.run && (['install', 'rollback'] as const).map((action) => <ConfirmAction key={action} trigger={t[action]}
           title={action === 'install' ? t.installPrompt : t.rollbackPrompt} description={t.approval}
           cancel={t.cancel} confirm={t[action]} disabled={busy || channel !== report.channel || !source?.run ||
             !source.permittedActions?.has(action) || (action === 'install' && !report.available) || (action === 'rollback' && !report.rollbackAvailable)}
@@ -161,7 +161,7 @@ export function UpdateCenter({ locale, initial, source }: { locale: UpdateLocale
       {report.downloadUrl && <a className="nx-btn-secondary" href={report.downloadUrl} rel="noreferrer" target="_blank"><Icon name="download" size={16} />{t.download}</a>}
       {report.notes && <section className="nx-update-notes"><h3>{t.notes}</h3><p>{report.notes}</p></section>}
     </NxCard>
-    <NxCard className="nx-template-card">
+    {source?.run && <NxCard className="nx-template-card">
       <h2>{t.stages}</h2>
       <ul className="nx-security-records">{stepIds.map((id) => {
         const stage = report.stages[id];
@@ -174,7 +174,7 @@ export function UpdateCenter({ locale, initial, source }: { locale: UpdateLocale
           {status === 'failed' && reason && <span>{t[reason]}</span>}
         </li>;
       })}</ul>
-    </NxCard>
+    </NxCard>}
     <NxCard className="nx-template-card">
       <h2><Icon name="history" size={20} /> {t.history}</h2>
       {!report.history.length && <p>{t.unavailable}</p>}

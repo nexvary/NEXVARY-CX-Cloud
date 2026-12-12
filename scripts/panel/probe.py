@@ -1,0 +1,112 @@
+# Executed in the disposable VM by the authenticated owner probe after enrollment.
+import shutil
+import threading
+
+assert domain == 'pbx.nexvary.test' and os.getuid() == 0 and mode == 'verify'
+panel = Path('/root/lab/panel')
+target = (panel / 'target').read_text().strip()
+marker = Path('/etc/nexvary/installed_revision')
+before = marker.read_text()
+app = Path('/var/www/nexvary-cx')
+env_digest = hashlib.sha256((app / '.env').read_bytes()).digest()
+storage = (app / 'storage').stat().st_ino
+fs = property_value('MainPID', 'freeswitch.service')
+endpoint = '/settings/operations/managed'
+assert not props(request('/settings/operations')[2])['managedOperations']
+shutil.copyfile(panel / 'test-public.pem', '/etc/nexvary/update-publisher.pem')
+subprocess.run(['bash', str(panel / 'installer/provision-native-updates.sh'),
+                (panel / 'pin').read_text().strip()], check=True)
+assert 'prepare-update' in props(request('/settings/operations')[2])['managedOperations']
+
+
+class LabAssets(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(panel / 'assets'), **kwargs)
+
+    def translate_path(self, path):
+        tag, name = path.lstrip('/').split('/')
+        assert tag in ('invalid', 'lab') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        return str(panel / 'assets' / ('invalid.sig' if tag == 'invalid' and name == 'release.sig' else name))
+
+
+(panel / 'assets/invalid.sig').write_bytes(b'invalid')
+server = http.server.HTTPServer(('127.0.0.1', 14443), LabAssets)
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+certificate = Path('/etc/letsencrypt/live') / domain
+tls.load_cert_chain(certificate / 'fullchain.pem', certificate / 'privkey.pem')
+server.socket = tls.wrap_socket(server.socket, server_side=True)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def fresh_code():
+    global totp
+    while True:
+        now = int(time.time())
+        mac = hmac.new(key, struct.pack('>Q', now // 30), hashlib.sha1).digest()
+        start = mac[-1] & 15
+        value = f'{(struct.unpack(">I", mac[start:start+4])[0] & 0x7fffffff) % 1000000:06d}'
+        if value != totp and now % 30 < 25:
+            totp = value
+            return value
+        time.sleep(1)
+
+
+def operation(action, tag=None, expected='completed'):
+    fields = {'action': action, 'password': password, 'code': fresh_code()}
+    if tag:
+        fields['tag'] = tag
+    status, _, _ = request(endpoint, 'POST', fields)
+    assert status == 202, f'{action} not accepted: HTTP {status}'
+    for _ in range(45):
+        time.sleep(3)
+        try:
+            status, _, data = request(endpoint)
+        except (OSError, urllib.error.URLError):
+            continue
+        if status != 200:
+            continue
+        result = json.loads(data)
+        record = result['operation']
+        if record and record['action'] == action and record['state'] != 'running':
+            if record['state'] != expected:
+                for log in Path('/var/log').glob('nexvary-update-*.log'):
+                    for line in log.read_text(errors='replace').splitlines():
+                        if re.fullmatch(r'[a-zA-Z0-9._-]+=(active|running|available|ok|unavailable|missing|not_run)', line):
+                            print(line)
+                raise RuntimeError(f"{action}: {record['state']}")
+            return result
+    raise RuntimeError('Panel operation timed out')
+
+
+assert not operation('prepare-update', 'invalid', 'failed')['prepared']
+assert marker.read_text() == before
+print('PASS rejected bad signature without activating')
+assert operation('prepare-update', 'lab')['prepared'] == 'lab'
+assert marker.read_text() == before
+print('PASS authenticated owner prepared verified application archive')
+assert not operation('update')['prepared']
+assert marker.read_text().strip() == target
+assert hashlib.sha256((app / '.env').read_bytes()).digest() == env_digest
+assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 'freeswitch.service') == fs
+assert not Path('/etc/nexvary/panel-pending').exists()
+assert props(request('/settings/operations')[2])['managedOperations'] == ['prepare-update', 'update']
+print('PASS panel activated', target, 'unchanged .env, storage and FreeSWITCH PID')
+cookies.clear()
+
+
+def login():
+    assert request('/login')[0] == 200
+    status, redirect, _ = request('/login', 'POST', {'email': 'nexvary.com', 'password': password})
+    assert status in (302, 303)
+    return urllib.parse.urlsplit(redirect).path
+
+
+assert login() == '/mfa' and props(request('/mfa')[2])['canRememberDevice']
+assert request('/mfa', 'POST', {'code': fresh_code(), 'remember_device': '1'})[0] in (302, 303)
+assert request('/logout', 'POST', {})[0] in (302, 303)
+assert login() == '/dashboard'
+assert request('/profile')[0] == 200
+assert request('/settings/mfa/forget-devices', 'POST', {})[0] in (302, 303)
+assert request('/profile')[1].endswith('/mfa')
+private.unlink()
+print('PASS owner password preserved, remember and revoke over HTTPS via Nginx and PHP-FPM')

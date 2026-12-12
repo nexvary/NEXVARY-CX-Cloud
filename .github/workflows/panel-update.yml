@@ -1,0 +1,54 @@
+name: Native panel update rehearsal
+on:
+  push:
+    branches: [feature/release-1.0.0]
+    paths:
+      - .github/workflows/panel-update.yml
+      - scripts/panel/**
+      - installer/native-panel-apply.sh
+      - installer/provision-native-updates.sh
+      - installer/managed-operations.py
+      - UPDATE-NEXVARY.sh
+permissions:
+  actions: read
+  contents: read
+jobs:
+  panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
+      TEST_PUBLIC_KEY_SHA256: c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -B installer/tests/test-managed-operations.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm run build
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo, pdo_pgsql, redis, curl, mbstring, xml, zip, bcmath, intl, gd
+          coverage: none
+      - run: composer install --no-dev --prefer-dist --no-interaction --no-scripts --no-progress --optimize-autoloader
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48987122699
+          name: test-signed-trixie-${{ env.CANDIDATE }}
+          path: baseline/candidate
+      - name: Exercise owner operations on Debian 13.8 over guest HTTPS
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash scripts/panel/rehearse.sh

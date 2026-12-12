@@ -24,15 +24,20 @@ class OperationsController extends Controller
 
     private const ACTIONS = ['reload-nginx', 'restart-cx', 'renew-certificate', 'backup', 'restore-backup', 'prepare-update', 'update', 'rollback', 'recover'];
 
+    private const NATIVE_ACTIONS = ['prepare-update', 'update'];
+
     private const SOCKET = '/run/nexvary-cx-operations/control.sock';
 
     public function index(Request $request): Response
     {
         abort_unless($request->user()->isSystemOwner(), 403);
 
+        $native = base_path() === '/var/www/nexvary-cx';
+
         return Inertia::render('Settings/Operations', [
-            'update' => $this->updateReport('development'),
-            'managedOperations' => file_exists(self::SOCKET) ? self::ACTIONS : [],
+            'nativePanel' => $native,
+            'update' => $this->updateReport($native ? 'stable' : 'development'),
+            'managedOperations' => file_exists(self::SOCKET) ? ($native ? self::NATIVE_ACTIONS : self::ACTIONS) : [],
             'audit' => DB::table('audit_logs')->whereNull('tenant_id')
                 ->where('action', 'operations.diagnostic.run')->latest()->limit(12)
                 ->get(['id', 'created_at', 'new_values'])->map(static fn ($event) => [
@@ -54,9 +59,11 @@ class OperationsController extends Controller
     {
         $owner = $request->user();
         abort_unless($owner->isSystemOwner() && $owner->mfa_enabled && filled($owner->mfa_secret), 403);
+        $native = base_path() === '/var/www/nexvary-cx';
+        $tagged = $native ? 'prepare-update,update' : 'prepare-update';
         $input = $request->validate([
-            'action' => ['required', Rule::in(self::ACTIONS)],
-            'tag' => ['required_if:action,prepare-update', 'prohibited_unless:action,prepare-update', 'nullable',
+            'action' => ['required', Rule::in($native ? self::NATIVE_ACTIONS : self::ACTIONS)],
+            'tag' => ["required_if:action,$tagged", "prohibited_unless:action,$tagged", 'nullable',
                 'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]{0,96}\z/D'],
             'password' => ['required', 'current_password'],
             'code' => ['required', 'digits:6'],
@@ -265,6 +272,9 @@ class OperationsController extends Controller
                 continue;
             }
             $assets = is_array($release['assets'] ?? null) ? $release['assets'] : [];
+            if (base_path() === '/var/www/nexvary-cx' && !in_array('native-app-v1', array_column($assets, 'name'), true)) {
+                continue;
+            }
             if (array_diff(['release.tar.gz', 'release.manifest', 'release.sig'], array_column($assets, 'name')) === []) {
                 $report['managedReleases'][] = $tag;
             }

@@ -36,8 +36,9 @@ const operationLabels: Record<string, [string, string]> = {
     recover: ['Recover an interrupted update', 'استرداد تحديث منقطع'],
 };
 
-function ManagedOperations({ actions, arabic, candidates }: { actions: string[]; arabic: boolean; candidates: readonly string[] }) {
+function ManagedOperations({ actions, arabic, candidates, native }: { native: boolean; actions: string[]; arabic: boolean; candidates: readonly string[] }) {
     const [action, select] = useState('');
+    const [selectedRelease, setSelectedRelease] = useState('');
     const [busy, setBusy] = useState(false);
     const [feedback, setFeedback] = useState('');
     const [status, setStatus] = useState<{ services: Record<string, boolean>; prepared?: string | null; operation: { action: string; state: string; artifact?: string; phase?: string } | null }>();
@@ -77,7 +78,7 @@ function ManagedOperations({ actions, arabic, candidates }: { actions: string[];
                     Accept: 'application/json', 'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name=csrf-token]')?.content ?? '',
                 },
-                body: JSON.stringify({ action, ...(action === 'prepare-update' ? { tag: inputs.get('tag') } : {}), password: inputs.get('password'), code: inputs.get('code') }),
+                body: JSON.stringify({ action, ...(action === 'prepare-update' ? { tag: inputs.get('tag') } : native && action === 'update' ? { tag: selectedRelease } : {}), password: inputs.get('password'), code: inputs.get('code') }),
             });
             if (!reply.ok) throw new Error('Operation rejected');
             select('');
@@ -98,9 +99,13 @@ function ManagedOperations({ actions, arabic, candidates }: { actions: string[];
         {status?.operation && <p role="status">{label(status.operation.action)} · {states[status.operation.state]} {status.operation.phase && phases[status.operation.phase]} {status.operation.artifact && <bdi>{status.operation.artifact}</bdi>}</p>}
         <form className="space-y-3" onSubmit={event => void submit(event)}>
             <label className="block">{arabic ? 'العملية' : 'Operation'}
-                <select className="nx-input block" value={action} onChange={event => select(event.target.value)} required>
+                <select className="nx-input block" value={action} onChange={event => {
+                    select(event.target.value);
+                    setSelectedRelease(status?.prepared ?? '');
+                }} required>
                     <option value="">{arabic ? 'اختر عملية' : 'Select an operation'}</option>
-                    {actions.filter(key => key in operationLabels).map(key => <option key={key} value={key}>{label(key)}</option>)}
+                    {actions.filter(key => key in operationLabels).map(key => <option key={key} value={key}
+                        disabled={native && (key === 'update' ? !status?.prepared : !candidates.length)}>{label(key)}</option>)}
                 </select>
             </label>
             {action === 'prepare-update' && <label className="block">
@@ -110,17 +115,20 @@ function ManagedOperations({ actions, arabic, candidates }: { actions: string[];
                     {candidates.map(tag => <option key={tag} value={tag}>{tag}</option>)}
                 </select>
             </label>}
+            {native && action === 'update' && <p>{arabic ? 'تأكيد تثبيت الإصدار' : 'Confirm installation of'} <bdi>{selectedRelease}</bdi></p>}
             {action && <>
                 <label className="block">{arabic ? 'كلمة مرور المالك' : 'Owner password'}<input className="nx-input block" type="password" autoComplete="current-password" name="password" required /></label>
                 <label className="block">{arabic ? 'رمز المصادقة' : 'Authenticator code'}<input className="nx-input block" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required /></label>
-                <button className="nx-btn-secondary" type="submit" disabled={busy || status?.operation?.state === 'running'}>{arabic ? 'تنفيذ العملية' : 'Run operation'}</button>
+                <button className="nx-btn-secondary" type="submit" disabled={busy || status?.operation?.state === 'running'
+                    || (native && action === 'update' && (!selectedRelease || selectedRelease !== status?.prepared))}>{arabic ? 'تنفيذ العملية' : 'Run operation'}</button>
             </>}
         </form>
         {feedback && <p role="status">{feedback}</p>}
     </section>;
 }
 
-export default function Operations({ update, audit, managedOperations = [] }: {
+export default function Operations({ update, audit, managedOperations = [], nativePanel = false }: {
+    nativePanel?: boolean;
     update: UpdateReport;
     audit: { id: string; at: string; preset: string | null }[];
     managedOperations?: string[];
@@ -135,6 +143,7 @@ export default function Operations({ update, audit, managedOperations = [] }: {
     const updateSource = useMemo<UpdateSource>(() => ({
         ...releases,
         async check(channel, signal) {
+            setCandidates([]);
             const report = await releases.check(channel, signal);
             if (!signal.aborted) setCandidates(report.managedReleases ?? []);
             return report;
@@ -177,7 +186,10 @@ export default function Operations({ update, audit, managedOperations = [] }: {
                             : 'Check releases and download packages here. Installation and rollback require a trusted updater to validate signatures and run the approved installer.'}
                     </p>
                     <UpdateCenter locale={locale} initial={update} source={updateSource} />
-                    {managedOperations.length > 0 && <ManagedOperations actions={managedOperations} arabic={ar} candidates={candidates} />}
+                    {nativePanel && <p className="nx-card p-4" role="status">{managedOperations.length === 0
+                        ? (ar ? 'التثبيت من اللوحة غير متاح. يلزم تهيئة خدمة التحديث ومفتاح الناشر الموثوق مرة واحدة على الخادم.' : 'Panel installation unavailable. Provision the updater and trusted publisher key once on this server.')
+                        : (ar ? 'تحقّق من التحديثات، ثم اختر تنزيل الإصدار والتحقق منه. بعد نجاح التحقق، اختر تطبيق التحديث. تتطلب كل خطوة كلمة المرور ورمزًا جديدًا.' : 'Check for updates, then download and verify a release. Once verified, apply it. Each step needs your password and a new code.')}</p>}
+                    {managedOperations.length > 0 && <ManagedOperations native={nativePanel} actions={managedOperations} arabic={ar} candidates={candidates} />}
                 </section>
             </div>
         </AppLayout>

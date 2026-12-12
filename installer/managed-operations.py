@@ -15,9 +15,11 @@ import secrets
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
 
+NATIVE = False
 STATE = Path('/var/lib/nexvary-cx-operations')
 POLICY = Path('/etc/nexvary')
 RUNNER = Path(__file__).resolve().parent
@@ -183,9 +185,19 @@ def download_release_asset(tag, name, path):
             os.fsync(output.fileno())
 
 
+def native_revision():
+    root_entry(POLICY, directory=True)
+    marker = POLICY / 'installed_revision'
+    root_entry(marker)
+    revision = marker.read_text().strip()
+    if not re.fullmatch(r'[0-9a-f]{40}', revision):
+        raise RuntimeError('Invalid native revision.')
+    return revision
+
+
 def update_arguments(directory, installed):
     root_entry(directory, directory=True, private=True)
-    return ('bash', str(RUNNER / 'UPDATE-NEXVARY.sh'), '--managed-fusionpbx',
+    return ('bash', str(RUNNER / 'UPDATE-NEXVARY.sh'), '--native-panel' if NATIVE else '--managed-fusionpbx',
             '--bundle=' + root_entry(directory / 'release.tar.gz', private=True),
             '--manifest=' + root_entry(directory / 'release.manifest', private=True),
             '--signature=' + root_entry(directory / 'release.sig', private=True),
@@ -236,17 +248,25 @@ def prepare_update(tag, managed):
 
 
 def operate(action, tag=None):
-    managed = update_state()
+    if NATIVE and action not in ('prepare-update', 'update'):
+        raise RuntimeError('Unsupported native operation.')
+    managed = {'installed': native_revision} if NATIVE else update_state()
     if action == 'prepare-update':
         return prepare_update(tag, managed)
     if action == 'update':
         installed = managed['installed']()
         release = prepared_release()
+        if NATIVE and (not release or (tag and tag != release['tag'])):
+            raise RuntimeError('No matching prepared native release.')
         if release and release['from_revision'] != installed:
             raise RuntimeError('The prepared release targets another installed revision.')
         incoming = STATE / release['directory'] if release else POLICY / 'owner-update'
         save_result(action, 'running', release['tag'] if release else None, 'installing')
         execute(*update_arguments(incoming, installed), timeout=3000)
+        if NATIVE:
+            target = (incoming / 'release.manifest').read_text().splitlines()[4]
+            if target != 'target_revision=' + native_revision() or native_revision() == installed:
+                raise RuntimeError('Native update not activated.')
         if release:
             (STATE / 'prepared.json').unlink(missing_ok=True)
             shutil.rmtree(incoming, ignore_errors=True)
@@ -315,7 +335,9 @@ def serve(connection):
         return
     line = request[:-1].decode('ascii', errors='replace') if request.endswith(b'\n') else ''
     action, separator, tag = line.partition(' ')
-    if not ((action in COMMANDS and not separator) or (action == 'prepare-update' and TAG.fullmatch(tag))):
+    if NATIVE and action == 'update' and separator and TAG.fullmatch(tag):
+        pass
+    elif not ((action in COMMANDS and not separator) or (action == 'prepare-update' and TAG.fullmatch(tag))):
         send(connection, {'accepted': False})
         return
     with (STATE / 'operation.lock').open('a') as lock:
@@ -338,6 +360,14 @@ def serve(connection):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--native']:
+        NATIVE = True
+        USER = 'nexvary'
+        COMMANDS = ('update',)
+        UNITS = ('nginx.service', 'php8.3-fpm.service', 'nexvary-queue.service',
+                 'nexvary-scheduler.timer', 'freeswitch.service', 'postgresql.service', 'redis-server.service')
+    elif sys.argv[1:]:
+        sys.exit(64)
     os.umask(0o077)
     os.environ.update(PATH='/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
     with socket.fromfd(0, socket.AF_UNIX, socket.SOCK_STREAM) as client:
