@@ -1,6 +1,9 @@
 package com.nexvary.cx
 
+import android.content.ContentValues
 import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
@@ -65,10 +68,24 @@ class SmsInboxScreenTest {
         compose.onNodeWithText("Refresh status").performClick()
         compose.waitUntil(10_000) { api.detailRequests == 2 }
         awaitLabel("Delivered")
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val image = compose.onRoot().captureToImage().asAndroidBitmap()
-        context.openFileOutput("sms-search.png", android.content.Context.MODE_PRIVATE).use {
-            check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+        // Only the isolated CI emulator exports this synthetic fixture.
+        if (InstrumentationRegistry.getArguments().getString("captureSyntheticSms") == "true") {
+            check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "nexvary-qa-sms-search.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+            checkNotNull(resolver.openOutputStream(uri)).use {
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            check(resolver.update(uri, values, null, null) == 1)
         }
     }
 

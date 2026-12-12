@@ -1508,3 +1508,8 @@ describe the remaining public qualification. Packages stay in the lab.
 
 - Extended the paired Compose inbox with local number and message search and a manual delivery refresh. Added an instrumentation test with synthetic data and a capture step. No credentials, new pairing privileges or network destinations were introduced. The Android workflow now covers this feature branch.
 - Parsed both XML resources with 19 matching inbox keys, checked workflow YAML and syntax-checked the shell steps. The workspace had under 1 MiB of free disk and no local Android SDK. Compilation and emulator acceptance require the hosted Android job. No physical device acceptance claimed.
+
+## 2026-12-12 — Android capture handoff
+
+- Added the [commit and Actions index](engineering/RELEASE-READINESS.md#change-and-check-index). At c8ad336, CI passed 642 tests with 8,748 assertions and three skips. Gitleaks found no leaks in the 13-commit range. The [Android run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49012569079) completed Gradle unit tests, debug assembly and 19 emulator tests on Android 15. Post-test extraction of the app-private screenshot returned no valid PNG. The workflow failed. The exact device-side read error was not logged.
+- Move only the synthetic capture to the fresh emulator's Pictures collection on an explicit test runner flag. Pull it with adb and keep the MIME check. This avoids depending on package-private files after Gradle teardown. No permission or storage change to the shipped app. Workflow syntax and the existing Android 35 environment were checked before pushing.
