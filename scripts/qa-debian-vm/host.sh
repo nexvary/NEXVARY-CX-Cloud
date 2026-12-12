@@ -30,22 +30,17 @@ version=1.0.0-rc.${CANDIDATE:0:7}
 name=nexvary-cx-$version-$suite-amd64.tar.gz
 bootstrap=bootstrap-$version-$suite-amd64.sh
 archive="candidate/rehearsal/$name"
-# Rehearsal artifacts come from the verified job in this same workflow.
-# This digest is not an independent trust anchor for public releases.
-read -r digest expected < "$archive.sha256"
-[[ "$digest" =~ ^[a-f0-9]{64}$ && "$expected" == "$name" ]]
-printf '%s  %s\n' "$digest" "$archive" | sha256sum -c --strict
+# Authenticate the transferred bytes before opening the archive. The test
+# signing key digest travels through the caller, outside the artifact.
+bash scripts/native/delivery.sh verify candidate "$CANDIDATE" "$suite" "${TEST_PUBLIC_KEY_SHA256:?}"
+read -r digest _ < "$archive.sha256"
+tar -xOzf "$archive" "nexvary-cx-$version/installer/RELEASE" | cmp -s - <(printf '%s\n' "$CANDIDATE")
+tar -xOzf "$archive" "nexvary-cx-$version/installer/native-public.pem" | cmp -s - candidate/test-public.pem
+tar -xOzf "$archive" "nexvary-cx-$version/TEST-ONLY" | cmp -s - <(echo 'INTERNAL TEST KEY. DO NOT PUBLISH.')
 echo "suite=$suite profile=$profile commit=$CANDIDATE sha256=$digest"
 mkdir "$dir/lab" "$dir/lab/www"
 cp "$archive" "$dir/lab/www/"
 cp scripts/qa-debian-vm/{guest.sh,probe.py} "$dir/lab/"
-# Check the exact uploaded bootstrap against its digest and the pinned generator.
-tar -xzf "$archive" -C "$dir" --strip-components=1 "nexvary-cx-$version/installer"
-cmp -s "$dir/installer/RELEASE" <(printf '%s\n' "$CANDIDATE")
-bash "$dir/installer/generate-bootstrap.sh" "$version" "$CANDIDATE" "$digest" \
-  "https://pbx.nexvary.test/$name" > "$dir/expected-bootstrap"
-(cd candidate/rehearsal && sha256sum --check --strict "$bootstrap.sha256")
-cmp "$dir/expected-bootstrap" "candidate/rehearsal/$bootstrap"
 cp "candidate/rehearsal/$bootstrap" "$dir/lab/www/bootstrap.sh"
 cd "$dir"
 sha256sum lab/www/bootstrap.sh | tee lab/bootstrap.sha256

@@ -1,6 +1,13 @@
 name: Packaged installer systemd acceptance
 on:
   workflow_call:
+    inputs:
+      trixie:
+        type: string
+        required: true
+      bookworm:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -39,4 +46,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Install and reboot with 2 vCPUs and 2 GiB
+        env:
+          TEST_PUBLIC_KEY_SHA256: ${{ inputs[matrix.suite] }}
         run: bash scripts/qa-debian-vm/host.sh "${{ matrix.suite }}" "${{ matrix.profile }}" "${{ matrix.scenario }}"

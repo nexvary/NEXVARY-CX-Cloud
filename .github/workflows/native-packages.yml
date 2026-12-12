@@ -15,6 +15,7 @@ on:
       - installer/tests/test-app-staging.sh
       - installer/lib/native-*.sh
       - installer/tests/test-native-packages.sh
+      - installer/tests/test-native-delivery.sh
       - installer/nexvary-bootstrap.sh
       - installer/nexvary-install.sh
       - installer/lib/fresh*.sh
@@ -36,6 +37,7 @@ jobs:
       - run: bash installer/tests/test-fresh-progress.sh
       - run: bash installer/tests/test-app-staging.sh
       - run: bash installer/tests/test-native-owner.sh
+      - run: bash installer/tests/test-native-delivery.sh
       - name: Disconnect and reconnect to a synthetic systemd job on a disposable runner
         run: sudo env NX_DISPOSABLE_DEBIAN_GUEST=yes bash installer/tests/test-install-session.sh
   frontend:
@@ -82,6 +84,10 @@ jobs:
           retention-days: 2
   verify:
     needs: [frontend, runtime]
+    # Each matrix leg sets only its own pin. No private keys leave this job.
+    outputs:
+      trixie: ${{ steps.sign.outputs.trixie }}
+      bookworm: ${{ steps.sign.outputs.bookworm }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -104,6 +110,7 @@ jobs:
           path: packages
       - run: bash installer/tests/test-native-packages.sh
       - name: Rehearse detached signatures with an ephemeral test key
+        id: sign
         run: |
           key=$(mktemp)
           trap 'rm -f -- "$key"' EXIT
@@ -113,9 +120,15 @@ jobs:
           source installer/lib/native-packages.sh
           nx_verify_packages packages test-public.pem "$GITHUB_SHA" "$SUITE"
           cat packages/MANIFEST
+          bash scripts/native/rehearse.sh "$SUITE"
+          bash scripts/native/delivery.sh sign . "$GITHUB_SHA" "$SUITE" "$key"
+          read -r pin _ < <(sha256sum test-public.pem)
+          bash scripts/native/delivery.sh verify . "$GITHUB_SHA" "$SUITE" "$pin"
+          echo "$SUITE=$pin" >> "$GITHUB_OUTPUT"
+          echo "test_key_sha256=$pin"
+          sha256sum rehearsal/DELIVERY
       - name: Exercise the packaged bootstrap twice with offline transport
         run: |
-          bash scripts/native/rehearse.sh "$SUITE"
           docker run --rm -v "$PWD:/repo:ro" "debian:$SUITE" bash -ec '
             apt-get update
             apt-get -y --no-install-recommends install git jq ca-certificates curl iproute2 openssl
@@ -140,3 +153,6 @@ jobs:
   vm:
     needs: [verify, session]
     uses: ./.github/workflows/packaged-vm.yml
+    with:
+      trixie: ${{ needs.verify.outputs.trixie }}
+      bookworm: ${{ needs.verify.outputs.bookworm }}
