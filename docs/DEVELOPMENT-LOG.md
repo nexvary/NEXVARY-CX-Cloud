@@ -1325,3 +1325,20 @@ keeps this tool intact and verifies a separate pinned 2.11.4 copy for
 application installation. The Debian 13.8 guest reproduced the refusal
 and passed the targeted admission, dependency retry and tamper tests.
 [Evidence and limits](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#debian-138-local-composer-admission-at-66fd30e)
+
+## 2026-12-12 — Prebuilt Debian installer and resumable terminal
+
+Moved the fresh FreeSWITCH build and production frontend into a
+[Debian package rehearsal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48957899358).
+The fresh installer verifies the signed manifest, package hashes and
+Debian metadata before deploying into protected staging paths. It refuses
+missing assets and never switches to an on-host build. The package APT
+plan retains the existing upgrade and removal guards.
+
+The installer now shows detected host requirements, checkpoint progress
+and stage durations. A systemd service owns the operation independently
+of the SSH terminal. Debian 13.8 guest tests with a synthetic payload
+covered a dropped SSH connection, reconnect, concurrent clients, failure,
+retry and terminal-only password delivery. End-to-end cold install timing,
+reboot, login and HTTPS with the packaged build remain unmeasured.
+[Commit-specific test evidence and limits](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#prebuilt-installer-engineering-runs-on-2026-12-12)

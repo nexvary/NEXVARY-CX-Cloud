@@ -832,3 +832,119 @@ the VM. The targeted test used the published installer with an offline
 sample project. Full CX installation, owner login, reboot and voice
 evidence from 3a16dec remains specific to that older release. No production
 installation, public ACME issuance or external call was attempted.
+
+## Prebuilt installer engineering runs on 2026-12-12
+
+These are internal tests on `feature/release-1.0.0`. They do not qualify
+the current public RC, a new release or the 5–15 minute target.
+
+### Package construction
+
+[Rehearsal 48957899358](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48957899358)
+built commit `684c35d61ce74df6f6d674a2e5e3bebe28851375`. The amd64
+Bookworm and Trixie runtime jobs took 181 s and 196 s respectively, including
+checkout and upload. The Node 22 production frontend job took 21 s.
+These are GitHub job times. They do not measure an installation.
+Both suites installed the packages in fresh containers and checked the
+FreeSWITCH version and shared library resolution. SHA-256 from the signed
+test manifests follows.
+
+| Package | SHA-256 |
+| --- | --- |
+| Bookworm runtime | `640f6b7f8a2e513a7526b2bc480bfc1aa8f1082e4fbefe101ce1f13fe7ec2a53` |
+| Trixie runtime | `825b92db1b27ac9e7b08aacea113c619cc092a22f42551baf008a85d2a1466f9` |
+| Frontend | `5d4302c5d5c0e52b4d058fff563cc203c5704afe6b62c8936177419d527c6d52` |
+
+A local negative test initially accepted extra bytes appended to a detached
+signature. The verifier now checks the full RSA-3072 signature length.
+The regression suite rejected missing or modified files, invalid signatures,
+a different key, a different full commit sharing the same short prefix and
+signed packages with mismatched control fields. The test signing keys are
+ephemeral. No production signing key was used.
+
+### Isolated systemd and SSH
+
+The local QEMU guest used Debian 13.8 amd64, systemd running, 2 vCPUs,
+2 GiB configured, 2,020,520 KiB effective memory and 57,960,096 KiB free
+on the root filesystem. The stock Debian service fixture passed
+`nx_fresh_preflight` and explicit `nx_fresh_conflict 0` with
+`--profile=debian-base` at `602e7d6d76df9bd9b0b2d1d54c710850f3015857`.
+The DNS probe used localhost and the self-signed mode was selected only
+for the summary. No certificate was issued. A stage failure left the
+checkpoint intact and progress reached 100% only after seven successful
+fixture stages. No measured time estimate is available.
+
+At `7f60e2dd77cbf04b70f2f3de60b9658d50ace0ce` the fresh path requires
+signed native payloads. The focused Trixie APT test passed with no build
+toolchain or NodeSource and retained rejection of upgrades, removals and
+plan drift. Local extraction tests exercised the runtime marker, a retry
+with only dependencies published, frontend deployment and tamper refusal.
+
+At `ac9b8b04f733d4baeebe85abbf1f698bab229f6f` the disposable guest
+ran `installer/tests/test-install-session.sh` with a synthetic worker payload.
+An injected exit 23 delivered no credential. A second attached terminal was
+refused. The unit survived terminal closure, rejected a different domain and
+allowed the same request to reconnect. The temporary owner credential was
+delivered once and absent from captured output and the unit journal.
+A separate SSH test disconnected the client of `install-cx.sh install`
+during a waiting fixture substituted for `INSTALL-NEXVARY.sh`. After reconnect,
+the worker launch count was 1 and the counts for reconnect, fixture completion,
+owner login and password delivery were each 1. The pending file was consumed.
+The [hosted session regression](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958620819/job/150582374591)
+also passed on an isolated Ubuntu runner. These scenarios did not provision a
+real CX account or exercise the Laravel login.
+
+### Integrated package and bootstrap checks
+
+[Run 48958295797](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958295797)
+at `7f60e2d` passed on both suites with the real packages. The tests
+generated a bootstrap from the computed archive digest and supplied
+the archive with a local transport fixture. Both the initial and
+cached bootstrap passed, followed by wrapper dry-run, independent
+package installation, dynamic linkage and comparison of the private
+FreeSWITCH executable and deployed frontend with the installed files.
+These tests used separate per-suite artifacts with identical basenames.
+Keep those artifacts separate. They are not public release URLs.
+
+| Suite | Installer archive SHA-256 |
+| --- | --- |
+| Bookworm | `0808013d0f5dc619dff8239276174e77de74a7d5fab7f9ca639fead7636346f4` |
+| Trixie | `681ceb9cd8920d645ea64c434eced1cc22775fecdc53d5a7418d26c244494cd3` |
+
+The initial general CI runs for `684c35d` and `602e7d6` were cancelled
+as later pushes superseded them. Their secret scans passed.
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958295805)
+and [secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958295799)
+passed at `7f60e2d`.
+
+[General CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958621436),
+[secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958620802)
+and the [installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958677699)
+passed at `ac9b8b0`. The matrix included Trixie admission and failure
+recovery, Debian dependency tests and a separate existing-certificate test.
+
+[Integrated run 48958620819](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48958620819)
+passed all six jobs for `ac9b8b0`. Bookworm and Trixie build jobs took
+185 s and 194 s. Both verification jobs exercised the bootstrap twice
+with local transport and the package checks above.
+
+| Internal test asset | SHA-256 at ac9b8b0 |
+| --- | --- |
+| Bookworm installer archive | `2070945d40406ccd4cc7b4d04c510f50df296f817592a5157228304050239ef6` |
+| Bookworm FreeSWITCH | `202139c1a26d5228f6348de8470bb751e39a8b577b98415349a19e80da2fd7f9` |
+| Trixie installer archive | `b9b8c6839c73952e8cb4fc2c09423e03e04b27f28c18a8cebe812a60165bf081` |
+| Trixie FreeSWITCH | `c41e83eb44c6f9ceba802def3a952b1c122e76928200497bacfbdd618a9ce00f` |
+| Shared frontend | `b834e78a2addff4f62e8845813d42261ff9af6ae46b7aba7a6f47cd6320115ad` |
+
+### Remaining qualification
+
+**BLOCKED for stable.** The CI artifact download attempt from this workspace
+returned Forbidden for the first frontend ZIP. CI itself retrieved the
+build artifacts for verification. No published release download was tested.
+The next candidate needs an approved signing key and distinct release
+asset paths per suite. Measure both clean and Debian base profile runs
+from the first download through service, application and HTTPS checks
+on native systemd guests. Record network conditions, stage times, reboot,
+real login, owner handoff and recovery. Keep ETA unavailable until measured.
+No production system, AWS resource or DNS record was changed. The operator
+retains the external SIP test.
