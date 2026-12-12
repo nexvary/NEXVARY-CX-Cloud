@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import type { Invitation, Inviter, UserAgent, Web } from 'sip.js';
+import { AudioCheck, LiveAudio } from './CallQuality';
 import AppLayout from '@/layouts/AppLayout';
 
 type Phase = 'idle' | 'connecting' | 'registered' | 'reconnecting' | 'disconnected' | 'failed';
@@ -10,7 +11,7 @@ interface Extension { id: string; number: string }
 interface Grant { socket: string; address: string; ice_servers?: RTCIceServer[]; calls_enabled?: boolean; incoming_enabled?: boolean }
 type CallPhase = 'idle' | 'ringing' | 'calling' | 'connected' | 'failed';
 
-export default function BrowserRegistration({ extensions }: { extensions: Extension[] }) {
+export default function BrowserRegistration({ extensions, callQuality = false }: { extensions: Extension[]; callQuality?: boolean }) {
   const { t } = useTranslation();
   const [extension, setExtension] = useState(extensions[0]?.id ?? '');
   const [password, setPassword] = useState('');
@@ -18,6 +19,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
   const [callsEnabled, setCallsEnabled] = useState(false);
   const [number, setNumber] = useState('');
   const [callPhase, setCallPhase] = useState<CallPhase>('idle');
+  const [peer, setPeer] = useState<RTCPeerConnection>();
   const [caller, setCaller] = useState('');
   const [muted, setMuted] = useState(false);
   const [held, setHeld] = useState(false);
@@ -54,6 +56,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
     call.current = null;
     setCallPhase('idle');
     setCaller('');
+    setPeer(undefined);
     setMuted(false);
     setHeld(false);
     setHolding(false);
@@ -96,6 +99,7 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       if (state === sip.SessionState.Established) {
         const handler = active.sessionDescriptionHandler as Web.SessionDescriptionHandler | undefined;
         if (remoteAudio.current && handler?.remoteMediaStream) remoteAudio.current.srcObject = handler.remoteMediaStream;
+        if (callQuality) setPeer(handler?.peerConnection);
         setCallPhase('connected');
       }
       if (state === sip.SessionState.Terminated) clearCall();
@@ -274,6 +278,8 @@ export default function BrowserRegistration({ extensions }: { extensions: Extens
       <Head title={t('rtc.title')} />
       <div className="nx-page-header"><h1 className="nx-page-title">{t('rtc.title')}</h1></div>
       <div className="max-w-lg space-y-4 p-6">
+        {callQuality && extensions.length > 0 && callPhase === 'idle' && <AudioCheck />}
+        {peer && callPhase === 'connected' && !held && !muted && <LiveAudio peer={peer} />}
         {extensions.length === 0 ? <p>{t('rtc.no_extension')}</p> : (
           <form className="nx-card p-6 space-y-4" onSubmit={register}>
             <label className="nx-label">

@@ -114,12 +114,13 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
             await page.keyboard.press('Escape');
         }
         await submit.click();
-        await panel.locator('[role=status]').waitFor();
+        await panel.getByText('0.005000', { exact: false }).waitFor();
         assert((await panel.innerText()).includes('0.005000'));
         if (evidence) await page.screenshot({ path: evidence + '/sms-' + locale + '.jpg', quality: 82 });
         await panel.locator('button.nx-btn-secondary').click();
         assert.equal(submissions.length, 0);
         await submit.click();
+        await panel.getByText('0.005000', { exact: false }).waitFor();
         const sent = page.waitForRequest('https://qa.test/sms/new');
         await confirm.click();
         await sent;

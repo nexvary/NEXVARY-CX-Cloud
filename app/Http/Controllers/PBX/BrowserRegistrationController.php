@@ -26,6 +26,7 @@ class BrowserRegistrationController extends Controller
         $tenant = $this->tenant($request);
 
         return Inertia::render('CallCenter/BrowserRegistration', [
+            'callQuality' => (bool) config('nexvary.webrtc.call_quality'),
             'extensions' => Extension::forTenant($tenant->id)->where('user_id', $request->user()->id)
                 ->where('enabled', true)->orderBy('number')->get(['id', 'number']),
         ]);

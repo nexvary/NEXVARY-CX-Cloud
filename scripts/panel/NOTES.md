@@ -30,3 +30,7 @@ Mobile SMS requires a separate, one-hour sending grant issued by a tenant
 administrator using password and TOTP. A scoped provider policy and an
 approved sender are mandatory. Existing inbox tokens retain read access.
 Install the companion Android test APK separately after server upgrade.
+
+This combined candidate retains the optional browser microphone check and
+WebRTC metrics from 3882269. The NEXVARY_CALL_QUALITY setting defaults
+to false. Audio playback is local. No SIP grants or settings are altered.

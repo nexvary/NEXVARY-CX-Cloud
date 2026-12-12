@@ -53,6 +53,7 @@ return [
 
     // ── WebRTC Bridge ─────────────────────────────────────────────────────
     'webrtc' => [
+        'call_quality' => env('NEXVARY_CALL_QUALITY', false),
         'browser_registration' => in_array(env('RTC_BROWSER_REGISTRATION'), [true, 'outbound', 'calling'], true),
         'browser_calling' => in_array(env('RTC_BROWSER_REGISTRATION'), ['outbound', 'calling'], true),
         'browser_receiving' => env('RTC_BROWSER_REGISTRATION') === 'calling',

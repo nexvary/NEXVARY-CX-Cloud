@@ -1644,3 +1644,23 @@ An uncertain send shows a warning and cannot automatically send again.
 Check the Android workflow for the debug APK, Compose fixture and emulator
 result. No physical device, paid carrier or signing for distribution.
 Rehearse the combined release with previous increments before promotion.
+
+## 2026-12-12 — Integrated quality and messaging checkpoint
+
+Bring the optional 3882269 browser implementation and its tests onto
+feature/unified-messaging after 71c01e8. Preserve the separate frozen
+quality build. Its Native application SHA-256 is
+`3f1bc84b84c42f18508be5128577a392695d9cd1b4196ce82eaaa787089753d9`.
+Downloaded and verified the build artifact and its unsigned inventory.
+The only publicly signed release in this series remains 3a35fd1.
+
+In 49021406234 at 253b9f0 the navigation probe read the calculating
+status before the quoted price appeared. Wait explicitly for the rendered
+price on both review openings. The integrated production bundle passed
+eight navigation variants, four visibility cases, Arabic and English SMS
+pricing and confirmation, six simulated audio cases and both localized
+microphone, cancellation, playback and HTTPS timing checks. The expanded
+isolated PHP run passed 141 tests and 1,940 assertions. Check Android
+run 49021750601 from 71c01e8 separately. This commit has no Android diff.
+Keep the source and sequence of any new signed release conditional on
+the actual prior publication. No stable or field acceptance.
