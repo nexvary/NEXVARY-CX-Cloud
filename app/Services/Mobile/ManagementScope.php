@@ -2,8 +2,12 @@
 
 namespace App\Services\Mobile;
 
+use App\Models\User;
+use App\Services\PBX\PbxMode;
+
 enum ManagementScope: string
 {
+    case Console = 'console';
     case Extensions = 'extensions';
     case Trunks = 'trunks';
     case Organizations = 'organizations';
@@ -18,6 +22,45 @@ enum ManagementScope: string
     case Billing = 'billing';
     case CallFlows = 'call-flows';
     case Voicemail = 'voicemail';
+
+    /** @return list<self> Explicitly reviewed grants only. Sending SMS needs its own pairing. */
+    public static function consoleScopes(User $user): array
+    {
+        if (!$user->mfa_enabled || blank($user->mfa_secret) || !$user->hasAnyRole(['admin', 'superadmin'])) {
+            return [];
+        }
+        if ($user->tenant_id === null) {
+            return $user->isSystemOwner() ? [self::Devices, self::Organizations] : [];
+        }
+
+        $common = [self::Devices, self::Billing];
+
+        return PbxMode::fusionPbx() ? $common : [
+            ...$common, self::Extensions, self::Trunks, self::RingGroups, self::Ivr,
+            self::SipProfiles, self::Provisioning, self::Calls, self::Recordings,
+            self::Voicemail, self::CallFlows,
+        ];
+    }
+
+    /** Bind the QR and the resulting grant to the same account, tenant and access policy. */
+    public static function consoleBinding(User $user): string
+    {
+        return 'mobile.console.bound.'.hash('sha256', json_encode([
+            $user->getKey(), $user->tenant_id, (int) $user->mfa_generation, $user->password,
+            $user->getRoleNames()->sort()->values()->all(), self::consoleScopes($user),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public static function consoleAbilities(User $user): array
+    {
+        $scopes = self::consoleScopes($user);
+        if (!$scopes) {
+            return [];
+        }
+
+        return ['mobile', self::Console->ability(), self::consoleBinding($user),
+            ...array_map(fn (self $scope) => $scope->ability(), $scopes)];
+    }
 
     public function ability(): string
     {

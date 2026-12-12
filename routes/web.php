@@ -385,6 +385,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // POST kept for direct AJAX callers
         Route::post('/devices/pair', [\App\Http\Controllers\API\MobileController::class, 'generatePairingToken'])
              ->name('devices.pair');
+        Route::post('/devices/pair/console', [\App\Http\Controllers\API\MobileController::class, 'generateConsolePairingToken'])
+             ->middleware('throttle:6,1')->name('devices.pair.console');
         Route::post('/devices/pair/extensions', [\App\Http\Controllers\API\MobileController::class, 'generateExtensionPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.extensions');
         Route::post('/devices/pair/trunks', [\App\Http\Controllers\API\MobileController::class, 'generateTrunkPairingToken'])
@@ -450,7 +452,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             $email = config('nexvary.developer_contact_email');
 
             return inertia('Info/ContactDeveloper', [
-                'email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,
+                'email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : 'cx@nexvary.com',
             ]);
         })->name('contact-developer');
     });

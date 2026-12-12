@@ -79,6 +79,10 @@ class AppServiceProvider extends ServiceProvider
             if (in_array('mobile.pair', $abilities, true) && ! request()->routeIs('mobile.pair.exchange')) {
                 return false;
             }
+            if (in_array(ManagementScope::Console->ability(), $abilities, true)
+                && $abilities !== ManagementScope::consoleAbilities($user)) {
+                return false;
+            }
             $management = ['mobile.admin', ...ManagementScope::abilities()];
             if (array_intersect($management, $abilities) && !$user->hasAnyRole(['admin', 'superadmin'])) {
                 return false;

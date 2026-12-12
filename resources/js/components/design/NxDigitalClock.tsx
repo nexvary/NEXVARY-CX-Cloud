@@ -54,11 +54,13 @@ export function NxDigitalClock(props: {
   locale: keyof typeof copy;
   options: ClockOptions;
   server?: ServerClockSample;
+  compact?: boolean;
 }) {
   return props.options.visible ? <RunningClock {...props} /> : null;
 }
 
-function RunningClock({ locale, options, server }: {
+function RunningClock({ locale, options, server, compact }: {
+  compact?: boolean;
   locale: keyof typeof copy; options: ClockOptions; server?: ServerClockSample;
 }) {
   const [now, setNow] = useState(Date.now);
@@ -90,6 +92,8 @@ function RunningClock({ locale, options, server }: {
 
   const serverNow = resolveServerTime(server, now);
   const instant = new Date(now);
+  if (compact) return <time className="nx-header-time" dir="ltr" title={zone}
+    dateTime={instant.toISOString()}>{timer.format(instant)}</time>;
   return <div className="nx-clock">
     <Icon name="clock" size={16} />
     <div>

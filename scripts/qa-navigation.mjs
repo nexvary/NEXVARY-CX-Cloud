@@ -16,10 +16,10 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
     page.on('pageerror', err => errors.push(err.message));
     const owner = scope === 'owner';
     const tenant = scope === 'tenant-admin';
-    const props = { locale, auth: { user: { id: 'fixture', name: 'QA' }, systemOwner: owner,
+    const props = { locale, auth: { user: { id: 'fixture', name: 'Long account name for QA' }, systemOwner: owner,
         managePlatformAdministrators: owner, roles: [owner ? 'superadmin' : scope === 'reader' ? 'agent' : 'admin'],
         tenantAssigned: !owner && scope !== 'unassigned', tenantContext: scope !== 'unassigned' },
-    fusionPbx: scope === 'managed', managedGateways: scope === 'managed', browserRegistration: tenant };
+    pbxStatus: { connected: true, active_calls: 12 }, fusionPbx: scope === 'managed', managedGateways: scope === 'managed', browserRegistration: tenant };
     await page.addInitScript(value => localStorage.setItem('nx-theme', value), theme);
     let estimates = 0;
     const submissions = [];
@@ -64,6 +64,26 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
     });
     await page.goto('https://qa.test/info/help');
     await page.locator('#app-main').waitFor();
+    const clock = page.locator('.nx-header-clock summary time');
+    await clock.waitFor();
+    const time = await clock.innerText();
+    assert.match(time, /^[0-9٠-٩]{2}:[0-9٠-٩]{2}:[0-9٠-٩]{2}$/);
+    assert.equal(await page.locator('.nx-prayer:visible').count(), 1);
+    assert(await page.evaluate(async () => (await document.fonts.load('700 14px "CX Kufi"', 'الصلاة')).length > 0));
+    if (tenant && width === 1440 && theme === 'day') {
+        await page.waitForFunction(old => document.querySelector('.nx-header-time').innerText !== old, time);
+        for (const w of [1440, 1366, 1280, 1536, 1024, 768, 390, 360, 320]) {
+            await page.setViewportSize({ width: w, height: 960 });
+            if (evidence) await page.screenshot({ path: evidence + '/top-' + locale + w + '.png', clip: { x: 0, y: 0, width: w, height: 155 } });
+            assert(await page.locator('.nx-app-header').evaluate(el => el.scrollWidth <= el.clientWidth), 'Header overflow ' + w);
+            assert(await page.locator('.nx-prayer:visible').evaluate(el => el.scrollWidth <= el.clientWidth && (innerWidth < 1280 || el.offsetHeight <= 56)), 'Verse overflow ' + w);
+            await clock.click();
+            const box = await page.locator('.nx-clock-options').boundingBox();
+            assert(box && box.x >= 0 && box.x + box.width <= w, 'Clock menu outside viewport ' + w);
+            await clock.click();
+        }
+    }
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 960 });
     const panel = page.locator('dialog[open]');
     const cards = panel.locator('a[data-tool]');
     const mobile = width < 768;

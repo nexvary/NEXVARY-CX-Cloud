@@ -695,3 +695,77 @@ it('pairs the SMS sending scope independently and denies unrelated privileged ro
     auth()->forgetGuards();
     $this->getJson('/api/mobile/v1/sms')->assertOk()->assertJsonPath('senders', []);
 });
+
+it('limits standard mobile tokens to a fixed 30 days without granting any management', function () {
+    $this->freezeTime();
+    $qr = $this->actingAs($this->admin)->postJson('/settings/devices/pair')->assertOk()->json('pairing_token');
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $reply = $this->withToken($qr)->postJson($this->exchange, $this->device)->assertOk();
+    $token = \Laravel\Sanctum\PersonalAccessToken::findToken($reply->json('token'));
+    expect($token->abilities)->toBe(['mobile'])
+        ->and($token->expires_at->timestamp)->toBe(now()->timestamp + 30 * 86400);
+    $this->travel(30)->days();
+    auth()->forgetGuards();
+    $this->withToken($reply->json('token'))->getJson('/api/mobile/v1/extensions')->assertUnauthorized();
+});
+
+it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', function (string $mode) {
+    $this->freezeTime();
+    $owner = $mode === 'owner';
+    config(['nexvary.freeswitch.fusionpbx' => $mode === 'managed']);
+    $user = $this->admin;
+    if ($owner) {
+        $user->forceFill(['tenant_id' => null, 'system_owner' => 1])->save();
+        $user->syncRoles([Role::findOrCreate('superadmin', 'web')]);
+    }
+    $url = '/settings/devices/pair/console';
+    $input = ['current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret)];
+    $this->actingAs($user)->postJson($url, ['current_password' => 'wrong'] + $input)->assertUnprocessable();
+    $response = $this->postJson($url, $input)->assertOk();
+    $qr = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    $qrToken = \Laravel\Sanctum\PersonalAccessToken::findToken($qr);
+    expect($qrToken->abilities)->not->toContain('mobile')
+        ->and($qrToken->expires_at->timestamp)->toBe(now()->timestamp + 300);
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $issued = $this->withToken($qr)->postJson($this->exchange, $this->device)->assertOk();
+    $secret = $issued->json('token');
+    $token = \Laravel\Sanctum\PersonalAccessToken::findToken($secret);
+    expect($token->expires_at->timestamp)->toBe(now()->timestamp + 3600)
+        ->and($token->abilities)->toContain('mobile.devices.manage', 'mobile.console.manage')
+        ->and(array_intersect(['mobile.admin', '*', 'mobile.sms.send'], $token->abilities))->toBe([])
+        ->and(in_array('mobile.organizations.manage', $token->abilities, true))->toBe($owner)
+        ->and(in_array('mobile.billing.manage', $token->abilities, true))->toBe(!$owner);
+    foreach (['mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.recordings.read', 'mobile.voicemail.manage'] as $ability) {
+        expect(in_array($ability, $token->abilities, true))->toBe($mode === 'tenant');
+    }
+    auth()->forgetGuards();
+    $this->withToken($qr)->postJson($this->exchange, $this->device)->assertUnauthorized();
+    auth()->forgetGuards();
+    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertOk();
+    if ($owner) {
+        $user->forceFill(['system_owner' => null])->save();
+    } elseif ($mode === 'managed') {
+        config(['nexvary.freeswitch.fusionpbx' => false]);
+    } else {
+        $user->forceFill(['tenant_id' => Tenant::factory()->create()->id])->save();
+    }
+    auth()->forgetGuards();
+    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertUnauthorized();
+})->with(['tenant', 'managed', 'owner']);
+
+it('rejects a combined QR after reassignment and excludes unbound non-owners', function () {
+    $url = '/settings/devices/pair/console';
+    $input = ['current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret)];
+    $response = $this->actingAs($this->admin)->postJson($url, $input)->assertOk();
+    $qr = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $this->admin->forceFill(['tenant_id' => Tenant::factory()->create()->id])->save();
+    $this->withToken($qr)->postJson($this->exchange, $this->device)->assertForbidden();
+    auth()->forgetGuards();
+    $this->admin->forceFill(['tenant_id' => null])->save();
+    $this->admin->syncRoles([Role::findOrCreate('superadmin', 'web')]);
+    $this->actingAs($this->admin)->postJson($url, $input)->assertForbidden();
+});

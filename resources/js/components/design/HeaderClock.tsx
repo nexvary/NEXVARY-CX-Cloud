@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ProductIcon } from '@/components/icons/ProductIcon';
 import { defaultClock, NxDigitalClock, validTimeZone, type ServerClockSample } from './NxDigitalClock';
 
 const initialZones = ['Africa/Cairo', 'UTC', 'Asia/Riyadh', 'Asia/Dubai', 'Europe/London', 'America/New_York'];
@@ -42,12 +41,12 @@ export default function HeaderClock({ locale }: { locale: 'en' | 'ar' }) {
     }, [open, serverEnabled]);
 
     return (
-        <details className="relative" onToggle={event => setOpen(event.currentTarget.open)}>
+        <details className="nx-header-clock md:relative shrink-0" onToggle={event => setOpen(event.currentTarget.open)}>
             <summary className="nx-btn-ghost !p-1.5 sm:!p-2 list-none cursor-pointer"
                 aria-label={ar ? 'الساعة والتوقيت' : 'Clock and time zone'}>
-                <ProductIcon name="clock" size={18} />
+                <NxDigitalClock locale={locale} options={options} compact />
             </summary>
-            {open && <div className="nx-card absolute end-0 top-full z-50 mt-2 w-56 space-y-3 p-3 text-start text-sm">
+            {open && <div className="nx-card nx-clock-options absolute md:start-0 top-full z-50 mt-2 w-56 space-y-3 p-3 text-start text-sm">
                 <label className="block">
                     <span>{ar ? 'المنطقة الزمنية' : 'Time zone'}</span>
                     <select aria-label={ar ? 'المنطقة الزمنية' : 'Time zone'} className="nx-input mt-1" dir="ltr" value={zone} onChange={event => {

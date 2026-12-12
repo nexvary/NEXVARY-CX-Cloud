@@ -109,13 +109,9 @@ fun ServerScreen(
             onDismissRequest = { showAdmin = false },
             title = { Text(stringResource(R.string.server_ui_administration)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.server_ui_admin_explanation))
-                    listOf(
-                        AdminPage.Dashboard to R.string.server_ui_dashboard,
-                        AdminPage.Users to R.string.server_ui_users,
-                        AdminPage.Telephony to R.string.server_ui_telephony,
-                    ).forEach { (page, label) ->
+                    adminPages(capabilities).forEach { page ->
                         OutlinedButton(
                             onClick = {
                                 val url = adminPortalUrl(pairedCredentials.serverUrl, page)
@@ -131,7 +127,7 @@ fun ServerScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(label)) }
+                        ) { Text(stringResource(page.label)) }
                     }
                     portalError?.let { Text(stringResource(it), color = NxError) }
                 }
@@ -172,6 +168,15 @@ fun ServerScreen(
         }
 
         Spacer(Modifier.height(24.dp))
+
+        if (pairedCredentials != null) {
+            OutlinedButton(
+                onClick = { portalError = null
+                    showAdmin = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.server_ui_administration)) }
+            Spacer(Modifier.height(12.dp))
+        }
 
         if (credentials?.deviceToken != null) {
             OutlinedButton(onClick = onExtensions) {
@@ -273,15 +278,6 @@ fun ServerScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        if (pairedCredentials != null) {
-            OutlinedButton(
-                onClick = { portalError = null
-                    showAdmin = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.server_ui_administration)) }
-            Spacer(Modifier.height(12.dp))
-        }
-
         // QR Pairing button
         Button(
             onClick = { scanMode = ScanMode.Camera },
@@ -316,9 +312,24 @@ fun ServerScreen(
                 Spacer(Modifier.height(16.dp))
                 ServiceStatusRow("FreeSWITCH", s.status.services.freeswitch)
                 ServiceStatusRow("PostgreSQL", s.status.services.postgresql)
+                if (s.status.capabilities.platformDiagnostics) {
+                    val server = s.status.server
+                    val pbx = s.status.pbx
+                    Text(stringResource(R.string.server_ui_resources, server.ramPercent, server.diskPercent), color = NxSilver)
+                    server.loadAvg?.let { values ->
+                        Text(stringResource(R.string.server_ui_load, values.joinToString(" / ")), color = NxSilver)
+                    }
+                    server.uptime?.let { seconds ->
+                        Text(stringResource(R.string.server_ui_uptime, seconds / 3600, seconds % 3600 / 60), color = NxSilver)
+                    }
+                    Text(stringResource(R.string.server_ui_pbx_counts, pbx.activeCalls, pbx.registrations), color = NxSilver)
+                }
                 s.status.monitoring?.let { monitoring ->
                     if (monitoring.stale) Text(stringResource(R.string.monitoring_stale))
                     monitoring.services.forEach { (service, status) ->
+                        if (service != "postgresql" && service != "freeswitch") {
+                            ServiceStatusRow(service, if (monitoring.stale) "unknown" else if (status.up) "up" else "down")
+                        }
                         status.alert?.let { alert ->
                             val at = alert.recoveredAt ?: alert.openedAt
                             val message = if (alert.recoveredAt == null) R.string.monitoring_outage else R.string.monitoring_recovery

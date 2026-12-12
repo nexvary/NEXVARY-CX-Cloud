@@ -2,7 +2,7 @@ name: "NEXVARY CX Android — CI"
 
 on:
   push:
-    branches: ["feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
+    branches: ["feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
     paths:
       - "android/**"
       - "app/Http/Controllers/API/MobileController.php"

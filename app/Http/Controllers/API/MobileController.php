@@ -33,7 +33,7 @@ use PragmaRX\Google2FA\Google2FA;
  *   - Valid bearer token (sanctum)
  *   - 'mobile' ability on the token
  *
- * Privileged writes additionally require the 'mobile.admin' ability.
+ * Privileged actions require their own explicit abilities and current authorization.
  *
  * The mobile client MUST NOT connect directly to FreeSWITCH ESL,
  * SSH, or any infrastructure port. All privileged operations go
@@ -98,6 +98,10 @@ class MobileController extends Controller
                     && $user->tokenHasExplicitAbility(ManagementScope::Billing->ability()),
                 'sms_inbox' => $user->tenant_id !== null,
                 'crm_contacts' => $user->tenant_id !== null,
+                'server_operations' => $user->isSystemOwner(),
+                'platform_administrators' => $user->canManagePlatformAdministrators(),
+                'tenant_administration' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']),
+                'native_pbx' => !PbxMode::fusionPbx(),
                 'platform_diagnostics' => $platform,
             ],
             'monitoring' => $platform ? $monitor->latest() : [
@@ -323,6 +327,7 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
+            'console_scopes' => array_map(fn (ManagementScope $scope) => $scope->value, ManagementScope::consoleScopes($request->user())),
             'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_sms' => $request->user()->tenant_id !== null,
@@ -420,6 +425,11 @@ class MobileController extends Controller
         return $this->generateManagementPairingToken($request, ManagementScope::Billing);
     }
 
+    public function generateConsolePairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Console);
+    }
+
     private function generateManagementPairingToken(Request $request, ManagementScope $scope): JsonResponse
     {
         $user = $request->user();
@@ -441,7 +451,13 @@ class MobileController extends Controller
             abort_unless($this->canManagePairing($current, $scope)
                 && (int) $current->mfa_generation === (int) $user->mfa_generation
                 && hash_equals($current->password, $user->password), 403);
-            $token = $current->createToken('pairing-'.$scope->value, ['mobile.pair', $scope->pairingAbility()], $expiresAt);
+            $grants = ['mobile.pair', $scope->pairingAbility()];
+            if ($scope === ManagementScope::Console) {
+                $binding = ManagementScope::consoleBinding($current);
+                abort_unless(hash_equals($binding, ManagementScope::consoleBinding($user)), 403);
+                $grants[] = $binding;
+            }
+            $token = $current->createToken('pairing-'.$scope->value, $grants, $expiresAt);
             $this->auditManagementPairing($request, 'mobile.'.$scope->value.'.pairing_issued');
 
             return $token;
@@ -491,15 +507,22 @@ class MobileController extends Controller
         $scope = collect(ManagementScope::cases())
             ->first(fn (ManagementScope $candidate) => in_array($candidate->pairingAbility(), $pairing->abilities, true));
         $elevated = $scope !== null;
-        $expiresAt = $elevated ? now()->addHour() : now()->addDays(90);
+        $expiresAt = $elevated ? now()->addHour() : now()->addSeconds(30 * 86400);
         $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {
             $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
             abort_if($elevated && !$this->canManagePairing($current, $scope), 403);
+            if ($scope === ManagementScope::Console) {
+                abort_unless(in_array(ManagementScope::consoleBinding($current), $pairing->abilities, true), 403);
+            }
             $consumed = $current->tokens()->whereKey($pairing->getKey())
                 ->where('expires_at', '>', now())->delete();
             abort_unless($consumed === 1, 401);
 
-            $abilities = $scope === null ? ['mobile'] : ['mobile', $scope->ability()];
+            $abilities = match ($scope) {
+                null => ['mobile'],
+                ManagementScope::Console => ManagementScope::consoleAbilities($current),
+                default => ['mobile', $scope->ability()],
+            };
 
             $deviceToken = $current->createToken(
                 'device-' . substr(md5($request->input('device_id')), 0, 8) . ': ' . Str::squish($request->input('device_name')),
@@ -532,6 +555,7 @@ class MobileController extends Controller
         }
 
         return match ($scope) {
+            ManagementScope::Console => ManagementScope::consoleScopes($user) !== [],
             ManagementScope::Organizations => $user->isPlatformAdministrator(),
             ManagementScope::Sms, ManagementScope::Billing => $user->tenant_id !== null,
             default => true,

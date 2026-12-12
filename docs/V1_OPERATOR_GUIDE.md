@@ -80,7 +80,7 @@ After changing the NEXVARY bridge, rerun the authorized installer procedure so t
 
 ## Developer contact
 
-Set `NEXVARY_DEVELOPER_CONTACT_EMAIL` to a verified support address for this installation. The separate Contact Developer page shows that address and opens the user's mail application. The official website remains available while support email is unconfigured. The application page requests no diagnostic attachments.
+Set `NEXVARY_DEVELOPER_CONTACT_EMAIL` to a verified support address for this installation. The separate Contact Developer page shows that address and opens the user's mail application. The default developer contact is `cx@nexvary.com` when this setting is empty or invalid. The application page requests no diagnostic attachments.
 
 ## Private call recording access
 

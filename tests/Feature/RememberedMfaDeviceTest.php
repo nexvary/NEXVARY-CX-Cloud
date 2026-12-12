@@ -31,6 +31,7 @@ function rememberBrowser($test): string
     expect($cookie->isSecure())->toBeTrue()->and($cookie->isHttpOnly())->toBeTrue()
         ->and($cookie->getDomain())->toBeNull()->and($cookie->getPath())->toBe('/')
         ->and($cookie->getSameSite())->toBe('strict');
+    expect($cookie->getExpiresTime())->toBe((int) DB::table('mfa_devices')->value('expires_at'));
     $token = $cookie->getValue();
     expect($response->getCookie(Device::COOKIE, false)->getValue())->not->toBe($token)
         ->and(DB::table('mfa_devices')->value('digest'))->not->toBe($token);
@@ -44,6 +45,7 @@ function rememberBrowser($test): string
 it('remembers only after a password and does not slide the absolute deadline', function () {
     $this->freezeTime();
     rememberBrowser($this);
+    expect((int) DB::table('mfa_devices')->value('expires_at'))->toBe(now()->timestamp + 30 * 86400);
     $this->post('https://cx.test/login', ['password' => 'wrong'] + $this->credentials)->assertSessionHasErrors('email');
     $this->assertGuest();
     $this->travel(29)->days();

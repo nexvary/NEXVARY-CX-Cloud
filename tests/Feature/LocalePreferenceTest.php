@@ -19,12 +19,16 @@ it('persists the signed-in account language and rejects unsupported languages', 
     expect($user->fresh()->locale)->toBe('ar')->and($other->fresh()->locale)->toBe('en');
 });
 
-it('requires authentication and only displays a valid operator-configured developer contact', function () {
+it('requires authentication and defaults to the Nexvary developer address on missing or invalid contact', function () {
     config(['nexvary.installed' => true, 'nexvary.developer_contact_email' => "invalid\r\nsubject=unexpected"]);
     $this->get(route('info.contact-developer'))->assertRedirect(route('login'));
 
     $this->actingAs(User::factory()->create())->get(route('info.contact-developer'))
-        ->assertInertia(fn ($page) => $page->component('Info/ContactDeveloper')->where('email', null));
+        ->assertInertia(fn ($page) => $page->component('Info/ContactDeveloper')->where('email', 'cx@nexvary.com'));
+
+    config(['nexvary.developer_contact_email' => '']);
+    $this->get(route('info.contact-developer'))
+        ->assertInertia(fn ($page) => $page->where('email', 'cx@nexvary.com'));
 
     config(['nexvary.developer_contact_email' => 'support@example.test']);
     $this->get(route('info.contact-developer'))

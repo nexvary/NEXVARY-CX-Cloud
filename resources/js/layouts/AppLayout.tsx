@@ -251,6 +251,13 @@ interface AppLayoutProps {
   title?: string;
 }
 
+function PrayerCard() {
+  return <aside className="nx-prayer" dir="rtl" lang="ar" aria-label="سورة النساء، من الآية ١٠٣">
+    <span>إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَوْقُوتًا</span>
+    <small>النساء ١٠٣</small>
+  </aside>;
+}
+
 const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
   const { t, i18n } = useTranslation();
   const page = usePage();
@@ -346,7 +353,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       {/* ── Header ──────────────────────────────────────────────── */}
       <header className="nx-app-header flex items-center px-2 gap-1.5 sm:px-4 sm:gap-3">
         {/* Logo + Toggle */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 lg:w-56">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 2xl:w-56">
           <button
             ref={navigationToggle}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -371,19 +378,18 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         </div>
 
         {/* PBX Status */}
-        <div className="hidden md:flex">
+        <div className="hidden shrink-0 md:flex">
           {!rawProps.fusionPbx && typeof pbxStatus?.connected === 'boolean' && <PbxStatusChip status={pbxStatus} />}
         </div>
 
         {title && currentIcon && (
-          <div className="hidden min-w-0 items-center gap-2 text-sm text-nx-secondary lg:flex">
+          <div className="hidden min-w-0 max-w-36 items-center gap-2 text-sm text-nx-secondary lg:flex">
             <ProductIcon name={currentIcon} size={20} />
             <span className="truncate">{title}</span>
           </div>
         )}
 
-        {/* Spacer */}
-        <div className="flex-1" />
+        <div className="nx-verse-slot flex-1 min-w-0"><PrayerCard /></div>
 
         <HeaderClock locale={i18n.resolvedLanguage === 'ar' ? 'ar' : 'en'} />
 
@@ -434,9 +440,9 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
             >
               <ProductIcon name="user" size={20} />
             </div>
-            <div className="hidden md:block text-start">
-              <div className="text-xs font-medium text-nx-primary leading-tight">{auth.user.name}</div>
-              <div className="text-xs text-nx-muted capitalize">{auth.roles?.[0] ?? auth.user.role ?? ''}</div>
+            <div className="hidden min-[1440px]:block text-start max-w-28 truncate">
+              <div className="truncate text-xs font-medium text-nx-primary leading-tight">{auth.user.name}</div>
+              <div className="truncate text-xs text-nx-muted capitalize">{auth.roles?.[0] ?? auth.user.role ?? ''}</div>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-nx-muted hidden md:block" />
           </button>
@@ -502,6 +508,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
 
       {/* ── Main Content ─────────────────────────────────────────── */}
       <main id="app-main" tabIndex={-1} className={`${sidebarOpen ? 'md:ms-60' : ''} pt-14 min-h-screen`}>
+        <div className="nx-verse-row"><PrayerCard /></div>
         {section && currentPath !== '/dashboard' && (
           <nav aria-label={t('common.breadcrumbs')} className="px-4 pt-3 text-sm text-nx-secondary sm:px-6">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">

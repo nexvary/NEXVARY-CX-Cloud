@@ -40,6 +40,10 @@ data class ServerCapabilities(
     @SerialName("recording_playback") val recordingPlayback: Boolean = false,
     @SerialName("sms_inbox") val smsInbox: Boolean = false,
     @SerialName("crm_contacts") val crmContacts: Boolean = false,
+    @SerialName("server_operations") val serverOperations: Boolean = false,
+    @SerialName("platform_administrators") val platformAdministrators: Boolean = false,
+    @SerialName("tenant_administration") val tenantAdministration: Boolean = false,
+    @SerialName("native_pbx") val nativePbx: Boolean = false,
     @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 

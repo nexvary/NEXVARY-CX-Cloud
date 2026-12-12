@@ -11,6 +11,7 @@ interface Props {
     qr_data_uri: string | null;
     payload: string;
     expires_at: string;
+    console_scopes?: string[];
     can_pair_organizations?: boolean;
     can_pair_sms?: boolean;
     can_pair_billing?: boolean;
@@ -106,7 +107,9 @@ export default function MobilePairing(standard: Props) {
     const [refreshing, setRefreshing] = useState(false);
     const [refreshFailed, setRefreshFailed] = useState(false);
     const organizations = i18n.language.startsWith('ar') ? 'إدارة المؤسسات' : 'Organization management';
+    const consoleTitle = t(standard.can_pair_organizations ? 'mobile_pair_console_owner' : 'mobile_pair_console_tenant');
     const scopeTitles: Record<string, string> = {
+        console: consoleTitle,
         extensions: t('mobile_pair_admin_active'),
         trunks: t('mobile_pair_trunks_active'),
         devices: t('mobile_pair_devices_active'),
@@ -123,6 +126,7 @@ export default function MobilePairing(standard: Props) {
         voicemail: t('mobile_pair_voicemail_active'),
     };
     const scopeActions: Record<string, string> = {
+        console: t('mobile_pair_console_action'),
         extensions: t('mobile_pair_admin'),
         trunks: t('mobile_pair_trunks_button'),
         devices: t('mobile_pair_devices'),
@@ -212,7 +216,7 @@ export default function MobilePairing(standard: Props) {
                     className="rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated && <strong>{scopeTitles[issuedScope]}</strong>}
+                    {elevated ? <strong>{scopeTitles[issuedScope]}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -236,7 +240,7 @@ export default function MobilePairing(standard: Props) {
                     <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--nx-text-muted)' }}>
                         <span>{t('pairing_view.expires', { time: expiryLabel })}</span>
                         <button
-                            type="button" onClick={refresh} disabled={refreshing}
+                            type="button" onClick={refresh} disabled={refreshing || pending}
                             className="flex items-center gap-1 hover:opacity-80 transition-opacity"
                             aria-label={t('pairing_view.refresh')}
                         >
@@ -251,7 +255,15 @@ export default function MobilePairing(standard: Props) {
                         <p className="text-sm text-nx-muted">{t('mobile_pair_admin_hint')}</p>
                         <label className="block">
                             <span className="nx-label">{t('mobile_pair_scope')}</span>
-                            <select className="nx-input" value={scope} onChange={event => setScope(event.target.value)}>
+                            <select className="nx-input" value={scope} disabled={pending || refreshing} onChange={event => {
+                                setScope(event.target.value);
+                                setElevated(null);
+                                setError('');
+                                setPassword('');
+                                setCode('');
+                                setCopyResult(undefined);
+                            }}>
+                                {!!standard.console_scopes?.length && <option value="console">{consoleTitle}</option>}
                                 {!fusionPbx && <option value="extensions">{t('mobile_pair_extensions')}</option>}
                                 {!fusionPbx && <option value="trunks">{t('mobile_pair_trunks')}</option>}
                                 {standard.can_pair_ring_groups && <option value="ring-groups">{t('mobile_pair_ring_groups')}</option>}
@@ -268,6 +280,11 @@ export default function MobilePairing(standard: Props) {
                                 {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
                             </select>
                         </label>
+                        {scope === 'console' && <div className="text-sm text-nx-secondary space-y-2">
+                            <p>{t('mobile_pair_console_detail')}</p>
+                            <p>{standard.console_scopes?.map(key => key === 'organizations' ? organizations :
+                                t('mobile_pair_' + key.replaceAll('-', '_'))).join(i18n.language.startsWith('ar') ? '، ' : ', ')}</p>
+                        </div>}
                         <label className="block">
                             <span className="nx-label">{t('mobile_pair_password')}</span>
                             <input className="nx-input" type="password" autoComplete="current-password"
