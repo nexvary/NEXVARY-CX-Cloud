@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\PlatformBrowserSession;
 use App\Services\EngineeringMfaLease;
+use App\Services\TestLoginMfa;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -52,14 +53,16 @@ class LoginController extends Controller
         $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
         $request->session()->put('tenant_access_generation', $generation);
         $request->session()->put('mfa_generation', (int) $user->mfa_generation);
-        $request->session()->forget(['mfa_verified_generation', 'mfa_pending', 'mfa_pending_secret', 'mfa_recovery_grant', EngineeringMfaLease::SESSION]);
+        $request->session()->forget(['mfa_verified_generation', 'mfa_pending', 'mfa_pending_secret', 'mfa_recovery_grant', EngineeringMfaLease::SESSION, TestLoginMfa::SESSION]);
 
         PlatformBrowserSession::begin($request, $user);
-        if ($user->isPlatformAdministrator() && !$user->mfa_enabled) {
+        $window = TestLoginMfa::current($request);
+        if ($window !== null && ($user->mfa_enabled || $user->isPlatformAdministrator())) {
+            $request->session()->put(TestLoginMfa::SESSION, $window);
+            $this->audit($request, 'mfa.test_login_paused');
+        } elseif ($user->isPlatformAdministrator() && !$user->mfa_enabled) {
             return redirect()->route('settings.mfa.enroll');
-        }
-
-        if ($user->mfa_enabled && !EngineeringMfaLease::reuse($request, $user)) {
+        } elseif ($user->mfa_enabled && !EngineeringMfaLease::reuse($request, $user)) {
             $request->session()->put('mfa_pending', true);
             return redirect()->route('mfa');
         }

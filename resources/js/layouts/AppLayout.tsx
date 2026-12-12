@@ -14,6 +14,7 @@ interface PageProps {
     managePlatformAdministrators?: boolean;
     systemOwner?: boolean;
     engineeringMfaUntil?: number;
+    testLoginMfaPaused?: boolean;
     tenantAssigned?: boolean;
     tenantContext?: boolean;
   };
@@ -585,6 +586,9 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
             </ol>
           </nav>
         )}
+        {auth.testLoginMfaPaused && <p role="status" className="mx-4 mt-3 rounded border border-amber-500 p-2 text-sm text-nx-secondary">
+          {i18n.language === 'ar' ? 'بيئة اختبار — طلب المصادقة الثنائية عند الدخول معلّق مؤقتًا' : 'Test environment — login MFA is temporarily paused'}
+        </p>}
         {auth.engineeringMfaUntil && <p role="status" className="mx-4 mt-3 rounded border border-nx p-2 text-sm text-nx-secondary">
           {i18n.language === 'ar' ? 'جلسة اختبار محلية مؤقتة حتى' : 'Temporary local engineering session until'}{' '}
           <bdi>{new Date(auth.engineeringMfaUntil * 1000).toLocaleTimeString(i18n.language)}</bdi>

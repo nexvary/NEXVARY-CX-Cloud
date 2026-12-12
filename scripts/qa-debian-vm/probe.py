@@ -141,5 +141,36 @@ code, _, body = request('/profile')
 assert code == 200, 'Verified owner could not load profile.'
 identity = props(body)['identity']
 assert identity['ownerLogin'] == 'nexvary.com' and identity['email'] is None
-private.unlink()
 print('PASS verified HTTPS, post-reboot password, MFA and owner profile')
+
+# Additional isolated QA test after the real production-mode MFA checks.
+# The VM is destroyed after this test. Do not edit the installed .env file.
+app = Path('/var/www/nexvary-cx')
+
+
+def artisan(*arguments, qa=False):
+    cmd = ['runuser', '-u', 'nexvary', '--']
+    if qa:
+        cmd.extend(['env', 'APP_ENV=qa'])
+    cmd.extend(['php8.3', 'artisan', *arguments, '--no-interaction'])
+    return subprocess.run(cmd, cwd=app, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
+control = 'nexvary:test-login-mfa'
+assert artisan(control, 'start') == 1, 'Production must refuse the test window'
+assert artisan('config:cache', qa=True) == 0
+subprocess.run(['systemctl', 'restart', 'php8.3-fpm'], check=True)
+assert artisan(control, 'start') == 0
+cookies.clear()
+assert request('/login')[0] == 200
+code, location, _ = request('/login', 'POST', {'email': 'nexvary.com', 'password': password})
+assert code in {302, 303} and urllib.parse.urlsplit(location).path == '/dashboard'
+code, _, body = request('/profile')
+assert code == 200 and props(body)['auth']['testLoginMfaPaused'] is True
+assert artisan(control, 'finish') == 0
+assert request('/profile')[0] == 200
+assert artisan(control, 'restore') == 0
+code, location, _ = request('/profile')
+assert code in {302, 303} and urllib.parse.urlsplit(location).path == '/mfa'
+private.unlink()
+print('PASS production refusal, isolated QA password login, grace period and restored challenge')

@@ -36,6 +36,7 @@ class HandleInertiaRequests extends Middleware
                     'id', 'name', 'email', 'locale', 'timezone', 'mfa_enabled'
                 ),
                 'roles' => $request->user()?->getRoleNames(),
+                'testLoginMfaPaused' => fn () => $request->session()->has(\App\Services\TestLoginMfa::SESSION),
                 'engineeringMfaUntil' => fn () => $request->session()->get(\App\Services\EngineeringMfaLease::SESSION),
                 'systemOwner' => fn () => $request->user()?->isSystemOwner() ?? false,
                 'managePlatformAdministrators' => fn () => $request->user()?->canManagePlatformAdministrators() ?? false,
