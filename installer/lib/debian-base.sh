@@ -81,6 +81,14 @@ nx_base_php_modules() {
         break
       fi
     done
+    # Sury ships these two extensions as direct dpkg conffiles, without
+    # a /usr/share template. Keep the same priority and link checks below.
+    if [[ -z "$source" && ( "$module" == igbinary || "$module" == redis ) ]]; then
+      package="php8.3-$module"
+      [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" == installed ]] &&
+        nx_base_packaged_file "$path" "$package" || return 1
+      source=$path
+    fi
     [[ -n "$source" ]] || return 1
     priority=$(sed -nE 's/^;[[:space:]]*priority=([0-9]{2})[[:space:]]*$/\1/p' "$source")
     entry="${priority:-20}-$module.ini"
