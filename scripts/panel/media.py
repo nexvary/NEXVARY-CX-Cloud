@@ -81,7 +81,12 @@ class Endpoint:
 
 def exercise():
     assert socket.gethostname() == 'cx-isolated' and os.geteuid() == 0
-    assert Path('/root/lab/panel/target').read_text() == Path('/etc/nexvary/installed_revision').read_text()
+    panel = Path('/root/lab/panel')
+    expected = next(panel / name for name in ('brand', 'final', 'next', 'target') if (panel / name).is_file())
+    revision = expected.read_text().strip()
+    assert re.fullmatch('[0-9a-f]{40}', revision)
+    assert revision == Path('/etc/nexvary/installed_revision').read_text().strip()
+    print('PASS post-boot media source revision', revision)
     with tempfile.TemporaryDirectory() as tmp:
         conf = Path('/etc/nexvary/freeswitch.conf').read_text()
         password = re.search(r'(?m)^FREESWITCH_ESL_PASSWORD=([0-9a-f]{48})$', conf)[1]

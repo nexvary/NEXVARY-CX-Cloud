@@ -1642,3 +1642,13 @@ the unsigned build ZIP, Native inventory and archive
 Keep only a draft and only on a successful exercise. The third step is
 conditional on a future sequence 4 publication and owner authorization.
 No assumption about any user's installed revision.
+
+## 2026-12-12 — Bind post-boot media verification to the last archive
+
+49022113228 verified both activations, 59 seconds for the second signed
+lab step, preserved data and rejected replay. After reboot the media
+probe stopped before originating the synthetic call because it still
+required the first target. Cross-check the final expected commit in
+both the boot harness and the separate media probe. Keep the isolated
+guest, source and tone checks mandatory. Run the full scenario again
+before staging unsigned assets.
