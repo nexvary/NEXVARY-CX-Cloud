@@ -1293,3 +1293,17 @@ removal and plan drift after download. Release verification retries only failed
 Docker image pulls. The isolated Debian results, tested archive provenance and
 production boundaries are recorded in the acceptance log.
 [Debian base-profile evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#debian-base-profile-admission)
+
+## 2026-12-12 — Public Debian base-profile prerelease rehearsal
+
+Published `1.0.0-rc.3a16dec` from `3a16decf6a8044c45d12191536f565482bd17df1`
+and verified the four public assets on the isolated Debian 13.8 guest. The
+base-profile installation finished after a checkpoint retry following a
+lab-only proxy trust correction. The guest rebooted and passed service,
+HTTPS, owner login and MFA, and internal SIP, bidirectional RTP and CDR
+checks. The operator's repeated install kept the same password hash and
+did not display a credential. Gateway and external carrier checks were
+deferred by the owner. Stable publication and production installation
+commands remain gated.
+[Public prerelease](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/1.0.0-rc.3a16dec)
+· [Measured test evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#public-base-profile-rehearsal-at-3a16dec)

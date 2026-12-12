@@ -673,3 +673,54 @@ The owner deferred the gateway and external carrier tests to a separate
 manual run after installation. No external call or provider credential was
 used in this rehearsal. Public stable `1.0.0` and production install commands
 remain gated.
+
+### Full installation through the saved checkpoint
+
+The signed APT dependency stage installed 222 new packages with zero upgrades
+or removals. The installed Nginx, PHP-FPM, PostgreSQL and Redis package versions
+matched the starting inventory. PostgreSQL listened on `127.0.0.1:5432` and
+`[::1]:5432`, with a root-owned `0600` copy of the preceding configuration.
+FreeSWITCH 1.10.11 built from source. Its service, authenticated ESL on
+`127.0.0.1:8021`, `mod_sofia` and `mod_event_socket` passed installer checks.
+
+The process stopped at checkpoint 4 when `npm ci` rejected the lab egress
+proxy's certificate with `SELF_SIGNED_CERT_IN_CHAIN`. The system trusted the
+proxy and Node used a separate trust store. The lab retry set
+`NODE_EXTRA_CA_CERTS` to the system CA bundle and preserved it through lab
+`sudo`. A registry request as the application user passed with `strict-ssl`
+still enabled. The same verified public bootstrap archive and CLI options
+then resumed from checkpoint 4. The installer built the frontend, ran the
+migrations, configured Nginx and workers, and exited zero after verification.
+No installer code or package bytes changed between these runs.
+
+The HTTPS rehearsal used `--https=existing-cert` with an isolated CA and test
+hostname. A strict Python client caught a missing key-usage extension on the
+first lab CA. The lab CA and leaf certificate were reissued with the required
+extensions. Strict hostname and chain verification then passed with TLS 1.3.
+The generated `nexvary.com` password authenticated to the MFA step over that
+connection. The restricted terminal capture counted one delivery after
+verification and found no plaintext credential in the checked journals or
+application and installer logs. A repeat of the same install command exited
+zero without delivering a password and kept the same owner password hash.
+
+After a guest reboot and a changed boot ID, `nexvary --verify` passed for
+the same installed revision. Nginx, PHP-FPM, PostgreSQL, Redis, FreeSWITCH,
+the queue worker and the scheduler timer were active. HTTPS health, the PHP
+socket, PostgreSQL connection and migrations, authenticated ESL and internal
+Sofia passed. The owner completed MFA and opened the dashboard over verified
+HTTPS. Profile and API checks preserved `nexvary.com`, and the post-reboot
+log scan found no plaintext owner password. This proves the lab CA and
+existing-certificate path. Public ACME issuance for `cx.erthi.org` remains
+outside this result.
+
+### Internal voice after reboot
+
+SIPp registered two synthetic extensions (`1001` and `1002`) using SIP Digest
+against the installed FreeSWITCH. A bridged lab call increased inbound and
+outbound RTP counters on both legs by 133/135 and 143/140 packets. The
+application stored a billable CDR for the matching switch UUID and synthetic
+tenant `ci-tenant-a`, with seven billable seconds. Gateway configuration and
+external carrier/media tests stayed deferred at the owner's direction. This
+qualifies the resumed installation and internal voice path on the isolated
+guest. Production admission, the deferred tests and stable publication
+remain open.
