@@ -136,6 +136,7 @@ export function UpdateCenter({ locale, initial, source }: { locale: UpdateLocale
     setBusy(false);
   }
 
+  const actions = source?.run ? ['install', 'rollback'] as const : [];
   return <div className="nx-update-center">
     <NxCard className="nx-template-card">
       <div className="nx-chart-header"><h2><Icon name="package" size={20} /> {t.title}</h2>{source?.mode === 'example' && <StatusBadge>{t.sample}</StatusBadge>}</div>
@@ -150,7 +151,7 @@ export function UpdateCenter({ locale, initial, source }: { locale: UpdateLocale
           {releaseChannels.map((entry) => <option key={entry} value={entry}>{t[entry]}</option>)}
         </select></label>
         <Button onClick={() => void check()} loading={checking} loadingLabel={t.checking} disabled={busy || !source}><Icon name="search" size={16} /> {t.check}</Button>
-        {source?.run && (['install', 'rollback'] as const).map((action) => <ConfirmAction key={action} trigger={t[action]}
+        {actions.map((action) => <ConfirmAction key={action} trigger={t[action]}
           title={action === 'install' ? t.installPrompt : t.rollbackPrompt} description={t.approval}
           cancel={t.cancel} confirm={t[action]} disabled={busy || channel !== report.channel || !source?.run ||
             !source.permittedActions?.has(action) || (action === 'install' && !report.available) || (action === 'rollback' && !report.rollbackAvailable)}
