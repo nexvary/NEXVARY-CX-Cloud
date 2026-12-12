@@ -8,6 +8,49 @@ Start with the [current V1 execution record](docs/engineering/V1-FINAL-EXECUTION
 - Keep the repository public and PR #10 open and draft. Commit cohesive batches to `feature/cx-engineering-integration`, push without force and confirm the remote SHA and checks. Review staged changes and artifact contents before publication. Preserve historical documentation and keep protected incident material, call records, raw logs, archives and secrets in approved restricted storage.
 - Keep G0.0 closed for the known demo unless new evidence warrants reopening. Use test signing for internal rehearsal. Public releases, production changes and paid resources require owner approval.
 
+## Fast two-command installation before stable 1.0.0
+
+Prioritize this work for the next installer milestone. The initial planning
+estimate is 6–9 engineering days, subject to build, signing and test results.
+Keep development isolated from any installation already running on a customer
+server. Treat the following as acceptance criteria for stable 1.0.0.
+
+- Build FreeSWITCH and its pinned native dependencies in GitHub Actions for
+  each supported Debian release on amd64. Build the production frontend in CI
+  before publication. Never fall back to compiling FreeSWITCH or building
+  frontend assets on the customer's server.
+- Ship versioned, signed Debian packages and a manifest binding the release
+  commit to the exact assets and SHA-256 digests. Verify signatures against
+  a trusted key and reject tampering before activation. Keep signing keys
+  outside the repository, artifacts and logs.
+- Keep exactly two operator commands in PuTTY. The first downloads a pinned
+  GitHub release bootstrap and verifies its SHA-256 before execution. The
+  second runs `sudo nexvary install` with the domain, TLS and any required
+  profile. Preserve strict defaults and explicit `--profile=debian-base`.
+- Publish minimum requirements alongside the commands. Before installation
+  changes, display required and detected OS, architecture, systemd, vCPUs,
+  effective RAM including cgroup limits, free disk, service and port conflicts,
+  DNS and TLS prerequisites. Explain any blocker and how to resolve it.
+  Keep minimum installation requirements separate from tested call capacity.
+- Show the current stage, progress percentage and estimated time remaining.
+  Base estimates on measured runs and indicate when an estimate is unavailable.
+- Keep the installer running independently of SSH. Test disconnect and
+  reconnect, concurrent invocation rejection and safe resume after failure.
+  Preserve completed work and the fixed `nexvary.com` login. Deliver the
+  random owner password once after success, including after a disconnect,
+  without logging it or resetting it on retry.
+
+Target **5–15 minutes end to end** on 2 vCPUs and 2 GiB RAM.
+Measure from bootstrap download through successful service, application
+and HTTPS checks, excluding only operator delay between commands. Include
+downloads and report network conditions. Faster successful runs qualify.
+Test the exact published candidate on clean Debian 12 and Debian 13.8 amd64
+systemd VMs and on the supported preinstalled Debian base profile. Verify
+health after reboot. Record the commit, asset hashes, resources, stage times,
+total elapsed time and failures in the [Debian acceptance record](docs/engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md)
+and summarize results in the [development log](docs/DEVELOPMENT-LOG.md).
+Do not claim this target is met or release stable until the evidence supports it.
+
 ## Permanent autonomous execution policy
 
 Make routine engineering decisions within the approved scope. Continue through independent implementation, integration and verification work when an individual tool, environment or acceptance check is unavailable. Use authorized alternatives before escalating.
