@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/native-packages.yml
       - scripts/native/**
+      - install-cx.sh
+      - installer/install-worker.sh
+      - installer/lib/install-session.sh
+      - installer/tests/test-install-session.sh
       - installer/lib/native-*.sh
       - installer/tests/test-native-packages.sh
       - installer/nexvary-bootstrap.sh
@@ -18,6 +22,17 @@ on:
 permissions:
   contents: read
 jobs:
+  session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash installer/tests/test-fresh-progress.sh
+      - run: bash installer/tests/test-native-owner.sh
+      - name: Disconnect and reconnect to a synthetic systemd job on a disposable runner
+        run: sudo env NX_DISPOSABLE_DEBIAN_GUEST=yes bash installer/tests/test-install-session.sh
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

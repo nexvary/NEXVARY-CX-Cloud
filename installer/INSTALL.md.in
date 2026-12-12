@@ -24,6 +24,16 @@ them. Both require an unchanged plan that preserves installed package versions.
 Admission rejects existing shared web, PBX and database services or configuration
 by default, and requires a resolvable hostname.
 
+The packaged rehearsal contains suite-specific signed Debian payloads and a
+prebuilt frontend. Missing or invalid payloads stop fresh setup. The older
+script-only bundle is insufficient for installation. Test keys are restricted
+to isolated rehearsals.
+
+Keep the second command and all options unchanged. If SSH disconnects, repeat
+that command to attach to the running systemd job or verify a completed run.
+Only one operator terminal can attach. The initial password goes to the
+interactive terminal after successful verification. Save it immediately.
+
 Use a private lab URL and name pending approval. Set `NEXVARY_BOOTSTRAP_SHA256`
 from the independently trusted lab build record.
 

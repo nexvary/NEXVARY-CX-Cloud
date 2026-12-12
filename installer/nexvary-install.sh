@@ -200,6 +200,8 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   source "${INSTALLER_LIB}/systemd.sh"
   # shellcheck source=installer/lib/native-packages.sh
   source "$INSTALLER_LIB/native-packages.sh"
+  # shellcheck source=installer/lib/install-session.sh
+  source "$INSTALLER_LIB/install-session.sh"
   nx_fresh_summary
   nx_fresh_admit "$NX_RELEASE_COMMIT" precheck
   if (( NX_FRESH_STEP != 8 )); then
@@ -217,14 +219,14 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
     fi
   fi
   if (( NX_FRESH_STEP != 8 )) || [[ -e "$NX_FRESH_DIR/owner-password.pending" ]]; then
-    nx_fresh_open_owner_terminal
+    if ! nx_install_worker; then nx_fresh_open_owner_terminal; fi
   fi
   nx_fresh_admit "$NX_RELEASE_COMMIT"
   nx_ok "stage=preflight result=completed services_and_ports=admitted elapsed_seconds=$SECONDS"
   if (( NX_FRESH_STEP == 8 )); then
     NX_STAGE=verification
     nx_fresh_verify
-    nx_fresh_display_owner
+    if ! nx_install_worker; then nx_fresh_display_owner; fi
     nx_ok "This release is already installed on the requested domain."
     exit 0
   fi
@@ -237,7 +239,7 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   nx_fresh_phase 7 verification nx_fresh_finalize "$NX_RELEASE_COMMIT"
   nx_done "Installation complete. Log: $INSTALLER_LOG"
   nx_info "Sign in at https://$NX_DOMAIN/login and enroll MFA."
-  nx_fresh_display_owner
+  if ! nx_install_worker; then nx_fresh_display_owner; fi
   exit 0
 fi
 

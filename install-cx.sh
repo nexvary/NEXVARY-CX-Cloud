@@ -301,6 +301,21 @@ fi
 if [[ "$operation" == verify ]]; then nx_op_verify "$ca"; exit; fi
 
 install -d -o root -g root -m 0750 /run/nexvary
+if [[ "$operation" == install ]]; then
+  install_args=(--fresh-only "--domain=$domain" "--https=$tls")
+  if [[ -v options[profile] ]]; then install_args+=("--profile=${options[profile]}"); fi
+  if [[ -v options[certbot-email] ]]; then install_args+=("--certbot-email=${options[certbot-email]}"); fi
+  if [[ -f "$directory/installer/native-key.sha256" ]]; then
+    # shellcheck source=installer/lib/ui.sh
+    source "$directory/installer/lib/ui.sh"
+    # shellcheck source=installer/lib/fresh.sh
+    source "$directory/installer/lib/fresh.sh"
+    # shellcheck source=installer/lib/install-session.sh
+    source "$directory/installer/lib/install-session.sh"
+    nx_install_attach "$directory" "$release" "${install_args[@]}"
+    exit 0
+  fi
+fi
 exec 7>>/run/nexvary/operations.lock
 flock -n 7 || fail 'A unified installer operation is active.'
 if [[ "$operation" =~ ^(repair|backup|rollback)$ ]]; then
@@ -316,9 +331,6 @@ unset NX_APP_DIR NX_APP_USER NX_RELEASE_COMMIT NX_INSTALL_REF NX_DOMAIN NX_HTTPS
   NX_FS_SKIP NX_CERTBOT_EMAIL NX_YES NX_EXISTING_APP_DIR NX_FRESH_PROFILE
 case "$operation" in
   install)
-    install_args=(--fresh-only "--domain=$domain" "--https=$tls")
-    if [[ -v options[profile] ]]; then install_args+=("--profile=${options[profile]}"); fi
-    if [[ -v options[certbot-email] ]]; then install_args+=("--certbot-email=${options[certbot-email]}"); fi
     exec bash "$directory/INSTALL-NEXVARY.sh" "${install_args[@]}" ;;
   upgrade) exec bash "$directory/UPDATE-NEXVARY.sh" "${update_args[@]}" ;;
   backup) exec bash "$directory/installer/nexvary-backup.sh" "${options[recovery-key]}" "$output" ;;
