@@ -165,3 +165,66 @@ it('applies the owner-configured idle limit to tracked browser devices', functio
     ]);
     $this->withSession(['platform_browser_session' => $device])->getJson('/profile')->assertUnauthorized();
 });
+
+it('keeps SMTP validation on the email page and only reuses a secret on the same endpoint', function () {
+    config(['nexvary.smtp_admin_hosts' => 'smtp.example.test']);
+    [$owner, $code] = fieldOwner();
+    $input = ['host' => 'smtp.example.test', 'port' => 465, 'encryption' => 'smtps',
+        'username' => 'owner', 'from_name' => 'Office', 'from_address' => 'office@example.test',
+        'password' => 'field-example-owner-password', 'code' => $code];
+    $this->actingAs($owner)->from('/')->put('/email', $input)->assertRedirect('/email')
+        ->assertSessionHasErrors('smtp_password');
+    expect(ManagedSmtp::read())->toBeNull();
+    $this->put('/email', $input + ['smtp_password' => 'synthetic-only'])->assertSessionHasNoErrors();
+    $this->put('/email', $input)->assertSessionHasNoErrors();
+    $this->putJson('/email', array_replace($input, ['port' => 587, 'encryption' => 'starttls']))
+        ->assertUnprocessable()->assertJsonValidationErrors('smtp_password');
+    expect(ManagedSmtp::read()['smtp_password'])->toBe('synthetic-only');
+});
+
+it('verifies an independent native notification address and ignores recipient injection during tests', function () {
+    [$owner, $code] = fieldOwner();
+    DB::table('users')->where('id', $owner->id)->update(['uses_native_owner_login' => true, 'email' => null]);
+    $owner->refresh();
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.test', 'mail.from.address' => 'office@example.test']);
+    $pin = null;
+    \Illuminate\Support\Facades\Mail::shouldReceive('raw')->twice()->andReturnUsing(function ($body, $builder) use (&$pin) {
+        $message = new \Illuminate\Mail\Message(new \Symfony\Component\Mime\Email);
+        $builder($message);
+        expect($message->getSymfonyMessage()->getTo()[0]->getAddress())->toBe('verified@example.test');
+        if (preg_match('/[0-9]{8}/', $body, $matches)) {
+            $pin = $matches[0];
+        }
+
+        return new stdClass;
+    });
+    $credentials = ['password' => 'field-example-owner-password', 'code' => $code];
+    $this->actingAs($owner)->post('/email/mailbox', $credentials + ['address' => 'verified@example.test'])
+        ->assertRedirect('/email')->assertSessionHasNoErrors();
+    expect($pin)->not->toBeNull();
+    $this->from('/')->post('/email/mailbox', ['pin' => '00000000'])->assertRedirect('/email')->assertSessionHasErrors('pin');
+    expect(\App\Services\Mail\OwnerMailbox::recipient($owner))->toBeNull();
+    $this->post('/email/mailbox', ['pin' => $pin])->assertRedirect('/email')->assertSessionHasNoErrors();
+    $this->postJson('/email/mailbox', ['pin' => $pin])->assertUnprocessable();
+    $this->post('/email/test', $credentials + ['recipient' => 'other@example.test'])->assertSessionHas('success');
+    expect($owner->fresh()->email)->toBeNull()->and($owner->fresh()->nativeOwnerLogin())->toBe('nexvary.com');
+});
+
+it('refreshes managed mail workers and rejects incomplete legacy credentials', function () {
+    config(['nexvary.smtp_admin_hosts' => 'smtp.example.test']);
+    $input = ['host' => 'smtp.example.test', 'port' => 465, 'encryption' => 'smtps',
+        'username' => 'owner', 'from_name' => 'Office', 'from_address' => 'office@example.test', 'reply_to' => null];
+    ManagedSmtp::store($input + ['smtp_password' => null]);
+    ManagedSmtp::apply();
+    expect(ManagedSmtp::deliveryTransportConfigured())->toBeFalse();
+    ManagedSmtp::store($input + ['smtp_password' => 'test-credential']);
+    ManagedSmtp::apply();
+    $old = app('mail.manager')->mailer('smtp');
+    ManagedSmtp::store($input + ['smtp_password' => 'new-test-credential']);
+    ManagedSmtp::apply();
+    expect(app('mail.manager')->mailer('smtp'))->not->toBe($old);
+    expect(config('mail.mailers.smtp.password'))->toBe('new-test-credential');
+    config(['nexvary.smtp_admin_hosts' => '']);
+    ManagedSmtp::apply();
+    expect(ManagedSmtp::deliveryTransportConfigured())->toBeFalse();
+});

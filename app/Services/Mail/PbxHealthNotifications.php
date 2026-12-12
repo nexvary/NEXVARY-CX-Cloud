@@ -3,7 +3,6 @@
 namespace App\Services\Mail;
 
 use App\Models\User;
-use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Cache;
@@ -37,7 +36,7 @@ final class PbxHealthNotifications
 
     public function dispatch(PbxServiceMonitor $monitor): void
     {
-        if (!PbxMode::fusionPbx() || !ManagedSmtp::deliveryTransportConfigured()) {
+        if (!ManagedSmtp::deliveryTransportConfigured()) {
             return;
         }
         Cache::store('file')->lock('nexvary:pbx-health-email', 120)->get(function () use ($monitor) {
@@ -46,7 +45,8 @@ final class PbxHealthNotifications
                 return;
             }
             $owner = User::query()->where('active', true)->find($preferences['owner']);
-            if (!$owner?->isSystemOwner() || !filter_var($owner->email, FILTER_VALIDATE_EMAIL)) {
+            $recipient = $owner ? OwnerMailbox::recipient($owner) : null;
+            if (!$recipient) {
                 return;
             }
 
@@ -87,7 +87,7 @@ final class PbxHealthNotifications
                 $entry['next'] = $now->timestamp + 60 * 2 ** $entry['attempts'];
                 self::write(self::OUTBOX, $outbox);
                 try {
-                    $entry['sent'] = $this->send($owner, $key, $entry);
+                    $entry['sent'] = $this->send($owner, $recipient, $key, $entry);
                 } catch (TransportExceptionInterface) {
                     // SMTP transcripts may include private addresses or credentials.
                 }
@@ -97,7 +97,7 @@ final class PbxHealthNotifications
         });
     }
 
-    private function send(User $owner, string $key, array $entry): bool
+    private function send(User $owner, string $recipient, string $key, array $entry): bool
     {
         $arabic = $owner->locale === 'ar';
         $recovered = $entry['type'] === 'recoveries';
@@ -105,8 +105,8 @@ final class PbxHealthNotifications
             ? ($recovered ? 'استعادت خدمة PBX عملها' : 'انقطاع خدمة PBX')
             : ($recovered ? 'PBX service recovered' : 'PBX service outage');
 
-        return Mail::raw($subject."\n".$entry['service']."\n".$entry['timestamp'], function (Message $message) use ($owner, $subject, $key) {
-            $message->to($owner->email)->subject($subject);
+        return Mail::raw($subject."\n".$entry['service']."\n".$entry['timestamp'], function (Message $message) use ($recipient, $subject, $key) {
+            $message->to($recipient)->subject($subject);
             $message->getSymfonyMessage()->getHeaders()->addIdHeader('Message-ID', $key.'@alerts.nexvary.invalid');
         }) !== null;
     }

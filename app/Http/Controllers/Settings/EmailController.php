@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Mail\ManagedSmtp;
 use App\Services\Mail\PbxHealthNotifications;
 use App\Services\PBX\FraudAlertDelivery;
-use App\Services\PBX\PbxMode;
+use App\Services\Mail\OwnerMailbox;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
@@ -29,8 +29,9 @@ class EmailController extends Controller
         $owner = $request->user()->isSystemOwner();
 
         $settings = $owner ? ManagedSmtp::read() : null;
+        $hasSecret = filled($settings['smtp_password'] ?? null);
         unset($settings['smtp_password']);
-        $preferences = $owner && PbxMode::fusionPbx() ? PbxHealthNotifications::preference() : null;
+        $preferences = $owner && OwnerMailbox::recipient($request->user()) ? PbxHealthNotifications::preference() : null;
         if ($preferences !== null) {
             $preferences = ['outages' => (bool) ($preferences['outages'] ?? false),
                 'recoveries' => (bool) ($preferences['recoveries'] ?? false),
@@ -42,6 +43,10 @@ class EmailController extends Controller
             'canTest' => $owner,
             'allowedHosts' => $owner ? ManagedSmtp::hosts() : [],
             'settings' => $settings,
+            'hasSecret' => $hasSecret,
+            'pendingAddress' => $owner ? $request->session()->get('mailbox-confirmation.'.$request->user()->id.'.address') : null,
+            'nativeOwner' => $owner && $request->user()->nativeOwnerLogin() !== null,
+            'recipient' => $owner ? OwnerMailbox::recipient($request->user()) : null,
             'pbxNotifications' => $preferences,
             'attempts' => $owner ? DB::table('audit_logs')->whereNull('tenant_id')
                 ->whereIn('action', [
@@ -60,7 +65,7 @@ class EmailController extends Controller
             'host' => ['required', Rule::in(ManagedSmtp::hosts())],
             'port' => ['required', 'integer', 'between:1,65535'],
             'encryption' => ['required', 'in:starttls,smtps'],
-            'username' => ['nullable', 'string', 'max:254'],
+            'username' => ['nullable', 'required_with:smtp_password', 'string', 'max:254'],
             'smtp_password' => ['nullable', 'string', 'max:1024'],
             'from_address' => ['required', 'email', 'max:254'],
             'from_name' => ['required', 'string', 'max:120'],
@@ -73,21 +78,29 @@ class EmailController extends Controller
         $data += ['username' => null, 'smtp_password' => null, 'reply_to' => null];
         $previous = ManagedSmtp::read();
         if (blank($data['smtp_password']) && $previous && $previous['host'] === $data['host']
+            && (int) $previous['port'] === (int) $data['port'] && $previous['encryption'] === $data['encryption']
             && $previous['username'] === $data['username']) {
             $data['smtp_password'] = $previous['smtp_password'];
         }
 
+        if (filled($data['username']) && blank($data['smtp_password'])) {
+            throw ValidationException::withMessages(['smtp_password' => $request->user()->locale === 'ar'
+                ? 'أعد إدخال كلمة مرور SMTP لهذا الحساب والخادم والمنفذ.'
+                : 'Re-enter the SMTP password for this account and endpoint.']);
+        }
         DB::transaction(function () use ($request, $data) {
             ManagedSmtp::store($data);
             $this->audit($request, 'email.configured');
         });
 
-        return redirect()->route('email');
+        return redirect()->route('email')->with('success', $request->user()->locale === 'ar'
+            ? 'حُفظت الإعدادات. اختبر الاتصال ثم أرسل رسالة اختبار.'
+            : 'Settings saved. Check the connection and send a test message.');
     }
 
     public function notifications(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->isSystemOwner() && PbxMode::fusionPbx(), 403);
+        abort_unless(OwnerMailbox::recipient($request->user()) !== null, 403);
         $data = $request->validate([
             'outages' => ['required', 'boolean'],
             'recoveries' => ['required', 'boolean'],
@@ -128,7 +141,7 @@ class EmailController extends Controller
                 ? ($arabic ? 'نجح الاتصال بخادم SMTP.' : 'SMTP connection succeeded.')
                 : ($arabic ? 'أخفق الاتصال بخادم SMTP.' : 'SMTP connection failed.'));
         }
-        $recipient = $request->user()->email;
+        $recipient = OwnerMailbox::recipient($request->user());
         if (blank($recipient)) {
             return redirect()->route('email')->with('error', $arabic
                 ? 'يتطلب إرسال رسالة اختبار عنوان بريد إلكتروني لحسابك.'
@@ -152,6 +165,50 @@ class EmailController extends Controller
             : ($arabic ? 'لم يقبل خادم SMTP رسالة الاختبار.' : 'SMTP did not accept the test message.'));
     }
 
+    public function mailbox(Request $request): RedirectResponse
+    {
+        $owner = $request->user();
+        abort_unless($owner->nativeOwnerLogin() !== null, 403);
+        abort_unless($this->configured(), 409);
+        $arabic = $owner->locale === 'ar';
+        $key = 'mailbox-confirmation.'.$owner->id;
+        if ($request->filled('pin')) {
+            $data = $request->validate(['pin' => ['required', 'digits:8']]);
+            $pending = $request->session()->get($key);
+            if (!$pending || $pending['expires'] <= time()
+                || !hash_equals($pending['digest'], hash_hmac('sha256', $data['pin'], config('app.key')))) {
+                throw ValidationException::withMessages(['pin' => $arabic ? 'الرمز غير صالح أو انتهت صلاحيته.' : 'Invalid or expired code.']);
+            }
+            $request->session()->forget($key);
+            DB::transaction(function () use ($request, $owner, $pending) {
+                OwnerMailbox::confirm($owner, $pending['address']);
+                $this->audit($request, 'email.recipient.confirmed');
+            });
+
+            return to_route('email')->with('success', $arabic ? 'تم تأكيد بريد الإشعارات.' : 'Notification address verified.');
+        }
+
+        $data = $request->validate(['address' => ['required', 'email:rfc', 'max:254'],
+            'password' => ['required', 'current_password'], 'code' => ['required', 'digits:6']]);
+        $this->verifyAuthenticator($request, $data['code']);
+        $request->session()->forget($key);
+        $pin = (string) random_int(10000000, 99999999);
+        try {
+            $sent = Mail::raw($arabic ? "رمز تأكيد بريد الإشعارات صالح لعشر دقائق $pin" : "Your verification code is $pin. It expires in ten minutes.",
+                fn (Message $message) => $message->to($data['address'])->subject('NEXVARY CX Cloud')) !== null;
+        } catch (TransportExceptionInterface) {
+            $sent = false;
+        }
+        $this->audit($request, $sent ? 'email.recipient.requested' : 'email.recipient.failed');
+        if (!$sent) {
+            return to_route('email')->with('error', $arabic ? 'تعذر إرسال رمز التأكيد.' : 'Unable to send verification code.');
+        }
+        $request->session()->put($key, ['address' => $data['address'], 'expires' => time() + 600,
+            'digest' => hash_hmac('sha256', $pin, config('app.key'))]);
+
+        return to_route('email')->with('success', $arabic ? 'أدخل الرمز من بريدك خلال عشر دقائق.' : 'Enter the code from your inbox within ten minutes.');
+    }
+
     private function verifyAuthenticator(Request $request, string $code): void
     {
         $user = $request->user();
@@ -173,6 +230,7 @@ class EmailController extends Controller
     {
         return config('mail.default') === 'smtp'
             && filled(config('mail.mailers.smtp.host'))
+            && (blank(config('mail.mailers.smtp.username')) || filled(config('mail.mailers.smtp.password')))
             && filter_var(config('mail.from.address'), FILTER_VALIDATE_EMAIL) !== false;
     }
 }

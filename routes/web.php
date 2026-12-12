@@ -306,6 +306,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::get('/email', [EmailController::class, 'index'])->middleware('nexvary.admin')->name('email');
     Route::put('/email', [EmailController::class, 'configure'])->middleware(['nexvary.admin', 'throttle:4,1,owner-email-config:'])->name('email.configure');
     Route::put('/email/notifications', [EmailController::class, 'notifications'])->middleware(['nexvary.admin', 'throttle:4,1,owner-pbx-notifications:'])->name('email.notifications');
+    Route::post('/email/mailbox', [EmailController::class, 'mailbox'])->middleware(['nexvary.admin', 'throttle:5,1,owner-mailbox:'])->name('email.mailbox');
     Route::post('/email/test', [EmailController::class, 'test'])->middleware(['nexvary.admin', 'throttle:3,1,owner-email-test:'])->name('email.test');
 
     // ── SMS ───────────────────────────────────────────────────────────────

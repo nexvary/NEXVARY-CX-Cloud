@@ -12,11 +12,15 @@ type SmtpSettings = {
     reply_to: string | null;
 };
 
-export default function EmailSettings({ configured, canTest, attempts, allowedHosts, settings, pbxNotifications }: {
+export default function EmailSettings({ configured, canTest, attempts, allowedHosts, settings, hasSecret, nativeOwner, recipient, pendingAddress, pbxNotifications }: {
     configured: boolean;
     canTest: boolean;
     allowedHosts: string[];
     settings: SmtpSettings | null;
+    hasSecret: boolean;
+    nativeOwner: boolean;
+    recipient: string | null;
+    pendingAddress: string | null;
     pbxNotifications: { outages: boolean; recoveries: boolean; security: boolean } | null;
     attempts: { id: string; action: string; created_at: string }[];
 }) {
@@ -45,6 +49,11 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
         password: '',
         code: '',
     });
+    const mailbox = useForm({ address: '', password: '', code: '' });
+    const confirmation = useForm({ pin: '' });
+    const needsSecret = Boolean(smtp.data.username.trim()) && (!hasSecret || settings?.host !== smtp.data.host
+        || Number(settings?.port) !== smtp.data.port || settings?.encryption !== smtp.data.encryption
+        || settings?.username !== smtp.data.username.trim());
     const notifications = useForm({
         outages: pbxNotifications?.outages ?? false, recoveries: pbxNotifications?.recoveries ?? false,
         security: pbxNotifications?.security ?? false,
@@ -71,8 +80,9 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                 <section className="nx-card p-5 space-y-3">
                     <h2 className="flex items-center gap-2 font-semibold"><ProductIcon name="email" size={20} />SMTP</h2>
                     <p>{configured
-                        ? (ar ? 'خدمة SMTP مهيأة لإشعارات NEXVARY.' : 'SMTP is configured for NEXVARY notifications.')
+                        ? (ar ? 'إعدادات SMTP متاحة. اختبر الاتصال والإرسال للتأكد.' : 'SMTP settings available. Test the connection and message submission.')
                         : (ar ? 'اضبط خدمة SMTP في إعدادات نشر NEXVARY لتفعيل إرسال البريد.' : 'Configure SMTP in the NEXVARY deployment to enable email delivery.')}</p>
+                    {recipient && <p>{ar ? 'بريد الإشعارات' : 'Notification address'} <bdi>{recipient}</bdi></p>}
                     {configured && canTest && (
                         <form className="space-y-3" onSubmit={event => {
                             event.preventDefault();
@@ -86,15 +96,46 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                                     value={form.data.password} onChange={event => form.setData('password', event.target.value)} />
                             </label>
                             {form.errors.password && <p role="alert">{form.errors.password}</p>}
-                            <button type="submit" value="send" className="nx-btn-primary" disabled={form.processing}>
-                                {ar ? 'أرسل رسالة اختبار إلى حسابي' : 'Send a test to my account'}
-                            </button>
+                            {recipient && <button type="submit" value="send" className="nx-btn-primary" disabled={form.processing}>
+                                {ar ? 'أرسل رسالة اختبار' : 'Send a test message'}
+                            </button>}
                             <button type="submit" value="connection" className="nx-btn-secondary ms-2" disabled={form.processing}>
                                 {ar ? 'اختبر الاتصال' : 'Test connection'}
                             </button>
                         </form>
                     )}
                 </section>
+                {nativeOwner && configured && <section className="nx-card p-5 space-y-3">
+                    <h2>{ar ? 'تأكيد بريد الإشعارات' : 'Verify notification address'}</h2>
+                    {pendingAddress && <form className="space-y-3" onSubmit={event => {
+                        event.preventDefault();
+                        confirmation.post('/email/mailbox', { preserveScroll: true, onFinish: () => confirmation.reset() });
+                    }}>
+                        <label>{ar ? 'أدخل الرمز المرسل إلى' : 'Enter the code sent to'} <bdi>{pendingAddress}</bdi>
+                            <input className="nx-input" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}"
+                                value={confirmation.data.pin} onChange={event => confirmation.setData('pin', event.target.value)} />
+                        </label>
+                        {confirmation.errors.pin && <p role="alert">{confirmation.errors.pin}</p>}
+                        <button className="nx-btn-primary" disabled={confirmation.processing}>{ar ? 'تأكيد' : 'Verify'}</button>
+                    </form>}
+                    <form className="space-y-3" onSubmit={event => {
+                        event.preventDefault();
+                        mailbox.post('/email/mailbox', { preserveScroll: true, onFinish: () => mailbox.reset('password', 'code') });
+                    }}>
+                        <label>{ar ? 'عنوان البريد' : 'Email address'}
+                            <input type="email" className="nx-input" required value={mailbox.data.address}
+                                onChange={event => mailbox.setData('address', event.target.value)} />
+                        </label>
+                        {mailbox.errors.address && <p role="alert">{mailbox.errors.address}</p>}
+                        {stepUpFields.map(([key, label, type]) => <label key={key}>{label}
+                            <input className="nx-input" required type={type} value={mailbox.data[key]}
+                                autoComplete={key === 'code' ? 'one-time-code' : 'current-password'}
+                                onChange={event => mailbox.setData(key, event.target.value)} />
+                            {mailbox.errors[key] && <p role="alert">{mailbox.errors[key]}</p>}
+                        </label>)}
+                        <button className="nx-btn-secondary" disabled={mailbox.processing}>{ar ? 'أرسل رمز التأكيد' : 'Send verification code'}</button>
+                    </form>
+                </section>}
                 {canTest && allowedHosts.length > 0 && <section className="nx-card p-5 space-y-3">
                     <h2 className="font-semibold">{ar ? 'إعدادات إرسال البريد' : 'Outgoing mail settings'}</h2>
                     <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
@@ -120,9 +161,11 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                         </label>
                         {fields.map(([key, label, type]) => <label key={key}>{label}
                             <input className="nx-input" type={type} value={smtp.data[key]}
-                                required={['from_name', 'from_address', 'password', 'code'].includes(key)}
+                                required={['from_name', 'from_address', 'password', 'code'].includes(key) || (key === 'smtp_password' && needsSecret)}
                                 autoComplete={key === 'code' ? 'one-time-code' : key === 'password' ? 'current-password' : 'off'}
                                 onChange={event => smtp.setData(key, event.target.value)} />
+                            {key === 'smtp_password' && needsSecret && <span className="text-sm">{ar
+                                ? 'مطلوبة. أعد إدخالها إذا فشلت المحاولة.' : 'Required. Re-enter after an unsuccessful save.'}</span>}
                             {smtp.errors[key] && <p role="alert">{smtp.errors[key]}</p>}
                         </label>)}
                         <button type="submit" className="nx-btn-primary sm:col-span-2" disabled={smtp.processing}>

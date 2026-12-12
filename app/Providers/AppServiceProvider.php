@@ -47,7 +47,19 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Installation::load();
-        \App\Services\Mail\ManagedSmtp::apply();
+        // ConfigCacheCommand boots a second console application. Never export decrypted SMTP data into it.
+        if (!$this->app->runningInConsole()) {
+            \App\Services\Mail\ManagedSmtp::apply();
+        } else {
+            $this->app['events']->listen(\Illuminate\Console\Events\CommandStarting::class, static function ($event) {
+                if (str_starts_with((string) $event->command, 'nexvary:')) {
+                    \App\Services\Mail\ManagedSmtp::apply();
+                }
+            });
+        }
+        $this->app['events']->listen(\Illuminate\Queue\Events\JobProcessing::class, static function () {
+            \App\Services\Mail\ManagedSmtp::apply();
+        });
         \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(
             fn (User $user, string $token) => rtrim(config('app.url'), '/').route(
                 'password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], absolute: false,

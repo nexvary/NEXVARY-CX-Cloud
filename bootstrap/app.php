@@ -24,10 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:sample-health')->everyMinute();
         if (PbxMode::fusionPbx()) {
             $schedule->command('nexvary:pbx:retry-managed-cdr')->everyMinute()->withoutOverlapping(3);
-            $schedule->call(static function () {
-                app(\App\Services\Mail\PbxHealthNotifications::class)->dispatch(app(\App\Services\PBX\PbxServiceMonitor::class));
-            })->name('nexvary:pbx:health-email')->everyMinute();
         }
+        $schedule->call(static function () {
+            app(\App\Services\Mail\PbxHealthNotifications::class)->dispatch(app(\App\Services\PBX\PbxServiceMonitor::class));
+        })->name('nexvary:pbx:health-email')->everyMinute();
         $schedule->command('nexvary:pbx:dispatch-fraud-alerts')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:recover-extension')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
@@ -60,7 +60,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->dontFlash(['sip_password', 'smtp_password', 'code']);
+        $exceptions->dontFlash(['sip_password', 'smtp_password', 'code', 'pin']);
+        $exceptions->renderable(function (\Illuminate\Validation\ValidationException $e, $request) {
+            if ($request->routeIs('email.*') && !$request->expectsJson()) {
+                $e->redirectTo(route('email'));
+            }
+        });
         $exceptions->renderable(function (\Illuminate\Auth\AuthenticationException $e, $request) {
             if ($request->expectsJson() || $request->header('X-Inertia')) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);

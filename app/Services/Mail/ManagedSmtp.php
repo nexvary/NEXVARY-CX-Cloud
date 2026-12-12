@@ -61,12 +61,19 @@ final class ManagedSmtp
     public static function apply(): void
     {
         $smtp = self::read();
+        if (config('mail.nexvary_managed')) {
+            // A worker must never reuse a previous submission's credentials after a failed reload.
+            app('mail.manager')->purge('smtp');
+            config(['mail.default' => 'unavailable', 'mail.mailers.smtp' => null]);
+        }
         if (!$smtp) {
             return;
         }
 
+        app('mail.manager')->purge('smtp');
         config([
-            'mail.default' => 'smtp',
+            'mail.nexvary_managed' => true,
+            'mail.default' => filled($smtp['username']) && blank($smtp['smtp_password']) ? 'unavailable' : 'smtp',
             'mail.mailers.smtp' => [
                 'transport' => 'smtp',
                 'scheme' => $smtp['encryption'] === 'smtps' ? 'smtps' : 'smtp',

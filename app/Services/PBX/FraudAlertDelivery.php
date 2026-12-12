@@ -17,11 +17,11 @@ final class FraudAlertDelivery
     public static function recipient(): ?string
     {
         $configured = config('nexvary.fraud_alert_recipient');
-        if (PbxMode::fusionPbx()) {
+        if (PbxMode::fusionPbx() || blank($configured)) {
             $preferences = PbxHealthNotifications::preference();
             if (array_key_exists('security', $preferences)) {
                 $owner = $preferences['security'] ? User::query()->where('active', true)->find($preferences['owner']) : null;
-                $configured = $owner?->isSystemOwner() ? $owner->email : null;
+                $configured = $owner ? \App\Services\Mail\OwnerMailbox::recipient($owner) : null;
             }
         }
 
