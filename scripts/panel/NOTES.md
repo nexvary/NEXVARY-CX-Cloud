@@ -19,3 +19,9 @@ Expect a web interruption for migration and health checks. No SIP profile
 restart. Code recovery preserves additive columns and current data.
 An older managed helper requires a reviewed helper refresh for explicit
 cross-schema panel rollback. Keep a tested encrypted recovery export.
+
+Optional per-organization Telnyx settings use encrypted server-side
+credentials and numeric sender lists. Review configured micro-USD
+estimates before sending. Unknown prices block policy-controlled sends.
+Existing global settings retain their previous price-unavailable mode.
+No provider sends or configuration changes occur during update.

@@ -776,7 +776,7 @@ it('estimates billable units without queuing, disclosing message text or accepti
     $this->actingAs($user);
     foreach ([
         ['A', 160, 'GSM-7', 160, 1], ['A', 161, 'GSM-7', 161, 2],
-        ['€', 81, 'GSM-7', 162, 2], ['س', 70, 'Unicode', 70, 1],
+        ['€', 81, 'GSM-7', 162, 2], ['€', 153, 'GSM-7', 306, 3], ['🌍', 67, 'Unicode', 134, 3], ['س', 70, 'Unicode', 70, 1],
         ['س', 71, 'Unicode', 71, 2], ["\u{1F30D}", 36, 'Unicode', 72, 2],
         ['س', 671, 'Unicode', 671, 11],
     ] as [$char, $count, $encoding, $units, $parts]) {
@@ -832,3 +832,98 @@ it('never resubmits an expired bound claim or a legacy uncertain queue item', fu
     expect($message->refresh()->status)->toBe('unconfirmed')->and($message->dispatch_due_at)->toBeNull();
     \Illuminate\Support\Facades\Http::assertNothingSent();
 })->with(['queued', 'sending']);
+
+function syntheticSmsPolicy(string $from, string $public): array
+{
+    return [
+        'api_key' => Str::random(40), 'profile' => (string) Str::uuid(), 'webhook' => base64_encode($public),
+        'senders' => [$from], 'monthly_usd_micros' => 10000, 'rates' => ['+1' => 9000, '+1202' => 5000],
+    ];
+}
+
+it('isolates encrypted profiles, enforces approved numbers and reserves the longest prefix quote once', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    [$other, $otherUser] = makeSmsAdmin();
+    $from = '+12025550110';
+    $otherFrom = '+12025550112';
+    seedDid($from, $tenant->id);
+    seedDid('+12025550111', $tenant->id);
+    seedDid($otherFrom, $other->id);
+    $policy = syntheticSmsPolicy($from, sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+    $otherPolicy = syntheticSmsPolicy($otherFrom, sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+    $account = \App\Services\SMS\TenantMessaging::class;
+    $account::store($tenant->id, $policy);
+    $account::store($other->id, $otherPolicy);
+    expect(DB::table('organization_settings')->where('group', 'sms')->pluck('value')->implode(''))
+        ->not->toContain($policy['api_key'])->not->toContain($otherPolicy['api_key']);
+    $http = \Illuminate\Support\Facades\Http::class;
+    $http::preventStrayRequests();
+    $http::fake(fn () => $http::response(['data' => ['id' => (string) Str::uuid()]], 200));
+    $this->actingAs($user)->get(route('sms.index'))->assertInertia(fn ($p) => $p->where('senders', [$from]))
+        ->assertDontSee($policy['api_key'])->assertDontSee($otherPolicy['api_key']);
+    $post = ['from' => $from, 'to' => '+12025550119', 'body' => str_repeat('س', 71), 'dispatch_id' => (string) Str::uuid()];
+    $this->postJson(route('sms.preview'), $post)->assertOk()->assertJson(['parts' => 2, 'usd_micros' => 10000, 'permitted' => true]);
+    $this->postJson(route('sms.preview'), ['from' => '+12025550111'] + $post)->assertForbidden();
+    $this->postJson(route('sms.preview'), ['to' => '+442079460123'] + $post)->assertJson(['permitted' => false, 'usd_micros' => null]);
+    $this->post(route('sms.compose'), ['to' => '+442079460123', 'confirmed_usd_micros' => 0] + $post)->assertSessionHasErrors('body');
+    $this->post(route('sms.compose'), ['confirmed_usd_micros' => 1] + $post)->assertSessionHasErrors('body');
+    $this->post(route('sms.compose'), $post)->assertSessionHasErrors('body');
+    $post['confirmed_usd_micros'] = 10000;
+    $this->post(route('sms.compose'), $post)->assertSessionHasNoErrors();
+    $this->post(route('sms.compose'), $post)->assertSessionHasNoErrors();
+    $this->post(route('sms.compose'), ['dispatch_id' => (string) Str::uuid()] + $post)->assertSessionHasErrors('body');
+    expect(DB::table('organization_settings')->where('key', 'like', 'sms.reserve.%')->sole()->value)->toBe('10000');
+    $this->actingAs($otherUser)->post(route('sms.compose'), ['from' => $otherFrom] + $post)->assertSessionHasNoErrors();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $http::assertSentCount(2);
+    foreach ([$policy, $otherPolicy] as $expected) {
+        $http::assertSent(fn ($req) => $req['from'] === $expected['senders'][0]
+            && $req['messaging_profile_id'] === $expected['profile'] && $req->hasHeader('Authorization', 'Bearer '.$expected['api_key']));
+    }
+});
+
+it('verifies tenant-bound webhook signatures and profiles for both directions', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $pair = sodium_crypto_sign_keypair();
+    $foreign = sodium_crypto_sign_keypair();
+    config(['nexvary.telnyx.webhook_public_key' => base64_encode(sodium_crypto_sign_publickey($foreign))]);
+    $from = '+12025550114';
+    $to = '+12025550115';
+    seedDid($from, $tenant->id);
+    $policy = syntheticSmsPolicy($from, sodium_crypto_sign_publickey($pair));
+    \App\Services\SMS\TenantMessaging::store($tenant->id, $policy);
+    $check = function (array $payload) use ($policy, $foreign, $pair) {
+        $payload['data']['payload']['messaging_profile_id'] = (string) Str::uuid();
+        postWebhook($this, buildWebhookRequest($payload, sodium_crypto_sign_secretkey($pair)))->assertForbidden();
+        $payload['data']['payload']['messaging_profile_id'] = $policy['profile'];
+        postWebhook($this, buildWebhookRequest($payload, sodium_crypto_sign_secretkey($foreign)))->assertForbidden();
+        $signed = buildWebhookRequest($payload, sodium_crypto_sign_secretkey($pair));
+        postWebhook($this, $signed)->assertOk();
+        postWebhook($this, $signed)->assertOk();
+    };
+    $check(inboundPayload($from, $to));
+    $thread = SmsConversation::forTenant($tenant->id)->sole();
+    $message = $thread->messages()->create(['direction' => 'outbound', 'body' => 'Fixture', 'status' => 'sent',
+        'telnyx_message_id' => (string) Str::uuid(), 'sent_by' => $user->id]);
+    $check(finalizedSmsPayload($message->telnyx_message_id, $to, 'delivered'));
+    expect($message->refresh()->status)->toBe('delivered')->and($thread->messages()->count())->toBe(2);
+});
+
+it('never falls back to global credentials after policy replacement or corruption', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+12025550118';
+    seedDid($from, $tenant->id);
+    $policy = syntheticSmsPolicy($from, sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+    $account = \App\Services\SMS\TenantMessaging::class;
+    $account::store($tenant->id, $policy);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(40))]);
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+12025550119',
+        'body' => 'Fixture', 'confirmed_usd_micros' => 5000])->assertSessionHasNoErrors();
+    $account::store($tenant->id, ['api_key' => Str::random(40)] + $policy);
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    expect(SmsMessage::query()->sole()->status)->toBe('unconfirmed');
+    DB::table('organization_settings')->where('type', 'encrypted')->where('group', 'sms')->update(['value' => 'invalid']);
+    $this->get(route('sms.index'))->assertInertia(fn ($page) => $page->where('telnyx_available', false)->where('senders', []));
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+});

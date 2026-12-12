@@ -25,7 +25,20 @@ final class SmsSegments
                 break;
             }
         }
-        $parts = $units <= ($gsm ? 160 : 70) ? (int) ($units > 0) : (int) ceil($units / ($gsm ? 153 : 67));
+        $parts = (int) ($units > 0);
+        if ($units > ($gsm ? 160 : 70)) {
+            // A GSM escape and a UTF-16 surrogate pair must fit inside one part.
+            $capacity = $gsm ? 153 : 67;
+            $used = 0;
+            foreach (mb_str_split($text, 1, 'UTF-8') as $char) {
+                $width = ($gsm ? str_contains(self::EXTENSION, $char) : mb_ord($char, 'UTF-8') > 0xffff) ? 2 : 1;
+                if ($used + $width > $capacity) {
+                    $parts++;
+                    $used = 0;
+                }
+                $used += $width;
+            }
+        }
 
         return ['encoding' => $gsm ? 'GSM-7' : 'Unicode', 'units' => $units, 'parts' => $parts, 'limit' => self::LIMIT];
     }

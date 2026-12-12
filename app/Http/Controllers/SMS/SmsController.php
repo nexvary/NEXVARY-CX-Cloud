@@ -9,6 +9,7 @@ use App\Models\SmsConversation;
 use App\Models\SmsMessage;
 use App\Services\SMS\SmsDispatchService;
 use App\Services\SMS\SmsSegments;
+use App\Services\SMS\TenantMessaging;
 use App\Services\Telnyx\TelnyxService;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -46,14 +47,17 @@ class SmsController extends Controller
 
     private function page(Request $request, string $tenantId, ?SmsConversation $conversation = null): Response
     {
-        $available = TelnyxService::configured();
+        $account = TenantMessaging::forTenant($tenantId);
+        $available = $account->configured();
 
         return Inertia::render('SMS/Index', [
             'conversations' => SmsConversation::forTenant($tenantId)->latest('last_message_at')->paginate(30),
             'active_conversation' => $conversation,
             'telnyx_available' => $available,
             'senders' => $available
-                ? $this->dispatch->sendableDids($request->user())->where('tenant_id', $tenantId)->orderBy('number')->pluck('number')->all()
+                ? $this->dispatch->sendableDids($request->user())->where('tenant_id', $tenantId)
+                    ->when($account->senders() !== null, fn ($query) => $query->whereIn('number', $account->senders()))
+                    ->orderBy('number')->pluck('number')->all()
                 : [],
         ]);
     }
@@ -65,13 +69,14 @@ class SmsController extends Controller
         $data = $request->validate([
             'body' => ['required', 'string', 'max:1600'],
             'dispatch_id' => ['nullable', 'uuid'],
+            'confirmed_usd_micros' => ['nullable', 'integer', 'min:0'],
         ]);
-        if (!TelnyxService::configured()) {
+        if (!TenantMessaging::forTenant($tenantId)->configured()) {
             return redirect()->back()->withErrors(['body' => __('operations.sms_unavailable')]);
         }
 
         $this->dispatch->enqueue($request->user(), $conversation->did_number, $conversation->contact_number,
-            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, $conversation);
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, $conversation, $data['confirmed_usd_micros'] ?? null);
 
         return redirect()->route('sms.show', $conversation);
     }
@@ -79,19 +84,24 @@ class SmsController extends Controller
     public function preview(Request $request): JsonResponse
     {
         $tenant = $this->tenantId($request);
+        $account = TenantMessaging::forTenant($tenant);
+        $this->normalizeDestination($request);
         $data = $request->validate([
             'from' => ['required', 'string', 'max:16'],
+            'to' => ['nullable', 'string', 'regex:/^\+[1-9]\d{7,14}$/D'],
             'body' => ['required', 'string', 'max:1600'],
         ]);
         abort_unless($this->dispatch->sendableDids($request->user())
             ->where('tenant_id', $tenant)->where('number', $data['from'])->exists(), 403);
 
-        return response()->json(SmsSegments::estimate($data['body']))->header('Cache-Control', 'no-store');
+        abort_if($account->senders() !== null && !in_array($data['from'], $account->senders(), true), 403);
+        $estimate = SmsSegments::estimate($data['body']);
+
+        return response()->json($estimate + $account->quote($data['to'] ?? '', $estimate['parts']))->header('Cache-Control', 'no-store');
     }
 
-    public function compose(Request $request): RedirectResponse
+    private function normalizeDestination(Request $request): void
     {
-        $tenantId = $this->tenantId($request);
         if (is_string($request->input('to'))) {
             $request->merge(['to' => strtr($request->input('to'), [
                 '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
@@ -100,18 +110,25 @@ class SmsController extends Controller
                 '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
             ])]);
         }
+    }
+
+    public function compose(Request $request): RedirectResponse
+    {
+        $tenantId = $this->tenantId($request);
+        $this->normalizeDestination($request);
         $data = $request->validate([
             'to' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
             'from' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
             'body' => ['required', 'string', 'max:1600'],
             'dispatch_id' => ['nullable', 'uuid'],
+            'confirmed_usd_micros' => ['nullable', 'integer', 'min:0'],
         ]);
-        if (!TelnyxService::configured()) {
+        if (!TenantMessaging::forTenant($tenantId)->configured()) {
             return redirect()->back()->withErrors(['body' => __('operations.sms_unavailable')]);
         }
 
         $conversation = $this->dispatch->enqueue($request->user(), $data['from'], $data['to'],
-            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId);
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, null, $data['confirmed_usd_micros'] ?? null);
 
         return redirect()->route('sms.show', $conversation);
     }
@@ -135,15 +152,32 @@ class SmsController extends Controller
     public function webhook(Request $request): HttpResponse
     {
         // ── 1. Fail closed: reject if no public key configured ────────────────
-        $publicKey = config('nexvary.telnyx.webhook_public_key');
+        // Unsigned routing hints select a candidate verification key only.
+        // Recheck ownership under lock before applying the authenticated event.
+        $hint = $request->json('data.payload');
+        $number = $hint['to'][0]['phone_number'] ?? null;
+        $id = $hint['id'] ?? null;
+        $tenant = null;
+        if ($request->json('data.event_type') === 'message.received') {
+            if (is_string($number) && strlen($number) <= 20) {
+                $tenant = DB::table('dids')->where('number', $number)->value('tenant_id');
+            }
+        } elseif (is_string($id) && strlen($id) <= 255) {
+            $tenant = DB::table('sms_messages')->join('sms_conversations', 'sms_conversations.id', '=', 'sms_messages.conversation_id')
+                ->where('sms_messages.telnyx_message_id', $id)->value('sms_conversations.tenant_id');
+        }
+        $account = $tenant === null ? null : TenantMessaging::forTenant($tenant);
+        $publicKey = $account?->webhook() ?? config('nexvary.telnyx.webhook_public_key');
         if (empty($publicKey)) {
-            Log::critical('Telnyx webhook rejected: webhook_public_key not configured. Configure it in nexvary.telnyx.webhook_public_key.');
+            Log::warning('Telnyx webhook rejected: no matching verification key.');
             return response('Webhook not configured', 403);
         }
 
         // ── 2. Verify Ed25519 signature ───────────────────────────────────────
         try {
-            if (!TelnyxService::verifyIncomingWebhook($request)) {
+            if (!TelnyxService::verifyIncomingWebhook($request, $publicKey)
+                || ($account?->senders() !== null && (($hint['messaging_profile_id'] ?? null) !== $account->profile()
+                    || ($request->json('data.event_type') === 'message.received' && !in_array($number, $account->senders(), true))))) {
                 Log::warning('Telnyx webhook rejected: invalid signature');
                 return response('Forbidden', 403);
             }
@@ -168,7 +202,7 @@ class SmsController extends Controller
         }
 
         try {
-            $processed = DB::transaction(function () use ($eventId, $eventType, $payload, $occurredAt): bool {
+            $processed = DB::transaction(function () use ($eventId, $eventType, $payload, $occurredAt, $tenant): bool {
                 $receipts = DB::table('telnyx_webhook_receipts');
                 if ($receipts->insertOrIgnore(['event_id' => $eventId, 'processed_at' => now()]) === 0
                     || SmsMessage::where('telnyx_event_id', $eventId)->exists()) {
@@ -176,11 +210,11 @@ class SmsController extends Controller
                 }
 
                 if ($eventType === 'message.received') {
-                    $this->handleInboundMessage($payload, $eventId, $occurredAt);
+                    $this->handleInboundMessage($payload, $eventId, $occurredAt, $tenant);
                     return true;
                 }
 
-                if (!$this->handleMessageStatus($payload, $eventType)) {
+                if (!$this->handleMessageStatus($payload, $eventType, $tenant)) {
                     // A fast callback can precede the outbound message commit. Let Telnyx retry it.
                     $receipts->where('event_id', $eventId)->delete();
                     return false;
@@ -198,7 +232,7 @@ class SmsController extends Controller
 
     // ── Private webhook handlers ──────────────────────────────────────────────
 
-    private function handleInboundMessage(array $payload, string $eventId, mixed $occurredAt): void
+    private function handleInboundMessage(array $payload, string $eventId, mixed $occurredAt, ?string $verifiedTenant): void
     {
         $from    = $payload['from']['phone_number'] ?? null;
         $to      = $payload['to'][0]['phone_number'] ?? null;
@@ -219,7 +253,7 @@ class SmsController extends Controller
             ->lockForUpdate()
             ->value('tenant_id');
 
-        if ($tenantId === null) {
+        if ($tenantId === null || $tenantId !== $verifiedTenant) {
             Log::warning('Telnyx webhook: inbound message has no assigned DID');
             return;
         }
@@ -255,7 +289,7 @@ class SmsController extends Controller
         $this->dispatch->applyConsent($conversation, $text, $occurredAt);
     }
 
-    private function handleMessageStatus(array $payload, string $eventType): bool
+    private function handleMessageStatus(array $payload, string $eventType, ?string $verifiedTenant): bool
     {
         $messageId = $payload['id'] ?? null;
         if (!is_string($messageId) || $messageId === '' || strlen($messageId) > 255) {
@@ -267,6 +301,9 @@ class SmsController extends Controller
             return $eventType !== 'message.finalized';
         }
 
+        if ($verifiedTenant === null || $message->conversation()->withoutGlobalScope(TenantScope::class)->value('tenant_id') !== $verifiedTenant) {
+            return false;
+        }
         if ($message->direction !== 'outbound') {
             return true;
         }

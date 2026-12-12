@@ -40,7 +40,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
   const [composing, setComposing] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
 
-  const { data, setData, post, processing, errors } = useForm({ body: '', dispatch_id: crypto.randomUUID() });
+  const { data, setData, post, processing, errors, transform } = useForm({ body: '', dispatch_id: crypto.randomUUID() });
   const compose = useForm({ from: senders[0] ?? '', to: '', body: '', dispatch_id: crypto.randomUUID() });
   const canCompose = telnyx_available && senders.length > 0;
   const canReply = active_conversation && !active_conversation.opted_out_at
@@ -58,7 +58,8 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
     if (canCompose && !compose.processing) setReview('new');
   }
 
-  function confirmNew() {
+  function confirmNew(price?: number) {
+    compose.transform(values => ({ ...values, confirmed_usd_micros: price }));
     setReview(null);
     compose.post('/sms/new', { onSuccess: () => {
       compose.setData({ from: compose.data.from, to: '', body: '', dispatch_id: crypto.randomUUID() });
@@ -71,7 +72,8 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
     if (active_conversation && canReply && !processing) setReview(active_conversation.id);
   };
 
-  const confirmReply = () => {
+  const confirmReply = (price?: number) => {
+    transform(values => ({ ...values, confirmed_usd_micros: price }));
     setReview(null);
     if (!active_conversation || review !== active_conversation.id || !canReply || processing) return;
     post(`/sms/${active_conversation.id}`, { onSuccess: () => setData({ body: '', dispatch_id: crypto.randomUUID() }) });
@@ -85,9 +87,9 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
     <AppLayout title={t('sms.title')}>
       <Head title={t('sms.title')} />
 
-      {review === 'new' && canCompose && <Review from={compose.data.from} to={compose.data.to}
+      {review === 'new' && canCompose && <Review key={JSON.stringify(compose.data)} from={compose.data.from} to={compose.data.to}
         body={compose.data.body} cancel={() => setReview(null)} confirm={confirmNew} />}
-      {active_conversation && review === active_conversation.id && canReply && <Review
+      {active_conversation && review === active_conversation.id && canReply && <Review key={active_conversation.id + data.body}
         from={active_conversation.did_number} to={active_conversation.contact_number} body={data.body}
         cancel={() => setReview(null)} confirm={confirmReply} />}
       <div className="nx-page-header flex items-center justify-between">
@@ -130,7 +132,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
             <textarea className="nx-input" required rows={4} maxLength={1600} value={compose.data.body}
               onChange={event => compose.setData('body', event.target.value)} />
           </label>
-          {compose.errors.body && <p role="alert" className="text-sm text-nx-secondary">{t(compose.errors.body === 'sms.rate_limited' ? 'sms.rate_limited' : 'sms.send_error')}</p>}
+          {compose.errors.body && <p role="alert" className="text-sm text-nx-secondary">{t(['sms.rate_limited', 'sms.policy_blocked'].includes(compose.errors.body) ? compose.errors.body : 'sms.send_error')}</p>}
           <div className="flex gap-2">
             <button type="submit" className="nx-btn-primary" disabled={compose.processing || !compose.data.body.trim()}>{t('sms.review')}</button>
             <button type="button" className="nx-btn-secondary" onClick={() => setComposing(false)}>{t('sms.cancel')}</button>
@@ -238,7 +240,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
               ))}
             </div>
             {active_conversation.opted_out_at && <p role="status" className="px-3 text-sm text-nx-secondary">{t('sms.opted_out')}</p>}
-            {errors.body && <p role="alert" className="px-3 text-sm text-nx-secondary">{t(errors.body === 'sms.rate_limited' ? 'sms.rate_limited' : 'sms.send_error')}</p>}
+            {errors.body && <p role="alert" className="px-3 text-sm text-nx-secondary">{t(['sms.rate_limited', 'sms.policy_blocked'].includes(errors.body) ? errors.body : 'sms.send_error')}</p>}
             <form onSubmit={sendMessage} className="p-3 border-t border-nx flex gap-2">
               <input
                 className="nx-input flex-1 text-sm"

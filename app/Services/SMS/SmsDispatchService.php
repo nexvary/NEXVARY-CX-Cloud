@@ -8,7 +8,6 @@ use App\Models\SmsConversation;
 use App\Models\SmsMessage;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\Telnyx\TelnyxService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
@@ -33,13 +32,13 @@ class SmsDispatchService
         return $user->isPlatformAdministrator() ? $query : $query->whereRaw('1 = 0');
     }
 
-    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, string $tenantId, ?SmsConversation $thread = null): SmsConversation
+    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, string $tenantId, ?SmsConversation $thread = null, ?int $confirmed = null): SmsConversation
     {
         if (SmsSegments::estimate($body)['parts'] > SmsSegments::LIMIT) {
             throw ValidationException::withMessages(['body' => 'sms.too_many_parts']);
         }
 
-        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $tenantId, $thread) {
+        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $tenantId, $thread, $confirmed) {
             $did = $this->sendableDids($actor)->where('tenant_id', $tenantId)->where('number', $from)->first(['tenant_id']);
             if (!$did || ($thread && $thread->tenant_id !== $did->tenant_id)) {
                 throw ValidationException::withMessages([$thread ? 'body' : 'from' => 'Choose an available sender.']);
@@ -72,6 +71,10 @@ class SmsDispatchService
             }
             if ($message->wasRecentlyCreated) {
                 $this->enforceRate($tenant->id);
+                $binding = TenantMessaging::forTenant($tenant->id)->reserve($from, $to, SmsSegments::estimate($body)['parts'], $confirmed);
+                if ($binding !== null) {
+                    $message->update(['dispatch_provider' => $binding]);
+                }
                 $conversation->update([
                     'last_message_at' => now(),
                     'contact_id' => $conversation->contact_id ?? Contact::uniqueIdForPhone($tenant->id, $to),
@@ -135,10 +138,6 @@ class SmsDispatchService
 
     public function dispatchDue(): void
     {
-        if (!TelnyxService::configured()) {
-            return;
-        }
-
         $ids = SmsMessage::query()->whereNotNull('dispatch_id')
             ->whereIn('status', ['queued', 'sending'])->where('dispatch_due_at', '<=', now())
             ->orderBy('dispatch_due_at')->orderBy('id')->limit(25)->pluck('id');
@@ -160,8 +159,9 @@ class SmsDispatchService
             }
             // An expired lease with a bound provider can include a completed POST.
             // An old worker can also leave an ambiguous retry in the queue.
-            // Only a recorded rate refusal is eligible to cross this boundary.
-            if (($message->dispatch_provider !== null && !str_starts_with($message->dispatch_provider, 'limited:'))
+            // Pending marks a reservation before any POST. Limited marks a refusal.
+            if (($message->dispatch_provider !== null && !str_starts_with($message->dispatch_provider, 'limited:')
+                && !str_starts_with($message->dispatch_provider, 'pending:'))
                 || $message->dispatch_attempts >= self::MAX_ATTEMPTS
                 || ($message->dispatch_attempts > 0 && $message->created_at->lt(now()->subHours(23)))) {
                 $message->update(['status' => 'unconfirmed', 'dispatch_claim' => null, 'dispatch_due_at' => null]);
@@ -199,8 +199,9 @@ class SmsDispatchService
         }
 
         try {
-            $provider = TelnyxService::make();
-            $profile = config('nexvary.telnyx.messaging_profile_id');
+            $account = TenantMessaging::forTenant($conversation->tenant_id);
+            $provider = $account->provider();
+            $profile = $account->profile();
             if ($profile === '') {
                 $profile = null;
             }
@@ -210,8 +211,11 @@ class SmsDispatchService
 
                 return;
             }
-            $scope = $provider->dispatchScope($profile);
-            if ($message->dispatch_provider !== null && !hash_equals($message->dispatch_provider, $this->limitedScope($scope))) {
+            $scope = $account->scope($provider->dispatchScope($profile));
+            $binding = $message->dispatch_provider;
+            if (($binding === null && $account->senders() !== null)
+                || ($binding !== null && !hash_equals($binding, $this->limitedScope($scope))
+                    && !hash_equals($binding, 'pending:'.base64_encode(hex2bin($scope))))) {
                 $this->finish($message, ['status' => 'unconfirmed']);
 
                 return;

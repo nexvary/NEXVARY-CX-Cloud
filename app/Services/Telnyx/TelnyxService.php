@@ -41,13 +41,13 @@ class TelnyxService
      * Verify an incoming Telnyx webhook without requiring an API key.
      * Fails closed: returns false if the public key is not configured.
      */
-    public static function verifyIncomingWebhook(Request $request): bool
+    public static function verifyIncomingWebhook(Request $request, ?string $publicKey = null): bool
     {
-        $publicKey = config('nexvary.telnyx.webhook_public_key');
+        $publicKey ??= config('nexvary.telnyx.webhook_public_key');
         if (empty($publicKey)) {
             return false;
         }
-        return (new static(apiKey: ''))->verifyWebhookSignature($request);
+        return (new static(apiKey: ''))->verifyWebhookSignature($request, $publicKey);
     }
 
     // ── Account ───────────────────────────────────────────────────────────────
@@ -134,9 +134,9 @@ class TelnyxService
 
     // ── Webhook signature verification (Ed25519) ──────────────────────────────
 
-    public function verifyWebhookSignature(Request $request): bool
+    public function verifyWebhookSignature(Request $request, ?string $publicKey = null): bool
     {
-        $publicKey = config('nexvary.telnyx.webhook_public_key');
+        $publicKey ??= config('nexvary.telnyx.webhook_public_key');
         if (empty($publicKey)) {
             Log::critical('Telnyx: webhook_public_key not configured — rejecting webhook (fail-closed)');
             return false;

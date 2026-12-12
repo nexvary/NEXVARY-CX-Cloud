@@ -30,7 +30,9 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         if (path === '/sms/preview') {
             estimates++;
             if (estimates === 1) return route.fulfill({ status: 503, json: {} });
-            return route.fulfill({ json: { parts: estimates === 2 ? 11 : 1, limit: 10, units: 5, encoding: 'Unicode' } });
+            assert.equal(route.request().postDataJSON().to, '+12025550112');
+            return route.fulfill({ json: { parts: estimates === 2 ? 11 : 1, limit: 10, units: 5, encoding: 'Unicode',
+                usd_micros: estimates === 3 ? null : 5000, permitted: estimates !== 3 } });
         }
         if (path === '/sms/new') {
             submissions.push(route.request().postDataJSON());
@@ -105,7 +107,7 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         await form.locator('textarea').fill('مرحبا');
         const submit = form.locator('button[type=submit]');
         const confirm = panel.locator('button.nx-btn-primary');
-        for (let index = 0; index < 2; index++) {
+        for (let index = 0; index < 3; index++) {
             await submit.click();
             await panel.locator('[role=alert]').waitFor();
             assert(await confirm.isDisabled());
@@ -113,6 +115,7 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         }
         await submit.click();
         await panel.locator('[role=status]').waitFor();
+        assert((await panel.innerText()).includes('0.005000'));
         if (evidence) await page.screenshot({ path: evidence + '/sms-' + locale + '.jpg', quality: 82 });
         await panel.locator('button.nx-btn-secondary').click();
         assert.equal(submissions.length, 0);
@@ -124,6 +127,7 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         assert.equal(submissions.length, 1);
         assert.equal(submissions[0].body, 'مرحبا');
         assert.equal(submissions[0].from, '+12025550111');
+        assert.equal(submissions[0].confirmed_usd_micros, 5000);
         assert.match(submissions[0].dispatch_id, /^[0-9a-f-]{36}$/);
         console.log('PASS SMS review', locale, 'unavailable, over limit, cancel, one intercepted submission');
     }

@@ -1606,3 +1606,24 @@ empty success, redirect, stale leases and duplicate submissions. No
 customer or provider traffic. Continue tenant policy and pricing next.
 Keep this unsigned candidate distinct from the published sequence 3
 and the separate quality branch until the integrated path is verified.
+
+## 2026-12-12 — Phase one encrypted numeric messaging policies
+
+Following 5bcdecf (CI 49020840554 and scan 49020840631 passed), add
+[per-tenant profiles, sender lists and budgets](engineering/TENANT-MESSAGING.md).
+Use the selected tenant for dispatch and signed callbacks. Preserve global
+settings only for organizations without a scoped policy. Quote per-part
+integer micro-USD by longest prefix, avoiding split GSM escapes and surrogate
+pairs. Reserve once under tenant lock and enforce confirmed amounts. A
+changed policy or ambiguous provider outcome stops dispatch. The local
+ceiling is on reservations at supplied rates, not the carrier's final bill.
+
+110 focused tests and 1,453 assertions passed on isolated PostgreSQL and
+PHP 8.4. Fake outbound requests and Ed25519 fixtures covered two tenants,
+tamper, duplicates, stale policy, caps and unpriced routes. TypeScript,
+SMS ESLint and Vite passed with a large chunk warning. Chromium ran eight
+theme/width/language cases, four visibility cases and both localized
+confirmation flows with no external sends. No new database schema.
+Next qualify this unsigned candidate and integrate the quality branch
+before any follow-on promotion. Add explicit mobile grants, authorized
+brand senders and administrative configuration. No live account changes.
