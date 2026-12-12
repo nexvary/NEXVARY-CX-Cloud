@@ -1355,3 +1355,24 @@ archive delivery. Repeated invocation, reboot, service checks, owner
 login and MFA passed. These measurements exclude public release transfer
 and public certificate issuance.
 [Measured stages and hashes](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#kvm-cold-install-trials-on-2026-12-12)
+
+## 2026-12-12 — Suite-specific installer and test login policy
+
+On `feature/release-1.0.0`, `e074e6cd0a0651b8fd11a7c0eb2962ffbfbbe5b9`
+separates Debian bootstrap assets by suite and adds measured stage estimates
+for matching lab profiles. All four KVM installs passed in 50–84 seconds.
+
+Commit `8681080072c3bee2bd4a58b32bfad152f69906df` adds the
+[isolated test login policy](engineering/TEST-LOGIN-MFA.md) for all
+browser accounts. The operator records project test completion once.
+Login MFA resumes one UTC calendar month later, including for open
+sessions on their next protected request. Passwords, sensitive action
+checks, API policy and stored authenticators remain in effect.
+
+Local regression tests passed (26 tests, 258 assertions). All four fresh
+VMs passed production refusal, QA login, grace and immediate restoration
+checks after reboot. Installation took 55–87 seconds with loopback HTTPS
+delivery and test signing. CI and secret scanning passed. See
+[phase measurements, digests and workflow links](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#suite-specific-bootstrap-and-estimates-at-e074e6c).
+Branch only. Public signing, release download and ACME still require
+separate qualification. No changes to the production host.

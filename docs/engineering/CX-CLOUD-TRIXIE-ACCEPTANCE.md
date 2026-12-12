@@ -1058,3 +1058,106 @@ and HTTPS health checks. All VMs were destroyed after the run.
 | Bookworm lab bootstrap | `bb3fd2c6f5787e9323b528ec3a9c8cdf73dda46805f5a944b9ab1a5ae63d81db` |
 | Bookworm FreeSWITCH | `28d82fce593ca9ddb1c20ae759ad28de23627f7600eae4fce6f3d35aaea198ae` |
 | Shared frontend | `ea6964d9bb3d24cd4feed122d3a1b683c6f2d4313e7082646f45a96505e8e7d8` |
+
+### Suite-specific bootstrap and estimates at e074e6c
+
+The [integrated workflow](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079872)
+passed for `e074e6cd0a0651b8fd11a7c0eb2962ffbfbbe5b9`. It now uploads
+separate bootstrap scripts and archives for each suite, rejects the other
+suite's bootstrap before fetching and compares the uploaded script byte
+for byte with the one regenerated from the pinned archive. All four VMs
+passed repeat install, post-reboot verification and owner login with MFA.
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079866),
+[secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079851)
+and the [installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963088296)
+passed.
+
+The stage estimates use the same profile, existing certificate and
+hardware class measured at `023ae6e`. They exclude bootstrap and preflight
+and round up to ten seconds. The first estimates were 40, 60, 40 and
+50 seconds respectively in the order below. The uncalibrated Certbot path
+continues to report unavailable. Times in these tables are seconds with
+the same private HTTPS transport and scope described above.
+
+| Debian and profile | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079872/job/150597696203) | 6 | 8 | 13 | 4 | 7 | 6 | 4 | 1 | 0 | 50 |
+| [13.8 strict](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079872/job/150597696232) | 7 | 32 | 28 | 0 | 7 | 5 | 4 | 0 | 1 | 84 |
+| [12.15 debian-base](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079872/job/150597696224) | 7 | 35 | 16 | 4 | 7 | 8 | 4 | 1 | 0 | 84 |
+| [12.15 strict](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963079872/job/150597696166) | 9 | 7 | 38 | 1 | 9 | 9 | 4 | 0 | 1 | 80 |
+
+| Debian and profile | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base | `86380e3f-e5e4-4177-80c6-0f3207cebb97` | `ddf1b540-260c-4ca2-9f25-928598dd6d7c` |
+| 13.8 strict | `b8fa93ad-e124-479a-a945-35f52354f2f1` | `9f3ba0a3-85ff-4f87-ba08-ac9474f88272` |
+| 12.15 debian-base | `3c446a96-0a5f-4ff7-a03f-fad3130223af` | `f4e6ac7f-9a66-45e1-93a3-15cb25e971f2` |
+| 12.15 strict | `5a2f144d-6d5f-48b3-9ccc-91691db6b4d2` | `70c8f1d7-482b-49f5-b800-d22d6525839b` |
+
+| Internal test asset | SHA-256 |
+| --- | --- |
+| Trixie archive | `039332e84343ee828d8dd86d17f9ea42e0bf373e975550055ed0520b6a4968f0` |
+| Trixie lab bootstrap | `bb2bf1134f441667f866890d6d5e8092aa663f13c977e4e8531b12daa3d555a0` |
+| Trixie FreeSWITCH | `bd5bb9832132ddcad779e35d7ffb2c934873fae080eacd882569be92cc5e1541` |
+| Bookworm archive | `19b7a675ec37cd91e10114e0bc023d71f2c46b6473b6b1c5958742c4bd0ff80d` |
+| Bookworm lab bootstrap | `9bf073f77814a5d9b891552972272be46a696186703f54e0c41f730824cfec26` |
+| Bookworm FreeSWITCH | `97c211f8330f5456cd6e056ed3a88bf37131ccdfc06cb10f87dfe04d78b7eadd` |
+| Shared frontend | `cebde3e8ebf1343fa363c2b23fafc27184fced5757981ca6f994aced51e6bae8` |
+
+
+### Test login policy and cold installation at 8681080
+
+All ten [package and VM jobs](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789499)
+passed on `8681080072c3bee2bd4a58b32bfad152f69906df`, as did
+[general CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789589)
+and [secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789504).
+The four new KVM guests each used 2 vCPUs, 2 GiB RAM and a 60 GiB
+virtual disk. Both profiles consumed identical verified bytes within
+each suite. Strict used explicit PCRE2 approval. Both used existing-cert.
+Times in seconds cover the first guest bootstrap download through first
+successful installation on guest loopback HTTPS with internet package
+downloads. They exclude VM provisioning, runner artifact transfer, certificate
+creation, repeated invocation and reboot.
+
+| Debian and profile | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789499/job/150599932086) | 7 | 8 | 15 | 4 | 7 | 8 | 4 | 1 | 1 | 55 |
+| [13.8 strict](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789499/job/150599932302) | 7 | 32 | 29 | 0 | 7 | 6 | 4 | 0 | 1 | 87 |
+| [12.15 debian-base](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789499/job/150599932121) | 6 | 32 | 12 | 3 | 7 | 6 | 3 | 0 | 1 | 70 |
+| [12.15 strict](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48963789499/job/150599932055) | 7 | 5 | 29 | 0 | 7 | 5 | 3 | 1 | 0 | 58 |
+
+| Debian and profile | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base | `ea037c30-c1b9-4ebb-8867-e1144a22a87b` | `6dfc44b3-83a5-4667-8121-93374fde6830` |
+| 13.8 strict | `f80254d8-e3ba-4945-8f6a-5aece7836077` | `0d0ccb8a-b0fb-4a3b-a60c-1ebb35cc7714` |
+| 12.15 debian-base | `09c11260-6c4b-4d41-9e1d-a17349160dfe` | `8ddf1010-5299-4177-965c-ff81844ab154` |
+| 12.15 strict | `eaebbc60-452c-416e-b53b-45b69d9df49f` | `2796710e-192e-40eb-9dcb-dcdd85463d80` |
+
+| Internal test asset | SHA-256 |
+| --- | --- |
+| Trixie archive | `5ace47fd2c380b93f2ab05064ea63751d37844ad7e1d4748bcd97d8a1049515a` |
+| Trixie lab bootstrap | `9fe9371a73af3e2978385a25ad4ce7ae3002247cf2da92d8d326fbda23efda6a` |
+| Trixie FreeSWITCH | `92320397a69c39266ba9cb7a87374e4cf1c03d21ab9ef4936f2874ce42f338ef` |
+| Bookworm archive | `3970fc5d7d29b29a8b6cf5b91a7fb96a3187c6e2fc941152eb802427101eeddb` |
+| Bookworm lab bootstrap | `8ff0c2f39878a5a3919b43dc3d0c81fd1db29cd02fbd5c938b27fcd428507f49` |
+| Bookworm FreeSWITCH | `b06a40e8533b7db647b1200bc12117ed367ab52e67e545132d976ab6accac074` |
+| Shared frontend | `10b56aab4a2a4779f68a44ba49b3c32e7290c187460a40cca3528f245b3aabd8` |
+
+All four guests passed repeat invocation without password replay,
+credential log checks, post-reboot service, database, migration, ESL,
+Sofia, queue, timer and HTTPS checks, owner authentication and MFA.
+Each VM initially refused to pause login MFA in production mode. The
+probe then switched the isolated guest to QA, verified password login
+over HTTPS during the pause, recorded the end of testing, checked the
+grace period and restored the challenge immediately. These transitions
+were confined to disposable guests.
+
+The local PHP 8.4 and PostgreSQL 17 feature run covered 26 tests with
+258 assertions, including simulated expiration from January 31 at
+12:00 UTC to February 28 at 12:00 UTC, a protected request on the same
+session at expiry, enrollment after restore and refusal on a public host.
+The independent local QA database still records `active`. No project
+completion event has been declared. See the [operator procedure](TEST-LOGIN-MFA.md).
+
+These artifacts use test signing and private lab HTTPS. Public release
+transport, production signing, ACME, deployment on cx and carrier calls
+remain outside this evidence. No stable release or public timing claim.
