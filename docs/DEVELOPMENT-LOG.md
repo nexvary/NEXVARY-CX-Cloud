@@ -1394,3 +1394,18 @@ the retry. The [operator handoff](engineering/UNIVERSAL-INSTALLER-HANDOFF.md#fre
 now describes the packaged lab dependencies and safe reconnect procedure.
 Keep assets inside the lab with ephemeral test keys. Public signing,
 distribution, real ACME and external calls remain outside this run.
+
+## 2026-12-12 — Application staging diagnostics and checkpoint recovery
+
+On `feature/release-1.0.0`, `921504a4dbe27e14ccee978121b9be456303abc9`
+identifies the failed application staging step and status. Tests cover four
+failure paths while keeping command output private. A Debian 13.8 KVM guest
+retained checkpoint 4 after an intentionally denied Git fetch, refused a
+different domain and resumed on the same guest with the original options.
+The first recovery test was inconclusive. A fresh job using the same bytes
+proved the complete failure and retry sequence. The earlier intermittent
+failure remains unexplained.
+
+[Detailed acceptance evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#same-guest-application-staging-recovery-on-2026-12-12)
+covers all seven VM scenarios, artifact hashes, reboot identities, general
+CI, installer tests and secret scanning. Keep the packages in the lab.

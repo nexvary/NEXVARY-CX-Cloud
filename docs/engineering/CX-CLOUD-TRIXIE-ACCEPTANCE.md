@@ -1243,3 +1243,100 @@ and [secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/4
 passed. Backend results were 607 passed and 3 live managed FusionPBX tests
 skipped. Signing remains test-only by owner decision. No public release,
 ACME, production change, carrier test or public deployment timing claim.
+
+## Same-guest application staging recovery on 2026-12-12
+
+Revision `921504a4dbe27e14ccee978121b9be456303abc9` identifies failures
+at source checkout, revision verification, Composer or frontend staging.
+The installer reports the step and exit status without printing raw Git
+or Composer output in the packaged fresh path. Local tests checked all
+four labels, suppression of fixture output, staging cleanup, preservation
+of the previous checkout, progress and one-time owner delivery. A real Git
+transport denial in a local temporary checkout produced source exit 128.
+The [session job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150656748271)
+also exercised these four diagnostic paths.
+
+### Failed attempt and controlled recovery
+
+The [first recovery test](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307292)
+did not observe the expected source failure. The assertion stopped the
+probe about ten seconds after bootstrap. It did not retain the underlying
+terminal message. That attempt is inconclusive. Only this job was rerun,
+using the original archive and bootstrap with matching SHA-256 values.
+
+On the [new Debian 13.8 guest](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150659379868)
+the following sequence took place on one machine before reboot.
+
+1. A guest-only conditional Git policy denied HTTPS for the staging checkout
+   only. Preflight and the first three installation stages completed.
+   The source step then failed with status 128. The probe removed its policy.
+2. The installer retained checkpoint 4. No deployed or temporary application
+   tree, installed revision marker or pending password remained. The queue
+   and scheduler were inactive. The failed terminal received no credential.
+3. A changed domain was refused without advancing the checkpoint.
+4. The original command resumed application staging. Dependencies, PostgreSQL
+   and FreeSWITCH reported previously completed and did not restart their
+   installation stages. The same request identity reached checkpoint 8.
+5. The owner credential was delivered once, absent from inspected logs and
+   accepted over verified lab HTTPS after reboot. Repeating installation
+   did not replay it.
+
+This demonstrates recovery from the controlled checkout fault. The earlier
+intermittent staging failure at `6eabfea` remains unattributed.
+
+### Measured results at 921504a
+
+[Package workflow](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579)
+used separate amd64 systemd KVM guests with 2 vCPUs, 2 GiB RAM and a
+60 GiB virtual disk. Both profiles used existing-cert. Strict included the
+reviewed PCRE2 transition. All seven successful cases passed repeated
+bootstrap and install, reboot, service and migration checks, ESL, Sofia,
+HTTPS login and test MFA controls. Both SSH cases preserved the active
+worker across disconnect. The Bookworm worker finished while detached.
+
+Times are whole seconds from guest bootstrap download through first
+successful installation and credential checks, including injected
+interruptions. Resume shows the first preflight and successful application
+phase. Its total also includes the failure, rejection and second preflight
+(1 second). Guest loopback HTTPS served the test-signed artifacts. Other
+packages used internet access through QEMU NAT. Timing excludes provisioning,
+runner artifact transfer, certificate generation, subsequent replay tests
+and reboot.
+
+| Debian, profile and case | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307260) | 6 | 8 | 11 | 3 | 7 | 6 | 4 | 0 | 1 | 46 |
+| [13.8 debian-base reconnect](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307334) | 7 | 10 | 16 | 4 | 7 | 7 | 5 | 1 | 0 | 59 |
+| [13.8 debian-base resume](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150659379868) | 7 | 8 | 16 | 3 | 8 | 11 | 4 | 1 | 1 | 63 |
+| [13.8 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307318) | 10 | 7 | 40 | 0 | 8 | 6 | 4 | 1 | 0 | 78 |
+| [12.15 debian-base completed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307321) | 6 | 6 | 12 | 3 | 7 | 4 | 4 | 0 | 1 | 45 |
+| [12.15 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307313) | 5 | 8 | 11 | 3 | 7 | 6 | 3 | 1 | 0 | 46 |
+| [12.15 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986579/job/150658307347) | 12 | 7 | 38 | 1 | 7 | 8 | 4 | 1 | 0 | 78 |
+
+| Debian, profile and case | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base normal | `bd82421f-26f4-4d0f-b4b3-822c8af916c4` | `244aa085-3b16-4d11-87fe-c490cc572895` |
+| 13.8 debian-base reconnect | `df9a633d-212f-4ce8-bf83-12bd9255f083` | `fc67b8a2-93f4-42ca-864d-59e97a546998` |
+| 13.8 debian-base resume | `64e9b726-a257-4bda-a68c-b7963ea8e397` | `205073fa-f645-49cf-a211-5989d1bfb3ce` |
+| 13.8 strict normal | `0c54d9e2-635a-48a9-9a81-17661e046c08` | `69924cad-c72b-487e-b097-955f00986621` |
+| 12.15 debian-base completed | `fc38b45f-d034-4633-97d1-a55140fde01b` | `b389fd04-5ae2-4ab3-910f-61d2ea8548d3` |
+| 12.15 debian-base normal | `fa99b03f-46f5-4b24-9c68-1d9fff543704` | `64143f01-0e9e-4c8e-a743-f1b27b7c2329` |
+| 12.15 strict normal | `3b646e1c-9e49-47e5-b1d4-a699d876a243` | `0bddc1ee-34fe-4144-93bc-25d6b670d0b3` |
+
+| Internal test asset | SHA-256 |
+| --- | --- |
+| 13.8 archive | `a6fdb9e1dc83b6f9930ca92cef57e5526aca9796ca49cceed0fb2a9e9ae63b47` |
+| 13.8 lab bootstrap | `c86b05d14588e6a57a0997f441149abb958496c01b5cfb22b6caab7bab6ceeda` |
+| 13.8 FreeSWITCH | `cf405bb48a9f0a847b614a339622234b230bfcf9ffce7da211bf9171a3764200` |
+| 12.15 archive | `6be9fc2567a2c254812a4e92407886a711984bc8cdc091316f25b2171414d5e1` |
+| 12.15 lab bootstrap | `8efa5feb0934f2e7e5ad4a728622f679f6dbf7bd377b4ba8e6bbfe4cade2a494` |
+| 12.15 FreeSWITCH | `10fbfa91747b35ec27830a72b9f5c12e5040d032788dd0437e9537919c3f402f` |
+| Shared frontend | `9bd3be4fc18d32762d827b3665f04fddb4bc7cbd2714462147967c15472f4f92` |
+
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986606),
+[installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48982012721)
+and [secret scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48981986677)
+passed. Backend tests recorded 607 passed, 8,233 assertions and three
+skipped live managed FusionPBX cases. Test signing and isolated delivery
+remain in effect. No production signing, publication, ACME, deployment
+on cx or external call was attempted.

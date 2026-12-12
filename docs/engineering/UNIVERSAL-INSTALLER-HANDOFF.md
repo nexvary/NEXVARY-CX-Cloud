@@ -195,6 +195,12 @@ pending password. Disable terminal logging. Save the password for
 is never replayed. If delivery itself was interrupted, use authorized
 account recovery.
 
+For an application staging failure, record the step and exit status.
+Check access to the pinned source for `source`, the expected Git commit
+for `revision`, PHP and dependency availability for `composer`, or the
+signed package and target filesystem for `frontend`. A status alone
+does not establish the underlying cause. Keep full logs private.
+
 A failed stage returns its name and the path to a root-only report. Fix the
 cause and repeat with the same release and options. Keep
 `/var/lib/nexvary-installer` and the deployment artifacts for review after an
