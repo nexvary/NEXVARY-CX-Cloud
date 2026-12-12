@@ -52,7 +52,10 @@ class FaxController extends Controller
 
         return Inertia::render('PBX/Fax/Inbox', [
             'inbox' => $selected->only(['id', 'name', 't38_enabled']), 'receipts' => $receipts, 'pdfAvailable' => $pdf->available(),
-            'emailNotices' => $eligible && ($enabled || $email->available()) ? ['enabled' => $enabled] : null,
+            'emailNotices' => $eligible && ($enabled || $email->available()) ? [
+                'enabled' => $enabled, 'attached' => $enabled && $email->attaches($selected, $request->user()),
+                'canAttach' => $email->securePdf(),
+            ] : null,
         ])
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
@@ -67,10 +70,10 @@ class FaxController extends Controller
 
     public function email(Request $request, string $inbox, FaxEmailNotice $notices): RedirectResponse
     {
-        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $data = $request->validate(['enabled' => ['required', 'boolean'], 'pdf' => ['sometimes', 'boolean']]);
         $tenant = $this->tenant($request);
         $box = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox);
-        $notices->setEnabled($tenant, $box, $request->user(), (bool) $data['enabled']);
+        $notices->setEnabled($tenant, $box, $request->user(), (bool) $data['enabled'], $request->boolean('pdf'));
 
         return to_route('pbx.fax.show', $inbox);
     }

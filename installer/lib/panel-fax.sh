@@ -48,9 +48,12 @@ nx_panel_fax_prepare() (
   local stage=$1 file user spool=/var/lib/nexvary-fax
   local -a apt=(apt-get --no-remove --no-upgrade --no-install-recommends)
   local -a packages=(acl ghostscript libtiff-tools)
+  echo 'panel_fax_platform=running'
   [[ $(dpkg --print-architecture) == amd64 && $(cat /etc/debian_version) =~ ^1[23]\. ]]
   for user in freeswitch nexvary; do id -Gn "$user" | grep -qw nexvary-pbx; done
+  echo 'panel_fax_spandsp=running'
   nx_op_sofia fax
+  echo 'panel_fax_site=running'
   for file in "$fax_site" "$fax_pool"; do
     [[ -f "$file" && ! -L "$file" && $(stat -c '%u:%a:%h' "$file") == 0:644:1 ]]
   done
@@ -58,16 +61,22 @@ nx_panel_fax_prepare() (
   cp "$fax_pool" "$stage/pool.before"
   cp "$fax_site" "$stage/site.after"
   cp "$fax_pool" "$stage/pool.after"
+  echo 'panel_fax_limits=running'
   nx_panel_fax_limits "$stage/site.after" "$stage/pool.after"
+  echo 'panel_fax_settings=running'
   nx_panel_fax_env "$stage/next/.env"
+  echo 'panel_fax_spool=running'
   if [[ -e "$spool" || -L "$spool" ]]; then
     [[ -d "$spool" && ! -L "$spool" && $(stat -c '%U:%G:%a' "$spool") == root:nexvary-pbx:2770 ]]
   fi
   if [[ ! -x /usr/bin/gs || ! -x /usr/bin/tiff2pdf || ! -x /usr/bin/setfacl ]]; then
+    echo 'panel_fax_plan=running'
     "${apt[@]}" -s install "${packages[@]}" > "$stage/fax-plan"
     nx_panel_fax_plan "$stage/fax-plan"
+    echo 'panel_fax_download=running'
     "${apt[@]}" -y --download-only install "${packages[@]}"
     "${apt[@]}" -s install "${packages[@]}" | cmp - "$stage/fax-plan"
+    echo 'panel_fax_install=running'
     "${apt[@]}" --no-download -y install "${packages[@]}"
   fi
   [[ -x /usr/bin/gs && -x /usr/bin/tiff2pdf ]]
@@ -75,10 +84,12 @@ nx_panel_fax_prepare() (
     install -d -o root -g nexvary-pbx -m 2770 "$spool"
     setfacl -m d:u::rwx,d:g::rwx,d:o::--- "$spool"
   fi
+  echo 'panel_fax_permissions=running'
   getfacl -cp "$spool" | grep -Fxq 'default:group::rwx'
   getfacl -cp "$spool" | grep -Fxq 'default:other::---'
   if getfacl -cp "$spool" | grep -Eq '^(default:)?(user|group):[^:]+:'; then exit 1; fi
   for user in freeswitch nexvary; do runuser -u "$user" -- test -w "$spool"; done
+  echo panel_fax_prepared=ok
 )
 
 nx_panel_fax_switch() {

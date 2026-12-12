@@ -231,3 +231,41 @@ it('requires native owner mailbox confirmation and inbox consent again after an 
     ($this->postCdr)(Str::uuid()->toString(), $box->id, 1, 1)->assertOk();
     $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
 });
+
+it('attaches only future receipts after separate consent and removes the private PDF', function () {
+    $this->freezeSecond();
+    $converter = "$this->faxRoot/tiff2pdf";
+    File::put($converter, '');
+    chmod($converter, 0700);
+    config(['nexvary.freeswitch.fax_email_enabled' => true, 'mail.default' => 'array',
+        'nexvary.freeswitch.fax_pdf_binary' => $converter]);
+    $this->actingAs($this->actor)->post(route('pbx.fax.store'), ['name' => 'Private'])->assertRedirect();
+    $box = PbxFaxInbox::forTenant($this->tenant->id)->sole();
+    $url = route('pbx.fax.email', $box->id);
+    $this->patch($url, ['enabled' => true])->assertRedirect();
+    $this->travel(2)->seconds();
+    ($this->postCdr)((string) Str::uuid(), $box->id, 1, 1)->assertOk();
+    $this->travel(2)->seconds();
+    $this->actingAs($this->otherActor)->patchJson($url, ['enabled' => true, 'pdf' => true])->assertNotFound();
+    $this->actingAs($this->actor)->patch($url, ['enabled' => true, 'pdf' => true])->assertRedirect();
+    $this->travel(2)->seconds();
+    $call = (string) Str::uuid();
+    ($this->postCdr)($call, $box->id, 1, 1)->assertOk();
+    $path = "$this->faxRoot/{$this->tenant->id}/{$box->id}/$call.tiff";
+    File::put($path, "II*\0".str_repeat("\0", 20));
+    $temp = null;
+    Process::fake(function ($process) use ($path, &$temp) {
+        expect($process->command[3])->toBe($path);
+        $temp = $process->command[2];
+        File::put($temp, "%PDF-1.4\n% Synthetic receipt\n");
+
+        return Process::result();
+    });
+    auth()->forgetGuards();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('2 sent, 0 failed');
+    $messages = Mail::getSymfonyTransport()->messages();
+    expect($messages->first()->getOriginalMessage()->getAttachments())->toHaveCount(0)
+        ->and($messages->last()->getOriginalMessage()->getAttachments())->toHaveCount(1)
+        ->and($temp)->not->toBeFile();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
+});

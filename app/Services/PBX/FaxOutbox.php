@@ -29,9 +29,12 @@ class FaxOutbox
         return $this->enabled() && $this->inbox->available() && $this->documents->available();
     }
 
-    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null): PbxFaxJob
+    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false): PbxFaxJob
     {
         abort_unless($this->available(), 503, __('fax.outbox_unavailable'));
+        $notices = app(FaxEmailNotice::class);
+        $address = $report ? $notices->reportRecipient($tenant, $actor) : null;
+        abort_if($report && !$address, 403);
         $source = $this->target($tenant, $extensionId);
         if ($source === null) {
             throw ValidationException::withMessages(['extension_id' => __('fax.extension_unavailable')]);
@@ -68,6 +71,9 @@ class FaxOutbox
                 'destination' => $destinationNumber, 'fax_route_id' => $route['route'] ?? null, 'fax_trunk_id' => $route['trunk'] ?? null,
                 'pages' => $pages, 'sha256' => $digest, 'state' => 'queued']);
             $job->id = $id;
+            if ($address) {
+                $job->report_fingerprint = $notices->reportToken($actor, $address);
+            }
             DB::transaction(function () use ($job, $temporary, $destination): void {
                 $job->saveOrFail();
                 abort_unless(@link($temporary, $destination), 503, __('fax.outbox_unavailable'));

@@ -223,3 +223,24 @@ it('honors a gateway freeze and never dials a number denied by outbound admissio
     expect(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('failed');
     $this->assertDatabaseCount('outbound_call_reservations', 0);
 });
+
+it('reports a final fax result once to the verified sender and filters only that tenant history', function ($state) {
+    config(['nexvary.freeswitch.fax_email_enabled' => true, 'mail.default' => 'array']);
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'report' => true, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    $job->update(['state' => 'uncertain']);
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
+    $job->update(['state' => $state]);
+    $url = route('pbx.fax.outbox', ['state' => $state, 'reference' => $job->id]);
+    $this->get($url)->assertInertia(fn ($page) => $page->has('jobs.data', 1)
+        ->where('jobs.data.0.actor', $this->admin->name)->missing('jobs.data.0.report_fingerprint'));
+    $this->actingAs($this->other)->get($url)->assertInertia(fn ($page) => $page->has('jobs.data', 0));
+    auth()->forgetGuards();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('1 sent, 0 failed');
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
+    $messages = \Illuminate\Support\Facades\Mail::getSymfonyTransport()->messages();
+    expect($messages)->toHaveCount(1)
+        ->and($messages->first()->getOriginalMessage()->getTo()[0]->getAddress())->toBe($this->admin->email);
+})->with(['delivered', 'failed']);

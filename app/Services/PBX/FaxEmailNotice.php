@@ -3,6 +3,7 @@
 namespace App\Services\PBX;
 
 use App\Models\PbxFaxInbox;
+use App\Models\PbxFaxJob;
 use App\Models\PbxFaxReceipt;
 use App\Models\Tenant;
 use App\Models\User;
@@ -36,7 +37,37 @@ class FaxEmailNotice
         return $this->preference($inbox, $user)->where('recipient_fingerprint', $this->fingerprint($user))->exists();
     }
 
-    public function setEnabled(Tenant $tenant, PbxFaxInbox $inbox, User $user, bool $enabled): void
+    public function securePdf(): bool
+    {
+        return $this->available() && app(FaxPdf::class)->available()
+            && ((app()->environment('testing') && config('mail.default') === 'array')
+                || config('mail.mailers.smtp.scheme') === 'smtps' || config('mail.mailers.smtp.require_tls') === true);
+    }
+
+    public function attaches(PbxFaxInbox $inbox, User $user): bool
+    {
+        return $this->preference($inbox, $user)->where('recipient_fingerprint', $this->fingerprint($user))
+            ->whereNotNull('pdf_enabled_at')->exists();
+    }
+
+    public function reportRecipient(Tenant $tenant, User $user): ?string
+    {
+        $address = $this->address($user);
+        if (!$address || !$this->available() || !$tenant->isActive() || !$user->active || $user->deleted_at !== null
+            || ($user->tenant_id !== $tenant->id && $user->nativeOwnerLogin() === null)
+            || !$user->hasAnyRole(['admin', 'superadmin'])) {
+            return null;
+        }
+
+        return $address;
+    }
+
+    public function reportToken(User $user, string $address): string
+    {
+        return $this->fingerprint($user, $address);
+    }
+
+    public function setEnabled(Tenant $tenant, PbxFaxInbox $inbox, User $user, bool $enabled, bool $pdf = false): void
     {
         abort_unless(($user->tenant_id === $tenant->id || $user->nativeOwnerLogin() !== null) && $inbox->tenant_id === $tenant->id, 403);
         if (!$enabled) {
@@ -46,11 +77,15 @@ class FaxEmailNotice
         }
         abort_unless($this->eligible($tenant, $inbox, $user), 403);
         abort_unless($this->available(), 503, __('fax.email_unavailable'));
+        abort_if($pdf && !$this->securePdf(), 409, __('fax.pdf_unavailable'));
         if (!$this->enabled($inbox, $user)) {
             DB::table('fax_email_preferences')->upsert([[
                 'user_id' => $user->id, 'inbox_id' => $inbox->id,
-                'recipient_fingerprint' => $this->fingerprint($user), 'enabled_at' => now(),
-            ]], ['user_id', 'inbox_id'], ['recipient_fingerprint', 'enabled_at']);
+                'recipient_fingerprint' => $this->fingerprint($user), 'enabled_at' => now(), 'pdf_enabled_at' => $pdf ? now() : null,
+            ]], ['user_id', 'inbox_id'], ['recipient_fingerprint', 'enabled_at', 'pdf_enabled_at']);
+        } elseif ($pdf !== $this->attaches($inbox, $user)) {
+            $this->preference($inbox, $user)->where('recipient_fingerprint', $this->fingerprint($user))
+                ->update(['pdf_enabled_at' => $pdf ? now() : null]);
         }
     }
 
@@ -59,6 +94,30 @@ class FaxEmailNotice
         $counts = ['sent' => 0, 'failed' => 0];
         if (!$this->available()) {
             return $counts;
+        }
+
+        foreach (DB::table('pbx_fax_jobs')->whereNotNull('report_fingerprint')->whereIn('state', ['delivered', 'failed'])
+            ->orderBy('updated_at')->limit(20)->get(['id', 'tenant_id', 'actor_id', 'state', 'report_fingerprint']) as $job) {
+            $claim = PbxFaxJob::forTenant($job->tenant_id)->whereKey($job->id)->where('state', $job->state)
+                ->where('report_fingerprint', $job->report_fingerprint);
+            if (!$claim->toBase()->update(['report_fingerprint' => null])) {
+                continue;
+            }
+            $user = $job->actor_id ? User::find($job->actor_id) : null;
+            $tenant = Tenant::find($job->tenant_id);
+            $address = $user && $tenant ? $this->reportRecipient($tenant, $user) : null;
+            if (!$address || !hash_equals($job->report_fingerprint, $this->fingerprint($user, $address))) {
+                continue;
+            }
+            $ar = $user->locale === 'ar';
+            $body = $job->state === 'delivered' ? ($ar ? 'اكتمل إرسال الفاكس.' : 'Fax delivered.')
+                : ($ar ? 'فشل إرسال الفاكس.' : 'Fax delivery failed.');
+            try {
+                $mail = Mail::raw($body.' '.$job->id, fn (Message $m) => $m->to($address)->subject($ar ? 'تقرير الفاكس' : 'Fax report'));
+                $counts[$mail === null ? 'failed' : 'sent']++;
+            } catch (TransportExceptionInterface|RuntimeException) {
+                $counts['failed']++;
+            }
         }
 
         DB::table('fax_email_deliveries')->where('attempted_at', '<', now()->subDays(14))->delete();
@@ -93,7 +152,7 @@ class FaxEmailNotice
                 if (!$address || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($current, $address))) {
                     break;
                 }
-                $state = $this->send($current, $id, $address);
+                $state = $this->send($current, $id, $address, $activeInbox, $preference);
                 if ($state !== null) {
                     $counts[$state]++;
                 }
@@ -106,7 +165,7 @@ class FaxEmailNotice
         return $counts;
     }
 
-    private function send(User $user, string $receiptId, string $address): ?string
+    private function send(User $user, string $receiptId, string $address, PbxFaxInbox $inbox, object $preference): ?string
     {
         $ledger = DB::table('fax_email_deliveries');
         $claim = ['user_id' => $user->id, 'receipt_id' => $receiptId];
@@ -114,12 +173,43 @@ class FaxEmailNotice
             return null;
         }
         $locale = $user->locale === 'ar' ? 'ar' : 'en';
+        $pdf = null;
         try {
-            $mail = Mail::raw(__('fax.email_body', [], $locale), fn (Message $message) => $message
-                ->to($address)->subject(__('fax.email_subject', [], $locale)));
+            if ($preference->pdf_enabled_at && $this->securePdf()) {
+                $receipt = PbxFaxReceipt::forTenant($inbox->tenant_id)->where('inbox_id', $inbox->id)
+                    ->where('created_at', '>', $preference->pdf_enabled_at)->find($receiptId);
+                if ($receipt) {
+                    $pdf = app(FaxPdf::class)->convert(app(FaxInbox::class)->download($receipt, $user));
+                }
+            }
+            if ($pdf) {
+                $current = User::find($user->id);
+                $tenant = Tenant::find($inbox->tenant_id);
+                $box = PbxFaxInbox::forTenant($inbox->tenant_id)->find($inbox->id);
+                if (!$current || !$tenant || !$box || !$this->eligible($tenant, $box, $current)
+                    || $address !== $this->address($current)
+                    || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($current, $address))) {
+                    throw new RuntimeException('Fax recipient changed.');
+                }
+            }
+            if ($pdf && !$this->preference($inbox, $user)->where('id', $preference->id)
+                ->where('recipient_fingerprint', $preference->recipient_fingerprint)
+                ->where('pdf_enabled_at', $preference->pdf_enabled_at)->exists()) {
+                throw new RuntimeException('Fax attachment permission changed.');
+            }
+            $mail = Mail::raw(__('fax.email_body', [], $locale), function (Message $message) use ($address, $locale, $pdf) {
+                $message->to($address)->subject(__('fax.email_subject', [], $locale));
+                if ($pdf) {
+                    $message->attach($pdf, ['as' => 'fax.pdf', 'mime' => 'application/pdf']);
+                }
+            });
             $state = $mail === null ? 'failed' : 'sent';
         } catch (TransportExceptionInterface|RuntimeException) {
             $state = 'failed';
+        } finally {
+            if ($pdf !== null) {
+                @unlink($pdf);
+            }
         }
         $ledger->where($claim)->update(['state' => $state]);
 

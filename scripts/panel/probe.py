@@ -9,6 +9,10 @@ marker = Path('/etc/nexvary/installed_revision')
 before = marker.read_text()
 app = Path('/var/www/nexvary-cx')
 original_env = (app / '.env').read_bytes()
+# Baseline installation uses a private APT list directory. Populate the guest's
+# standard signed Debian indexes for the explicitly authorized package addition.
+subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2',
+                '-q', 'update'], stdout=subprocess.DEVNULL, check=True)
 fax_request = Path('/etc/nexvary/panel-fax-target')
 with fax_request.open('x') as request_file:
     request_file.write(target + '\n')

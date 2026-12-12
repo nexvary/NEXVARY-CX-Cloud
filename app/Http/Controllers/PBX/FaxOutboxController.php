@@ -7,6 +7,7 @@ use App\Models\Extension;
 use App\Models\PbxFaxJob;
 use App\Models\Tenant;
 use App\Services\PBX\FaxOutbox;
+use App\Services\PBX\FaxEmailNotice;
 use App\Services\PBX\FaxRoute;
 use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
@@ -28,10 +29,28 @@ class FaxOutboxController extends Controller
             ->orderBy('number')->get(['id', 'number', 'description', 'follow_me_destinations'])
             ->filter(fn (Extension $extension) => empty($extension->follow_me_destinations))
             ->map(fn (Extension $extension) => $extension->only(['id', 'number', 'description']))->values() : [];
-        $jobs = PbxFaxJob::forTenant($tenant->id)->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate(30, ['id', 'destination', 'pages', 'state', 'created_at', 'finished_at']);
+        $canReport = app(FaxEmailNotice::class)->reportRecipient($tenant, $request->user()) !== null;
+        $filters = $request->validate([
+            'state' => ['nullable', 'in:queued,failed,uncertain,submitted,dispatching,delivered'],
+            'reference' => ['nullable', 'uuid'],
+        ]);
+        $state = $filters['state'] ?? null;
+        $reference = $filters['reference'] ?? null;
+        $jobs = PbxFaxJob::forTenant($tenant->id)
+            ->when($reference, fn ($query) => $query->where(fn ($match) => $match->where('id', $reference)->orWhere('call_uuid', $reference)))
+            ->when($state, fn ($query) => $query->where('state', $state))->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(30, ['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'actor_id', 'fax_trunk_id', 'call_uuid'])->withQueryString();
+        $names = \App\Models\User::where('tenant_id', $tenant->id)->whereIn('id', $jobs->pluck('actor_id'))->pluck('name', 'id');
+        $gateways = \App\Models\Trunk::forTenant($tenant->id)->whereIn('id', $jobs->pluck('fax_trunk_id'))->pluck('name', 'id');
+        $records = \Illuminate\Support\Facades\DB::table('call_records')->where('tenant_id', $tenant->id)
+            ->whereIn('uuid', $jobs->pluck('call_uuid'))->pluck('uuid')->flip();
+        $jobs->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'finished_at']) + [
+            'actor' => $names[$job->actor_id] ?? ($request->user()->id === $job->actor_id ? $request->user()->name : null),
+            'gateway' => $gateways[$job->fax_trunk_id] ?? null,
+            'call' => isset($records[$job->call_uuid]) ? $job->call_uuid : null,
+        ]);
 
-        return Inertia::render('PBX/Fax/Outbox', compact('available', 'external', 'extensions', 'jobs'))
+        return Inertia::render('PBX/Fax/Outbox', compact('available', 'external', 'extensions', 'jobs', 'state', 'reference', 'canReport'))
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 
@@ -40,13 +59,14 @@ class FaxOutboxController extends Controller
         $data = $request->validate([
             'extension_id' => ['required', 'uuid'],
             'external' => ['sometimes', 'boolean'],
+            'report' => ['sometimes', 'boolean'],
             'destination' => ['required_if:external,1,true', 'nullable', 'string', 'regex:'.FaxRoute::E164],
             'document' => ['required', 'file', 'max:4096'],
         ]);
         if (isset($data['destination']) && !$request->boolean('external')) {
             throw \Illuminate\Validation\ValidationException::withMessages(['destination' => __('fax.route_unavailable')]);
         }
-        $this->outbox->queue($this->tenant($request), $request->user(), $data['extension_id'], $data['document'], $data['destination'] ?? null);
+        $this->outbox->queue($this->tenant($request), $request->user(), $data['extension_id'], $data['document'], $data['destination'] ?? null, $request->boolean('report'));
 
         return to_route('pbx.fax.outbox');
     }

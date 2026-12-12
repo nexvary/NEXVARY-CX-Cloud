@@ -40,3 +40,7 @@ NEXVARY_FAX_EXTERNAL_ENABLED=false
 ## Remaining qualification
 
 Rehearse the signed package on both supported Debian versions. Verify the module, spool access, scheduler, SMTP receipt and a real two-page transmit and receive test. Compare fax results and billing against the authorized endpoint. No production or carrier acceptance is implied by the local tests.
+
+### Delivery privacy
+
+The inbox attachment checkbox is separate from notification consent and defaults to off. It applies only to later receipts and requires a verified address, active administrator access, a PDF converter and an encrypted SMTP transport. SMTP encryption protects the hop to the configured relay. It does not encrypt a PDF in the recipient's mailbox. Use the dashboard alone for sensitive material. The outbox allows one result email per selected job. An uncertain result does not trigger a success or failure report. The scheduler claims each email before submission and does not retry ambiguous SMTP results. The history can be filtered by status or searched by exact fax or call UUID.

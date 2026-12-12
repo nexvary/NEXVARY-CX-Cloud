@@ -9,13 +9,19 @@ type Job = {
   id: string;
   destination: string | null;
   pages: number;
+  actor: string | null;
+  gateway: string | null;
+  call: string | null;
   state: 'queued' | 'dispatching' | 'submitted' | 'delivered' | 'failed' | 'uncertain';
   created_at: string;
   finished_at: string | null;
 };
 
-export default function FaxOutbox({ jobs, extensions, available, external }: {
+export default function FaxOutbox({ jobs, extensions, available, external, state, reference, canReport }: {
   jobs: FaxPage<Job>;
+  state: Job['state'] | null;
+  canReport: boolean;
+  reference: string | null;
   extensions: Extension[];
   available: boolean;
   external: boolean;
@@ -23,10 +29,11 @@ export default function FaxOutbox({ jobs, extensions, available, external }: {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const search = useForm({ reference: reference ?? '', state: state ?? '' });
   const upload = useRef<HTMLInputElement>(null);
   const [retrying, setRetrying] = useState<string>();
-  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; external: boolean; destination: string; document: File | null}>({
-    extension_id: '', external: false, destination: '', document: null,
+  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; external: boolean; report: boolean; destination: string; document: File | null}>({
+    extension_id: '', external: false, report: false, destination: '', document: null,
   });
 
   function submit(event: FormEvent) {
@@ -90,12 +97,37 @@ export default function FaxOutbox({ jobs, extensions, available, external }: {
             <p id="fax-pdf-size" className="text-sm text-nx-secondary">{t('fax.pdf_limits')}</p>
             {errors.document && <p role="alert">{errors.document}</p>}
           </div>
+          {canReport && <label className="flex gap-2">
+            <input type="checkbox" checked={data.report} onChange={event => setData('report', event.target.checked)} />
+            {ar ? 'إرسال تقرير النتيجة إلى بريدي الموثّق' : 'Email the result to my verified address'}
+          </label>}
           <button type="submit" className="nx-btn-primary" disabled={processing || extensions.length === 0}>{t('fax.queue')}</button>
         </form> : <p role="status" className="nx-card p-4">{t('fax.outbox_unavailable')}</p>}
+        <form className="nx-card space-y-2 p-4" onSubmit={event => {
+          event.preventDefault();
+          search.get('/pbx/fax/outbox', { preserveScroll: true, preserveState: true });
+        }}>
+          <label>{ar ? 'معرّف الفاكس أو المكالمة' : 'Fax or call ID'}
+            <input className="nx-input" dir="ltr" value={search.data.reference}
+              onChange={event => search.setData('reference', event.target.value)} />
+          </label>
+          {search.errors.reference && <p role="alert">{search.errors.reference}</p>}
+        <label>{ar ? 'تصفية السجل' : 'Filter history'}
+          <select className="nx-input" value={search.data.state} onChange={event => search.setData('state', event.target.value)}>
+            <option value="">{ar ? 'جميع الحالات' : 'All statuses'}</option>
+            {['queued', 'dispatching', 'submitted', 'delivered', 'failed', 'uncertain'].map(value =>
+              <option key={value} value={value}>{t(`fax.status_${value}`)}</option>)}
+          </select>
+        </label>
+          <button type="submit" className="nx-btn-secondary" disabled={search.processing}>{ar ? 'بحث' : 'Search'}</button>
+        </form>
         {jobs.data.length === 0 && <p className="nx-card p-4">{t('fax.no_jobs')}</p>}
         <ul className="space-y-3">
           {jobs.data.map(job => <li key={job.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
+              <p dir="auto">{[job.actor, job.gateway].filter(Boolean).join(' · ')}</p>
+              <p className="break-all text-xs"><bdi>{job.id}</bdi></p>
+              {job.call && <p className="break-all text-xs">CDR <bdi>{job.call}</bdi></p>}
               {job.destination && <bdi dir="ltr">{job.destination}</bdi>}
               <p className="font-semibold">{t(`fax.status_${job.state}`)}</p>
               <p className="text-sm text-nx-secondary">

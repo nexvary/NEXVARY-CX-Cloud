@@ -10,7 +10,7 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotic
   inbox: FaxInbox;
   receipts: FaxPage<Receipt>;
   pdfAvailable: boolean;
-  emailNotices: { enabled: boolean } | null;
+  emailNotices: { enabled: boolean; attached: boolean; canAttach: boolean } | null;
 }) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
@@ -19,10 +19,10 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotic
     setPending(true);
     router.patch(`/pbx/fax/${inbox.id}`, { t38_enabled: !inbox.t38_enabled }, { onFinish: () => setPending(false) });
   }
-  function updateEmail() {
+  function updateEmail(togglePdf = false) {
     if (pending || !emailNotices) return;
     setPending(true);
-    router.patch(`/pbx/fax/${inbox.id}/email`, { enabled: !emailNotices.enabled }, {
+    router.patch(`/pbx/fax/${inbox.id}/email`, { enabled: togglePdf || !emailNotices.enabled, pdf: togglePdf && !emailNotices.attached }, {
       onFinish: () => setPending(false),
     });
   }
@@ -43,8 +43,12 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotic
           </button>
         </section>
         {emailNotices && <section className="nx-card space-y-2 p-4">
-          <p>{t('fax.email_help')}</p>
-          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={updateEmail}>
+          <p>{i18n.language.startsWith('ar') ? 'الإشعارات إلى بريدك الموثّق فقط. إرفاق المستند اختياري.' : 'Notices use your verified address. Attachments are optional.'}</p>
+          {emailNotices.enabled && (emailNotices.canAttach || emailNotices.attached) && <label className="flex gap-2">
+            <input type="checkbox" checked={emailNotices.attached} disabled={pending} onChange={() => updateEmail(true)} />
+            {i18n.language.startsWith('ar') ? 'إرفاق نسخة PDF من الفاكسات الجديدة بالبريد' : 'Attach a PDF of new faxes to email'}
+          </label>}
+          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => updateEmail()}>
             {t(emailNotices.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}
           </button>
         </section>}

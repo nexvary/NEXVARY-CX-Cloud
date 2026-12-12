@@ -31,7 +31,8 @@ new="$base/app/database/migrations"
 for file in "$old"/*.php; do cmp -s "$file" "$new/${file##*/}"; done
 for file in "$new"/*.php; do
   [[ -f "$old/${file##*/}" || ${file##*/} == 2026_12_12_180000_create_mfa_devices.php ||
-     ${file##*/} == 2026_12_12_210000_add_fax_destination.php ]]
+     ${file##*/} == 2026_12_12_210000_add_fax_destination.php ||
+     ${file##*/} == 2026_12_12_220000_add_fax_mail_options.php ]]
 done
 stage=$(mktemp -d /var/www/.nexvary-panel.XXXXXXXX)
 trap 'rm -rf -- "${stage:?}"' EXIT
