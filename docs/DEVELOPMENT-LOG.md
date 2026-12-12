@@ -1612,3 +1612,12 @@ frozen archive in the bounded readiness harness, starting from 66fd30e
 through 3a35fd1 first. Both signatures in this chain use one disposable
 lab key. Reject out-of-order preparation, preserve the admitted sequence
 and check post-reboot media. This does not authorize a new publication.
+
+## 2026-12-12 — Rehearsal dependency retry
+
+49020658938 stopped at baseline Composer exit 100 twice, before testing
+either upgrade. Compare dependency locks and warm a separate dist-only
+cache on the runner. Supply those package files only on baseline retry
+inside the disposable guest. The guest installer still performs the
+real platform checks, installation and verification. No Composer
+credentials or metadata enter the guest or the release.

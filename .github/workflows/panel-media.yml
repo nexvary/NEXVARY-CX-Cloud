@@ -61,6 +61,16 @@ jobs:
           run-id: 48987122699
           name: test-signed-trixie-${{ env.CANDIDATE }}
           path: baseline/candidate
+      - name: Warm only the pinned runtime Composer dist files for the disposable guest
+        working-directory: baseline
+        env:
+          COMPOSER_CACHE_DIR: ${{ runner.temp }}/cx-composer
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: |
+          cmp composer.lock ../source-app/composer.lock
+          composer install --download-only --no-dev --no-plugins --no-scripts --prefer-dist --no-interaction --ignore-platform-reqs
+          test -d "$COMPOSER_CACHE_DIR/files"
+          tar czf "$RUNNER_TEMP/dist-cache.tar.gz" -C "$COMPOSER_CACHE_DIR" files
       - name: Rehearse the downloaded native archive on Debian 13.8
         run: |
           (cd "$RUNNER_TEMP/panel/native" && sha256sum --check --strict SHA256SUMS.unsigned)

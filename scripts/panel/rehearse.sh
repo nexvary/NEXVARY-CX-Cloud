@@ -13,6 +13,7 @@ cp installer/{provision-native-updates.sh,managed-operations.py} "$PANEL/install
 cp installer/lib/operations.sh "$PANEL/installer/lib/"
 cp -r installer/managed-services "$PANEL/installer/"
 cp scripts/panel/probe.py "$PANEL/"
+cp "$RUNNER_TEMP/dist-cache.tar.gz" "$PANEL/"
 if [[ -n ${PANEL_SOURCE:-} ]]; then
   [[ $PANEL_SOURCE == "$(git -C source-app rev-parse HEAD)" ]]
   echo "$PANEL_SOURCE" > "$PANEL/from"
@@ -99,5 +100,5 @@ sed -i '/^cp scripts\/qa-debian-vm\/{guest.sh,probe.py}/a cp -a "$PANEL" "$dir/l
 sed -i '/^# Additional isolated QA test/,$d' scripts/qa-debian-vm/probe.py
 echo 'exec(compile(Path("panel/probe.py").read_bytes(), "panel/probe.py", "exec"))' >> scripts/qa-debian-vm/probe.py
 # A failed baseline download must remain visible and must not be counted as panel acceptance.
-sed -i '/^    result = terminal(args)$/a\    if result.returncode and mode == "install" and b"Application staging failed at composer (exit 100)" in result.stdout:\n        print("Baseline Composer exit 100. Retrying the identical installer once from its checkpoint.")\n        time.sleep(10)\n        result = terminal(args)' scripts/qa-debian-vm/probe.py
+sed -i '/^    result = terminal(args)$/a\    if result.returncode and mode == "install" and b"Application staging failed at composer (exit 100)" in result.stdout:\n        print("Baseline Composer exit 100. Retrying the identical installer once from its checkpoint.")\n        cache = Path("/var/lib/nexvary/.cache/composer")\n        assert Path("/etc/hostname").read_text().strip() == "cx-isolated"\n        cache.mkdir(parents=True, exist_ok=True)\n        subprocess.run(["tar", "-xzf", "/root/lab/panel/dist-cache.tar.gz", "-C", str(cache)], check=True)\n        subprocess.run(["chown", "-R", "nexvary:nexvary", str(cache.parent)], check=True)\n        result = terminal(args)' scripts/qa-debian-vm/probe.py
 bash scripts/qa-debian-vm/host.sh trixie debian-base normal
