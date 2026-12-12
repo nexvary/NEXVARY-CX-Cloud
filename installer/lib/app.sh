@@ -237,8 +237,17 @@ nx_composer_install() {
   local app_dir="$1"
   nx_step "Installing PHP dependencies (Composer)"
 
+  local -a runner=(composer)
+  if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
+    # Expose the pinned PHAR in the root-owned staging parent, outside the app checkout.
+    local phar="${NX_APP_STAGE:?}/composer.phar"
+    install -m 0644 "${NX_FRESH_DIR:?}/composer.phar" "$phar" || return 1
+    printf '%s  %s\n' "${NX_FRESH_COMPOSER_SHA256:?}" "$phar" | sha256sum --check --strict --status ||
+      { nx_error 'Staged Composer failed verification.'; return 1; }
+    runner=(/usr/bin/php8.3 "$phar")
+  fi
   nx_spinner_start "Running composer install…"
-  sudo -u "$NX_APP_USER" composer install \
+  sudo -u "$NX_APP_USER" "${runner[@]}" install \
     --no-interaction --prefer-dist --optimize-autoloader --no-dev \
     --working-dir="$app_dir" --quiet 2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop

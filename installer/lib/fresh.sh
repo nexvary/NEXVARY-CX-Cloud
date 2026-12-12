@@ -29,12 +29,7 @@ nx_fresh_conflict() {
 
   if (( previous <= 1 )) && [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
     nx_fresh_debian_base_check "$listeners"
-    if [[ -e /usr/local/bin/composer || -L /usr/local/bin/composer ]]; then
-      [[ "$previous" == 1 && -f /usr/local/bin/composer && ! -L /usr/local/bin/composer &&
-         -O /usr/local/bin/composer && -n "${NX_FRESH_COMPOSER_SHA256:-}" ]] &&
-        printf '%s  %s\n' "$NX_FRESH_COMPOSER_SHA256" /usr/local/bin/composer | sha256sum --check --strict --status ||
-        nx_fatal 'An existing local Composer executable requires operator review.'
-    fi
+    nx_base_local_composer || nx_fatal 'An existing local Composer executable requires operator review.'
     return 0
   fi
 
@@ -318,4 +313,5 @@ nx_fresh_finalize() {
   [[ "$NX_DEPLOYED_COMMIT" == "$1" ]] || nx_fatal 'The installed checkout no longer matches the pinned commit.'
   nx_record_installed_sha
   rm -f -- "$NX_FRESH_DIR/database-password"
+  if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then rm -f -- "$NX_FRESH_DIR/composer.phar"; fi
 }

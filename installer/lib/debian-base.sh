@@ -62,6 +62,20 @@ nx_base_unit() {
   nx_base_packaged_file "$path" "$@" || nx_base_packaged_file "/lib/systemd/system/${path##*/}" "$@"
 }
 
+# Only preserve known upstream PHARs. Never invoke a pre-existing local tool.
+nx_base_local_composer() {
+  local path=/usr/local/bin/composer parent digest
+  for parent in /usr/local /usr/local/bin; do
+    [[ -d "$parent" && ! -L "$parent" && "$(stat -c '%u:%g:%a' "$parent")" == 0:0:755 ]] || return 1
+  done
+  [[ ! -e "$path" && ! -L "$path" ]] && return 0
+  [[ -f "$path" && ! -L "$path" && "$(stat -c '%u:%g:%a:%h' "$path")" == 0:0:755:1 ]] || return 1
+  digest=$(sha256sum -- "$path") || return 1
+  # https://getcomposer.org/download/2.11.2/composer.phar.sha256sum
+  [[ "${digest%% *}" == dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028 ||
+     "${digest%% *}" == "${NX_FRESH_COMPOSER_SHA256:-}" ]]
+}
+
 nx_base_php_modules() {
   local entry module source candidate path package priority
   local -a expected=()

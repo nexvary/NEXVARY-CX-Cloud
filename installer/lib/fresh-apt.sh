@@ -71,6 +71,29 @@ nx_native_check_apt_plan() {
   fi
 }
 
+nx_native_install_composer() {
+  local staged_composer
+  if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
+    nx_base_local_composer || nx_fatal 'Local Composer changed after admission.'
+    # Keep a verified private copy across checkpoints, including a reboot.
+    staged_composer=$(mktemp "${NX_FRESH_DIR:?}/.composer.XXXXXX")
+    install -m 0600 "$NX_PREFLIGHT_DIR/composer.phar" "$staged_composer"
+    printf '%s  %s\n' "$NX_FRESH_COMPOSER_SHA256" "$staged_composer" | sha256sum --check --strict --status ||
+      nx_fatal 'Composer checksum changed after preflight.'
+    mv -Tf -- "$staged_composer" "$NX_FRESH_DIR/composer.phar"
+    [[ ! -e /usr/local/bin/composer ]] || return 0
+  fi
+  staged_composer=$(mktemp /usr/local/bin/.nexvary-composer.XXXXXX)
+  install -m 0755 "$NX_PREFLIGHT_DIR/composer.phar" "$staged_composer"
+  if [[ "${NX_FRESH_PROFILE:-}" == debian-base ]]; then
+    # Do not overwrite a file that appeared during the package transaction.
+    ln -T -- "$staged_composer" /usr/local/bin/composer || nx_fatal 'Local Composer appeared during setup.'
+    rm -- "$staged_composer"
+  else
+    mv -Tf -- "$staged_composer" /usr/local/bin/composer
+  fi
+}
+
 nx_native_install_packages() {
   local -a packages
   mapfile -t packages < <(nx_native_package_plan)
@@ -79,10 +102,7 @@ nx_native_install_packages() {
     <(awk '/^(Inst|Conf) /' "$NX_PREFLIGHT_DIR/apt-apply-plan") ||
     nx_fatal 'The package plan changed after preflight. Retry after reviewing the host.'
   nx_native_apt -y -q --no-download --no-upgrade --no-install-recommends --no-remove install "${packages[@]}"
-  local staged_composer
-  staged_composer=$(mktemp /usr/local/bin/.nexvary-composer.XXXXXX)
-  install -m 0755 "$NX_PREFLIGHT_DIR/composer.phar" "$staged_composer"
-  mv -Tf -- "$staged_composer" /usr/local/bin/composer
+  nx_native_install_composer
   [[ "$(php -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;')" == 8.3 &&
      "$(node --version)" == v22.* ]] || nx_fatal 'The active PHP CLI or Node.js does not match the Debian package plan.'
   nx_install_redis_debian
