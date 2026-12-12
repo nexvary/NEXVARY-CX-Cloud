@@ -46,32 +46,25 @@ else
     openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
     openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
   )
-  if [[ -n ${PANEL_NEXT:-} ]]; then
-    [[ $PANEL_NEXT =~ ^[0-9a-f]{40}$ ]]
-    mkdir "$PANEL/assets/next"
-    cp "$RUNNER_TEMP/next/native/release.tar.gz" "$PANEL/assets/next/"
-    echo "$PANEL_NEXT" > "$PANEL/next"
+  previous="$target"
+  sequence=3
+  for step in next final brand; do
+    variable="PANEL_${step^^}"
+    revision=${!variable}
+    [[ $revision =~ ^[0-9a-f]{40}$ ]]
+    sequence=$((sequence + 1))
+    mkdir "$PANEL/assets/$step"
+    cp "$RUNNER_TEMP/$step/native/release.tar.gz" "$PANEL/assets/$step/"
+    echo "$revision" > "$PANEL/$step"
     (
-      cd "$PANEL/assets/next"
-      printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=4\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
-        "$(<../../pin)" "$target" "$PANEL_NEXT" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+      cd "$PANEL/assets/$step"
+      printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+        "$(<../../pin)" "$sequence" "$previous" "$revision" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
       openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
       openssl dgst -sha256 -verify ../../test-public.pem -signature release.sig release.manifest
     )
-  fi
-  if [[ -n ${PANEL_FINAL:-} ]]; then
-    [[ $PANEL_FINAL =~ ^[0-9a-f]{40}$ ]]
-    mkdir "$PANEL/assets/final"
-    cp "$RUNNER_TEMP/final/native/release.tar.gz" "$PANEL/assets/final/"
-    echo "$PANEL_FINAL" > "$PANEL/final"
-    (
-      cd "$PANEL/assets/final"
-      printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=5\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
-        "$(<../../pin)" "$PANEL_NEXT" "$PANEL_FINAL" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
-      openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
-      openssl dgst -sha256 -verify ../../test-public.pem -signature release.sig release.manifest
-    )
-  fi
+    previous="$revision"
+  done
   # Only substitute the download origin in this private copy. Keep TLS, signature and apply checks.
   sed -i 's|https://github.com/{REPOSITORY}/releases/download/|https://pbx.nexvary.test:14443/|' "$PANEL/installer/managed-operations.py"
   if [[ -n ${PANEL_SOURCE:-} ]]; then
@@ -96,6 +89,7 @@ remote 'sudo bash -se' <<'HEALTH'
 expected=/root/lab/panel/target
 if [[ -f /root/lab/panel/next ]]; then expected=/root/lab/panel/next; fi
 if [[ -f /root/lab/panel/final ]]; then expected=/root/lab/panel/final; fi
+if [[ -f /root/lab/panel/brand ]]; then expected=/root/lab/panel/brand; fi
 test "$(cat /etc/nexvary/installed_revision)" = "$(cat "$expected")"
 test ! -e /etc/nexvary/panel-pending
 systemctl is-active --quiet nexvary-cx-operations.socket

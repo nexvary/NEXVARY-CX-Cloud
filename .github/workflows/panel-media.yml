@@ -1,7 +1,7 @@
-name: Three-step Native update and loopback media
+name: Four-step Native update and loopback media
 on:
   push:
-    branches: [feature/verify-messaging-chain]
+    branches: [feature/verify-brand-chain]
 permissions:
   contents: read
   actions: read
@@ -13,6 +13,7 @@ jobs:
       actions: read
       contents: read
     env:
+      PANEL_BRAND: e8b3849617598945bd854bece09a9d0e49f80160
       PANEL_FINAL: a9fde56c4d05cee43671949a28a1ae92e698cf6a
       PANEL_NEXT: 388226977dd2a674891aaf7fae1ec2dc27681d0f
       PANEL_TARGET: 3a35fd1dc80617bbd4554d87368409a813a7347d
@@ -47,6 +48,18 @@ jobs:
           sha256sum --check --strict SHA256SUMS.unsigned
           test "$(cat REVISION)" = "$PANEL_FINAL"
           echo "71f83eec1092c99d6288087c8bbff900db5d0b3fa5f99e27b6aaeddf9ba51e52  release.tar.gz" | sha256sum -c --strict
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49022887795
+          name: unsigned-panel-${{ env.PANEL_BRAND }}
+          path: ${{ runner.temp }}/brand/
+      - name: Match fourth archive to build
+        run: |
+          cd "$RUNNER_TEMP/brand/native"
+          sha256sum --check --strict SHA256SUMS.unsigned
+          test "$(cat REVISION)" = "$PANEL_BRAND"
+          echo "586549413fbfc20dc6280c379d9cde6ea5c6b75272587b6ae646642cc28b97a6  release.tar.gz" | sha256sum -c --strict
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -92,23 +105,23 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           echo "$PANEL_DIGEST  $RUNNER_TEMP/panel/native/release.tar.gz" | sha256sum -c --strict
           bash scripts/panel/rehearse.sh
-  messaging-draft:
+  brand-draft:
     needs: upgrade
-    if: github.repository == 'nexvary/NEXVARY-CX-Cloud' && github.actor == 'nexvary' && github.ref == 'refs/heads/feature/verify-messaging-chain'
+    if: github.repository == 'nexvary/NEXVARY-CX-Cloud' && github.actor == 'nexvary' && github.ref == 'refs/heads/feature/verify-brand-chain'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
     env:
-      TARGET: a9fde56c4d05cee43671949a28a1ae92e698cf6a
-      TAG: cx-native-engineering-a9fde56
+      TARGET: e8b3849617598945bd854bece09a9d0e49f80160
+      TAG: cx-native-engineering-e8b3849
       PUBLISHER_DER_DIGEST: f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299
-      ARCHIVE: 71f83eec1092c99d6288087c8bbff900db5d0b3fa5f99e27b6aaeddf9ba51e52
+      ARCHIVE: 586549413fbfc20dc6280c379d9cde6ea5c6b75272587b6ae646642cc28b97a6
     steps:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49021962173
+          run-id: 49022887795
           name: unsigned-panel-${{ env.TARGET }}
       - name: Stage only a private draft with pinned unsigned inputs
         working-directory: native
@@ -121,11 +134,11 @@ jobs:
           test "$(cat native-app-v1)" = "$TARGET"
           echo "$ARCHIVE  release.tar.gz" | sha256sum -c --strict
           sha256sum --check --strict SHA256SUMS.unsigned
-          printf '%s\n' schema=nexvary-update-v1 "publisher_key_sha256=$PUBLISHER_DER_DIGEST" sequence=5 from_revision=388226977dd2a674891aaf7fae1ec2dc27681d0f "target_revision=$TARGET" "archive_sha256=$ARCHIVE" > release.manifest
+          printf '%s\n' schema=nexvary-update-v1 "publisher_key_sha256=$PUBLISHER_DER_DIGEST" sequence=6 from_revision=a9fde56c4d05cee43671949a28a1ae92e698cf6a "target_revision=$TARGET" "archive_sha256=$ARCHIVE" > release.manifest
           assets=(release.tar.gz release.manifest native-app-v1 REVISION web.cdx.json php.cdx.json rtc-bridge.cdx.json NOTES.md)
           sha256sum "${assets[@]}" > SHA256SUMS.unsigned
           gh release create "$TAG" --draft --prerelease --target "$TARGET" \
-            --title 'DRAFT · Native 5 · numeric messaging and mobile grant' \
-            --notes 'Unsigned. Do not publish. Requires publisher approval, signature, final checksums and verification. Only from 3882269 after sequence 4. Encrypted tenant policies, estimated spending limits and separate mobile SMS pairing. Install the companion APK separately. NEXVARY_CALL_QUALITY defaults to false. No PBX restart or automatic mobile update.' \
+            --title 'DRAFT · Native 6 · optional one-way NEXVARY sender' \
+            --notes 'Unsigned. Do not publish. Requires publisher approval, signature, final checksums and verification. Only from a9fde56 after sequence 5. Adds a nullable sender column. Branded web sending requires explicit authorization and rates per destination. Android stays numeric. NEXVARY_CALL_QUALITY defaults to false. No PBX restart or automatic mobile update.' \
             "${assets[@]}" SHA256SUMS.unsigned
           gh release view "$TAG" --json isDraft,targetCommitish,assets --jq '[.isDraft,.targetCommitish,(.assets|length)] | @tsv' | grep -Fx $'true\t'"$TARGET"$'\t9'

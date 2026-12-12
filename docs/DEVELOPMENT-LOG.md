@@ -1652,3 +1652,15 @@ required the first target. Cross-check the final expected commit in
 both the boot harness and the separate media probe. Keep the isolated
 guest, source and tone checks mandatory. Run the full scenario again
 before staging unsigned assets.
+
+## 2026-12-12 — Sequence 6 development path
+
+Test the frozen e8b3849 web sender upgrade from a9fde56 after the
+earlier two applications. Release archive SHA-256 is
+`586549413fbfc20dc6280c379d9cde6ea5c6b75272587b6ae646642cc28b97a6`.
+Local validation used both CI archives and the actual additive migration
+on isolated PostgreSQL. A deliberate sender_id collision failed the
+migration. After removing just the fixture column the retry passed,
+the original numeric message remained valid with a null sender ID,
+and both code versions reported no pending migrations. All chain
+signatures are synthetic. Keep any draft unsigned and unpublished.

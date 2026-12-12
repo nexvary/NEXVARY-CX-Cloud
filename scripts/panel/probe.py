@@ -40,7 +40,9 @@ class LabAssets(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         tag, name = path.lstrip('/').split('/')
-        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab', 'engineering-next', 'engineering-final') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab', 'engineering-next', 'engineering-final', 'engineering-brand') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        if tag == 'engineering-brand':
+            return str(panel / 'assets/brand' / name)
         if tag == 'engineering-final':
             return str(panel / 'assets/final' / name)
         if tag == 'engineering-next':
@@ -171,33 +173,23 @@ print('PASS panel activated', target, 'preserved settings, unchanged storage and
 if (panel / 'next').exists():
     seq = Path('/etc/nexvary/update-sequence')
     assert seq.read_text().split()[:2] == ['3', target]
-    assert retention('next') == snapshot
-    status, _, releases = request('/settings/operations/releases?channel=development')
-    assert status == 200 and 'engineering-next' in json.loads(releases)['managedReleases']
-    start_next = time.monotonic()
-    assert operation('prepare-update', 'engineering-next')['prepared'] == 'engineering-next'
-    assert not operation('update', 'engineering-next')['prepared']
-    expected = (panel / 'next').read_text().strip()
-    assert marker.read_text().strip() == expected and seq.read_text().split()[:2] == ['4', expected]
-    assert not Path('/etc/nexvary/panel-pending').exists() and (app / '.env').read_bytes() == original_env
-    assert retention('check') == snapshot and (app / 'storage').stat().st_ino == storage
-    assert property_value('MainPID', 'freeswitch.service') == fs
-    print('PASS sequence 4 owner update and retention', expected, int(time.monotonic() - start_next))
+    for step, number in [('next', '4'), ('final', '5'), ('brand', '6')]:
+        step_tag = 'engineering-' + step
+        assert retention(step) == snapshot
+        status, _, releases = request('/settings/operations/releases?channel=development')
+        assert status == 200 and step_tag in json.loads(releases)['managedReleases']
+        start_step = time.monotonic()
+        assert operation('prepare-update', step_tag)['prepared'] == step_tag
+        assert not operation('update', step_tag)['prepared']
+        expected = (panel / step).read_text().strip()
+        assert marker.read_text().strip() == expected and seq.read_text().split()[:2] == [number, expected]
+        assert not Path('/etc/nexvary/panel-pending').exists() and (app / '.env').read_bytes() == original_env
+        assert retention('check') == snapshot and (app / 'storage').stat().st_ino == storage
+        assert property_value('MainPID', 'freeswitch.service') == fs
+        print('PASS sequence', number, 'owner update and retention', expected, int(time.monotonic() - start_step))
     assert not operation('prepare-update', 'engineering-lab', 'failed')['prepared']
-    assert seq.read_text().split()[:2] == ['4', expected] and marker.read_text().strip() == expected
+    assert seq.read_text().split()[:2] == ['6', expected] and marker.read_text().strip() == expected
     print('PASS rejected replay of sequence 3')
-    assert retention('final') == snapshot
-    status, _, releases = request('/settings/operations/releases?channel=development')
-    assert status == 200 and 'engineering-final' in json.loads(releases)['managedReleases']
-    start_final = time.monotonic()
-    assert operation('prepare-update', 'engineering-final')['prepared'] == 'engineering-final'
-    assert not operation('update', 'engineering-final')['prepared']
-    expected = (panel / 'final').read_text().strip()
-    assert marker.read_text().strip() == expected and seq.read_text().split()[:2] == ['5', expected]
-    assert not Path('/etc/nexvary/panel-pending').exists() and (app / '.env').read_bytes() == original_env
-    assert retention('check') == snapshot and (app / 'storage').stat().st_ino == storage
-    assert property_value('MainPID', 'freeswitch.service') == fs
-    print('PASS sequence 5 owner update and retention', expected, int(time.monotonic() - start_final))
 cookies.clear()
 
 
