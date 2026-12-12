@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Private VM test client. Never relay unfiltered terminal output to CI."""
+import base64
+import hashlib
+import hmac
+import http.cookiejar
+import http.server
+import json
+import os
+import re
+import shlex
+import ssl
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
+from pathlib import Path
+
+domain = 'pbx.nexvary.test'
+mode = sys.argv[1]
+os.umask(0o077)
+if mode == 'serve':
+    os.chdir('www')
+    server = http.server.HTTPServer(('127.0.0.1', 8443), http.server.SimpleHTTPRequestHandler)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(f'/etc/letsencrypt/live/{domain}/fullchain.pem',
+                        f'/etc/letsencrypt/live/{domain}/privkey.pem')
+    server.socket = tls.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()
+
+profile = sys.argv[2]
+assert mode in ('install', 'repeat', 'verify') and profile in ('strict', 'debian-base')
+private = Path('/root/lab/owner')
+if mode != 'verify':
+    args = ['nexvary', 'install', f'--domain={domain}', '--https=existing-cert']
+    if profile == 'debian-base':
+        args.append('--profile=debian-base')
+    result = subprocess.run(['script', '-qefc', shlex.join(args), '/dev/null'], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1200)
+    output = re.sub(rb'\x1b\[[0-9;]*m', b'', result.stdout).decode(errors='replace')
+    for line in output.splitlines():
+        if re.fullmatch(r'[ ✓═→\[\]]*stage=[a-z_]+ result=[a-z_]+[a-z0-9_%() =/]*[═ ]*', line):
+            print(line.strip())
+        elif 'ERROR:' in line and re.fullmatch(r'[a-zA-Z0-9 .,/:()_-]{1,200}', line.split('ERROR:')[-1]):
+            print('installer error', line.split('ERROR:')[-1])
+        elif re.match(r'^(E: |W: Failed to fetch |curl: |fatal: |Your lock file |  - Root composer)', line):
+            print(re.sub(r'https?://\S+', '[remote]', line)[:180])
+    if result.returncode:
+        print('last checkpoint', Path('/var/lib/nexvary-installer/progress').exists())
+        raise SystemExit(f'{mode} returned {result.returncode}')
+    assert not Path('/var/lib/nexvary-installer/owner-password.pending').exists()
+    if mode == 'install':
+        assert output.count('Initial owner login: nexvary.com') == 1
+        assert output.count('Initial owner password:') == 1
+        match = re.search(r'Initial owner password: ([0-9a-f]{64})\r?\n', output)
+        assert match
+        with private.open('x') as stream:
+            stream.write(match[1])
+    else:
+        assert 'Initial owner password:' not in output and private.read_text() not in output
+        print('PASS repeated install without credential replay')
+
+password = private.read_text()
+assert re.fullmatch('[0-9a-f]{64}', password)
+for directory in (Path('/var/log'), Path('/var/www/nexvary-cx/storage/logs'), Path('/run/nexvary/fresh')):
+    for path in directory.rglob('*'):
+        if path.is_file() and not path.is_symlink() and path.stat().st_size < 100_000_000:
+            assert password.encode() not in path.read_bytes()
+assert password.encode() not in subprocess.check_output(['journalctl', '-o', 'cat', '--no-pager'])
+print('PASS credential absent from installer, service, application and journal output')
+if mode != 'verify':
+    sys.exit(0)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+origin = f'https://{domain}'
+context = ssl.create_default_context()
+cookies = http.cookiejar.CookieJar()
+client = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context),
+                                     urllib.request.HTTPCookieProcessor(cookies), NoRedirect())
+
+def request(path, method='GET', fields=None):
+    headers = {'Referer': origin + '/login'}
+    if fields is not None:
+        token = next(cookie.value for cookie in cookies if cookie.name == 'XSRF-TOKEN')
+        headers['X-XSRF-TOKEN'] = urllib.parse.unquote(token)
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    req = urllib.request.Request(origin + path, method=method, headers=headers,
+                                 data=urllib.parse.urlencode(fields).encode() if fields is not None else None)
+    try:
+        response = client.open(req, timeout=20)
+    except urllib.error.HTTPError as err:
+        response = err
+    with response:
+        return response.code, response.headers.get('Location', ''), response.read()
+
+class InertiaPage(HTMLParser):
+    page = None
+
+    def handle_starttag(self, name, attrs):
+        for key, value in attrs:
+            if key == 'data-page':
+                self.page = json.loads(value)
+
+def props(body):
+    page = InertiaPage()
+    page.feed(body.decode())
+    assert page.page is not None, 'Missing application page.'
+    return page.page['props']
+
+assert request('/login')[0] == 200, 'Login page requires working, verified HTTPS.'
+code, location, _ = request('/login', 'POST', {'email': 'nexvary.com', 'password': password})
+assert code in {302, 303} and urllib.parse.urlsplit(location).path == '/settings/mfa/enroll', 'Owner credentials did not reach MFA.'
+print('The exact generated owner password authenticated over verified HTTPS and reached MFA.')
+
+code, _, body = request('/settings/mfa/enroll')
+assert code == 200, 'Authenticated owner could not load MFA enrollment.'
+secret = props(body)['secret']
+key = base64.b32decode(secret + '=' * ((-len(secret)) % 8))
+if int(time.time()) % 30 > 23:
+    time.sleep(8)
+digest = hmac.new(key, struct.pack('>Q', int(time.time()) // 30), hashlib.sha1).digest()
+offset = digest[-1] & 15
+totp = f'{(struct.unpack(">I", digest[offset:offset+4])[0] & 0x7fffffff) % 1000000:06d}'
+code, location, _ = request('/settings/mfa/enroll', 'POST', {'code': totp})
+assert code in {302, 303} and location.endswith('/settings/mfa/recovery'), 'Owner MFA enrollment failed.'
+
+code, _, body = request('/profile')
+assert code == 200, 'Verified owner could not load profile.'
+identity = props(body)['identity']
+assert identity['ownerLogin'] == 'nexvary.com' and identity['email'] is None
+private.unlink()
+print('PASS verified HTTPS, post-reboot password, MFA and owner profile')

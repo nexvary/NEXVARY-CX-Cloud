@@ -1,0 +1,39 @@
+name: Packaged installer systemd acceptance
+on:
+  push:
+    branches: [feature/release-1.0.0]
+    paths:
+      - .github/workflows/packaged-vm.yml
+      - scripts/qa-debian-vm/**
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [trixie, bookworm]
+        profile: [strict, debian-base]
+    env:
+      CANDIDATE: ac9b8b04f733d4baeebe85abbf1f698bab229f6f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48958620819
+          name: test-signed-${{ matrix.suite }}-${{ env.CANDIDATE }}
+          path: candidate
+      - name: Prepare ephemeral KVM host
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Install and reboot with 2 vCPUs and 2 GiB
+        run: bash scripts/qa-debian-vm/host.sh "${{ matrix.suite }}" "${{ matrix.profile }}"
