@@ -198,6 +198,7 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   source "${INSTALLER_LIB}/fresh-apt.sh"
   # shellcheck source=installer/lib/systemd.sh
   source "${INSTALLER_LIB}/systemd.sh"
+  nx_fresh_summary
   nx_fresh_admit "$NX_RELEASE_COMMIT" precheck
   if (( NX_FRESH_STEP != 8 )); then
     nx_fresh_preflight
@@ -217,7 +218,7 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
     nx_fresh_open_owner_terminal
   fi
   nx_fresh_admit "$NX_RELEASE_COMMIT"
-  nx_ok "stage=preflight result=completed"
+  nx_ok "stage=preflight result=completed services_and_ports=admitted elapsed_seconds=$SECONDS"
   if (( NX_FRESH_STEP == 8 )); then
     NX_STAGE=verification
     nx_fresh_verify

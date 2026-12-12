@@ -50,6 +50,33 @@ nx_fresh_conflict() {
   fi
 }
 
+nx_fresh_summary() {
+  local system=unavailable dns=unresolved path free source_path
+  local -A seen=()
+  system=$(systemctl show --property=SystemState --value 2>/dev/null) || system=unavailable
+  nx_section "Host requirements and detected resources"
+  nx_info "Required: Debian 12 or 13.8 amd64, systemd, 2 vCPUs, 2 GB RAM (1800000 KiB effective), 20 GiB free per filesystem"
+  nx_info "Detected: ${NX_OS_ID:-unknown} $(cat /etc/debian_version 2>/dev/null || echo unknown) $(dpkg --print-architecture), systemd=$system, vCPUs=$(nproc), effective_RAM_KiB=$(nx_fs_memory_kib)"
+  for path in /var/www /usr/local /usr/src /var/cache /var/tmp /opt; do
+    while [[ ! -d "$path" ]]; do path=$(dirname -- "$path"); done
+    if read -r source_path free < <(df -Pk -- "$path" | awk 'NR==2 {print $1, $4}'); then
+      [[ ! -v seen[$source_path] ]] || continue
+      seen[$source_path]=1
+      nx_info "Disk: path=$path free_KiB=$free required_KiB=20971520"
+    else
+      nx_warn "Cannot read free space at $path"
+    fi
+  done
+  getent ahosts "$NX_DOMAIN" >/dev/null && dns=resolved
+  nx_info "DNS: $NX_DOMAIN local_resolution=$dns | TLS: $NX_HTTPS"
+  case "$NX_HTTPS" in
+    certbot) nx_info 'ACME requires public DNS pointing here, inbound TCP 80 and a valid email. Local resolution alone cannot confirm public access.' ;;
+    existing-cert) nx_info 'The existing certificate must match the domain and private key and pass chain validation.' ;;
+    self) nx_warn 'Self-signed HTTPS is for isolated tests. Browsers will not trust it by default.' ;;
+  esac
+  nx_info "Checking existing services and port ownership (profile=${NX_FRESH_PROFILE:-strict}). Review conflicts before retrying."
+}
+
 nx_fresh_preflight() {
   local runtime source_path memory path free_kib tool
   nx_fresh_platform || nx_fatal 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
@@ -59,10 +86,10 @@ nx_fresh_preflight() {
   for tool in ss git curl openssl; do
     command -v "$tool" >/dev/null || nx_fatal "Missing base tool $tool. Prepare the documented Debian prerequisites."
   done
-  (( $(nproc) >= 2 )) || nx_fatal 'At least two vCPUs are required for the standalone build.'
+  (( $(nproc) >= 2 )) || nx_fatal 'At least two vCPUs are required for installation.'
   memory=$(nx_fs_memory_kib)
   [[ "$memory" =~ ^[0-9]+$ ]] && (( memory >= 1800000 )) ||
-    nx_fatal 'At least 2 GB RAM is required for the standalone build.'
+    nx_fatal 'At least 2 GB RAM is required for installation.'
   local -A checked_filesystems=()
   for path in /var/www /usr/local /usr/src /var/cache /var/tmp /opt; do
     while [[ ! -d "$path" ]]; do path=$(dirname -- "$path"); done
@@ -175,11 +202,12 @@ nx_fresh_phase() {
     nx_info "stage=$name result=previously_completed"
     return 0
   fi
+  local started=$SECONDS
   NX_STAGE="$name"
-  nx_section "stage=$name result=started"
+  nx_section "stage=$name result=started progress=$(( (number - 1) * 100 / 7 ))% ($((number-1))/7 stages) ETA=unavailable"
   "$@"
   nx_fresh_write_progress "$((number + 1))"
-  nx_ok "stage=$name result=completed"
+  nx_ok "stage=$name result=completed progress=$((number * 100 / 7))% ($number/7 stages) elapsed_seconds=$((SECONDS - started))"
 }
 
 nx_fresh_freeswitch() {

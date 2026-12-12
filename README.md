@@ -137,7 +137,14 @@ These commands install dependencies and validate/build frontend assets. They do 
 ### Run an isolated lab
 
 The fresh installer targets Debian 13.8 (Trixie) and Debian 12 (Bookworm)
-amd64 with systemd. Follow the [private lab procedure](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md#fresh-native-installation)
+amd64 with systemd. Provide at least 2 vCPUs, 2 GB RAM (at least 1,800,000 KiB
+effective under cgroup limits) and 20 GiB free on each installation filesystem.
+These are installation minimums. Call capacity requires separate load testing.
+The domain must resolve locally. Certbot also needs public DNS, inbound TCP 80
+and a valid email. The default profile requires an unused host. Only select
+`--profile=debian-base` for supported stock Debian services.
+
+Follow the [private lab procedure](docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md#fresh-native-installation)
 to verify the bootstrap and archive before installing on an isolated guest.
 
 The existing deployment domain is `cx.erthi.org`. Use that domain only during

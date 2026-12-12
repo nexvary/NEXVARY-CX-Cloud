@@ -10,8 +10,12 @@
 
 The fresh installer admits clean Debian 12 (Bookworm) and Debian 13.8 (Trixie)
 amd64 hosts with systemd, at least two vCPUs, 2 GB RAM and 20 GiB free on the
-relevant disk-backed filesystems. FreeSWITCH uses one compiler worker on the
-two-GB profile. See the acceptance record for each suite's qualification status.
+relevant disk-backed filesystems. The minimum effective RAM after cgroup limits
+is 1,800,000 KiB. These minimums do not establish concurrent call capacity.
+Use `--profile=debian-base` only for the approved stock Debian services.
+Certbot needs public DNS pointing to this host, a valid email and inbound TCP 80.
+Progress counts completed stages. Timing estimates remain unavailable until
+measured on comparable hosts. See the acceptance record for qualification.
 The base image needs `curl`, Python 3 or `jq`, the system CA bundle and `sudo`.
 After verifying the release, bootstrap acquires any missing Git, iproute2 or
 OpenSSL tooling from signed metadata for the detected Debian suite. Bootstrap
