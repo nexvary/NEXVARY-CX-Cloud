@@ -272,10 +272,12 @@ class OperationsController extends Controller
                 continue;
             }
             $assets = is_array($release['assets'] ?? null) ? $release['assets'] : [];
-            if (base_path() === '/var/www/nexvary-cx' && !in_array('native-app-v1', array_column($assets, 'name'), true)) {
+            $names = array_column($assets, 'name');
+            $complete = array_diff(['release.tar.gz', 'release.manifest', 'release.sig'], $names) === [];
+            if (base_path() === '/var/www/nexvary-cx' && (!$complete || !in_array('native-app-v1', $names, true))) {
                 continue;
             }
-            if (array_diff(['release.tar.gz', 'release.manifest', 'release.sig'], array_column($assets, 'name')) === []) {
+            if ($complete) {
                 $report['managedReleases'][] = $tag;
             }
             $releaseUrl = 'https://github.com/' . self::REPOSITORY . '/releases/';

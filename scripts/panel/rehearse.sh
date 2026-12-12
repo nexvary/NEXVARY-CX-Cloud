@@ -32,4 +32,6 @@ cd baseline
 sed -i '/^cp scripts\/qa-debian-vm\/{guest.sh,probe.py}/a cp -a "$PANEL" "$dir/lab/panel"' scripts/qa-debian-vm/host.sh
 sed -i '/^# Additional isolated QA test/,$d' scripts/qa-debian-vm/probe.py
 echo 'exec(compile(Path("panel/probe.py").read_bytes(), "panel/probe.py", "exec"))' >> scripts/qa-debian-vm/probe.py
+# A failed baseline download must remain visible and must not be counted as panel acceptance.
+sed -i '/^    result = terminal(args)$/a\    if result.returncode and mode == "install" and b"Application staging failed at composer (exit 100)" in result.stdout:\n        print("Baseline Composer exit 100. Retrying the identical installer once from its checkpoint.")\n        time.sleep(10)\n        result = terminal(args)' scripts/qa-debian-vm/probe.py
 bash scripts/qa-debian-vm/host.sh trixie debian-base normal

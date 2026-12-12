@@ -137,3 +137,28 @@ it('requires a current authenticator code before rotating the password and revok
     expect(DB::table('platform_browser_sessions')->where('id', $session)->value('revoked_at'))->not->toBeNull();
     $this->assertDatabaseHas('audit_logs', ['user_id' => $actor->id, 'action' => 'account.password.changed']);
 });
+
+it('only offers complete, native application releases on the native owner panel', function () {
+    $owner = designActor(true);
+    $base = base_path();
+    $release = fn ($tag, $files) => [
+        'tag_name' => $tag, 'draft' => false, 'prerelease' => false,
+        'published_at' => '2026-12-12T20:00:00Z',
+        'assets' => array_map(fn ($name) => ['name' => $name], $files),
+    ];
+    $files = ['release.tar.gz', 'release.manifest', 'release.sig'];
+    Http::preventStrayRequests();
+    Http::fake(['https://api.github.com/repos/nexvary/NEXVARY-CX-Cloud/releases*' => Http::response([
+        $release('managed', $files),
+        $release('incomplete', ['native-app-v1', 'release.tar.gz']),
+        $release('native', [...$files, 'native-app-v1']),
+    ])]);
+    try {
+        app()->setBasePath('/var/www/nexvary-cx');
+        $this->actingAs($owner)->getJson('/settings/operations/releases?channel=stable')
+            ->assertOk()->assertJsonPath('available', 'native')
+            ->assertJsonPath('managedReleases', ['native'])->assertJsonCount(1, 'releases');
+    } finally {
+        app()->setBasePath($base);
+    }
+});

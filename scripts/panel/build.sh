@@ -6,7 +6,7 @@ git diff --quiet HEAD --
 [[ -s vendor/autoload.php && -s public/build/manifest.json && ! -e vendor/auth.json ]]
 mkdir -p "$2"
 out=$(realpath -e "$2")
-[[ ! -e "$out/release.tar.gz" ]]
+[[ ! -e "$out/release.tar.gz" && ! -e "$out/native-app-v1" ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 root="$work/nexvary-panel"
@@ -23,4 +23,5 @@ cd "$root"
 [[ -z $(find . ! -type d ! -type f -print -quit) ]]
 find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf "$out/release.tar.gz" -C "$work" nexvary-panel
+cp installer/RELEASE "$out/native-app-v1"
 sha256sum "$out/release.tar.gz"
