@@ -23,7 +23,8 @@ cleanup() {
 }
 trap cleanup EXIT
 version=1.0.0-rc.${CANDIDATE:0:7}
-name=nexvary-cx-$version.tar.gz
+name=nexvary-cx-$version-$suite-amd64.tar.gz
+bootstrap=bootstrap-$version-$suite-amd64.sh
 archive="candidate/rehearsal/$name"
 # Rehearsal artifacts come from the verified job in this same workflow.
 # This digest is not an independent trust anchor for public releases.
@@ -34,11 +35,14 @@ echo "suite=$suite profile=$profile commit=$CANDIDATE sha256=$digest"
 mkdir "$dir/lab" "$dir/lab/www"
 cp "$archive" "$dir/lab/www/"
 cp scripts/qa-debian-vm/{guest.sh,probe.py} "$dir/lab/"
-# Use the generator and bootstrap template inside the pinned archive.
+# Check the exact uploaded bootstrap against its digest and the pinned generator.
 tar -xzf "$archive" -C "$dir" --strip-components=1 "nexvary-cx-$version/installer"
 cmp -s "$dir/installer/RELEASE" <(printf '%s\n' "$CANDIDATE")
 bash "$dir/installer/generate-bootstrap.sh" "$version" "$CANDIDATE" "$digest" \
-  "https://pbx.nexvary.test/$name" > "$dir/lab/www/bootstrap.sh"
+  "https://pbx.nexvary.test/$name" > "$dir/expected-bootstrap"
+(cd candidate/rehearsal && sha256sum --check --strict "$bootstrap.sha256")
+cmp "$dir/expected-bootstrap" "candidate/rehearsal/$bootstrap"
+cp "candidate/rehearsal/$bootstrap" "$dir/lab/www/bootstrap.sh"
 cd "$dir"
 sha256sum lab/www/bootstrap.sh | tee lab/bootstrap.sha256
 build=20261209-2687

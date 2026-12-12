@@ -17,7 +17,9 @@ main() (
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ &&
      "$commit" =~ ^[a-f0-9]{40}$ && "$digest" =~ ^[a-f0-9]{64}$ &&
      "$url" =~ ^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9./_-]+$ &&
-     "${url##*/}" == "nexvary-cx-${version}.tar.gz" ]] ||
+     ( "${url##*/}" == "nexvary-cx-${version}.tar.gz" ||
+       "${url##*/}" == "nexvary-cx-${version}-trixie-amd64.tar.gz" ||
+       "${url##*/}" == "nexvary-cx-${version}-bookworm-amd64.tar.gz" ) ]] ||
     fail 'Unbuilt bootstrap. Use a generated bootstrap for an approved fixed release.'
   [[ $# -eq 0 && $EUID -eq 0 ]] || fail 'Run the generated bootstrap with sudo bash and no arguments.'
 
@@ -31,6 +33,13 @@ main() (
       fail 'The Trixie candidate requires Debian 13.8.' ;;
     *) fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.' ;;
   esac
+
+  local packaged=no
+  if [[ "${url##*/}" != "nexvary-cx-${version}.tar.gz" ]]; then
+    [[ "${url##*/}" == "nexvary-cx-${version}-${VERSION_CODENAME}-amd64.tar.gz" ]] ||
+      fail 'The selected package is for a different Debian suite.'
+    packaged=yes
+  fi
 
   trusted_dir() {
     local path="$1" uid mode
@@ -175,7 +184,7 @@ PYTHON
   fi
 
   install_base_tools
-  if [[ -e "$release/installer/native" || -e "$release/installer/native-key.sha256" ]]; then
+  if [[ "$packaged" == yes || -e "$release/installer/native" || -e "$release/installer/native-key.sha256" ]]; then
     # Only load verification code after checking the archive and complete file inventory.
     # shellcheck source=installer/lib/native-packages.sh
     source "$release/installer/lib/native-packages.sh"

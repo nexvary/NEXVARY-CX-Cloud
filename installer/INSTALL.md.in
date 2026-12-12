@@ -14,8 +14,10 @@ relevant disk-backed filesystems. The minimum effective RAM after cgroup limits
 is 1,800,000 KiB. These minimums do not establish concurrent call capacity.
 Use `--profile=debian-base` only for the approved stock Debian services.
 Certbot needs public DNS pointing to this host, a valid email and inbound TCP 80.
-Progress counts completed stages. Timing estimates remain unavailable until
-measured on comparable hosts. See the acceptance record for qualification.
+Progress counts completed stages. Stage estimates use the 2 vCPU, 2 GiB KVM
+samples from commit `023ae6e` for matching existing-certificate profiles.
+They round up to ten seconds and exclude bootstrap. Network conditions vary.
+Unsupported combinations and stages below timer resolution show no estimate. See the acceptance record for qualification.
 The base image needs `curl`, Python 3 or `jq`, the system CA bundle and `sudo`.
 After verifying the release, bootstrap acquires any missing Git, iproute2 or
 OpenSSL tooling from signed metadata for the detected Debian suite. Bootstrap

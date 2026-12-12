@@ -1342,3 +1342,16 @@ covered a dropped SSH connection, reconnect, concurrent clients, failure,
 retry and terminal-only password delivery. End-to-end cold install timing,
 reboot, login and HTTPS with the packaged build remain unmeasured.
 [Commit-specific test evidence and limits](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#prebuilt-installer-engineering-runs-on-2026-12-12)
+
+## 2026-12-12 — Four native Debian package installations
+
+The stock cloud images refused an implicit PCRE2 upgrade required by PHP.
+Commit `023ae6e9c53e01f808e00a5f71b83f47d84ee818` adds an opt-in
+transition bound to the exact two reviewed Debian package pairs and
+hashes. The default admission and Debian base guards remain strict.
+The VM harness now validates the temporary CA under strict X.509 rules.
+All four KVM installs completed in 46–77 seconds with loopback HTTPS
+archive delivery. Repeated invocation, reboot, service checks, owner
+login and MFA passed. These measurements exclude public release transfer
+and public certificate issuance.
+[Measured stages and hashes](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#kvm-cold-install-trials-on-2026-12-12)

@@ -73,7 +73,17 @@ if [[ $# -eq 1 ]]; then
   manifest=$(tar -xOzf "$1" --wildcards '*/RELEASE-MANIFEST.json')
   version=$(jq -er .version <<< "$manifest")
   commit=$(jq -er .commit <<< "$manifest")
-  url="https://releases.example.test/nexvary-cx-$version.tar.gz"
+  if [[ "$1" == *-trixie-amd64.tar.gz || "$1" == *-bookworm-amd64.tar.gz ]]; then
+    other=bookworm
+    if [[ "$1" == *-bookworm-amd64.tar.gz ]]; then other=trixie; fi
+    url="https://releases.example.test/nexvary-cx-$version-$other-amd64.tar.gz"
+    generated "$1"
+    assert_rejected 'different Debian suite' env BLOCK_NETWORK=1 bash "$fixture/bootstrap"
+    [[ ! -e /usr/local/bin/nexvary ]]
+    url="https://releases.example.test/${1##*/}"
+  else
+    url="https://releases.example.test/nexvary-cx-$version.tar.gz"
+  fi
   generated "$1"
   bash "$fixture/bootstrap"
   env BLOCK_NETWORK=1 bash "$fixture/bootstrap"

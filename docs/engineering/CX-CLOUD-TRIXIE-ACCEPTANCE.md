@@ -948,3 +948,113 @@ on native systemd guests. Record network conditions, stage times, reboot,
 real login, owner handoff and recovery. Keep ETA unavailable until measured.
 No production system, AWS resource or DNS record was changed. The operator
 retains the external SIP test.
+
+## KVM cold install trials on 2026-12-12
+
+### Scope
+
+The original two test archives at `ac9b8b04f733d4baeebe85abbf1f698bab229f6f`
+were retrieved from Actions run 48958620819 with the archived SHA-256 values
+above. The test harness initially failed before boot because the pinned
+bootstrap generator refused an explicit port in its URL.
+[Harness 9addf74](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48961743046)
+served the unchanged archive on loopback TCP 443 inside each isolated guest
+and stopped the server before admission. No installer protection was relaxed.
+
+Each case used an independent 60 GiB qcow2 overlay, 2 vCPUs and 2 GiB memory
+on an Ubuntu GitHub-hosted runner with KVM. The amd64 genericcloud images
+were [Debian 12.15](https://cloud.debian.org/images/cloud/bookworm/20261209-2687/)
+and [Debian 13.8](https://cloud.debian.org/images/cloud/trixie/20261209-2687/).
+The harness checks the image SHA-512, the candidate archive SHA-256 and
+`installer/RELEASE`, then generates the test bootstrap from that archive.
+It pins the bootstrap digest before running it. The base fixture installs
+stock Nginx, PHP 8.3 FPM with Redis and PostgreSQL extensions, PostgreSQL 16,
+Redis and verified Composer 2.11.2 before timing. Redis runs with an empty
+keyspace. The strict fixture has no preinstalled application services.
+Both use a test-only CA and an existing certificate for `pbx.nexvary.test`.
+
+The measured interval starts at the guest's HTTPS bootstrap download and
+ends after the install command and initial credential log check. The GitHub
+artifact transfer to the runner, guest provisioning, baseline preparation,
+certificate generation, second bootstrap, repeat install and reboot are
+outside the interval. Git, Composer and APT used the internet through QEMU
+user-mode networking. Link throughput was uncontrolled. The bootstrap and
+archive used guest loopback HTTPS. This excludes real public release download
+latency and ACME issuance. These figures cannot establish public install time.
+
+### Reproduced failures and changes
+
+- On both strict guests the original installer correctly stopped before a
+  checkpoint when the package plan changed an installed library. A
+  [second run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48961910937)
+  repeated the simulation after refusal. The sole change on each was
+  `libpcre2-8-0`. Sury's PHP 8.3 CLI and FPM require PCRE2 >= 10.47.
+- With `--profile=debian-base` the original package finished installation in
+  56 s including 7 s of bootstrap on both suites. Both guests rebooted,
+  passed native service checks and suppressed password replay. Bookworm
+  passed MFA and the owner profile check. Trixie's Python TLS client
+  rejected the test CA because its Key Usage extension was missing. The
+  harness now supplies critical CA constraints and key usage and runs
+  `openssl verify -x509_strict`. Client verification stays enabled.
+- The new explicit `--pcre2=10.49` option is confined to strict fresh setup.
+  Default admission and Debian base continue to reject planned upgrades.
+  The supported old and new versions, archive hashes and option identity
+  are checked separately from the unchanged APT plan comparison.
+  Missing, modified and unexpected packages fail closed. Locally both real
+  downloaded archives passed. Appending bytes to each copy caused refusal.
+  Focused tests also rejected additional upgrades, removals, version drift
+  and use of this option with the base profile.
+
+| Suite | Installed version | Allowed Sury version | Reviewed amd64 package SHA-256 |
+| --- | --- | --- | --- |
+| Bookworm | `10.42-1+deb12u2` | `10.49-1+debsuryorg12.1+1` | `ff01b9fd650c08c40d48e06c32de72ea7de6ed78a14ab408b0c51a5139a05497` |
+| Trixie | `10.46-1~deb13u3` | `10.49-1+debsuryorg13.1+1` | `d173a99968f7a9c9bc44285a4c0b274fe65cabbd2ff6dd65ce82d39067f804b3` |
+
+The first three harness commits `a688538`, `9addf74` and `79100c1` passed
+secret scanning. Their general CI runs were superseded by later pushes.
+
+### Integrated result at 023ae6e
+
+All ten [package and VM jobs](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196693)
+passed for `023ae6e9c53e01f808e00a5f71b83f47d84ee818`, including a fresh
+build per suite, signature and extraction checks and four cold installs.
+[General CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196699),
+[secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196721)
+and the [installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962213212)
+also passed. Strict used explicit `--pcre2=10.49`. Debian base did not.
+All VM tests used `--https=existing-cert`. Measured times in seconds
+include wrapper overhead in the total. Individual phase counters have
+whole-second resolution, so a zero is a completed sub-second measurement.
+
+| Debian and profile | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196693/job/150595062444) | 5 | 8 | 11 | 3 | 7 | 6 | 3 | 1 | 0 | 46 |
+| [13.8 strict](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196693/job/150595062447) | 8 | 7 | 37 | 1 | 7 | 7 | 4 | 1 | 0 | 74 |
+| [12.15 debian-base](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196693/job/150595062470) | 6 | 33 | 12 | 3 | 9 | 8 | 3 | 1 | 0 | 77 |
+| [12.15 strict](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48962196693/job/150595062474) | 6 | 5 | 27 | 0 | 9 | 6 | 4 | 0 | 0 | 59 |
+
+| Debian and profile | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base | `40e207bd-012f-4a7c-8594-ea310ffaccac` | `22f7130f-59f9-4c5c-96ec-f1be1db90d99` |
+| 13.8 strict | `ffd88602-5feb-4a21-abb3-5f8ec5817c35` | `27380116-5018-48ee-a66c-b3a0fa56815b` |
+| 12.15 debian-base | `edee1b62-0902-4859-a046-a3777ee194ef` | `0c081e3e-10bb-44a2-853e-84bae4d82596` |
+| 12.15 strict | `9c47aadd-9506-4db6-b5f9-7751bac113dc` | `57093254-e4d8-4e8f-b7e7-4d8a8a7ce141` |
+
+The two profiles on each suite received the same archive and bootstrap.
+Each guest completed bootstrap twice and a second install invocation without
+password replay. The test captured one 64-hex password in the private guest,
+checked it against the journal and installer and application logs, and
+authenticated with it after reboot. MFA enrollment and the fixed owner
+profile succeeded. The guest passed native Nginx, PHP-FPM socket, PostgreSQL
+connection and migrations, Redis, FreeSWITCH, ESL, Sofia, queue, scheduler
+and HTTPS health checks. All VMs were destroyed after the run.
+
+| Internal asset | SHA-256 |
+| --- | --- |
+| Trixie archive | `27391c99d1fb696834036b92a4a23378cb1370bef7934db200a4c07a15062ff6` |
+| Trixie lab bootstrap | `76d2150f934859e653532163b62d76493e07dfd58233bc0e3c98c709ca501e1c` |
+| Trixie FreeSWITCH | `f4a4b094daf65119dc68119add9235508abaf33f05cf6873090e546faf495425` |
+| Bookworm archive | `965d085a1f3f65d8c11b44c7adbd6cccd73e58fe5be3c478d81790ff3cee706f` |
+| Bookworm lab bootstrap | `bb3fd2c6f5787e9323b528ec3a9c8cdf73dda46805f5a944b9ab1a5ae63d81db` |
+| Bookworm FreeSWITCH | `28d82fce593ca9ddb1c20ae759ad28de23627f7600eae4fce6f3d35aaea198ae` |
+| Shared frontend | `ea6964d9bb3d24cd4feed122d3a1b683c6f2d4313e7082646f45a96505e8e7d8` |

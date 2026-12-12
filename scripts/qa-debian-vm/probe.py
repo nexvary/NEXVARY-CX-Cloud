@@ -54,6 +54,10 @@ if mode != 'verify':
     if result.returncode:
         print('last checkpoint', Path('/var/lib/nexvary-installer/progress').exists())
         raise SystemExit(f'{mode} returned {result.returncode}')
+    if mode == 'install':
+        estimates = re.findall(r'ETA=~[0-9]+s \(lab estimate, network varies\)', output)
+        assert estimates, 'Missing measured stage estimate'
+        print('First stage', estimates[0])
     assert not Path('/var/lib/nexvary-installer/owner-password.pending').exists()
     if mode == 'install':
         assert output.count('Initial owner login: nexvary.com') == 1

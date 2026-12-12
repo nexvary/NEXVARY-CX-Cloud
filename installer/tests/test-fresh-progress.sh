@@ -29,4 +29,21 @@ set -e
 if grep -q 'result=completed' "$tmp/failed"; then exit 1; fi
 for step in {2..7}; do nx_fresh_phase "$step" "step$step" true; done > "$tmp/rest"
 grep -q 'progress=100% (7/7 stages)' "$tmp/rest"
+(
+  nproc() { echo 2; }
+  nx_fs_memory_kib() { echo 2021532; }
+  export NX_OS_CODENAME=trixie NX_HTTPS=existing-cert NX_FRESH_PROFILE=debian-base NX_FRESH_PCRE2=''
+  [[ "$(nx_fresh_eta 1)" == '~40s '* && "$(nx_fresh_eta 3)" == '~20s '* ]]
+  NX_OS_CODENAME=bookworm
+  [[ "$(nx_fresh_eta 2)" == '~30s '* ]]
+  unset NX_FRESH_PROFILE
+  if nx_fresh_eta 1; then exit 1; fi
+  NX_FRESH_PCRE2=10.49
+  [[ "$(nx_fresh_eta 1)" == '~50s '* ]]
+  NX_OS_CODENAME=trixie
+  [[ "$(nx_fresh_eta 1)" == '~60s '* ]]
+  if nx_fresh_eta 7 || NX_HTTPS=certbot nx_fresh_eta 1; then exit 1; fi
+  nx_fs_memory_kib() { echo 1048576; }
+  if nx_fresh_eta 1; then exit 1; fi
+)
 echo 'PASS resource summary, failed phase, resume and completed-stage progress'

@@ -196,6 +196,28 @@ nx_fresh_admit() {
   fi
 }
 
+# Whole-second phase samples from KVM run 48962196693, commit 023ae6e.
+# Estimate remaining stages only. Network and ACME latency are not calibrated.
+nx_fresh_eta() {
+  local stage=$1 remaining=0 index ram
+  local -a durations
+  [[ "${NX_HTTPS:-}" == existing-cert && "$(nproc)" == 2 && "$stage" =~ ^[1-7]$ ]] || return 1
+  ram=$(nx_fs_memory_kib) || return 1
+  [[ "$ram" =~ ^[0-9]+$ ]] && (( ram >= 1800000 && ram <= 2097152 )) || return 1
+  case "${NX_OS_CODENAME:-}:${NX_FRESH_PROFILE:-strict}:${NX_FRESH_PCRE2:-}" in
+    trixie:debian-base:) durations=(11 3 7 6 3 1 0) ;;
+    trixie:strict:10.49) durations=(37 1 7 7 4 1 0) ;;
+    bookworm:debian-base:) durations=(12 3 9 8 3 1 0) ;;
+    bookworm:strict:10.49) durations=(27 0 9 6 4 0 0) ;;
+    *) return 1 ;;
+  esac
+  for ((index=stage-1; index<7; index++)); do
+    remaining=$((remaining + durations[index]))
+  done
+  (( remaining > 0 )) || return 1
+  printf '~%ss (lab estimate, network varies)' "$(( (remaining + 9) / 10 * 10 ))"
+}
+
 nx_fresh_phase() {
   local number="$1" name="$2"
   shift 2
@@ -203,9 +225,10 @@ nx_fresh_phase() {
     nx_info "stage=$name result=previously_completed"
     return 0
   fi
-  local started=$SECONDS
+  local started=$SECONDS eta
+  eta=$(nx_fresh_eta "$number") || eta=unavailable
   NX_STAGE="$name"
-  nx_section "stage=$name result=started progress=$(( (number - 1) * 100 / 7 ))% ($((number-1))/7 stages) ETA=unavailable"
+  nx_section "stage=$name result=started progress=$(( (number - 1) * 100 / 7 ))% ($((number-1))/7 stages) ETA=$eta"
   "$@"
   nx_fresh_write_progress "$((number + 1))"
   nx_ok "stage=$name result=completed progress=$((number * 100 / 7))% ($number/7 stages) elapsed_seconds=$((SECONDS - started))"
