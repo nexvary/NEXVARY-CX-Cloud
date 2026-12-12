@@ -132,6 +132,7 @@ nx_fresh_admit() {
   local release="$1" mode="${2:-}" identity='' layout="$NX_OP_LAYOUT" app_url
   local -a options=("$release" "$NX_DOMAIN" "$NX_HTTPS" "${NX_CERTBOT_EMAIL:-}")
   if [[ -n "${NX_FRESH_PROFILE:-}" ]]; then options+=("$NX_FRESH_PROFILE"); fi
+  if [[ -n "${NX_FRESH_PCRE2:-}" ]]; then options+=("pcre2=$NX_FRESH_PCRE2"); fi
   NX_FRESH_ID=$(printf '%s\n' "${options[@]}" | sha256sum)
   NX_FRESH_ID="${NX_FRESH_ID%% *}"
   NX_FRESH_STEP=1

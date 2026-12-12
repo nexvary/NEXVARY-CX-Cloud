@@ -39,6 +39,8 @@ if mode != 'verify':
     args = ['nexvary', 'install', f'--domain={domain}', '--https=existing-cert']
     if profile == 'debian-base':
         args.append('--profile=debian-base')
+    else:
+        args.append('--pcre2=10.49')
     result = subprocess.run(['script', '-qefc', shlex.join(args), '/dev/null'], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1200)
     output = re.sub(rb'\x1b\[[0-9;]*m', b'', result.stdout).decode(errors='replace')

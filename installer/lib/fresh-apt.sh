@@ -54,9 +54,48 @@ nx_native_preflight_packages() {
   nx_native_check_apt_plan "$NX_PREFLIGHT_DIR/apt-plan" "${packages[@]}"
   nx_native_apt -y -q --download-only --no-upgrade --no-install-recommends --no-remove install "${packages[@]}" ||
     nx_fatal 'Unable to download the full Debian package plan. No application packages have been changed.'
+  nx_native_verify_downloads "$NX_PREFLIGHT_DIR/apt-plan"
   nx_fs_download_verified "https://getcomposer.org/download/$NX_FRESH_COMPOSER_VERSION/composer.phar" \
     "$NX_FRESH_COMPOSER_SHA256" "$NX_PREFLIGHT_DIR/composer.phar" ||
     nx_fatal 'The pinned Composer release could not be downloaded or verified.'
+}
+
+# PHP 8.3 from Sury requires PCRE2 >= 10.47. Only consider the exact two
+# transitions observed on the pinned Debian images, never a general upgrade.
+nx_native_pcre2_transition() {
+  local plan=$1 mode=$2 from target digest changes file
+  case "$NX_OS_CODENAME" in
+    trixie)
+      from=10.46-1~deb13u3
+      target=10.49-1+debsuryorg13.1+1
+      digest=d173a99968f7a9c9bc44285a4c0b274fe65cabbd2ff6dd65ce82d39067f804b3 ;;
+    bookworm)
+      from=10.42-1+deb12u2
+      target=10.49-1+debsuryorg12.1+1
+      digest=ff01b9fd650c08c40d48e06c32de72ea7de6ed78a14ab408b0c51a5139a05497 ;;
+    *) return 1 ;;
+  esac
+  changes=$(grep -E '^((Remv|Purg) |Inst [^ ]+ \[)' "$plan") || return 1
+  [[ "$changes" != *$'\n'* && "$changes" == "Inst libpcre2-8-0 [$from] ($target "* ]] || return 1
+  [[ -z "${NX_FRESH_PROFILE:-}" ]] || return 1
+  if [[ "${NX_FRESH_PCRE2:-}" != 10.49 ]]; then
+    nx_fatal "PHP requires newer PCRE2. Review libpcre2-8-0 $from -> $target from Sury before explicitly selecting --pcre2=10.49."
+  fi
+  case "$mode" in
+    plan) nx_info "Approved dependency: libpcre2-8-0 $from -> $target (SHA-256 $digest)" ;;
+    downloaded)
+      file="$NX_PREFLIGHT_DIR/apt/archives/libpcre2-8-0_${target}_amd64.deb"
+      [[ -f "$file" && ! -L "$file" ]] &&
+        printf '%s  %s\n' "$digest" "$file" | sha256sum --check --strict --status ||
+        nx_fatal 'The downloaded PCRE2 package differs from the reviewed archive.' ;;
+    *) return 1 ;;
+  esac
+}
+
+nx_native_verify_downloads() {
+  if grep -Eq '^Inst [^ ]+ \[' "$1"; then
+    nx_native_pcre2_transition "$1" downloaded || nx_fatal 'Unapproved package change after download.'
+  fi
 }
 
 nx_native_check_apt_plan() {
@@ -65,7 +104,7 @@ nx_native_check_apt_plan() {
   nx_native_apt -s --no-upgrade --no-install-recommends --no-remove install "$@" > "$plan" 2>&1 ||
     { tail -30 "$plan"; nx_fatal 'The signed Debian repositories cannot resolve the full package plan.'; }
   if grep -Eq '^((Remv|Purg) |Inst [^ ]+ \[)' "$plan"; then
-    nx_fatal 'The package plan would upgrade or remove an existing package. Review it before installation.'
+    nx_native_pcre2_transition "$plan" plan || nx_fatal 'The package plan would upgrade or remove an existing package. Review it before installation.'
   fi
 }
 
@@ -99,6 +138,7 @@ nx_native_install_packages() {
   cmp -s <(awk '/^(Inst|Conf) /' "$NX_PREFLIGHT_DIR/apt-plan") \
     <(awk '/^(Inst|Conf) /' "$NX_PREFLIGHT_DIR/apt-apply-plan") ||
     nx_fatal 'The package plan changed after preflight. Retry after reviewing the host.'
+  nx_native_verify_downloads "$NX_PREFLIGHT_DIR/apt-apply-plan"
   nx_native_apt -y -q --no-download --no-upgrade --no-install-recommends --no-remove install "${packages[@]}"
   nx_native_install_composer
   [[ "$(php -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;')" == 8.3 ]] || nx_fatal 'The active PHP CLI does not match the Debian package plan.'

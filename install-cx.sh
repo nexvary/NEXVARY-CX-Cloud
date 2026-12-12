@@ -5,7 +5,7 @@ umask 077
 usage() {
   cat <<'HELP'
 NEXVARY CX Cloud — native installation and maintenance
-  install --domain=FQDN [--https=self|certbot|existing-cert] [--profile=debian-base] [--certbot-email=EMAIL]
+  install --domain=FQDN [--https=self|certbot|existing-cert] [--profile=debian-base | --pcre2=10.49] [--certbot-email=EMAIL]
   status | diagnose [--ca-file=FILE]
   --check | --status | --verify [--ca-file=FILE]
   --dry-run [--for=install|upgrade|repair|backup|rollback] [operation options]
@@ -56,7 +56,7 @@ case "$mode" in
 esac
 
 declare -A options=()
-allowed='for domain https certbot-email bundle upgrade-from sha256 manifest signature recovery-key output-dir snapshot ca-file new-database approve-plan profile'
+allowed='for domain https certbot-email bundle upgrade-from sha256 manifest signature recovery-key output-dir snapshot ca-file new-database approve-plan profile pcre2'
 for arg in "$@"; do
   [[ "$arg" =~ ^--([a-z0-9-]+)=(.+)$ ]] || fail 'Options must have the form --name=value.'
   key="${BASH_REMATCH[1]}"
@@ -79,7 +79,7 @@ case "$operation" in
   '') [[ "$mode" == --dry-run ]] || fail 'Missing operation.'; allowed='' ;;
   check|status) allowed='' ;;
   verify|diagnose|repair) allowed='ca-file' ;;
-    install) allowed='domain https certbot-email profile' ;;
+    install) allowed='domain https certbot-email profile pcre2' ;;
   upgrade) allowed='bundle upgrade-from sha256 manifest signature' ;;
   backup) allowed='recovery-key output-dir' ;;
   rollback) allowed='snapshot' ;;
@@ -239,6 +239,10 @@ case "$operation" in
     fi
     [[ "$fresh_platform_supported" == yes ]] ||
       fail 'The two-command fresh installer requires Debian 12 or Debian 13.8, amd64.'
+    if [[ -v options[pcre2] ]]; then
+      [[ "${options[pcre2]}" == 10.49 && ! -v options[profile] ]] ||
+        fail 'The pinned PCRE2 transition is only available on the strict fresh profile.'
+    fi
     if [[ -v options[profile] ]]; then
       [[ "${options[profile]}" == debian-base ]] || fail 'Unknown installation profile.'
     fi
@@ -303,6 +307,7 @@ if [[ "$operation" == verify ]]; then nx_op_verify "$ca"; exit; fi
 install -d -o root -g root -m 0750 /run/nexvary
 if [[ "$operation" == install ]]; then
   install_args=(--fresh-only "--domain=$domain" "--https=$tls")
+  if [[ -v options[pcre2] ]]; then install_args+=(--pcre2=10.49); fi
   if [[ -v options[profile] ]]; then install_args+=("--profile=${options[profile]}"); fi
   if [[ -v options[certbot-email] ]]; then install_args+=("--certbot-email=${options[certbot-email]}"); fi
   if [[ -f "$directory/installer/native-key.sha256" ]]; then

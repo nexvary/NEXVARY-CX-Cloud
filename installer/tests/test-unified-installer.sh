@@ -47,6 +47,9 @@ rmdir -- /srv/nexvary-fixture
 
 expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test
 expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test --profile=debian-base
+expect 'dry_run=validated operation=install' --dry-run --for=install --domain=pbx.example.test --pcre2=10.49
+reject 'strict fresh profile' --dry-run --for=install --domain=pbx.example.test --pcre2=any
+reject 'strict fresh profile' --dry-run --for=install --domain=pbx.example.test --pcre2=10.49 --profile=debian-base
 reject 'Unknown installation profile' --dry-run --for=install --domain=pbx.example.test --profile=unknown
 reject 'fully qualified domain name' --dry-run --for=install '--domain=bad host'
 reject 'not valid for this operation' --status --bundle=unused

@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/native-packages.yml
       - scripts/native/**
+      - scripts/qa-debian-vm/**
+      - .github/workflows/packaged-vm.yml
       - install-cx.sh
       - installer/install-worker.sh
       - installer/lib/install-session.sh
@@ -29,6 +31,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: bash installer/tests/test-trixie-plan.sh
       - run: bash installer/tests/test-fresh-progress.sh
       - run: bash installer/tests/test-native-owner.sh
       - name: Disconnect and reconnect to a synthetic systemd job on a disposable runner
@@ -131,3 +134,7 @@ jobs:
             rehearsal/*
           if-no-files-found: error
           retention-days: 7
+
+  vm:
+    needs: [verify, session]
+    uses: ./.github/workflows/packaged-vm.yml

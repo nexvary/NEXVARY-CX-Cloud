@@ -67,7 +67,7 @@ if [[ "${1:-}" == 'install' ]]; then
 fi
 
 deployment_guard=''
-unset NX_CLEAN_DATABASE NX_FRESH_DIR NX_FRESH_PROFILE
+unset NX_CLEAN_DATABASE NX_FRESH_DIR NX_FRESH_PROFILE NX_FRESH_PCRE2
 for arg in "$@"; do
   case "$arg" in
     --domain=*)        export NX_DOMAIN="${arg#*=}" ;;
@@ -87,6 +87,9 @@ for arg in "$@"; do
       [[ "$NX_CLEAN_DATABASE" =~ ^nexvary_cx_clean_[a-z0-9_]{1,30}$ ]] || exit 2
       ;;
     --reuse-cert)      export NX_HTTPS='existing-cert' ;;
+    --pcre2=10.49)
+      [[ ! -v NX_FRESH_PCRE2 ]] || exit 2
+      readonly NX_FRESH_PCRE2=10.49 ;;
     --profile=debian-base)
       [[ ! -v NX_FRESH_PROFILE ]] || { printf 'Supply only one installation profile.\n' >&2; exit 1; }
       readonly NX_FRESH_PROFILE=debian-base ;;
@@ -103,6 +106,10 @@ for arg in "$@"; do
   esac
 done
 
+if [[ -v NX_FRESH_PCRE2 && ( "$deployment_guard" != --fresh-only || -v NX_FRESH_PROFILE ) ]]; then
+  printf 'The pinned PCRE2 transition requires the strict fresh profile.\n' >&2
+  exit 2
+fi
 if [[ -v NX_FRESH_PROFILE && ( "$deployment_guard" != --fresh-only ||
         "$NX_APP_DIR" != /var/www/nexvary-cx || "$NX_APP_USER" != nexvary ) ]]; then
   printf 'The Debian base profile requires the standard fresh installation paths.\n' >&2

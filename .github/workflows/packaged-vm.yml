@@ -1,14 +1,8 @@
 name: Packaged installer systemd acceptance
 on:
-  push:
-    branches: [feature/release-1.0.0]
-    paths:
-      - .github/workflows/packaged-vm.yml
-      - scripts/qa-debian-vm/**
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
-  actions: read
 jobs:
   cold:
     runs-on: ubuntu-24.04
@@ -17,17 +11,15 @@ jobs:
       fail-fast: false
       matrix:
         suite: [trixie, bookworm]
-        profile: [strict] # Isolate APT refusal on untouched cloud images.
+        profile: [strict, debian-base]
     env:
-      CANDIDATE: ac9b8b04f733d4baeebe85abbf1f698bab229f6f
+      CANDIDATE: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 48958620819
           name: test-signed-${{ matrix.suite }}-${{ env.CANDIDATE }}
           path: candidate
       - name: Prepare ephemeral KVM host

@@ -20,7 +20,15 @@ The base image needs `curl`, Python 3 or `jq`, the system CA bundle and `sudo`.
 After verifying the release, bootstrap acquires any missing Git, iproute2 or
 OpenSSL tooling from signed metadata for the detected Debian suite. Bootstrap
 and the install command resolve and download their package plans before applying
-them. Both require an unchanged plan that preserves installed package versions.
+them. Both reject plan drift. Existing versions are preserved by default.
+
+On pristine Debian images, Sury PHP 8.3 may require PCRE2 >= 10.47.
+Only after reviewing the proposed dependency change, append `--pcre2=10.49`
+to the install command. This permits only the signed amd64 libpcre2-8-0
+transition from 10.42-1+deb12u2 on Bookworm or 10.46-1~deb13u3 on Trixie
+to the matching pinned Sury 10.49 build. The archive hash is checked before
+application. Additional upgrades and removals remain blocked. The option is
+incompatible with `--profile=debian-base`. Keep the same options on resume.
 Admission rejects existing shared web, PBX and database services or configuration
 by default, and requires a resolvable hostname.
 

@@ -39,6 +39,27 @@ for action in 'Inst libpq5 [16.0] (17.0 Test)' 'Remv nginx [1.26]'; do
   if grep -Fq -- --download-only "$scratch/apt-calls"; then exit 1; fi
 done
 
+for suite in trixie bookworm; do
+  case "$suite" in
+    trixie) transition='Inst libpcre2-8-0 [10.46-1~deb13u3] (10.49-1+debsuryorg13.1+1 Test [amd64])' ;;
+    bookworm) transition='Inst libpcre2-8-0 [10.42-1+deb12u2] (10.49-1+debsuryorg12.1+1 Test [amd64])' ;;
+  esac
+  (
+    NX_OS_CODENAME=$suite
+    SIMULATED_ACTION=$transition
+    plan="$scratch/transition"
+    if (nx_native_check_apt_plan "$plan") > "$scratch/refusal" 2>&1; then exit 1; fi
+    grep -Fq -- '--pcre2=10.49' "$scratch/refusal"
+    NX_FRESH_PCRE2=10.49
+    nx_native_check_apt_plan "$plan"
+    if (NX_FRESH_PROFILE=debian-base nx_native_check_apt_plan "$plan") >/dev/null 2>&1; then exit 1; fi
+    if (nx_native_verify_downloads "$plan") >/dev/null 2>&1; then exit 1; fi
+    for bad in "${transition/10.49/10.50}" "${transition/10.4/10.3}" "$transition"$'\nRemv nginx [1]' \
+      "$transition"$'\nInst libpq5 [16] (17 Test)' "$transition"$'\n'"$transition"; do
+      if (SIMULATED_ACTION="$bad" nx_native_check_apt_plan "$plan") >/dev/null 2>&1; then exit 1; fi
+    done
+  )
+done
 nx_native_preflight_packages
 grep -Fq -- --download-only "$scratch/apt-calls"
 if (SIMULATED_ACTION='Inst new-package (1.0 Test)' nx_native_install_packages) > "$scratch/stdout" 2>&1; then exit 1; fi

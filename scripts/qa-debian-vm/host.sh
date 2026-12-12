@@ -3,16 +3,16 @@
 set -euo pipefail
 umask 077
 suite=$1 profile=$2
-[[ "$CANDIDATE" == ac9b8b04f733d4baeebe85abbf1f698bab229f6f ]]
+[[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE" == "$(git rev-parse HEAD)" ]]
 case "$suite" in
   trixie)
     major=13
     image_hash=5edd7292735159fc16780bd3a4316e35a3efd1cfd0bf4f8696ebb59142c764d793a4b274bbae704c7cf63b8de8dc8bff03ac8ec2c4f6e1d5e7bd0d13607afb9b
-    digest=b9b8c6839c73952e8cb4fc2c09423e03e04b27f28c18a8cebe812a60165bf081 ;;
+    ;;
   bookworm)
     major=12
     image_hash=b2d62a18c4b9101f7c554b23488933d8bd7dffcfc5c0da3126b541601381bab4cd63fd12c75b25dd1cd3fbbcc43a98f796815daedd8f0e73c96e504c047292ab
-    digest=2070945d40406ccd4cc7b4d04c510f50df296f817592a5157228304050239ef6 ;;
+    ;;
   *) exit 2 ;;
 esac
 [[ "$profile" == strict || "$profile" == debian-base ]]
@@ -25,6 +25,10 @@ trap cleanup EXIT
 version=1.0.0-rc.${CANDIDATE:0:7}
 name=nexvary-cx-$version.tar.gz
 archive="candidate/rehearsal/$name"
+# Rehearsal artifacts come from the verified job in this same workflow.
+# This digest is not an independent trust anchor for public releases.
+read -r digest expected < "$archive.sha256"
+[[ "$digest" =~ ^[a-f0-9]{64}$ && "$expected" == "$name" ]]
 printf '%s  %s\n' "$digest" "$archive" | sha256sum -c --strict
 echo "suite=$suite profile=$profile commit=$CANDIDATE sha256=$digest"
 mkdir "$dir/lab" "$dir/lab/www"

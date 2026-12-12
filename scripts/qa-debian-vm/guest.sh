@@ -31,12 +31,14 @@ echo "127.0.0.1 $domain" >> /etc/hosts
 cert=/etc/letsencrypt/live/$domain
 mkdir -p "$cert"
 openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj '/CN=Ephemeral CX test CA' \
+  -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
   -keyout ca.key -out /usr/local/share/ca-certificates/cx-lab.crt 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj "/CN=$domain" -keyout "$cert/privkey.pem" -out server.csr 2>/dev/null
-printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$domain" > extensions
+printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' "$domain" > extensions
 openssl x509 -req -in server.csr -CA /usr/local/share/ca-certificates/cx-lab.crt -CAkey ca.key \
   -CAcreateserial -days 2 -extfile extensions -out "$cert/fullchain.pem"
 update-ca-certificates >/dev/null
+openssl verify -x509_strict -purpose sslserver -verify_hostname "$domain" "$cert/fullchain.pem"
 if [[ "$profile" == debian-base ]]; then
   echo 'Preparing baseline before the timed run'
   tar -xzf www/*.tar.gz --strip-components=1 "nexvary-cx-1.0.0-rc.${commit:0:7}/installer"
