@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Services\Mail\ManagedSmtp;
+use App\Services\Mail\SmtpFailure;
 use App\Services\Mail\PbxHealthNotifications;
 use App\Services\PBX\FraudAlertDelivery;
 use App\Services\Mail\OwnerMailbox;
@@ -132,14 +133,15 @@ class EmailController extends Controller
                 $transport->start();
                 $transport->stop();
                 $connected = true;
-            } catch (TransportExceptionInterface) {
+            } catch (TransportExceptionInterface $error) {
+                $failure = SmtpFailure::describe($error, $arabic);
                 $connected = false;
             }
             $this->audit($request, $connected ? 'email.connection.accepted' : 'email.connection.failed');
 
             return redirect()->route('email')->with($connected ? 'success' : 'error', $connected
                 ? ($arabic ? 'نجح الاتصال بخادم SMTP.' : 'SMTP connection succeeded.')
-                : ($arabic ? 'أخفق الاتصال بخادم SMTP.' : 'SMTP connection failed.'));
+                : $failure);
         }
         $recipient = OwnerMailbox::recipient($request->user());
         if (blank($recipient)) {
@@ -154,7 +156,8 @@ class EmailController extends Controller
                     $arabic ? 'اختبار بريد NEXVARY CX Cloud' : 'NEXVARY CX Cloud email test'
                 ),
             ) !== null;
-        } catch (TransportExceptionInterface) {
+        } catch (TransportExceptionInterface $error) {
+            $failure = SmtpFailure::describe($error, $arabic);
             $sent = false;
         }
 
@@ -162,7 +165,7 @@ class EmailController extends Controller
 
         return redirect()->route('email')->with($sent ? 'success' : 'error', $sent
             ? ($arabic ? 'قبل خادم SMTP رسالة الاختبار.' : 'SMTP accepted the test message.')
-            : ($arabic ? 'لم يقبل خادم SMTP رسالة الاختبار.' : 'SMTP did not accept the test message.'));
+            : ($failure ?? ($arabic ? 'لم يقبل خادم SMTP رسالة الاختبار.' : 'SMTP did not accept the test message.')));
     }
 
     public function mailbox(Request $request): RedirectResponse
@@ -196,12 +199,13 @@ class EmailController extends Controller
         try {
             $sent = Mail::raw($arabic ? "رمز تأكيد بريد الإشعارات صالح لعشر دقائق $pin" : "Your verification code is $pin. It expires in ten minutes.",
                 fn (Message $message) => $message->to($data['address'])->subject('NEXVARY CX Cloud')) !== null;
-        } catch (TransportExceptionInterface) {
+        } catch (TransportExceptionInterface $error) {
+            $failure = SmtpFailure::describe($error, $arabic);
             $sent = false;
         }
         $this->audit($request, $sent ? 'email.recipient.requested' : 'email.recipient.failed');
         if (!$sent) {
-            return to_route('email')->with('error', $arabic ? 'تعذر إرسال رمز التأكيد.' : 'Unable to send verification code.');
+            return to_route('email')->with('error', $failure ?? ($arabic ? 'تعذر إرسال رمز التأكيد.' : 'Unable to send verification code.'));
         }
         $request->session()->put($key, ['address' => $data['address'], 'expires' => time() + 600,
             'digest' => hash_hmac('sha256', $pin, config('app.key'))]);

@@ -161,7 +161,7 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                         <label>{ar ? 'التشفير' : 'Encryption'}
                             <select className="nx-input" value={smtp.data.encryption} onChange={event =>
                                 smtp.setData('encryption', event.target.value === 'smtps' ? 'smtps' : 'starttls')}>
-                                <option value="starttls">STARTTLS</option><option value="smtps">TLS</option>
+                                <option value="starttls">STARTTLS (587)</option><option value="smtps">SMTPS (TLS, 465)</option>
                             </select>
                         </label>
                         {fields.map(([key, label, type]) => <label key={key}>{label}
