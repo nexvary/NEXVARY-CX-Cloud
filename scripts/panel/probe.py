@@ -9,14 +9,16 @@ marker = Path('/etc/nexvary/installed_revision')
 before = marker.read_text()
 app = Path('/var/www/nexvary-cx')
 original_env = (app / '.env').read_bytes()
-# Baseline installation uses a private APT list directory. Populate the guest's
-# standard signed Debian indexes for the explicitly authorized package addition.
-subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2',
-                '-q', 'update'], stdout=subprocess.DEVNULL, check=True)
+fax_opt_in = not (panel / 'media.py').exists()
 fax_request = Path('/etc/nexvary/panel-fax-target')
-with fax_request.open('x') as request_file:
-    request_file.write(target + '\n')
-fax_request.chmod(0o600)
+if fax_opt_in:
+    # Baseline installation uses a private APT list directory. Populate the guest's
+    # standard signed Debian indexes for the explicitly authorized package addition.
+    subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2',
+                    '-q', 'update'], stdout=subprocess.DEVNULL, check=True)
+    with fax_request.open('x') as request_file:
+        request_file.write(target + '\n')
+    fax_request.chmod(0o600)
 storage = (app / 'storage').stat().st_ino
 fs = property_value('MainPID', 'freeswitch.service')
 endpoint = '/settings/operations/managed'
@@ -138,17 +140,22 @@ if (panel / 'from').is_file():
     assert retention('check') == snapshot
     print('PASS tenant, 109/110, offline gateway, NAT/TLS, route, CDR, MFA, SMTP and fax rows preserved')
 assert marker.read_text().strip() == target
-assert (app / '.env').read_bytes() == original_env + (
-    b'\nFREESWITCH_FAX_DIR=/var/lib/nexvary-fax\nNEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf\n'
-    b'NEXVARY_FAX_PDF_RENDERER=/usr/bin/gs\nNEXVARY_FAX_OUTBOX_ENABLED=true\n'
-    b'NEXVARY_FAX_EMAIL_ENABLED=true\nNEXVARY_FAX_EXTERNAL_ENABLED=false\n')
-assert not fax_request.exists()
-assert all(os.access(f, os.X_OK) for f in ('/usr/bin/gs', '/usr/bin/tiff2pdf'))
-assert Path('/var/lib/nexvary-fax').stat().st_mode & 0o7777 == 0o2770
+if fax_opt_in:
+    assert (app / '.env').read_bytes() == original_env + (
+        b'\nFREESWITCH_FAX_DIR=/var/lib/nexvary-fax\nNEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf\n'
+        b'NEXVARY_FAX_PDF_RENDERER=/usr/bin/gs\nNEXVARY_FAX_OUTBOX_ENABLED=true\n'
+        b'NEXVARY_FAX_EMAIL_ENABLED=true\nNEXVARY_FAX_EXTERNAL_ENABLED=false\n')
+    assert not fax_request.exists()
+    assert all(os.access(f, os.X_OK) for f in ('/usr/bin/gs', '/usr/bin/tiff2pdf'))
+    assert Path('/var/lib/nexvary-fax').stat().st_mode & 0o7777 == 0o2770
+else:
+    assert (app / '.env').read_bytes() == original_env
+    assert not fax_request.exists() and not Path('/var/lib/nexvary-fax').exists()
+    print('PASS application-only update, fax not provisioned')
 assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 'freeswitch.service') == fs
 assert not Path('/etc/nexvary/panel-pending').exists()
 assert props(request('/settings/operations')[2])['managedOperations'] == ['prepare-update', 'update']
-print('PASS panel activated', target, 'preserved settings, added local fax, unchanged storage and FreeSWITCH PID')
+print('PASS panel activated', target, 'preserved settings, unchanged storage and FreeSWITCH PID')
 cookies.clear()
 
 

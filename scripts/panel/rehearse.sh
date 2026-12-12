@@ -24,14 +24,19 @@ if [[ -n ${PANEL_SOURCE:-} ]]; then
 else
   bash scripts/panel/build.sh "$GITHUB_SHA" "$PANEL/assets"
 fi
-echo "$GITHUB_SHA" > "$PANEL/target"
+target=${PANEL_TARGET:-$GITHUB_SHA}
+if [[ -n ${PANEL_TARGET:-} ]]; then
+  [[ "$target" == "$(<"$RUNNER_TEMP/panel/native/REVISION")" ]]
+  cp scripts/panel/media.py "$PANEL/"
+fi
+echo "$target" > "$PANEL/target"
 openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key"
 openssl pkey -in "$key" -pubout -out "$PANEL/test-public.pem"
 openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PANEL/pin"
 (
   cd "$PANEL/assets"
   printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=3\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
-    "$(<../pin)" "${PANEL_SOURCE:-$CANDIDATE}" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+    "$(<../pin)" "${PANEL_SOURCE:-$CANDIDATE}" "$target" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
   openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
   openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
 )
@@ -58,7 +63,12 @@ remote 'sudo bash -se' <<'HEALTH'
 test "$(cat /etc/nexvary/installed_revision)" = "$(cat /root/lab/panel/target)"
 test ! -e /etc/nexvary/panel-pending
 systemctl is-active --quiet nexvary-cx-operations.socket
+for attempt in {1..40}; do
+  if nexvary --verify >/dev/null; then break; fi
+  sleep 3
+done
 nexvary --verify >/dev/null
+if [[ -f /root/lab/panel/media.py ]]; then python3 /root/lab/panel/media.py; fi
 HEALTH
 echo "PASS verified upgraded application after reboot"
 REBOOT

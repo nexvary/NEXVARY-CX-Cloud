@@ -1,0 +1,59 @@
+name: Frozen native update and loopback media
+on:
+  push:
+    branches: [feature/verify-native-3a35fd1]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PANEL_TARGET: 3a35fd1dc80617bbd4554d87368409a813a7347d
+      PANEL_DIGEST: ffe0c545279e318efd6f14aa93cb2fac3e7e2a650621a8c81c871698f690fa48
+      PANEL_SOURCE: 66fd30e303a682fe5d79cbc561743165aed9923e
+      CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
+      TEST_PUBLIC_KEY_SHA256: c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49018651001
+          name: unsigned-panel-${{ env.PANEL_TARGET }}
+          path: ${{ runner.temp }}/panel/
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PANEL_SOURCE }}
+          path: source-app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run build
+        working-directory: source-app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48987122699
+          name: test-signed-trixie-${{ env.CANDIDATE }}
+          path: baseline/candidate
+      - name: Rehearse the downloaded native archive on Debian 13.8
+        run: |
+          (cd "$RUNNER_TEMP/panel/native" && sha256sum --check --strict SHA256SUMS.unsigned)
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          echo "$PANEL_DIGEST  $RUNNER_TEMP/panel/native/release.tar.gz" | sha256sum -c --strict
+          bash scripts/panel/rehearse.sh

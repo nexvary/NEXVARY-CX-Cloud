@@ -1567,3 +1567,16 @@ synthetic data digest matched. Extend the guest to exercise the signed
 retry, discovery from a synthetic release index, and real owner MFA.
 Next check the upgrade job, unsigned archive digest and recovery before
 promoting this target. No field changes.
+
+## 2026-12-12 — Frozen application-only rehearsal
+
+3a35fd1 passed CI 49018650982 and scan 49018650986. 97 focused tests
+passed locally with 1,315 assertions. Build 49018651001 produced the
+native archive with SHA-256
+ffe0c545279e318efd6f14aa93cb2fac3e7e2a650621a8c81c871698f690fa48.
+Keep the guest tests separate from the frozen release. Use exactly these
+bytes, no fax marker and no carrier. Compare SIP signaling and distinct
+G.711 tones between two synthetic local endpoints after reboot. Local
+UDP self-test passed 55 frames per direction without a switch. The
+previous 8104cc9 test reached activation but failed the channel assertion.
+No field acceptance or live profile restart is authorized.
