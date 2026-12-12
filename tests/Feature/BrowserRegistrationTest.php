@@ -26,7 +26,10 @@ it('issues a private time-limited browser registration cookie only for the assig
     $this->actingAs($other)->postJson($url, ['extension_id' => $extension->id])->assertNotFound();
     $this->actingAs($owner)->postJson($url, ['extension_id' => $foreign->id])->assertNotFound();
     $this->get(route('rtc.browser'))->assertInertia(fn ($page) => $page->component('CallCenter/BrowserRegistration')
-        ->has('extensions', 1)->where('extensions.0.id', $extension->id)->missing('extensions.0.sip_password'));
+        ->where('callQuality', false)->has('extensions', 1)->where('extensions.0.id', $extension->id)->missing('extensions.0.sip_password'));
+    config(['nexvary.webrtc.call_quality' => true]);
+    $this->get(route('rtc.browser'))->assertInertia(fn ($page) => $page->where('callQuality', true)
+        ->has('extensions', 1)->missing('extensions.0.sip_password'));
     $issued = $this->postJson($url, ['extension_id' => $extension->id])->assertOk()
         ->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('socket', 'wss://console.example.test:7443/rtc/register')

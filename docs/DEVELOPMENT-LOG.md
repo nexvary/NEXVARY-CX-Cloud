@@ -1567,3 +1567,22 @@ synthetic data digest matched. Extend the guest to exercise the signed
 retry, discovery from a synthetic release index, and real owner MFA.
 Next check the upgrade job, unsigned archive digest and recovery before
 promoting this target. No field changes.
+
+## 2026-12-12 — Independent call quality increment
+
+Keep release 3a35fd1 frozen. Job 150774937631 passed the 66fd30e app
+upgrade on a packaged Debian 13.8 VM, including deliberate migration
+failure, same-byte retry, synthetic data comparison, opt-in fax, channel,
+MFA, unchanged FreeSWITCH PID and post-update reboot. 27 seconds for the
+successful repeat including the next TOTP. No carrier evidence.
+
+On feature/call-quality-preflight, NEXVARY_CALL_QUALITY defaults off.
+Enabling it adds local two-second microphone playback and server HTTP
+timing on the existing authorized browser calling page. Live audio
+measurements use the selected ICE pair and a single pair of audio streams.
+Missing input stays unknown. A receive gap does not establish one-way audio.
+Physical microphone, acoustic echo, TURN, handset and carrier evidence
+remain open. No recording upload. Synthetic Chromium passed cancel, playback
+and request checks in Arabic and English. Six statistics assertions and
+five registration/session tests (106 assertions) passed locally. Separate
+unsigned candidate only. Require fresh qualification and signing approval.

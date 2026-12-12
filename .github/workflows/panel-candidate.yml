@@ -1,10 +1,12 @@
 name: Prebuilt CX panel candidates
 on:
   push:
-    branches: [feature/unified-messaging, 'feature/panel-*']
+    branches: [feature/call-quality-preflight, feature/unified-messaging, 'feature/panel-*']
     paths:
       - .github/workflows/panel-candidate.yml
       - scripts/panel/**
+      - resources/js/pages/CallCenter/CallQuality.tsx
+      - resources/js/pages/CallCenter/audioMetrics.ts
       - installer/managed-update.py
       - installer/native-panel-apply.sh
       - installer/tests/test-managed-update-recovery.py
