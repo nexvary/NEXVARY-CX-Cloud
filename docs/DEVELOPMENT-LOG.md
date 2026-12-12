@@ -1664,3 +1664,28 @@ isolated PHP run passed 141 tests and 1,940 assertions. Check Android
 run 49021750601 from 71c01e8 separately. This commit has no Android diff.
 Keep the source and sequence of any new signed release conditional on
 the actual prior publication. No stable or field acceptance.
+
+## 2026-12-12 — Native interruption regression and APK evidence
+
+At a9fde56, [full CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49021962176)
+and secret scanning passed. 657 PHP tests passed, three skipped and
+8,931 assertions. The price wait passed in hosted Chromium. The original
+253b9f0 navigation test failed at that wait. Its guest passed independently.
+The superseded CI at 71c01e8 was cancelled. Its Android tree matches
+a9fde56. Downloaded the [debug APK](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49021750601/artifacts/16636553605)
+and verified both artifact and APK digests. APK SHA-256 is
+`39966a81ff205a9526e5b3d52775bc4bb8bb75ded52402a826107d409af660e1`.
+This is a test build only. Do not infer emulator or physical acceptance
+from the artifact. No live provider payloads.
+
+Compared the actual Native activation script from the 3a35fd1 public
+archive, frozen quality archive and integrated archive with the tested
+script. All three matched. Run a copy of the activation section on temporary
+trees, with fixture services and no real application, database or host
+paths. SIGKILL after each of three renames left exactly one storage tree,
+the original inode and a pending marker. Re-entry failed before mutation.
+Verified manual fixture recovery at all three points, ordinary migration
+failure recovery and successful activation. Five cases passed. A power
+cut, database crash and field recovery are not simulated by these tests.
+Resume at a9fde56 for application bytes and inspect runs 49022113228
+and 49022278770 before any later signature. Preserve source order.
