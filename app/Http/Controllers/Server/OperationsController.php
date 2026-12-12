@@ -34,7 +34,7 @@ class OperationsController extends Controller
 
         $native = base_path() === '/var/www/nexvary-cx';
 
-        $channel = $native ? trim((string) @file_get_contents('/etc/nexvary/panel-channel', false, null, 0, 32)) : 'development';
+        $channel = $native ? trim((string) @file_get_contents(base_path('.nexvary-channel'), false, null, 0, 32)) : 'development';
         if (!in_array($channel, ['development', 'beta', 'stable', 'enterprise'], true)) {
             $channel = 'stable';
         }

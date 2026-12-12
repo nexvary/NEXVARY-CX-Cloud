@@ -19,7 +19,7 @@ if [[ -n ${PANEL_SOURCE:-} ]]; then
   git -C source-app archive "$PANEL_SOURCE" > "$PANEL/source.tar"
   tar rf "$PANEL/source.tar" -C source-app public/build
   gzip "$PANEL/source.tar"
-  cp scripts/panel/guest-source.sh "$PANEL/"
+  cp scripts/panel/{guest-source.sh,retention.php} "$PANEL/"
   cp "$RUNNER_TEMP/panel/native/release.tar.gz" "$PANEL/assets/"
 else
   bash scripts/panel/build.sh "$GITHUB_SHA" "$PANEL/assets"

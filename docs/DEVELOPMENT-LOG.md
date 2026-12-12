@@ -1552,3 +1552,18 @@ before owner enrollment. Test the downloaded archive, a damaged copy,
 invalid signature, opt-in local fax, MFA, unchanged switch PID and reboot.
 This is an isolated rehearsal with an ephemeral signing key. Do not
 publish until reviewed and signed by the owner-approved publisher.
+
+## 2026-12-12 — Native permission correction and migration rehearsal
+
+8104cc9 passed CI 49018145715, scan 49018145739 and the archive job of
+49018145718. Its channel preference could not be read from a private
+policy directory. Keep that directory private and copy only the validated
+public channel into the staged application. Supersede the earlier bytes.
+On isolated PostgreSQL 17 and PHP 8.4 the 66fd30e schema passed the old
+status check. A deliberate mfa_devices collision failed as expected.
+After removing only the lab collision the three pending migrations passed,
+the previous application still reported no pending migrations, and the
+synthetic data digest matched. Extend the guest to exercise the signed
+retry, discovery from a synthetic release index, and real owner MFA.
+Next check the upgrade job, unsigned archive digest and recovery before
+promoting this target. No field changes.

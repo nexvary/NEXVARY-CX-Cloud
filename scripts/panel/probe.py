@@ -37,7 +37,7 @@ class LabAssets(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         tag, name = path.lstrip('/').split('/')
-        assert tag in ('invalid', 'lab', 'tampered') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
+        assert tag in ('invalid', 'lab', 'tampered', 'engineering-lab') and name in ('release.sig', 'release.manifest', 'release.tar.gz')
         if tag == 'tampered' and name == 'release.tar.gz':
             return str(panel / 'assets/tampered.tar.gz')
         return str(panel / 'assets' / ('invalid.sig' if tag == 'invalid' and name == 'release.sig' else name))
@@ -92,6 +92,22 @@ def operation(action, tag=None, expected='completed'):
     raise RuntimeError('Panel operation timed out')
 
 
+def retention(mode):
+    data = subprocess.check_output(['runuser', '-u', 'nexvary', '--', 'php8.3', '--', mode],
+                                   input=(panel / 'retention.php').read_bytes(), cwd=app)
+    assert re.fullmatch(rb'[0-9a-f]{64}', data)
+    return data
+
+
+tag = 'lab'
+if (panel / 'from').is_file():
+    snapshot = retention('seed')
+    status, _, releases = request('/settings/operations/releases?channel=development')
+    assert status == 200
+    assert json.loads(releases)['managedReleases'] == ['engineering-lab']
+    tag = json.loads(releases)['available']
+    print('PASS source owner discovery via synthetic cached release index')
+
 assert not operation('prepare-update', 'invalid', 'failed')['prepared']
 assert marker.read_text() == before
 print('PASS rejected bad signature without activating')
@@ -103,14 +119,24 @@ assert not operation('prepare-update', 'tampered', 'failed')['prepared']
 assert marker.read_text() == before
 print('PASS rejected modified archive without activation')
 start_panel = time.monotonic()
-assert operation('prepare-update', 'lab')['prepared'] == 'lab'
+assert operation('prepare-update', tag)['prepared'] == tag
 assert marker.read_text() == before
 print('PASS authenticated owner prepared verified application archive')
+if (panel / 'from').is_file():
+    assert retention('conflict') == snapshot
+    assert operation('update', expected='failed')['prepared'] == tag
+    assert marker.read_text() == before and (app / '.env').read_bytes() == original_env
+    assert not Path('/etc/nexvary/panel-pending').exists()
+    assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 'freeswitch.service') == fs
+    assert retention('clear-conflict') == snapshot
+    print('PASS injected migration collision recovered original code, environment and storage')
 start_apply = time.monotonic()
 assert not operation('update')['prepared']
 print('panel_elapsed_seconds', int(time.monotonic() - start_panel), 'apply_with_totp_seconds', int(time.monotonic() - start_apply))
 if (panel / 'from').is_file():
     assert props(request('/settings/operations')[2])['update']['channel'] == 'development'
+    assert retention('check') == snapshot
+    print('PASS tenant, 109/110, offline gateway, NAT/TLS, route, CDR, MFA, SMTP and fax rows preserved')
 assert marker.read_text().strip() == target
 assert (app / '.env').read_bytes() == original_env + (
     b'\nFREESWITCH_FAX_DIR=/var/lib/nexvary-fax\nNEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf\n'

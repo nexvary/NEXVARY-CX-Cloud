@@ -41,6 +41,13 @@ trap 'rm -rf -- "${stage:?}"' EXIT
 next="$stage/next"
 cp -a "$base/app" "$next"
 install -m 0640 -o root -g nexvary "$app/.env" "$next/.env"
+channel=/etc/nexvary/panel-channel
+if [[ -e "$channel" || -L "$channel" ]]; then
+  [[ -f "$channel" && ! -L "$channel" && $(stat -c %u:%a "$channel") == 0:644 ]]
+  [[ $(<"$channel") =~ ^(stable|development|beta|enterprise)$ ]]
+  # Copy just this public preference, without granting FPM access to /etc/nexvary.
+  install -m 0640 -o root -g nexvary "$channel" "$next/.nexvary-channel"
+fi
 if [[ -e "$fax_request" || -L "$fax_request" ]]; then
   [[ -f "$fax_request" && ! -L "$fax_request" && $(stat -c '%u:%a:%h' "$fax_request") == 0:600:1 &&
      $(<"$fax_request") == "$2" ]]
