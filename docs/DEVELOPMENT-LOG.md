@@ -1409,3 +1409,20 @@ failure remains unexplained.
 [Detailed acceptance evidence](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#same-guest-application-staging-recovery-on-2026-12-12)
 covers all seven VM scenarios, artifact hashes, reboot identities, general
 CI, installer tests and secret scanning. Keep the packages in the lab.
+
+## 2026-12-12 — Signed lab delivery and renewable HTTP-01 certificates
+
+On `feature/release-1.0.0`, `69af0da5557d343f6012b1ca2c921494dc83977e`
+binds both lab downloads to a signed record, checks an out-of-artifact
+test key pin and verifies bootstrap generation against the trusted checkout.
+The seven initial VM checks passed.
+
+Standalone Certbot renewal failed locally with its HTTP port already in use.
+`de17469bf7dab753712659b4403d9498e8eb4f95` keeps Nginx serving the webroot
+and saves a configuration test and reload hook for new certificates. All
+eight VM scenarios passed. Debian 13.8 issued and renewed a private ACME
+certificate, served its new serial without replacing the Nginx master and
+passed post-reboot checks. Existing lineages retain their renewal policy.
+[Evidence, timing scope and hashes](engineering/CX-CLOUD-TRIXIE-ACCEPTANCE.md#signed-lab-delivery-and-acme-renewal-on-2026-12-12)
+and the [operator guide](engineering/UNIVERSAL-INSTALLER-HANDOFF.md#certbot-issuance-and-renewal)
+describe the remaining public qualification. Packages stay in the lab.

@@ -1340,3 +1340,154 @@ passed. Backend tests recorded 607 passed, 8,233 assertions and three
 skipped live managed FusionPBX cases. Test signing and isolated delivery
 remain in effect. No production signing, publication, ACME, deployment
 on cx or external call was attempted.
+
+## Signed lab delivery and ACME renewal on 2026-12-12
+
+### Delivery at 69af0da
+
+Commit `69af0da5557d343f6012b1ca2c921494dc83977e` adds a signed
+`DELIVERY` record binding both the bootstrap and archive to the full
+commit, version, suite, architecture and internal test purpose. The
+recipient verifies the exact public PEM against a suite-specific digest
+from the CI job output before checking the record. It uses the checked-out
+generator rather than executing a generator from the downloaded archive.
+The archived public key and test-only marker must match. This separates
+the verification input from the artifact within one trusted CI run.
+
+Local and hosted tests rejected missing files, symlinks, changed assets
+or checksums, a wrong suite or revision, a missing pin, a replacement
+signer with consistent signatures and a signed but non-reproducible script.
+[Seven VM jobs](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735)
+verified the record before admission, then passed installation, repeated
+invocation, reboot and login. [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489694)
+and [secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489702)
+passed. All seven used existing-cert. Timing details for both builds follow below.
+
+
+| Debian, profile and case | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672547036) | 7 | 9 | 15 | 4 | 7 | 6 | 4 | 1 | 1 | 55 |
+| [13.8 debian-base reconnect](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672547027) | 7 | 8 | 15 | 4 | 7 | 6 | 4 | 1 | 0 | 55 |
+| [13.8 debian-base resume](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672547058) | 8 | 8 | 15 | 3 | 7 | 6 | 4 | 2 | 0 | 58 |
+| [13.8 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672547075) | 11 | 9 | 37 | 0 | 7 | 8 | 4 | 1 | 0 | 77 |
+| [12.15 debian-base completed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672547195) | 5 | 8 | 11 | 3 | 7 | 6 | 3 | 1 | 0 | 47 |
+| [12.15 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672546971) | 6 | 6 | 12 | 3 | 7 | 4 | 4 | 0 | 1 | 44 |
+| [12.15 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672547023) | 11 | 34 | 40 | 1 | 9 | 8 | 4 | 1 | 1 | 108 |
+
+| Debian, profile and case | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base normal | `4ed3a8c4-d034-4857-8e7a-cf1d73874d62` | `56469203-929a-4e6d-bf68-959c483736e8` |
+| 13.8 debian-base reconnect | `712c16bd-1cd8-45da-b3f7-46e67e42f1d8` | `260bf709-f8b9-4be7-b03c-c7ff9a24e7a1` |
+| 13.8 debian-base resume | `7ea6ea9d-42e0-4234-9faf-5eed0bf980eb` | `074e69a3-2509-44a1-858e-51d5ee751f4d` |
+| 13.8 strict normal | `f8f01db3-48e4-48a4-9a32-14e76f5e2ece` | `846bce5e-236e-4221-8206-7a259085397e` |
+| 12.15 debian-base completed | `bd9ef35c-edd1-4451-953b-b836c5a36a96` | `59c82dc6-2be0-4270-a73b-6c63f262c6a3` |
+| 12.15 debian-base normal | `c4bddb25-fedb-4171-8efa-faa20e690e41` | `795a7ddd-32ff-4046-96d3-4f16838c5c74` |
+| 12.15 strict normal | `2cadd5d1-ddbe-4734-9843-64a9f56f425b` | `5c3f4a0d-ce5c-49ec-abb6-31f599220cf9` |
+
+| Test-only asset | SHA-256 |
+| --- | --- |
+| 13.8 archive | `472daa24ea7e2925fdab03e78cd8d86bc8c5eaf3d5a43247102a45a40145e924` |
+| 13.8 lab bootstrap | `a2f64854ad9df66d6467e988bc748671037d2afbd125931cd05f63edeb73ee70` |
+| 13.8 FreeSWITCH | `46693563dc6b0ec5bc868499d9847de5f2c1814afe30ff60ca764c3d5af238d5` |
+| 12.15 archive | `a38543ba4f5a2934eb24bac04c7732fbb81e5289b58af87345fd7cde787ae27c` |
+| 12.15 lab bootstrap | `6444c5c29f174703d707a37ed3714affd52095f24530bb314d4e001743fdb787` |
+| 12.15 FreeSWITCH | `211b4017275a8775af36f949b5372be1f83c6450a8b0db46eaedb8ad9f702235` |
+| Shared frontend | `af94b7789b0ec64f0b2efddaf9382e8a4febe901aefd4319700365917c32c203` |
+| [trixie delivery record](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672298808) | `d6c2a4f2305d2e496a3f008c651d7ae78a70432168a99c67a402710fb7086cc4` |
+| trixie test public PEM | `1f12db2c61b835536cbb6b5f218821f7b42bb83de9323a62a7746d67ee75b255` |
+| [bookworm delivery record](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48986489735/job/150672298720) | `711b5ec7b070119ed83852f8952da5238f2eb39334014aeee1dfaea5e0746350` |
+| bookworm test public PEM | `a785403745c08359bc493c7381acf93f31451fe06bdb77daa804fa79ae4ac536` |
+
+### Certbot at de17469
+
+Local isolated reproduction used Certbot 4.0.0, Pebble v2.10.3, a private
+resolver and a test HTTP listener on loopback port 15002. Initial standalone
+issuance succeeded. With the HTTP server bound, forced renewal reported
+`Could not bind TCP port 15002`. Webroot issuance and renewal succeeded
+with the HTTP listener still running. A separate hook test confirmed its
+invocation on renewal. These local checks used a test HTTP server. An
+earlier local container startup failed for lack of disk space and provides
+no acceptance evidence.
+
+Commit `de17469bf7dab753712659b4403d9498e8eb4f95` uses the common
+HTTP-01 webroot served by both the admitted Debian site and the installed
+Nginx configuration. A new Certbot lineage saves a deploy hook that tests
+the configuration before reloading Nginx. Tests rejected a stopped server,
+an unsafe challenge directory, a dangling symlink and a failed ACME client.
+Existing lineages are unchanged.
+
+[Debian 13.8 Certbot VM](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336195)
+used Debian base with Certbot preinstalled. The pinned Pebble archive
+SHA-256 was `7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2`.
+The disposable VM pointed Certbot at the private server and blocked the
+public ACME hostnames locally. Authorization reuse was disabled. Nginx
+logged successful HTTP-01 responses on TCP 80. Certbot saved the webroot
+and reload hook, and its timer was active. Forced renewal caused another
+successful challenge and changed the certificate serial served on 443 to
+the new on-disk value. The client verified the lab CA chain and hostname.
+The Nginx master PID was unchanged across renewal. HTTPS owner login and
+MFA checks passed after reboot. The test did not wait for scheduled renewal.
+
+All eight [VM cases](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699)
+passed on the first attempt, including both SSH interruptions and same-guest
+staging recovery. The other seven used existing-cert. Every job verified
+the signed delivery, checked one-time credential handling, repeated install
+and booted into the installed application with service, database, migration,
+ESL, Sofia and login checks. [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122709)
+recorded 607 passed and three live managed FusionPBX tests skipped.
+The [installer matrix](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987140736)
+and [secret scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122719)
+passed.
+
+
+| Debian, profile and case | Bootstrap | Preflight | Dependencies | PG | FreeSWITCH | App | TLS | Services | Checks | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [13.8 debian-base certbot](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336195) | 6 | 7 | 12 | 3 | 6 | 6 | 6 | 1 | 0 | 50 |
+| [13.8 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336175) | 7 | 8 | 14 | 4 | 7 | 6 | 5 | 1 | 0 | 53 |
+| [13.8 debian-base reconnect](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336203) | 7 | 8 | 14 | 3 | 7 | 8 | 3 | 1 | 1 | 52 |
+| [13.8 debian-base resume](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336134) | 7 | 7 | 15 | 3 | 8 | 6 | 4 | 1 | 1 | 58 |
+| [13.8 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336158) | 13 | 6 | 36 | 1 | 6 | 7 | 4 | 1 | 0 | 75 |
+| [12.15 debian-base completed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336117) | 6 | 7 | 14 | 3 | 7 | 7 | 4 | 1 | 0 | 52 |
+| [12.15 debian-base normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336147) | 5 | 7 | 11 | 3 | 9 | 6 | 4 | 0 | 1 | 48 |
+| [12.15 strict normal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674336104) | 7 | 6 | 27 | 1 | 7 | 6 | 3 | 1 | 0 | 57 |
+
+| Debian, profile and case | Before reboot | After reboot |
+| --- | --- | --- |
+| 13.8 debian-base certbot | `18b44837-f85a-4cd1-a193-bd45ebd565c3` | `f413919b-073f-4713-b688-39a61a30e714` |
+| 13.8 debian-base normal | `8fe42157-f8ed-44f2-ab16-1598fc863a2c` | `7aa8f645-c005-49f6-b53c-7e04baaebcb7` |
+| 13.8 debian-base reconnect | `fcc69709-a8aa-4b12-ac80-66093d7fb77f` | `82e65661-409e-4ef8-b5f0-e5bb3934dfcc` |
+| 13.8 debian-base resume | `35af4f80-a3a7-4ab8-9ee6-16a34461a64d` | `9578b23c-df5b-410e-9e3d-18199dd3027d` |
+| 13.8 strict normal | `4f2fa520-9ea4-4b9e-b9c7-96145e31990e` | `ffeb036e-7607-4082-b5da-9a3b1d834fa0` |
+| 12.15 debian-base completed | `f9908567-3027-45a0-ab21-01b6e39acc66` | `27aeffb5-cca8-4acd-b0f1-91bfb0a45629` |
+| 12.15 debian-base normal | `fcfbc82d-ed58-4d09-8c9a-69493e135d81` | `f3117818-2912-4424-b913-b406706fd6f0` |
+| 12.15 strict normal | `c79020d9-3917-4268-8185-716197647620` | `b5a23175-829f-432c-a6b0-809cb4189dc1` |
+
+| Test-only asset | SHA-256 |
+| --- | --- |
+| 13.8 archive | `c62fc0bc158814d438013208c902b6dc3a579e078ec2d4f2bd43d9a58a223427` |
+| 13.8 lab bootstrap | `1bb0e3f1b07ede69705e36e9242d6a111485098f973f4c01b5b0d2620a102765` |
+| 13.8 FreeSWITCH | `10bbbb337f2b73a134d0c041f462feb654575238cded4111e2bb1f54768daead` |
+| 12.15 archive | `aede2ae53a30f9c43897918ec5d8c2e33bd7ac70e9327cf13ed93f3468d9becc` |
+| 12.15 lab bootstrap | `e8d6d27304974364d3d5a80cf5075b86853c053a348cb8ca2cbdcdee2ef69fa3` |
+| 12.15 FreeSWITCH | `2b0aa88b2dd739fdce7faa03f1ec67a475571b0718ab5139bd91b44a2b610260` |
+| Shared frontend | `e6e8a22214e2fbaecad308dc8728ed00feb06d529f46da69dd84fa22957f0b0e` |
+| [trixie delivery record](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674114596) | `ae0d765429176b9fb9bf1a11f9684e453063aad7e549fb4ba5e7021e9b1a7505` |
+| trixie test public PEM | `c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058` |
+| [bookworm delivery record](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/48987122699/job/150674114639) | `6d6030873736acf712a9b2f350682876ffbf8581832b47eaffdb021b5a22411c` |
+| bookworm test public PEM | `fc0cf1a571c7da6dd0f9280d368530b6f3e6a6a7cafc66f4c9af66aa76b534db` |
+
+Each job used a separate amd64 systemd KVM guest with 2 vCPUs, 2 GiB RAM
+and a 60 GiB disk. Strict used explicit PCRE2 approval. All table times
+are whole seconds from first guest bootstrap download to initial success
+and credential checks. A zero can represent a sub-second stage. Reconnect,
+unattended completion and recovery totals include the disruption. Recovery
+shows the first preflight and successful app stage. The Certbot total
+includes private CA startup and initial issuance. Forced renewal, repeated
+invocation and reboot are outside the total. Downloads of bootstrap and
+archive used loopback HTTPS. Other packages used the internet via QEMU NAT.
+The host artifact transfer and guest provisioning are excluded.
+
+**Lab only.** The key pin comes from the same workflow as the signer.
+No independent production trust anchor, public GitHub release download,
+public DNS or CA validation, real host change or carrier call is established.
+Never publish or deploy these test artifacts.

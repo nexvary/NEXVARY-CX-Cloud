@@ -162,19 +162,48 @@ Select one host profile before starting.
   with the PCRE2 option. Stop and review conflicting ports, shared services,
   custom configuration, data or existing PBX software. Preserve them.
 
+Before extraction, the [VM host](../../scripts/qa-debian-vm/host.sh) checks
+the RSA-3072 signature on `rehearsal/DELIVERY` against a SHA-256 pin of
+`test-public.pem` supplied through a separate workflow output for each
+Debian suite. The [verifier](../../scripts/native/delivery.sh) reconstructs
+the complete record using the expected commit, suite, architecture and
+the exact archive and bootstrap bytes. It compares both checksum files
+and regenerates the bootstrap from the checked-out source. The VM host
+requires the archived key to match and the internal test marker to be present.
+The trust boundary is this CI run. Anyone controlling the signing job
+could also change the job output. A release needs a separate approved
+trust anchor.
+
 The [guest harness](../../scripts/qa-debian-vm/guest.sh) supplies the lab
 certificate and temporary HTTPS endpoint. It checks the bootstrap hash
 before execution. The bootstrap checks the suite, pinned archive digest,
 manifest, file inventory, revision and signed packages before activating
 `nexvary`. The second command is the single `nexvary install` invocation
-with the guest domain, `--https=existing-cert` and chosen profile options.
+with the guest domain, selected profile and either `--https=existing-cert`
+or `--https=certbot` with a test email for the private ACME case.
 The [test client](../../scripts/qa-debian-vm/probe.py) captures the initial
 credential privately for login and replay checks. No public installation
 commands are available for this test build.
 
-For future Certbot qualification, verify public DNS, inbound HTTP on TCP 80,
-a reachable ACME challenge and an approved email. Keep the temporary lab
-CA off real deployments. The guest's existing certificate does not test ACME.
+### Certbot issuance and renewal
+
+The fresh Certbot path uses the Debian Nginx webroot `/var/www/html`.
+Both the default site and the installed HTTP redirect site must serve
+`/.well-known/acme-challenge/` from this directory on port 80. Keep the
+path root-owned, without symlinks or group or world write access. Review
+a failed challenge before retrying. Do not stop Nginx to let Certbot bind
+the port. Check that the renewal configuration uses `webroot`, that the
+Certbot timer is active and that the saved deploy hook tests the Nginx
+configuration and reloads it. Compare the serial presented on port 443
+with the renewed certificate on disk.
+
+This applies to newly issued lineages. Existing certificates retain their
+renewal settings. Review any older standalone renewal configuration
+separately before the next renewal window. The [Pebble test](../../scripts/qa-debian-vm/pebble.sh)
+uses a private CA on loopback. Never copy its trust material or client
+configuration to a real server. Public qualification still requires the
+real hostname, correct public DNS, inbound HTTP, an approved email and
+verification of the publicly trusted chain.
 
 ### Diagnose and resume
 
