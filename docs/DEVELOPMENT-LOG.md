@@ -1567,3 +1567,19 @@ synthetic data digest matched. Extend the guest to exercise the signed
 retry, discovery from a synthetic release index, and real owner MFA.
 Next check the upgrade job, unsigned archive digest and recovery before
 promoting this target. No field changes.
+
+## 2026-12-12 — Signed first Native panel release and bootstrap handoff
+
+See [release checks](engineering/RELEASE-READINESS.md#2026-12-12--development-channel-native-sequence-3).
+Preserve the published 3a35fd1 bytes, tag and signatures. The new wrapper
+checks the exact runner archive, publisher DER key, signature and contents
+before enabling the socket. Its verify-only mode passed on downloaded
+public assets. The old operations page discovers the release. The owner
+controls initial provisioning and activation. Do not infer activation from
+discovery. Check installed revision and sequence before any next upgrade.
+
+Resume the independent quality work at 3882269 on feature/call-quality-preflight.
+Its default-off browser increment has a separate candidate and needs a
+rehearsal from sequence 3 and independent approval before publication.
+Continue phase-one organization SMS policy, pricing and mobile grants.
+Keep external calls, fax and live delivery outside automated verification.

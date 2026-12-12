@@ -64,3 +64,30 @@ is listed as cancelled. The c8ad336 Android run built the APK and Gradle
 completed 19 emulator tests. CI failed after Gradle during capture export.
 The debug APK is a test artifact only. The corresponding web and server
 checks passed with 642 tests, 8,748 assertions and three skips.
+
+## 2026-12-12 — Development channel, Native sequence 3
+
+[Published panel update](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-3a35fd1)
+from 66fd30e303a682fe5d79cbc561743165aed9923e to
+3a35fd1dc80617bbd4554d87368409a813a7347d.
+[Operator instructions in Arabic](../deployment/NATIVE-PANEL-3-AR.md).
+The application archive SHA-256 is
+`ffe0c545279e318efd6f14aa93cb2fac3e7e2a650621a8c81c871698f690fa48`.
+The separate first-run archive SHA-256 is
+`b8dc73a48e6cf0e3116fc8916eae508501e0897b824956ef3d4aa7f89b9022ea`.
+Re-downloaded the assets, verified both detached signatures, public DER pin,
+release sums and internal files. The earlier owner UI discovered this tag
+on development. First-run hosts without a trusted socket still need setup.
+
+- [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49018650982)
+  passed 642 tests with 8,748 assertions and three skips.
+- [Opt-in fax](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49018651001)
+  and [application-only media](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49019189673)
+  rehearsals used test signatures on Debian 13.8. Rejected a modified archive
+  and bad signature. Recovered after a migration collision and retried.
+  Preserved synthetic tenant records, storage and the running switch PID.
+  Distinct audio tones passed both ways on internal loopback after reboot.
+  SIP profile restart is excluded. The earlier crash cause remains open.
+- [Published-byte rehearsal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49019994815)
+  tracks public access separately. No field installation, public Managed upgrade,
+  hardware media acceptance, new Android release or stable qualification.
