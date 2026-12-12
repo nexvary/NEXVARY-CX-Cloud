@@ -30,7 +30,7 @@ mkdir -p "$runtime"/{bin,conf,mod} root/usr/local/freeswitch-dependencies/lib
 touch "$runtime"/bin/{freeswitch,fs_cli} "$runtime/conf/freeswitch.xml"
 chmod 0755 "$runtime"/bin/*
 echo fixture > "$runtime/.nexvary-source"
-for mod in sofia event_socket pgsql xml_cdr loopback; do echo fixture > "$runtime/mod/mod_$mod.so"; done
+for mod in sofia event_socket pgsql xml_cdr loopback spandsp; do echo fixture > "$runtime/mod/mod_$mod.so"; done
 mkdir bundle
 cp expected.pub bundle/native-public.pem
 sha256sum < expected.pub > bundle/native-key.sha256

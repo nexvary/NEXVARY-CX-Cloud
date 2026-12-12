@@ -20,13 +20,14 @@ app=$NX_APP_DIR
 [[ ! -e "$base/app/.env" && ! -L "$base/app/.env" && ! -e "$base/app/storage" ]]
 [[ ! -e /etc/nexvary/panel-pending ]]
 nx_op_verify ''
-# Admit unchanged migration history and just the additive MFA grant table.
+# Admit unchanged migration history and the additive MFA and fax migrations.
 # Never automatically reverse a migration or overwrite database contents.
 old="$app/database/migrations"
 new="$base/app/database/migrations"
 for file in "$old"/*.php; do cmp -s "$file" "$new/${file##*/}"; done
 for file in "$new"/*.php; do
-  [[ -f "$old/${file##*/}" || ${file##*/} == 2026_12_12_180000_create_mfa_devices.php ]]
+  [[ -f "$old/${file##*/}" || ${file##*/} == 2026_12_12_180000_create_mfa_devices.php ||
+     ${file##*/} == 2026_12_12_210000_add_fax_destination.php ]]
 done
 stage=$(mktemp -d /var/www/.nexvary-panel.XXXXXXXX)
 next="$stage/next"

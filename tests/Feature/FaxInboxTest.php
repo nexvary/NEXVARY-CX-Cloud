@@ -209,3 +209,25 @@ it('sends one localized notice for a new fax only after a verified administrator
     $this->actingAs($this->actor)->patch($url, ['enabled' => false])->assertRedirect();
     $this->assertDatabaseCount('fax_email_preferences', 0);
 });
+
+it('requires native owner mailbox confirmation and inbox consent again after an address change', function () {
+    config(['nexvary.freeswitch.fax_email_enabled' => true, 'mail.default' => 'array']);
+    $owner = User::factory()->create(['tenant_id' => null, 'system_owner' => 1, 'uses_native_owner_login' => true, 'email' => null]);
+    $owner->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $this->actingAs($owner)->withSession(['admin_selected_tenant_id' => $this->tenant->id])
+        ->post(route('pbx.fax.store'), ['name' => 'Owner inbox'])->assertRedirect();
+    $box = PbxFaxInbox::forTenant($this->tenant->id)->sole();
+    $url = route('pbx.fax.email', $box->id);
+    $this->patch($url, ['enabled' => true])->assertForbidden();
+    \App\Services\Mail\OwnerMailbox::confirm($owner, 'fax@example.test');
+    $this->patch($url, ['enabled' => true])->assertRedirect();
+    auth()->forgetGuards();
+    $this->travel(3)->seconds();
+    ($this->postCdr)(Str::uuid()->toString(), $box->id, 1, 1)->assertOk();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('1 sent, 0 failed');
+    expect(Mail::mailer()->getSymfonyTransport()->messages()->sole()->getOriginalMessage()->getTo()[0]->getAddress())
+        ->toBe('fax@example.test');
+    \App\Services\Mail\OwnerMailbox::confirm($owner, 'second@example.test');
+    ($this->postCdr)(Str::uuid()->toString(), $box->id, 1, 1)->assertOk();
+    $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
+});

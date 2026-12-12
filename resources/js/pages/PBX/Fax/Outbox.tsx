@@ -7,27 +7,33 @@ import { FaxPagination, type FaxPage } from './Index';
 type Extension = { id: string; number: string; description?: string };
 type Job = {
   id: string;
+  destination: string | null;
   pages: number;
   state: 'queued' | 'dispatching' | 'submitted' | 'delivered' | 'failed' | 'uncertain';
   created_at: string;
   finished_at: string | null;
 };
 
-export default function FaxOutbox({ jobs, extensions, available }: {
+export default function FaxOutbox({ jobs, extensions, available, external }: {
   jobs: FaxPage<Job>;
   extensions: Extension[];
   available: boolean;
+  external: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const upload = useRef<HTMLInputElement>(null);
   const [retrying, setRetrying] = useState<string>();
-  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; document: File | null}>({
-    extension_id: '', document: null,
+  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; external: boolean; destination: string; document: File | null}>({
+    extension_id: '', external: false, destination: '', document: null,
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (data.external && !window.confirm(ar
+      ? `إرسال فاكس إلى ${data.destination}؟ قد تُحتسب رسوم اتصال.`
+      : `Send a fax to ${data.destination}? Carrier charges may apply.`)) return;
     post('/pbx/fax/outbox', { preserveScroll: true, onSuccess: () => {
       reset();
       if (upload.current) upload.current.value = '';
@@ -36,6 +42,9 @@ export default function FaxOutbox({ jobs, extensions, available }: {
 
   function retry(job: Job) {
     if (retrying) return;
+    if (job.destination && !window.confirm(ar
+      ? `إعادة إرسال الفاكس إلى ${job.destination}؟ قد تُحتسب رسوم اتصال.`
+      : `Retry fax to ${job.destination}? Carrier charges may apply.`)) return;
     setRetrying(job.id);
     router.post(`/pbx/fax/outbox/${job.id}/retry`, {}, {
       preserveScroll: true, onFinish: () => setRetrying(undefined),
@@ -51,8 +60,20 @@ export default function FaxOutbox({ jobs, extensions, available }: {
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
         {available ? <form className="nx-card space-y-3 p-4" onSubmit={submit}>
+          {external && <label className="flex gap-2">
+            <input type="checkbox" checked={data.external}
+              onChange={event => setData({ ...data, external: event.target.checked, destination: '' })} />
+            {ar ? 'إرسال إلى رقم فاكس خارجي' : 'Send to an external fax number'}
+          </label>}
+          {data.external && <div>
+            <label htmlFor="fax-number">{ar ? 'رقم الفاكس بالصيغة الدولية' : 'International fax number'}</label>
+            <input id="fax-number" className="nx-input" type="tel" dir="ltr" required pattern="[+][1-9][0-9]{6,14}"
+              placeholder="+12025550123" value={data.destination} onChange={event => setData('destination', event.target.value)} />
+          </div>}
+          {errors.destination && <p role="alert">{errors.destination}</p>}
           <div>
-            <label htmlFor="fax-destination" className="block">{t('fax.local_extension')}</label>
+            <label htmlFor="fax-destination" className="block">{data.external
+              ? (ar ? 'تحويلة الإرسال والفوترة' : 'Sending and billing extension') : t('fax.local_extension')}</label>
             <select id="fax-destination" className="nx-input" value={data.extension_id} required
               onChange={event => setData('extension_id', event.target.value)}>
               <option value="">{t('fax.choose_extension')}</option>
@@ -75,6 +96,7 @@ export default function FaxOutbox({ jobs, extensions, available }: {
         <ul className="space-y-3">
           {jobs.data.map(job => <li key={job.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
+              {job.destination && <bdi dir="ltr">{job.destination}</bdi>}
               <p className="font-semibold">{t(`fax.status_${job.state}`)}</p>
               <p className="text-sm text-nx-secondary">
                 <time dateTime={job.finished_at ?? job.created_at}>{date.format(new Date(job.finished_at ?? job.created_at))}</time>

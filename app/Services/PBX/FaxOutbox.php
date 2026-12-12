@@ -20,6 +20,8 @@ class FaxOutbox
         private readonly FaxInbox $inbox,
         private readonly FaxTransmitDocument $documents,
         private readonly FreeSwitchService $switch,
+        private readonly FaxRoute $routes,
+        private readonly OutboundAdmission $admission,
     ) {}
 
     public function available(): bool
@@ -27,11 +29,20 @@ class FaxOutbox
         return $this->enabled() && $this->inbox->available() && $this->documents->available();
     }
 
-    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document): PbxFaxJob
+    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null): PbxFaxJob
     {
         abort_unless($this->available(), 503, __('fax.outbox_unavailable'));
-        if ($this->target($tenant, $extensionId) === null) {
+        $source = $this->target($tenant, $extensionId);
+        if ($source === null) {
             throw ValidationException::withMessages(['extension_id' => __('fax.extension_unavailable')]);
+        }
+
+        $route = null;
+        if ($destinationNumber !== null) {
+            $route = $this->routes->resolve($tenant, $actor, $source, $destinationNumber);
+            if (!$route) {
+                throw ValidationException::withMessages(['destination' => __('fax.route_unavailable')]);
+            }
         }
 
         $id = Str::uuid()->toString();
@@ -52,7 +63,9 @@ class FaxOutbox
             $pages = $this->documents->convert($document, $temporary);
             $digest = hash_file('sha256', $temporary);
             abort_unless(is_string($digest) && chmod($temporary, 0660), 503, __('fax.outbox_unavailable'));
-            $job = new PbxFaxJob(['tenant_id' => $tenant->id, 'extension_id' => $extensionId, 'actor_id' => $actor->id,
+            $job = new PbxFaxJob(['tenant_id' => $tenant->id, 'extension_id' => $destinationNumber === null ? $extensionId : null,
+                'fax_source_id' => $destinationNumber !== null ? $extensionId : null, 'actor_id' => $actor->id,
+                'destination' => $destinationNumber, 'fax_route_id' => $route['route'] ?? null, 'fax_trunk_id' => $route['trunk'] ?? null,
                 'pages' => $pages, 'sha256' => $digest, 'state' => 'queued']);
             $job->id = $id;
             DB::transaction(function () use ($job, $temporary, $destination): void {
@@ -79,13 +92,16 @@ class FaxOutbox
 
         DB::table('pbx_fax_jobs')->where('state', 'dispatching')->where('updated_at', '<', now()->subMinutes(10))
             ->update(['state' => 'uncertain', 'updated_at' => now()]);
+        DB::table('pbx_fax_jobs')->where('state', 'submitted')->where('updated_at', '<', now()->subHours(2))
+            ->update(['state' => 'uncertain', 'updated_at' => now()]);
         $jobs = DB::table('pbx_fax_jobs')->where('state', 'queued')
             ->where(fn ($query) => $query->whereNull('available_at')->orWhere('available_at', '<=', now()))
             ->orderBy('created_at')->orderBy('id')->limit(10)->get();
         $processed = 0;
         foreach ($jobs as $job) {
             $tenant = Tenant::where('status', 'active')->find($job->tenant_id);
-            $target = $tenant && $job->extension_id ? $this->target($tenant, $job->extension_id) : null;
+            $extensionId = $job->destination !== null ? $job->fax_source_id : $job->extension_id;
+            $target = $tenant && $extensionId ? $this->target($tenant, $extensionId) : null;
             $path = $this->path($job->tenant_id, $job->id);
             if ($target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
                 || filesize($path) > 24 * 1024 * 1024 || !hash_equals($job->sha256, (string) hash_file('sha256', $path))) {
@@ -96,7 +112,8 @@ class FaxOutbox
 
             $domain = $tenant->sipDomain();
             $frozen = CallFreeze::active()->where('tenant_id', $tenant->id)->where('scope', 'tenant')->exists();
-            $available = $frozen ? false : $this->switch->hasSofiaContact($target->number, $domain);
+            $external = $job->destination !== null;
+            $available = $external ? true : ($frozen ? false : $this->switch->hasSofiaContact($target->number, $domain));
             if ($available === null) {
                 break;
             }
@@ -115,15 +132,32 @@ class FaxOutbox
             }
 
             $options = "origination_uuid={$channel},originate_timeout=15,ignore_early_media=true,absolute_codec_string=PCMU,domain_name={$domain},nexvary_tenant_id={$tenant->id},nexvary_fax_job={$job->id},fax_enable_t38=true";
+            $endpoint = "user/{$target->number}@{$domain}";
+            if ($external) {
+                $route = $this->routes->resolve($tenant, User::find($job->actor_id), $target, $job->destination);
+                $seconds = $route && $route['route'] === $job->fax_route_id && $route['trunk'] === $job->fax_trunk_id
+                    ? $this->admission->admit($tenant->id, $channel, $domain, $target->number, $job->destination) : null;
+                if (!is_int($seconds) || $seconds < 1) {
+                    DB::table('pbx_fax_jobs')->where($key)->where('call_uuid', $channel)->where('state', 'dispatching')
+                        ->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()]);
+                    continue;
+                }
+                $endpoint = "sofia/gateway/nexvary-{$route['trunk']}/{$route['dial']}";
+                $options .= ",origination_caller_id_number={$route['caller']},nexvary_gateway_id={$route['trunk']}"
+                    .",nexvary_managed_outbound=true,nexvary_admission_attempted=true,fax_enable_t38_insist=false"
+                    .",execute_on_answer='sched_hangup +{$seconds} ALLOTTED_TIMEOUT'";
+            }
             try {
-                $reply = $this->switch->api("originate {{$options}}user/{$target->number}@{$domain} &txfax({$path})");
+                $command = "originate {{$options}}{$endpoint} &txfax({$path})";
+                $reply = $external ? $this->switch->bgapi($command) : $this->switch->api($command);
             } catch (Throwable) {
                 $reply = false;
             }
             $reply = is_string($reply) ? trim($reply) : '';
             $state = match (true) {
-                $reply === '+OK '.$channel => 'submitted',
-                str_starts_with($reply, '-ERR ') => 'failed',
+                $external && preg_match('/\+OK Job-UUID: [0-9a-f-]{36}/i', $reply) === 1 => 'submitted',
+                !$external && $reply === '+OK '.$channel => 'submitted',
+                !$external && str_starts_with($reply, '-ERR ') => 'failed',
                 default => 'uncertain',
             };
             DB::table('pbx_fax_jobs')->where($key)->where('call_uuid', $channel)->where('state', 'dispatching')
@@ -148,15 +182,17 @@ class FaxOutbox
         $result = (string) $variables->fax_success;
         $pages = filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT);
         $delivered = $result === '1' && $pages === $job->pages;
+        $failure = $job->destination !== null && ($result !== '0' || $pages !== 0) ? 'uncertain' : 'failed';
         PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('call_uuid', $job->call_uuid)
             ->whereIn('state', ['dispatching', 'submitted', 'uncertain'])
-            ->update(['state' => $delivered ? 'delivered' : 'failed', 'finished_at' => now()->setTimestamp($finished), 'updated_at' => now()]);
+            ->update(['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished), 'updated_at' => now()]);
     }
 
     public function retry(Tenant $tenant, User $actor, string $id): void
     {
         abort_unless($this->enabled(), 503, __('fax.outbox_unavailable'));
-        PbxFaxJob::forTenant($tenant->id)->findOrFail($id);
+        $job = PbxFaxJob::forTenant($tenant->id)->findOrFail($id);
+        abort_if($job->destination !== null && $actor->id !== $job->actor_id, 403);
         DB::transaction(function () use ($tenant, $actor, $id): void {
             $updated = PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('state', 'failed')
                 ->update(['state' => 'queued', 'call_uuid' => null, 'available_at' => null, 'finished_at' => null, 'updated_at' => now()]);

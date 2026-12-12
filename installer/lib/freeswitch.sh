@@ -430,7 +430,7 @@ nx_fs_publish_fresh() (
   [[ -d "$prefix/sounds/en/us/callie" && -d "$prefix/sounds/music/8000" ]] ||
     nx_fatal 'The staged FreeSWITCH audio directories are missing.'
   local module
-  for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback; do
+  for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback mod_spandsp; do
     [[ -r "$prefix/mod/$module.so" ]] || nx_fatal "The staged FreeSWITCH runtime lacks $module."
   done
   [[ -x "$prefix/bin/freeswitch" && -r "$prefix/conf/freeswitch.xml" ]] ||
@@ -454,6 +454,15 @@ nx_install_built_freeswitch() {
   nx_activate_built_freeswitch
 }
 
+nx_enable_fax_module() {
+  local file="$1"
+  [[ -f "$file" && ! -L "$file" ]] || return 1
+  if ! grep -Eq '^[[:space:]]*<load module="mod_spandsp"[[:space:]]*/>' "$file"; then
+    sed -i '/^[[:space:]]*<\/modules>/i\    <load module="mod_spandsp"/>' "$file" || return 1
+  fi
+  grep -Eq '^[[:space:]]*<load module="mod_spandsp"[[:space:]]*/>' "$file"
+}
+
 nx_activate_built_freeswitch() {
   # Keep executables and libraries owned by root. Only runtime paths are writable.
   local directory
@@ -465,6 +474,19 @@ nx_activate_built_freeswitch() {
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/fs_cli"     /usr/local/bin/fs_cli     2>/dev/null || true
 
   nx_prepare_managed_freeswitch "${NX_FS_INSTALL_PREFIX}/conf"
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    nx_enable_fax_module "$NX_FS_INSTALL_PREFIX/conf/autoload_configs/modules.conf.xml" ||
+      nx_fatal 'Cannot enable the FreeSWITCH fax module.'
+    [[ -x /usr/bin/gs && -x /usr/bin/tiff2pdf ]] || nx_fatal 'The fax document converters are missing.'
+    local fax_root=/var/lib/nexvary-fax
+    if [[ -e "$fax_root" || -L "$fax_root" ]]; then
+      [[ -d "$fax_root" && ! -L "$fax_root" && "$(stat -c '%U:%G:%a' "$fax_root")" == root:nexvary-pbx:2770 ]] ||
+        nx_fatal 'Unexpected native fax storage owner, mode or path.'
+    else
+      install -d -o root -g nexvary-pbx -m 2770 "$fax_root"
+    fi
+    setfacl -m d:u::rwx,d:g::rwx,d:o::--- "$fax_root"
+  fi
   sed -i 's|<!--<load module="mod_callcenter"/>-->|<load module="mod_callcenter"/>|' \
     "${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/modules.conf.xml"
   _nx_write_freeswitch_systemd_unit
@@ -716,6 +738,20 @@ nx_freeswitch_running() {
   systemctl is-active --quiet freeswitch 2>/dev/null
 }
 
+# Use a private profile for probes. Do not expose the ESL secret in process arguments.
+nx_fs_probe() (
+  local profile
+  if [[ -n "$_esl_pass" ]]; then
+    umask 077
+    profile=$(mktemp -d) || exit 1
+    trap 'rm -f -- "$profile/.fs_cli_conf"; rmdir -- "$profile"' EXIT
+    printf '[default]\nhost => 127.0.0.1\nport => %s\npassword => %s\n' \
+      "$NX_FS_ESL_PORT" "$_esl_pass" > "$profile/.fs_cli_conf" || exit 1
+    export HOME="$profile"
+  fi
+  fs_cli -x "$1"
+)
+
 nx_verify_freeswitch() {
   if [[ "${NX_FS_SKIP:-}" == '1' ]]; then
     nx_warn "FreeSWITCH verification skipped (NX_FS_SKIP=1)"
@@ -768,12 +804,8 @@ nx_verify_freeswitch() {
   fi
 
   # Test authenticated ESL connection — fail closed.
-  local _esl_status=''
-  if [[ -n "$_esl_pass" ]]; then
-    _esl_status="$(fs_cli -p "$_esl_pass" -x 'show status' 2>/dev/null || echo '')"
-  else
-    _esl_status="$(fs_cli -x 'show status' 2>/dev/null || echo '')"
-  fi
+  local _esl_status
+  _esl_status="$(nx_fs_probe 'show status' 2>/dev/null || echo '')"
   if echo "$_esl_status" | grep -q 'UP'; then
     nx_ok "FreeSWITCH ESL authenticated connection verified"
   else
@@ -784,14 +816,13 @@ nx_verify_freeswitch() {
   # 'unknown' is not acceptable here: ESL is proven to work, so the only
   # valid responses are 'true' (loaded) or 'false' (not loaded).
   local sofia_ok esl_ok
-  if [[ -n "$_esl_pass" ]]; then
-    sofia_ok="$(fs_cli -p "$_esl_pass" -x 'module_exists mod_sofia' 2>/dev/null || echo 'FAIL')"
-    esl_ok="$(fs_cli -p "$_esl_pass" -x 'module_exists mod_event_socket' 2>/dev/null || echo 'FAIL')"
-  else
-    sofia_ok="$(fs_cli -x 'module_exists mod_sofia' 2>/dev/null || echo 'FAIL')"
-    esl_ok="$(fs_cli -x 'module_exists mod_event_socket' 2>/dev/null || echo 'FAIL')"
+  sofia_ok="$(nx_fs_probe 'module_exists mod_sofia' 2>/dev/null || echo 'FAIL')"
+  esl_ok="$(nx_fs_probe 'module_exists mod_event_socket' 2>/dev/null || echo 'FAIL')"
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    [[ "$(nx_fs_probe 'module_exists mod_spandsp' 2>/dev/null)" == true ]] ||
+      nx_fatal 'FreeSWITCH fax module mod_spandsp is not loaded.'
+    nx_ok 'mod_spandsp is loaded'
   fi
-
   if [[ "$sofia_ok" == *'true'* ]]; then
     nx_ok "mod_sofia is loaded"
   else

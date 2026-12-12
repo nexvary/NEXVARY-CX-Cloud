@@ -136,3 +136,90 @@ it('allows a scoped explicit retry after failure and holds an ambiguous switch r
     $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
     expect(DB::table('pbx_fax_jobs')->count())->toBe(1);
 });
+
+function prepareFaxCarrier($tenant): array
+{
+    config(['nexvary.freeswitch.fax_external_enabled' => true]);
+    $tenant->update(['settings' => ['outbound_policy' => ['allowed_prefixes' => ['1202'], 'maximum_seconds' => 120]]]);
+    $trunk = \App\Models\Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Test gateway',
+        'auth_mode' => 'ip', 'sip_host' => 'fax.example.test', 'caller_id_number' => '+12025550112', 'enabled' => true]);
+    $route = \App\Models\OutboundRoute::create(['tenant_id' => $tenant->id, 'trunk_id' => $trunk->id,
+        'name' => 'Test fax route', 'dial_pattern' => '[+]([0-9]+)', 'priority' => 1, 'enabled' => true]);
+
+    return [$route, $trunk];
+}
+
+it('routes an external PDF through the authorized gateway and requires the authenticated page result', function () {
+    [$route, $trunk] = prepareFaxCarrier($this->tenant);
+    $input = ['extension_id' => $this->extension->id, 'destination' => '+12025550123', 'external' => '1'];
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), $input + ['document' => ($this->pdf)()])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    expect($job->extension_id)->toBeNull()->and($job->fax_source_id)->toBe($this->extension->id);
+    $this->mock(FreeSwitchService::class)->shouldReceive('bgapi')->once()->andReturnUsing(function ($command) use ($trunk, $job) {
+        expect($command)->toContain("sofia/gateway/nexvary-{$trunk->id}/12025550123 &txfax(",
+            "nexvary_fax_job={$job->id}", 'sched_hangup +120', 'origination_caller_id_number=+12025550112');
+
+        return '+OK Job-UUID: '.Str::uuid();
+    });
+    auth()->forgetGuards();
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    expect($job->state)->toBe('submitted');
+    $this->assertDatabaseHas('outbound_call_reservations', ['call_uuid' => $job->call_uuid, 'destination' => $input['destination']]);
+    $body = <<<XML
+    <cdr><variables><uuid>{$job->call_uuid}</uuid><direction>outbound</direction><domain_name>{$this->domain}</domain_name>
+    <start_epoch>1795944952</start_epoch><end_epoch>1795944959</end_epoch><answer_epoch>1795944952</answer_epoch>
+    <duration>7</duration><billsec>7</billsec><nexvary_fax_job>{$job->id}</nexvary_fax_job>
+    <nexvary_gateway_id>{$trunk->id}</nexvary_gateway_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+    <nexvary_admission_attempted>true</nexvary_admission_attempted>
+    <fax_success>1</fax_success><fax_document_transferred_pages>1</fax_document_transferred_pages>
+    </variables></cdr>
+    XML;
+    $headers = ['CONTENT_TYPE' => 'text/xml', 'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('nexvary:'.$this->secret)];
+    $this->call('POST', route('webhooks.freeswitch.cdr'), [], [], [], $headers, str_replace($trunk->id, Str::uuid(), $body))->assertStatus(422);
+    $this->call('POST', route('webhooks.freeswitch.cdr'), [], [], [], $headers, $body)->assertOk();
+    $this->assertDatabaseHas('call_records', ['uuid' => $job->call_uuid, 'trunk_id' => $trunk->id,
+        'extension_id' => $this->extension->id, 'destination_number' => $input['destination']]);
+    expect(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('delivered');
+    expect(DB::table('outbound_call_reservations')->where('call_uuid', $job->call_uuid)->value('ended_at'))->not->toBeNull();
+});
+
+it('fails closed for disabled, malformed, foreign and changed fax destinations', function () {
+    $this->actingAs($this->admin);
+    $send = fn ($number) => $this->postJson(route('pbx.fax.outbox.store'), ['extension_id' => $this->extension->id,
+        'destination' => $number, 'external' => true, 'document' => ($this->pdf)()]);
+    $send('+12025550123')->assertUnprocessable();
+    [$route, $trunk] = prepareFaxCarrier($this->tenant);
+    $send('')->assertUnprocessable();
+    $send('+12025550123,extra')->assertUnprocessable();
+    $trunk->update(['tenant_id' => $this->foreign->id]);
+    $send('+12025550123')->assertUnprocessable();
+    $trunk->update(['tenant_id' => $this->tenant->id]);
+    Process::assertNothingRan();
+    $send('+12025550123')->assertRedirect();
+    $route->update(['enabled' => false]);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('bgapi', 'api');
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    expect(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('failed');
+    $this->assertDatabaseCount('outbound_call_reservations', 0);
+});
+
+it('honors a gateway freeze and never dials a number denied by outbound admission', function () {
+    [, $trunk] = prepareFaxCarrier($this->tenant);
+    $this->actingAs($this->admin);
+    $send = fn () => $this->postJson(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'external' => true, 'destination' => '+12025550121', 'document' => ($this->pdf)(),
+    ]);
+    $freeze = \App\Models\CallFreeze::create(['scope' => 'gateway', 'tenant_id' => $this->tenant->id,
+        'trunk_id' => $trunk->id, 'reason' => 'Synthetic freeze', 'activated_at' => now(), 'active' => true,
+        'activated_by' => $this->admin->id]);
+    $send()->assertUnprocessable();
+    $freeze->update(['active' => false]);
+    $send()->assertRedirect();
+    $this->tenant->update(['settings' => ['outbound_policy' => ['denied_prefixes' => ['1202'], 'maximum_seconds' => 120]]]);
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('bgapi', 'api');
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    expect(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('failed');
+    $this->assertDatabaseCount('outbound_call_reservations', 0);
+});

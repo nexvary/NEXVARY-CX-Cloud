@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BillingAccount;
 use App\Models\Domain;
 use App\Models\Extension;
+use App\Models\PbxFaxJob;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\Billing\RatingEngine;
@@ -124,8 +125,20 @@ class FreeSwitchCdrController extends Controller
             $destination = rawurldecode((string) $vars->nexvary_outbound_destination);
             abort_unless(preg_match('/\A\+?[0-9]{1,29}\z/D', $destination), 422, 'Invalid CDR destination.');
         }
-        $extension = $extensionNumber === null ? null : Extension::forTenant($tenant->id)
-            ->where('number', $extensionNumber)->first(['id', 'billing_account_id']);
+        // An originated fax has no authenticated inbound SIP leg. Bind accounting to the reserved job.
+        $faxId = (string) $vars->nexvary_fax_job;
+        $externalFax = !$managed && $direction === 'outbound' && Str::isUuid($faxId)
+            ? PbxFaxJob::forTenant($tenant->id)->where('call_uuid', strtolower($uuid))->whereNotNull('destination')->find($faxId)
+            : null;
+        if ($externalFax) {
+            abort_unless($managedOutbound && (string) $vars->nexvary_admission_attempted === 'true'
+                && $gateway === $externalFax->fax_trunk_id, 422, 'Fax route mismatch.');
+            $destination = $externalFax->destination;
+        }
+        $extension = $externalFax
+            ? Extension::forTenant($tenant->id)->find($externalFax->fax_source_id, ['id', 'billing_account_id'])
+            : ($extensionNumber === null ? null : Extension::forTenant($tenant->id)
+            ->where('number', $extensionNumber)->first(['id', 'billing_account_id']));
         $account = $direction === 'outbound' && $extension?->billing_account_id
             ? BillingAccount::forTenant($tenant->id)->where('enabled', true)->whereKey($extension->billing_account_id)->value('id')
             : null;

@@ -6,6 +6,7 @@ use App\Models\PbxFaxInbox;
 use App\Models\PbxFaxReceipt;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Mail\OwnerMailbox;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
@@ -25,9 +26,9 @@ class FaxEmailNotice
 
     public function eligible(Tenant $tenant, PbxFaxInbox $inbox, User $user): bool
     {
-        return $tenant->isActive() && $inbox->enabled && $inbox->tenant_id === $tenant->id && $user->tenant_id === $tenant->id
-            && $user->active && $user->deleted_at === null && $user->email_verified_at !== null
-            && filter_var($user->email, FILTER_VALIDATE_EMAIL) !== false && $user->hasAnyRole(['admin', 'superadmin']);
+        return $tenant->isActive() && $inbox->enabled && $inbox->tenant_id === $tenant->id && ($user->tenant_id === $tenant->id || $user->nativeOwnerLogin() !== null)
+            && $user->active && $user->deleted_at === null
+            && $this->address($user) !== null && $user->hasAnyRole(['admin', 'superadmin']);
     }
 
     public function enabled(PbxFaxInbox $inbox, User $user): bool
@@ -37,7 +38,7 @@ class FaxEmailNotice
 
     public function setEnabled(Tenant $tenant, PbxFaxInbox $inbox, User $user, bool $enabled): void
     {
-        abort_unless($user->tenant_id === $tenant->id && $inbox->tenant_id === $tenant->id, 403);
+        abort_unless(($user->tenant_id === $tenant->id || $user->nativeOwnerLogin() !== null) && $inbox->tenant_id === $tenant->id, 403);
         if (!$enabled) {
             $this->preference($inbox, $user)->delete();
 
@@ -63,7 +64,10 @@ class FaxEmailNotice
         DB::table('fax_email_deliveries')->where('attempted_at', '<', now()->subDays(14))->delete();
         foreach (DB::table('fax_email_preferences')->lazyById() as $preference) {
             $user = User::find($preference->user_id);
-            $tenant = $user?->tenant_id === null ? null : Tenant::find($user->tenant_id);
+            $tenantId = $user?->nativeOwnerLogin() !== null
+                ? DB::table('pbx_fax_inboxes')->where('id', $preference->inbox_id)->value('tenant_id')
+                : $user?->tenant_id;
+            $tenant = $tenantId ? Tenant::find($tenantId) : null;
             $inbox = $tenant ? PbxFaxInbox::forTenant($tenant->id)->find($preference->inbox_id) : null;
             if (!$tenant || !$inbox || !$this->eligible($tenant, $inbox, $user)
                 || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($user))) {
@@ -85,7 +89,11 @@ class FaxEmailNotice
                     break;
                 }
 
-                $state = $this->send($current, $id);
+                $address = $this->address($current);
+                if (!$address || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($current, $address))) {
+                    break;
+                }
+                $state = $this->send($current, $id, $address);
                 if ($state !== null) {
                     $counts[$state]++;
                 }
@@ -98,7 +106,7 @@ class FaxEmailNotice
         return $counts;
     }
 
-    private function send(User $user, string $receiptId): ?string
+    private function send(User $user, string $receiptId, string $address): ?string
     {
         $ledger = DB::table('fax_email_deliveries');
         $claim = ['user_id' => $user->id, 'receipt_id' => $receiptId];
@@ -108,7 +116,7 @@ class FaxEmailNotice
         $locale = $user->locale === 'ar' ? 'ar' : 'en';
         try {
             $mail = Mail::raw(__('fax.email_body', [], $locale), fn (Message $message) => $message
-                ->to($user->email)->subject(__('fax.email_subject', [], $locale)));
+                ->to($address)->subject(__('fax.email_subject', [], $locale)));
             $state = $mail === null ? 'failed' : 'sent';
         } catch (TransportExceptionInterface|RuntimeException) {
             $state = 'failed';
@@ -123,8 +131,17 @@ class FaxEmailNotice
         return DB::table('fax_email_preferences')->where('user_id', $user->id)->where('inbox_id', $inbox->id);
     }
 
-    private function fingerprint(User $user): string
+    private function address(User $user): ?string
     {
-        return hash_hmac('sha256', $user->email.'|'.$user->email_verified_at?->getTimestamp(), (string) config('app.key'));
+        if ($user->nativeOwnerLogin() !== null) {
+            return OwnerMailbox::recipient($user);
+        }
+
+        return $user->email_verified_at && filter_var($user->email, FILTER_VALIDATE_EMAIL) ? $user->email : null;
+    }
+
+    private function fingerprint(User $user, ?string $address = null): string
+    {
+        return hash_hmac('sha256', ($address ?? $this->address($user)).'|'.$user->email_verified_at?->getTimestamp(), (string) config('app.key'));
     }
 }

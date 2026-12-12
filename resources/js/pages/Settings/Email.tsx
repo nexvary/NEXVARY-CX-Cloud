@@ -82,6 +82,11 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
                     <p>{configured
                         ? (ar ? 'إعدادات SMTP متاحة. اختبر الاتصال والإرسال للتأكد.' : 'SMTP settings available. Test the connection and message submission.')
                         : (ar ? 'اضبط خدمة SMTP في إعدادات نشر NEXVARY لتفعيل إرسال البريد.' : 'Configure SMTP in the NEXVARY deployment to enable email delivery.')}</p>
+                    {canTest && allowedHosts.length === 0 && <p className="text-sm">
+                        {ar ? 'لإظهار نموذج الإعداد، أضف خادم البريد المعتمد إلى ' : 'To show the setup form, add the approved mail host to '}
+                        <code dir="ltr">NEXVARY_SMTP_ADMIN_HOSTS</code>
+                        {ar ? ' في إعدادات الخادم وحدّث ذاكرة الإعدادات.' : ' on the server and refresh the configuration cache.'}
+                    </p>}
                     {recipient && <p>{ar ? 'بريد الإشعارات' : 'Notification address'} <bdi>{recipient}</bdi></p>}
                     {configured && canTest && (
                         <form className="space-y-3" onSubmit={event => {

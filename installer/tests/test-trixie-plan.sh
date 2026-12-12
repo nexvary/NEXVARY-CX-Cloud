@@ -15,6 +15,12 @@ mkdir "$NX_PREFLIGHT_DIR"
 [[ "$(nx_fs_build_jobs 3900000 2)" == 2 ]]
 [[ "$(nx_fs_build_jobs 8000000 8)" == 4 ]]
 manifest=$(nx_native_package_plan)
+grep -Fxq ghostscript <<< "$manifest"
+grep -Fxq libtiff-tools <<< "$manifest"
+printf '%s\n' '<modules>' '  <!--<load module="mod_spandsp"/>-->' '</modules>' > "$scratch/modules.xml"
+nx_enable_fax_module "$scratch/modules.xml"
+nx_enable_fax_module "$scratch/modules.xml"
+[[ "$(grep -c '^[[:space:]]*<load module="mod_spandsp"/>' "$scratch/modules.xml")" == 1 ]]
 grep -Fxq php8.3-fpm <<< "$manifest"
 grep -Fxq postgresql-16 <<< "$manifest"
 if grep -Eq '^(nodejs|build-essential|cmake|bzip2)|-dev$' <<< "$manifest"; then exit 1; fi
@@ -111,6 +117,7 @@ sleep() { esl_elapsed=$((esl_elapsed + $1)); }
 fs_cli() {
   case "${*: -1}" in
     'show status') printf '%s\n' 'UP 1 second' ;;
+    'module_exists mod_spandsp') echo "${fax_loaded:-true}" ;;
     'module_exists mod_sofia'|'module_exists mod_event_socket') printf '%s\n' true ;;
     *) return 1 ;;
   esac
@@ -118,6 +125,9 @@ fs_cli() {
 NX_FRESH_DIR="$scratch/fresh" nx_verify_freeswitch > "$scratch/stdout" 2>&1
 grep -Fq 'after 42s' "$scratch/stdout"
 grep -Fq 'authenticated connection verified' "$scratch/stdout"
+grep -Fq 'mod_spandsp is loaded' "$scratch/stdout"
+if (fax_loaded=false NX_FRESH_DIR="$scratch/fresh" nx_verify_freeswitch) > "$scratch/stdout" 2>&1; then exit 1; fi
+grep -Fq 'mod_spandsp is not loaded' "$scratch/stdout"
 if (esl_elapsed=0; esl_ready_at=91; nx_verify_freeswitch) > "$scratch/stdout" 2>&1; then exit 1; fi
 grep -Fq 'did not open within 90 seconds' "$scratch/stdout"
 unset -f fs_cli

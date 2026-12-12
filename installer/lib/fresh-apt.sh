@@ -41,7 +41,7 @@ nx_native_package_plan() {
   local -a packages=(git openssl unzip sudo ca-certificates curl iproute2 acl
     php8.3-cli php8.3-fpm php8.3-pgsql php8.3-redis php8.3-mbstring php8.3-xml
     php8.3-curl php8.3-zip php8.3-bcmath php8.3-intl php8.3-gd php8.3-sockets php8.3-opcache
-    postgresql-16 redis-server redis-tools nginx)
+    postgresql-16 redis-server redis-tools nginx ghostscript libtiff-tools)
   if [[ "$NX_HTTPS" == certbot ]]; then packages+=(certbot); fi
   printf '%s\n' "${packages[@]}"
   nx_runtime_packages "$NX_OS_CODENAME"

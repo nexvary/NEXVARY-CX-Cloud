@@ -63,7 +63,7 @@ nx_unpack_native_freeswitch() (
      -f "$prefix/conf/freeswitch.xml" && "$(<"$prefix/.nexvary-source")" == "$NX_FS_SOURCE_REVISION" &&
      -d "$stage/usr/local/freeswitch-dependencies/lib" ]] || exit 1
   local module
-  for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback; do
+  for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback mod_spandsp; do
     [[ -s "$prefix/mod/$module.so" ]] || exit 1
   done
   [[ ! -e "$NX_FS_INSTALL_PREFIX" && ! -L "$NX_FS_INSTALL_PREFIX" ]] || exit 1

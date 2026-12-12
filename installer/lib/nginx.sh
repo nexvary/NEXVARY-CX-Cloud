@@ -70,6 +70,7 @@ server {
 
     root ${NX_APP_DIR:-/var/www/nexvary-cx}/public;
     index index.php;
+    client_max_body_size 5m;
 
     # Security headers
     add_header X-Frame-Options           "SAMEORIGIN"      always;
@@ -225,6 +226,8 @@ chdir = ${NX_APP_DIR:-/var/www/nexvary-cx}
 
 php_admin_value[error_log] = ${NX_APP_DIR:-/var/www/nexvary-cx}/storage/logs/php-fpm.log
 php_admin_flag[log_errors]  = on
+php_admin_value[upload_max_filesize] = 4M
+php_admin_value[post_max_size] = 5M
 php_flag[display_errors]    = off
 FPM
   chmod 0644 "$pending"
@@ -379,6 +382,7 @@ server {
 
     root ${NX_APP_DIR:-/var/www/nexvary-cx}/public;
     index index.php;
+    client_max_body_size 5m;
 
     access_log /var/log/nginx/nexvary-access.log;
     error_log  /var/log/nginx/nexvary-error.log;

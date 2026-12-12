@@ -360,6 +360,16 @@ NEXVARY_NATIVE_OWNER_SETUP=${native_owner_setup}
 
 MAIL_MAILER=log
 EOF
+  if [[ -n "${NX_FRESH_DIR:-}" && "$manage_tenants" == true ]]; then
+    cat >> "$pending_env" <<'FAX'
+FREESWITCH_FAX_DIR=/var/lib/nexvary-fax
+NEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf
+NEXVARY_FAX_PDF_RENDERER=/usr/bin/gs
+NEXVARY_FAX_OUTBOX_ENABLED=true
+NEXVARY_FAX_EMAIL_ENABLED=true
+NEXVARY_FAX_EXTERNAL_ENABLED=false
+FAX
+  fi
   chmod 600 "$pending_env"
   chown "${NX_APP_USER}:${NX_APP_USER}" "$pending_env"
   mv -Tf -- "$pending_env" "$env_file"
