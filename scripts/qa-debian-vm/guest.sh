@@ -67,7 +67,27 @@ echo "bootstrap_seconds=$((SECONDS - start))"
 kill "$server"
 wait "$server" || true
 trap - EXIT
-python3 -u probe.py install "$profile"
+if ! python3 -u probe.py install "$profile"; then
+  if grep -qF 'The package plan would upgrade or remove' /run/nexvary/fresh/output; then
+    # Recompute the failed plan independently. Only expose package/version fields.
+    (
+      root=/opt/nexvary/bootstrap
+      bundles=("$root"/"$commit"-*/installer)
+      [[ ${#bundles[@]} == 1 ]]
+      source "${bundles[0]}/lib/ui.sh"
+      if ! declare -F nx_native_apt >/dev/null; then source "${bundles[0]}/lib/fresh-apt.sh"; fi
+      if ! declare -F nx_fs_download_verified >/dev/null; then source "${bundles[0]}/lib/freeswitch.sh"; fi
+      source /etc/os-release
+      export NX_OS_CODENAME=$VERSION_CODENAME NX_HTTPS=existing-cert NX_PREFLIGHT_DIR
+      NX_PREFLIGHT_DIR=$(mktemp -d)
+      nx_native_prepare_apt > diagnostic-apt.log
+      mapfile -t packages < <(nx_native_package_plan)
+      nx_native_apt -s --no-upgrade --no-install-recommends --no-remove install "${packages[@]}" |
+        awk '/^(Remv|Purg) / || /^Inst [^ ]+ \[/ {print "blocked_plan", $1, $2, $3, $4}'
+    )
+  fi
+  exit 1
+fi
 echo "total_seconds=$((SECONDS - start)) transport=guest_loopback_https packages=internet"
 test "$(< /etc/nexvary/installed_revision)" == "$commit"
 bash bootstrap.sh
