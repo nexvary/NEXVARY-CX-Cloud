@@ -32,6 +32,28 @@ policy disables sends for its organization. Unconfigured organizations
 continue using their existing global settings with no local price estimate.
 Only provisioned accounts use this budget. Incoming events for a scoped
 account require its signature and matching messaging profile. Validate
-actual provider events separately before connecting live traffic. The
-current implementation covers numeric SMS only. The approval UI, brand
-senders and explicit Android grant remain separate work.
+actual provider events separately before connecting live traffic. Android sending is a separate one-hour MFA-paired grant for numeric SMS.
+
+## Optional one-way name in web compose
+
+Omit `brand_routes` unless the account owner has verified the destination
+country, network and messaging profile authorization for NEXVARY. Check
+the [provider requirements](https://support-v2.telnyx.com/en/articles/4371498-sending-alphanumeric-sms-sender-id)
+and required registrations before enabling a route. Store approvals in
+the encrypted policy using destination prefixes with the leading plus.
+Each value has an `approval` reference, a UTC `until` date in YYYY-MM-DD
+format and a positive per-part `usd_micros` rate. Use narrow prefixes
+where a country code spans networks with different requirements.
+This control conservatively excludes all +1 destinations. It cannot
+independently confirm carrier approval or resolve number portability.
+
+New web messages use the approved numeric sender by default. The optional
+checkbox changes just that message to NEXVARY and identifies the route as
+one-way before confirmation. The longest matching approval controls the
+price and expiry. Missing or expired approval blocks branded submission.
+The worker checks approval and recipient opt-outs before dispatch. No
+fallback to another sender occurs after refusal. Ordinary replies keep
+the numeric conversation and numeric rate. A nullable sender_id column
+records the actual selection. The mobile sending flow stays numeric.
+External approval and delivery are pending. No test verifies display of
+the name on a real handset.

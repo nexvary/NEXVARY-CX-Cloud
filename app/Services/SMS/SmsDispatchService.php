@@ -32,13 +32,13 @@ class SmsDispatchService
         return $user->isPlatformAdministrator() ? $query : $query->whereRaw('1 = 0');
     }
 
-    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, string $tenantId, ?SmsConversation $thread = null, ?int $confirmed = null): SmsConversation
+    public function enqueue(User $actor, string $from, string $to, string $body, string $dispatchId, string $tenantId, ?SmsConversation $thread = null, ?int $confirmed = null, bool $brand = false): SmsConversation
     {
         if (SmsSegments::estimate($body)['parts'] > SmsSegments::LIMIT) {
             throw ValidationException::withMessages(['body' => 'sms.too_many_parts']);
         }
 
-        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $tenantId, $thread, $confirmed) {
+        return DB::transaction(function () use ($actor, $from, $to, $body, $dispatchId, $tenantId, $thread, $confirmed, $brand) {
             $did = $this->sendableDids($actor)->where('tenant_id', $tenantId)->where('number', $from)->first(['tenant_id']);
             if (!$did || ($thread && $thread->tenant_id !== $did->tenant_id)) {
                 throw ValidationException::withMessages([$thread ? 'body' : 'from' => 'Choose an available sender.']);
@@ -58,20 +58,24 @@ class SmsDispatchService
             }
 
             $conversation = SmsConversation::withoutGlobalScope(TenantScope::class)->lockForUpdate()->findOrFail($conversation->id);
+            if ($brand && SmsConversation::withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenantId)
+                ->where('contact_number', $to)->whereNotNull('opted_out_at')->exists()) {
+                throw ValidationException::withMessages(['body' => 'sms.policy_blocked']);
+            }
             if ($conversation->opted_out_at !== null) {
                 throw ValidationException::withMessages(['body' => 'This recipient opted out.']);
             }
             $message = SmsMessage::query()->createOrFirst(
                 ['sent_by' => $actor->id, 'dispatch_id' => $dispatchId],
                 ['conversation_id' => $conversation->id, 'body' => $body, 'direction' => 'outbound', 'status' => 'queued',
-                    'dispatch_due_at' => now()],
+                    'sender_id' => $brand ? 'NEXVARY' : null, 'dispatch_due_at' => now()],
             );
-            if ($message->conversation_id !== $conversation->id || $message->body !== $body) {
+            if ($message->conversation_id !== $conversation->id || $message->body !== $body || $message->sender_id !== ($brand ? 'NEXVARY' : null)) {
                 throw ValidationException::withMessages(['body' => 'This request was already used for a different message.']);
             }
             if ($message->wasRecentlyCreated) {
                 $this->enforceRate($tenant->id);
-                $binding = TenantMessaging::forTenant($tenant->id)->reserve($from, $to, SmsSegments::estimate($body)['parts'], $confirmed);
+                $binding = TenantMessaging::forTenant($tenant->id)->reserve($from, $to, SmsSegments::estimate($body)['parts'], $confirmed, $brand);
                 if ($binding !== null) {
                     $message->update(['dispatch_provider' => $binding]);
                 }
@@ -200,6 +204,14 @@ class SmsDispatchService
 
         try {
             $account = TenantMessaging::forTenant($conversation->tenant_id);
+            if ($message->sender_id !== null && ($message->sender_id !== 'NEXVARY'
+                || $account->brandRate($conversation->contact_number) === null
+                || SmsConversation::withoutGlobalScope(TenantScope::class)->where('tenant_id', $conversation->tenant_id)
+                    ->where('contact_number', $conversation->contact_number)->whereNotNull('opted_out_at')->exists())) {
+                $this->finish($message, ['status' => 'failed', 'error_message' => 'Brand sender unavailable.']);
+
+                return;
+            }
             $provider = $account->provider();
             $profile = $account->profile();
             if ($profile === '') {
@@ -226,7 +238,7 @@ class SmsDispatchService
                 return;
             }
             $result = $provider->sendSms(
-                from: $conversation->did_number,
+                from: $message->sender_id ?? $conversation->did_number,
                 to: $conversation->contact_number,
                 text: $message->body,
                 messagingProfileId: $profile,

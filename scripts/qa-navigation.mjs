@@ -30,7 +30,13 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         if (path === '/sms/preview') {
             estimates++;
             if (estimates === 1) return route.fulfill({ status: 503, json: {} });
-            assert.equal(route.request().postDataJSON().to, '+12025550112');
+            const preview = route.request().postDataJSON();
+            if (preview.brand) {
+                assert.equal(preview.to, '+442079460121');
+                return route.fulfill({ json: { parts: 1, limit: 10, units: 5, encoding: 'Unicode',
+                    usd_micros: 7500, permitted: true } });
+            }
+            assert.equal(preview.to, '+12025550112');
             return route.fulfill({ json: { parts: estimates === 2 ? 11 : 1, limit: 10, units: 5, encoding: 'Unicode',
                 usd_micros: estimates === 3 ? null : 5000, permitted: estimates !== 3 } });
         }
@@ -39,13 +45,13 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
             return route.fulfill({ headers: { 'X-Inertia': 'true' }, json: {
                 component: 'SMS/Index', url: '/sms', version: 'test',
                 props: { ...props, errors: {}, conversations: { data: [], total: 0, current_page: 1, last_page: 1 },
-                    telnyx_available: true, senders: ['+12025550111'] },
+                    telnyx_available: true, brand_available: true, senders: ['+12025550111'] },
             } });
         }
         if (path === '/info/help' || path === '/sms') {
             const sms = path === '/sms';
             const view = sms ? { ...props, conversations: { data: [], total: 0, current_page: 1, last_page: 1 },
-                telnyx_available: true, senders: ['+12025550111'] } : props;
+                telnyx_available: true, brand_available: true, senders: ['+12025550111'] } : props;
             const data = JSON.stringify({ component: sms ? 'SMS/Index' : 'Info/Help', url: path, props: view, version: 'test' });
             return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head>
                 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/build/${css}">
@@ -118,6 +124,14 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         assert((await panel.innerText()).includes('0.005000'));
         if (evidence) await page.screenshot({ path: evidence + '/sms-' + locale + '.jpg', quality: 82 });
         await panel.locator('button.nx-btn-secondary').click();
+        await form.locator('input[type=tel]').fill('+442079460121');
+        await form.getByRole('checkbox').check();
+        await submit.click();
+        await panel.getByText('0.007500', { exact: false }).waitFor();
+        assert((await panel.innerText()).includes(locale === 'ar' ? 'أحادية الاتجاه' : 'one-way'));
+        await page.keyboard.press('Escape');
+        await form.getByRole('checkbox').uncheck();
+        await form.locator('input[type=tel]').fill('+12025550112');
         assert.equal(submissions.length, 0);
         await submit.click();
         await panel.getByText('0.005000', { exact: false }).waitFor();
@@ -129,6 +143,7 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         assert.equal(submissions[0].body, 'مرحبا');
         assert.equal(submissions[0].from, '+12025550111');
         assert.equal(submissions[0].confirmed_usd_micros, 5000);
+        assert.equal(submissions[0].brand, false);
         assert.match(submissions[0].dispatch_id, /^[0-9a-f-]{36}$/);
         console.log('PASS SMS review', locale, 'unavailable, over limit, cancel, one intercepted submission');
     }

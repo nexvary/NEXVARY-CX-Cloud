@@ -9,6 +9,7 @@ import AppLayout from '@/layouts/AppLayout';
 interface Message {
   id: string;
   body: string;
+  sender_id?: string | null;
   direction: 'inbound' | 'outbound';
   created_at: string;
   status: string;
@@ -28,12 +29,13 @@ interface Props {
   conversations: { data: Conversation[]; total: number; current_page: number; last_page: number };
   active_conversation?: Conversation & { messages: Message[] } | null;
   telnyx_available: boolean;
+  brand_available?: boolean;
   senders: string[];
 }
 
 const deliveryStates = ['queued', 'sending', 'sent', 'unconfirmed', 'delivered', 'failed'];
 
-const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_available, senders }) => {
+const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_available, brand_available, senders }) => {
   const { t } = useTranslation();
   const [review, setReview] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -41,7 +43,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
   const [loadingThread, setLoadingThread] = useState(false);
 
   const { data, setData, post, processing, errors, transform } = useForm({ body: '', dispatch_id: crypto.randomUUID() });
-  const compose = useForm({ from: senders[0] ?? '', to: '', body: '', dispatch_id: crypto.randomUUID() });
+  const compose = useForm({ brand: false, from: senders[0] ?? '', to: '', body: '', dispatch_id: crypto.randomUUID() });
   const canCompose = telnyx_available && senders.length > 0;
   const canReply = active_conversation && !active_conversation.opted_out_at
     && senders.includes(active_conversation.did_number);
@@ -62,7 +64,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
     compose.transform(values => ({ ...values, confirmed_usd_micros: price }));
     setReview(null);
     compose.post('/sms/new', { onSuccess: () => {
-      compose.setData({ from: compose.data.from, to: '', body: '', dispatch_id: crypto.randomUUID() });
+      compose.setData({ brand: false, from: compose.data.from, to: '', body: '', dispatch_id: crypto.randomUUID() });
       setComposing(false);
     } });
   }
@@ -87,7 +89,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
     <AppLayout title={t('sms.title')}>
       <Head title={t('sms.title')} />
 
-      {review === 'new' && canCompose && <Review key={JSON.stringify(compose.data)} from={compose.data.from} to={compose.data.to}
+      {review === 'new' && canCompose && <Review key={JSON.stringify(compose.data)} brand={compose.data.brand} from={compose.data.from} to={compose.data.to}
         body={compose.data.body} cancel={() => setReview(null)} confirm={confirmNew} />}
       {active_conversation && review === active_conversation.id && canReply && <Review key={active_conversation.id + data.body}
         from={active_conversation.did_number} to={active_conversation.contact_number} body={data.body}
@@ -120,6 +122,10 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
               {senders.map(number => <option key={number} value={number}>{number}</option>)}
             </select>
           </label>
+          {brand_available && <label className="flex items-center gap-2">
+            <input type="checkbox" checked={compose.data.brand} onChange={event => compose.setData('brand', event.target.checked)} />
+            {t('sms.brand')}
+          </label>}
           {compose.errors.from && <p role="alert" className="text-sm text-nx-secondary">{t('sms.from_error')}</p>}
           <label className="nx-label">
             {t('sms.to')}
@@ -228,6 +234,7 @@ const SmsPage: React.FC<Props> = ({ conversations, active_conversation, telnyx_a
                         : 'bg-nx-elevated text-nx-primary'
                     }`}
                   >
+                    {msg.sender_id === 'NEXVARY' && <p className="text-xs">{t('sms.one_way')}</p>}
                     <p dir="auto">{msg.body}</p>
                     <p className="text-xs text-nx-muted mt-1">
                       {msg.created_at}

@@ -4,8 +4,8 @@ import axios from 'axios';
 
 type Estimate = { usd_micros?: number | null; permitted?: boolean; parts: number; limit: number; units: number; encoding: 'Unicode' | 'GSM-7' };
 
-export default function Review({ from, to, body, cancel, confirm }: {
-  from: string; to: string; body: string; cancel: () => void; confirm: (price?: number) => void;
+export default function Review({ brand = false, from, to, body, cancel, confirm }: {
+  brand?: boolean; from: string; to: string; body: string; cancel: () => void; confirm: (price?: number) => void;
 }) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDialogElement>(null);
@@ -15,7 +15,7 @@ export default function Review({ from, to, body, cancel, confirm }: {
     const controller = new AbortController();
     const current = panel.current;
     current?.showModal();
-    axios.post<Estimate>('/sms/preview', { from, to, body }, { signal: controller.signal, timeout: 10000 })
+    axios.post<Estimate>('/sms/preview', { from, to, body, brand }, { signal: controller.signal, timeout: 10000 })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
         if (!Number.isInteger(data?.parts) || data.parts < 1 || data.limit !== 10 ||
@@ -24,16 +24,17 @@ export default function Review({ from, to, body, cancel, confirm }: {
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => { controller.abort(); current?.close(); };
-  }, [from, to, body]);
+  }, [from, to, body, brand]);
 
   const tooLong = estimate && estimate.parts > estimate.limit;
   return <dialog ref={panel} aria-labelledby="sms-review-heading" onCancel={cancel}
     className="fixed inset-0 m-auto max-h-[90dvh] w-[min(30rem,94vw)] rounded-2xl border border-nx bg-nx-base p-6 text-nx-primary shadow-xl backdrop:bg-black/65">
     <h2 className="mb-4 text-lg font-bold" id="sms-review-heading">{t('sms.review')}</h2>
     <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
-      <dt>{t('sms.from')}</dt><dd><bdi dir="ltr">{from}</bdi></dd>
+      <dt>{t('sms.from')}</dt><dd><bdi dir="ltr">{brand ? 'NEXVARY' : from}</bdi></dd>
       <dt>{t('sms.to')}</dt><dd><bdi dir="ltr">{to}</bdi></dd>
     </dl>
+    {brand && <p className="mt-2 font-semibold">{t('sms.one_way')}</p>}
     <p dir="auto" className="my-4 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-nx-card p-3">{body}</p>
     {failed ? <p role="alert">{t('sms.preview_failed')}</p> : estimate ? <>
       <p role="status" className="font-semibold">{t('sms.segments', { parts: estimate.parts, encoding: estimate.encoding })}</p>

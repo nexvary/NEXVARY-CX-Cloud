@@ -1531,6 +1531,8 @@
     "review": "Review message",
     "confirm_send": "Confirm and send",
     "segments": "Estimated segments {{parts}} · {{encoding}}",
+    "brand": "Use the approved NEXVARY name instead of the number for this message only",
+    "one_way": "NEXVARY · one-way message, replies unavailable",
     "cost_estimate": "Estimated cost at the organization rate is USD {{price}}.",
     "policy_blocked": "Cannot send. Check the rate, spending limit and approved number, then review again.",
     "cost_unknown": "Provider charges may apply. A price estimate is unavailable.",

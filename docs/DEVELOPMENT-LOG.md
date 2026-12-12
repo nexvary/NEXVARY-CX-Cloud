@@ -1689,3 +1689,31 @@ failure recovery and successful activation. Five cases passed. A power
 cut, database crash and field recovery are not simulated by these tests.
 Resume at a9fde56 for application bytes and inspect runs 49022113228
 and 49022278770 before any later signature. Preserve source order.
+
+## 2026-12-12 — Separate opt-in one-way NEXVARY web sender
+
+The numeric a9fde56 candidate passed [Debian rehearsal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49021962173).
+Keep its frozen bytes separate. The new web sender is disabled unless
+a server administrator records an approved destination prefix, reference,
+expiry and price for the account. See [operating limits](engineering/TENANT-MESSAGING.md).
+The exact sender is fixed by the server. Enforce tenant-wide recipient
+opt-outs on this path and check authorization again at dispatch. Reject
+unsupported, expired and unpriced routes. Preserve the numeric thread
+for ordinary replies. Android sends remain numeric. Add one nullable
+sender column and pin the migration in both installer profiles.
+
+Isolated PostgreSQL/PHP 8.4 passed 143 tests with 1,975 assertions,
+including fake provider requests for the name, forged client name,
+expiry and a numeric reply. Fifteen managed recovery tests and five Native
+switch interruption and activation cases passed. The read-only media
+control check passed. No external registration, message or field claim.
+Resume with the separate candidate workflow and any prior unsigned draft.
+Do not promote this increment over an unverified or skipped source.
+
+The [Android job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49021750601)
+completed unit checks, debug assembly and all 20 tests on an Android 15
+emulator, including priced confirmation and a lost response with one
+synthetic request. No Android source changed here. Web type checking,
+SMS lint, Vite, eight navigation variants and four permission fixtures
+passed. Arabic and English web confirmation checked the distinct brand
+quote, one-way warning, cancellation and ordinary numeric submission.

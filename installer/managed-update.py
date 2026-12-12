@@ -98,6 +98,7 @@ def tree_hashes(path):
 
 # Only reviewed, backward-readable additions. Keep the schema on code rollback.
 ADDITIONS = {
+    Path('2026_12_12_230000_add_sms_sender_id.php'): 'b3c3210b570fcafaa66e8137f146af876aece40e5e14235798dccc8268bcab44',
     Path('2026_12_10_000001_add_native_owner_login.php'): 'c82bec29d8a7f25eb6356ff44f09d3ee852fa12616378acf662875fa7a6268ab',
     Path('2026_12_12_180000_create_mfa_devices.php'): '88c1b879032843a232c84977bca5961014f2642992fd590f0ee0763e4f4792ce',
     Path('2026_12_12_210000_add_fax_destination.php'): '0fa5b11c7f2930ffc9f568261fe3d910077459fe26e32ce9944194a29962f6e1',

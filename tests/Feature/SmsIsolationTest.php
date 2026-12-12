@@ -961,3 +961,54 @@ it('requires a separate mobile grant and binds confirmation to the exact SMS and
     auth()->forgetGuards();
     $this->postJson($url.'/send', $post)->assertUnauthorized();
 });
+
+it('requires an explicit unexpired brand route and keeps two-way replies numeric', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+442079460120';
+    $to = '+442079460121';
+    seedDid($from, $tenant->id);
+    $policy = syntheticSmsPolicy($from, sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+    $policy['rates'] = ['+44' => 1000];
+    $policy['brand_routes'] = ['+44' => ['approval' => 'fixture', 'until' => now('UTC')->addDays(2)->toDateString(), 'usd_micros' => 2500],
+        '+447' => ['approval' => 'expired', 'until' => now('UTC')->subDay()->toDateString(), 'usd_micros' => 1500]];
+    $account = \App\Services\SMS\TenantMessaging::class;
+    $account::store($tenant->id, $policy);
+    $http = \Illuminate\Support\Facades\Http::class;
+    $http::preventStrayRequests();
+    $http::fake(fn () => $http::response(['data' => ['id' => (string) Str::uuid()]], 200));
+    $draft = ['from' => $from, 'to' => $to, 'body' => 'Fixture', 'brand' => true, 'confirmed_usd_micros' => 2500,
+        'dispatch_id' => (string) Str::uuid(), 'sender_id' => 'IMPOSTOR'];
+    $this->actingAs($user)->get(route('sms.index'))->assertInertia(fn ($page) => $page->where('brand_available', true));
+    foreach (['+12025550121', '+447700900011'] as $blocked) {
+        $this->postJson(route('sms.preview'), ['to' => $blocked] + $draft)->assertJson(['permitted' => false, 'usd_micros' => null]);
+        $this->post(route('sms.compose'), ['to' => $blocked] + $draft)->assertSessionHasErrors('body');
+    }
+    $this->postJson(route('sms.preview'), $draft)->assertJson(['permitted' => true, 'usd_micros' => 2500]);
+    $this->post(route('sms.compose'), $draft)->assertSessionHasNoErrors();
+    $this->post(route('sms.compose'), ['brand' => false] + $draft)->assertSessionHasErrors('body');
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $thread = SmsConversation::query()->sole();
+    expect($thread->did_number)->toBe($from)->and($thread->messages()->sole()->sender_id)->toBe('NEXVARY');
+    $http::assertSent(fn ($request) => $request['from'] === 'NEXVARY' && $request['messaging_profile_id'] === $policy['profile']);
+    $this->post(route('sms.send', $thread), ['body' => 'Numeric', 'confirmed_usd_micros' => 1000])->assertSessionHasNoErrors();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $http::assertSent(fn ($request) => $request['from'] === $from && $request['text'] === 'Numeric');
+    $this->post(route('sms.compose'), ['dispatch_id' => (string) Str::uuid()] + $draft)->assertSessionHasNoErrors();
+    $this->travel(4)->days();
+    $this->artisan('nexvary:sms:dispatch')->assertSuccessful();
+    $http::assertSentCount(2);
+    expect(SmsMessage::query()->where('status', 'failed')->count())->toBe(1);
+});
+
+it('does not authorize brand dispatch through global fallback or an unsupported prefix', function () {
+    [$tenant, $user] = makeSmsAdmin();
+    $from = '+12025550111';
+    seedDid($from, $tenant->id);
+    config(['nexvary.telnyx.api_key' => \Illuminate\Support\Facades\Crypt::encryptString(Str::random(32))]);
+    $this->actingAs($user)->post(route('sms.compose'), ['from' => $from, 'to' => '+442079460123',
+        'body' => 'Fixture', 'brand' => true, 'confirmed_usd_micros' => 0])->assertSessionHasErrors('body');
+    $policy = syntheticSmsPolicy($from, sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+    $policy['brand_routes'] = ['+1' => ['approval' => 'invalid', 'until' => '2027-12-31', 'usd_micros' => 5000]];
+    expect(fn () => \App\Services\SMS\TenantMessaging::store($tenant->id, $policy))->toThrow(InvalidArgumentException::class);
+    expect(SmsMessage::query()->count())->toBe(0);
+});

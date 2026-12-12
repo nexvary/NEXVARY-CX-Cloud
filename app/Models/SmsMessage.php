@@ -12,7 +12,7 @@ class SmsMessage extends Model
 
     protected $fillable = [
         'conversation_id', 'direction', 'body', 'status',
-        'telnyx_message_id', 'telnyx_event_id', 'sent_by',
+        'sender_id', 'telnyx_message_id', 'telnyx_event_id', 'sent_by',
         'error_message', 'cost', 'sent_at', 'delivered_at',
         'dispatch_id', 'dispatch_claim', 'dispatch_provider', 'dispatch_attempts', 'dispatch_due_at',
     ];

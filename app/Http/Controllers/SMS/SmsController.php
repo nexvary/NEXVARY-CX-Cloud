@@ -38,7 +38,7 @@ class SmsController extends Controller
         $tenantId = $this->tenantId($request);
         abort_unless($conversation->tenant_id === $tenantId, 404);
         $conversation->load(['messages' => fn ($query) => $query
-            ->select(['id', 'conversation_id', 'body', 'direction', 'status', 'created_at'])
+            ->select(['id', 'conversation_id', 'body', 'direction', 'status', 'sender_id', 'created_at'])
             ->oldest('created_at')->orderBy('id')]);
         $conversation->update(['status' => 'read']);
 
@@ -54,6 +54,7 @@ class SmsController extends Controller
             'conversations' => SmsConversation::forTenant($tenantId)->latest('last_message_at')->paginate(30),
             'active_conversation' => $conversation,
             'telnyx_available' => $available,
+            'brand_available' => $account->hasBrand(),
             'senders' => $available
                 ? $this->dispatch->sendableDids($request->user())->where('tenant_id', $tenantId)
                     ->when($account->senders() !== null, fn ($query) => $query->whereIn('number', $account->senders()))
@@ -87,6 +88,7 @@ class SmsController extends Controller
         $account = TenantMessaging::forTenant($tenant);
         $this->normalizeDestination($request);
         $data = $request->validate([
+            'brand' => ['sometimes', 'boolean'],
             'from' => ['required', 'string', 'max:16'],
             'to' => ['nullable', 'string', 'regex:/^\+[1-9]\d{7,14}$/D'],
             'body' => ['required', 'string', 'max:1600'],
@@ -97,7 +99,7 @@ class SmsController extends Controller
         abort_if($account->senders() !== null && !in_array($data['from'], $account->senders(), true), 403);
         $estimate = SmsSegments::estimate($data['body']);
 
-        return response()->json($estimate + $account->quote($data['to'] ?? '', $estimate['parts']))->header('Cache-Control', 'no-store');
+        return response()->json($estimate + $account->quote($data['to'] ?? '', $estimate['parts'], $request->boolean('brand')))->header('Cache-Control', 'no-store');
     }
 
     private function normalizeDestination(Request $request): void
@@ -118,6 +120,7 @@ class SmsController extends Controller
         $this->normalizeDestination($request);
         $data = $request->validate([
             'to' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+            'brand' => ['sometimes', 'boolean'],
             'from' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
             'body' => ['required', 'string', 'max:1600'],
             'dispatch_id' => ['nullable', 'uuid'],
@@ -128,7 +131,7 @@ class SmsController extends Controller
         }
 
         $conversation = $this->dispatch->enqueue($request->user(), $data['from'], $data['to'],
-            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, null, $data['confirmed_usd_micros'] ?? null);
+            $data['body'], $data['dispatch_id'] ?? (string) Str::uuid(), $tenantId, null, $data['confirmed_usd_micros'] ?? null, $request->boolean('brand'));
 
         return redirect()->route('sms.show', $conversation);
     }

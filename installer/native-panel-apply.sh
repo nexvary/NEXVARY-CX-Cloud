@@ -26,12 +26,16 @@ app=$NX_APP_DIR
 nx_op_verify ''
 switch_pid=$(systemctl show --property MainPID --value freeswitch.service)
 [[ $switch_pid =~ ^[1-9][0-9]*$ ]]
-# Admit unchanged migration history and the additive MFA and fax migrations.
+# Admit unchanged migration history and reviewed additive migrations.
 # Never automatically reverse a migration or overwrite database contents.
 old="$app/database/migrations"
 new="$base/app/database/migrations"
 for file in "$old"/*.php; do cmp -s "$file" "$new/${file##*/}"; done
 for file in "$new"/*.php; do
+  if [[ ${file##*/} == 2026_12_12_230000_add_sms_sender_id.php ]]; then
+    echo "b3c3210b570fcafaa66e8137f146af876aece40e5e14235798dccc8268bcab44  $file" | sha256sum --check --strict --quiet
+    continue
+  fi
   [[ -f "$old/${file##*/}" || ${file##*/} == 2026_12_12_180000_create_mfa_devices.php ||
      ${file##*/} == 2026_12_12_210000_add_fax_destination.php ||
      ${file##*/} == 2026_12_12_220000_add_fax_mail_options.php ]]

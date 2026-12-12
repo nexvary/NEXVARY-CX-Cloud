@@ -45,9 +45,19 @@ final class TenantMessaging
             'senders' => ['required', 'array', 'list', 'max:100'],
             'senders.*' => ['required', 'distinct:strict', 'string', 'regex:/\\A\\+[1-9][0-9]{7,14}\\z/'],
             'monthly_usd_micros' => ['required', 'integer', 'between:0,1000000000000'],
+            'brand_routes' => ['sometimes', 'array', 'max:100'],
+            'brand_routes.*' => ['array:approval,until,usd_micros'],
+            'brand_routes.*.approval' => ['required', 'string', 'max:120'],
+            'brand_routes.*.until' => ['required', 'date_format:Y-m-d'],
+            'brand_routes.*.usd_micros' => ['required', 'integer', 'between:1,100000000'],
             'rates' => ['present', 'array', 'max:500'],
             'rates.*' => ['integer', 'between:1,100000000'],
         ])->validate();
+        foreach (array_keys($policy['brand_routes'] ?? []) as $prefix) {
+            if (!preg_match('/\A\+[2-9][0-9]{0,14}\z/', (string) $prefix)) {
+                throw new \InvalidArgumentException('Invalid approved brand prefix.');
+            }
+        }
         foreach (array_keys($policy['rates']) as $prefix) {
             if (!preg_match('/\\A\\+[1-9][0-9]{0,14}\\z/', (string) $prefix)) {
                 throw new \InvalidArgumentException('Invalid destination prefix.');
@@ -116,10 +126,29 @@ final class TenantMessaging
         return 'sms.reserve.'.$this->tenant.'.'.$this->month;
     }
 
-    public function quote(string $destination, int $parts): array
+    public function hasBrand(): bool
+    {
+        return !empty($this->policy['brand_routes']);
+    }
+
+    public function brandRate(string $destination): ?int
+    {
+        $best = null;
+        $length = 0;
+        foreach ($this->policy['brand_routes'] ?? [] as $prefix => $route) {
+            if (strlen($prefix) > $length && str_starts_with($destination, $prefix)) {
+                $length = strlen($prefix);
+                $best = $route;
+            }
+        }
+
+        return $best && $best['until'] >= now('UTC')->toDateString() ? (int) $best['usd_micros'] : null;
+    }
+
+    public function quote(string $destination, int $parts, bool $brand = false): array
     {
         if ($this->policy === null) {
-            return [];
+            return $brand ? ['permitted' => false, 'usd_micros' => null] : [];
         }
         $price = null;
         $length = 0;
@@ -129,6 +158,10 @@ final class TenantMessaging
                 $length = strlen($prefix);
             }
         }
+        if ($brand) {
+            $rate = $this->brandRate($destination);
+            $price = $rate === null ? null : $rate * $parts;
+        }
         $row = DB::table('organization_settings')->where('key', $this->ledger())->first(['value']);
         $spent = $row ? filter_var($row->value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) : 0;
         $limit = (int) ($this->policy['monthly_usd_micros'] ?? 0);
@@ -137,12 +170,12 @@ final class TenantMessaging
     }
 
     // Called only for a newly inserted message, under the active tenant row lock.
-    public function reserve(string $sender, string $destination, int $parts, ?int $confirmed): ?string
+    public function reserve(string $sender, string $destination, int $parts, ?int $confirmed, bool $brand): ?string
     {
-        if ($this->policy === null) {
+        if (!$brand && $this->policy === null) {
             return null;
         }
-        $quote = $this->quote($destination, $parts);
+        $quote = $this->quote($destination, $parts, $brand);
         if (!$quote['permitted'] || $confirmed !== $quote['usd_micros'] || !in_array($sender, $this->senders(), true)) {
             throw ValidationException::withMessages(['body' => 'sms.policy_blocked']);
         }

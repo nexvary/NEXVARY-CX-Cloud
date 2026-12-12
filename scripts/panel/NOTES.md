@@ -34,3 +34,9 @@ Install the companion Android test APK separately after server upgrade.
 This combined candidate retains the optional browser microphone check and
 WebRTC metrics from 3882269. The NEXVARY_CALL_QUALITY setting defaults
 to false. Audio playback is local. No SIP grants or settings are altered.
+
+Web compose optionally uses NEXVARY as a one-way sender for a single
+message. Requires documented, unexpired account and destination approval
+and an explicit rate in the encrypted policy. Disabled without approval.
+Numeric replies retain their existing route. The additive sender_id column
+is nullable. No provider account or destination is authorized by installing.
