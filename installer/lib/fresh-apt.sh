@@ -1,5 +1,7 @@
 #!/bin/bash
 # Fresh Debian installs use the same isolated APT plan for admission and installation.
+# shellcheck source=installer/lib/native-runtime.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/native-runtime.sh"
 readonly NX_FRESH_COMPOSER_VERSION=2.11.4
 readonly NX_FRESH_COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
 
@@ -22,17 +24,13 @@ nx_native_prepare_apt() {
   nx_fs_download_verified https://www.postgresql.org/media/keys/ACCC4CF8.asc \
     0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76 "$apt_root/pgdg.asc" ||
     nx_fatal 'The PostgreSQL archive key could not be fetched or its pinned SHA-256 changed.'
-  nx_fs_download_verified https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-    b42e0321dabdc24e892115da705cf061167eac12a317f23d329862d0aa0a271d "$apt_root/nodesource.asc" ||
-    nx_fatal 'The NodeSource archive key could not be fetched or its pinned SHA-256 changed.'
-  chmod 0644 "$apt_root/"{sury.gpg,pgdg.asc,nodesource.asc}
+  chmod 0644 "$apt_root/"{sury.gpg,pgdg.asc}
   cat > "$apt_root/debian.list" <<SOURCES
 deb [arch=amd64 signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian $codename main
 deb [arch=amd64 signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian $codename-updates main
 deb [arch=amd64 signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security $codename-security main
 deb [arch=amd64 signed-by=$apt_root/sury.gpg] https://packages.sury.org/php/ $codename main
 deb [arch=amd64 signed-by=$apt_root/pgdg.asc] https://apt.postgresql.org/pub/repos/apt $codename-pgdg main
-deb [arch=amd64 signed-by=$apt_root/nodesource.asc] https://deb.nodesource.com/node_22.x nodistro main
 SOURCES
   chmod 0644 "$apt_root/debian.list"
   nx_native_apt -q -o APT::Update::Error-Mode=any update ||
@@ -43,10 +41,10 @@ nx_native_package_plan() {
   local -a packages=(git openssl unzip sudo ca-certificates curl iproute2 acl
     php8.3-cli php8.3-fpm php8.3-pgsql php8.3-redis php8.3-mbstring php8.3-xml
     php8.3-curl php8.3-zip php8.3-bcmath php8.3-intl php8.3-gd php8.3-sockets php8.3-opcache
-    postgresql-16 redis-server redis-tools nginx 'nodejs=22.*')
+    postgresql-16 redis-server redis-tools nginx)
   if [[ "$NX_HTTPS" == certbot ]]; then packages+=(certbot); fi
   printf '%s\n' "${packages[@]}"
-  nx_fs_build_packages
+  nx_runtime_packages "$NX_OS_CODENAME"
 }
 
 nx_native_preflight_packages() {
@@ -103,8 +101,7 @@ nx_native_install_packages() {
     nx_fatal 'The package plan changed after preflight. Retry after reviewing the host.'
   nx_native_apt -y -q --no-download --no-upgrade --no-install-recommends --no-remove install "${packages[@]}"
   nx_native_install_composer
-  [[ "$(php -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;')" == 8.3 &&
-     "$(node --version)" == v22.* ]] || nx_fatal 'The active PHP CLI or Node.js does not match the Debian package plan.'
+  [[ "$(php -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;')" == 8.3 ]] || nx_fatal 'The active PHP CLI does not match the Debian package plan.'
   nx_install_redis_debian
   systemctl enable nginx --now
 }

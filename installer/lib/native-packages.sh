@@ -40,3 +40,55 @@ $names"
        "$(dpkg-deb -f "$file" X-Nexvary-Commit)" == "$commit" ]] || exit 1
   done <<< "$names"
 )
+
+# The key and its fingerprint are pinned by the SHA-256 verified installer archive.
+nx_verify_native_bundle() (
+  local installer=$1 commit=$2 suite=$3 key="$1/native-public.pem"
+  [[ -f "$installer/native-key.sha256" && ! -L "$installer/native-key.sha256" ]] || exit 1
+  sha256sum < "$key" | cmp -s - "$installer/native-key.sha256" || exit 1
+  nx_verify_packages "$installer/native" "$key" "$commit" "$suite"
+)
+
+nx_unpack_native_freeswitch() (
+  local installer=$1 commit=$2 suite=$3 stage names dist prefix marker digest
+  nx_verify_native_bundle "$installer" "$commit" "$suite" || exit 1
+  names=$(nx_package_files "$commit" "$suite") || exit 1
+  dist="$installer/native/${names%%$'\n'*}"
+  digest=$(sha256sum < "$dist") || exit 1
+  stage=$(mktemp -d "${NX_FS_INSTALL_PREFIX%/*}/.nexvary-native.XXXXXX") || exit 1
+  trap 'rm -rf -- "$stage"' EXIT
+  dpkg-deb -x "$dist" "$stage" || exit 1
+  prefix="$stage/usr/local/freeswitch"
+  [[ -x "$prefix/bin/freeswitch" && -x "$prefix/bin/fs_cli" &&
+     -f "$prefix/conf/freeswitch.xml" && "$(<"$prefix/.nexvary-source")" == "$NX_FS_SOURCE_REVISION" &&
+     -d "$stage/usr/local/freeswitch-dependencies/lib" ]] || exit 1
+  local module
+  for module in mod_sofia mod_event_socket mod_pgsql mod_xml_cdr mod_loopback; do
+    [[ -s "$prefix/mod/$module.so" ]] || exit 1
+  done
+  [[ ! -e "$NX_FS_INSTALL_PREFIX" && ! -L "$NX_FS_INSTALL_PREFIX" ]] || exit 1
+  # A failed second rename can leave only the already verified libraries.
+  marker="$NX_FS_DEPENDENCY_PREFIX/.nexvary-package"
+  if [[ -e "$NX_FS_DEPENDENCY_PREFIX" || -L "$NX_FS_DEPENDENCY_PREFIX" ]]; then
+    [[ -d "$NX_FS_DEPENDENCY_PREFIX" && ! -L "$NX_FS_DEPENDENCY_PREFIX" &&
+       -f "$marker" && ! -L "$marker" && -O "$marker" && "$(<"$marker")" == "$digest" ]] || exit 1
+  else
+    printf '%s\n' "$digest" > "$stage/usr/local/freeswitch-dependencies/.nexvary-package" || exit 1
+    mv -T -- "$stage/usr/local/freeswitch-dependencies" "$NX_FS_DEPENDENCY_PREFIX" || exit 1
+  fi
+  printf '%s\n' "$digest" > "$prefix/.nexvary-package" || exit 1
+  mv -T -- "$prefix" "$NX_FS_INSTALL_PREFIX" || exit 1
+)
+
+nx_native_frontend() (
+  local app=$1 installer=$2 commit=$3 suite=$4 names dist
+  nx_verify_native_bundle "$installer" "$commit" "$suite" || exit 1
+  names=$(nx_package_files "$commit" "$suite") || exit 1
+  dist="$installer/native/${names##*$'\n'}"
+  [[ -d "$app/public" && ! -L "$app/public" && ! -e "$app/public/build" && ! -L "$app/public/build" ]] || exit 1
+  # Only the unprivileged deployment account writes into the staged checkout.
+  set -o pipefail
+  dpkg-deb --fsys-tarfile "$dist" |
+    runuser -u "$NX_APP_USER" -- tar --no-same-owner --strip-components=4 -C "$app/public" -xf - ./usr/share/nexvary/build || exit 1
+  [[ -s "$app/public/build/manifest.json" && ! -L "$app/public/build" ]]
+)

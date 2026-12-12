@@ -17,9 +17,9 @@ mkdir "$NX_PREFLIGHT_DIR"
 manifest=$(nx_native_package_plan)
 grep -Fxq php8.3-fpm <<< "$manifest"
 grep -Fxq postgresql-16 <<< "$manifest"
-grep -Fxq 'nodejs=22.*' <<< "$manifest"
+if grep -Eq '^(nodejs|build-essential|cmake|bzip2)|-dev$' <<< "$manifest"; then exit 1; fi
 grep -Fxq certbot <<< "$manifest"
-grep -Fxq bzip2 <<< "$manifest"
+grep -Fxq libssl3t64 <<< "$manifest"
 if grep -Fxq libpcre3-dev <<< "$manifest"; then exit 1; fi
 
 nx_fs_download_verified() { printf 'fixture\n' > "$3"; }
@@ -49,7 +49,7 @@ sources="$NX_PREFLIGHT_DIR/apt/debian.list"
 grep -Fq 'debian trixie main' "$sources"
 grep -Fq 'trixie-pgdg main' "$sources"
 grep -Fq 'php/ trixie main' "$sources"
-grep -Fq 'node_22.x nodistro main' "$sources"
+if grep -Fq nodesource "$sources"; then exit 1; fi
 if grep -Eq 'bookworm|bullseye|trusted=yes' "$sources"; then exit 1; fi
 
 curl() { touch "$scratch/signalwire-accessed"; return 1; }

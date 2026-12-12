@@ -212,7 +212,15 @@ nx_fresh_phase() {
 
 nx_fresh_freeswitch() {
   nx_create_app_user
-  # Recover a completed source installation whose service did not start.
+  # Bind retries to the same signed binary package, including after activation failed.
+  local names digest marker="$NX_FS_INSTALL_PREFIX/.nexvary-package"
+  names=$(nx_package_files "$NX_RELEASE_COMMIT" "$NX_OS_CODENAME")
+  digest=$(sha256sum < "$INSTALLER_DIR/native/${names%%$'\n'*}")
+  if [[ -e "$NX_FS_INSTALL_PREFIX" || -L "$NX_FS_INSTALL_PREFIX" ]]; then
+    [[ ! -L "$NX_FS_INSTALL_PREFIX" && -f "$marker" && ! -L "$marker" && -O "$marker" &&
+       "$(<"$marker")" == "$digest" ]] && nx_fs_published_for_run ||
+      nx_fatal 'Existing FreeSWITCH runtime does not match the verified package.'
+  fi
   if [[ -s /etc/nexvary/freeswitch.conf && -x "$NX_FS_INSTALL_PREFIX/bin/freeswitch" &&
         -f /etc/systemd/system/freeswitch.service && ! -L /etc/systemd/system/freeswitch.service ]]; then
     systemctl daemon-reload
@@ -222,7 +230,13 @@ nx_fresh_freeswitch() {
   else
     [[ ! -e /etc/freeswitch && ! -L /etc/freeswitch ]] ||
       nx_fatal 'An unmanaged FreeSWITCH configuration appeared. Review it before retrying.'
-    nx_install_freeswitch_from_source
+    if ! id freeswitch >/dev/null 2>&1; then
+      useradd --system --user-group --home-dir "$NX_FS_INSTALL_PREFIX" --no-create-home \
+        --shell /usr/sbin/nologin --comment 'FreeSWITCH softswitch' freeswitch
+    fi
+    nx_unpack_native_freeswitch "$INSTALLER_DIR" "$NX_RELEASE_COMMIT" "$NX_OS_CODENAME" ||
+      nx_fatal 'The signed FreeSWITCH package could not be staged safely.'
+    nx_activate_built_freeswitch
   fi
   nx_verify_freeswitch
 }

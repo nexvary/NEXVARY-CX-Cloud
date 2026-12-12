@@ -258,6 +258,11 @@ nx_composer_install() {
 
 nx_build_frontend() {
   local app_dir="$1"
+  if [[ -n "${NX_FRESH_DIR:-}" ]]; then
+    nx_step "Installing verified production frontend"
+    nx_native_frontend "$app_dir" "$INSTALLER_DIR" "$NX_RELEASE_COMMIT" "$NX_OS_CODENAME" || return 1
+    return 0
+  fi
   nx_step "Building frontend assets (Vite)"
 
   nx_spinner_start "Running npm ci…"

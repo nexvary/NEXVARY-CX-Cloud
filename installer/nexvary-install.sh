@@ -198,20 +198,22 @@ if [[ "$deployment_guard" == --fresh-only ]]; then
   source "${INSTALLER_LIB}/fresh-apt.sh"
   # shellcheck source=installer/lib/systemd.sh
   source "${INSTALLER_LIB}/systemd.sh"
+  # shellcheck source=installer/lib/native-packages.sh
+  source "$INSTALLER_LIB/native-packages.sh"
   nx_fresh_summary
   nx_fresh_admit "$NX_RELEASE_COMMIT" precheck
   if (( NX_FRESH_STEP != 8 )); then
     nx_fresh_preflight
     if [[ ! -d "$NX_APP_DIR" ]]; then nx_fresh_check_source "$NX_RELEASE_COMMIT"; fi
-    if (( NX_FRESH_STEP <= 3 )); then
+    nx_verify_native_bundle "$INSTALLER_DIR" "$NX_RELEASE_COMMIT" "$NX_OS_CODENAME" ||
+      nx_fatal 'Signed native packages missing or invalid for this release and Debian suite. Use the matching packaged installer.'
+    if (( NX_FRESH_STEP == 1 )); then
       # APT formats index signatures relative to wall-clock time; TLS checks also use it.
       (( $(date +%s) >= 1735689600 )) || nx_fatal 'Correct the system clock before checking HTTPS and APT.'
       NX_PREFLIGHT_DIR=$(mktemp -d /var/tmp/nexvary-preflight.XXXXXX)
       install -d -m 0700 "$NX_PREFLIGHT_DIR/tmp"
       export TMPDIR="$NX_PREFLIGHT_DIR/tmp"
-      if (( NX_FRESH_STEP == 1 )); then nx_native_preflight_packages; fi
-      nx_fresh_check_source "$NX_FS_SOURCE_REVISION" https://github.com/signalwire/freeswitch.git FreeSWITCH
-      nx_fs_prefetch "$NX_PREFLIGHT_DIR"
+      nx_native_preflight_packages
     fi
   fi
   if (( NX_FRESH_STEP != 8 )) || [[ -e "$NX_FRESH_DIR/owner-password.pending" ]]; then

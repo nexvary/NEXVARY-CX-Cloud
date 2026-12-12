@@ -7,6 +7,11 @@ on:
       - .github/workflows/native-packages.yml
       - scripts/native/**
       - installer/lib/native-*.sh
+      - installer/tests/test-native-packages.sh
+      - installer/nexvary-bootstrap.sh
+      - installer/nexvary-install.sh
+      - installer/lib/fresh*.sh
+      - installer/lib/app.sh
       - installer/lib/freeswitch.sh
       - installer/patches/**
       - docker/freeswitch/**
@@ -88,10 +93,18 @@ jobs:
           source installer/lib/native-packages.sh
           nx_verify_packages packages test-public.pem "$GITHUB_SHA" "$SUITE"
           cat packages/MANIFEST
+      - name: Exercise the packaged bootstrap twice with offline transport
+        run: |
+          bash scripts/native/rehearse.sh "$SUITE"
+          docker run --rm -v "$PWD:/repo:ro" "debian:$SUITE" bash -ec '
+            apt-get update
+            apt-get -y --no-install-recommends install git jq ca-certificates curl iproute2 openssl
+            bash /repo/installer/tests/test-bootstrap.sh /repo/rehearsal/*.tar.gz
+          '
       - name: Check installability and dynamic linkage without build dependencies
         run: |
-          docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD/scripts/native:/tests:ro" \
-            "debian:$SUITE" bash /tests/smoke.sh "$SUITE"
+          docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD:/repo:ro" \
+            "debian:$SUITE" bash /repo/scripts/native/smoke.sh "$SUITE"
       - uses: actions/upload-artifact@v4
         with:
           name: test-signed-${{ matrix.suite }}-${{ github.sha }}
@@ -100,5 +113,6 @@ jobs:
             packages/*.sig
             packages/MANIFEST
             test-public.pem
+            rehearsal/*
           if-no-files-found: error
           retention-days: 7

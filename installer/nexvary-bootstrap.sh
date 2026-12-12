@@ -175,6 +175,13 @@ PYTHON
   fi
 
   install_base_tools
+  if [[ -e "$release/installer/native" || -e "$release/installer/native-key.sha256" ]]; then
+    # Only load verification code after checking the archive and complete file inventory.
+    # shellcheck source=installer/lib/native-packages.sh
+    source "$release/installer/lib/native-packages.sh"
+    nx_verify_native_bundle "$release/installer" "$commit" "$VERSION_CODENAME" ||
+      fail 'Signed native package verification failed. Check the release and Debian suite.'
+  fi
   wrapper=$(mktemp -- "${bin%/*}/.nexvary.XXXXXX")
   {
     cat <<'WRAPPER'
