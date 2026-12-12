@@ -12,6 +12,7 @@ on:
       - installer/install-worker.sh
       - installer/lib/install-session.sh
       - installer/tests/test-install-session.sh
+      - installer/tests/test-app-staging.sh
       - installer/lib/native-*.sh
       - installer/tests/test-native-packages.sh
       - installer/nexvary-bootstrap.sh
@@ -33,6 +34,7 @@ jobs:
           persist-credentials: false
       - run: bash installer/tests/test-trixie-plan.sh
       - run: bash installer/tests/test-fresh-progress.sh
+      - run: bash installer/tests/test-app-staging.sh
       - run: bash installer/tests/test-native-owner.sh
       - name: Disconnect and reconnect to a synthetic systemd job on a disposable runner
         run: sudo env NX_DISPOSABLE_DEBIAN_GUEST=yes bash installer/tests/test-install-session.sh

@@ -125,6 +125,17 @@ MSG
 
 # ── Deploy application code ───────────────────────────────────────────────────
 
+# Emit only a fixed step name and status. Git and Composer output can contain credentials.
+_nx_stage_step() {
+  local step=$1 status
+  shift
+  "$@" || {
+    status=$?
+    nx_error "Application staging failed at $step (exit $status)."
+    return "$status"
+  }
+}
+
 nx_deploy_app() {
   local target_ref="$1" staged
   nx_step "Staging NEXVARY CX Cloud application"
@@ -132,12 +143,12 @@ nx_deploy_app() {
   NX_APP_STAGE=$(mktemp -d -- "$(dirname -- "$NX_APP_DIR")/.nexvary-deploy.XXXXXX")
   staged="$NX_APP_STAGE/app"
   chmod 0711 -- "$NX_APP_STAGE"
-  if ! _nx_clone_app "$target_ref" "$staged" ||
-    ! _nx_verify_app_checkout "$target_ref" "$staged" ||
-    ! nx_composer_install "$staged" ||
-    ! nx_build_frontend "$staged"; then
+  if ! _nx_stage_step source _nx_clone_app "$target_ref" "$staged" ||
+    ! _nx_stage_step revision _nx_verify_app_checkout "$target_ref" "$staged" ||
+    ! _nx_stage_step composer nx_composer_install "$staged" ||
+    ! _nx_stage_step frontend nx_build_frontend "$staged"; then
     rm -rf -- "$NX_APP_STAGE"
-    nx_fatal "Application staging failed. The existing checkout and runtime data were left untouched."
+    nx_fatal "Application staging stopped. The existing checkout and runtime data were left untouched."
   fi
   nx_set_permissions "$staged"
   chmod 0700 -- "$NX_APP_STAGE"
@@ -155,13 +166,13 @@ _nx_clone_app() {
   local target_ref="$1" staged="$2"
   nx_info "Cloning from $NX_REPO_URL …"
   if [[ "$target_ref" =~ ^[0-9a-f]{40}$ ]]; then
-    git init --quiet "$staged" 2>&1 | nx_log_passthrough || return 1
-    git -C "$staged" remote add origin "$NX_REPO_URL" || return 1
-    git -C "$staged" fetch --depth=1 origin "$target_ref" --quiet 2>&1 | nx_log_passthrough || return 1
-    git -C "$staged" checkout --detach FETCH_HEAD --quiet 2>&1 | nx_log_passthrough || return 1
+    git init --quiet "$staged" 2>&1 | nx_log_passthrough || return $?
+    git -C "$staged" remote add origin "$NX_REPO_URL" 2>&1 | nx_log_passthrough || return $?
+    git -C "$staged" fetch --depth=1 origin "$target_ref" --quiet 2>&1 | nx_log_passthrough || return $?
+    git -C "$staged" checkout --detach FETCH_HEAD --quiet 2>&1 | nx_log_passthrough || return $?
   else
     git clone --depth=1 --branch "$target_ref" "$NX_REPO_URL" "$staged" --quiet \
-      2>&1 | nx_log_passthrough || return 1
+      2>&1 | nx_log_passthrough || return $?
   fi
   chown -R "${NX_APP_USER}:${NX_APP_USER}" "$staged"
 }
@@ -234,7 +245,7 @@ nx_record_installed_sha() {
 # ── Install PHP dependencies ──────────────────────────────────────────────────
 
 nx_composer_install() {
-  local app_dir="$1"
+  local app_dir="$1" status
   nx_step "Installing PHP dependencies (Composer)"
 
   local -a runner=(composer)
@@ -249,7 +260,7 @@ nx_composer_install() {
   nx_spinner_start "Running composer install…"
   sudo -u "$NX_APP_USER" "${runner[@]}" install \
     --no-interaction --prefer-dist --optimize-autoloader --no-dev \
-    --working-dir="$app_dir" --quiet 2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
+    --working-dir="$app_dir" --quiet 2>&1 | nx_log_passthrough || { status=$?; nx_spinner_stop; return "$status"; }
   nx_spinner_stop
   nx_ok "PHP dependencies installed"
 }

@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 suite=$1 profile=$2 scenario=${3:-normal}
 case "$scenario:$profile" in
-  normal:*|reconnect:debian-base|completed:debian-base) ;;
+  normal:*|reconnect:debian-base|completed:debian-base|resume:debian-base) ;;
   *) exit 2 ;;
 esac
 [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE" == "$(git rev-parse HEAD)" ]]
@@ -88,6 +88,8 @@ boot first
 tar cf - lab | remote 'sudo tar -C /root -xf -'
 if [[ "$scenario" == normal ]]; then
   remote "sudo bash /root/lab/guest.sh install $major $profile $CANDIDATE"
+elif [[ "$scenario" == resume ]]; then
+  remote "sudo bash /root/lab/guest.sh resume $major $profile $CANDIDATE"
 else
   remote "sudo bash /root/lab/guest.sh prepare $major $profile $CANDIDATE"
   # Sever only the SSH client. Discard the PTY entirely, even on unexpected success.

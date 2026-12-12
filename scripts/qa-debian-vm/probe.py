@@ -34,15 +34,15 @@ if mode == 'serve':
     server.serve_forever()
 
 profile = sys.argv[2]
-assert mode in ('install', 'repeat', 'verify', 'concurrent', 'reconnect', 'completed')
+assert mode in ('install', 'repeat', 'verify', 'concurrent', 'reconnect', 'completed', 'resume')
 assert profile in ('strict', 'debian-base')
 state = Path('/run/nexvary/fresh')
 pending = Path('/var/lib/nexvary-installer/owner-password.pending')
 unit = 'nexvary-fresh.service'
 
 
-def property_value(name):
-    return subprocess.check_output(['systemctl', 'show', '--value', '--property', name, unit],
+def property_value(name, service=unit):
+    return subprocess.check_output(['systemctl', 'show', '--value', '--property', name, service],
                                    text=True).strip()
 
 
@@ -103,6 +103,43 @@ def test_disconnect(command):
     return b''
 
 
+def test_staging_failure(command):
+    # The conditional Git policy only applies inside the disposable guest's
+    # app staging directory. The initial bare preflight fetch still runs.
+    assert os.uname().nodename == 'cx-isolated' and Path.cwd() == Path('/root/lab')
+    assert profile == 'debian-base' and not Path('/var/www/nexvary-cx').exists()
+    policy = Path('/root/lab/deny-stage-https')
+    with policy.open('x') as f:
+        f.write('[protocol "https"]\n    allow = never\n')
+    config = Path('/etc/gitconfig')
+    with config.open('x') as f:
+        f.write(f'[includeIf "gitdir:/var/www/.nexvary-deploy.*/app/.git"]\n    path = {policy}\n')
+    try:
+        failure = terminal(command)
+    finally:
+        config.unlink()
+        policy.unlink()
+    assert failure.returncode and b'Application staging failed at source (exit 128).' in failure.stdout
+    assert b'stage=application_and_migrations result=failed' in failure.stdout
+    assert b'Initial owner' not in failure.stdout and not pending.exists()
+    assert not Path('/etc/nexvary/installed_revision').exists()
+    assert not Path('/var/www/nexvary-cx').exists()
+    assert not list(Path('/var/www').glob('.nexvary-deploy.*'))
+    for name in ('nexvary-queue.service', 'nexvary-scheduler.timer'):
+        assert property_value('ActiveState', name) == 'inactive'
+    progress = Path('/var/lib/nexvary-installer/progress')
+    identity, step = progress.read_text().split()
+    assert re.fullmatch('[0-9a-f]{64}', identity) and step == '4'
+    print('PASS controlled source exit 128, checkpoint 4, no staged app, app units or owner credential')
+    wait_for(lambda: property_value('ActiveState') == 'inactive', 15, 'Failed unit not collected')
+    wrong = [arg if not arg.startswith('--domain=') else '--domain=other.nexvary.test' for arg in command]
+    rejected(wrong, b'An existing installation attempt has different release or options.')
+    assert progress.read_text().split() == [identity, '4'] and not pending.exists()
+    wait_for(lambda: property_value('ActiveState') == 'inactive', 15, 'Rejected unit not collected')
+    print('PASS wrong-domain retry rejected, checkpoint preserved')
+    return failure.stdout, identity
+
+
 private = Path('/root/lab/owner')
 if mode != 'verify':
     args = ['nexvary', 'install', f'--domain={domain}', '--https=existing-cert']
@@ -113,7 +150,16 @@ if mode != 'verify':
     previous = test_disconnect(args) if mode in ('concurrent', 'reconnect', 'completed') else b''
     if mode == 'completed':
         saved_password = pending.read_text().strip()
+    if mode == 'resume':
+        previous, original_identity = test_staging_failure(args)
     result = terminal(args)
+    if mode == 'resume' and not result.returncode:
+        for stage in ('dependencies', 'postgresql', 'freeswitch'):
+            assert f'stage={stage} result=previously_completed'.encode() in result.stdout
+            assert f'stage={stage} result=started'.encode() not in result.stdout
+        assert b'stage=application_and_migrations result=completed' in result.stdout
+        assert Path('/var/lib/nexvary-installer/progress').read_text().split() == [original_identity, '8']
+        print('PASS same request resumed at application, preserved stages 1-3 and reached checkpoint 8')
     if mode == 'reconnect':
         assert b'Reconnected to the installation in progress.' in result.stdout
         print('PASS reattached to active worker')

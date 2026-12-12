@@ -20,6 +20,9 @@ jobs:
           - suite: bookworm
             profile: debian-base
             scenario: completed
+          - suite: trixie
+            profile: debian-base
+            scenario: resume
     env:
       CANDIDATE: ${{ github.sha }}
     steps:

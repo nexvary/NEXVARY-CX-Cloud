@@ -74,7 +74,7 @@ prepare() (
 )
 case "$phase" in
   prepare) prepare; exit 0 ;;
-  install) prepare ;;
+  install|resume) prepare ;;
   reconnect|completed) [[ "$profile" == debian-base && -s started ]] ;;
   *) exit 2 ;;
 esac
