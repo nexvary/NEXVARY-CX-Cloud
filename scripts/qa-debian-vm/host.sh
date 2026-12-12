@@ -2,7 +2,11 @@
 # Disposable GitHub runner. Only the loopback SSH port is forwarded to the VM.
 set -euo pipefail
 umask 077
-suite=$1 profile=$2
+suite=$1 profile=$2 scenario=${3:-normal}
+case "$scenario:$profile" in
+  normal:*|reconnect:debian-base|completed:debian-base) ;;
+  *) exit 2 ;;
+esac
 [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE" == "$(git rev-parse HEAD)" ]]
 case "$suite" in
   trixie)
@@ -59,10 +63,11 @@ qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 2048 -display none -monitor n
   -drive file=seed.img,if=virtio,format=raw,readonly=on \
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2239-:22 &
 vm=$!
+connection=(-o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes
+  -o UserKnownHostsFile="$dir/known" -o ConnectTimeout=5 -o ServerAliveInterval=10
+  -i key -p 2239 debian@127.0.0.1)
 remote() {
-  ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes \
-    -o UserKnownHostsFile="$dir/known" -o ConnectTimeout=5 -o ServerAliveInterval=10 \
-    -i key -p 2239 debian@127.0.0.1 "$@"
+  ssh "${connection[@]}" "$@"
 }
 boot() {
   local old=$1 current
@@ -81,7 +86,22 @@ boot() {
 }
 boot first
 tar cf - lab | remote 'sudo tar -C /root -xf -'
-remote "sudo bash /root/lab/guest.sh install $major $profile $CANDIDATE"
+if [[ "$scenario" == normal ]]; then
+  remote "sudo bash /root/lab/guest.sh install $major $profile $CANDIDATE"
+else
+  remote "sudo bash /root/lab/guest.sh prepare $major $profile $CANDIDATE"
+  # Sever only the SSH client. Discard the PTY entirely, even on unexpected success.
+  ssh -tt "${connection[@]}" sudo nexvary install --domain=pbx.nexvary.test \
+    --https=existing-cert --profile=debian-base </dev/null >/dev/null 2>&1 &
+  client=$!
+  remote "sudo python3 /root/lab/probe.py concurrent $profile"
+  kill -KILL "$client"
+  status=0
+  wait "$client" 2>/dev/null || status=$?
+  [[ "$status" == 137 ]]
+  echo "PASS cut SSH client during real package installation"
+  remote "sudo bash /root/lab/guest.sh $scenario $major $profile $CANDIDATE"
+fi
 before=$(remote 'cat /proc/sys/kernel/random/boot_id')
 remote 'sudo systemctl reboot --no-block'
 boot "$before"

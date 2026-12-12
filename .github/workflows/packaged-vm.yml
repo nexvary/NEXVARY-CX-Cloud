@@ -12,6 +12,14 @@ jobs:
       matrix:
         suite: [trixie, bookworm]
         profile: [strict, debian-base]
+        scenario: [normal]
+        include:
+          - suite: trixie
+            profile: debian-base
+            scenario: reconnect
+          - suite: bookworm
+            profile: debian-base
+            scenario: completed
     env:
       CANDIDATE: ${{ github.sha }}
     steps:
@@ -28,4 +36,4 @@ jobs:
           sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Install and reboot with 2 vCPUs and 2 GiB
-        run: bash scripts/qa-debian-vm/host.sh "${{ matrix.suite }}" "${{ matrix.profile }}"
+        run: bash scripts/qa-debian-vm/host.sh "${{ matrix.suite }}" "${{ matrix.profile }}" "${{ matrix.scenario }}"

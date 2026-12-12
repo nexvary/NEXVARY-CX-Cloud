@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Private VM test client. Never relay unfiltered terminal output to CI."""
 import base64
+import fcntl
 import hashlib
 import hmac
 import http.cookiejar
@@ -33,7 +34,75 @@ if mode == 'serve':
     server.serve_forever()
 
 profile = sys.argv[2]
-assert mode in ('install', 'repeat', 'verify') and profile in ('strict', 'debian-base')
+assert mode in ('install', 'repeat', 'verify', 'concurrent', 'reconnect', 'completed')
+assert profile in ('strict', 'debian-base')
+state = Path('/run/nexvary/fresh')
+pending = Path('/var/lib/nexvary-installer/owner-password.pending')
+unit = 'nexvary-fresh.service'
+
+
+def property_value(name):
+    return subprocess.check_output(['systemctl', 'show', '--value', '--property', name, unit],
+                                   text=True).strip()
+
+
+def wait_for(check, seconds, error):
+    limit = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() >= limit:
+            raise SystemExit(error)
+        time.sleep(0.3)
+
+
+def unlocked():
+    with (state / 'client.lock').open('rb') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+
+
+def terminal(command, timeout=1200):
+    return subprocess.run(['script', '-qefc', shlex.join(command), '/dev/null'],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=timeout)
+
+
+def rejected(command, message):
+    result = terminal(command, 15)
+    assert result.returncode and message in result.stdout and b'Initial owner' not in result.stdout
+
+
+def test_disconnect(command):
+    identity = Path('/root/lab/worker-id')
+    output = state / 'output'
+    if mode == 'concurrent':
+        wait_for(lambda: output.exists() and b'stage=dependencies result=started' in output.read_bytes(),
+                 240, 'No real package stage before disconnect')
+        invocation = property_value('InvocationID')
+        assert re.fullmatch('[0-9a-f]{32}', invocation) and not unlocked()
+        identity.write_text(invocation)
+        rejected(command, b'Another installation terminal is already attached.')
+        assert property_value('ActiveState') == 'active' and not pending.exists()
+        print('PASS concurrent install refused at dependencies, worker', invocation)
+        sys.exit(0)
+    wait_for(unlocked, 15, 'Detached SSH client retained the terminal lock')
+    rejected([arg if not arg.startswith('--domain=') else '--domain=other.nexvary.test'
+              for arg in command], b'different release or options is active.')
+    assert property_value('ActiveState') == 'active'
+    assert property_value('InvocationID') == identity.read_text()
+    print('PASS unchanged systemd invocation after SSH loss, changed domain refused', identity.read_text())
+    if mode == 'completed':
+        wait_for(lambda: property_value('ActiveState') == 'inactive', 1100, 'Disconnected worker did not finish')
+        assert (state / 'result').read_text().strip() == '0'
+        assert pending.is_file() and not pending.is_symlink()
+        assert pending.stat().st_uid == 0 and (pending.stat().st_mode & 0o777) == 0o600
+        print('PASS unattended success, owner credential pending for root only')
+        return output.read_bytes()
+    return b''
+
+
 private = Path('/root/lab/owner')
 if mode != 'verify':
     args = ['nexvary', 'install', f'--domain={domain}', '--https=existing-cert']
@@ -41,10 +110,22 @@ if mode != 'verify':
         args.append('--profile=debian-base')
     else:
         args.append('--pcre2=10.49')
-    result = subprocess.run(['script', '-qefc', shlex.join(args), '/dev/null'], stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1200)
-    output = re.sub(rb'\x1b\[[0-9;]*m', b'', result.stdout).decode(errors='replace')
+    previous = test_disconnect(args) if mode in ('concurrent', 'reconnect', 'completed') else b''
+    if mode == 'completed':
+        saved_password = pending.read_text().strip()
+    result = terminal(args)
+    if mode == 'reconnect':
+        assert b'Reconnected to the installation in progress.' in result.stdout
+        print('PASS reattached to active worker')
+    if mode == 'completed':
+        assert b'This release is already installed' in result.stdout
+        assert b'stage=dependencies result=started' not in result.stdout
+        assert b'Initial owner' not in previous
+        print('PASS completed release reverified without rerunning installation stages')
+    output = re.sub(rb'\x1b\[[0-9;]*m', b'', previous + result.stdout).decode(errors='replace')
     for line in output.splitlines():
+        if 'Initial owner' in line or re.search('[0-9a-f]{64}', line):
+            continue
         if re.fullmatch(r'[ ✓═→\[\]]*stage=[a-z_]+ result=[a-z_]+[a-z0-9_%() =/]*[═ ]*', line):
             print(line.strip())
         elif 'ERROR:' in line and re.fullmatch(r'[a-zA-Z0-9 .,/:()_-]{1,200}', line.split('ERROR:')[-1]):
@@ -54,16 +135,19 @@ if mode != 'verify':
     if result.returncode:
         print('last checkpoint', Path('/var/lib/nexvary-installer/progress').exists())
         raise SystemExit(f'{mode} returned {result.returncode}')
-    if mode == 'install':
+    if mode != 'repeat':
         estimates = re.findall(r'ETA=~[0-9]+s \(lab estimate, network varies\)', output)
         assert estimates, 'Missing measured stage estimate'
         print('First stage', estimates[0])
-    assert not Path('/var/lib/nexvary-installer/owner-password.pending').exists()
-    if mode == 'install':
+    assert not pending.exists()
+    if mode != 'repeat':
         assert output.count('Initial owner login: nexvary.com') == 1
         assert output.count('Initial owner password:') == 1
         match = re.search(r'Initial owner password: ([0-9a-f]{64})\r?\n', output)
         assert match
+        if mode == 'completed':
+            assert match[1] == saved_password
+        print('PASS initial owner credential delivered exactly once')
         with private.open('x') as stream:
             stream.write(match[1])
     else:
