@@ -30,6 +30,8 @@ if (($argv[1] ?? '') === 'seed') {
         'assets' => array_map(fn ($name) => ['name' => $name],
             ['release.tar.gz', 'release.manifest', 'release.sig', 'native-app-v1']),
     ]], 120);
+}
+if (in_array($argv[1] ?? '', ['seed', 'public'], true)) {
     DB::transaction(function () {
         $tenant = (string) Str::uuid();
         $trunk = (string) Str::uuid();

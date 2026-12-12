@@ -1580,3 +1580,20 @@ G.711 tones between two synthetic local endpoints after reboot. Local
 UDP self-test passed 55 frames per direction without a switch. The
 previous 8104cc9 test reached activation but failed the channel assertion.
 No field acceptance or live profile restart is authorized.
+
+## 2026-12-12 — Native sequence 3 published for Development
+
+The [signed release](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-3a35fd1)
+is for Native 66fd30e303a682fe5d79cbc561743165aed9923e to
+3a35fd1dc80617bbd4554d87368409a813a7347d only. Archive and runner
+were checked independently. 49019189673 passed on the application-only
+path with migration recovery, successful repeat (33 seconds including
+TOTP), reboot and 50 distinct PCMU packets in each direction over two
+synthetic SIP legs. These were direct local test endpoints. The test
+did not exercise a carrier, PSTN, physical handset or a customer call.
+
+This branch rechecks the actual public assets, public GitHub index, runner,
+activation and reboot. The administrator must separately provision trust
+and the socket if missing. No field installation or automatic channel
+change. Native recovery after failed activation retains added schema.
+On remaining panel-pending, stop for protected manual recovery.

@@ -30,27 +30,33 @@ if [[ -n ${PANEL_TARGET:-} ]]; then
   cp scripts/panel/media.py "$PANEL/"
 fi
 echo "$target" > "$PANEL/target"
-openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key"
-openssl pkey -in "$key" -pubout -out "$PANEL/test-public.pem"
-openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PANEL/pin"
-(
-  cd "$PANEL/assets"
-  printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=3\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
-    "$(<../pin)" "${PANEL_SOURCE:-$CANDIDATE}" "$target" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
-  openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
-  openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
-)
-# Only substitute the download origin in this private copy. Keep TLS, signature and apply checks.
-sed -i 's|https://github.com/{REPOSITORY}/releases/download/|https://pbx.nexvary.test:14443/|' "$PANEL/installer/managed-operations.py"
-if [[ -n ${PANEL_SOURCE:-} ]]; then
-  # Exercise the bootstrap with a lab pin and a loopback-only download origin.
-  cp scripts/panel/bootstrap.sh "$PANEL/"
-  cp "$PANEL/pin" "$PANEL/PUBLISHER"
-  cp "$PANEL/from" "$PANEL/FROM"
-  echo development > "$PANEL/CHANNEL"
-  cp "$PANEL/test-public.pem" "$PANEL/publisher.pem"
-  (cd "$PANEL"; find installer -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-   sha256sum UPDATE-NEXVARY.sh bootstrap.sh PUBLISHER FROM CHANNEL publisher.pem >> SHA256SUMS)
+if [[ -n ${PANEL_PUBLIC:-} ]]; then
+  [[ "$PANEL_PUBLIC" == cx-native-engineering-3a35fd1 ]]
+  cp -a "$RUNNER_TEMP/panel/native/panel-runner" "$PANEL/published"
+  echo "$PANEL_PUBLIC" > "$PANEL/tag"
+else
+  openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key"
+  openssl pkey -in "$key" -pubout -out "$PANEL/test-public.pem"
+  openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PANEL/pin"
+  (
+    cd "$PANEL/assets"
+    printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=3\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+      "$(<../pin)" "${PANEL_SOURCE:-$CANDIDATE}" "$target" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+    openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
+    openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
+  )
+  # Only substitute the download origin in this private copy. Keep TLS, signature and apply checks.
+  sed -i 's|https://github.com/{REPOSITORY}/releases/download/|https://pbx.nexvary.test:14443/|' "$PANEL/installer/managed-operations.py"
+  if [[ -n ${PANEL_SOURCE:-} ]]; then
+    # Exercise the bootstrap with a lab pin and a loopback-only download origin.
+    cp scripts/panel/bootstrap.sh "$PANEL/"
+    cp "$PANEL/pin" "$PANEL/PUBLISHER"
+    cp "$PANEL/from" "$PANEL/FROM"
+    echo development > "$PANEL/CHANNEL"
+    cp "$PANEL/test-public.pem" "$PANEL/publisher.pem"
+    (cd "$PANEL"; find installer -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+     sha256sum UPDATE-NEXVARY.sh bootstrap.sh PUBLISHER FROM CHANNEL publisher.pem >> SHA256SUMS)
+  fi
 fi
 cd baseline
 if [[ -n ${PANEL_SOURCE:-} ]]; then

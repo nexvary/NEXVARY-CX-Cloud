@@ -4,6 +4,7 @@ import threading
 
 assert domain == 'pbx.nexvary.test' and os.getuid() == 0 and mode == 'verify'
 panel = Path('/root/lab/panel')
+published = (panel / 'tag').is_file()
 target = (panel / 'target').read_text().strip()
 marker = Path('/etc/nexvary/installed_revision')
 before = marker.read_text()
@@ -25,7 +26,7 @@ endpoint = '/settings/operations/managed'
 assert not props(request('/settings/operations')[2])['managedOperations']
 if (panel / 'from').is_file():
     assert before.strip() == (panel / 'from').read_text().strip()
-    subprocess.run(['bash', str(panel / 'bootstrap.sh')], check=True)
+    subprocess.run(['bash', str((panel / 'published' if published else panel) / 'bootstrap.sh')], check=True)
 else:
     shutil.copyfile(panel / 'test-public.pem', '/etc/nexvary/update-publisher.pem')
     subprocess.run(['bash', str(panel / 'installer/provision-native-updates.sh'),
@@ -45,14 +46,14 @@ class LabAssets(http.server.SimpleHTTPRequestHandler):
         return str(panel / 'assets' / ('invalid.sig' if tag == 'invalid' and name == 'release.sig' else name))
 
 
-(panel / 'assets/invalid.sig').write_bytes(b'invalid')
-server = http.server.HTTPServer(('127.0.0.1', 14443), LabAssets)
-tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-certificate = Path('/etc/letsencrypt/live') / domain
-tls.load_cert_chain(certificate / 'fullchain.pem', certificate / 'privkey.pem')
-server.socket = tls.wrap_socket(server.socket, server_side=True)
-threading.Thread(target=server.serve_forever, daemon=True).start()
-
+if not published:
+    (panel / 'assets/invalid.sig').write_bytes(b'invalid')
+    server = http.server.HTTPServer(('127.0.0.1', 14443), LabAssets)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    certificate = Path('/etc/letsencrypt/live') / domain
+    tls.load_cert_chain(certificate / 'fullchain.pem', certificate / 'privkey.pem')
+    server.socket = tls.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
 
 def fresh_code():
     global totp
@@ -103,28 +104,30 @@ def retention(mode):
 
 tag = 'lab'
 if (panel / 'from').is_file():
-    snapshot = retention('seed')
+    snapshot = retention('public' if published else 'seed')
     status, _, releases = request('/settings/operations/releases?channel=development')
     assert status == 200
-    assert json.loads(releases)['managedReleases'] == ['engineering-lab']
-    tag = json.loads(releases)['available']
-    print('PASS source owner discovery via synthetic cached release index')
+    tag = (panel / 'tag').read_text().strip() if published else 'engineering-lab'
+    assert tag in json.loads(releases)['managedReleases']
+    print('PASS source owner discovery', tag, 'public' if published else 'synthetic')
 
-assert not operation('prepare-update', 'invalid', 'failed')['prepared']
-assert marker.read_text() == before
-print('PASS rejected bad signature without activating')
-bad = panel / 'assets/tampered.tar.gz'
-shutil.copyfile(panel / 'assets/release.tar.gz', bad)
-with bad.open('ab') as stream:
-    stream.write(b'changed')
-assert not operation('prepare-update', 'tampered', 'failed')['prepared']
-assert marker.read_text() == before
-print('PASS rejected modified archive without activation')
+if not published:
+    assert not operation('prepare-update', 'invalid', 'failed')['prepared']
+    assert marker.read_text() == before
+    print('PASS rejected bad signature without activating')
+    bad = panel / 'assets/tampered.tar.gz'
+    shutil.copyfile(panel / 'assets/release.tar.gz', bad)
+    with bad.open('ab') as stream:
+        stream.write(b'changed')
+    assert not operation('prepare-update', 'tampered', 'failed')['prepared']
+    assert marker.read_text() == before
+    print('PASS rejected modified archive without activation')
+
 start_panel = time.monotonic()
 assert operation('prepare-update', tag)['prepared'] == tag
 assert marker.read_text() == before
 print('PASS authenticated owner prepared verified application archive')
-if (panel / 'from').is_file():
+if (panel / 'from').is_file() and not published:
     assert retention('conflict') == snapshot
     assert operation('update', expected='failed')['prepared'] == tag
     assert marker.read_text() == before and (app / '.env').read_bytes() == original_env
