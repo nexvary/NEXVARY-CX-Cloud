@@ -8,15 +8,18 @@ target = (panel / 'target').read_text().strip()
 marker = Path('/etc/nexvary/installed_revision')
 before = marker.read_text()
 app = Path('/var/www/nexvary-cx')
+upgrade_three = (panel / 'previous-sequence').is_file()
+sequence_file = Path('/etc/nexvary/update-sequence')
 original_env = (app / '.env').read_bytes()
-# Baseline installation uses a private APT list directory. Populate the guest's
-# standard signed Debian indexes for the explicitly authorized package addition.
-subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2',
-                '-q', 'update'], stdout=subprocess.DEVNULL, check=True)
-fax_request = Path('/etc/nexvary/panel-fax-target')
-with fax_request.open('x') as request_file:
-    request_file.write(target + '\n')
-fax_request.chmod(0o600)
+if not upgrade_three:
+    # Baseline installation uses a private APT list directory. Populate the guest's
+    # standard signed Debian indexes for the explicitly authorized package addition.
+    subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2',
+                    '-q', 'update'], stdout=subprocess.DEVNULL, check=True)
+    fax_request = Path('/etc/nexvary/panel-fax-target')
+    with fax_request.open('x') as request_file:
+        request_file.write(target + '\n')
+    fax_request.chmod(0o600)
 storage = (app / 'storage').stat().st_ino
 fs = property_value('MainPID', 'freeswitch.service')
 endpoint = '/settings/operations/managed'
@@ -29,6 +32,15 @@ else:
     subprocess.run(['bash', str(panel / 'installer/provision-native-updates.sh'),
                     (panel / 'pin').read_text().strip()], check=True)
 assert 'prepare-update' in props(request('/settings/operations')[2])['managedOperations']
+
+
+if upgrade_three:
+    previous = (panel / 'previous-sequence').read_text()
+    assert previous.startswith('3 ' + before.strip() + ' ')
+    with sequence_file.open('x') as stream:
+        sequence_file.chmod(0o600)
+        stream.write(previous)
+    expected_sequence = '7 ' + target + ' ' + (panel / 'assets/release.manifest').read_text().split('archive_sha256=')[1]
 
 
 class LabAssets(http.server.SimpleHTTPRequestHandler):
@@ -121,34 +133,46 @@ print('PASS rejected modified archive without activation')
 start_panel = time.monotonic()
 assert operation('prepare-update', tag)['prepared'] == tag
 assert marker.read_text() == before
+if upgrade_three:
+    assert sequence_file.read_text() == previous
+apply_tag = tag if upgrade_three else None
 print('PASS authenticated owner prepared verified application archive')
 if (panel / 'from').is_file():
     assert retention('conflict') == snapshot
-    assert operation('update', expected='failed')['prepared'] == tag
+    assert operation('update', apply_tag, expected='failed')['prepared'] == tag
     assert marker.read_text() == before and (app / '.env').read_bytes() == original_env
     assert not Path('/etc/nexvary/panel-pending').exists()
     assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 'freeswitch.service') == fs
+    if upgrade_three:
+        assert sequence_file.read_text() == expected_sequence
     assert retention('clear-conflict') == snapshot
     print('PASS injected migration collision recovered original code, environment and storage')
 start_apply = time.monotonic()
-assert not operation('update')['prepared']
+assert not operation('update', apply_tag)['prepared']
+if upgrade_three:
+    assert sequence_file.read_text() == expected_sequence
+    print('PASS sequence 3 to 7, preserved admission for identical retry')
 print('panel_elapsed_seconds', int(time.monotonic() - start_panel), 'apply_with_totp_seconds', int(time.monotonic() - start_apply))
 if (panel / 'from').is_file():
     assert props(request('/settings/operations')[2])['update']['channel'] == 'development'
     assert retention('check') == snapshot
     print('PASS tenant, 109/110, offline gateway, NAT/TLS, route, CDR, MFA, SMTP and fax rows preserved')
 assert marker.read_text().strip() == target
-assert (app / '.env').read_bytes() == original_env + (
-    b'\nFREESWITCH_FAX_DIR=/var/lib/nexvary-fax\nNEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf\n'
-    b'NEXVARY_FAX_PDF_RENDERER=/usr/bin/gs\nNEXVARY_FAX_OUTBOX_ENABLED=true\n'
-    b'NEXVARY_FAX_EMAIL_ENABLED=true\nNEXVARY_FAX_EXTERNAL_ENABLED=false\n')
-assert not fax_request.exists()
-assert all(os.access(f, os.X_OK) for f in ('/usr/bin/gs', '/usr/bin/tiff2pdf'))
-assert Path('/var/lib/nexvary-fax').stat().st_mode & 0o7777 == 0o2770
+if upgrade_three:
+    assert (app / '.env').read_bytes() == original_env
+    assert not Path('/etc/nexvary/panel-fax-target').exists()
+else:
+    assert (app / '.env').read_bytes() == original_env + (
+        b'\nFREESWITCH_FAX_DIR=/var/lib/nexvary-fax\nNEXVARY_FAX_PDF_BINARY=/usr/bin/tiff2pdf\n'
+        b'NEXVARY_FAX_PDF_RENDERER=/usr/bin/gs\nNEXVARY_FAX_OUTBOX_ENABLED=true\n'
+        b'NEXVARY_FAX_EMAIL_ENABLED=true\nNEXVARY_FAX_EXTERNAL_ENABLED=false\n')
+    assert not fax_request.exists()
+    assert all(os.access(f, os.X_OK) for f in ('/usr/bin/gs', '/usr/bin/tiff2pdf'))
+    assert Path('/var/lib/nexvary-fax').stat().st_mode & 0o7777 == 0o2770
 assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 'freeswitch.service') == fs
 assert not Path('/etc/nexvary/panel-pending').exists()
 assert props(request('/settings/operations')[2])['managedOperations'] == ['prepare-update', 'update']
-print('PASS panel activated', target, 'preserved settings, added local fax, unchanged storage and FreeSWITCH PID')
+print('PASS panel activated', target, 'preserved settings, unchanged storage and FreeSWITCH PID')
 cookies.clear()
 
 

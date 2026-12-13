@@ -14,13 +14,13 @@ if (!(gethostname() === 'cx-isolated' && rtrim(config('app.url'), '/') === 'http
     throw new RuntimeException('Disposable guest only.');
 }
 if (($argv[1] ?? '') === 'conflict') {
-    DB::statement('create table mfa_devices (synthetic_panel_conflict integer)');
+    DB::statement('create table phone_messages (synthetic_panel_conflict integer)');
 }
 if (($argv[1] ?? '') === 'clear-conflict') {
-    if (DB::getSchemaBuilder()->getColumnListing('mfa_devices') !== ['synthetic_panel_conflict']) {
+    if (DB::getSchemaBuilder()->getColumnListing('phone_messages') !== ['synthetic_panel_conflict']) {
         throw new RuntimeException('Expected only the synthetic collision.');
     }
-    DB::statement('drop table mfa_devices');
+    DB::statement('drop table phone_messages');
 }
 if (($argv[1] ?? '') === 'seed') {
     // Exercise the old release controller against a synthetic cached GitHub index.
@@ -52,6 +52,14 @@ if (($argv[1] ?? '') === 'seed') {
         App\Services\Mail\ManagedSmtp::store(['host' => 'smtp.invalid', 'port' => '465', 'encryption' => 'smtps',
             'username' => 'lab', 'smtp_password' => Str::random(32), 'from_address' => 'lab@example.invalid', 'from_name' => 'Lab']);
     });
+}
+if (($argv[1] ?? '') === 'check') {
+    $schema = DB::getSchemaBuilder();
+    if (!$schema->hasColumns('phone_messages', ['sender_scope', 'recipient_scope', 'photo', 'nonce'])
+        || !$schema->hasColumn('sms_messages', 'sender_id')
+        || config('nexvary.phone_tenant') || config('nexvary.verify_email')) {
+        throw new RuntimeException('Unexpected mobile schema or implicit activation.');
+    }
 }
 $rows = [];
 foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 'call_records', 'pbx_fax_inboxes'] as $table) {

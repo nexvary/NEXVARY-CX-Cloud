@@ -30,15 +30,26 @@ switch_pid=$(systemctl show --property MainPID --value freeswitch.service)
 # Never automatically reverse a migration or overwrite database contents.
 old="$app/database/migrations"
 new="$base/app/database/migrations"
-for file in "$old"/*.php; do cmp -s "$file" "$new/${file##*/}"; done
+[[ -d "$old" && ! -L "$old" && -d "$new" && ! -L "$new" ]]
+for file in "$old"/*.php; do
+  [[ -f "$file" && ! -L "$file" ]]
+  cmp -s "$file" "$new/${file##*/}"
+done
+declare -A reviewed=(
+  [2026_12_12_180000_create_mfa_devices.php]=88c1b879032843a232c84977bca5961014f2642992fd590f0ee0763e4f4792ce
+  [2026_12_12_210000_add_fax_destination.php]=0fa5b11c7f2930ffc9f568261fe3d910077459fe26e32ce9944194a29962f6e1
+  [2026_12_12_220000_add_fax_mail_options.php]=dc4bee70dfeadb037f3895222ecc339019c98e10709d0dba468b44c9418ec704
+  [2026_12_12_230000_add_sms_sender_id.php]=b3c3210b570fcafaa66e8137f146af876aece40e5e14235798dccc8268bcab44
+  [2026_12_13_060000_create_phone_messages.php]=e4e69fe89c6cce18b66754a9bce5635a4993dc8a2e79b1faae771ee848e4c013
+  [2026_12_13_070000_bind_phone_message_participants.php]=aa014634d3acec228a69391b6fe528889011e87c2b898fae1513735328e33cda
+)
 for file in "$new"/*.php; do
-  if [[ ${file##*/} == 2026_12_12_230000_add_sms_sender_id.php ]]; then
-    echo "b3c3210b570fcafaa66e8137f146af876aece40e5e14235798dccc8268bcab44  $file" | sha256sum --check --strict --quiet
-    continue
-  fi
-  [[ -f "$old/${file##*/}" || ${file##*/} == 2026_12_12_180000_create_mfa_devices.php ||
-     ${file##*/} == 2026_12_12_210000_add_fax_destination.php ||
-     ${file##*/} == 2026_12_12_220000_add_fax_mail_options.php ]]
+  name=${file##*/}
+  [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-zA-Z0-9_]+\.php$ ]]
+  [[ -f "$old/$name" || -n ${reviewed[$name]:-} ]]
+done
+for name in "${!reviewed[@]}"; do
+  printf '%s  %s\n' "${reviewed[$name]}" "$new/$name" | sha256sum --check --strict --quiet
 done
 stage=$(mktemp -d /var/www/.nexvary-panel.XXXXXXXX)
 trap 'rm -rf -- "${stage:?}"' EXIT

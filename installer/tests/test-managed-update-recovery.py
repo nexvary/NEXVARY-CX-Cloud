@@ -170,7 +170,7 @@ class ManagedUpdateRecovery(unittest.TestCase):
         self.assertEqual(commands[2], commands[0])
         self.assertEqual(commands[-1], ('systemctl', 'start', updater.UNIT))
         self.assertEqual(commands[1][1:4], ('-u', updater.USER, '--'))
-        self.assertEqual(sum(arg.startswith('--path=') for arg in commands[1]), 5)
+        self.assertEqual(sum(arg.startswith('--path=') for arg in commands[1]), len(updater.ADDITIONS))
 
     def test_regular_activation_failure_recovers_before_raising(self):
         self.tree(self.app, OLD)

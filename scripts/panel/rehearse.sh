@@ -13,12 +13,20 @@ cp installer/{provision-native-updates.sh,managed-operations.py} "$PANEL/install
 cp installer/lib/operations.sh "$PANEL/installer/lib/"
 cp -r installer/managed-services "$PANEL/installer/"
 cp scripts/panel/probe.py "$PANEL/"
+sequence=3
 if [[ -n ${PANEL_SOURCE:-} ]]; then
   [[ $PANEL_SOURCE == "$(git -C source-app rev-parse HEAD)" ]]
+  if [[ $GITHUB_REF_NAME == feature/panel-mobile-7 ]]; then
+    export PANEL_SOURCE=3a35fd1dc80617bbd4554d87368409a813a7347d
+    sequence=7
+    bash scripts/panel/source-3.sh
+    cp "$RUNNER_TEMP/panel/native/release.manifest" "$PANEL/unsigned.manifest"
+  else
+    git -C source-app archive "$PANEL_SOURCE" > "$PANEL/source.tar"
+    tar rf "$PANEL/source.tar" -C source-app public/build
+    gzip "$PANEL/source.tar"
+  fi
   echo "$PANEL_SOURCE" > "$PANEL/from"
-  git -C source-app archive "$PANEL_SOURCE" > "$PANEL/source.tar"
-  tar rf "$PANEL/source.tar" -C source-app public/build
-  gzip "$PANEL/source.tar"
   cp scripts/panel/{guest-source.sh,retention.php} "$PANEL/"
   cp "$RUNNER_TEMP/panel/native/release.tar.gz" "$PANEL/assets/"
 else
@@ -30,8 +38,13 @@ openssl pkey -in "$key" -pubout -out "$PANEL/test-public.pem"
 openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PANEL/pin"
 (
   cd "$PANEL/assets"
-  printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=3\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
-    "$(<../pin)" "${PANEL_SOURCE:-$CANDIDATE}" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+  printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+    "$(<../pin)" "$sequence" "${PANEL_SOURCE:-$CANDIDATE}" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
+  if [[ $sequence == 7 ]]; then
+    # The rehearsal differs only in the disposable publisher fingerprint.
+    sed "s/^publisher_key_sha256=.*/publisher_key_sha256=$(<../pin)/" ../unsigned.manifest | cmp - release.manifest
+    grep -Fxq 'publisher_key_sha256=f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299' ../unsigned.manifest
+  fi
   openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
   openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
 )

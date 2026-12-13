@@ -1735,3 +1735,22 @@ Fifty-six focused PHP tests and 740 assertions passed including six
 new proof tests, SMTP and MFA on isolated PostgreSQL. Check this branch's
 CI and candidate separately. Shared-cache concurrency, real delivery and
 optional passkey recovery remain open. Do not publish or sign this preview.
+
+## 2026-12-13 · Cumulative Native mobile candidate
+
+Branch feature/panel-mobile-7 builds from 6fad827 and targets direct admission
+from the published Native 3a35fd1 application. Reserve sequence 7 in this
+candidate to avoid reusing draft sequences 4–6. Keep the drafts unchanged.
+Recheck publication order before signing. Never re-run the first-run bootstrap
+on an enrolled host. The separate runner in CI still targets 66fd30e.
+
+Exercise the pinned public source archive with a disposable channel, test key
+and synthetic owner in Debian. Check signature refusal, a changed archive,
+conflict recovery, identical retry, admission sequence, unchanged environment,
+storage, records and switch PID, and both mobile schema changes. Leave the
+existing opt-in fax fixture for earlier source rehearsals. Require successful
+CI evidence before qualification. The production manifest has no signature.
+
+Local checks covered 15 managed recovery, five operations and five Native
+switch tests plus migration tampering, fax policy, media guard and locked
+inventories. No release publication, field calls or production changes.
