@@ -543,4 +543,5 @@
     <string name="history_other">خدمة أخرى</string>
     <string name="select_management_organization">اختر مؤسسة لإدارة الخطوط والبوابات</string>
     <string name="platform_only">إدارة المنصة فقط</string>
+    <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
 </resources>

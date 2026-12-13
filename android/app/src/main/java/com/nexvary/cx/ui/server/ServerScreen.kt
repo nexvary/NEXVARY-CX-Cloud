@@ -68,6 +68,16 @@ fun ServerScreen(
 
     val pairedCredentials = credentials
     var showOwner by remember(pairedCredentials) { mutableStateOf(false) }
+    val localContext = LocalContext.current
+    var pendingOwner by remember(pairedCredentials) { mutableStateOf(false) }
+    val ownerSignal = remember(pairedCredentials) { android.os.CancellationSignal() }
+    DisposableEffect(ownerSignal) { onDispose { ownerSignal.cancel() } }
+    val unlockOwner = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        showOwner = pendingOwner && result.resultCode == android.app.Activity.RESULT_OK
+        pendingOwner = false
+    }
     if (showOwner && pairedCredentials != null && capabilities?.ownerTools == true) {
         OwnerToolsDialog(
             onClose = { showOwner = false },
@@ -149,7 +159,36 @@ fun ServerScreen(
 
         if (pairedCredentials != null) {
             if (capabilities?.ownerTools == true) {
-                Button(onClick = { showOwner = true }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = {
+                    val keyguard = localContext.getSystemService(android.app.KeyguardManager::class.java)
+                    @Suppress("DEPRECATION")
+                    val intent = keyguard?.createConfirmDeviceCredentialIntent(
+                        localContext.getString(R.string.owner_title), null
+                    )
+                    if (android.os.Build.VERSION.SDK_INT >= 30 && keyguard?.isDeviceSecure == true) {
+                        val biometric = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        val credential = android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                        android.hardware.biometrics.BiometricPrompt.Builder(localContext)
+                            .setTitle(localContext.getString(R.string.owner_title))
+                            .setAllowedAuthenticators(biometric or credential)
+                            .build().authenticate(ownerSignal, localContext.mainExecutor,
+                                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                                        if (!ownerSignal.isCanceled) showOwner = true
+                                    }
+                                })
+                    } else if (intent != null && keyguard?.isDeviceSecure == true) {
+                        pendingOwner = true
+                        try {
+                            unlockOwner.launch(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingOwner = false
+                            android.widget.Toast.makeText(localContext, R.string.owner_lock_required, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        android.widget.Toast.makeText(localContext, R.string.owner_lock_required, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.owner_title))
                 }
                 Spacer(Modifier.height(12.dp))

@@ -129,7 +129,7 @@ function ManagedOperations({ actions, arabic, candidates, native }: { native: bo
 
 export default function Operations({ phpRuntime, update, audit, managedOperations = [], nativePanel = false }: {
     nativePanel?: boolean;
-    phpRuntime?: { version: string; sapi: string; support: string | null; warning: boolean;
+    phpRuntime?: { auditedRevisionDate: string | null; version: string; sapi: string; support: string | null; warning: boolean;
         installed: string | null; candidate: string | null };
     update: UpdateReport;
     audit: { id: string; at: string; preset: string | null }[];
@@ -178,6 +178,9 @@ export default function Operations({ phpRuntime, update, audit, managedOperation
                         <h3 className="font-semibold"><bdi>PHP {phpRuntime.version} · {phpRuntime.sapi}</bdi></h3>
                         <p>{ar ? 'نهاية الدعم الأمني الرسمي' : 'Upstream security support ends'} · <bdi>{phpRuntime.support ?? '—'}</bdi></p>
                         {phpRuntime.warning && <p role="alert">{ar ? 'راجع موعد انتهاء الدعم وخطة الترقية.' : 'Review the support deadline and upgrade plan.'}</p>}
+                        <p>{phpRuntime.auditedRevisionDate
+                            ? (ar ? 'اجتازت تبعيات PHP فحص Composer عند بناء نسخة بتاريخ ' : 'Production dependencies passed Composer audit at build for revision dated ') + phpRuntime.auditedRevisionDate
+                            : (ar ? 'لا يتوفر فحص موثّق لتبعيات هذه النسخة.' : 'No matching build audit for this revision.')}</p>
                         <p>{ar ? 'حزمة الخادم المثبتة' : 'Installed server package'} · <bdi>{phpRuntime.installed ?? '—'}</bdi></p>
                         <p>{ar ? 'الحزمة المرشحة في فهرس APT المحلي' : 'Local APT candidate'} · <bdi>{phpRuntime.candidate ?? '—'}</bdi></p>
                         {phpRuntime.installed && phpRuntime.candidate && phpRuntime.installed !== phpRuntime.candidate &&

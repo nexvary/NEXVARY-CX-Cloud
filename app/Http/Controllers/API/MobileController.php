@@ -138,7 +138,7 @@ class MobileController extends Controller
             ],
             'checked_at' => now()->toIso8601String(),
             ...$details,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // ── Extensions ────────────────────────────────────────────────────────────

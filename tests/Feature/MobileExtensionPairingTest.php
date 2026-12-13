@@ -802,6 +802,8 @@ it('projects only the chosen active organization for an owner console request', 
     $user->forceFill(['tenant_id' => null, 'system_owner' => 1])->save();
     $user->syncRoles([Role::findOrCreate('superadmin', 'web')]);
     $tenant = Tenant::factory()->create(['status' => 'active', 'name' => 'Synthetic Selected']);
+    $owned = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => false]);
+    $foreign = Extension::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'enabled' => false]);
     $abilities = \App\Services\Mobile\ManagementScope::consoleAbilities($user);
     $secret = $user->createToken('device-owner', $abilities, now()->addHour())->plainTextToken;
     $base = '/api/mobile/v1/';
@@ -811,7 +813,10 @@ it('projects only the chosen active organization for an owner console request', 
     $context = collect($choices)->firstWhere('name', $tenant->name)['context'];
     $this->withHeader('X-CX-Organization', $context)->getJson($status)->assertOk()
         ->assertJsonPath('capabilities.owner_tools', true)->assertJsonPath('capabilities.gateway_access', true);
-    $this->getJson($base.'extensions')->assertOk()->assertJsonPath('can_manage', true);
+    $this->getJson($base.'extensions')->assertOk()->assertJsonPath('can_manage', true)
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $owned->id);
+    $this->postJson($base.'extensions/'.$foreign->id.'/enabled', ['enabled' => true])->assertNotFound();
+    expect((bool) $foreign->fresh()->enabled)->toBeFalse();
     $this->getJson($base.'trunks')->assertOk();
     $this->getJson($base.'owner/overview')->assertOk();
     expect($user->fresh()->tenant_id)->toBeNull();

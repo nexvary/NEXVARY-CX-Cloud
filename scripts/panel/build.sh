@@ -15,6 +15,13 @@ root="$work/nexvary-panel"
 mkdir -p "$root/app" "$root/installer/lib"
 git archive "$1" | tar -xf - -C "$root/app"
 cp -a vendor "$root/app/"
+# Only include a timestamp and hash for the production lock file checked by Composer.
+# Never ship Composer configuration, credentials or raw audit responses.
+if [[ $profile == native ]]; then
+  composer audit --locked --no-dev --no-interaction --no-plugins --no-scripts
+  sha256sum composer.lock | cut -d' ' -f1 > "$root/app/.nexvary-php-audit"
+  git show -s --format=%ct "$1" >> "$root/app/.nexvary-php-audit"
+fi
 cp -a public/build "$root/app/public/"
 if [[ $profile == managed ]]; then
   cp installer/{managed-update,legacy-clean}.py "$root/installer/"

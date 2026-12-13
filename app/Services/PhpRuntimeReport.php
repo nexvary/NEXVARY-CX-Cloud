@@ -10,7 +10,11 @@ final class PhpRuntimeReport
     {
         $series = PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;
         $support = ['8.3' => '2027-12-31', '8.4' => '2028-12-31', '8.5' => '2029-12-31'][$series] ?? null;
+        $audit = @file(base_path('.nexvary-php-audit'), FILE_IGNORE_NEW_LINES);
+        $checked = is_array($audit) && count($audit) === 2 && ctype_digit($audit[1])
+            && is_file(base_path('composer.lock')) && hash_equals($audit[0], hash_file('sha256', base_path('composer.lock')));
         $report = [
+            'auditedRevisionDate' => $checked ? gmdate('Y-m-d', (int) $audit[1]) : null,
             'version' => PHP_VERSION, 'sapi' => PHP_SAPI, 'support' => $support,
             'warning' => $support === null || now()->addMonths(6)->toDateString() >= $support,
             'installed' => null, 'candidate' => null,

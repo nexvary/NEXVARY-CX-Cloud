@@ -544,4 +544,5 @@
     <string name="history_other">Other service</string>
     <string name="select_management_organization">Choose an organization to manage extensions and gateways</string>
     <string name="platform_only">Platform only</string>
+    <string name="owner_lock_required">Enable a screen lock to use owner tools.</string>
 </resources>
