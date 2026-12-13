@@ -46,3 +46,23 @@ session against a separate revoking phone. The full PostgreSQL run passed
 677 tests with 9,216 assertions and three field skips. Added an Android
 HTTPS contract test for overview, fixed checks, confirmation and redirect
 refusal. The file permission count covers only the three sampled files.
+
+## 2026-12-13 · Web sessions and service history
+
+Based on 0778b9b. A fresh combined owner pairing permits listing the 20 most
+recent active browser sessions and ending a selected one. The phone shows a
+browser family, platform and last activity in local time. The label is a hint
+derived from the browser and does not authenticate a device. A phone-bound
+reference travels only in JSON. The owner confirms before revocation. The
+server rechecks access, session generation and inactivity and records the
+same audit event as the web profile. The browser must sign in on its next
+protected request. Saved trust and phone pairing are independent.
+
+The Android platform diagnostics view displays up to 50 events from the
+existing monitor, with a filter for missing recoveries. Old samples retain
+a warning. Absence of a recovery does not establish a current outage.
+
+The isolated PostgreSQL suite passed 680 tests and 9,288 assertions.
+Three managed PBX fixture cases were skipped. Android CI covers a synthetic
+HTTPS service, cancel and confirm paths, and filtering with a stale sample.
+Production deployment and physical phone checks remain separate.

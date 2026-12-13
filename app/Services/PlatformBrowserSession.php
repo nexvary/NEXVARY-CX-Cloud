@@ -66,6 +66,21 @@ class PlatformBrowserSession
             ->update(['last_seen_at' => now()]) === 1;
     }
 
+    public static function revoke(Request $request, User $user, string $session): void
+    {
+        DB::transaction(static function () use ($user, $session, $request) {
+            $revoked = DB::table('platform_browser_sessions')->where('user_id', $user->id)
+                ->where('id', $session)->where('generation', $user->mfa_generation)->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+            abort_unless($revoked === 1, 404);
+            DB::table('audit_logs')->insert([
+                'id' => Str::uuid(), 'user_id' => $user->id, 'tenant_id' => $user->tenant_id,
+                'action' => 'account.session.revoked', 'model_type' => 'platform_browser_session',
+                'model_id' => $session, 'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+    }
+
     public static function end(Request $request): void
     {
         $id = $request->session()->get('platform_browser_session');

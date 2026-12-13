@@ -14,7 +14,19 @@ data class ServerStatus(
 )
 
 @Serializable
-data class ServiceMonitoring(val stale: Boolean, val services: Map<String, MonitoredService>)
+data class ServiceMonitoring(
+    val stale: Boolean,
+    val services: Map<String, MonitoredService>,
+    @SerialName("checked_at") val checkedAt: String? = null,
+    val history: List<ServiceIncident> = emptyList(),
+)
+
+@Serializable
+data class ServiceIncident(
+    val service: String,
+    @SerialName("opened_at") val openedAt: String,
+    @SerialName("recovered_at") val recoveredAt: String? = null,
+)
 
 @Serializable
 data class MonitoredService(val up: Boolean, val alert: ServiceAlert? = null)

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Server;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Mobile\ManagementScope;
+use App\Services\PlatformBrowserSession;
 use App\Services\RememberedMfaDevice;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -86,6 +88,89 @@ class OperationsController extends Controller
         ];
     }
 
+    private function activeSessions(User $owner, int $idle): Builder
+    {
+        return DB::table('platform_browser_sessions')->where('user_id', $owner->id)
+            ->where('generation', $owner->mfa_generation)->whereNull('revoked_at')
+            ->where('last_seen_at', '>', now()->subMinutes($idle))
+            ->latest('last_seen_at')->orderBy('id')->limit(21);
+    }
+
+    private function sessionRef(User $owner, string $id): string
+    {
+        // Stable during normal browser activity, scoped to one owner and one paired phone.
+        return hash_hmac('sha256', json_encode([
+            'end-session', $owner->id, $owner->currentAccessToken()->getKey(), $id,
+        ], JSON_THROW_ON_ERROR), config('app.key'));
+    }
+
+    private function browserSessions(User $owner): array
+    {
+        abort_unless($owner->tokenHasExplicitAbility(ManagementScope::OWNER_SESSIONS), 403);
+        $idle = PlatformBrowserSession::idleMinutes();
+        $rows = $this->activeSessions($owner, $idle)->get(['id', 'device', 'last_seen_at']);
+
+        return [
+            'idle_minutes' => $idle,
+            'more' => $rows->count() > 20,
+            'items' => $rows->take(20)->map(function ($row) use ($owner) {
+                // Only emit fixed labels. User-Agent is client supplied and can contain arbitrary text.
+                $device = strtolower($row->device);
+                $browser = match (true) {
+                    str_contains($device, 'edg/') || str_contains($device, 'edga/') || str_contains($device, 'edgios/') => 'Edge',
+                    str_contains($device, 'opr/') => 'Opera',
+                    str_contains($device, 'firefox/') || str_contains($device, 'fxios/') => 'Firefox',
+                    str_contains($device, 'chrome/') || str_contains($device, 'crios/') => 'Chrome',
+                    str_contains($device, 'safari/') => 'Safari',
+                    default => null,
+                };
+                $os = match (true) {
+                    str_contains($device, 'android') => 'Android',
+                    str_contains($device, 'iphone') || str_contains($device, 'ipad') => 'iOS',
+                    str_contains($device, 'windows') => 'Windows',
+                    str_contains($device, 'macintosh') => 'macOS',
+                    str_contains($device, 'linux') => 'Linux',
+                    default => null,
+                };
+
+                return [
+                    'ref' => $this->sessionRef($owner, $row->id),
+                    'device' => implode(' · ', array_filter([$browser, $os])),
+                    'seen' => \Illuminate\Support\Carbon::parse($row->last_seen_at)->timestamp,
+                ];
+            })->values()->all(),
+        ];
+    }
+
+    private function lockedMobileOwner(User $owner): User
+    {
+        $current = User::query()->lockForUpdate()->findOrFail($owner->id);
+        $token = $current->tokens()->whereKey($owner->currentAccessToken()->getKey())
+            ->where('expires_at', '>', now())->lockForUpdate()->first();
+        abort_unless($current->active && $current->isSystemOwner() && $token
+            && $token->abilities === ManagementScope::consoleAbilities($current), 403);
+
+        return $current->withAccessToken($token);
+    }
+
+    public function mobileEndSession(Request $request): JsonResponse
+    {
+        $owner = $this->mobileOwner($request);
+        abort_unless($owner->tokenHasExplicitAbility(ManagementScope::OWNER_SESSIONS), 403);
+        abort_unless($request->isJson() && !$request->query->count() && array_keys($request->all()) === ['ref'], 422);
+        $input = $request->validate(['ref' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D']]);
+        DB::transaction(function () use ($request, $owner, $input) {
+            $current = $this->lockedMobileOwner($owner);
+            $idle = PlatformBrowserSession::idleMinutes();
+            $session = $this->activeSessions($current, $idle)->lockForUpdate()->get(['id'])->take(20)
+                ->first(fn ($row) => hash_equals($this->sessionRef($current, $row->id), $input['ref']));
+            abort_unless($session, 409);
+            PlatformBrowserSession::revoke($request, $current, $session->id);
+        });
+
+        return response()->json(['revoked' => true])->header('Cache-Control', 'private, no-store');
+    }
+
     public function mobileOverview(Request $request): JsonResponse
     {
         $owner = $this->mobileOwner($request);
@@ -96,6 +181,7 @@ class OperationsController extends Controller
             'maintenance' => $report['maintenance'],
             'access_until' => $owner->currentAccessToken()->expires_at?->timestamp,
             'browsers' => $this->browserTrust($owner),
+            'sessions' => $this->browserSessions($owner),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -112,11 +198,8 @@ class OperationsController extends Controller
         $owner = $this->mobileOwner($request);
         $input = $request->validate(['revision' => ['required', 'string', 'size:64']]);
         DB::transaction(function () use ($request, $owner, $input) {
-            $current = User::query()->lockForUpdate()->findOrFail($owner->id);
-            $token = $current->tokens()->whereKey($owner->currentAccessToken()->getKey())
-                ->where('expires_at', '>', now())->lockForUpdate()->first();
-            abort_unless($current->isSystemOwner() && $token && $token->abilities === ManagementScope::consoleAbilities($current), 403);
-            $trust = $this->browserTrust($current->withAccessToken($token));
+            $current = $this->lockedMobileOwner($owner);
+            $trust = $this->browserTrust($current);
             abort_unless($trust['count'] > 0 && hash_equals($trust['revision'], $input['revision']), 409);
             RememberedMfaDevice::revokeTrust($request, $current);
         });

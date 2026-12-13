@@ -13,6 +13,21 @@ data class OwnerOverview(
     val maintenance: Boolean,
     @SerialName("access_until") val accessUntil: Long?,
     val browsers: BrowserTrust,
+    val sessions: BrowserSessions? = null,
+)
+
+@Serializable
+data class BrowserSessions(
+    @SerialName("idle_minutes") val idleMinutes: Int,
+    val more: Boolean,
+    val items: List<WebSession>,
+)
+
+@Serializable
+data class WebSession(
+    val ref: String,
+    val device: String,
+    val seen: Long,
 )
 
 @Serializable
@@ -21,6 +36,9 @@ data class BrowserTrust(
     @SerialName("next_expiry") val nextExpiry: Long?,
     val revision: String,
 )
+
+@Serializable
+data class SessionSelection(val ref: String)
 
 @Serializable
 data class TrustConfirmation(val revision: String)
@@ -37,6 +55,9 @@ interface OwnerApiService {
 
     @POST("api/mobile/v1/owner/quick-check")
     suspend fun quickCheck(): QuickReport
+
+    @POST("api/mobile/v1/owner/end-session")
+    suspend fun endSession(@Body selection: SessionSelection): DeviceRevocation
 
     @POST("api/mobile/v1/owner/forget-browsers")
     suspend fun forgetBrowsers(@Body confirmation: TrustConfirmation): DeviceRevocation

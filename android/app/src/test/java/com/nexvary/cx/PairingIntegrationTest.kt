@@ -6,6 +6,7 @@ import com.nexvary.cx.data.PairingClient
 import com.nexvary.cx.data.PairingException
 import com.nexvary.cx.data.SipCredentials
 import com.nexvary.cx.data.TrustConfirmation
+import com.nexvary.cx.data.SessionSelection
 import com.nexvary.cx.di.NetworkModule
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -249,13 +250,23 @@ class PairingIntegrationTest {
         val api = NetworkModule.provideOwnerApiService(NetworkModule.provideRetrofit(client, json), client)
         serverA.enqueue(MockResponse().setBody("""
             {"installed":null,"channel":"development","maintenance":false,"access_until":1800000000,
-            "browsers":{"count":2,"next_expiry":null,"revision":"synthetic-snapshot"}}
+            "browsers":{"count":2,"next_expiry":null,"revision":"synthetic-snapshot"},
+            "sessions":{"idle_minutes":60,"more":false,
+                "items":[{"ref":"opaque-ref","device":"Firefox","seen":1800000000}]}}
         """.trimIndent()))
         val overview = api.overview()
         assertEquals(2, overview.browsers.count)
         val read = serverA.takeRequest()
         assertEquals("/api/mobile/v1/owner/overview", read.path)
         assertEquals("Bearer synthetic-owner", read.getHeader("Authorization"))
+        val session = requireNotNull(overview.sessions).items.single()
+        assertEquals("Firefox", session.device)
+        serverA.enqueue(MockResponse().setBody("""{"revoked":true}"""))
+        assertTrue(api.endSession(SessionSelection(session.ref)).revoked)
+        val end = serverA.takeRequest()
+        assertEquals("POST", end.method)
+        assertEquals("/api/mobile/v1/owner/end-session", end.path)
+        assertEquals("""{"ref":"opaque-ref"}""", end.body.readUtf8())
         serverA.enqueue(MockResponse().setBody("""
             {"preset":"quick","checks":[{"id":"network-baseline","status":"unavailable",
             "severity":"Unknown","evidence":{"tcpListenerCount":null}}]}

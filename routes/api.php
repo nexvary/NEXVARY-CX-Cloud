@@ -67,6 +67,7 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     ])->controller(\App\Http\Controllers\Server\OperationsController::class)->group(function () {
         Route::get('/overview', 'mobileOverview')->name('overview');
         Route::post('/quick-check', 'mobileQuickCheck')->name('quick');
+        Route::post('/end-session', 'mobileEndSession')->name('end-session');
         Route::post('/forget-browsers', 'mobileForgetBrowsers')->name('forget');
     });
 

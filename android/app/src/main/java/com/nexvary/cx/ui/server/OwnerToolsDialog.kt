@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -22,6 +24,8 @@ import com.nexvary.cx.data.OwnerApiService
 import com.nexvary.cx.data.OwnerCheck
 import com.nexvary.cx.data.OwnerOverview
 import com.nexvary.cx.data.TrustConfirmation
+import com.nexvary.cx.data.SessionSelection
+import com.nexvary.cx.data.WebSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -34,13 +38,16 @@ import javax.inject.Inject
 class OwnerToolsViewModel @Inject constructor(private val api: OwnerApiService) : ViewModel() {
     suspend fun overview() = api.overview()
     suspend fun checkServer() = api.quickCheck().checks
+    suspend fun endSession(session: WebSession) {
+        check(api.endSession(SessionSelection(session.ref)).revoked)
+    }
     suspend fun forget(snapshot: OwnerOverview) {
         check(api.forgetBrowsers(TrustConfirmation(snapshot.browsers.revision)).revoked)
     }
 }
 
 private fun localDate(seconds: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(seconds * 1000L))
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(seconds * 1000L))
 
 @Composable
 private fun CheckResult(check: OwnerCheck) {
@@ -72,14 +79,16 @@ fun OwnerToolsDialog(
     var checks by remember { mutableStateOf(emptyList<OwnerCheck>()) }
     var busy by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
-    var revoked by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<WebSession?>(null) }
+    var feedback by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     fun submit(action: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
         confirming = false
-        revoked = false
+        selected = null
+        feedback = null
         checks = emptyList()
         scope.launch {
             try {
@@ -102,6 +111,33 @@ fun OwnerToolsDialog(
     fun refresh() = submit { overview = viewModel.overview() }
     LaunchedEffect(Unit) { refresh() }
     val current = overview
+    val target = selected
+    if (target != null && current != null) {
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(stringResource(R.string.owner_end_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SessionDetail(target)
+                    Text(stringResource(R.string.owner_end_info))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    submit {
+                        overview = null
+                        viewModel.endSession(target)
+                        feedback = R.string.owner_ended
+                        overview = viewModel.overview()
+                    }
+                }) { Text(stringResource(R.string.owner_end_confirm), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { selected = null }) { Text(stringResource(R.string.server_ui_cancel)) }
+            },
+        )
+        return
+    }
     if (confirming && current != null) {
         AlertDialog(
             onDismissRequest = { confirming = false },
@@ -112,7 +148,7 @@ fun OwnerToolsDialog(
                     submit {
                         overview = null
                         viewModel.forget(current)
-                        revoked = true
+                        feedback = R.string.owner_done
                         overview = viewModel.overview()
                     }
                 }) { Text(stringResource(R.string.owner_confirm), color = MaterialTheme.colorScheme.error) }
@@ -130,7 +166,7 @@ fun OwnerToolsDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (busy) ManagementLoading()
-                if (revoked) ManagementFeedback(stringResource(R.string.owner_done))
+                feedback?.let { ManagementFeedback(stringResource(it)) }
                 error?.let { ManagementFeedback(stringResource(it), isError = true) }
                 if (current != null) {
                     Text(stringResource(R.string.owner_build, current.installed?.take(12) ?: stringResource(R.string.owner_unknown)))
@@ -150,6 +186,23 @@ fun OwnerToolsDialog(
                             Text(stringResource(R.string.owner_forget))
                         }
                     }
+                    current.sessions?.let { sessions ->
+                        Text(stringResource(R.string.owner_sessions), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.owner_idle, sessions.idleMinutes))
+                        if (sessions.more) Text(stringResource(R.string.owner_limit_sessions))
+                        if (sessions.items.isEmpty()) Text(stringResource(R.string.owner_no_sessions))
+                        sessions.items.forEach { item ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SessionDetail(item)
+                                    OutlinedButton(
+                                        onClick = { selected = item }, enabled = !busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text(stringResource(R.string.owner_end)) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -160,4 +213,11 @@ fun OwnerToolsDialog(
             TextButton(onClick = onClose) { Text(stringResource(R.string.server_ui_close)) }
         },
     )
+}
+
+@Composable
+private fun SessionDetail(item: WebSession) {
+    val unknown = stringResource(R.string.owner_other_browser)
+    Text(item.device.ifBlank { unknown }, style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.owner_seen, localDate(item.seen)))
 }

@@ -344,19 +344,16 @@ fun ServerScreen(
                     if (monitoring.stale) Text(stringResource(R.string.monitoring_stale))
                     monitoring.services.forEach { (service, status) ->
                         if (service != "postgresql" && service != "freeswitch") {
-                            ServiceStatusRow(service, if (monitoring.stale) "unknown" else if (status.up) "up" else "down")
+                            ServiceStatusRow(serviceLabel(service), if (monitoring.stale) "unknown" else if (status.up) "up" else "down")
                         }
                         status.alert?.let { alert ->
                             val at = alert.recoveredAt ?: alert.openedAt
                             val message = if (alert.recoveredAt == null) R.string.monitoring_outage else R.string.monitoring_recovery
-                            val name = when (service) {
-                                "postgresql" -> "PostgreSQL"
-                                "redis" -> "Redis"
-                                "freeswitch" -> "FreeSWITCH ESL"
-                                else -> service
-                            }
-                            Text(stringResource(message, name, at))
+                            Text(stringResource(message, serviceLabel(service), localEventTime(at)), color = NxSilver)
                         }
+                    }
+                    if (s.status.capabilities.platformDiagnostics) {
+                        IncidentHistory(monitoring)
                     }
                 }
             }
