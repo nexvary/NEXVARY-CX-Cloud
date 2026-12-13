@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -67,7 +66,6 @@ fun ServerScreen(
         )
     }
 
-    var showSipSetup by remember { mutableStateOf(false) }
     val pairedCredentials = credentials
     var showOwner by remember(pairedCredentials) { mutableStateOf(false) }
     if (showOwner && pairedCredentials != null && capabilities?.ownerTools == true) {
@@ -79,36 +77,6 @@ fun ServerScreen(
             },
         )
     }
-    if (showSipSetup && pairedCredentials != null) {
-        var host by remember { mutableStateOf(pairedCredentials.sipHost) }
-        var port by remember { mutableStateOf(pairedCredentials.sipPort.toString()) }
-        var extension by remember { mutableStateOf(pairedCredentials.extension) }
-        var password by remember { mutableStateOf("") }
-        var error by remember { mutableStateOf<Int?>(null) }
-
-        AlertDialog(
-            onDismissRequest = { showSipSetup = false },
-            title = { Text(stringResource(R.string.server_ui_account)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.server_ui_host)) }, singleLine = true)
-                    OutlinedTextField(port, { port = it }, label = { Text(stringResource(R.string.server_ui_tls_port)) }, singleLine = true)
-                    OutlinedTextField(extension, { extension = it }, label = { Text(stringResource(R.string.server_ui_extension)) }, singleLine = true)
-                    OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.server_ui_password)) },
-                        singleLine = true, visualTransformation = PasswordVisualTransformation())
-                    error?.let { Text(stringResource(it), color = NxError) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    error = viewModel.saveSipAccount(host, port, extension, password)
-                    if (error == null) showSipSetup = false
-                }) { Text(stringResource(R.string.server_ui_save_register)) }
-            },
-            dismissButton = { TextButton(onClick = { showSipSetup = false }) { Text(stringResource(R.string.server_ui_cancel)) } },
-        )
-    }
-
     val context = LocalContext.current
     var showLicenses by remember { mutableStateOf(false) }
     if (showLicenses) LicenseNoticesDialog(onClose = { showLicenses = false })
@@ -268,7 +236,7 @@ fun ServerScreen(
             title = stringResource(R.string.server_ui_registration),
             value = when {
                 sipState.registered -> stringResource(R.string.server_ui_registered)
-                credentials?.extension.isNullOrBlank() -> stringResource(R.string.server_ui_missing_extension)
+                sipState.extension.isBlank() -> stringResource(R.string.server_ui_missing_extension)
                 else -> stringResource(R.string.server_ui_not_registered)
             },
             badgeColor = NxGreen,
@@ -281,18 +249,12 @@ fun ServerScreen(
             icon = Icons.Default.Phone,
             iconTint = if (sipState.registered) NxGreen else NxSilver,
             title = stringResource(R.string.server_ui_extension),
-            value = credentials?.extension?.takeIf { it.isNotBlank() } ?: stringResource(R.string.server_ui_not_configured),
+            value = sipState.extension.takeIf { it.isNotBlank() } ?: stringResource(R.string.server_ui_not_configured),
             badgeText = if (sipState.registered) stringResource(R.string.server_ui_registered) else null,
             badgeColor = NxGreen,
         )
 
         Spacer(Modifier.height(24.dp))
-
-        if (pairedCredentials != null) {
-            OutlinedButton(onClick = { showSipSetup = true }, enabled = !sipState.inCall,
-                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.server_ui_account)) }
-            Spacer(Modifier.height(12.dp))
-        }
 
         // QR Pairing button
         Button(

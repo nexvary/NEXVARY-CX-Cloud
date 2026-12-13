@@ -3,6 +3,7 @@
 return [
     // ── Installation State ────────────────────────────────────────────────
     'installed' => env('NEXVARY_INSTALLED', false),
+    'phone_tenant' => env('NEXVARY_PHONE_TENANT_ID'),
     'verify_email' => env('NEXVARY_VERIFY_EMAIL', false),
     'developer_contact_email' => env('NEXVARY_DEVELOPER_CONTACT_EMAIL'),
     'native_owner_setup' => env('NEXVARY_NATIVE_OWNER_SETUP', false),

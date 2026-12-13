@@ -37,39 +37,44 @@ class LinphoneSipEngine @Inject constructor(
             state: RegistrationState?,
             message: String,
         ) {
+            if (core.defaultAccount != account) return
             _state.value = _state.value.copy(
                 registered = state == RegistrationState.Ok,
             )
         }
 
         override fun onCallStateChanged(core: Core, call: Call, state: Call.State?, message: String) {
+            if (currentCall != null && call != currentCall) return
             when (state) {
                 Call.State.Connected, Call.State.StreamsRunning -> {
                     currentCall = call
                     _state.value = _state.value.copy(
-                        inCall = true,
+                        inCall = true, incoming = false, video = call.currentParams.isVideoEnabled,
                         callNumber = call.remoteAddress?.username ?: "",
                     )
-                    startService()
+                    runCatching { startService() }
                 }
                 Call.State.End, Call.State.Released, Call.State.Error -> {
+                    if (call != currentCall) return
                     currentCall = null
+                    core.setVideoCaptureEnabled(false)
+                    core.setNativeVideoWindowId(null)
                     _state.value = _state.value.copy(
-                        inCall = false,
+                        inCall = false, incoming = false, video = false, offeredVideo = false, hideMyNumber = false,
                         callNumber = "",
                         durationSeconds = 0L,
                         muted = false,
                         speakerOn = false,
                     )
-                    stopService()
+                    runCatching { stopService() }
                 }
                 Call.State.IncomingReceived -> {
                     currentCall = call
                     _state.value = _state.value.copy(
-                        inCall = true,
+                        inCall = true, incoming = true, offeredVideo = call.remoteParams?.isVideoEnabled == true,
                         callNumber = call.remoteAddress?.username ?: "",
                     )
-                    startService()
+
                 }
                 else -> Unit
             }
@@ -99,24 +104,27 @@ class LinphoneSipEngine @Inject constructor(
 
     override fun configure(config: SipConfig) {
         val c = ensureCore()
-        _state.value = _state.value.copy(registered = false)
+        check(!_state.value.inCall)
+        _state.value = SipState(extension = config.extension)
         c.clearAccounts()
         c.clearAllAuthInfo()
 
         val factory = Factory.instance()
         val host = extractHost(config.serverUrl)
 
-        val identity = factory.createAddress("sip:${config.extension}@$host")
+        val realm = config.realm ?: host
+        val identity = factory.createAddress("sip:${config.extension}@$realm")
         val serverAddr = factory.createAddress("sip:$host:${config.port};transport=tls")
 
         val authInfo = factory.createAuthInfo(
-            config.extension, null, config.password, null, null, host,
+            config.extension, null, config.password, null, null, realm,
         )
         c.addAuthInfo(authInfo)
 
         val params = c.createAccountParams()
         params.setIdentityAddress(identity)
         params.setServerAddress(serverAddr)
+        if (config.realm != null) check(params.setRoutesAddresses(arrayOf(checkNotNull(serverAddr))) == 0)
         params.setRegisterEnabled(true)
         params.setPublishEnabled(false)
 
@@ -131,21 +139,42 @@ class LinphoneSipEngine @Inject constructor(
         if (c.globalState != GlobalState.On) c.start()
     }
 
-    override fun makeCall(number: String, hideNumber: Boolean) {
-        val c = core ?: return
-        val address = c.interpretUrl(number) ?: return
-        val params = c.createCallParams(null) ?: return
+    override fun makeCall(number: String, hideNumber: Boolean) = callPeer(number, false, hideNumber)
+
+    override fun callPeer(number: String, video: Boolean, privateId: Boolean) {
+        val c = checkNotNull(core)
+        check(state.value.registered && !state.value.inCall)
+        val realm = checkNotNull(c.defaultAccount?.params?.identityAddress?.domain)
+        require(number.matches(Regex("[0-9]{1,20}|[+][1-9][0-9]{6,14}")))
+        val address = checkNotNull(Factory.instance().createAddress("sip:$number@$realm"))
+        val params = checkNotNull(c.createCallParams(null))
         params.mediaEncryption = MediaEncryption.SRTP
-        if (hideNumber) params.privacy = Privacy.Id.toInt()
-        _state.value = _state.value.copy(hideMyNumber = hideNumber)
-        c.inviteAddressWithParams(address, params)
+        if (privateId) params.privacy = Privacy.Id.toInt()
+        c.setVideoDisplayEnabled(video)
+        c.setVideoCaptureEnabled(video)
+        params.setVideoEnabled(video)
+        val call = c.inviteAddressWithParams(address, params)
+        if (call == null) {
+            c.setVideoCaptureEnabled(false)
+            error("Call rejected")
+        }
+        currentCall = call
+        _state.value = _state.value.copy(inCall = true, video = video, callNumber = number, hideMyNumber = privateId)
     }
 
-    override fun answer() {
+    override fun videoSurface(surface: Any?) { core?.setNativeVideoWindowId(surface) }
+    override fun digit(value: Char) { currentCall?.sendDtmf(value) }
+    override fun answer() = accept(false)
+    override fun accept(video: Boolean) {
         val call = currentCall ?: return
-        val params = core?.createCallParams(call) ?: return
+        val c = core ?: return
+        val params = c.createCallParams(call) ?: return
+        val allowed = video && state.value.offeredVideo
+        c.setVideoDisplayEnabled(allowed)
+        c.setVideoCaptureEnabled(allowed)
+        params.setVideoEnabled(allowed)
         params.mediaEncryption = MediaEncryption.SRTP
-        call.acceptWithParams(params)
+        if (call.acceptWithParams(params) != 0) c.setVideoCaptureEnabled(false)
     }
 
     override fun hangUp() {

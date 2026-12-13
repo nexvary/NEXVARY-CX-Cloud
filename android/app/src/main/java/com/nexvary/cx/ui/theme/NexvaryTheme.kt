@@ -39,3 +39,23 @@ fun NexvaryTheme(content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+
+@Composable
+fun PhoneTheme(mode: Int, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        1 -> false
+        2 -> true
+        else -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
+    val colors = if (dark) NexvaryColorScheme.copy(
+        primary = Color(0xFF6BDDD4), background = Color(0xFF0B1524), surface = Color(0xFF122033),
+        surfaceVariant = Color(0xFF1C3048), onSurface = Color(0xFFE5F1FF),
+        onBackground = Color(0xFFE5F1FF), onSurfaceVariant = Color(0xFFB5CCE3)
+    ) else androidx.compose.material3.lightColorScheme(
+        primary = Color(0xFF00665F), background = Color(0xFFF3F7FB), surface = Color.White,
+        surfaceVariant = Color(0xFFE0EEF7), onSurface = Color(0xFF11283D),
+        onBackground = Color(0xFF11283D), onSurfaceVariant = Color(0xFF455F75)
+    )
+    MaterialTheme(colorScheme = colors, content = content)
+}

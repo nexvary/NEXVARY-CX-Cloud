@@ -1,206 +1,103 @@
 package com.nexvary.cx.ui.dialer
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backspace
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
-import com.nexvary.cx.ui.theme.*
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import com.nexvary.cx.phone.*
 
-private val KEYPAD = listOf(
-    listOf('1', '2', '3'),
-    listOf('4', '5', '6'),
-    listOf('7', '8', '9'),
-    listOf('*', '0', '#'),
-)
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DialerScreen(
-    onCallStarted: () -> Unit,
-    onServerTap: () -> Unit,
-    viewModel: DialerViewModel = hiltViewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsState()
-    val sipState by viewModel.sipState.collectAsState()
-
-    LaunchedEffect(sipState.inCall) {
-        if (sipState.inCall) onCallStarted()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NxBg)
-            .systemBarsPadding()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            text = "لوحة الاتصال",
-            color = NxSilver,
-            fontSize = 20.sp,
-            fontFamily = FontFamily.Default,
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        // Number display
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(NxBgCard, RoundedCornerShape(16.dp))
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = uiState.dialedNumber.ifEmpty { " " },
-                color = Color.White,
-                fontSize = 28.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-            )
-            if (uiState.dialedNumber.isNotEmpty()) {
-                IconButton(onClick = { viewModel.backspace() }) {
-                    Icon(Icons.Default.Backspace, contentDescription = "مسح", tint = NxSilver)
+fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
+    var external by remember { mutableStateOf(false) }
+    var value by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    var privateId by remember { mutableStateOf(false) }
+    val call = callControl(model, me)
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick = { menu = true }) {
+                    Text(tr("من","From") + "  " + me.number + " · " + me.grant.name, maxLines = 1)
+                    Icon(Icons.Default.ArrowDropDown, null)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    model.accounts.forEach { line ->
+                        DropdownMenuItem(text = { Text(line.number + " · " + line.grant.name) },
+                            onClick = { menu = false; model.choose(line) })
+                    }
+                    DropdownMenuItem(text = { Text(tr("إضافة خط","Add line")) }, onClick = { menu = false; add() })
                 }
             }
+            IconButton(onClick = { add() }) { Icon(Icons.Default.Add, tr("إضافة خط","Add line")) }
         }
-
-        uiState.errorMessage?.let { err ->
-            Spacer(Modifier.height(8.dp))
-            Text(err, color = NxError, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(tr("اتصال داخلي","Internal"),tr("اتصال خارجي","External")).forEachIndexed { i, title ->
+                val tone = if (i == 0) Color(0xFF078375) else Color(0xFF2167CA)
+                val selected = external == (i == 1)
+                Button({
+                    if (!selected) { external = !external; value = ""; privateId = false }
+                }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selected) tone else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(title) }
+            }
         }
-
-        Spacer(Modifier.height(20.dp))
-
-        // Keypad
-        KEYPAD.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                row.forEach { digit ->
-                    KeypadButton(digit) { viewModel.appendDigit(it) }
+        if (!external) {
+            LineList(model, me, chat, call)
+        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tr("اكتب الرقم مع مفتاح الدولة لمراجعة البوابة قبل الاتصال","Enter a country code and number to review the gateway"))
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                OutlinedTextField(value, { raw ->
+                    val normalized = normalizeNumber(raw).filterNot { it in " -()" }
+                    if (normalized.matches(Regex("[+]?[0-9]{0,15}"))) value = normalized
+                }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("+ …") },
+                    trailingIcon = { IconButton({ value = value.dropLast(1) }) {
+                        Icon(Icons.Default.Backspace, tr("حذف","Delete"))
+                    } }, textStyle = MaterialTheme.typography.headlineSmall)
+                val digits = listOf("1","2","3","4","5","6","7","8","9","+","0","⌫")
+                val hints = listOf("","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ","","+","")
+                digits.chunked(3).forEachIndexed { row, keys ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        keys.forEachIndexed { col, symbol ->
+                            Box(Modifier.weight(1f).height(62.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+                                .combinedClickable(onLongClick = {
+                                    if (symbol == "⌫") value = ""
+                                    if (symbol == "0" && !value.startsWith('+')) value = "+$value"
+                                }, onClick = {
+                                    when (symbol) {
+                                        "⌫" -> value = value.dropLast(1)
+                                        "+" -> if (!value.startsWith('+')) value = "+$value"
+                                        else -> if (value.removePrefix("+").length < 15) value += symbol
+                                    }
+                                }), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(symbol, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                                    val hint = hints[3*row+col]
+                                    if (hint.isNotEmpty()) Text(hint, fontSize = 10.sp, letterSpacing = 2.sp, lineHeight = 12.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // Hide My Number toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(NxBgCard, RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Default.VisibilityOff,
-                contentDescription = null,
-                tint = if (uiState.hideMyNumber) NxPink else NxSilver,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = "إخفاء رقمي",
-                color = if (uiState.hideMyNumber) NxPink else NxSilver,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = uiState.hideMyNumber,
-                onCheckedChange = { viewModel.toggleHideNumber() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = NxPink,
-                    uncheckedTrackColor = NxBgElevated,
-                ),
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        // Call button
-        Button(
-            onClick = { viewModel.dial() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NxBlue),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Icon(Icons.Default.Call, contentDescription = null, tint = Color.White)
-            Spacer(Modifier.width(8.dp))
-            Text("اتصال", color = Color.White, fontSize = 16.sp)
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // Bottom tab bar
-        BottomTabBar(selectedTab = 1, onServerTap = onServerTap)
-
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun KeypadButton(digit: Char, onClick: (Char) -> Unit) {
-    Surface(
-        onClick = { onClick(digit) },
-        modifier = Modifier.size(72.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = NxBgCard,
-        tonalElevation = 2.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = digit.toString(),
-                color = Color.White,
-                fontSize = 22.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-    }
-}
-
-@Composable
-fun BottomTabBar(selectedTab: Int, onServerTap: () -> Unit) {
-    val tabs = listOf("السجل", "الاتصال", "الخادم")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(NxBgCard, RoundedCornerShape(16.dp))
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        tabs.forEachIndexed { index, label ->
-            val isSelected = index == selectedTab
-            TextButton(onClick = { if (index == 2) onServerTap() }) {
-                Text(
-                    text = label,
-                    color = if (isSelected) NxGreen else NxSilver,
-                    fontSize = 14.sp,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("طلب إخفاء الرقم","Request caller ID privacy"), Modifier.weight(1f))
+                Switch(privateId, { privateId = it })
+            }
+            Button(onClick = { call(value, true, false, privateId) }, enabled = validNumber(value, true),
+                modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2167CA), contentColor = Color.White)) {
+                Icon(Icons.Default.Call, null)
+                Text(tr(" مراجعة الاتصال"," Review call"))
             }
         }
     }

@@ -66,3 +66,30 @@ The isolated PostgreSQL suite passed 680 tests and 9,288 assertions.
 Three managed PBX fixture cases were skipped. Android CI covers a synthetic
 HTTPS service, cancel and confirm paths, and filtering with a stale sample.
 Production deployment and physical phone checks remain separate.
+
+## 2026-12-13 · Private client preview
+
+Based on b8f3c55. The private dialer uses the Nexvary HTTPS origin and SIP
+TLS port 5061. It requires a native installation, a migrated database, GD,
+a persistent private cache, HTTPS, and an explicit NEXVARY_PHONE_TENANT_ID
+matching the intended active organization UUID. Unset keeps phone API off.
+The app obtains the internal SIP realm after extension authentication. Use
+a synthetic lab tenant and test SRTP, video codecs and NAT before field use.
+The previous QR grant is separate and never accepted as a phone session.
+
+Only explicitly signed-in lines are selectable. Directory results reflect
+registration snapshots, not guaranteed reachability. The external preview
+is advisory. The switch makes the actual routing and admission decision.
+The private login replaces manual SIP setup in this build. Keep existing
+clients until the matching server has passed staged acceptance.
+
+One-to-one chat polls while open. Text and normalized JPEGs are encrypted
+at rest with the application key. This is not end-to-end encryption.
+Treat a line as a shared inbox. Do not recycle it across people without
+a reviewed retention and deletion policy. The fax tab uses authenticated
+web inbox and outbox pages, not direct native fax grants. No TURN deployment,
+group calling, background push, carrier qualification or production changes.
+
+The isolated PHP/PostgreSQL run passed 684 tests and 9354 assertions with
+three existing field skips. Android build and emulator results must be
+tracked on the exact pushed commit. Do not distribute a production APK.

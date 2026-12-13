@@ -233,3 +233,15 @@ Route::prefix('v1/verify/email/{tenant}')->whereUuid('tenant')->middleware(['ins
         Route::post('/challenges', [\App\Http\Controllers\API\VerifyEmailController::class, 'issue'])->name('verify.email.issue');
         Route::post('/confirm', [\App\Http\Controllers\API\VerifyEmailController::class, 'confirm'])->name('verify.email.confirm');
     });
+
+// A phone session only identifies an extension. It is never a Sanctum or admin token.
+Route::prefix('mobile/v1/phone')->middleware(['installed', RequireLocalPbx::class])
+    ->controller(\App\Http\Controllers\API\PhoneController::class)->group(function () {
+        Route::post('login', 'login')->middleware('throttle:10,1,phone-login:');
+        Route::post('logout', 'logout')->middleware('throttle:30,1,phone-exit:');
+        Route::get('directory', 'phoneDirectory')->middleware('throttle:60,1,phone-list:');
+        Route::post('preview', 'preview')->middleware('throttle:60,1,phone-preview:');
+        Route::get('chat/{peer}', 'history')->whereUuid('peer')->middleware('throttle:120,1,phone-read:');
+        Route::post('chat/{peer}', 'send')->whereUuid('peer')->middleware('throttle:30,1,phone-send:');
+        Route::get('photo/{message}', 'photo')->whereNumber('message')->middleware('throttle:100,1,phone-image:');
+    });

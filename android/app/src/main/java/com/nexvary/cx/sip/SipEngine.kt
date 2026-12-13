@@ -8,6 +8,7 @@ data class SipConfig(
     val extension: String,
     val password: String,
     val port: Int = 5061,
+    val realm: String? = null,
 )
 
 fun SipCredentials.toSipConfig(): SipConfig? {
@@ -19,6 +20,9 @@ fun SipCredentials.toSipConfig(): SipConfig? {
 
 data class SipState(
     val registered: Boolean = false,
+    val incoming: Boolean = false,
+    val video: Boolean = false,
+    val offeredVideo: Boolean = false,
     val extension: String = "",
     val inCall: Boolean = false,
     val callNumber: String = "",
@@ -34,6 +38,13 @@ interface SipEngine {
     /** Clear all accounts and authentication state without touching call state. */
     fun reset()
     fun makeCall(number: String, hideNumber: Boolean = false)
+    fun callPeer(number: String, video: Boolean, privateId: Boolean) {
+        check(!video)
+        makeCall(number, privateId)
+    }
+    fun videoSurface(surface: Any?) {}
+    fun accept(video: Boolean) { check(!video); answer() }
+    fun digit(value: Char) {}
     fun answer()
     fun hangUp()
     fun mute(muted: Boolean)

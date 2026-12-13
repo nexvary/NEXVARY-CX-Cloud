@@ -4,8 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.nexvary.cx.ui.call.ActiveCallScreen
-import com.nexvary.cx.ui.dialer.DialerScreen
+import com.nexvary.cx.phone.CxRoot
+import com.nexvary.cx.phone.PhoneShell
 import com.nexvary.cx.ui.server.BillingScreen
 import com.nexvary.cx.ui.server.CallFlowsScreen
 import com.nexvary.cx.ui.server.CrmContactsScreen
@@ -23,8 +23,7 @@ import com.nexvary.cx.ui.server.SmsInboxScreen
 import com.nexvary.cx.ui.server.VoicemailScreen
 
 sealed class Route(val path: String) {
-    object Dialer : Route("dialer")
-    object ActiveCall : Route("active_call")
+    object Home : Route("home")
     object Server : Route("server")
     object Extensions : Route("extensions")
     object Gateways : Route("gateways")
@@ -44,80 +43,73 @@ sealed class Route(val path: String) {
 
 @Composable
 fun NavGraph() {
-    val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = Route.Dialer.path) {
-        composable(Route.Dialer.path) {
-            DialerScreen(
-                onCallStarted = { navController.navigate(Route.ActiveCall.path) },
-                onServerTap = { navController.navigate(Route.Server.path) },
-            )
-        }
-        composable(Route.ActiveCall.path) {
-            ActiveCallScreen(
-                onCallEnded = { navController.popBackStack() },
-                onDialpadTap = { /* handled inline */ },
-            )
-        }
-        composable(Route.Server.path) {
-            ServerScreen(
-                onBack = { navController.popBackStack() },
-                onExtensions = { navController.navigate(Route.Extensions.path) },
-                onGateways = { navController.navigate(Route.Gateways.path) },
-                onOrganizations = { navController.navigate(Route.Organizations.path) },
-                onRingGroups = { navController.navigate(Route.RingGroups.path) },
-                onIvr = { navController.navigate(Route.Ivr.path) },
-                onSipProfiles = { navController.navigate(Route.SipProfiles.path) },
-                onPhoneProvisioning = { navController.navigate(Route.PhoneProvisioning.path) },
-                onOperator = { navController.navigate(Route.Operator.path) },
-                onRecordings = { navController.navigate(Route.Recordings.path) },
-                onSmsInbox = { navController.navigate(Route.SmsInbox.path) },
-                onVoicemail = { navController.navigate(Route.Voicemail.path) },
-                onCallFlows = { navController.navigate(Route.CallFlows.path) },
-                onBilling = { navController.navigate(Route.Billing.path) },
-                onCrmContacts = { navController.navigate(Route.CrmContacts.path) },
-            )
-        }
-        composable(Route.Gateways.path) {
-            GatewaysScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Organizations.path) {
-            OrganizationsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.RingGroups.path) {
-            RingGroupsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Ivr.path) {
-            IvrScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.SipProfiles.path) {
-            SipProfilesScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.PhoneProvisioning.path) {
-            PhoneProvisioningScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Operator.path) {
-            OperatorScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Recordings.path) {
-            RecordingsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.SmsInbox.path) {
-            SmsInboxScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Voicemail.path) {
-            VoicemailScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.CallFlows.path) {
-            CallFlowsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Billing.path) {
-            BillingScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.CrmContacts.path) {
-            CrmContactsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Route.Extensions.path) {
-            ExtensionsScreen(onBack = { navController.popBackStack() })
+    CxRoot { model, theme, setTheme, lang, setLang ->
+        val navController = rememberNavController()
+        NavHost(navController = navController, startDestination = Route.Home.path) {
+            composable(Route.Home.path) {
+                PhoneShell(model, theme, setTheme, lang, setLang) { navController.navigate(it.path) }
+            }
+            composable(Route.Server.path) {
+                ServerScreen(
+                    onBack = { navController.popBackStack() },
+                    onExtensions = { navController.navigate(Route.Extensions.path) },
+                    onGateways = { navController.navigate(Route.Gateways.path) },
+                    onOrganizations = { navController.navigate(Route.Organizations.path) },
+                    onRingGroups = { navController.navigate(Route.RingGroups.path) },
+                    onIvr = { navController.navigate(Route.Ivr.path) },
+                    onSipProfiles = { navController.navigate(Route.SipProfiles.path) },
+                    onPhoneProvisioning = { navController.navigate(Route.PhoneProvisioning.path) },
+                    onOperator = { navController.navigate(Route.Operator.path) },
+                    onRecordings = { navController.navigate(Route.Recordings.path) },
+                    onSmsInbox = { navController.navigate(Route.SmsInbox.path) },
+                    onVoicemail = { navController.navigate(Route.Voicemail.path) },
+                    onCallFlows = { navController.navigate(Route.CallFlows.path) },
+                    onBilling = { navController.navigate(Route.Billing.path) },
+                    onCrmContacts = { navController.navigate(Route.CrmContacts.path) },
+                )
+            }
+            composable(Route.Gateways.path) {
+                GatewaysScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Organizations.path) {
+                OrganizationsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.RingGroups.path) {
+                RingGroupsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Ivr.path) {
+                IvrScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.SipProfiles.path) {
+                SipProfilesScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.PhoneProvisioning.path) {
+                PhoneProvisioningScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Operator.path) {
+                OperatorScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Recordings.path) {
+                RecordingsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.SmsInbox.path) {
+                SmsInboxScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Voicemail.path) {
+                VoicemailScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.CallFlows.path) {
+                CallFlowsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Billing.path) {
+                BillingScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.CrmContacts.path) {
+                CrmContactsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Extensions.path) {
+                ExtensionsScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }
