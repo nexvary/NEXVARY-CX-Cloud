@@ -163,10 +163,33 @@ fun ServerScreen(
         }
 
         if (credentials?.deviceToken != null) {
-            OutlinedButton(onClick = onExtensions) {
+            if (capabilities?.ownerTools == true && (capabilities.managementOrganizations.isNotEmpty() ||
+                    credentials?.organizationContext != null)) {
+                var expanded by remember { mutableStateOf(false) }
+                val selected = capabilities.managementOrganizations.firstOrNull { it.context == credentials?.organizationContext }
+                Box {
+                    OutlinedButton(onClick = { expanded = true }) {
+                        Text(selected?.name ?: stringResource(R.string.select_management_organization))
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.platform_only)) }, onClick = {
+                            expanded = false
+                            viewModel.selectOrganization(null)
+                        })
+                        capabilities.managementOrganizations.forEach { organization ->
+                            DropdownMenuItem(text = { Text(organization.name) }, onClick = {
+                                expanded = false
+                                viewModel.selectOrganization(organization.context)
+                            })
+                        }
+                    }
+                }
+            }
+            if (capabilities != null && capabilities.extensionAccess != false) OutlinedButton(onClick = onExtensions) {
                 Text(stringResource(R.string.extensions_title))
             }
-            OutlinedButton(onClick = onGateways) {
+            if (capabilities != null && capabilities.gatewayAccess != false) OutlinedButton(onClick = onGateways) {
                 Text(stringResource(R.string.gateways_title))
             }
             if (capabilities?.organizationManagement == true) {

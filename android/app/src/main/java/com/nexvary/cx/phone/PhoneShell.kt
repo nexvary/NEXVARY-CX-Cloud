@@ -74,7 +74,7 @@ fun CxRoot(content: @Composable (PhoneModel, Int, (Int) -> Unit, String, (String
                 content(model, theme, { theme = it; prefs.edit().putInt("mode", it).apply() },
                     lang, { lang = it; prefs.edit().putString("language", it).apply() })
                 if (sip.inCall) Dialog(onDismissRequest = {}, properties = DialogProperties(
-                    usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false
+                    usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false, dismissOnClickOutside = false
                 )) {
                     Surface(Modifier.fillMaxSize()) { ActiveCallScreen(model) }
                 }

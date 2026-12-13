@@ -442,7 +442,7 @@
   "mobile_pair_owner_tools": "Owner pairing also permits server checks, ending individual web sessions and removing browser trust for your account.",
   "mobile_pair_console_detail": "Available phone permissions for your account",
   "mobile_pair_standard_duration": "Standard pairing lasts 30 days. This single-use code expires in 10 minutes.",
-  "mobile_pair_admin_hint": "Confirm your password once, then scan the pairing code. Management lasts one hour.",
+  "mobile_pair_admin_hint": "Confirm your password once. Scan within 5 minutes. QR expiry does not disconnect a paired device. Choose longer access only for trusted devices. You can revoke access at any time.",
   "mobile_pair_password": "Current password",
   "mobile_pair_code": "Authenticator code",
   "mobile_pair_mfa_required": "Enable multi-factor authentication before pairing for management access.",

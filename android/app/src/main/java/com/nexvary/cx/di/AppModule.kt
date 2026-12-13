@@ -167,6 +167,9 @@ object NetworkModule {
                     request = request.newBuilder()
                         .addHeader("Authorization", "Bearer ${creds.deviceToken}")
                         .addHeader("Accept", "application/json")
+                        .apply {
+                            creds.organizationContext?.let { header("X-CX-Organization", it) }
+                        }
                         .build()
                 }
                 chain.proceed(request)

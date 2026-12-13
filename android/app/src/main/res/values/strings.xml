@@ -542,4 +542,6 @@
     <string name="history_gateways">SIP gateways</string>
     <string name="history_cdr">Call record delivery</string>
     <string name="history_other">Other service</string>
+    <string name="select_management_organization">Choose an organization to manage extensions and gateways</string>
+    <string name="platform_only">Platform only</string>
 </resources>

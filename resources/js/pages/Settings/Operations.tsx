@@ -127,8 +127,10 @@ function ManagedOperations({ actions, arabic, candidates, native }: { native: bo
     </section>;
 }
 
-export default function Operations({ update, audit, managedOperations = [], nativePanel = false }: {
+export default function Operations({ phpRuntime, update, audit, managedOperations = [], nativePanel = false }: {
     nativePanel?: boolean;
+    phpRuntime?: { version: string; sapi: string; support: string | null; warning: boolean;
+        installed: string | null; candidate: string | null };
     update: UpdateReport;
     audit: { id: string; at: string; preset: string | null }[];
     managedOperations?: string[];
@@ -172,6 +174,17 @@ export default function Operations({ update, audit, managedOperations = [], nati
                         <Link className="nx-btn-secondary" href="/settings/server"><ProductIcon name="server" size={16} />{ar ? 'حالة الخادم' : 'Server health'}</Link>
                         <Link className="nx-btn-secondary" href="/settings/backup"><ProductIcon name="backup" size={16} />{ar ? 'النسخ الاحتياطي' : 'Backup'}</Link>
                     </div>
+                    {phpRuntime && <section className="nx-card p-4 space-y-2">
+                        <h3 className="font-semibold"><bdi>PHP {phpRuntime.version} · {phpRuntime.sapi}</bdi></h3>
+                        <p>{ar ? 'نهاية الدعم الأمني الرسمي' : 'Upstream security support ends'} · <bdi>{phpRuntime.support ?? '—'}</bdi></p>
+                        {phpRuntime.warning && <p role="alert">{ar ? 'راجع موعد انتهاء الدعم وخطة الترقية.' : 'Review the support deadline and upgrade plan.'}</p>}
+                        <p>{ar ? 'حزمة الخادم المثبتة' : 'Installed server package'} · <bdi>{phpRuntime.installed ?? '—'}</bdi></p>
+                        <p>{ar ? 'الحزمة المرشحة في فهرس APT المحلي' : 'Local APT candidate'} · <bdi>{phpRuntime.candidate ?? '—'}</bdi></p>
+                        {phpRuntime.installed && phpRuntime.candidate && phpRuntime.installed !== phpRuntime.candidate &&
+                            <p role="alert">{ar ? 'تختلف الحزمتان. راجع تحديثات الخادم.' : 'Package versions differ. Review server updates.'}</p>}
+                        <p className="text-nx-secondary">{ar ? 'قد يكون الفهرس قديمًا. تطابق الحزم لا يؤكد خلوها من الثغرات.' :
+                            'Local indexes can be stale. Matching versions do not rule out vulnerabilities.'}</p>
+                    </section>}
                     {failure ? <p role="alert">{ar ? 'خدمة التشخيص غير متاحة.' : 'Diagnostics service unavailable.'}</p>
                         : adapters ? <SecurityDiagnostics locale={locale} adapters={adapters} connectedOnly />
                         : <p role="status">{ar ? 'جارٍ الاتصال بخدمة التشخيص…' : 'Connecting to diagnostics…'}</p>}

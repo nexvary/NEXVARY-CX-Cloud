@@ -38,7 +38,13 @@ data class ServiceAlert(
 )
 
 @Serializable
+data class ManagementOrganization(val name: String, val context: String)
+
+@Serializable
 data class ServerCapabilities(
+    @SerialName("management_organizations") val managementOrganizations: List<ManagementOrganization> = emptyList(),
+    @SerialName("extension_access") val extensionAccess: Boolean? = null,
+    @SerialName("gateway_access") val gatewayAccess: Boolean? = null,
     @SerialName("organization_management") val organizationManagement: Boolean = false,
     @SerialName("device_management") val deviceManagement: Boolean = false,
     @SerialName("ring_group_management") val ringGroupManagement: Boolean = false,

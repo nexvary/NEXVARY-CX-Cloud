@@ -23,6 +23,22 @@ class EnsureMobileToken
             ], 403);
         }
 
+        if ($abilities === ['mobile'] && $request->hasHeader('X-CX-Organization')
+            && $request->routeIs('mobile.extensions', 'mobile.extensions.*', 'mobile.trunks.*',
+                'mobile.ring-groups.*', 'mobile.ivr.*', 'mobile.sip-profiles.*', 'mobile.device-provisions.*',
+                'mobile.operator.*', 'mobile.recordings.*', 'mobile.voicemail.*', 'mobile.call-flows.*',
+                'mobile.billing.*', 'mobile.sms', 'mobile.sms.*', 'mobile.contacts.*')) {
+            $actor = \App\Services\Mobile\OwnerOrganization::scoped($request);
+            abort_unless($actor, 403);
+            $original = $request->getUserResolver();
+            $request->setUserResolver(static fn () => $actor);
+            try {
+                return $next($request);
+            } finally {
+                $request->setUserResolver($original);
+            }
+        }
+
         return $next($request);
     }
 }

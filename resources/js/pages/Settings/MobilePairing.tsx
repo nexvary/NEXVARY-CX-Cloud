@@ -147,6 +147,9 @@ function PhoneOrganization({ phone, ar }: { phone: NonNullable<Props['phone']>; 
 export default function MobilePairing(standard: Props) {
     const { t, i18n } = useTranslation();
     const ar = i18n.language.startsWith('ar');
+    const [duration, setDuration] = useState(1);
+    const durations = new Map([[1, ar ? 'ساعة' : '1 hour'], [24, ar ? 'يوم' : '1 day'],
+        [168, ar ? '7 أيام' : '7 days'], [720, ar ? '30 يومًا' : '30 days']]);
     const combined = Boolean(standard.console_scopes?.length);
     const [elevated, setElevated] = useState<Props | null>(null);
     const [password, setPassword] = useState('');
@@ -182,6 +185,7 @@ export default function MobilePairing(standard: Props) {
         setElevated(null);
         try {
             const { data } = await axios.post<Props>('/settings/devices/pair/console', {
+                duration_hours: duration,
                 current_password: password,
             }, { headers: { Accept: 'application/json' } });
             setCopyResult(undefined);
@@ -229,6 +233,13 @@ export default function MobilePairing(standard: Props) {
                         <strong>{consoleTitle}</strong>
                         <p>{t('mobile_pair_admin_hint')}</p>
                         {standard.can_pair_organizations && <p>{t('mobile_pair_owner_tools')}</p>}
+                        <label className="block">
+                            <span className="nx-label">{ar ? 'مدة إدارة الجهاز بعد الربط' : 'Device access after pairing'}</span>
+                            <select className="nx-input" value={duration} disabled={pending}
+                                onChange={event => setDuration(Number(event.target.value))}>
+                                {[...durations].map(([hours, label]) => <option key={hours} value={hours}>{label}</option>)}
+                            </select>
+                        </label>
                         <p>{t('mobile_pair_console_detail')}</p>
                         <p>{standard.console_scopes?.map(key => key === 'organizations' ? organizations :
                             t('mobile_pair_' + key.replaceAll('-', '_'))).join(ar ? '، ' : ', ')}</p>
@@ -250,7 +261,7 @@ export default function MobilePairing(standard: Props) {
                     className="rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated ? <strong>{consoleTitle}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
+                    {elevated ? <strong>{consoleTitle} · {durations.get(duration)}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}

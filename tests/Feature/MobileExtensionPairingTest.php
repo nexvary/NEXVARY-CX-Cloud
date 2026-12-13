@@ -775,3 +775,52 @@ it('rejects a combined QR after reassignment and excludes unbound non-owners', f
     $this->admin->syncRoles([Role::findOrCreate('superadmin', 'web')]);
     $this->actingAs($this->admin)->postJson($url, $input)->assertForbidden();
 });
+
+it('keeps a trusted device independent of QR lifetime and revokes it immediately', function () {
+    $this->freezeTime();
+    $url = '/settings/devices/pair/console';
+    $input = ['current_password' => 'synthetic-web-password'];
+    $this->actingAs($this->admin)->postJson($url, $input + ['duration_hours' => 721])->assertUnprocessable();
+    $response = $this->postJson($url, $input + ['duration_hours' => 720])->assertOk();
+    $qr = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $secret = $this->withToken($qr)->postJson($this->exchange, $this->device + ['duration_hours' => 1])->assertOk()->json('token');
+    $token = \Laravel\Sanctum\PersonalAccessToken::findToken($secret);
+    expect($token->expires_at->timestamp)->toBe(now()->timestamp + 720 * 3600);
+    $this->travel(2)->hours();
+    auth()->forgetGuards();
+    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertOk();
+    $token->delete();
+    auth()->forgetGuards();
+    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertUnauthorized();
+});
+
+it('projects only the chosen active organization for an owner console request', function () {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $user = $this->admin;
+    $user->forceFill(['tenant_id' => null, 'system_owner' => 1])->save();
+    $user->syncRoles([Role::findOrCreate('superadmin', 'web')]);
+    $tenant = Tenant::factory()->create(['status' => 'active', 'name' => 'Synthetic Selected']);
+    $abilities = \App\Services\Mobile\ManagementScope::consoleAbilities($user);
+    $secret = $user->createToken('device-owner', $abilities, now()->addHour())->plainTextToken;
+    $base = '/api/mobile/v1/';
+    $status = $base.'status?include=details';
+    $choices = $this->withToken($secret)->getJson($status)->assertOk()
+        ->assertJsonPath('capabilities.extension_access', false)->json('capabilities.management_organizations');
+    $context = collect($choices)->firstWhere('name', $tenant->name)['context'];
+    $this->withHeader('X-CX-Organization', $context)->getJson($status)->assertOk()
+        ->assertJsonPath('capabilities.owner_tools', true)->assertJsonPath('capabilities.gateway_access', true);
+    $this->getJson($base.'extensions')->assertOk()->assertJsonPath('can_manage', true);
+    $this->getJson($base.'trunks')->assertOk();
+    $this->getJson($base.'owner/overview')->assertOk();
+    expect($user->fresh()->tenant_id)->toBeNull();
+    auth()->forgetGuards();
+    $other = $user->createToken('device-other', $abilities, now()->addHour())->plainTextToken;
+    $this->withToken($other)->getJson($base.'extensions')->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($secret)->withHeader('X-CX-Organization', $context.'x')->getJson($base.'trunks')->assertForbidden();
+    $tenant->increment('access_generation');
+    $this->withHeader('X-CX-Organization', $context)->getJson($base.'extensions')->assertForbidden();
+    $this->getJson($status)->assertOk()->assertJsonPath('capabilities.gateway_access', false);
+});

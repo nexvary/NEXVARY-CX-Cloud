@@ -41,6 +41,7 @@ class OperationsController extends Controller
 
         return Inertia::render('Settings/Operations', [
             'nativePanel' => $native,
+            'phpRuntime' => \App\Services\PhpRuntimeReport::report(),
             'update' => $this->updateReport($channel),
             'managedOperations' => file_exists(self::SOCKET) ? ($native ? self::NATIVE_ACTIONS : self::ACTIONS) : [],
             'audit' => DB::table('audit_logs')->whereNull('tenant_id')
@@ -422,7 +423,10 @@ class OperationsController extends Controller
 
         $report['releases'] = [];
         $report['managedReleases'] = [];
-        foreach (is_array($published) ? $published : [] as $release) {
+        $entries = collect(is_array($published) ? $published : [])
+            ->filter(fn ($entry) => is_array($entry) && is_string($entry['published_at'] ?? null))
+            ->sortByDesc('published_at', SORT_STRING);
+        foreach ($entries as $release) {
             $tag = $release['tag_name'] ?? '';
             if (($release['draft'] ?? true) || !is_string($tag) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}$/D', $tag)
                 || !is_string($release['published_at'] ?? null)

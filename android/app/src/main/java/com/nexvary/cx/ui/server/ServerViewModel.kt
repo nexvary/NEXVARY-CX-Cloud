@@ -100,6 +100,18 @@ class ServerViewModel @Inject constructor(
         }
     }
 
+    fun selectOrganization(context: String?) {
+        val current = credentials.value ?: return
+        val status = (_serverState.value as? ServerUiState.Success)?.status ?: return
+        if (context != null && status.capabilities.managementOrganizations.none { it.context == context }) return
+        try {
+            credentialStore.save(current.copy(organizationContext = context))
+            refresh()
+        } catch (_: StorageUnavailableException) {
+            _serverState.value = ServerUiState.StorageUnavailable
+        }
+    }
+
     fun refresh() {
         val credential = credentials.value
         viewModelScope.launch {

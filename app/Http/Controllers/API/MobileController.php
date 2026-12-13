@@ -12,6 +12,7 @@ use App\Models\Ticket;
 use App\Models\Trunk;
 use App\Models\User;
 use App\Services\Mobile\ManagementScope;
+use App\Services\Mobile\OwnerOrganization;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\PbxMode;
@@ -70,38 +71,43 @@ class MobileController extends Controller
         }
 
         $dbOk = $monitor->databaseHealthy();
+        $actor = $request->hasHeader('X-CX-Organization') ? (OwnerOrganization::scoped($request) ?? $user) : $user;
         $details = $request->query('include') === 'details' ? [
             'capabilities' => [
                 'organization_management' => $platform
                     && $user->tokenHasExplicitAbility('mobile.organizations.manage'),
                 'device_management' => $user->hasAnyRole(['admin', 'superadmin'])
                     && ($user->tokenHasExplicitAbility('mobile.devices.manage') || $user->tokenHasExplicitAbility('mobile.admin')),
-                'ring_group_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::RingGroups->ability()),
-                'ivr_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Ivr->ability()),
-                'sip_profile_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::SipProfiles->ability()),
-                'provisioning_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Provisioning->ability()),
-                'call_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Calls->ability()),
-                'recording_playback' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Recordings->ability()),
-                'voicemail_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::Voicemail->ability()),
-                'call_flow_management' => !PbxMode::fusionPbx() && $user->tenant_id !== null
-                    && $user->hasAnyRole(['admin', 'superadmin']) && $user->tokenHasExplicitAbility(ManagementScope::CallFlows->ability()),
-                'billing_management' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin'])
-                    && $user->tokenHasExplicitAbility(ManagementScope::Billing->ability()),
-                'sms_inbox' => $user->tenant_id !== null,
-                'crm_contacts' => $user->tenant_id !== null,
+                'management_organizations' => OwnerOrganization::choices($user),
+                'extension_access' => $actor->tenant_id !== null && !PbxMode::fusionPbx(),
+                'gateway_access' => $actor->tenant_id !== null && !PbxMode::fusionPbx()
+                    && ($actor->tokenHasExplicitAbility('mobile.trunks.manage') || $actor->tokenHasExplicitAbility('mobile.admin')),
+                'ring_group_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::RingGroups->ability()),
+                'ivr_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Ivr->ability()),
+                'sip_profile_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::SipProfiles->ability()),
+                'provisioning_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Provisioning->ability()),
+                'call_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Calls->ability()),
+                'recording_playback' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Recordings->ability()),
+                'voicemail_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Voicemail->ability()),
+                'call_flow_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::CallFlows->ability()),
+                'billing_management' => $actor->tenant_id !== null && $actor->hasAnyRole(['admin', 'superadmin'])
+                    && $actor->tokenHasExplicitAbility(ManagementScope::Billing->ability()),
+                'sms_inbox' => $actor->tenant_id !== null,
+                'crm_contacts' => $actor->tenant_id !== null,
                 'owner_tools' => $user->isSystemOwner()
                     && $user->tokenHasExplicitAbility(ManagementScope::Console->ability())
                     && $user->tokenHasExplicitAbility(ManagementScope::OWNER_TOOLS),
                 'server_operations' => $user->isSystemOwner(),
                 'platform_administrators' => $user->canManagePlatformAdministrators(),
-                'tenant_administration' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']),
+                'tenant_administration' => $actor->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']),
                 'native_pbx' => !PbxMode::fusionPbx(),
                 'platform_diagnostics' => $platform,
             ],
@@ -445,6 +451,7 @@ class MobileController extends Controller
         $combined = $scope === ManagementScope::Console;
         $validated = $request->validate([
             'current_password' => ['required', 'string', 'current_password'],
+            'duration_hours' => $combined ? ['sometimes', 'integer', 'in:1,24,168,720'] : ['prohibited'],
             'code' => $combined ? ['nullable', 'string', 'max:30'] : ['required', 'string', 'max:30'],
         ]);
         if (!$combined && !\App\Services\AccountFactor::verify($user, $validated['code'])) {
@@ -453,7 +460,7 @@ class MobileController extends Controller
         abort_unless((int) $user->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
 
         $expiresAt = now()->addMinutes(5);
-        $token = DB::transaction(function () use ($request, $user, $expiresAt, $scope) {
+        $token = DB::transaction(function () use ($request, $user, $expiresAt, $scope, $validated) {
             $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
             abort_unless($this->canManagePairing($current, $scope)
                 && (int) $current->mfa_generation === (int) $user->mfa_generation
@@ -463,6 +470,7 @@ class MobileController extends Controller
                 $binding = ManagementScope::consoleBinding($current);
                 abort_unless(hash_equals($binding, ManagementScope::consoleBinding($user)), 403);
                 $grants[] = $binding;
+                $grants[] = 'mobile.duration.'.(int) ($validated['duration_hours'] ?? 1);
                 $current->tokens()->where('name', 'pairing-console')->delete();
             }
             $token = $current->createToken('pairing-'.$scope->value, $grants, $expiresAt);
@@ -515,7 +523,15 @@ class MobileController extends Controller
         $scope = collect(ManagementScope::cases())
             ->first(fn (ManagementScope $candidate) => in_array($candidate->pairingAbility(), $pairing->abilities, true));
         $elevated = $scope !== null;
-        $expiresAt = $elevated ? now()->addHour() : now()->addSeconds(30 * 86400);
+        $hours = 1;
+        if ($scope === ManagementScope::Console) {
+            foreach ([24, 168, 720] as $duration) {
+                if (in_array('mobile.duration.'.$duration, $pairing->abilities, true)) {
+                    $hours = $duration;
+                }
+            }
+        }
+        $expiresAt = $elevated ? now()->addHours($hours) : now()->addSeconds(30 * 86400);
         $deviceToken = DB::transaction(function () use ($request, $user, $pairing, $scope, $elevated, $expiresAt) {
             $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
             abort_if($elevated && !$this->canManagePairing($current, $scope), 403);
