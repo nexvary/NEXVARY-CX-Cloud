@@ -5,6 +5,7 @@ import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.PairingClient
 import com.nexvary.cx.data.PairingException
 import com.nexvary.cx.data.SipCredentials
+import com.nexvary.cx.data.TrustConfirmation
 import com.nexvary.cx.di.NetworkModule
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -235,5 +236,45 @@ class PairingIntegrationTest {
         // The redirect points to serverA — it must receive zero requests
         assertEquals("Redirect target (serverA) must receive zero requests", 0, serverA.requestCount)
         assertEquals("serverB receives exactly one request (the redirect response)", 1, serverB.requestCount)
+    }
+
+    @Test
+    fun `owner console loads measurements over TLS and never follows a redirect`() = runTest {
+        val credentials = FakeCredentialRepository(SipCredentials(
+            serverA.url("/").toString(), "", "", "synthetic-owner",
+        ))
+        val client = NetworkModule.provideOkHttp(credentials).newBuilder()
+            .sslSocketFactory(clientHandshake.sslSocketFactory(), clientHandshake.trustManager)
+            .build()
+        val api = NetworkModule.provideOwnerApiService(NetworkModule.provideRetrofit(client, json), client)
+        serverA.enqueue(MockResponse().setBody("""
+            {"installed":null,"channel":"development","maintenance":false,"access_until":1800000000,
+            "browsers":{"count":2,"next_expiry":null,"revision":"synthetic-snapshot"}}
+        """.trimIndent()))
+        val overview = api.overview()
+        assertEquals(2, overview.browsers.count)
+        val read = serverA.takeRequest()
+        assertEquals("/api/mobile/v1/owner/overview", read.path)
+        assertEquals("Bearer synthetic-owner", read.getHeader("Authorization"))
+        serverA.enqueue(MockResponse().setBody("""
+            {"preset":"quick","checks":[{"id":"network-baseline","status":"unavailable",
+            "severity":"Unknown","evidence":{"tcpListenerCount":null}}]}
+        """.trimIndent()))
+        assertEquals("unavailable", api.quickCheck().checks.single().status)
+        val check = serverA.takeRequest()
+        assertEquals("POST", check.method)
+        assertEquals("/api/mobile/v1/owner/quick-check", check.path)
+        assertEquals(0L, check.bodySize)
+        serverA.enqueue(MockResponse().setBody("""{"revoked":true}"""))
+        assertTrue(api.forgetBrowsers(TrustConfirmation(overview.browsers.revision)).revoked)
+        val revoke = serverA.takeRequest()
+        assertEquals("POST", revoke.method)
+        assertEquals("/api/mobile/v1/owner/forget-browsers", revoke.path)
+        assertEquals("""{"revision":"synthetic-snapshot"}""", revoke.body.readUtf8())
+        serverB.enqueue(MockResponse().setResponseCode(404))
+        serverA.enqueue(MockResponse().setResponseCode(302).addHeader("Location", serverB.url("/")))
+        val error = runCatching { api.overview() }.exceptionOrNull()
+        assertEquals(302, (error as? retrofit2.HttpException)?.code())
+        assertEquals(0, serverB.requestCount)
     }
 }

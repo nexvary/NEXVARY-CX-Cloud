@@ -109,3 +109,30 @@ it('keeps fresh step-up mandatory for a remembered native owner installing an up
     $this->postJson('https://cx.test/settings/operations/managed', ['action' => 'update'])
         ->assertUnprocessable()->assertJsonValidationErrors(['password', 'code']);
 });
+
+it('challenges an active remembered browser on its next request after mobile owner revocation', function () {
+    $this->member->forceFill(['tenant_id' => null, 'system_owner' => 1])->save();
+    $this->member->assignRole(Role::findOrCreate('superadmin', 'web'));
+    rememberBrowser($this);
+    $this->post('https://cx.test/login', $this->credentials)->assertSessionHas(Device::SESSION);
+    $this->get('https://cx.test/settings/mfa/enroll')->assertOk();
+
+    $sessionId = session()->getId();
+    // Use the token as a separate API client, without a stateful web guard.
+    $phone = $this->member->createToken('device-synthetic',
+        \App\Services\Mobile\ManagementScope::consoleAbilities($this->member), now()->addHour());
+    config(['sanctum.guard' => []]);
+    auth()->forgetGuards();
+    $overview = $this->withToken($phone->plainTextToken)->getJson('/api/mobile/v1/owner/overview')
+        ->assertOk()->assertJsonPath('browsers.count', 1);
+    $this->postJson('/api/mobile/v1/owner/forget-browsers', [
+        'revision' => $overview->json('browsers.revision'),
+    ])->assertOk();
+    $this->getJson('/api/mobile/v1/owner/overview')->assertOk()->assertJsonPath('browsers.count', 0);
+
+    $this->withoutHeader('Authorization');
+    auth()->shouldUse('web');
+    auth()->forgetGuards();
+    $this->withCookie(config('session.cookie'), $sessionId);
+    $this->get('https://cx.test/settings/mfa/enroll')->assertRedirect(route('mfa'))->assertSessionMissing(Device::SESSION);
+});

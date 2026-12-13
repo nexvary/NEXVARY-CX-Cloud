@@ -503,14 +503,14 @@
     <string name="owner_check">تشغيل الفحص السريع</string>
     <string name="owner_uptime">مدة التشغيل بالثواني · %1$s</string>
     <string name="owner_tcp">منافذ استقبال TCP · %1$s</string>
-    <string name="owner_files">ملفات التطبيق القابلة للكتابة من الجميع · %1$s</string>
+    <string name="owner_files">ملفات قابلة للكتابة من الجميع من أصل ٣ ملفات مفحوصة · %1$s</string>
     <string name="owner_unknown">غير متاح</string>
     <string name="owner_review"> — يحتاج إلى مراجعة</string>
     <string name="owner_browsers">متصفحاتي الموثوقة · %1$d</string>
     <string name="owner_expiry">تنتهي أقرب صلاحية في %1$s</string>
     <string name="owner_forget">إلغاء الثقة بالمتصفحات</string>
     <string name="owner_confirm_title">إلغاء الثقة بكل متصفحاتك (%1$d)؟</string>
-    <string name="owner_warning">ستحتاج إلى رمز تحقق عند تسجيل الدخول التالي من المتصفح. ستظل الجلسات الحالية والهواتف المقترنة متصلة.</string>
+    <string name="owner_warning">ستطلب المتصفحات التي تعتمد على الثقة المحفوظة رمز تحقق عند فتح الصفحة المحمية التالية. ستظل الهواتف مقترنة.</string>
     <string name="owner_confirm">تأكيد إلغاء الثقة</string>
     <string name="owner_done">أُلغيت الثقة بالمتصفحات.</string>
     <string name="owner_stale">تغيّرت القائمة. حدّثها وراجعها قبل التأكيد مجددًا.</string>

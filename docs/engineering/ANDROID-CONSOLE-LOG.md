@@ -29,12 +29,20 @@ update or rollback is available through this API.
 A newly issued owner console grant is required. Re-pair after upgrading both
 components. Ordinary phone pairing and optional browser trust remain at
 30 days. Management still expires after one hour. Forgetting browser trust
-targets the owner's account only and takes effect on the next sign-in.
-Confirmation is bound to that phone and the displayed set. Changed sets
-require a fresh overview. Existing sessions and phone grants remain intact.
+targets the owner's account only. Sessions relying on remembered trust
+must verify again on their next protected request. Paired phones stay
+connected. Confirmation is bound to that phone and the displayed set.
+Changed sets require a fresh overview.
 
 Local PostgreSQL suite passed 676 tests with 9,172 assertions and three
 field skips. TypeScript, ESLint and the web build passed. The Android
 instrumentation test exercises the quick check, cancellation and explicit
 confirmation with a synthetic service. Track emulator CI separately from
 real-phone acceptance. Hold any deployment for the consolidated update.
+
+Follow-up after db89bec. Exercised QR exchange and owner feature discovery
+for owner, native tenant and managed tenant profiles, then verified a browser
+session against a separate revoking phone. The full PostgreSQL run passed
+677 tests with 9,216 assertions and three field skips. Added an Android
+HTTPS contract test for overview, fixed checks, confirmation and redirect
+refusal. The file permission count covers only the three sampled files.

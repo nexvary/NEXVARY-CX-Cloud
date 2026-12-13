@@ -504,14 +504,14 @@
     <string name="owner_check">Run quick check</string>
     <string name="owner_uptime">Uptime in seconds · %1$s</string>
     <string name="owner_tcp">TCP listeners · %1$s</string>
-    <string name="owner_files">App files writable by everyone · %1$s</string>
+    <string name="owner_files">Checked files writable by everyone (out of 3) · %1$s</string>
     <string name="owner_unknown">Unavailable</string>
     <string name="owner_review"> — Review needed</string>
     <string name="owner_browsers">My trusted browsers · %1$d</string>
     <string name="owner_expiry">Next trust expires %1$s</string>
     <string name="owner_forget">Forget trusted browsers</string>
     <string name="owner_confirm_title">Remove trust for all your browsers (%1$d)?</string>
-    <string name="owner_warning">Your next browser sign-in will require a verification code. Current sessions and paired phones will stay connected.</string>
+    <string name="owner_warning">Browsers relying on saved trust will ask for a code on their next protected page. Paired phones stay connected.</string>
     <string name="owner_confirm">Confirm removal</string>
     <string name="owner_done">Browser trust removed.</string>
     <string name="owner_stale">The list changed. Refresh and review it before confirming again.</string>

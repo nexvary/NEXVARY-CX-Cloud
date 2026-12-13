@@ -735,6 +735,7 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
     expect($token->expires_at->timestamp)->toBe(now()->timestamp + 3600)
         ->and($token->abilities)->toContain('mobile.devices.manage', 'mobile.console.manage')
         ->and(array_intersect(['mobile.admin', '*', 'mobile.sms.send'], $token->abilities))->toBe([])
+        ->and(in_array('mobile.owner.tools', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.organizations.manage', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.billing.manage', $token->abilities, true))->toBe(!$owner);
     foreach (['mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.recordings.read', 'mobile.voicemail.manage'] as $ability) {
@@ -744,6 +745,9 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
     $this->withToken($qr)->postJson($this->exchange, $this->device)->assertUnauthorized();
     auth()->forgetGuards();
     $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertOk();
+    $this->getJson('/api/mobile/v1/status?include=details')->assertOk()
+        ->assertJsonPath('capabilities.owner_tools', $owner);
+    $this->getJson('/api/mobile/v1/owner/overview')->assertStatus($owner ? 200 : 403);
     if ($owner) {
         $user->forceFill(['system_owner' => null])->save();
     } elseif ($mode === 'managed') {
