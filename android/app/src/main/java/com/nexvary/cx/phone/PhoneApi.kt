@@ -41,6 +41,9 @@ interface PhoneApi {
 // Separate from administration. Neither the QR host nor its bearer can override this origin.
 internal fun phoneApi() = Retrofit.Builder().baseUrl("$HOME/api/mobile/v1/phone/")
     .client(OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("Accept", "application/json").build())
+        }
         .retryOnConnectionFailure(false).callTimeout(15, TimeUnit.SECONDS).build())
     .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
     .build().create(PhoneApi::class.java)

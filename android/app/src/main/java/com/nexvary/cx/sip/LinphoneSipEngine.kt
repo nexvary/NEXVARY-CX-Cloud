@@ -188,7 +188,10 @@ class LinphoneSipEngine @Inject constructor(
     }
 
     override fun setSpeaker(enabled: Boolean) {
-        currentCall?.speakerMuted = !enabled
+        val call = currentCall ?: return
+        val route = if (enabled) org.linphone.core.AudioDevice.Type.Speaker else org.linphone.core.AudioDevice.Type.Earpiece
+        val device = core?.audioDevices?.firstOrNull { it.type == route } ?: return
+        call.outputAudioDevice = device
         _state.value = _state.value.copy(speakerOn = enabled)
     }
 
@@ -202,8 +205,6 @@ class LinphoneSipEngine @Inject constructor(
     }
 
     private fun stopService() {
-        val intent = Intent(context, SipCallService::class.java)
-            .setAction(SipCallService.ACTION_STOP)
-        context.startService(intent)
+        context.stopService(Intent(context, SipCallService::class.java))
     }
 }

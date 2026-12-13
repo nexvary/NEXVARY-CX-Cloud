@@ -49,6 +49,9 @@ abstract class EngineModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides @Singleton
+    fun providePhoneApi(): com.nexvary.cx.phone.PhoneApi = com.nexvary.cx.phone.phoneApi()
+
 
     @Provides
     @Singleton

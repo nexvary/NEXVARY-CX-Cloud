@@ -179,3 +179,6 @@ try {
 } finally {
     await browser.close();
 }
+
+// Include the mobile scan conversion in the existing Chromium job.
+await import('./qa-mobile-fax.mjs');

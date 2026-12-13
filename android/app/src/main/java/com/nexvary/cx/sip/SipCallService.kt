@@ -12,7 +12,9 @@ import androidx.core.app.NotificationCompat
 import com.nexvary.cx.MainActivity
 import com.nexvary.cx.R
 
+@dagger.hilt.android.AndroidEntryPoint
 class SipCallService : Service() {
+    @javax.inject.Inject lateinit var engine: SipEngine
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -20,15 +22,17 @@ class SipCallService : Service() {
         when (intent?.action) {
             ACTION_STOP -> { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
             ACTION_HANGUP -> {
-                sendBroadcast(Intent(BROADCAST_HANGUP))
+                engine.hangUp()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        return START_STICKY
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else startForeground(NOTIFICATION_ID, buildNotification())
+        return START_NOT_STICKY
     }
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -67,6 +71,5 @@ class SipCallService : Service() {
         const val ACTION_START = "com.nexvary.cx.action.START_CALL"
         const val ACTION_STOP = "com.nexvary.cx.action.STOP_CALL"
         const val ACTION_HANGUP = "com.nexvary.cx.action.HANGUP"
-        const val BROADCAST_HANGUP = "com.nexvary.cx.broadcast.HANGUP"
     }
 }

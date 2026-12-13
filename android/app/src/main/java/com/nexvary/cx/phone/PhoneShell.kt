@@ -1,6 +1,10 @@
 package com.nexvary.cx.phone
 
 import android.content.Context
+import com.nexvary.cx.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -67,9 +71,13 @@ fun CxRoot(content: @Composable (PhoneModel, Int, (Int) -> Unit, String, (String
     ) {
         PhoneTheme(theme) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                if (sip.inCall) ActiveCallScreen(model)
-                else content(model, theme, { theme = it; prefs.edit().putInt("mode", it).apply() },
+                content(model, theme, { theme = it; prefs.edit().putInt("mode", it).apply() },
                     lang, { lang = it; prefs.edit().putString("language", it).apply() })
+                if (sip.inCall) Dialog(onDismissRequest = {}, properties = DialogProperties(
+                    usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false
+                )) {
+                    Surface(Modifier.fillMaxSize()) { ActiveCallScreen(model) }
+                }
             }
         }
     }
@@ -123,8 +131,8 @@ fun PhoneShell(model: PhoneModel, mode: Int, theme: (Int) -> Unit, lang: String,
         }.isFailure
     }
     val labels = listOf(tr("الرئيسية","Home"),tr("الاتصال","Calls"),tr("الدردشة","Chat"),"SMS",tr("الفاكس","Fax"),tr("الضبط","Settings"))
-    val icons = listOf(Icons.Default.Home, Icons.Default.Call, Icons.Default.Forum, Icons.Default.Sms,
-        Icons.Default.Print, Icons.Default.Settings)
+    val artwork = listOf(R.drawable.cx_dashboard, R.drawable.cx_telephony, R.drawable.cx_messages,
+        R.drawable.cx_email, 0, R.drawable.cx_settings)
     BackHandler(page != 0 || about || login) {
         when { login -> login = false; peer != null -> peer = null; about -> about = false; else -> page = 0 }
     }
@@ -133,7 +141,10 @@ fun PhoneShell(model: PhoneModel, mode: Int, theme: (Int) -> Unit, lang: String,
             labels.forEachIndexed { i, label ->
                 NavigationBarItem(selected = page == i, onClick = {
                     page = i; peer = null; about = false; login = false; linkError = false
-                }, icon = { Icon(icons[i], label, tint = tones[i]) },
+                }, icon = {
+                    if (artwork[i] == 0) Icon(Icons.Default.Print, label, tint = tones[i])
+                    else Image(painterResource(artwork[i]), label, Modifier.size(27.dp))
+                },
                     label = { Text(label, fontSize = 10.sp, maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(indicatorColor = tones[i].copy(alpha = .17f)))
             }
@@ -174,7 +185,7 @@ fun PhoneShell(model: PhoneModel, mode: Int, theme: (Int) -> Unit, lang: String,
                 page == 4 -> Page(labels[4]) {
                     Text(tr("تفتح خدمة الفاكس في جلسة ويب آمنة بصلاحيات حسابك.", "Fax opens in a separate, authenticated web session."))
                     Tile(Icons.Default.Inbox, tones[4], tr("الوارد","Inbox"), tr("قراءة وتنزيل المستندات","Read and download documents")) { link("$HOME/pbx/fax") }
-                    Tile(Icons.Default.UploadFile, tones[1], tr("إرسال فاكس","Send fax"), tr("اختيار PDF ومتابعة التسليم","Choose PDF and track delivery")) { link("$HOME/pbx/fax/outbox") }
+                    Tile(Icons.Default.UploadFile, tones[1], tr("إرسال فاكس","Send fax"), tr("تصوير المستند أو اختيار PDF ومتابعة التسليم","Scan or upload a PDF and track delivery")) { link("$HOME/pbx/fax/outbox") }
                 }
                 about -> Page(tr("عن المطور","About the developer")) {
                     Text("NEXVARY Inc.", style = MaterialTheme.typography.headlineMedium)

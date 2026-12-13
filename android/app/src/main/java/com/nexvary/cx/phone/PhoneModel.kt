@@ -22,8 +22,8 @@ class PhoneModel @Inject constructor(
     @ApplicationContext context: Context,
     val engine: SipEngine,
     val admin: CredentialRepository,
+    val api: PhoneApi,
 ) : ViewModel() {
-    val api = phoneApi()
     private val store = runCatching {
         EncryptedSharedPreferences.create(context, "cx_phone_lines",
             MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),

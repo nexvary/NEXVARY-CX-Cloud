@@ -114,7 +114,7 @@ class LiveAuthenticationTest {
     }
 }
 
-private object IdleSipEngine : SipEngine {
+internal object IdleSipEngine : SipEngine {
     override val state = MutableStateFlow(SipState())
     override fun configure(config: SipConfig) = Unit
     override fun reset() = Unit

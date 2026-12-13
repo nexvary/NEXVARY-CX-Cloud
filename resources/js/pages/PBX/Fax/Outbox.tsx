@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useRef, useState, type FormEvent } from 'react';
+import { scanPhoto, scanPdf, type Scan } from './scan';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import { FaxPagination, type FaxPage } from './Index';
@@ -36,12 +37,61 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
     extension_id: '', external: false, report: false, destination: '', document: null,
   });
 
+  const [pages, setPages] = useState<Scan[]>([]);
+  const urls = useRef(new Set<string>());
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    const activeUrls = urls.current;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      activeUrls.forEach(url => URL.revokeObjectURL(url));
+      activeUrls.clear();
+    };
+  }, []);
+
+  function discardScans() {
+    urls.current.forEach(url => URL.revokeObjectURL(url));
+    urls.current.clear();
+    setPages([]);
+    setScanError(false);
+  }
+
+  async function addPhoto(file: File) {
+    if (processing || scanning) return;
+    setScanning(true);
+    setScanError(false);
+    let page: Scan | undefined;
+    try {
+      page = await scanPhoto(file);
+      if (!mounted.current) {
+        URL.revokeObjectURL(page.preview);
+        return;
+      }
+      const next = [...pages, page];
+      const pdf = scanPdf(next);
+      urls.current.add(page.preview);
+      setPages(next);
+      if (upload.current) upload.current.value = '';
+      setData('document', pdf);
+    } catch {
+      if (page) URL.revokeObjectURL(page.preview);
+      setScanError(true);
+    } finally {
+      setScanning(false);
+    }
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (scanning || processing || !data.document || scanError) return;
     if (data.external && !window.confirm(ar
       ? `إرسال فاكس إلى ${data.destination}؟ قد تُحتسب رسوم اتصال.`
       : `Send a fax to ${data.destination}? Carrier charges may apply.`)) return;
     post('/pbx/fax/outbox', { preserveScroll: true, onSuccess: () => {
+      discardScans();
       reset();
       if (upload.current) upload.current.value = '';
     } });
@@ -92,16 +142,49 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
           </div>
           <div>
             <label htmlFor="fax-document" className="block">{t('fax.pdf_document')}</label>
-            <input ref={upload} id="fax-document" className="nx-input" type="file" accept="application/pdf,.pdf" required
-              aria-describedby="fax-pdf-size" onChange={event => setData('document', event.target.files?.[0] ?? null)} />
+            <input ref={upload} id="fax-document" className="nx-input" type="file" accept="application/pdf,.pdf" required={!data.document} disabled={processing || scanning}
+              aria-describedby="fax-pdf-size" onChange={event => {
+                const pdf = event.target.files?.[0];
+                if (pdf) { discardScans(); setData('document', pdf); }
+              }} />
             <p id="fax-pdf-size" className="text-sm text-nx-secondary">{t('fax.pdf_limits')}</p>
             {errors.document && <p role="alert">{errors.document}</p>}
           </div>
+          <fieldset className="space-y-2" disabled={processing || scanning}>
+            <legend>{ar ? 'أو صوّر الصفحات بالترتيب' : 'Or photograph pages in order'}</legend>
+            <input type="file" className="nx-input" capture="environment" accept="image/jpeg,image/png,image/webp"
+              aria-label={ar ? 'إضافة صفحة' : 'Add page'} disabled={!!data.document && !pages.length}
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void addPhoto(file);
+              }} />
+            {scanning && <p role="status">{ar ? 'جارٍ تجهيز الصفحة…' : 'Preparing page…'}</p>}
+            {scanError && <p role="alert">{ar ? 'تعذرت إضافة الصفحة. جرّب صورة أصغر. الحد الإجمالي ٤ ميجابايت.' : 'Could not add page. Try a smaller photo. Total limit is 4 MiB.'}</p>}
+            <div className="flex flex-wrap gap-3">
+              {pages.map((page, i) => <figure key={page.preview}>
+                <img src={page.preview} alt={String(i + 1)} className="h-40 w-28 object-contain" />
+                <button type="button" className="nx-btn-secondary" onClick={() => {
+                  const rest = pages.filter((_, position) => position !== i);
+                  setPages(rest);
+                  urls.current.delete(page.preview);
+                  URL.revokeObjectURL(page.preview);
+                  setScanError(false);
+                  setData('document', rest.length ? scanPdf(rest) : null);
+                }}>{ar ? 'حذف' : 'Remove'} {i + 1}</button>
+              </figure>)}
+            </div>
+            {(data.document || scanError) && <button type="button" className="nx-btn-secondary" onClick={() => {
+              discardScans();
+              setData('document', null);
+              if (upload.current) upload.current.value = '';
+            }}>{ar ? 'مسح المستند' : 'Clear document'}</button>}
+          </fieldset>
           {canReport && <label className="flex gap-2">
             <input type="checkbox" checked={data.report} onChange={event => setData('report', event.target.checked)} />
             {ar ? 'إرسال تقرير النتيجة إلى بريدي الموثّق' : 'Email the result to my verified address'}
           </label>}
-          <button type="submit" className="nx-btn-primary" disabled={processing || extensions.length === 0}>{t('fax.queue')}</button>
+          <button type="submit" className="nx-btn-primary" disabled={processing || scanning || scanError || extensions.length === 0}>{t('fax.queue')}</button>
         </form> : <p role="status" className="nx-card p-4">{t('fax.outbox_unavailable')}</p>}
         <form className="nx-card space-y-2 p-4" onSubmit={event => {
           event.preventDefault();

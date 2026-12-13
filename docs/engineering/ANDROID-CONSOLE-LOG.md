@@ -93,3 +93,20 @@ group calling, background push, carrier qualification or production changes.
 The isolated PHP/PostgreSQL run passed 684 tests and 9354 assertions with
 three existing field skips. Android build and emulator results must be
 tracked on the exact pushed commit. Do not distribute a production APK.
+
+### Mobile fax capture and extension console follow-up
+
+The fax outbox converts camera or gallery JPEG/PNG pages to an A4 PDF on
+the device. Users can remove pages before submission. Existing server
+validation, authorization and the outbox confirmation remain in control.
+A synthetic PDF with the middle image removed passed local page checks.
+The Chromium navigation suite includes a scan and PDF boundary check.
+
+Added a synthetic Android screen test for the two-field login, Arabic
+digits, named extension directory, international dialing, fax, settings and
+logout. It uses a fake phone API and idle SIP engine. Navigation artwork
+uses the repository's Fluent assets with the MIT notice packaged in Android.
+Speaker routing selects an audio device. The notification hangup action
+now targets the injected call engine. Keep the current call in a dialog
+over the selected screen. Hardware routing, interruptions, camera and
+real fax delivery require field testing. No deployment was performed.
