@@ -12,9 +12,9 @@ import java.util.concurrent.TimeUnit
 const val HOME = "https://cx.erthi.org"
 
 @Serializable class Login(val number: String, val password: String)
-@Serializable class Grant(val id: String, val token: String, val realm: String, val name: String, val expires: Long)
+@Serializable class Grant(val id: String, val token: String, val realm: String, val name: String, val expires: Long, val tlsPort: Int = 5061)
 @Serializable class Account(val number: String, val password: String, val grant: Grant)
-@Serializable data class Line(val id: String, val number: String, val name: String, val online: Boolean? = null)
+@Serializable data class Line(val id: String, val number: String, val name: String, val online: Boolean? = null, val latest: Long? = null)
 @Serializable class Directory(val lines: List<Line>)
 @Serializable data class Target(val number: String, val mode: String)
 @Serializable data class Preview(val target: String, val label: String, val id: String)

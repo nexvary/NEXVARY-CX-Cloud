@@ -110,3 +110,23 @@ Speaker routing selects an audio device. The notification hangup action
 now targets the injected call engine. Keep the current call in a dialog
 over the selected screen. Hardware routing, interruptions, camera and
 real fax delivery require field testing. No deployment was performed.
+
+### Private client access and video configuration
+
+The private app gets its port at login from FREESWITCH_TLS_PORT (default
+5061). The HTTPS and SIP host stays fixed. Use a trusted certificate for
+the fixed hostname and configure the actual listener port before login.
+Restored lines must pass the directory check before SIP registration.
+Reauthenticate after a port change. VP8 and H264 can now be selected on
+internal profiles alongside voice codecs. Existing defaults are unchanged.
+Validate both endpoints and the media path before enabling video in the field.
+
+The second chat migration binds both participant identities. Messages
+without that binding stay inaccessible. Assigned accounts retain history
+after SIP password rotation. Unassigned shared lines use their SIP secret
+as part of the binding, so changing it starts a new history. Never reuse
+old credentials when recycling a line. Neither participants' permissions
+nor secrets are returned in the recent-conversation list. A session also
+expires on organization access-generation changes. The previous Android
+build e5cd66a passed 22 Android 15 emulator cases. The follow-up web scan
+test passed Chromium at 2cec758. No live calls, updates or faxes were made.

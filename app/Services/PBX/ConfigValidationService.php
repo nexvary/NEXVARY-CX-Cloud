@@ -24,7 +24,7 @@ class ConfigValidationService
             $errors[] = 'ext_sip_ip must be a valid IP address, hostname or "auto".';
         }
         if (!empty($data['codecs'])) {
-            $allowed = ['PCMU', 'PCMA', 'G722', 'G729', 'opus', 'G723', 'G726', 'iLBC', 'speex', 'SILK', 'GSM'];
+            $allowed = ['PCMU', 'PCMA', 'G722', 'G729', 'opus', 'G723', 'G726', 'iLBC', 'speex', 'SILK', 'GSM', 'VP8', 'H264'];
             foreach ($data['codecs'] as $codec) {
                 if (!in_array(strtoupper($codec), array_map('strtoupper', $allowed))) {
                     $errors[] = "Unknown codec: {$codec}.";

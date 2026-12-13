@@ -912,6 +912,7 @@
     "rule_name": "Rule name",
     "sip_ip": "SIP IP address",
     "sip_port": "SIP port",
+    "mobile_video_codecs": "For internal video, keep an audio codec and choose VP8 or H264 supported by both phones and the switch. The mobile client requires TLS and SRTP.",
     "sip_profile_description": "Configure the FreeSWITCH Sofia profile",
     "srtp_mode": "SRTP mode",
     "strip_prefix": "Strip prefix",

@@ -84,7 +84,8 @@ fun DirectoryPage(model: PhoneModel, me: Account, chat: (Line) -> Unit) {
 fun ColumnScope.LineList(model: PhoneModel, me: Account, chat: (Line) -> Unit, call: StartCall?) {
     var search by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val shown = model.lines.filter { it.id != me.grant.id && (it.number.contains(normalizeNumber(search)) || it.name.contains(search, true)) }
+    val rows = if (call == null) model.lines.sortedByDescending { it.latest } else model.lines
+    val shown = rows.filter { it.id != me.grant.id && (it.number.contains(normalizeNumber(search)) || it.name.contains(search, true)) }
     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(tr("الاسم أو الامتداد","Name or extension")) }, trailingIcon = {
             IconButton({ scope.launch { model.refresh(me) } }) { Icon(Icons.Default.Refresh, tr("تحديث","Refresh")) }
@@ -107,7 +108,10 @@ fun ColumnScope.LineList(model: PhoneModel, me: Account, chat: (Line) -> Unit, c
                         }, color = if (line.online == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (call != null) CallButtons(line, call)
-                    else Icon(Icons.Default.ChatBubble, null, tint = Color(0xFF8E67D8))
+                    else {
+                        if (line.latest != null) Text(tr("محادثة", "History"), style = MaterialTheme.typography.labelSmall)
+                        Icon(Icons.Default.ChatBubble, null, tint = Color(0xFF8E67D8))
+                    }
                 }
             }
         }

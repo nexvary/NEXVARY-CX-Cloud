@@ -37,7 +37,9 @@ final class PhoneController
 
     private function lines(Tenant $tenant)
     {
-        return Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true);
+        return Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)
+            ->where(fn ($query) => $query->whereNull('user_id')->orWhereIn('user_id',
+                User::where('tenant_id', $tenant->id)->where('active', true)->whereNull('deleted_at')->select('id')));
     }
 
     private function binding(Extension $line): string
@@ -47,12 +49,23 @@ final class PhoneController
         ]), config('app.key'));
     }
 
+    private function inboxScope(Extension $line): string
+    {
+        // Assigned users keep history across password changes. On shared lines
+        // the only available boundary is rotation of the SIP credential.
+        $owner = $line->user_id ? 'user:'.$line->user_id : 'shared:'.$line->sip_password;
+
+        return hash_hmac('sha256', 'inbox:'.$line->tenant_id.'|'.$line->id.'|'.$line->number.'|'.$owner, config('app.key'));
+    }
+
     private function identity(Request $request): array
     {
         $tenant = $this->tenant($request);
         $key = 'cx-phone:'.hash('sha256', (string) $request->bearerToken());
         $session = Cache::get($key);
-        abort_unless(is_array($session) && $session['tenant'] === $tenant->id, 401);
+        abort_unless(is_array($session) && $session['tenant'] === $tenant->id
+            && ($session['generation'] ?? null) === (int) $tenant->access_generation
+            && ($session['expires'] ?? 0) > now()->timestamp, 401);
         $line = $this->lines($tenant)->find($session['line']);
         abort_unless($line && hash_equals($session['binding'], $this->binding($line))
             && $tenant->sipDomain() === $session['realm'], 401);
@@ -75,32 +88,44 @@ final class PhoneController
         }
         $realm = $tenant->sipDomain();
         abort_unless(FusionPbxConfigService::validExtensionIdentity($line->number, $realm), 409);
+        $tlsPort = (int) config('nexvary.freeswitch.tls_port', 5061);
+        abort_unless($tlsPort >= 1024 && $tlsPort <= 65535, 503);
         $token = bin2hex(random_bytes(32));
         $until = now()->addDays(30);
-        Cache::put('cx-phone:'.hash('sha256', $token), [
+        abort_unless(Cache::put('cx-phone:'.hash('sha256', $token), [
             'tenant' => $tenant->id, 'line' => $line->id, 'realm' => $realm, 'binding' => $this->binding($line),
-        ], $until);
+            'generation' => (int) $tenant->access_generation, 'expires' => $until->timestamp,
+        ], $until), 503);
 
-        return $this->reply(['token' => $token, 'realm' => $realm, 'id' => $line->id,
+        return $this->reply(['token' => $token, 'tlsPort' => $tlsPort, 'realm' => $realm, 'id' => $line->id,
             'name' => $line->description ?? '', 'expires' => $until->timestamp]);
     }
 
     public function logout(Request $request): JsonResponse
     {
         [, , $key] = $this->identity($request);
-        Cache::forget($key);
+        abort_unless(Cache::forget($key), 503);
 
         return $this->reply(['ok' => true]);
     }
 
     public function phoneDirectory(Request $request, FreeSwitchService $switch): JsonResponse
     {
-        [$tenant] = $this->identity($request);
+        [$tenant, $me] = $this->identity($request);
+        $scope = $this->inboxScope($me);
+        $recent = DB::table('phone_messages')->where('tenant_id', $tenant->id)
+            ->where('sender', $me->id)->where('sender_scope', $scope)
+            ->selectRaw('recipient_scope as peer, max(id) as latest')->groupBy('recipient_scope')
+            ->unionAll(DB::table('phone_messages')->where('tenant_id', $tenant->id)
+                ->where('recipient', $me->id)->where('recipient_scope', $scope)
+                ->selectRaw('sender_scope as peer, max(id) as latest')->groupBy('sender_scope'))
+            ->get()->groupBy('peer')->map(fn ($rows) => $rows->max('latest'));
         $numbers = Cache::remember('phone-presence:'.$tenant->id, 10,
             fn () => $switch->tenantRegistrationNumbers($tenant->sipDomain()));
-        $lines = $this->lines($tenant)->orderBy('number')->get(['id', 'number', 'description'])
+        $lines = $this->lines($tenant)->orderBy('number')->get(['id', 'number', 'description', 'tenant_id', 'user_id', 'sip_password'])
             ->filter(fn ($line) => preg_match('/^[0-9]{1,20}$/D', $line->number))
             ->map(fn ($line) => ['id' => $line->id, 'number' => $line->number, 'name' => $line->description ?? '',
+                'latest' => $recent->get($this->inboxScope($line)),
                 'online' => $numbers === null ? null : in_array($line->number, $numbers, true)])->values();
 
         return $this->reply(['lines' => $lines]);
@@ -160,9 +185,12 @@ final class PhoneController
     {
         [$tenant, $me, $other] = $this->participants($request, $peer);
         $request->validate(['before' => 'sometimes|integer|min:1']);
-        $ids = [$me->id, $other->id];
+        $myScope = $this->inboxScope($me);
+        $theirScope = $this->inboxScope($other);
         $messages = DB::table('phone_messages')->where('tenant_id', $tenant->id)
-            ->whereIn('sender', $ids)->whereIn('recipient', $ids)
+            ->where(fn ($query) => $query
+                ->where(['sender' => $me->id, 'recipient' => $other->id, 'sender_scope' => $myScope, 'recipient_scope' => $theirScope])
+                ->orWhere(fn ($reverse) => $reverse->where(['sender' => $other->id, 'recipient' => $me->id, 'sender_scope' => $theirScope, 'recipient_scope' => $myScope])))
             ->when($request->before, fn ($query, $before) => $query->where('id', '<', $before))
             ->selectRaw('id, sender, body, created_at, photo is not null as has_photo')
             ->orderByDesc('id')->limit(50)->get()->reverse()->values()
@@ -185,14 +213,18 @@ final class PhoneController
             $bytes = base64_decode($photo, true);
             $info = $bytes ? @getimagesizefromstring($bytes) : false;
             abort_unless($info && $info[2] === IMAGETYPE_JPEG && max($info[0], $info[1]) <= 1600, 422);
+            abort_unless(function_exists('imagecreatefromstring') && function_exists('imagejpeg'), 503);
             $image = @imagecreatefromstring($bytes);
             abort_unless($image, 422);
             ob_start();
-            imagejpeg($image, null, 85);
-            $photo = base64_encode(ob_get_clean());
+            $encoded = imagejpeg($image, null, 85);
+            $bytes = ob_get_clean();
+            abort_unless($encoded && $bytes, 503);
+            $photo = base64_encode($bytes);
             abort_if(strlen($photo) > 900000, 422);
         }
-        $identity = ['tenant_id' => $tenant->id, 'sender' => $me->id, 'nonce' => $data['nonce']];
+        $identity = ['tenant_id' => $tenant->id, 'sender' => $me->id, 'nonce' => $data['nonce'],
+            'sender_scope' => $this->inboxScope($me), 'recipient_scope' => $this->inboxScope($other)];
         DB::table('phone_messages')->insertOrIgnore($identity + [
             'recipient' => $other->id, 'body' => Crypt::encryptString($text),
             'photo' => $photo ? Crypt::encryptString($photo) : null, 'created_at' => now(),
@@ -207,10 +239,15 @@ final class PhoneController
     public function photo(Request $request, string $message): JsonResponse
     {
         [$tenant, $me] = $this->identity($request);
-        $photo = DB::table('phone_messages')->where('tenant_id', $tenant->id)->where('id', $message)
-            ->where(fn ($query) => $query->where('sender', $me->id)->orWhere('recipient', $me->id))->value('photo');
-        abort_unless($photo, 404);
+        $scope = $this->inboxScope($me);
+        $row = DB::table('phone_messages')->where('tenant_id', $tenant->id)->where('id', $message)
+            ->where(fn ($query) => $query->where(['sender' => $me->id, 'sender_scope' => $scope])
+                ->orWhere(fn ($reverse) => $reverse->where(['recipient' => $me->id, 'recipient_scope' => $scope])))->first();
+        abort_unless($row && $row->photo, 404);
+        $mine = $row->sender === $me->id;
+        $other = $this->lines($tenant)->findOrFail($mine ? $row->recipient : $row->sender);
+        abort_unless($this->inboxScope($other) === ($mine ? $row->recipient_scope : $row->sender_scope), 404);
 
-        return $this->reply(['photo' => Crypt::decryptString($photo)]);
+        return $this->reply(['photo' => Crypt::decryptString($row->photo)]);
     }
 }

@@ -912,6 +912,7 @@
     "rule_name": "اسم القاعدة",
     "sip_ip": "عنوان IP لبروتوكول SIP",
     "sip_port": "منفذ SIP",
+    "mobile_video_codecs": "للفيديو الداخلي، احتفظ بترميز صوتي واختر VP8 أو H264 حسب دعم الهاتفين والخادم. يتطلب تطبيق الهاتف TLS وSRTP.",
     "sip_profile_description": "اضبط ملف تعريف Sofia في FreeSWITCH",
     "srtp_mode": "وضع SRTP",
     "strip_prefix": "حذف البادئة",

@@ -132,7 +132,7 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
           <div className="nx-card p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-nx-primary">{t('v1_forms.codecs')}</h2>
             <div className="flex flex-wrap gap-2">
-              {defaultCodecs.map(codec => (
+              {Array.from(new Set([...defaultCodecs, ...data.codecs, ...(data.type === 'internal' ? ['VP8', 'H264'] : [])])).map(codec => (
                 <button key={codec} type="button" aria-pressed={(data.codecs as string[]).includes(codec)} onClick={() => toggleCodec(codec)}
                   className={`px-3 py-1 rounded text-xs font-mono border transition-colors ${
                     (data.codecs as string[]).includes(codec)
@@ -143,6 +143,7 @@ const SipProfileForm: React.FC<Props> = ({ profile, defaultCodecs }) => {
                 </button>
               ))}
             </div>
+            {data.type === 'internal' && <p className="text-sm text-nx-muted">{t('v1_forms.mobile_video_codecs')}</p>}
           </div>
           <div className="nx-card p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-nx-primary">TLS / SRTP</h2>

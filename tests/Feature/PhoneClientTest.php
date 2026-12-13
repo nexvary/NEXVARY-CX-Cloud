@@ -2,9 +2,13 @@
 
 use App\Models\Extension;
 use App\Models\OutboundRoute;
+use App\Models\SipProfile;
 use App\Models\Tenant;
 use App\Models\Trunk;
+use App\Models\User;
+use App\Services\PBX\ConfigValidationService;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\FusionPbxConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -96,9 +100,84 @@ it('protects conversations and images and deduplicates retries without storing p
     expect($row->body)->not->toContain($payload['text'])->and($row->photo)->not->toEqual($payload['photo']);
     ($this->login)($this->c);
     $this->getJson("$this->url/photo/$id")->assertNotFound();
+    $this->getJson("$this->url/chat/{$this->a->id}")->assertOk()->assertJsonCount(0, 'messages');
     $this->getJson("$this->url/chat/$peer")->assertJsonCount(0, 'messages');
     ($this->login)($this->b);
     $this->getJson("$this->url/photo/$id")->assertOk()->assertJsonStructure(['photo']);
     $this->getJson("$this->url/chat/{$this->a->id}")->assertJsonPath('messages.0.mine', false)
-        ->assertJsonPath('messages.0.text', $payload['text'])->assertJsonPath('messages.0.photo',true);
+        ->assertJsonPath('messages.0.text', $payload['text'])->assertJsonPath('messages.0.photo', true);
+});
+
+it('isolates photos and history across staff reassignment and invalidates revoked sessions', function () {
+    $employee = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->a->update(['user_id' => $employee->id]);
+    ($this->login)($this->a);
+    $peer = $this->b->id;
+    ob_start();
+    imagejpeg(imagecreatetruecolor(12, 12));
+    $packet = ['nonce' => (string) Str::uuid(), 'photo' => base64_encode(ob_get_clean())];
+    $id = $this->postJson("$this->url/chat/$peer", $packet)->assertOk()->json('id');
+    $original = $this->password;
+    $this->password = Str::random(20);
+    $this->a->update(['sip_password' => hash('sha256', $this->password)]);
+    $this->getJson("$this->url/photo/$id")->assertUnauthorized();
+    ($this->login)($this->a);
+    $this->getJson("$this->url/photo/$id")->assertOk();
+    $this->getJson("$this->url/chat/$peer")->assertJsonCount(1, 'messages');
+    $employee->update(['active' => false]);
+    $this->getJson("$this->url/photo/$id")->assertUnauthorized();
+    $this->a->update(['user_id' => User::factory()->create(['tenant_id' => $this->tenant->id])->id]);
+    ($this->login)($this->a);
+    $this->getJson("$this->url/photo/$id")->assertNotFound();
+    $this->getJson("$this->url/chat/$peer")->assertOk()->assertJsonCount(0, 'messages');
+    $this->postJson("$this->url/chat/$peer", $packet)->assertConflict();
+    $this->password = $original;
+    ($this->login)($this->b);
+    $this->getJson("$this->url/photo/$id")->assertNotFound();
+    $this->getJson("$this->url/chat/{$this->a->id}")->assertOk()->assertJsonCount(0, 'messages');
+    $this->tenant->increment('access_generation');
+    $this->getJson("$this->url/chat/{$this->a->id}")->assertUnauthorized();
+});
+
+it('separates shared inboxes when the unassigned SIP credential changes', function () {
+    ($this->login)($this->a);
+    $peer = $this->b->id;
+    $this->postJson("$this->url/chat/$peer", ['text' => 'desk', 'nonce' => (string) Str::uuid()])->assertOk();
+    $this->password = Str::random(20);
+    $this->b->update(['sip_password' => hash('sha256', $this->password)]);
+    ($this->login)($this->b);
+    $this->getJson("$this->url/chat/{$this->a->id}")->assertOk()->assertJsonCount(0, 'messages');
+});
+
+it('preserves voice defaults and renders optional video in both directions over a secure listener', function () {
+    $codecs = ['PCMA', 'VP8', 'H264'];
+    expect(SipProfile::defaultCodecs())->not->toContain('VP8', 'H264');
+    expect(ConfigValidationService::validateSipProfile(['codecs' => $codecs])['valid'])->toBeTrue();
+    $profile = SipProfile::factory()->create([
+        'tenant_id' => $this->tenant->id, 'type' => 'internal', 'sip_port' => 6090,
+        'tls_port' => 6091, 'tls_enabled' => true, 'srtp_mode' => 'mandatory', 'codecs' => $codecs,
+    ]);
+    $xml = FusionPbxConfigService::make()->renderSipProfileXml($profile, $this->tenant->sipDomain());
+    expect($xml)->toContain('name="inbound-codec-prefs" value="PCMA,VP8,H264"',
+        'name="outbound-codec-prefs" value="PCMA,VP8,H264"', 'name="tls-sip-port" value="6091"',
+        'name="require-secure-rtp" value="true"');
+});
+
+it('returns the configured secure port and orders recent conversations without exposing content to other lines', function () {
+    config(['nexvary.freeswitch.tls_port' => 6091]);
+    $credentials = ['number' => $this->a->number, 'password' => $this->password];
+    $this->postJson("$this->url/login", $credentials)->assertOk()->assertJsonPath('tlsPort', 6091);
+    $this->mock(FreeSwitchService::class)->shouldReceive('tenantRegistrationNumbers')->andReturn(['109', '110']);
+    ($this->login)($this->a);
+    $text = 'confidential synthetic test';
+    $message = $this->postJson("$this->url/chat/{$this->b->id}", ['text' => $text, 'nonce' => (string) Str::uuid()])
+        ->assertOk()->json('id');
+    $this->getJson("$this->url/directory")->assertJsonPath('lines.1.latest', $message)
+        ->assertJsonMissingPath('lines.1.sip_password')->assertDontSee($text);
+    ($this->login)($this->b);
+    $this->getJson("$this->url/directory")->assertJsonPath('lines.0.latest', $message);
+    ($this->login)($this->c);
+    $this->getJson("$this->url/directory")->assertJsonPath('lines.0.latest', null)->assertJsonPath('lines.1.latest', null);
+    config(['nexvary.freeswitch.tls_port' => 0]);
+    $this->postJson("$this->url/login", $credentials)->assertStatus(503);
 });

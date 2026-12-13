@@ -44,23 +44,22 @@ class PhoneModel @Inject constructor(
     var reachable by mutableStateOf<Boolean?>(null)
     val sip get() = engine.state
 
-    init {
-        active?.let { configure(it) }
-    }
-
     private fun configure(account: Account) {
         runCatching {
-            engine.configure(SipConfig(HOME, account.number, account.password, 5061, account.grant.realm))
+            engine.configure(SipConfig(HOME, account.number, account.password, account.grant.tlsPort, account.grant.realm))
         }.onFailure { failed = true; engine.reset() }
     }
 
     private fun replace(list: List<Account>) {
         check(!sip.value.inCall)
         check(store?.edit()?.putString("lines", Json.encodeToString(list))?.commit() == true)
-        lines = emptyList()
-        reachable = null
+        val switched = active !== list.firstOrNull()
         accounts = list
-        if (list.isEmpty()) engine.reset() else configure(list.first())
+        if (switched) {
+            lines = emptyList()
+            reachable = null
+            engine.reset()
+        }
     }
 
     fun login(number: String, password: String, done: () -> Unit) {
@@ -70,9 +69,10 @@ class PhoneModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val grant = api.login(Login(number, password))
-                check(grant.realm.matches(Regex("[a-zA-Z0-9.-]{1,253}")) && grant.token.length == 64)
+                check(grant.realm.matches(Regex("[a-zA-Z0-9.-]{1,253}")) && grant.token.length == 64 && grant.tlsPort in 1024..65535)
                 val old = accounts.filter { it.number == number || it.grant.id == grant.id || it.grant.realm != grant.realm }
                 replace(listOf(Account(number, password, grant)) + accounts.minus(old.toSet()))
+                configure(checkNotNull(active))
                 done()
                 old.forEach { revoke(it) }
             } catch (e: CancellationException) { throw e }
@@ -119,7 +119,7 @@ class PhoneModel @Inject constructor(
             if (active === account) {
                 reachable = false
                 lines = emptyList()
-                if ((e as? HttpException)?.code() == 401) remove(account)
+                if (e is HttpException && e.code() in listOf(401, 403, 404)) remove(account)
             }
         }
     }

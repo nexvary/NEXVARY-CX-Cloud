@@ -57,6 +57,7 @@ class LinphoneSipEngine @Inject constructor(
                 Call.State.End, Call.State.Released, Call.State.Error -> {
                     if (call != currentCall) return
                     currentCall = null
+                    core.isMicEnabled = true
                     core.setVideoCaptureEnabled(false)
                     core.setNativeVideoWindowId(null)
                     _state.value = _state.value.copy(

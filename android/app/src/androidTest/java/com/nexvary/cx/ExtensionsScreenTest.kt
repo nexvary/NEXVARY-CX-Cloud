@@ -39,8 +39,9 @@ class ExtensionsScreenTest {
         }
         val api = object : PhoneApi {
             override suspend fun login(login: Login): Grant {
-                check(login.number == "109")
-                return Grant("line109", "a".repeat(64), "synthetic.pbx", "Support", System.currentTimeMillis() / 1000 + 600)
+                check(login.number in setOf("109", "110"))
+                return Grant("line" + login.number, "a".repeat(64), "synthetic.pbx",
+                    if (login.number == "109") "Support" else "Reception", System.currentTimeMillis() / 1000 + 600, 6091)
             }
             override suspend fun logout(auth: String) = Unit
             override suspend fun directory(auth: String) = Directory(listOf(Line("line110", "110", "Reception", true)))
@@ -52,7 +53,11 @@ class ExtensionsScreenTest {
         // Test context uses a dedicated file, isolated from real phone lines.
         ctx.deleteSharedPreferences("cx_phone_lines")
         try {
-            val model = PhoneModel(ctx, IdleSipEngine, CredentialStore(ctx), api)
+            var configuredPort = 0
+            val engine = object : com.nexvary.cx.sip.SipEngine by IdleSipEngine {
+                override fun configure(config: com.nexvary.cx.sip.SipConfig) { configuredPort = config.port }
+            }
+            val model = PhoneModel(ctx, engine, CredentialStore(ctx), api)
             compose.setContent {
                 CompositionLocalProvider(Arabic provides false) {
                     PhoneTheme(1) { PhoneShell(model, 1, {}, "en", {}) {} }
@@ -64,12 +69,21 @@ class ExtensionsScreenTest {
             compose.onNodeWithText("Sign in").performScrollTo().performClick()
             compose.waitUntil(10000) { model.active != null }
             compose.runOnIdle { kotlinx.coroutines.runBlocking { model.refresh(checkNotNull(model.active)) } }
+            compose.runOnIdle { assertEquals(6091, configuredPort) }
             compose.onNodeWithText("Calls").performClick()
             compose.onNodeWithText("Internal").assertIsDisplayed()
             compose.onNodeWithText("Reception").assertIsDisplayed()
             compose.onNodeWithText("External").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("+١٢٠٢٥٥٥٠١٢٣")
             compose.onNodeWithText("+12025550123").assertExists()
+            compose.runOnIdle { model.login("110", java.util.UUID.randomUUID().toString()) {} }
+            compose.waitUntil(10000) { model.active?.number == "110" }
+            compose.onNodeWithText("From  110 · Reception").performClick()
+            compose.onNodeWithText("109 · Support").performClick()
+            compose.runOnIdle {
+                assertEquals("109", model.active?.number)
+                model.remove(model.accounts.last())
+            }
             compose.onNodeWithText("Fax").performClick()
             compose.onNodeWithText("Inbox").assertIsDisplayed()
             compose.onNodeWithText("Send fax").assertIsDisplayed()
