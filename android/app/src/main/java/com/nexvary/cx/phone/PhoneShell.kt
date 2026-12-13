@@ -251,9 +251,21 @@ private fun LoginForm(model: PhoneModel, done: () -> Unit) {
     OutlinedTextField(number, { number = normalizeNumber(it).filter { c -> c in '0'..'9' }.take(20) },
         Modifier.fillMaxWidth(), label = { Text(tr("اسم المستخدم (رقم الامتداد)","Username (extension)")) },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(tr("كلمة المرور","Password")) },
+    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(tr("كلمة مرور الامتداد SIP","Extension SIP password")) },
         singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-    if (model.failed) Text(tr("تعذّر التسجيل. تحقق من بياناتك وإتاحة الخدمة.","Sign-in failed. Check credentials and service availability."), color = MaterialTheme.colorScheme.error)
+    model.loginFailure?.let { failure ->
+        val message = when (failure) {
+            LineFailure.AUTH -> tr("تحقق من رقم الامتداد وكلمة مرور SIP وتفعيل الخط. لا تستخدم كلمة مرور لوحة الإدارة.", "Check the active extension and its SIP password, not your admin password.")
+            LineFailure.CONFIG -> tr("راجع تفعيل خدمة الهاتف واختيار المؤسسة في صفحة ربط الهاتف على الخادم.", "Check phone service and organization settings on the server pairing page.")
+            LineFailure.DISABLED -> tr("الخادم لا يسمح بتسجيل خطوط الهاتف المحلية. راجع وضع المقسم.", "Local phone sign-in is unavailable. Check PBX mode.")
+            LineFailure.LIMIT -> tr("محاولات كثيرة. انتظر خمس دقائق قبل المحاولة.", "Too many attempts. Wait five minutes.")
+            LineFailure.NETWORK -> tr("تعذر الاتصال بخادم الهاتف. تحقق من الشبكة.", "Cannot reach the phone service. Check your connection.")
+            LineFailure.TLS -> tr("تعذر التحقق من الاتصال الآمن بالخادم.", "Could not establish a secure connection.")
+            LineFailure.SERVICE -> tr("خدمة الهاتف غير متاحة مؤقتًا.", "Phone service is temporarily unavailable.")
+            LineFailure.CLIENT -> tr("تعذر قراءة بيانات الخط أو حفظها بأمان على الجهاز.", "Could not read or securely save the line.")
+        }
+        Text(message, color = MaterialTheme.colorScheme.error)
+    }
     Text(tr("يُحفظ هذا الخط على الجهاز لمدة 30 يومًا. يمكنك إزالته من الضبط.", "This line is remembered for 30 days. Remove it in Settings."))
     Button({ model.login(number, password, done) }, Modifier.fillMaxWidth().height(52.dp),
         enabled = !model.loading && number.isNotBlank() && password.isNotEmpty()) {

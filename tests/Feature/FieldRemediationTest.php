@@ -230,3 +230,44 @@ it('refreshes managed mail workers and rejects incomplete legacy credentials', f
     ManagedSmtp::apply();
     expect(ManagedSmtp::deliveryTransportConfigured())->toBeFalse();
 });
+
+it('consumes backup codes once across managed operations and SMTP', function () {
+    [$owner] = fieldOwner();
+    $owner->update(['mfa_recovery_codes' => [Hash::make('ABCD-1234-EFGH'), Hash::make('ABCD-5678-IJKL')]]);
+    $credentials = ['password' => 'field-example-owner-password', 'code' => 'abcd-1234-efgh'];
+    $this->actingAs($owner)->postJson('/settings/operations/managed', ['action' => 'backup'] + $credentials)
+        ->assertStatus(503);
+    expect($owner->fresh()->mfa_recovery_codes)->toHaveCount(1);
+    config(['nexvary.smtp_admin_hosts' => 'smtp.example.test']);
+    $settings = [
+        'host' => 'smtp.example.test', 'port' => 587, 'encryption' => 'starttls',
+        'username' => 'support', 'smtp_password' => 'dummy-mail-only;', 'from_address' => 'support@example.test',
+        'from_name' => 'Support', 'reply_to' => 'tickets@example.test',
+    ] + $credentials;
+    $this->putJson('/email', $settings)->assertUnprocessable()->assertJsonValidationErrors('code');
+    $settings['code'] = 'ABCD-5678-IJKL';
+    $this->put('/email', $settings)->assertRedirect('/email')->assertSessionHasNoErrors();
+    expect($owner->fresh()->mfa_recovery_codes)->toBe([]);
+    $this->putJson('/email', $settings)->assertUnprocessable()->assertJsonValidationErrors('code');
+});
+
+it('allows only the owner to opt in to one active local phone organization', function () {
+    config(['nexvary.freeswitch.fusionpbx' => false, 'nexvary.phone_tenant' => null]);
+    [$owner, $code] = fieldOwner();
+    $tenant = \App\Models\Tenant::factory()->create();
+    $password = \Illuminate\Support\Str::random(24);
+    \App\Models\Extension::factory()->create(['number' => '110', 'tenant_id' => $tenant->id,
+        'sip_password' => hash('sha256', $password)]);
+    $url = 'https://localhost/settings/devices/phone-organization';
+    $login = 'https://localhost/api/mobile/v1/phone/login';
+    $data = ['organization' => $tenant->id, 'password' => 'field-example-owner-password', 'code' => $code];
+    $line = ['number' => '110', 'password' => $password];
+    $this->postJson($login, $line)->assertNotFound();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
+    $this->actingAs($admin)->putJson($url, $data)->assertForbidden();
+    $this->actingAs($owner)->putJson($url, $data)->assertOk();
+    $this->postJson($login, $line)->assertOk();
+    config(['nexvary.phone_tenant' => $tenant->id]);
+    $this->putJson($url, $data)->assertForbidden();
+});

@@ -22,7 +22,7 @@ function labels(ar: boolean) {
     all: 'إبطال كل الجلسات', browser: 'إبطال جلسة المتصفح', device: 'إبطال الجهاز',
     name: 'الاسم', email: 'البريد الإلكتروني', active: 'مفعّل', suspended: 'معلّق', mfa: 'المصادقة الثنائية',
     enrolled: 'مفعّلة', pending: 'بانتظار الإعداد', delegate: 'السماح بإدارة المسؤولين الرئيسيين',
-    password: 'كلمة مرورك الحالية', code: 'رمز المصادقة', submit: 'تأكيد', cancel: 'إلغاء',
+    password: 'كلمة مرورك الحالية', code: 'رمز التطبيق أو رمز استرداد', submit: 'تأكيد', cancel: 'إلغاء',
     owner: 'مالك النظام', administrator: 'مسؤول رئيسي', lastLogin: 'آخر تسجيل دخول', never: 'لا يوجد',
     activity: 'سجل الإدارة', sessions: 'جلسات المتصفح', devices: 'الأجهزة المرتبطة', empty: 'لا توجد سجلات',
     previous: 'السابق', next: 'التالي', invited: 'دعوة حساب', updated: 'تحديث حساب',
@@ -33,7 +33,7 @@ function labels(ar: boolean) {
     all: 'Revoke all sessions', browser: 'Revoke browser session', device: 'Revoke device',
     name: 'Name', email: 'Email', active: 'Active', suspended: 'Suspended', mfa: 'Multi-factor authentication',
     enrolled: 'Enabled', pending: 'Enrollment pending', delegate: 'Allow management of super administrators',
-    password: 'Your current password', code: 'Authenticator code', submit: 'Confirm', cancel: 'Cancel',
+    password: 'Your current password', code: 'Authenticator or recovery code', submit: 'Confirm', cancel: 'Cancel',
     owner: 'System Owner', administrator: 'Super Admin', lastLogin: 'Last sign-in', never: 'None',
     activity: 'Administrative activity', sessions: 'Browser sessions', devices: 'Connected devices', empty: 'No records',
     previous: 'Previous', next: 'Next', invited: 'Account invited', updated: 'Account updated',
@@ -81,7 +81,7 @@ function OperationForm({ operation, account, item, canDelegate, copy, close }: {
     </>}
     <label>{copy.password}<input className="nx-input" type="password" required autoFocus={!profile} autoComplete="current-password"
       value={form.data.current_password} onChange={event => form.setData('current_password', event.target.value)} /></label>
-    <label>{copy.code}<input className="nx-input" required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}"
+    <label>{copy.code}<input className="nx-input" required autoComplete="one-time-code" inputMode="text"
       dir="ltr" value={form.data.code} onChange={event => form.setData('code', event.target.value)} /></label>
     {Object.keys(form.errors).length > 0 && <ul role="alert" className="space-y-1">
       {Object.entries(form.errors).map(([name, error]) => <li key={name}>{error}</li>)}

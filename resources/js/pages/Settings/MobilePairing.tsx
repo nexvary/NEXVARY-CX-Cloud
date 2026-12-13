@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Smartphone, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
 import { RefreshCw } from '@/components/icons/ProductIcon';
 import PbxDeleteDialog from '@/components/PbxDeleteDialog';
@@ -11,6 +11,7 @@ interface Props {
     qr_data_uri: string | null;
     payload: string;
     expires_at: string;
+    phone?: { current: string | null; fixed: boolean; options: { id: string; name: string }[] } | null;
     console_scopes?: string[];
     can_pair_organizations?: boolean;
     can_pair_sms?: boolean;
@@ -92,14 +93,63 @@ function DeviceInventory() {
     );
 }
 
+
+function PhoneOrganization({ phone, ar }: { phone: NonNullable<Props['phone']>; ar: boolean }) {
+    const [busy, setBusy] = useState(false);
+    const [status, setStatus] = useState('');
+    const [current, setCurrent] = useState(phone.current ?? '');
+    const [selected, setSelected] = useState(current);
+    const name = phone.options.find(item => item.id === current)?.name;
+    async function save(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        setBusy(true);
+        setStatus('');
+        try {
+            await axios.put('/settings/devices/phone-organization', {
+                organization: selected || null, password: data.get('password'), code: data.get('code'),
+            });
+            setCurrent(selected);
+            setStatus(ar ? 'تم حفظ إعداد الهاتف.' : 'Phone settings saved.');
+        } catch (error) {
+            setStatus(axios.isAxiosError(error) && error.response?.status === 422
+                ? (ar ? 'تحقق من كلمة المرور والرمز والمؤسسة.' : 'Check the password, code and organization.')
+                : (ar ? 'تعذر الحفظ. راجع حالة الخادم.' : 'Could not save. Check server status.'));
+        } finally {
+            form.reset();
+            setBusy(false);
+        }
+    }
+    return <section className="nx-card p-4 mt-5 space-y-3">
+        <h2 className="font-bold">{ar ? 'تسجيل خطوط الهاتف' : 'Extension sign-in'}</h2>
+        <p>{name ?? (ar ? 'لا توجد مؤسسة نشطة محددة لتسجيل الخطوط.' : 'No active organization selected for phone sign-in.')}</p>
+        {phone.fixed ? <p dir="ltr">NEXVARY_PHONE_TENANT_ID</p> :
+            <form className="space-y-3" onSubmit={save}>
+                <label>{ar ? 'مؤسسة خطوط الهاتف' : 'Phone organization'}
+                    <select className="nx-input" value={selected} disabled={busy} onChange={e => setSelected(e.target.value)}>
+                        <option value="">{ar ? 'إيقاف تسجيل الخطوط' : 'Disable phone sign-in'}</option>
+                        {phone.options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                </label>
+                {selected !== current && <>
+                    <label>{ar ? 'كلمة مرور المالك' : 'Owner password'}
+                        <input name="password" className="nx-input" type="password" required autoComplete="current-password" /></label>
+                    <label>{ar ? 'رمز التطبيق أو رمز استرداد' : 'Authenticator or recovery code'}
+                        <input name="code" className="nx-input" required dir="ltr" autoComplete="one-time-code" maxLength={30} /></label>
+                    <button disabled={busy} className="nx-btn-primary">{ar ? 'حفظ إعداد الهاتف' : 'Save phone settings'}</button>
+                </>}
+            </form>}
+        <p role="status">{status}</p>
+    </section>;
+}
+
 export default function MobilePairing(standard: Props) {
     const { t, i18n } = useTranslation();
-    const { fusionPbx } = usePage<{ fusionPbx: boolean }>().props;
+    const ar = i18n.language.startsWith('ar');
+    const combined = Boolean(standard.console_scopes?.length);
     const [elevated, setElevated] = useState<Props | null>(null);
-    const [scope, setScope] = useState(fusionPbx ? 'devices' : 'extensions');
-    const [issuedScope, setIssuedScope] = useState('extensions');
     const [password, setPassword] = useState('');
-    const [code, setCode] = useState('');
     const [error, setError] = useState('');
     const [pending, setPending] = useState(false);
     const { qr_data_uri, payload, expires_at } = elevated ?? standard;
@@ -108,41 +158,6 @@ export default function MobilePairing(standard: Props) {
     const [refreshFailed, setRefreshFailed] = useState(false);
     const organizations = i18n.language.startsWith('ar') ? 'إدارة المؤسسات' : 'Organization management';
     const consoleTitle = t(standard.can_pair_organizations ? 'mobile_pair_console_owner' : 'mobile_pair_console_tenant');
-    const scopeTitles: Record<string, string> = {
-        console: consoleTitle,
-        extensions: t('mobile_pair_admin_active'),
-        trunks: t('mobile_pair_trunks_active'),
-        devices: t('mobile_pair_devices_active'),
-        organizations,
-        'ring-groups': t('mobile_pair_ring_groups_active'),
-        ivr: t('mobile_pair_ivr_active'),
-        'sip-profiles': t('mobile_pair_sip_profiles_active'),
-        provisioning: t('mobile_pair_provisioning_active'),
-        calls: t('mobile_pair_calls_active'),
-        recordings: t('mobile_pair_recordings_active'),
-        sms: t('mobile_pair_sms_active'),
-        billing: t('mobile_pair_billing_active'),
-        'call-flows': t('mobile_pair_call_flows_active'),
-        voicemail: t('mobile_pair_voicemail_active'),
-    };
-    const scopeActions: Record<string, string> = {
-        console: t('mobile_pair_console_action'),
-        extensions: t('mobile_pair_admin'),
-        trunks: t('mobile_pair_trunks_button'),
-        devices: t('mobile_pair_devices'),
-        organizations,
-        'ring-groups': t('mobile_pair_ring_groups'),
-        ivr: t('mobile_pair_ivr'),
-        'sip-profiles': t('mobile_pair_sip_profiles'),
-        provisioning: t('mobile_pair_provisioning'),
-        calls: t('mobile_pair_calls'),
-        recordings: t('mobile_pair_recordings'),
-        sms: t('mobile_pair_sms'),
-        billing: t('mobile_pair_billing'),
-        'call-flows': t('mobile_pair_call_flows'),
-        voicemail: t('mobile_pair_voicemail'),
-    };
-
     const expiryLabel = new Date(expires_at).toLocaleTimeString(i18n.resolvedLanguage, {
         hour: '2-digit',
         minute: '2-digit',
@@ -166,18 +181,16 @@ export default function MobilePairing(standard: Props) {
         setError('');
         setElevated(null);
         try {
-            const { data } = await axios.post<Props>(`/settings/devices/pair/${scope}`, {
+            const { data } = await axios.post<Props>('/settings/devices/pair/console', {
                 current_password: password,
-                code,
             }, { headers: { Accept: 'application/json' } });
-            setIssuedScope(scope);
+            setCopyResult(undefined);
             setElevated(data);
         } catch (failure) {
             const response = axios.isAxiosError<{ message?: string }>(failure) ? failure.response : undefined;
             setError(response?.data.message ?? t('mobile_pair_admin_failed'));
         } finally {
             setPassword('');
-            setCode('');
             setPending(false);
         }
     }
@@ -211,12 +224,33 @@ export default function MobilePairing(standard: Props) {
                     </div>
                 </div>
 
+                {combined && !elevated && (
+                    <form className="nx-card p-4 space-y-3" onSubmit={createManagementPairing}>
+                        <strong>{consoleTitle}</strong>
+                        <p>{t('mobile_pair_admin_hint')}</p>
+                        {standard.can_pair_organizations && <p>{t('mobile_pair_owner_tools')}</p>}
+                        <p>{t('mobile_pair_console_detail')}</p>
+                        <p>{standard.console_scopes?.map(key => key === 'organizations' ? organizations :
+                            t('mobile_pair_' + key.replaceAll('-', '_'))).join(ar ? '، ' : ', ')}</p>
+                        <label className="block">
+                            <span className="nx-label">{t('mobile_pair_password')}</span>
+                            <input className="nx-input" type="password" autoComplete="current-password"
+                                value={password} onChange={event => setPassword(event.target.value)} required />
+                        </label>
+                        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+                        <button type="submit" disabled={pending} className="nx-btn-primary">
+                            {pending ? t('common.loading') : t('mobile_pair_console_action')}
+                        </button>
+                    </form>
+                )}
+
+                {(!combined || elevated) && <>
                 {/* QR card */}
                 <div
                     className="rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated ? <strong>{scopeTitles[issuedScope]}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
+                    {elevated ? <strong>{consoleTitle}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}
@@ -250,60 +284,6 @@ export default function MobilePairing(standard: Props) {
                     </div>
                 </div>
 
-                {(!fusionPbx || standard.can_pair_organizations || standard.can_pair_billing || scope === 'devices') && (
-                    <form className="nx-card mt-5 p-4 space-y-3" onSubmit={createManagementPairing}>
-                        <p className="text-sm text-nx-muted">{t('mobile_pair_admin_hint')}</p>
-                        <label className="block">
-                            <span className="nx-label">{t('mobile_pair_scope')}</span>
-                            <select className="nx-input" value={scope} disabled={pending || refreshing} onChange={event => {
-                                setScope(event.target.value);
-                                setElevated(null);
-                                setError('');
-                                setPassword('');
-                                setCode('');
-                                setCopyResult(undefined);
-                            }}>
-                                {!!standard.console_scopes?.length && <option value="console">{consoleTitle}</option>}
-                                {!fusionPbx && <option value="extensions">{t('mobile_pair_extensions')}</option>}
-                                {!fusionPbx && <option value="trunks">{t('mobile_pair_trunks')}</option>}
-                                {standard.can_pair_ring_groups && <option value="ring-groups">{t('mobile_pair_ring_groups')}</option>}
-                                {standard.can_pair_ivr && <option value="ivr">{t('mobile_pair_ivr')}</option>}
-                                {standard.can_pair_pbx_provisioning && <option value="sip-profiles">{t('mobile_pair_sip_profiles')}</option>}
-                                {standard.can_pair_pbx_provisioning && <option value="provisioning">{t('mobile_pair_provisioning')}</option>}
-                                {standard.can_pair_pbx_provisioning && <option value="calls">{t('mobile_pair_calls')}</option>}
-                                {standard.can_pair_pbx_provisioning && <option value="recordings">{t('mobile_pair_recordings')}</option>}
-                                {standard.can_pair_voicemail && <option value="voicemail">{t('mobile_pair_voicemail')}</option>}
-                                {standard.can_pair_call_flows && <option value="call-flows">{t('mobile_pair_call_flows')}</option>}
-                                {standard.can_pair_sms && <option value="sms">{t('mobile_pair_sms')}</option>}
-                                {standard.can_pair_billing && <option value="billing">{t('mobile_pair_billing')}</option>}
-                                <option value="devices">{t('mobile_pair_devices')}</option>
-                                {standard.can_pair_organizations && <option value="organizations">{organizations}</option>}
-                            </select>
-                        </label>
-                        {scope === 'console' && <div className="text-sm text-nx-secondary space-y-2">
-                            {standard.can_pair_organizations && <p>{t('mobile_pair_owner_tools')}</p>}
-                            <p>{t('mobile_pair_console_detail')}</p>
-                            <p>{standard.console_scopes?.map(key => key === 'organizations' ? organizations :
-                                t('mobile_pair_' + key.replaceAll('-', '_'))).join(i18n.language.startsWith('ar') ? '، ' : ', ')}</p>
-                        </div>}
-                        <label className="block">
-                            <span className="nx-label">{t('mobile_pair_password')}</span>
-                            <input className="nx-input" type="password" autoComplete="current-password"
-                                value={password} onChange={event => setPassword(event.target.value)} required />
-                        </label>
-                        <label className="block">
-                            <span className="nx-label">{t('mobile_pair_code')}</span>
-                            <input className="nx-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
-                                value={code} onChange={event => setCode(event.target.value)} required />
-                        </label>
-                        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-                        <button type="submit" disabled={pending} className="nx-btn-primary">
-                            {pending ? t('common.loading') : scopeActions[scope]}
-                        </button>
-                    </form>
-                )}
-
-                {refreshFailed && <p className="nx-error mt-3" role="alert">{t('pairing_view.refresh_error')}</p>}
 
                 <ol className="mt-5 list-decimal space-y-2 ps-5 text-sm text-nx-secondary">
                     {(['step_server', 'step_scan', 'step_confirm'] as const).map(step =>
@@ -341,6 +321,9 @@ export default function MobilePairing(standard: Props) {
                 {copyResult && <p role={copyResult === 'copied' ? 'status' : 'alert'} className="mt-2 text-sm text-nx-secondary">
                     {t(`pairing_view.${copyResult}`)}
                 </p>}
+                </>}
+                {refreshFailed && <p className="nx-error mt-3" role="alert">{t('pairing_view.refresh_error')}</p>}
+                {standard.phone && <PhoneOrganization phone={standard.phone} ar={ar} />}
                 <DeviceInventory />
             </div>
         </AppLayout>

@@ -11,7 +11,6 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -19,7 +18,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use PragmaRX\Google2FA\Google2FA;
 
 class OperationsController extends Controller
 {
@@ -225,10 +223,10 @@ class OperationsController extends Controller
             'tag' => ["required_if:action,$tagged", "prohibited_unless:action,$tagged", 'nullable',
                 'regex:/\A[A-Za-z0-9][A-Za-z0-9._-]{0,96}\z/D'],
             'password' => ['required', 'current_password'],
-            'code' => ['required', 'digits:6'],
+            'code' => ['required', 'string', 'max:30'],
         ]);
         $codeKey = 'owner-operation:'.$owner->id.':'.hash_hmac('sha256', $input['code'], config('app.key'));
-        if (!(new Google2FA)->verifyKey(Crypt::decryptString($owner->mfa_secret), $input['code'])
+        if (!\App\Services\AccountFactor::verify($owner, $input['code'])
             || !Cache::add($codeKey, true, 90)) {
             throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
         }

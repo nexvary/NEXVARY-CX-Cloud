@@ -246,14 +246,14 @@ const DeactivateRow: React.FC<{ freeze: FreezeRecord; requiresMfa: boolean }> = 
                                 {t('call_freeze.mfa_code')}
                                 <input
                                     type="text"
-                                    inputMode="numeric"
+                                    inputMode="text"
                                     className="nx-input"
                                     dir="ltr"
                                     value={data.code}
                                     onChange={e => setData('code', e.target.value)}
                                     required
-                                    pattern="[0-9]{6}"
-                                    maxLength={6}
+
+                                    maxLength={30}
                                     autoComplete="one-time-code"
                                 />
                                 {errors.code && <p className="nx-error">{errors.code}</p>}

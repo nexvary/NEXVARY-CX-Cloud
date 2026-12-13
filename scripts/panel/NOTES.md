@@ -1,13 +1,10 @@
-# Native · Development · 7
+# Native · Development · 8
 
-ترقية تراكمية من الإصدار المثبت `3a35fd1dc80617bbd4554d87368409a813a7347d` فقط. لا حاجة إلى تثبيت المسودات الوسيطة أو إعادة تهيئة مشغّل التحديث.
+تحديث من الإصدار 7 المثبت عند b8a2ad8 فقط. خذ نسخة احتياطية قابلة للاستعادة وحدد وقتًا مناسبًا لتوقف اللوحة مؤقتًا.
 
-تشمل الساعة الرقمية وبطاقة الآية وإدارة الأجهزة والجلسات، وسياسات الرسائل، والتحقق بالبريد، وخدمات تطبيق أندرويد الخاص للمحادثات والصور ودليل الامتدادات والفاكس. التطبيق يُحدّث بشكل منفصل. لن يُفعّل التحديث هواتف المؤسسة أو الفاكس الخارجي تلقائيًا.
+- في صفحة ربط الهاتف، أكّد كلمة المرور مرة واحدة وامسح الرمز لكل صلاحيات حسابك المتاحة لمدة ساعة. يشمل ذلك إرسال الرسائل المدفوعة لحسابات إدارة المؤسسة المخولة.
+- تقبل العمليات المحمية رمز تطبيق المصادقة أو رمز استرداد غير مستخدم. تحتاج كل خطوة إلى رمز مستقل. سيظل تفعيل تطبيق مصادقة جديد وتأكيد ملكية البريد بحاجة إلى رمز المصدر.
+- لتسجيل الامتدادات على المقسم المحلي، يحدد المالك مؤسسة الهاتف من صفحة الربط إذا لم تكن محددة في إعدادات الخادم. تأكد من تفعيل الخط واستخدام كلمة مرور SIP. يتطلب الاتصال TLS وSRTP.
+- حدّث تطبيق Android الداخلي بشكل منفصل. لا يمنح ربط الإدارة بيانات اعتماد الخطوط.
 
-قبل التطبيق تحقّق من نسخة احتياطية قابلة للاستعادة واختر وقتًا هادئًا. تتوقف اللوحة مؤقتًا. لا يتضمن التحديث إعادة تشغيل ملفات SIP.
-
-## Operator notes
-
-Use only the signed Native application on the Development channel. Exclude the legacy first-run bootstrap, Managed package and test signatures. Sequence 7 replaces the three unpublished intermediate steps for this source. Require no pending operation, a tested backup, and the existing trusted runner. A failed switch can leave additive database changes. Retry only the identical verified package after resolving the fault.
-
-Private Android requires a separate APK, the correct active organization UUID in NEXVARY_PHONE_TENANT_ID, HTTPS, GD, persistent private cache, SIP TLS and SRTP. Verify the configured FREESWITCH_TLS_PORT and video codecs before switching clients. Retain existing SIP clients until field validation. No implicit SMS, email verification, media or external fax provisioning. See docs/engineering/ANDROID-CONSOLE-LOG.md.
+Install this update using the existing authentication rules of release 7. Recovery codes for managed operations are available after activation of release 8.

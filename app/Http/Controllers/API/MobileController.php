@@ -19,12 +19,10 @@ use App\Services\PBX\PbxServiceMonitor;
 use App\Services\Telnyx\TelnyxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\NewAccessToken;
-use PragmaRX\Google2FA\Google2FA;
 
 /**
  * REST API for the NEXVARY CX Manager Android application.
@@ -330,6 +328,10 @@ class MobileController extends Controller
             'qr_data_uri' => self::pairingQr($payload),
             'payload' => $payload,
             'expires_at' => $expiresAt,
+            'phone' => $request->user()->isSystemOwner() && !PbxMode::fusionPbx() ? [
+                'current' => PhoneController::organization(), 'fixed' => filled(config('nexvary.phone_tenant')),
+                'options' => Tenant::where('status', 'active')->orderBy('name')->get(['id', 'name']),
+            ] : null,
             'console_scopes' => array_map(fn (ManagementScope $scope) => $scope->value, ManagementScope::consoleScopes($request->user())),
             'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
@@ -439,14 +441,16 @@ class MobileController extends Controller
         abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403, __('messages.mobile_pair_mfa_required'));
         abort_unless(parse_url(config('app.url'), PHP_URL_SCHEME) === 'https', 409, __('messages.mobile_pair_https_required'));
 
+        // A verified browser session and password authorize one combined enrollment.
+        $combined = $scope === ManagementScope::Console;
         $validated = $request->validate([
             'current_password' => ['required', 'string', 'current_password'],
-            'code' => ['required', 'digits:6'],
+            'code' => $combined ? ['nullable', 'string', 'max:30'] : ['required', 'string', 'max:30'],
         ]);
-        $secret = Crypt::decryptString($user->mfa_secret);
-        if (!(new Google2FA())->verifyKey($secret, $validated['code'])) {
+        if (!$combined && !\App\Services\AccountFactor::verify($user, $validated['code'])) {
             throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
         }
+        abort_unless((int) $user->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
 
         $expiresAt = now()->addMinutes(5);
         $token = DB::transaction(function () use ($request, $user, $expiresAt, $scope) {
@@ -459,6 +463,7 @@ class MobileController extends Controller
                 $binding = ManagementScope::consoleBinding($current);
                 abort_unless(hash_equals($binding, ManagementScope::consoleBinding($user)), 403);
                 $grants[] = $binding;
+                $current->tokens()->where('name', 'pairing-console')->delete();
             }
             $token = $current->createToken('pairing-'.$scope->value, $grants, $expiresAt);
             $this->auditManagementPairing($request, 'mobile.'.$scope->value.'.pairing_issued');

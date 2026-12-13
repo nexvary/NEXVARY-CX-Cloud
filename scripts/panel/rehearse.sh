@@ -16,10 +16,10 @@ cp scripts/panel/probe.py "$PANEL/"
 sequence=3
 if [[ -n ${PANEL_SOURCE:-} ]]; then
   [[ $PANEL_SOURCE == "$(git -C source-app rev-parse HEAD)" ]]
-  if [[ $GITHUB_REF_NAME == feature/panel-mobile-7 ]]; then
-    export PANEL_SOURCE=3a35fd1dc80617bbd4554d87368409a813a7347d
-    sequence=7
-    bash scripts/panel/source-3.sh
+  if [[ $GITHUB_REF_NAME == feature/panel-mobile-8 ]]; then
+    export PANEL_SOURCE=b8a2ad8e738e19b75df8231c8199c712577821bf
+    sequence=8
+    bash scripts/panel/source-7.sh
     cp scripts/panel/{media,phone}.py "$PANEL/"
     cp "$RUNNER_TEMP/panel/native/release.manifest" "$PANEL/unsigned.manifest"
   else
@@ -41,7 +41,7 @@ openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PAN
   cd "$PANEL/assets"
   printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
     "$(<../pin)" "$sequence" "${PANEL_SOURCE:-$CANDIDATE}" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
-  if [[ $sequence == 7 ]]; then
+  if [[ $sequence == 8 ]]; then
     # The rehearsal differs only in the disposable publisher fingerprint.
     sed "s/^publisher_key_sha256=.*/publisher_key_sha256=$(<../pin)/" ../unsigned.manifest | cmp - release.manifest
     grep -Fxq "publisher_key_sha256=$(<../source-pin)" ../unsigned.manifest

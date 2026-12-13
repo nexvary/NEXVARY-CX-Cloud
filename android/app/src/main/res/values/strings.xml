@@ -386,7 +386,7 @@
     <string name="call_flow_confirm_publish">Publish version %1$d</string>
     <string name="call_flow_confirm_rollback">Roll back to version %1$d</string>
     <string name="call_flow_password">Current password</string>
-    <string name="call_flow_mfa">Authentication code</string>
+    <string name="call_flow_mfa">Authenticator or single-use recovery code</string>
     <string name="call_flow_apply">Apply on switch</string>
     <string name="voicemail_title">Voicemail</string>
     <string name="voicemail_no_boxes">No voicemail boxes are enabled.</string>

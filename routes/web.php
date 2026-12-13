@@ -382,6 +382,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // GET renders the Inertia pairing page (generates token + server-side QR SVG)
         Route::get('/devices/pair', [\App\Http\Controllers\API\MobileController::class, 'renderPairingPage'])
              ->name('devices.pair.page');
+        Route::put('/devices/phone-organization', [\App\Http\Controllers\API\PhoneController::class, 'selectOrganization'])
+            ->middleware('throttle:5,1,phone-organization:')->name('devices.phone-organization');
         // POST kept for direct AJAX callers
         Route::post('/devices/pair', [\App\Http\Controllers\API\MobileController::class, 'generatePairingToken'])
              ->name('devices.pair');

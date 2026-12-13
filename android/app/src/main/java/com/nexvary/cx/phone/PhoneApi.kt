@@ -47,3 +47,13 @@ internal fun phoneApi() = Retrofit.Builder().baseUrl("$HOME/api/mobile/v1/phone/
         .retryOnConnectionFailure(false).callTimeout(15, TimeUnit.SECONDS).build())
     .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
     .build().create(PhoneApi::class.java)
+
+enum class LineFailure { AUTH, DISABLED, CONFIG, LIMIT, SERVICE, NETWORK, TLS, CLIENT }
+
+internal fun lineFailure(status: Int) = when (status) {
+    401, 422 -> LineFailure.AUTH
+    403 -> LineFailure.DISABLED
+    404, 409 -> LineFailure.CONFIG
+    429 -> LineFailure.LIMIT
+    else -> LineFailure.SERVICE
+}

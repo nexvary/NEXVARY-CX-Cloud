@@ -90,15 +90,14 @@ class CallFreezeController extends Controller
         $user = $request->user();
         $this->freezes->managedFreezes($user)->actionable()->findOrFail($freeze);
 
-        // MFA users must supply a fresh TOTP code to lift a freeze.
+        // MFA users must supply a fresh account factor to lift a freeze.
         // Users without MFA enrolled proceed without a code.
         if ($user->mfa_enabled) {
             $request->validate([
-                'code' => ['required', 'digits:6'],
+                'code' => ['required', 'string', 'max:30'],
             ]);
 
-            $secret = \Illuminate\Support\Facades\Crypt::decryptString($user->mfa_secret);
-            $valid  = (new \PragmaRX\Google2FA\Google2FA)->verifyKey($secret, $request->input('code'));
+            $valid = \App\Services\AccountFactor::verify($user, $request->input('code'));
 
             if (! $valid) {
                 return back()->withErrors(['code' => __('auth.mfa_invalid')]);

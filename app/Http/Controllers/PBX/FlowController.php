@@ -12,10 +12,8 @@ use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use PragmaRX\Google2FA\Google2FA;
 
 class FlowController extends Controller
 {
@@ -96,10 +94,10 @@ class FlowController extends Controller
             'operation' => ['required', 'uuid'],
             'rollback' => ['required', 'boolean'],
             'current_password' => ['required', 'string', 'current_password'],
-            'code' => [Rule::requiredIf($user->mfa_enabled), 'nullable', 'digits:6'],
+            'code' => [Rule::requiredIf($user->mfa_enabled), 'nullable', 'string', 'max:30'],
         ]);
         if ($user->mfa_enabled && (!filled($user->mfa_secret)
-            || !(new Google2FA())->verifyKey(Crypt::decryptString($user->mfa_secret), $data['code']))) {
+            || !\App\Services\AccountFactor::verify($user, $data['code']))) {
             throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
         }
         $result = $publisher->publish($tenant, $user, $flow, $data['version'], $data['operation'], $data['rollback']);

@@ -364,8 +364,8 @@ function PublicationForm({ request, needsCode, pending, dirty, onCancel, onSubmi
     </label>
     {needsCode && <label className="grid gap-1">
       {t('pbx_flow.authentication_code')}
-      <input className="nx-input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" dir="ltr" value={code}
-        required disabled={pending} maxLength={6} onChange={event => setCode(event.target.value)} />
+      <input className="nx-input" autoComplete="one-time-code" inputMode="text"  dir="ltr" value={code}
+        required disabled={pending} maxLength={30} onChange={event => setCode(event.target.value)} />
     </label>}
     <div className="flex flex-wrap gap-2">
       <button className="nx-btn-primary" disabled={pending || dirty}>{t('pbx_flow.apply_on_switch')}</button>

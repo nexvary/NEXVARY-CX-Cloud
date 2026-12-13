@@ -150,7 +150,7 @@ class MfaSetupController extends Controller
         abort_if($request->user()->isPlatformAdministrator(), 403);
         $request->validate([
             'password' => ['required'],
-            'code'     => ['required', 'digits:6'],
+            'code'     => ['required', 'string', 'max:30'],
         ]);
 
         $generation = DB::transaction(function () use ($request) {
@@ -159,8 +159,7 @@ class MfaSetupController extends Controller
             if (!Hash::check($request->input('password'), $user->password)) {
                 throw ValidationException::withMessages(['password' => __('auth.password')]);
             }
-            $secret = Crypt::decryptString($user->mfa_secret);
-            if (!$this->totp->verifyKey($secret, $request->input('code'))) {
+            if (!\App\Services\AccountFactor::verify($user, $request->input('code'))) {
                 throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
             }
 

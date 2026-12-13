@@ -7,7 +7,6 @@ use App\Services\Mail\ManagedSmtp;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -16,7 +15,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -183,7 +181,7 @@ class PlatformAdministratorController
     private function validateStepUp(Request $request): void
     {
         abort_unless($request->user()->canManagePlatformAdministrators(), 403);
-        $request->validate(['current_password' => ['required', 'string', 'max:255'], 'code' => ['required', 'digits:6']]);
+        $request->validate(['current_password' => ['required', 'string', 'max:255'], 'code' => ['required', 'string', 'max:30']]);
     }
 
     private function stepUp(Request $request): User
@@ -198,7 +196,7 @@ class PlatformAdministratorController
             throw ValidationException::withMessages(['current_password' => __('auth.failed')]);
         }
         if (!$actor->mfa_enabled || blank($actor->mfa_secret)
-            || !(new Google2FA())->verifyKey(Crypt::decryptString($actor->mfa_secret), $request->input('code'))) {
+            || !\App\Services\AccountFactor::verify($actor, $request->input('code'))) {
             throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
         }
 

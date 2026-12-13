@@ -118,7 +118,7 @@ function ManagedOperations({ actions, arabic, candidates, native }: { native: bo
             {native && action === 'update' && <p>{arabic ? 'تأكيد تثبيت الإصدار' : 'Confirm installation of'} <bdi>{selectedRelease}</bdi></p>}
             {action && <>
                 <label className="block">{arabic ? 'كلمة مرور المالك' : 'Owner password'}<input className="nx-input block" type="password" autoComplete="current-password" name="password" required /></label>
-                <label className="block">{arabic ? 'رمز المصادقة' : 'Authenticator code'}<input className="nx-input block" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required /></label>
+                <label className="block">{arabic ? 'رمز التطبيق أو رمز استرداد' : 'Authenticator or recovery code'}<input className="nx-input block" name="code" inputMode="text" autoComplete="one-time-code"  required /></label>
                 <button className="nx-btn-secondary" type="submit" disabled={busy || status?.operation?.state === 'running'
                     || (native && action === 'update' && (!selectedRelease || selectedRelease !== status?.prepared))}>{arabic ? 'تنفيذ العملية' : 'Run operation'}</button>
             </>}

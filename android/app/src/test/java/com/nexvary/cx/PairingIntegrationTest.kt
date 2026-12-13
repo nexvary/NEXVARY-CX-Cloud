@@ -57,7 +57,7 @@ class PairingIntegrationTest {
     @Before
     fun setUp() {
         // Both servers on localhost — one cert with localhost SAN covers both ports.
-        heldCert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        heldCert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").addSubjectAlternativeName("127.0.0.1").build()
         val serverHandshake = HandshakeCertificates.Builder().heldCertificate(heldCert).build()
         clientHandshake    = HandshakeCertificates.Builder().addTrustedCertificate(heldCert.certificate).build()
 

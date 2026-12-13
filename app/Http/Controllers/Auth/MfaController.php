@@ -3,14 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Services\EngineeringMfaLease;
 use App\Services\RememberedMfaDevice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -39,22 +36,7 @@ class MfaController extends Controller
 
         $user  = Auth::user();
         $input = trim($request->input('code'));
-        $valid = false;
-        $recovered = false;
-
-        if (filled($user->mfa_secret)) {
-            $secret = Crypt::decryptString($user->mfa_secret);
-
-            // Try TOTP (6-digit code)
-            if (preg_match('/^\d{6}$/', $input)) {
-                $valid = (new \PragmaRX\Google2FA\Google2FA)->verifyKey($secret, $input);
-            }
-
-            if (! $valid && !empty($user->mfa_recovery_codes)) {
-                $recovered = $this->consumeRecoveryCode($user, strtoupper($input));
-                $valid = $recovered;
-            }
-        }
+        $valid = \App\Services\AccountFactor::verify($user, $input, $recovered);
 
         if (! $valid) {
             return back()->withErrors(['code' => __('auth.mfa_invalid')]);
@@ -99,27 +81,5 @@ class MfaController extends Controller
     {
         return $request->user()->mfa_enabled
             && $request->session()->get('mfa_verified_generation') === (int) $request->user()->mfa_generation;
-    }
-
-    private function consumeRecoveryCode(User $user, string $input): bool
-    {
-        return DB::transaction(function () use ($user, $input) {
-            $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
-            if (!$current->mfa_enabled || blank($current->mfa_secret)) {
-                return false;
-            }
-
-            $remaining = $current->mfa_recovery_codes ?? [];
-            foreach ($remaining as $index => $hash) {
-                if (Hash::check($input, $hash)) {
-                    unset($remaining[$index]);
-                    $current->update(['mfa_recovery_codes' => array_values($remaining)]);
-
-                    return true;
-                }
-            }
-
-            return false;
-        });
     }
 }

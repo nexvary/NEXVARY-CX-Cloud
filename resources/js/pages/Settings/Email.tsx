@@ -61,7 +61,7 @@ export default function EmailSettings({ configured, canTest, attempts, allowedHo
     });
     const stepUpFields = [
         ['password', ar ? 'كلمة المرور الحالية' : 'Current password', 'password'],
-        ['code', ar ? 'رمز المصادقة' : 'Authenticator code', 'text'],
+        ['code', ar ? 'رمز التطبيق أو رمز استرداد' : 'Authenticator or recovery code', 'text'],
     ] as const;
     const fields = [
         ['username', ar ? 'اسم مستخدم SMTP' : 'SMTP username', 'text'],

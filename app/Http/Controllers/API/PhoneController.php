@@ -27,9 +27,62 @@ final class PhoneController
         return response()->json($data)->header('Cache-Control', 'private, no-store');
     }
 
+    private const SETTING = 'platform.phone.organization.v1';
+
+    public static function organization(): ?string
+    {
+        if (filled($id = config('nexvary.phone_tenant'))) {
+            return $id;
+        }
+        $value = DB::table('organization_settings')->where('key', self::SETTING)->value('value');
+
+        return $value ? Crypt::decryptString($value) : null;
+    }
+
+    public function selectOrganization(Request $request): JsonResponse
+    {
+        $owner = $request->user();
+        abort_unless($request->isSecure() && $owner->isSystemOwner()
+            && $owner->mfa_enabled && blank(config('nexvary.phone_tenant')), 403);
+        \App\Services\PBX\PbxMode::requireLocalManagement();
+        $data = $request->validate([
+            'organization' => ['present', 'nullable', 'uuid'],
+            'password' => ['required', 'string', 'current_password'],
+            'code' => ['required', 'string', 'max:30'],
+        ]);
+        DB::transaction(function () use ($data, $owner, $request) {
+            $current = User::query()->lockForUpdate()->findOrFail($owner->id);
+            abort_unless($current->active && $current->isSystemOwner()
+                && hash_equals($current->password, $owner->password)
+                && $current->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
+            $id = $data['organization'];
+            if ($id !== null) {
+                $id = Tenant::where('status', 'active')->findOrFail($id)->id;
+            }
+            if (!\App\Services\AccountFactor::verify($current, $data['code'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+            }
+            if ($id === null) {
+                DB::table('organization_settings')->where('key', self::SETTING)->delete();
+            } else {
+                DB::table('organization_settings')->upsert([[
+                    'id' => Str::uuid(), 'key' => self::SETTING, 'group' => 'phone', 'type' => 'encrypted',
+                    'value' => Crypt::encryptString($id), 'created_at' => now(), 'updated_at' => now(),
+                ]], ['key'], ['value', 'updated_at']);
+            }
+            DB::table('audit_logs')->insert([
+                'id' => Str::uuid(), 'user_id' => $owner->id, 'action' => 'phone.organization.changed',
+                'model_type' => 'phone', 'new_values' => json_encode(['organization' => $id], JSON_THROW_ON_ERROR),
+                'ip_address' => $request->ip(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+
+        return $this->reply(['saved' => true]);
+    }
+
     private function tenant(Request $request): Tenant
     {
-        $id = config('nexvary.phone_tenant');
+        $id = self::organization();
         abort_unless($request->isSecure() && is_string($id) && Str::isUuid($id), 404);
 
         return Tenant::where('status', 'active')->findOrFail($id);

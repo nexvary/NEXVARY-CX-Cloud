@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PhoneRulesTest {
+    @Test fun distinguishConfigurationFromCredentials() {
+        assertEquals(LineFailure.AUTH, lineFailure(401))
+        assertEquals(LineFailure.CONFIG, lineFailure(404))
+        assertEquals(LineFailure.DISABLED, lineFailure(403))
+        assertEquals(LineFailure.LIMIT, lineFailure(429))
+        assertEquals(LineFailure.SERVICE, lineFailure(503))
+    }
+
     @Test fun normalizeLocalDigitsWithoutDroppingTheInternationalPrefix() {
         assertEquals("+201234567890", normalizeNumber("+٢٠١٢٣٤٥٦٧٨٩٠"))
         assertEquals("109", normalizeNumber("۱۰۹"))

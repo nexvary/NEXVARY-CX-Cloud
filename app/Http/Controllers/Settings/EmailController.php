@@ -11,13 +11,11 @@ use App\Services\Mail\OwnerMailbox;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use PragmaRX\Google2FA\Google2FA;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -72,7 +70,7 @@ class EmailController extends Controller
             'from_name' => ['required', 'string', 'max:120'],
             'reply_to' => ['nullable', 'email', 'max:254'],
             'password' => ['required', 'current_password'],
-            'code' => ['required', 'digits:6'],
+            'code' => ['required', 'string', 'max:30'],
         ]);
         $this->verifyAuthenticator($request, $data['code']);
         unset($data['password'], $data['code']);
@@ -107,7 +105,7 @@ class EmailController extends Controller
             'recoveries' => ['required', 'boolean'],
             'security' => ['sometimes', 'boolean'],
             'password' => ['required', 'current_password'],
-            'code' => ['required', 'digits:6'],
+            'code' => ['required', 'string', 'max:30'],
         ]);
         $this->verifyAuthenticator($request, $data['code']);
         DB::transaction(function () use ($request, $data) {
@@ -192,7 +190,7 @@ class EmailController extends Controller
         }
 
         $data = $request->validate(['address' => ['required', 'email:rfc', 'max:254'],
-            'password' => ['required', 'current_password'], 'code' => ['required', 'digits:6']]);
+            'password' => ['required', 'current_password'], 'code' => ['required', 'string', 'max:30']]);
         $this->verifyAuthenticator($request, $data['code']);
         $request->session()->forget($key);
         $pin = (string) random_int(10000000, 99999999);
@@ -217,7 +215,7 @@ class EmailController extends Controller
     {
         $user = $request->user();
         abort_unless($user->mfa_enabled && filled($user->mfa_secret), 403);
-        if (!(new Google2FA)->verifyKey(Crypt::decryptString($user->mfa_secret), $code)) {
+        if (!\App\Services\AccountFactor::verify($user, $code)) {
             throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
         }
     }

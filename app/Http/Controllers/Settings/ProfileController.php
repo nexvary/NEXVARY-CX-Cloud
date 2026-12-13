@@ -9,7 +9,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -19,7 +18,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileController extends Controller
@@ -70,18 +68,18 @@ class ProfileController extends Controller
         return to_route('profile')->with('success', __('profile.saved'));
     }
 
-    public function changePassword(Request $request, Google2FA $totp): RedirectResponse
+    public function changePassword(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'current_password' => ['required', 'string'],
             'password' => ['required', 'string', 'confirmed', 'min:'.$this->passwordMinimum($request->user()), 'max:72'],
-            'code' => ['nullable', 'digits:6'],
+            'code' => ['nullable', 'string', 'max:30'],
         ]);
         if (strlen($data['password']) > 72) {
             throw ValidationException::withMessages(['password' => __('profile.password_bytes')]);
         }
 
-        DB::transaction(function () use ($request, $data, $totp) {
+        DB::transaction(function () use ($request, $data) {
             $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
             abort_unless($user->active && $user->deleted_at === null
                 && (int) $user->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
@@ -89,7 +87,7 @@ class ProfileController extends Controller
                 throw ValidationException::withMessages(['current_password' => __('validation.current_password')]);
             }
             if ($user->mfa_enabled && (blank($user->mfa_secret) || !isset($data['code'])
-                || !$totp->verifyKey(Crypt::decryptString($user->mfa_secret), $data['code']))) {
+                || !\App\Services\AccountFactor::verify($user, $data['code']))) {
                 throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
             }
 
@@ -116,16 +114,16 @@ class ProfileController extends Controller
         return to_route('login')->with('success', __('profile.password_changed'));
     }
 
-    public function sessionPolicy(Request $request, Google2FA $totp): RedirectResponse
+    public function sessionPolicy(Request $request): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user->isSystemOwner() && $user->mfa_enabled && filled($user->mfa_secret), 403);
         $data = $request->validate([
             'minutes' => ['required', 'integer', Rule::in(PlatformBrowserSession::idleOptions())],
             'password' => ['required', 'current_password'],
-            'code' => ['required', 'digits:6'],
+            'code' => ['required', 'string', 'max:30'],
         ]);
-        if (!$totp->verifyKey(Crypt::decryptString($user->mfa_secret), $data['code'])) {
+        if (!\App\Services\AccountFactor::verify($user, $data['code'])) {
             throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
         }
         DB::transaction(function () use ($request, $user, $data) {

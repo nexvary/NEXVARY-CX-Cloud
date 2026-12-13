@@ -720,7 +720,7 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
         $user->syncRoles([Role::findOrCreate('superadmin', 'web')]);
     }
     $url = '/settings/devices/pair/console';
-    $input = ['current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret)];
+    $input = ['current_password' => 'synthetic-web-password'];
     $this->actingAs($user)->postJson($url, ['current_password' => 'wrong'] + $input)->assertUnprocessable();
     $response = $this->postJson($url, $input)->assertOk();
     $qr = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
@@ -734,7 +734,8 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
     $token = \Laravel\Sanctum\PersonalAccessToken::findToken($secret);
     expect($token->expires_at->timestamp)->toBe(now()->timestamp + 3600)
         ->and($token->abilities)->toContain('mobile.devices.manage', 'mobile.console.manage')
-        ->and(array_intersect(['mobile.admin', '*', 'mobile.sms.send'], $token->abilities))->toBe([])
+        ->and(array_intersect(['mobile.admin', '*'], $token->abilities))->toBe([])
+        ->and(in_array('mobile.sms.send', $token->abilities, true))->toBe(!$owner)
         ->and(in_array('mobile.owner.tools', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.owner.sessions', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.organizations.manage', $token->abilities, true))->toBe($owner)
@@ -762,7 +763,7 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
 
 it('rejects a combined QR after reassignment and excludes unbound non-owners', function () {
     $url = '/settings/devices/pair/console';
-    $input = ['current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret)];
+    $input = ['current_password' => 'synthetic-web-password'];
     $response = $this->actingAs($this->admin)->postJson($url, $input)->assertOk();
     $qr = json_decode($response->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
     auth('web')->logout();

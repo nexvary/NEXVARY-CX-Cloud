@@ -109,8 +109,8 @@ export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabl
                         {password.errors[field] && <span className="nx-error" role="alert">{password.errors[field]}</span>}
                     </label>)}
                     {mfaEnabled && <label className="grid gap-1">
-                        {ar ? 'رمز تطبيق المصادقة' : 'Authenticator code'}
-                        <input className="nx-input" dir="ltr" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}"
+                        {ar ? 'رمز التطبيق أو رمز استرداد' : 'Authenticator or recovery code'}
+                        <input className="nx-input" dir="ltr" inputMode="text" autoComplete="one-time-code" required
                             value={password.data.code} onChange={event => password.setData('code', event.target.value)} />
                         {password.errors.code && <span className="nx-error" role="alert">{password.errors.code}</span>}
                     </label>}
@@ -132,8 +132,8 @@ export default function Profile({ identity, avatarUrl, sessions, roles, mfaEnabl
                             value={idle.data.password} onChange={event => idle.setData('password', event.target.value)} />
                     </label>
                     {idle.errors.password && <p role="alert">{idle.errors.password}</p>}
-                    <label>{ar ? 'رمز المصادقة' : 'Authenticator code'}
-                        <input className="nx-input block" inputMode="numeric" autoComplete="one-time-code" required
+                    <label>{ar ? 'رمز التطبيق أو رمز استرداد' : 'Authenticator or recovery code'}
+                        <input className="nx-input block" inputMode="text" autoComplete="one-time-code" required
                             value={idle.data.code} onChange={event => idle.setData('code', event.target.value)} />
                     </label>
                     {idle.errors.code && <p role="alert">{idle.errors.code}</p>}

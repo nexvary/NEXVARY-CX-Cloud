@@ -27,7 +27,7 @@ enum ManagementScope: string
     case CallFlows = 'call-flows';
     case Voicemail = 'voicemail';
 
-    /** @return list<self> Explicitly reviewed grants only. Sending SMS needs its own pairing. */
+    /** @return list<self> Explicitly reviewed grants only. */
     public static function consoleScopes(User $user): array
     {
         if (!$user->mfa_enabled || blank($user->mfa_secret) || !$user->hasAnyRole(['admin', 'superadmin'])) {
@@ -37,7 +37,7 @@ enum ManagementScope: string
             return $user->isSystemOwner() ? [self::Devices, self::Organizations] : [];
         }
 
-        $common = [self::Devices, self::Billing];
+        $common = [self::Devices, self::Billing, self::Sms];
 
         return PbxMode::fusionPbx() ? $common : [
             ...$common, self::Extensions, self::Trunks, self::RingGroups, self::Ivr,

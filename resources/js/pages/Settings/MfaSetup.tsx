@@ -109,17 +109,17 @@ export default function MfaSetup({ qr_data_uri, secret, enrolled, replacing, can
                                     )}
                                 </label>
                                 <label className="grid gap-1.5 text-sm">
-                                    {t('mfa_settings.code')}
+                                    {ar ? 'رمز التطبيق أو رمز استرداد' : 'Authenticator or recovery code'}
                                     <input
                                         type="text"
-                                        inputMode="numeric"
+                                        inputMode="text"
                                         className="nx-input"
                                         dir="ltr"
                                         value={disableForm.data.code}
                                         onChange={e => disableForm.setData('code', e.target.value)}
                                         required
-                                        pattern="[0-9]{6}"
-                                        maxLength={6}
+
+                                        maxLength={30}
                                         autoComplete="one-time-code"
                                     />
                                     {disableForm.errors.code && (

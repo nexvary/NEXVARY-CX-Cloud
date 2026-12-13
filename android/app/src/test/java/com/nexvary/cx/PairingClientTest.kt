@@ -49,7 +49,7 @@ class PairingClientTest {
     @Before
     fun setUp() {
         heldCertificate = HeldCertificate.Builder()
-            .addSubjectAlternativeName("localhost")
+            .addSubjectAlternativeName("localhost").addSubjectAlternativeName("127.0.0.1")
             .build()
         val serverHandshake = HandshakeCertificates.Builder()
             .heldCertificate(heldCertificate)

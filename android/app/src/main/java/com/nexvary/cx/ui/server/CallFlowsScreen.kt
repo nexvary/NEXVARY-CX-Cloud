@@ -352,14 +352,14 @@ private fun FlowPublicationDialog(target: PublicationTarget, busy: Boolean, erro
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(password, { password = it }, singleLine = true, enabled = !busy,
                     label = { Text(stringResource(R.string.call_flow_password)) }, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(code, { code = it.filter { digit -> digit in '0'..'9' }.take(6) }, singleLine = true, enabled = !busy,
-                    label = { Text(stringResource(R.string.call_flow_mfa)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                OutlinedTextField(code, { code = it.take(30) }, singleLine = true, enabled = !busy,
+                    label = { Text(stringResource(R.string.call_flow_mfa)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (error != 0) FlowError(error)
             }
         },
         confirmButton = {
-            Button(enabled = !busy && password.isNotEmpty() && code.length == 6, onClick = {
-                onSubmit(password, code)
+            Button(enabled = !busy && password.isNotEmpty() && code.isNotBlank(), onClick = {
+                onSubmit(password, code.trim())
                 password = ""
                 code = ""
             }) { Text(stringResource(R.string.call_flow_apply)) }

@@ -40,6 +40,8 @@ class PhoneModel @Inject constructor(
         private set
     var loading by mutableStateOf(false)
         private set
+    var loginFailure by mutableStateOf<LineFailure?>(null)
+        private set
     var failed by mutableStateOf(false)
     var reachable by mutableStateOf<Boolean?>(null)
     val sip get() = engine.state
@@ -66,6 +68,7 @@ class PhoneModel @Inject constructor(
         if (loading || sip.value.inCall || !validNumber(number, false) || password.isBlank()) return
         loading = true
         failed = false
+        loginFailure = null
         viewModelScope.launch {
             try {
                 val grant = api.login(Login(number, password))
@@ -76,7 +79,15 @@ class PhoneModel @Inject constructor(
                 done()
                 old.forEach { revoke(it) }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { failed = true }
+            catch (e: Exception) {
+                loginFailure = when (e) {
+                    is HttpException -> lineFailure(e.code())
+                    is javax.net.ssl.SSLException -> LineFailure.TLS
+                    is java.io.IOException -> LineFailure.NETWORK
+                    else -> LineFailure.CLIENT
+                }
+                failed = true
+            }
             finally { loading = false }
         }
     }

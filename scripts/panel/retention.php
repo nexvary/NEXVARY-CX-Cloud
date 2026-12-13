@@ -36,14 +36,15 @@ if (($argv[1] ?? '') === 'phone') {
     echo json_encode($fixture, JSON_THROW_ON_ERROR);
     exit;
 }
-if (($argv[1] ?? '') === 'conflict') {
-    DB::statement('create table phone_messages (synthetic_panel_conflict integer)');
-}
-if (($argv[1] ?? '') === 'clear-conflict') {
-    if (DB::getSchemaBuilder()->getColumnListing('phone_messages') !== ['synthetic_panel_conflict']) {
-        throw new RuntimeException('Expected only the synthetic collision.');
+// The source already has phone_messages. In the disposable guest simulate a missing
+// migration record and restore the original record after the failed switch.
+if (in_array($argv[1] ?? '', ['conflict', 'clear-conflict'], true) && gethostname() === 'cx-isolated') {
+    $name = '2026_12_13_060000_create_phone_messages';
+    $pair = [$name, 'synthetic_panel_conflict'];
+    [$from, $to] = $argv[1] === 'conflict' ? $pair : array_reverse($pair);
+    if (DB::table('migrations')->where('migration', $from)->update(['migration' => $to]) !== 1) {
+        throw new RuntimeException('Expected one disposable migration record.');
     }
-    DB::statement('drop table phone_messages');
 }
 if (($argv[1] ?? '') === 'seed') {
     // Exercise the old release controller against a synthetic cached GitHub index.

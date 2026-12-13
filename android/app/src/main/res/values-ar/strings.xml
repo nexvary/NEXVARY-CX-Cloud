@@ -385,7 +385,7 @@
     <string name="call_flow_confirm_publish">نشر الإصدار %1$d</string>
     <string name="call_flow_confirm_rollback">التراجع إلى الإصدار %1$d</string>
     <string name="call_flow_password">كلمة المرور الحالية</string>
-    <string name="call_flow_mfa">رمز المصادقة</string>
+    <string name="call_flow_mfa">رمز التطبيق أو رمز استرداد لمرة واحدة</string>
     <string name="call_flow_apply">تطبيق على المقسم</string>
     <string name="voicemail_title">البريد الصوتي</string>
     <string name="voicemail_no_boxes">لا توجد صناديق بريد صوتي مفعّلة.</string>
