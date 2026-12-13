@@ -1754,3 +1754,18 @@ CI evidence before qualification. The production manifest has no signature.
 Local checks covered 15 managed recovery, five operations and five Native
 switch tests plus migration tampering, fax policy, media guard and locked
 inventories. No release publication, field calls or production changes.
+
+### Post-boot coverage and scan review
+
+At bd2ff50 the main CI passed with 688 PHP tests, 9,422 assertions and
+three skips. The independent scan flagged scripts/panel/rehearse.sh line
+46 as generic-api-key. This was the published DER fingerprint, confirmed
+locally using redacted Gitleaks 8.30.0. Read the already verified pin from
+the source check instead. Keep the scan and publisher checks enforced.
+
+Reuse the isolated SIP tone probe from d325a93 after reboot. After the
+retention comparison, opt only the disposable tenant into the phone API
+through a temporary config cache. Exercise HTTPS session revocation,
+internal versus external preview, a duplicate request and JPEG retrieval.
+Restore the original configuration and require the API to close again.
+No mobile app, phone line or configuration on the field server is touched.

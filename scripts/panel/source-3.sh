@@ -23,6 +23,7 @@ printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=3\nfrom_revi
   "$pin" "$PANEL_SOURCE" "$digest" | cmp - release.manifest
 fetch "$tag" release.tar.gz 268435456
 echo "$digest  release.tar.gz" | sha256sum --check --strict
+echo "$pin" > "$PANEL/source-pin"
 tar -xzf release.tar.gz
 cd nexvary-panel
 sha256sum --check --strict --quiet SHA256SUMS

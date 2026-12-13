@@ -20,6 +20,7 @@ if [[ -n ${PANEL_SOURCE:-} ]]; then
     export PANEL_SOURCE=3a35fd1dc80617bbd4554d87368409a813a7347d
     sequence=7
     bash scripts/panel/source-3.sh
+    cp scripts/panel/{media,phone}.py "$PANEL/"
     cp "$RUNNER_TEMP/panel/native/release.manifest" "$PANEL/unsigned.manifest"
   else
     git -C source-app archive "$PANEL_SOURCE" > "$PANEL/source.tar"
@@ -43,7 +44,7 @@ openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PAN
   if [[ $sequence == 7 ]]; then
     # The rehearsal differs only in the disposable publisher fingerprint.
     sed "s/^publisher_key_sha256=.*/publisher_key_sha256=$(<../pin)/" ../unsigned.manifest | cmp - release.manifest
-    grep -Fxq 'publisher_key_sha256=f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299' ../unsigned.manifest
+    grep -Fxq "publisher_key_sha256=$(<../source-pin)" ../unsigned.manifest
   fi
   openssl dgst -sha256 -sign "$key" -out release.sig release.manifest
   openssl dgst -sha256 -verify ../test-public.pem -signature release.sig release.manifest
@@ -81,6 +82,8 @@ for attempt in {1..40}; do
 done
 systemctl is-active --quiet nexvary-cx-operations.socket
 nexvary --verify >/dev/null
+if [[ -f /root/lab/panel/media.py ]]; then python3 /root/lab/panel/media.py; fi
+if [[ -f /root/lab/panel/phone.py ]]; then python3 /root/lab/panel/phone.py; fi
 HEALTH
 echo "PASS verified upgraded application after reboot"
 REBOOT

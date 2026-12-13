@@ -1,0 +1,79 @@
+"""Smoke test the upgraded HTTPS phone API. Disposable Debian guest only."""
+import base64
+import json
+import os
+from pathlib import Path
+import socket
+import ssl
+import subprocess
+import urllib.error
+import urllib.request
+import uuid
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+app = Path('/var/www/nexvary-cx')
+assert socket.gethostname() == 'cx-isolated' and os.geteuid() == 0
+assert Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes()
+assert Path('/etc/nexvary/update-sequence').read_text().startswith('7 ')
+domain = 'pbx.nexvary.test'
+assert socket.gethostbyname(domain) == '127.0.0.1'
+client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+                                    urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+
+
+def api(path, token=None, body=None, expected=200):
+    headers = {'Accept': 'application/json', 'Content-Type': 'application/json'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    req = urllib.request.Request('https://' + domain + '/api/mobile/v1/phone/' + path,
+                                 data=json.dumps(body).encode() if body is not None else None, headers=headers)
+    try:
+        response = client.open(req, timeout=20)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        assert response.code == expected, (path.split('/')[0], response.code, expected)
+        return json.load(response) if expected == 200 else None
+
+
+def refresh(tenant=None):
+    args = ['runuser', '-u', 'nexvary', '--']
+    if tenant:
+        args += ['env', 'NEXVARY_PHONE_TENANT_ID=' + str(uuid.UUID(tenant))]
+    subprocess.run(args + ['php8.3', 'artisan', 'config:cache', '--no-interaction'],
+                   check=True, cwd=app, stdout=subprocess.DEVNULL)
+    subprocess.run(['systemctl', 'reload', 'php8.3-fpm'], check=True)
+
+
+api('directory', expected=404)
+fixture = json.loads(subprocess.check_output(['runuser', '-u', 'nexvary', '--', 'php8.3', '--', 'phone'],
+                                            input=Path('/root/lab/panel/retention.php').read_bytes(), cwd=app))
+try:
+    refresh(fixture['tenant'])
+    api('directory', expected=401)
+    a, b = [api('login', body={'number': n, 'password': fixture[n]}) for n in ('109', '110')]
+    assert a['realm'] == b['realm'] == 'panel-lab.pbx' and a['tlsPort'] == b['tlsPort']
+    lines = api('directory', a['token'])['lines']
+    assert [line['number'] for line in lines] == ['109', '110']
+    assert all('sip_password' not in line for line in lines)
+    assert api('preview', a['token'], {'number': '110', 'mode': 'internal'})['id'] == b['id']
+    api('preview', a['token'], {'number': '110', 'mode': 'external'}, expected=422)
+    payload = {'text': 'اختبار داخلي', 'nonce': str(uuid.uuid4()), 'photo': fixture['photo']}
+    sent = api('chat/' + b['id'], a['token'], payload)
+    assert sent == api('chat/' + b['id'], a['token'], payload)
+    messages = api('chat/' + a['id'], b['token'])['messages']
+    assert len(messages) == 1 and messages[0]['text'] == payload['text'] and messages[0]['photo']
+    photo = api('photo/' + str(sent['id']), b['token'])
+    assert base64.b64decode(photo['photo'], validate=True).startswith(b'\xff\xd8')
+    for line in (a, b):
+        api('logout', line['token'], {})
+        api('directory', line['token'], expected=401)
+finally:
+    refresh()
+api('directory', expected=404)
+print('PASS upgraded HTTPS phone API, tenant opt-in, directory, internal preview, Arabic chat, JPEG, dedup and logout')

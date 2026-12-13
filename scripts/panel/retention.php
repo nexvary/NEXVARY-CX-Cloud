@@ -13,6 +13,29 @@ if (!(gethostname() === 'cx-isolated' && rtrim(config('app.url'), '/') === 'http
     && !($app->environment('testing') && config('database.connections.pgsql.database') === 'cx_test')) {
     throw new RuntimeException('Disposable guest only.');
 }
+if (($argv[1] ?? '') === 'phone') {
+    if (gethostname() !== 'cx-isolated' || config('nexvary.phone_tenant')) {
+        throw new RuntimeException('Only the unconfigured disposable guest is eligible.');
+    }
+    $fixture = DB::transaction(function () {
+        $tenant = DB::table('tenants')->where('slug', 'panel-lab')->sole();
+        $data = ['tenant' => $tenant->id];
+        foreach (['109', '110'] as $number) {
+            $data[$number] = Str::random(32);
+            $count = DB::table('extensions')->where('tenant_id', $tenant->id)->where('number', $number)
+                ->where('enabled', false)->update(['enabled' => true, 'sip_password' => hash('sha256', $data[$number])]);
+            if ($count !== 1) {
+                throw new RuntimeException('Synthetic extension unavailable.');
+            }
+        }
+        return $data;
+    });
+    ob_start();
+    imagejpeg(imagecreatetruecolor(16, 16));
+    $fixture['photo'] = base64_encode(ob_get_clean());
+    echo json_encode($fixture, JSON_THROW_ON_ERROR);
+    exit;
+}
 if (($argv[1] ?? '') === 'conflict') {
     DB::statement('create table phone_messages (synthetic_panel_conflict integer)');
 }
