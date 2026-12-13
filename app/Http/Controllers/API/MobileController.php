@@ -98,6 +98,9 @@ class MobileController extends Controller
                     && $user->tokenHasExplicitAbility(ManagementScope::Billing->ability()),
                 'sms_inbox' => $user->tenant_id !== null,
                 'crm_contacts' => $user->tenant_id !== null,
+                'owner_tools' => $user->isSystemOwner()
+                    && $user->tokenHasExplicitAbility(ManagementScope::Console->ability())
+                    && $user->tokenHasExplicitAbility(ManagementScope::OWNER_TOOLS),
                 'server_operations' => $user->isSystemOwner(),
                 'platform_administrators' => $user->canManagePlatformAdministrators(),
                 'tenant_administration' => $user->tenant_id !== null && $user->hasAnyRole(['admin', 'superadmin']),

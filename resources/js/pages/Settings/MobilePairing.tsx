@@ -281,6 +281,7 @@ export default function MobilePairing(standard: Props) {
                             </select>
                         </label>
                         {scope === 'console' && <div className="text-sm text-nx-secondary space-y-2">
+                            {standard.can_pair_organizations && <p>{t('mobile_pair_owner_tools')}</p>}
                             <p>{t('mobile_pair_console_detail')}</p>
                             <p>{standard.console_scopes?.map(key => key === 'organizations' ? organizations :
                                 t('mobile_pair_' + key.replaceAll('-', '_'))).join(i18n.language.startsWith('ar') ? '، ' : ', ')}</p>

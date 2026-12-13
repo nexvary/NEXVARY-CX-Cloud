@@ -55,11 +55,20 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
 // ── Mobile API v1 (NEXVARY CX Manager Android) ───────────────────────────
 // All routes require a valid Sanctum bearer token with the 'mobile' ability.
-// Privileged operations additionally require the 'mobile.admin' ability.
+// Privileged routes check explicit grants and the current account role.
 Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile.token:mobile'])->group(function () {
     // Server and service health
     Route::get('/status',       [MobileController::class, 'serverStatus'])->name('status');
     Route::get('/alerts',       [MobileController::class, 'alerts'])->middleware(RequireLocalPbx::class)->name('alerts');
+
+    // Never expose the managed runner or accept a shell command here.
+    Route::prefix('owner')->name('owner.')->middleware([
+        'mobile.token:'.ManagementScope::Console->ability(), 'nexvary.admin', 'throttle:12,1,mobile-owner:',
+    ])->controller(\App\Http\Controllers\Server\OperationsController::class)->group(function () {
+        Route::get('/overview', 'mobileOverview')->name('overview');
+        Route::post('/quick-check', 'mobileQuickCheck')->name('quick');
+        Route::post('/forget-browsers', 'mobileForgetBrowsers')->name('forget');
+    });
 
     // PBX
     Route::get('/extensions',   [MobileController::class, 'extensions'])->middleware(RequireLocalPbx::class)->name('extensions');

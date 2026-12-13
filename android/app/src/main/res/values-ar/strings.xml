@@ -494,4 +494,27 @@
     <string name="sms_preview_failed">تعذّر تحميل التقدير. أعد المحاولة.</string>
     <string name="sms_recorded">سُجل الطلب. حدّث المحادثة للتحقق من التسليم.</string>
     <string name="sms_unknown">النتيجة غير مؤكدة. تحقّق من المحادثة قبل الإرسال مجددًا.</string>
+    <string name="owner_title">فحص الخادم وثقة المتصفحات</string>
+    <string name="owner_build">الإصدار المثبّت · %1$s</string>
+    <string name="owner_channel">قناة التحديث · %1$s</string>
+    <string name="owner_up">وضع الصيانة غير نشط</string>
+    <string name="owner_down">وضع الصيانة نشط</string>
+    <string name="owner_until">تنتهي صلاحية الإدارة في %1$s</string>
+    <string name="owner_check">تشغيل الفحص السريع</string>
+    <string name="owner_uptime">مدة التشغيل بالثواني · %1$s</string>
+    <string name="owner_tcp">منافذ استقبال TCP · %1$s</string>
+    <string name="owner_files">ملفات التطبيق القابلة للكتابة من الجميع · %1$s</string>
+    <string name="owner_unknown">غير متاح</string>
+    <string name="owner_review"> — يحتاج إلى مراجعة</string>
+    <string name="owner_browsers">متصفحاتي الموثوقة · %1$d</string>
+    <string name="owner_expiry">تنتهي أقرب صلاحية في %1$s</string>
+    <string name="owner_forget">إلغاء الثقة بالمتصفحات</string>
+    <string name="owner_confirm_title">إلغاء الثقة بكل متصفحاتك (%1$d)؟</string>
+    <string name="owner_warning">ستحتاج إلى رمز تحقق عند تسجيل الدخول التالي من المتصفح. ستظل الجلسات الحالية والهواتف المقترنة متصلة.</string>
+    <string name="owner_confirm">تأكيد إلغاء الثقة</string>
+    <string name="owner_done">أُلغيت الثقة بالمتصفحات.</string>
+    <string name="owner_stale">تغيّرت القائمة. حدّثها وراجعها قبل التأكيد مجددًا.</string>
+    <string name="owner_limit">طلبات كثيرة. انتظر دقيقة قبل التحديث.</string>
+    <string name="owner_error">تعذّر التحقق من الحالة الحالية. حدّث البيانات قبل المحاولة مجددًا.</string>
+    <string name="owner_refresh">تحديث الحالة</string>
 </resources>

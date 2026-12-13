@@ -495,4 +495,27 @@
     <string name="sms_preview_failed">Could not load the estimate. Try again.</string>
     <string name="sms_recorded">Request recorded. Refresh the conversation to check delivery.</string>
     <string name="sms_unknown">Result uncertain. Check the conversation before sending again.</string>
+    <string name="owner_title">Server checks and browser trust</string>
+    <string name="owner_build">Installed version · %1$s</string>
+    <string name="owner_channel">Update channel · %1$s</string>
+    <string name="owner_up">Maintenance mode is off</string>
+    <string name="owner_down">Maintenance mode is on</string>
+    <string name="owner_until">Management access ends %1$s</string>
+    <string name="owner_check">Run quick check</string>
+    <string name="owner_uptime">Uptime in seconds · %1$s</string>
+    <string name="owner_tcp">TCP listeners · %1$s</string>
+    <string name="owner_files">App files writable by everyone · %1$s</string>
+    <string name="owner_unknown">Unavailable</string>
+    <string name="owner_review"> — Review needed</string>
+    <string name="owner_browsers">My trusted browsers · %1$d</string>
+    <string name="owner_expiry">Next trust expires %1$s</string>
+    <string name="owner_forget">Forget trusted browsers</string>
+    <string name="owner_confirm_title">Remove trust for all your browsers (%1$d)?</string>
+    <string name="owner_warning">Your next browser sign-in will require a verification code. Current sessions and paired phones will stay connected.</string>
+    <string name="owner_confirm">Confirm removal</string>
+    <string name="owner_done">Browser trust removed.</string>
+    <string name="owner_stale">The list changed. Refresh and review it before confirming again.</string>
+    <string name="owner_limit">Too many requests. Wait a minute before refreshing.</string>
+    <string name="owner_error">Could not verify the latest status. Refresh before trying again.</string>
+    <string name="owner_refresh">Refresh status</string>
 </resources>

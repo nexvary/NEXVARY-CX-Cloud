@@ -7,6 +7,7 @@ import com.nexvary.cx.data.CredentialRepository
 import com.nexvary.cx.data.CrmContactsApiService
 import com.nexvary.cx.data.CredentialStore
 import com.nexvary.cx.data.DeviceApiService
+import com.nexvary.cx.data.OwnerApiService
 import com.nexvary.cx.data.IvrApiService
 import com.nexvary.cx.data.MobileApiService
 import com.nexvary.cx.data.OperatorApiService
@@ -53,6 +54,24 @@ object NetworkModule {
     @Singleton
     fun provideOrganizationApiService(retrofit: Retrofit): OrganizationApiService =
         retrofit.create(OrganizationApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideOwnerApiService(retrofit: Retrofit, client: OkHttpClient): OwnerApiService {
+        val restricted = client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                if (!request.url.isHttps || request.header("Authorization") == null) {
+                    throw java.io.IOException("Owner connection unavailable")
+                }
+                chain.proceed(request)
+            }
+            .build()
+        return retrofit.newBuilder().client(restricted).build().create(OwnerApiService::class.java)
+    }
 
     @Provides
     @Singleton

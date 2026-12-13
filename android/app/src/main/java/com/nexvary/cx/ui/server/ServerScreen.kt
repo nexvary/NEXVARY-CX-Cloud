@@ -69,6 +69,16 @@ fun ServerScreen(
 
     var showSipSetup by remember { mutableStateOf(false) }
     val pairedCredentials = credentials
+    var showOwner by remember(pairedCredentials) { mutableStateOf(false) }
+    if (showOwner && pairedCredentials != null && capabilities?.ownerTools == true) {
+        OwnerToolsDialog(
+            onClose = { showOwner = false },
+            onAccessChanged = {
+                showOwner = false
+                viewModel.refresh()
+            },
+        )
+    }
     if (showSipSetup && pairedCredentials != null) {
         var host by remember { mutableStateOf(pairedCredentials.sipHost) }
         var port by remember { mutableStateOf(pairedCredentials.sipPort.toString()) }
@@ -170,6 +180,12 @@ fun ServerScreen(
         Spacer(Modifier.height(24.dp))
 
         if (pairedCredentials != null) {
+            if (capabilities?.ownerTools == true) {
+                Button(onClick = { showOwner = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.owner_title))
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             OutlinedButton(
                 onClick = { portalError = null
                     showAdmin = true },

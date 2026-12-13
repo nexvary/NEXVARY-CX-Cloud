@@ -439,6 +439,7 @@
   "mobile_pair_console_owner": "Server administration for the owner",
   "mobile_pair_console_tenant": "Administration for this organization",
   "mobile_pair_console_action": "Create combined management code",
+  "mobile_pair_owner_tools": "Owner pairing also permits server checks and revoking browser trust for the signed-in owner.",
   "mobile_pair_console_detail": "Advanced settings use a separately authenticated web session. SMS sending needs a separate grant. Included permissions",
   "mobile_pair_standard_duration": "Standard pairing lasts 30 days. This single-use code expires in 10 minutes.",
   "mobile_pair_admin_hint": "Confirm your password and authenticator code. Management access lasts for one hour.",

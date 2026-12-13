@@ -24,6 +24,8 @@ final class RememberedMfaDevice
 
     public static function issue(Request $request, User $user): void
     {
+        // Serialize enrollment with mobile confirmation of the current set.
+        User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
         $token = bin2hex(random_bytes(32));
         $expires = now()->timestamp + self::LIFETIME;
         DB::table('mfa_devices')->where('user_id', $user->id)->where('expires_at', '<=', now()->timestamp)->delete();
@@ -60,9 +62,14 @@ final class RememberedMfaDevice
 
     public static function forgetAll(Request $request, User $user): void
     {
+        self::revokeTrust($request, $user);
+        self::cookie('', 1);
+    }
+
+    public static function revokeTrust(Request $request, User $user): void
+    {
         DB::table('mfa_devices')->where('user_id', $user->id)->delete();
         self::audit($request, $user, 'mfa.devices_revoked');
-        self::cookie('', 1);
     }
 
     private static function digest(Request $request, User $user, string $token): string

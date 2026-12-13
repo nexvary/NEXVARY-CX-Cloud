@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Server;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\Mobile\ManagementScope;
+use App\Services\RememberedMfaDevice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -34,10 +37,7 @@ class OperationsController extends Controller
 
         $native = base_path() === '/var/www/nexvary-cx';
 
-        $channel = $native ? trim((string) @file_get_contents(base_path('.nexvary-channel'), false, null, 0, 32)) : 'development';
-        if (!in_array($channel, ['development', 'beta', 'stable', 'enterprise'], true)) {
-            $channel = 'stable';
-        }
+        $channel = $this->installedChannel($native);
 
         return Inertia::render('Settings/Operations', [
             'nativePanel' => $native,
@@ -51,6 +51,77 @@ class OperationsController extends Controller
                     'preset' => json_decode($event->new_values, true)['preset'] ?? null,
                 ]),
         ]);
+    }
+
+    private function installedChannel(bool $native): string
+    {
+        $channel = $native ? trim((string) @file_get_contents(base_path('.nexvary-channel'), false, null, 0, 32)) : 'development';
+        if (!in_array($channel, ['development', 'beta', 'stable', 'enterprise'], true)) {
+            $channel = 'stable';
+        }
+
+        return $channel;
+    }
+
+    private function mobileOwner(Request $request): User
+    {
+        $owner = $request->user();
+        abort_unless($owner->isSystemOwner() && $owner->tokenHasExplicitAbility(ManagementScope::OWNER_TOOLS), 403);
+
+        return $owner;
+    }
+
+    private function browserTrust(User $owner): array
+    {
+        $rows = DB::table('mfa_devices')->where('user_id', $owner->id)
+            ->where('expires_at', '>', now()->timestamp)->orderBy('digest')->pluck('expires_at', 'digest');
+
+        // Confirm exactly the set shown to this phone. Never return a cookie or its stored digest.
+        return [
+            'count' => $rows->count(),
+            'next_expiry' => $rows->isEmpty() ? null : (int) $rows->min(),
+            'revision' => hash_hmac('sha256', json_encode([
+                $owner->id, $owner->currentAccessToken()->getKey(), $rows,
+            ], JSON_THROW_ON_ERROR), config('app.key')),
+        ];
+    }
+
+    public function mobileOverview(Request $request): JsonResponse
+    {
+        $owner = $this->mobileOwner($request);
+        $report = $this->updateReport($this->installedChannel(base_path() === '/var/www/nexvary-cx'));
+
+        return response()->json([
+            'installed' => $report['installed'], 'channel' => $report['channel'],
+            'maintenance' => $report['maintenance'],
+            'access_until' => $owner->currentAccessToken()->expires_at?->timestamp,
+            'browsers' => $this->browserTrust($owner),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function mobileQuickCheck(Request $request): JsonResponse
+    {
+        $this->mobileOwner($request);
+        abort_if($request->all() !== [], 422);
+
+        return $this->diagnosticReport($request, 'quick');
+    }
+
+    public function mobileForgetBrowsers(Request $request): JsonResponse
+    {
+        $owner = $this->mobileOwner($request);
+        $input = $request->validate(['revision' => ['required', 'string', 'size:64']]);
+        DB::transaction(function () use ($request, $owner, $input) {
+            $current = User::query()->lockForUpdate()->findOrFail($owner->id);
+            $token = $current->tokens()->whereKey($owner->currentAccessToken()->getKey())
+                ->where('expires_at', '>', now())->lockForUpdate()->first();
+            abort_unless($current->isSystemOwner() && $token && $token->abilities === ManagementScope::consoleAbilities($current), 403);
+            $trust = $this->browserTrust($current->withAccessToken($token));
+            abort_unless($trust['count'] > 0 && hash_equals($trust['revision'], $input['revision']), 409);
+            RememberedMfaDevice::revokeTrust($request, $current);
+        });
+
+        return response()->json(['revoked' => true])->header('Cache-Control', 'private, no-store');
     }
 
     public function managedStatus(Request $request): JsonResponse
@@ -133,8 +204,12 @@ class OperationsController extends Controller
                 ->header('Cache-Control', 'private, no-store');
         }
 
+        return $this->diagnosticReport($request, $input['preset']);
+    }
+
+    private function diagnosticReport(Request $request, string $preset): JsonResponse
+    {
         $started = hrtime(true);
-        $preset = $input['preset'];
         $ids = $preset === 'quick' ? ['system-health', 'network-baseline', 'file-permissions'] : [$preset];
         $checks = array_map($this->inspect(...), $ids);
         DB::table('audit_logs')->insert([

@@ -17,3 +17,24 @@ Local checks passed for TypeScript, lint, web build, bilingual Chromium
 navigation, synthetic audio and PostgreSQL (670 tests, 9,118 assertions).
 Three managed field cases were skipped. Track Android CI and real-device
 acceptance separately. Hold deployment for a consolidated update rehearsal.
+
+## 2026-12-13
+
+The Android server screen now offers a native owner dialog with the installed
+revision, channel, maintenance indicator, management expiry and the next
+browser trust expiry. The quick check collects three local measurements
+and records the run in the audit log. No managed runner, arbitrary command,
+update or rollback is available through this API.
+
+A newly issued owner console grant is required. Re-pair after upgrading both
+components. Ordinary phone pairing and optional browser trust remain at
+30 days. Management still expires after one hour. Forgetting browser trust
+targets the owner's account only and takes effect on the next sign-in.
+Confirmation is bound to that phone and the displayed set. Changed sets
+require a fresh overview. Existing sessions and phone grants remain intact.
+
+Local PostgreSQL suite passed 676 tests with 9,172 assertions and three
+field skips. TypeScript, ESLint and the web build passed. The Android
+instrumentation test exercises the quick check, cancellation and explicit
+confirmation with a synthetic service. Track emulator CI separately from
+real-phone acceptance. Hold any deployment for the consolidated update.

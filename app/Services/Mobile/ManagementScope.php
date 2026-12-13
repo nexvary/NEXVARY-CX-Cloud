@@ -7,6 +7,9 @@ use App\Services\PBX\PbxMode;
 
 enum ManagementScope: string
 {
+    // Only issued within an owner console exchange, never by a standalone pairing.
+    public const OWNER_TOOLS = 'mobile.owner.tools';
+
     case Console = 'console';
     case Extensions = 'extensions';
     case Trunks = 'trunks';
@@ -48,6 +51,7 @@ enum ManagementScope: string
         return 'mobile.console.bound.'.hash('sha256', json_encode([
             $user->getKey(), $user->tenant_id, (int) $user->mfa_generation, $user->password,
             $user->getRoleNames()->sort()->values()->all(), self::consoleScopes($user),
+            ...($user->isSystemOwner() ? [self::OWNER_TOOLS] : []),
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -59,6 +63,7 @@ enum ManagementScope: string
         }
 
         return ['mobile', self::Console->ability(), self::consoleBinding($user),
+            ...($user->isSystemOwner() ? [self::OWNER_TOOLS] : []),
             ...array_map(fn (self $scope) => $scope->ability(), $scopes)];
     }
 

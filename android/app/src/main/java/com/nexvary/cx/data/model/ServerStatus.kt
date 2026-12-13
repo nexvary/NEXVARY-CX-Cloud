@@ -44,6 +44,7 @@ data class ServerCapabilities(
     @SerialName("platform_administrators") val platformAdministrators: Boolean = false,
     @SerialName("tenant_administration") val tenantAdministration: Boolean = false,
     @SerialName("native_pbx") val nativePbx: Boolean = false,
+    @SerialName("owner_tools") val ownerTools: Boolean = false,
     @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 
