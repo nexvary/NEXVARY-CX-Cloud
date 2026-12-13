@@ -130,3 +130,18 @@ nor secrets are returned in the recent-conversation list. A session also
 expires on organization access-generation changes. The previous Android
 build e5cd66a passed 22 Android 15 emulator cases. The follow-up web scan
 test passed Chromium at 2cec758. No live calls, updates or faxes were made.
+
+### Mobile fax conversion regression
+
+A synthetic A4 scan with black strips at both page edges lost the upper
+strip during fixed Letter rendering. The outbox now fits the complete
+input page to the fax raster. Passing a scan through the actual PHP
+converter and Ghostscript produced a 1728 by 2156 Group 3 TIFF with
+both edge marks present. A two-page PDF also produced two TIFF pages.
+The mobile form offers separate camera and gallery controls. If an
+extra page fails, the sender can keep the displayed pages explicitly.
+
+Local PostgreSQL passed 688 cases and 9,422 assertions with three
+managed FusionPBX tests skipped. Both phone migrations were applied and
+reversed inside an isolated database transaction. TypeScript, ESLint
+and Vite passed. These are synthetic tests. No carrier traffic was sent.

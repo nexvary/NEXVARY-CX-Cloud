@@ -84,6 +84,12 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
     }
   }
 
+  function pickPage(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) void addPhoto(file);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (scanning || processing || !data.document || scanError) return;
@@ -152,15 +158,25 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
           </div>
           <fieldset className="space-y-2" disabled={processing || scanning}>
             <legend>{ar ? 'أو صوّر الصفحات بالترتيب' : 'Or photograph pages in order'}</legend>
-            <input type="file" className="nx-input" capture="environment" accept="image/jpeg,image/png,image/webp"
-              aria-label={ar ? 'إضافة صفحة' : 'Add page'} disabled={!!data.document && !pages.length}
-              onChange={event => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) void addPhoto(file);
-              }} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block min-w-0">
+                {ar ? 'تصوير صفحة' : 'Use camera'}
+                <input type="file" className="nx-input" capture="environment" accept="image/jpeg,image/png,image/webp"
+                  disabled={!!data.document && !pages.length} onChange={event => pickPage(event.currentTarget)} />
+              </label>
+              <label className="block min-w-0">
+                {ar ? 'اختيار صورة من الهاتف' : 'Choose from gallery'}
+                <input type="file" className="nx-input" accept="image/jpeg,image/png,image/webp"
+                  disabled={!!data.document && !pages.length} onChange={event => pickPage(event.currentTarget)} />
+              </label>
+            </div>
             {scanning && <p role="status">{ar ? 'جارٍ تجهيز الصفحة…' : 'Preparing page…'}</p>}
-            {scanError && <p role="alert">{ar ? 'تعذرت إضافة الصفحة. جرّب صورة أصغر. الحد الإجمالي ٤ ميجابايت.' : 'Could not add page. Try a smaller photo. Total limit is 4 MiB.'}</p>}
+            {scanError && <div role="alert" className="space-y-2">
+              <p>{ar ? 'لم تُضف الصفحة. جرّب صورة أصغر. الحد ٥٠ صفحة و٤ ميجابايت للملف.' : 'Page not added. Try a smaller image. Limit 50 pages and 4 MiB per document.'}</p>
+              {pages.length > 0 && <button type="button" className="nx-btn-secondary" onClick={() => setScanError(false)}>
+                {ar ? 'الاحتفاظ بالصفحات المعروضة فقط' : 'Keep only the pages shown'}
+              </button>}
+            </div>}
             <div className="flex flex-wrap gap-3">
               {pages.map((page, i) => <figure key={page.preview}>
                 <img src={page.preview} alt={String(i + 1)} className="h-40 w-28 object-contain" />

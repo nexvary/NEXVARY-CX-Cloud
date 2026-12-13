@@ -28,7 +28,7 @@ class FaxTransmitDocument
 
         try {
             $result = Process::timeout(45)->quietly()->run([
-                $renderer, '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET', '-dFIXEDMEDIA', '-sPAPERSIZE=letter',
+                $renderer, '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET', '-dFIXEDMEDIA', '-dPDFFitPage', '-sPAPERSIZE=letter',
                 '-dAdjustWidth=1', '-dLastPage='.(self::MAX_PAGES + 1), '-r204x196', '-sDEVICE=tiffg3',
                 '-sOutputFile='.$output, '-f', $source,
             ]);

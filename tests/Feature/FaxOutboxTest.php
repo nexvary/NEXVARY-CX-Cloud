@@ -41,7 +41,7 @@ beforeEach(function () {
 
     Process::fake(function ($process) use ($renderer) {
         expect($process->command[0])->toBe($renderer)
-            ->and($process->command)->toContain('-dSAFER', '-dLastPage=51', '-sDEVICE=tiffg3');
+            ->and($process->command)->toContain('-dSAFER', '-dPDFFitPage', '-dLastPage=51', '-sDEVICE=tiffg3');
         $flag = collect($process->command)->first(fn (string $arg) => str_starts_with($arg, '-sOutputFile='));
         File::put(substr($flag, strlen('-sOutputFile=')), "II*\0".pack('VvV', 8, 0, 0));
 
