@@ -33,8 +33,7 @@ class VoicemailMailbox
         $path = $root.'/'.$tenant->sipDomain().'/'.$box->number.'/'.$filename;
         abort_unless($root !== '' && str_starts_with($root, '/') && preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,191}\.wav\z/D', $filename)
             && $entry['path'] === $path && realpath($path) === $path && is_file($path) && is_readable($path), 404);
-        $header = @file_get_contents($path, length: 12);
-        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
+        abort_unless(WaveAudio::hasSamples($path), 404);
 
         return $path;
     }

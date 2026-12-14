@@ -70,7 +70,7 @@ it('streams only a confirmed local mailbox WAV with byte ranges and guards the s
     $path = "$root/{$this->tenant->sipDomain()}/4101/local-message.wav";
     \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
     config(['nexvary.freeswitch.voicemail_dir' => $root]);
-    $wave = 'RIFF'.pack('V', 16).'WAVEfmt '.str_repeat("\0", 8);
+    $wave = 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1);
     file_put_contents($path, $wave);
     $entry = ($this->xml)($this->tenant->sipDomain());
     $local = str_replace('/private/synthetic/media.wav', $path, $entry);
@@ -84,7 +84,7 @@ it('streams only a confirmed local mailbox WAV with byte ranges and guards the s
     try {
         $this->actingAs($this->admin)->get($target, ['Range' => 'bytes=0-7'])
             ->assertStatus(206)->assertHeader('Content-Type', 'audio/wav')->assertHeader('Cache-Control', 'no-store, private')
-            ->assertHeader('Content-Range', 'bytes 0-7/24');
+            ->assertHeader('Content-Range', 'bytes 0-7/48');
         $this->get(route('pbx.voicemail.audio', [$this->other->id, $this->message]))->assertNotFound();
         $this->get($target)->assertNotFound();
         unlink($path);

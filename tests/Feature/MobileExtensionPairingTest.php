@@ -578,7 +578,7 @@ it('uses the same isolated mailbox, read, playback and deletion policy with a de
     $root = sys_get_temp_dir().'/native-voicemail-'.\Illuminate\Support\Str::uuid();
     $path = "$root/$domain/3101/sample.wav";
     \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
-    file_put_contents($path, 'RIFF'.pack('V', 16).'WAVEfmt '.str_repeat("\0", 8));
+    file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
     config(['nexvary.freeswitch.voicemail_dir' => $root]);
     $readEpoch = 0;
     $existing = true;
