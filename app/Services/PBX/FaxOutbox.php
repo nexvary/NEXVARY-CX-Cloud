@@ -203,7 +203,8 @@ class FaxOutbox
         $result = (string) $variables->fax_success;
         $pages = filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT);
         $delivered = $result === '1' && $pages === $job->pages;
-        $failure = $job->destination !== null && ($result !== '0' || $pages !== 0) ? 'uncertain' : 'failed';
+        // A partial transfer may already have printed pages, even on an internal endpoint.
+        $failure = $result === '0' && $pages === 0 ? 'failed' : 'uncertain';
         PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('call_uuid', $job->call_uuid)
             ->whereIn('state', ['dispatching', 'submitted', 'uncertain'])
             ->update(['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished), 'updated_at' => now()]);

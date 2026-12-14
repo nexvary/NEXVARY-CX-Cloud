@@ -258,3 +258,15 @@ it('defers delivery and rejects a repeated document for the same target', functi
     expect($job->available_at->timestamp)->toBe(now()->addHour()->timestamp)
         ->and(app(\App\Services\PBX\FaxOutbox::class)->dispatch())->toBe(0);
 });
+
+it('blocks a duplicate internal transmission after a partial or contradictory CDR', function (string $status, int $pages) {
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    $uuid = Str::uuid()->toString();
+    $job->update(['state' => 'submitted', 'call_uuid' => $uuid, 'pages' => 2]);
+    ($this->sendCdr)($job->id, $uuid, $status, $pages)->assertOk();
+    expect($job->fresh()->state)->toBe('uncertain');
+    $this->actingAs($this->admin)->postJson(route('pbx.fax.outbox.retry', $job->id))->assertConflict();
+})->with([['1', 1], ['0', 1], ['1', 0]]);
