@@ -32,7 +32,7 @@ class CallQueue extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
-        'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill',
+        'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill', 'wrap_up_seconds',
     ];
 
     protected function casts(): array
@@ -43,6 +43,7 @@ class CallQueue extends Model
             'timeout'          => 'integer',
             'max_waiters'      => 'integer',
             'minimum_agent_skill' => 'integer',
+            'wrap_up_seconds' => 'integer',
         ];
     }
 

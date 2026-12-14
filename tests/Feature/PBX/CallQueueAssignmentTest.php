@@ -192,15 +192,21 @@ it('renders only assigned priority tiers and rejects out-of-range levels', funct
     $agent = CallAgent::factory()->create(['tenant_id' => $tenant->id, 'extension_id' => $line->id]);
     $other = CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
     $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->once();
-    $params = ['name' => 'Tiers', 'strategy' => 'managed-priority', 'agent_ids' => [$agent->id]];
+    $params = ['wrap_up_seconds' => 37, 'name' => 'Tiers', 'strategy' => 'managed-priority', 'agent_ids' => [$agent->id]];
     $this->actingAs($admin)->postJson(route('pbx.queues.store'), $params + ['tiers' => [$agent->id => 11]])
         ->assertUnprocessable();
+    foreach ([-1, 3601] as $invalid) {
+        $this->postJson(route('pbx.queues.store'), ['wrap_up_seconds' => $invalid] + $params)
+            ->assertUnprocessable()->assertJsonValidationErrors('wrap_up_seconds');
+    }
     $this->post(route('pbx.queues.store'), $params + ['tiers' => [$agent->id => 3, $other->id => 2]])
         ->assertRedirect();
     $queue = CallQueue::forTenant($tenant->id)->sole();
     expect((int) $queue->agents()->sole()->pivot->priority)->toBe(3);
     $service = app(\App\Services\PBX\ManagedQueueProvisioningService::class);
     $xml = (new ReflectionMethod($service, 'renderDefinitions'))->invoke($service, $queue, 'test.example', 'test');
-    expect($xml['tiers'])->toContain('level="3"')
+    expect($queue->wrap_up_seconds)->toBe(37)
+        ->and($xml['agents'])->toContain('wrap-up-time="37"')
+        ->and($xml['tiers'])->toContain('level="3"')
         ->and($xml['queues'])->toContain('name="tier-rules-apply" value="true"');
 });

@@ -80,7 +80,7 @@ class ManagedQueueProvisioningService
                 'contact' => $contact,
                 'status' => $available ? 'Available' : 'Logged Out',
                 'max-no-answer' => '0',
-                'wrap-up-time' => '5',
+                'wrap-up-time' => (string) max(0, min(3600, (int) ($queue->wrap_up_seconds ?? 5))),
                 'busy-delay-time' => '5',
                 'no-answer-delay-time' => '5',
             ]);

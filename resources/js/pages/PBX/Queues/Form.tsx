@@ -8,7 +8,7 @@ import AppLayout from '@/layouts/AppLayout';
 
 const strategies = ['ring-all', 'round-robin', 'least-calls', 'random', 'managed-longest-idle', 'managed-ring-all', 'managed-round-robin', 'managed-least-talk', 'managed-fewest-calls', 'managed-sequential', 'managed-random', 'managed-priority'];
 
-interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; minimum_agent_skill?: number }
+interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; wrap_up_seconds?: number; minimum_agent_skill?: number }
 interface Props {
   queue?: CallQueue | null;
   readonly?: boolean;
@@ -74,6 +74,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
     overflow_extension: queue?.overflow_extension ?? '',
     agent_ids: assignedAgentIds,
     tiers: { ...tiers },
+    wrap_up_seconds: queue?.wrap_up_seconds ?? 5,
     minimum_agent_skill: queue?.minimum_agent_skill ?? 1,
   });
 
@@ -147,6 +148,15 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
               {errors.timeout && <p role="alert" className="nx-error">{errors.timeout}</p>}
             </div>
           </div>
+
+          {data.strategy.startsWith('managed-') && (
+            <label className="nx-label">
+              {t('management.queue_wrap_up')}
+              <input className="nx-input" type="number" min={0} max={3600} required value={data.wrap_up_seconds}
+                onChange={event => setData('wrap_up_seconds', Number(event.target.value))} />
+              {errors.wrap_up_seconds && <p role="alert" className="nx-error">{errors.wrap_up_seconds}</p>}
+            </label>
+          )}
 
           {data.strategy.startsWith('managed-') && (
             <label className="nx-label">

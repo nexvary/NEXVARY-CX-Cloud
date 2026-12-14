@@ -230,6 +230,7 @@ class CallQueueController extends Controller
                 ...($queue ? [$queue->strategy] : []),
             ])],
             'timeout' => ['integer', 'between:30,3600'],
+            'wrap_up_seconds' => ['sometimes', 'integer', 'between:0,3600'],
             'minimum_agent_skill' => ['sometimes', 'integer', 'between:1,10'],
             'overflow_extension' => [
                 'bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
