@@ -7,6 +7,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.nexvary.cx.ui.call.CallFrame
+import com.nexvary.cx.ui.dialer.ExternalDialPad
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
@@ -31,6 +37,47 @@ class CallFrameTest {
             assertTrue(rect.bottom <= (height - maxOf(bottom, 64)).dp.toPx() + 1f)
             assertTrue(rect.height >= 55.dp.toPx())
         }
+        button.performClick()
+        rule.runOnIdle { assertTrue(ended) }
+    }
+
+    @Test fun rejectedInputClearsThePreviousDestination() {
+        val reviews = mutableListOf<String>()
+        rule.setContent {
+            MaterialTheme {
+                ExternalDialPad { number, _, _, _ -> reviews.add(number) }
+            }
+        }
+        val field = rule.onNode(hasSetTextAction())
+        val review = rule.onNodeWithTag("review-call")
+        field.performTextReplacement("+12025550123")
+        review.performScrollTo().assertIsEnabled().performClick()
+        field.performTextReplacement("+12025550123x4")
+        field.assertTextEquals("")
+        review.assertIsNotEnabled()
+        field.performTextReplacement("+123456789012345")
+        rule.onNodeWithText("6").performScrollTo().performClick()
+        field.assertTextEquals("")
+        review.assertIsNotEnabled()
+        rule.runOnIdle { assertEquals(listOf("+12025550123"), reviews) }
+    }
+
+    @Test fun systemInsetsWithLargeRtlText() {
+        var ended = false
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(LocalDensity.current.density, 1.8f)
+            ) {
+                MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+                    CallFrame({ ended = true }) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        val button = rule.onNode(hasClickAction()).assertIsDisplayed()
+        val bounds = button.fetchSemanticsNode().boundsInRoot
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue(root.bottom - bounds.bottom >= with(rule.density) { 64.dp.toPx() } - 1f)
         button.performClick()
         rule.runOnIdle { assertTrue(ended) }
     }

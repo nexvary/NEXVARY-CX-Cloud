@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import com.nexvary.cx.phone.*
@@ -19,10 +20,7 @@ import com.nexvary.cx.phone.*
 @Composable
 fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
     var external by remember { mutableStateOf(false) }
-    var value by remember { mutableStateOf("") }
-    var rejected by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    var privateId by remember { mutableStateOf(false) }
     val call = callControl(model, me)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -46,7 +44,7 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
                 val tone = if (i == 0) Color(0xFF078375) else Color(0xFF2167CA)
                 val selected = external == (i == 1)
                 Button({
-                    if (!selected) { external = !external; value = ""; rejected = false; privateId = false }
+                    if (!selected) { external = !external }
                 }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(
                     containerColor = if (selected) tone else MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(title) }
@@ -54,7 +52,17 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
         }
         if (!external) {
             LineList(model, me, chat, call)
-        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        } else ExternalDialPad(call)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ExternalDialPad(call: StartCall) {
+    var value by remember { mutableStateOf("") }
+    var rejected by remember { mutableStateOf(false) }
+    var privateId by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("اكتب الرقم مع مفتاح الدولة لمراجعة البوابة قبل الاتصال","Enter a country code and number to review the gateway"))
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -84,7 +92,11 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
                                     when (symbol) {
                                         "⌫" -> value = value.dropLast(1)
                                         "+" -> if (!value.startsWith('+')) value = "+$value"
-                                        else -> if (value.removePrefix("+").length < 15) value += symbol
+                                        else -> {
+                                            val next = externalEntry(value + symbol)
+                                            rejected = next == null
+                                            value = next.orEmpty()
+                                        }
                                     }
                                 }), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -102,10 +114,9 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
                 Switch(privateId, { privateId = it })
             }
             Button(onClick = { call(value, true, false, privateId) }, enabled = validNumber(value, true),
-                modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2167CA), contentColor = Color.White)) {
+                modifier = Modifier.testTag("review-call").fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2167CA), contentColor = Color.White)) {
                 Icon(Icons.Default.Call, null)
                 Text(tr(" مراجعة الاتصال"," Review call"))
             }
         }
-    }
 }
