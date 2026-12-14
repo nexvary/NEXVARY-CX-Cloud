@@ -193,7 +193,10 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         Text(info.account.name, style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(R.string.billing_balance, info.account.balance, info.account.currency))
                         Text(stringResource(R.string.billing_daily_spend, info.budget.dailySpend, info.account.currency))
-                        remainingDaily(info.account.dailyLimit, info.budget.dailySpend)?.let {
+                        info.budget.reserved?.let { held ->
+                            Text(stringResource(R.string.billing_reserved, held, info.account.currency))
+                        }
+                        remainingDaily(info.account.dailyLimit, info.budget.dailySpend, info.budget.reserved)?.let {
                             Text(stringResource(R.string.billing_daily_remaining, it, info.account.currency))
                         }
                         Text(stringResource(R.string.billing_timezone, info.budget.timezone))
@@ -379,9 +382,10 @@ private fun invoiceStatusLabel(status: String) = when (status) {
     else -> R.string.billing_status_unknown
 }
 
-internal fun remainingDaily(limit: String?, spend: String): String? {
+internal fun remainingDaily(limit: String?, spend: String, reserved: String? = "0"): String? {
     val daily = limit?.toBigDecimalOrNull() ?: return null
     val used = spend.toBigDecimalOrNull() ?: return null
-    if (daily.signum() < 0 || used.signum() < 0) return null
-    return (daily - used).max(java.math.BigDecimal.ZERO).toPlainString()
+    val held = reserved?.toBigDecimalOrNull() ?: return null
+    if (daily.signum() < 0 || used.signum() < 0 || held.signum() < 0) return null
+    return (daily - used - held).max(java.math.BigDecimal.ZERO).toPlainString()
 }

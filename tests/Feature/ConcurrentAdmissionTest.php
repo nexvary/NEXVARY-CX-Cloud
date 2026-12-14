@@ -16,6 +16,11 @@ $isolated = getenv('GITHUB_ACTIONS') === 'true' && getenv('DB_HOST') === '127.0.
     && !getenv('DB_URL') && !getenv('DATABASE_URL');
 if ($isolated) {
     uses(Tests\TestCase::class, DatabaseTruncation::class);
+    afterEach(function () {
+        // Workers commit outside the parent transaction. Do not leak the sole
+        // tenant into subsequent tests that rely on an empty installation.
+        $this->truncateDatabaseTables();
+    });
 }
 
 it('serializes two simultaneous reservations against the last funded minute', function () {

@@ -52,6 +52,9 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
         ->and((string) $local->reserved_amount)->toBe('0.350000');
     expect(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->count())->toBe(1);
 
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    $funded = BillingAccount::forTenant($tenant->id)->findOrFail($first->billing_account_id);
+    expect($budget->reserved($funded))->toBe('0.350000');
     // Reprice the prefix after admission. Settlement must use the reserved tariff.
     $rate->rates()->where('prefix', '99')->update(['rate_per_minute' => '8.00', 'connection_fee' => '2.00']);
     expect(app(RatingEngine::class)->firstMinute($first->fresh(), '+9911'))->toBe('10.000000 USD');
@@ -95,6 +98,7 @@ XML;
 
     $deliver()->assertOk();
     $deliver()->assertOk();
+    expect($budget->reserved($funded))->toBe('0.000000');
     $charge = DB::table('call_charges')->where('billing_account_id', $accountId)->sole();
     expect((string) $charge->amount)->toBe('0.350000')
         ->and((int) $charge->billable_seconds)->toBe(60);

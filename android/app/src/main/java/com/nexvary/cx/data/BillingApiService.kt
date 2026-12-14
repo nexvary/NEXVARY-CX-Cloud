@@ -32,6 +32,7 @@ data class MobileBillingBudget(
     val status: String,
     @SerialName("daily_spend") val dailySpend: String,
     val timezone: String,
+    val reserved: String? = null,
 )
 
 @Serializable

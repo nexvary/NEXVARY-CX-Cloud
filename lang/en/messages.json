@@ -1437,6 +1437,7 @@
   "billing_accounts": {
     "daily_limit": "Daily spending limit",
     "budget": "Spending limits",
+    "reserved": "Reserved for calls",
     "daily_spend": "Call debits posted today",
     "billing_timezone": "Billing time zone",
     "budget_within": "Posted usage is within the configured limits.",

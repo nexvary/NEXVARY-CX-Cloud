@@ -313,7 +313,8 @@ it('shares billing actions with a dedicated tenant mobile grant and preserves we
     $this->patchJson($detail.'/limits', ['credit_limit' => null])->assertOk();
     $this->getJson($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('account.balance', '12.345678')->assertJsonPath('account.daily_limit', '3.210000')
-        ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within');
+        ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within')
+        ->assertJsonPath('budget.reserved', '0.000000');
     $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id]);
     $this->patchJson($detail.'/extensions', ['extension_id' => $extension->id, 'assigned' => true])->assertOk();
     expect($extension->fresh()->billing_account_id)->toBe($account->id);

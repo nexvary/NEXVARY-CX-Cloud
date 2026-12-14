@@ -6,6 +6,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BillingUsageTest {
+    @Test fun deductsOutstandingReservations() {
+        assertEquals("0.000001", remainingDaily("5", "4.25", "0.749999"))
+        assertEquals("0", remainingDaily("5", "4.25", "1"))
+        assertNull(remainingDaily("5", "4.25", null))
+        assertNull(remainingDaily("5", "4.25", "-1"))
+    }
+
     @Test fun exactRemainingLimit() {
         assertEquals("0.000001", remainingDaily("10000000.000001", "10000000.000000"))
         assertEquals("0", remainingDaily("1", "1.1"))
