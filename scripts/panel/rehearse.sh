@@ -20,7 +20,7 @@ if [[ -n ${PANEL_SOURCE:-} ]]; then
     export PANEL_SOURCE=b6f95da2ff94b1042da7e6474b03ebd041be8b6b
     sequence=12
     bash scripts/panel/source-11.sh
-    cp scripts/panel/{media,phone,capacity}.py "$PANEL/"
+    cp scripts/panel/{media,phone,capacity,restore}.py "$PANEL/"
     cp "$RUNNER_TEMP/panel/native/release.manifest" "$PANEL/unsigned.manifest"
   else
     git -C source-app archive "$PANEL_SOURCE" > "$PANEL/source.tar"
@@ -84,6 +84,7 @@ systemctl is-active --quiet nexvary-cx-operations.socket
 nexvary --verify >/dev/null
 if [[ -f /root/lab/panel/media.py ]]; then python3 /root/lab/panel/media.py; fi
 if [[ -f /root/lab/panel/phone.py ]]; then python3 /root/lab/panel/phone.py; fi
+if [[ -f /root/lab/panel/restore.py ]]; then python3 /root/lab/panel/restore.py; fi
 if [[ -f /root/lab/panel/capacity.py ]]; then python3 /root/lab/panel/capacity.py; fi
 HEALTH
 echo "PASS verified upgraded application after reboot"

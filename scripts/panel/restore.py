@@ -1,0 +1,61 @@
+"""Restore the post-upgrade lab DB into a disposable database on this guest."""
+import os
+import re
+import socket
+import subprocess
+import tempfile
+import uuid
+from pathlib import Path
+
+
+def require(ok):
+    if not ok:
+        raise RuntimeError('Isolated DB restore check failed')
+
+
+def pg(*args, **kwargs):
+    return subprocess.run(['runuser', '-u', 'postgres', '--', *args], cwd='/tmp',
+                          check=True, timeout=120, **kwargs)
+
+
+def inventory(db):
+    query = """SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1"""
+    tables = pg('psql', '-XAtqc', query, db, stdout=subprocess.PIPE, text=True).stdout.splitlines()
+    selected = sorted(set(tables).intersection({
+        'tenants', 'users', 'extensions', 'outbound_routes', 'sip_profiles', 'pbx_fax_inboxes',
+        'billing_accounts', 'recording_holds', 'migrations', 'call_queues', 'voicemail_mailboxes'
+    }))
+    require({'users', 'migrations'}.issubset(selected) and len(selected) >= 4)
+    queries = [f"""SELECT count(*), md5(string_agg(d, '' ORDER BY d))
+                   FROM (SELECT md5(row_to_json(t)::text) AS d FROM "{name}" t) a""" for name in selected]
+    rows = pg('psql', '-XAtqc', ' UNION ALL '.join(queries), db, stdout=subprocess.PIPE, text=True)
+    return tables, selected, rows.stdout
+
+
+def main():
+    require(socket.gethostname() == 'cx-isolated' and os.geteuid() == 0)
+    require(Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes())
+    require(Path('/root/lab/panel/previous-sequence').read_text().startswith('11 '))
+    php = r"""require 'vendor/autoload.php';
+    $app = require 'bootstrap/app.php';
+    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    echo $app['db']->connection()->getDatabaseName();"""
+    source = subprocess.check_output(['runuser', '-u', 'nexvary', '--', 'php8.3', '-r', php],
+                                     cwd='/var/www/nexvary-cx', text=True).strip()
+    require(re.fullmatch('[a-z][a-z0-9_]{1,62}', source))
+    shadow = 'restore_' + uuid.uuid4().hex
+    with tempfile.TemporaryFile() as archive:
+        expected = inventory(source)
+        pg('pg_dump', '-Fc', '--no-owner', '--no-acl', source, stdout=archive)
+        archive.seek(0)
+        pg('createdb', '-T', 'template0', shadow)
+        try:
+            pg('pg_restore', '-x', '--no-owner', '--exit-on-error', '-d', shadow, stdin=archive)
+            require(inventory(shadow) == expected)
+        finally:
+            pg('dropdb', shadow)
+    print('PASS PostgreSQL backup and isolated restore', len(expected[0]), 'tables, row checks', expected[1])
+
+
+if __name__ == '__main__':
+    main()
