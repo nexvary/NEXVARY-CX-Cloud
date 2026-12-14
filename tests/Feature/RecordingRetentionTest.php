@@ -156,3 +156,33 @@ it('isolates holds and blocks manual and automated removal without extending pla
     $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
     expect(is_file($call->recording_path))->toBeFalse();
 });
+
+it('filters recordings and exports only a complete authorized selection with per-record auditing', function () {
+    $first = ($this->makeRecording)($this->tenant, 1);
+    $second = ($this->makeRecording)($this->tenant, 10);
+    $foreign = ($this->makeRecording)($this->foreign, 1);
+    $url = '/call-center/recordings';
+    $this->actingAs($this->owner)->get($url.'?number=1001&uuid='.$first->uuid)->assertInertia(fn ($page) => $page
+        ->has('records.data', 1)->where('records.data.0.id', $first->id)->missing('records.data.0.recording_path'));
+    $this->get($url.'?from='.now()->subDays(5)->toDateString())->assertInertia(fn ($page) => $page->has('records.data', 1));
+    $this->get($url.'?number=1003')->assertInertia(fn ($page) => $page->has('records.data', 0));
+    $url .= '/archive';
+    $ids = [$first->id, $second->id];
+    $this->actingAs($this->staff)->postJson($url, compact('ids'))->assertForbidden();
+    $this->actingAs($this->owner)->postJson($url, ['ids' => [$first->id, $foreign->id]])->assertNotFound();
+    $this->postJson($url, ['ids' => [$first->id, $first->id]])->assertUnprocessable();
+    $this->assertDatabaseCount('recording_access_events', 0);
+    $result = $this->postJson($url, compact('ids'))->assertOk()->assertDownload('recordings.zip');
+    $file = $result->baseResponse->getFile()->getPathname();
+    $zip = new ZipArchive();
+    try {
+        expect($zip->open($file))->toBeTrue()->and($zip->numFiles)->toBe(2);
+        foreach ($ids as $id) {
+            expect($zip->getFromName($id.'.wav'))->toStartWith('RIFF');
+            $this->assertDatabaseHas('recording_access_events', ['record_id' => $id, 'action' => 'download']);
+        }
+        $zip->close();
+    } finally {
+        @unlink($file);
+    }
+});

@@ -294,6 +294,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/records/export', [CallRecordController::class, 'export'])->name('records.export');
         Route::get('/records',   [CallRecordController::class, 'index'])->name('records');
         Route::get('/recordings',[CallRecordController::class, 'recordings'])->name('recordings');
+        Route::post('/recordings/archive', [CallRecordController::class, 'recordingArchive'])
+            ->middleware(['nexvary.admin', 'throttle:4,1,recording-archive:'])->name('recordings.archive');
         Route::get('/recordings/{record}/media', [CallRecordController::class, 'recordingMedia'])
             ->middleware('nexvary.admin')->whereUuid('record')->name('recordings.media');
         Route::patch('/recordings/retention', [CallRecordController::class, 'updateRecordingRetention'])

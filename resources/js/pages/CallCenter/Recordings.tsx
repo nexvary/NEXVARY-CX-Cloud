@@ -16,6 +16,8 @@ interface Recording {
 }
 
 interface Props {
+  archiveEnabled?: boolean;
+  filters?: { number?: string; uuid?: string; from?: string; to?: string };
   holds: { data: { record_id: string; held_at: string }[]; prev_page_url: string | null; next_page_url: string | null } | null;
   can_access_media: boolean;
   recording_retention_days: number | null;
@@ -23,6 +25,8 @@ interface Props {
   recording_consent: ConsentOptions | null;
   records: {
     data: Recording[];
+    next_page_url?: string | null;
+    prev_page_url?: string | null;
     current_page: number;
     last_page: number;
     total: number;
@@ -77,7 +81,7 @@ const fmtDuration = (s: number) => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
+const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
   const { t } = useTranslation();
   const { i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
@@ -93,6 +97,27 @@ const RecordingsPage: React.FC<Props> = ({ records, holds, can_access_media, rec
   const [removing, setRemoving] = useState(false);
   const [failed, setFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [archive, choose] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [archiveError, setArchiveError] = useState(false);
+  const search = useForm({ number: filters?.number ?? '', uuid: filters?.uuid ?? '', from: filters?.from ?? '', to: filters?.to ?? '' });
+  async function downloadSelected() {
+    if (saving || !archive.length) return;
+    setSaving(true);
+    setArchiveError(false);
+    try {
+      const result = await axios.post('/call-center/recordings/archive', { ids: archive }, { responseType: 'blob', headers: { Accept: 'application/json' } });
+      if (!(result.data instanceof Blob) || result.data.size < 22 || result.data.type.includes('html')) throw new Error();
+      const url = URL.createObjectURL(result.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'recordings.zip';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      choose([]);
+    } catch { setArchiveError(true); }
+    finally { setSaving(false); }
+  }
   const policy = useForm<{ days: string | null }>({ days: recording_retention_days?.toString() ?? null });
 
   async function remove() {
@@ -149,6 +174,25 @@ const RecordingsPage: React.FC<Props> = ({ records, holds, can_access_media, rec
           </form>
         )}
         {pending_deletions > 0 && <p role="status" className="text-sm text-nx-muted">{t('recordings.pending', { count: pending_deletions })}</p>}
+        <form className="nx-card flex flex-wrap items-end gap-3 p-4" onSubmit={event => {
+          event.preventDefault();
+          search.get('/call-center/recordings', { preserveState: true, onSuccess: () => { choose([]); setPlaying(null); } });
+        }}>
+          {(['number', 'uuid', 'from', 'to'] as const).map((field, i) => <label className="grid gap-1" key={field}>
+            {(ar ? ['رقم المتصل أو الوجهة', 'معرف المكالمة', 'من', 'إلى'] : ['Exact caller or destination', 'Call UUID', 'From', 'To'])[i]}
+            <input className="nx-input" type={i > 1 ? 'date' : 'text'} value={search.data[field]}
+              onChange={event => search.setData(field, event.target.value)} />
+          </label>)}
+          <button type="submit" className="nx-btn-secondary">{ar ? 'بحث' : 'Search'}</button>
+          <a href="/call-center/recordings">{ar ? 'مسح الفلاتر' : 'Clear filters'}</a>
+          {Object.keys(search.errors).length > 0 && <p role="alert">{ar ? 'تحقق من الرقم والمعرف والتواريخ' : 'Check number, UUID and dates'}</p>}
+        </form>
+        {archiveEnabled && <div className="flex flex-wrap gap-3">
+          <button type="button" className="nx-btn-secondary" disabled={!archive.length || saving} onClick={() => void downloadSelected()}>
+            {ar ? 'تنزيل المحدد' : 'Download selected'} ({archive.length}/10) · 25 MiB
+          </button>
+          {archiveError && <p role="alert">{ar ? 'تعذر تنزيل الأرشيف. تحقق من الحجم وصلاحية التسجيلات.' : 'Check size and recording availability.'}</p>}
+        </div>}
         <div className="nx-card overflow-x-auto">
           <table className="nx-table">
             <thead>
@@ -171,7 +215,10 @@ const RecordingsPage: React.FC<Props> = ({ records, holds, can_access_media, rec
               )}
               {records.data.map(r => (
                 <tr key={r.id}>
-                  <td className="font-mono text-sm">{r.caller_id_number}</td>
+                  <td className="font-mono text-sm">{archiveEnabled && <input type="checkbox" className="me-2"
+                    aria-label={(ar ? 'اختيار ' : 'Select ') + r.id} checked={archive.includes(r.id)}
+                    disabled={saving || (!archive.includes(r.id) && archive.length >= 10)}
+                    onChange={e => choose(e.target.checked ? [...archive, r.id] : archive.filter(id => id !== r.id))} />}{r.caller_id_number}</td>
                   <td className="font-mono text-sm">{r.destination_number}</td>
                   <td className="text-nx-secondary">{fmtDuration(r.duration_seconds)}</td>
                   <td className="text-xs text-nx-muted">{r.started_at}</td>
@@ -208,6 +255,8 @@ const RecordingsPage: React.FC<Props> = ({ records, holds, can_access_media, rec
 
           {records.last_page > 1 && (
             <div className="px-4 py-3 border-t border-nx flex items-center justify-between text-sm text-nx-muted">
+              {records.prev_page_url && <a href={records.prev_page_url}>{ar ? 'السابق' : 'Previous'}</a>}
+              {records.next_page_url && <a href={records.next_page_url}>{ar ? 'التالي' : 'Next'}</a>}
               <span>{t('recordings.page', { current: records.current_page, total: records.last_page })}</span>
             </div>
           )}
