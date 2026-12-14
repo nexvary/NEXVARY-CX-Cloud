@@ -26,6 +26,7 @@ interface Props {
 }
 
 interface PairedDevice {
+    renewable?: boolean;
     id: number;
     label: string;
     last_used_at: string | null;
@@ -36,6 +37,8 @@ function DeviceInventory() {
     const { t, i18n } = useTranslation();
     const [devices, setDevices] = useState<PairedDevice[] | null>(null);
     const [revision, setRevision] = useState(0);
+    const [renewing, setRenewing] = useState<PairedDevice>();
+    const [saving, setSaving] = useState(false);
     const [revoking, setRevoking] = useState<PairedDevice>();
     const [message, setMessage] = useState<{ error: boolean; text: string }>();
 
@@ -50,6 +53,28 @@ function DeviceInventory() {
         return () => controller.abort();
     }, [revision]);
 
+    async function renew(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!renewing || saving) return;
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        setSaving(true);
+        setMessage(undefined);
+        try {
+            await axios.post('/settings/devices/' + renewing.id + '/renew', {
+                current_password: data.get('current_password'), code: data.get('code'),
+            });
+            setRenewing(undefined);
+            setRevision(value => value + 1);
+            setMessage({ error: false, text: 'device_inventory.renewed' });
+        } catch {
+            setMessage({ error: true, text: 'device_inventory.renew_failed' });
+        } finally {
+            form.reset();
+            setSaving(false);
+        }
+    }
+
     function revoked(device: PairedDevice) {
         setRevoking(undefined);
         setDevices(current => current?.filter(item => item.id !== device.id) ?? null);
@@ -62,7 +87,7 @@ function DeviceInventory() {
         <section className="nx-card mt-5 p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-nx-primary">{t('device_inventory.title')}</h2>
-                <button type="button" className="nx-btn-ghost" disabled={Boolean(revoking)} onClick={() => {
+                <button type="button" className="nx-btn-ghost" disabled={Boolean(revoking || renewing)} onClick={() => {
                     setMessage(undefined);
                     setDevices(null);
                     setRevision(current => current + 1);
@@ -80,8 +105,24 @@ function DeviceInventory() {
                                 ? t('device_inventory.last_seen', { date: formatDate(device.last_used_at) })
                                 : t('device_inventory.never_used')}</p>
                             {device.expires_at && <p className="text-xs text-nx-muted">{t('device_inventory.expires', { date: formatDate(device.expires_at) })}</p>}
+                            {device.renewable && <button type="button" className="nx-btn-ghost"
+                                disabled={Boolean(revoking || renewing)} onClick={() => { setMessage(undefined); setRenewing(device); }}>
+                                {t('device_inventory.renew')}
+                            </button>}
+                            {renewing?.id === device.id && <form onSubmit={renew} className="space-y-2">
+                                <label className="block">{t('mobile_pair_password')}
+                                    <input className="nx-input" type="password" name="current_password" autoComplete="current-password" required />
+                                </label>
+                                <label className="block">{t('device_inventory.factor')}
+                                    <input className="nx-input" name="code" autoComplete="one-time-code" maxLength={30} required />
+                                </label>
+                                <button className="nx-btn-primary" disabled={saving}>{t('device_inventory.renew')}</button>
+                                <button className="nx-btn-ghost" type="button" disabled={saving} onClick={() => setRenewing(undefined)}>
+                                    {t('common.cancel')}
+                                </button>
+                            </form>}
                         </div>
-                        <button type="button" className="nx-btn-ghost text-red-400" disabled={Boolean(revoking)} onClick={() => { setMessage(undefined); setRevoking(device); }}>
+                        <button type="button" className="nx-btn-ghost text-red-400" disabled={Boolean(revoking || renewing)} onClick={() => { setMessage(undefined); setRevoking(device); }}>
                             {t('device_inventory.revoke')}
                         </button>
                     </li>

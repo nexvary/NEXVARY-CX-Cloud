@@ -919,3 +919,31 @@ it('preserves earlier console sessions without granting new modules', function (
         ->assertJsonPath('capabilities.queues_management', false)
         ->assertJsonPath('capabilities.fax_management', false);
 })->with([true, false]);
+
+it('renews only a live owned console grant and consumes the recovery factor once', function () {
+    $this->freezeTime();
+    $user = $this->admin;
+    $user->forceFill(['mfa_recovery_codes' => [Hash::make('ABCD-EFGH-1234')]])->save();
+    $abilities = \App\Services\Mobile\ManagementScope::consoleAbilities($user, legacy: true);
+    $device = $user->createToken('device-old', $abilities, now()->addHour())->accessToken;
+    $other = $user->createToken('device-second', $abilities, now()->addHour())->accessToken;
+    $url = fn ($token) => '/settings/devices/'.$token->id.'/renew';
+    $input = ['current_password' => 'synthetic-web-password', 'code' => 'abcdefgh1234'];
+    $this->actingAs($user)->postJson($url($device), $input)->assertOk();
+    expect($device->refresh()->abilities)->toBe($abilities)
+        ->and($device->expires_at->timestamp)->toBe(now()->addDays(7)->timestamp);
+    $this->postJson($url($other), $input)->assertUnprocessable();
+    $this->travel(2)->hours();
+    $this->postJson($url($other), $input)->assertNotFound();
+    $device->delete();
+    $this->postJson($url($device), $input)->assertNotFound();
+});
+
+it('denies renewal of a foreign or single-module device', function () {
+    $user = $this->admin;
+    $foreign = User::factory()->create()->createToken('device-other', ['mobile'], now()->addHour())->accessToken;
+    $limited = $user->createToken('device-limited', ['mobile', 'mobile.fax.manage'], now()->addHour())->accessToken;
+    $input = ['current_password' => 'synthetic-web-password', 'code' => '123456'];
+    $this->actingAs($user)->postJson('/settings/devices/'.$foreign->id.'/renew', $input)->assertNotFound();
+    $this->postJson('/settings/devices/'.$limited->id.'/renew', $input)->assertForbidden();
+});

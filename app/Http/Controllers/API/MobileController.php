@@ -268,18 +268,55 @@ class MobileController extends Controller
         $devices = $request->user()->tokens()
             ->where('name', 'like', 'device-%')
             ->latest('created_at')->orderByDesc('id')
-            ->get(['id', 'name', 'last_used_at', 'expires_at', 'created_at'])
+            ->get(['id', 'name', 'last_used_at', 'expires_at', 'created_at', 'abilities'])
             ->map(fn ($device) => [
                 'id' => $device->id,
                 'name' => $device->name,
                 'label' => str_contains($device->name, ': ') ? Str::after($device->name, ': ') : $device->name,
                 'current' => $device->id === $current,
+                'renewable' => $device->expires_at?->isFuture()
+                    && $device->expires_at->lt(now()->addDays(7))
+                    && in_array(ManagementScope::Console->ability(), $device->abilities ?? [], true),
                 'last_used_at' => $device->last_used_at,
                 'expires_at' => $device->expires_at,
                 'created_at' => $device->created_at,
             ]);
 
         return response()->json(['data' => $devices])->header('Cache-Control', 'no-store');
+    }
+
+    /** Browser only. Never accept a device bearer as its own renewal authority. */
+    public function renewDevice(Request $request, int $tokenId): JsonResponse
+    {
+        $input = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'code' => ['required', 'string', 'max:30'],
+        ]);
+        $user = $request->user();
+        abort_unless(parse_url(config('app.url'), PHP_URL_SCHEME) === 'https', 409);
+        $expiry = DB::transaction(function () use ($request, $user, $tokenId, $input) {
+            $current = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $generation = $current->tenantAccessGeneration();
+            abort_unless($generation !== null && hash_equals($user->password, $current->password)
+                && (int) $current->mfa_generation === $request->session()->get('mfa_generation', 0), 403);
+            $token = $current->tokens()->whereKey($tokenId)->where('name', 'like', 'device-%')
+                ->where('expires_at', '>', now())->lockForUpdate()->firstOrFail();
+            abort_unless($generation === (int) $token->tenant_access_generation
+                && ManagementScope::matchesConsole($current, $token->abilities ?? []), 403);
+            $until = now()->addDays(7);
+            abort_if($token->expires_at->gte($until), 409);
+            if (!\App\Services\AccountFactor::verify($current, $input['code'])) {
+                throw ValidationException::withMessages(['code' => __('auth.mfa_invalid')]);
+            }
+            // Update only expiry. Retain the original device secret and exact grants.
+            abort_unless($current->tokens()->whereKey($tokenId)->where('expires_at', '>', now())
+                ->update(['expires_at' => $until]) === 1, 409);
+            $this->auditManagementPairing($request, 'mobile.device_renewed');
+
+            return $until;
+        });
+
+        return response()->json(['expires_at' => $expiry])->header('Cache-Control', 'no-store');
     }
 
     public function revokeDevice(Request $request, int $tokenId): JsonResponse

@@ -431,6 +431,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware('throttle:6,1')->name('devices.pair.sms');
         Route::post('/devices/pair/billing', [\App\Http\Controllers\API\MobileController::class, 'generateBillingPairingToken'])
              ->middleware('throttle:6,1')->name('devices.pair.billing');
+        Route::post('/devices/{tokenId}/renew', [\App\Http\Controllers\API\MobileController::class, 'renewDevice'])
+            ->whereNumber('tokenId')->middleware('throttle:5,1,device-renew:')->name('devices.renew');
         Route::get('/devices/inventory', [\App\Http\Controllers\API\MobileController::class, 'listDevices'])
              ->name('devices.inventory');
         Route::delete('/devices/{tokenId}', [\App\Http\Controllers\API\MobileController::class, 'revokeDevice'])

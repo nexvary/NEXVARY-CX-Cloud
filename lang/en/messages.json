@@ -1183,6 +1183,10 @@
   "mobile_pair_recordings": "Private recording playback",
   "mobile_pair_recordings_active": "Private recording playback pairing code",
   "device_inventory": {
+    "renew": "Renew for 7 days from now",
+    "renewed": "Device access renewed.",
+    "renew_failed": "Check your credentials and device status.",
+    "factor": "Authenticator or unused recovery code",
     "title": "Paired devices",
     "refresh": "Refresh",
     "loading": "Loading paired devices…",
