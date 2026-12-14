@@ -2,6 +2,7 @@
 Synthetic Sofia endpoints on the guest's own NIC. Never route to a trunk.
 """
 import concurrent.futures
+from collections import Counter
 import json
 import math
 import os
@@ -136,6 +137,23 @@ def level(cli, ip, size):
             after = cpu()
             success = sum(a.acked and b.acked and min(len(a.received), len(b.received)) >= 50
                           and min(a.last, b.last) > now - .35 for _, a, b, _, _ in calls)
+            def outcome(a, b, job):
+                if not job.done():
+                    return 'control_pending'
+                if job.exception() or job.result().startswith('-ERR'):
+                    return 'control_error'
+                if not a.destination:
+                    return 'no_invite_a'
+                if not b.destination:
+                    return 'no_invite_b'
+                if not (a.acked and b.acked):
+                    return 'missing_ack'
+                if min(len(a.received), len(b.received)) < 50:
+                    return 'insufficient_matching_audio'
+                if min(a.last, b.last) <= now - .35:
+                    return 'stale_audio'
+                return 'pass'
+            outcomes = Counter(outcome(a, b, job) for _, a, b, _, job in calls)
             peers = [peer for _, a, b, _, _ in calls for peer in (a, b)]
             expected = sum(max(p.seq)+1 for p in peers if p.seq)
             lost = expected - sum(len(p.seq) for p in peers)
@@ -151,7 +169,7 @@ def level(cli, ip, size):
                             wav = len(frames) >= 16000 and len(set(frames)) > 2
                     finally:
                         path.unlink()
-            print("CAPACITY", json.dumps(dict(target=size, launched=len(calls), peak=peak, success=success,
+            print("CAPACITY", json.dumps(dict(target=size, outcomes=outcomes, launched=len(calls), peak=peak, success=success,
                   setup_p95_ms=p95(setups), rtp_gaps=lost, rtp_span=expected, jitter_peak_p95_ms=p95([1000*p.peak for p in peers]),
                   guest_cpu_pct=round(100*(1-(after[1]-before[1])/max(1,after[0]-before[0])), 2),
                   available_low_mib=low, consumed_delta_mib=initial-low, recording=wav,
