@@ -1,15 +1,23 @@
-# Update 12 • Engineering preview / معاينة هندسية
+# Update 12 and Android 1.0.12 · Internal engineering build
 
-From signed native sequence 11 only. Install 11 first on sequence 10. Preserve database and media backups. The native archive requires publisher signature verification. Never deploy the lab signature.
+Install the signed sequence 11 before testing sequence 12. Sequence 10 needs 11 first. Use an isolated clone. Back up the database, media and settings together. The temporary rehearsal signature has no deployment authority.
 
-Managed queues gain explicit distribution choices. Recordings gain legal holds, playback speed and access events. Voicemail and call audio reject empty or truncated WAV data. Fax dispatch accepts delays up to 30 days and checks duplicates. Android 1.0.12 shows the estimated first minute when an assigned tariff matches. Recheck route and price before placing calls.
+- Local managed queues now offer eight choices including priority tiers. Waiting, active and longest wait come from FreeSWITCH. A failed read is shown as unavailable. Existing FIFO assignments stay in place.
+- Recording holds prevent removal. Playback speed, access events and WAV validation apply to the corresponding media paths. Holds do not extend listening rights. Android searches the loaded recording and voicemail lists.
+- Fax scheduling supports 0–43,200 minutes. Check the outbox before resending. An uncertain result requires investigation. Android fax sending is internal only. Camera capture is one page. PDF input is limited to 4 MiB and 50 pages.
+- On a local PBX, use the device pairing page to choose queues or fax for a dedicated one-hour admin grant. Reconfirm the password and authenticator code. Existing console grants remain unchanged. The two grants are separate.
+- Billing adds opt-in monthly drafts, invoice CSV, period comparisons, ranked usage and offline supplier matching. No payment is collected. Android shows recent charges, daily allowance before outstanding holds, invoice summaries and a first-minute estimate for a matching line. Confirm the selected route and price again before calling.
 
-Older code cannot enforce holds. Suspend deletion workers before recovery. Preserve the holds and access tables and restore a consistent snapshot. This build has no field or capacity approval.
+Previous versions do not enforce recording holds. Suspend deletion jobs before recovery and retain the hold and access records. Restore a consistent snapshot. Device upgrade, carrier interoperability and sustained PBX capacity remain unqualified.
 
-## العربية
+## التحديث 12 وتطبيق 1.0.12 · نسخة اختبار داخلية
 
-تبدأ الترقية من النسخة 11 الموقّعة. على مستخدمي النسخة 10 الترقية إلى 11 أولًا. احتفظ بنسخة من قاعدة البيانات والوسائط وتحقق من توقيع الناشر. لا تستخدم توقيع المختبر للتثبيت الفعلي.
+ثبّت الإصدار 11 الموقّع أولًا إذا كنت على الإصدار 10. اختبر الترقية إلى 12 في نسخة معزولة واحتفظ بنسخة متزامنة من قاعدة البيانات والوسائط والإعدادات. توقيع المختبر لا يصلح للنشر.
 
-تشمل المعاينة خيارات توزيع للطوابير المُدارة، وحماية التسجيلات من الحذف وتغيير سرعة التشغيل وتدقيق الوصول، وفحص الصوت في التسجيلات والبريد الصوتي. يمكن تأجيل إرسال الفاكس حتى 30 يومًا مع فحص التكرار. يعرض تطبيق 1.0.12 تقدير أول دقيقة عند وجود تعريفة مطابقة ويعيد التحقق قبل الاتصال.
+- تدعم الطوابير المُدارة محليًا ثمانية خيارات للتوزيع، منها مستويات الأولوية. تُقرأ أعداد المكالمات النشطة والمنتظرة وأطول انتظار من FreeSWITCH. يظهر تعذّر القراءة بوضوح. تبقى إعدادات FIFO السابقة.
+- يمكنك منع حذف تسجيل وتغيير سرعة التشغيل ومراجعة أحداث الوصول. لا يمدد منع الحذف صلاحية الاستماع. يشمل فحص WAV التسجيلات والبريد الصوتي. يقتصر بحث Android على العناصر المحمّلة.
+- يمكن تأخير الفاكس حتى 30 يومًا. راجع الصادر قبل تكرار الإرسال وتحقق من النتائج غير المؤكدة. يدعم التطبيق إرسالًا داخليًا وصورة لصفحة واحدة أو ملف PDF حتى 50 صفحة و4 ميبيبايت.
+- من صفحة اقتران الأجهزة في وضع المقسم المحلي، اختر الطوابير أو الفاكس لتفويض إداري مستقل لمدة ساعة بكلمة المرور ورمز المصادقة. تظل صلاحيات الأجهزة السابقة دون تغيير.
+- أضفنا مسودات شهرية اختيارية وتصدير CSV ومقارنة الفترات وترتيب الاستهلاك ومطابقة ملفات المزوّد محليًا. لا يجري تحصيل أموال. يعرض التطبيق أحدث الرسوم والمتبقي اليومي قبل الحجوزات وملخص الفاتورة وتقدير أول دقيقة عند توفر تعريفة. راجع البوابة والسعر قبل الاتصال.
 
-أوقف مهام الحذف قبل الرجوع، فالنسخ السابقة لا تراعي الحماية الجديدة. احتفظ بجداول الحماية والتدقيق واستعد نسخة متسقة. لم يُعتمد الإصدار للتشغيل الإنتاجي.
+أوقف مهام الحذف قبل الرجوع لأن الإصدارات السابقة لا تطبق حظر الحذف. احتفظ بسجلات الحماية والوصول واستعد نسخة متسقة. ما زال تأهيل تحديث الهاتف والربط بالمزوّد وتحمل المقسم لفترات طويلة مفتوحًا.
