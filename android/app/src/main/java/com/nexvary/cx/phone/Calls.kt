@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -51,6 +53,13 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     fun message(arabic: String, english: String) = if (ar) arabic else english
     fun run(req: Request) {
         if (busy) return
+        // Recheck after the network round trip in case the selected line changed.
+        val line = model.sip.value
+        if (model.active !== me || line.extension != me.number || !line.registered || line.inCall) {
+            error = if (line.inCall) message("هناك مكالمة جارية.", "A call is already in progress.")
+                else message("الخط غير مسجّل على خادم SIP. تحقق من حالة الخط المحدد.", "The selected SIP line is not registered.")
+            return
+        }
         busy = true
         scope.launch {
             try {
@@ -90,19 +99,19 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let { reason -> AlertDialog(onDismissRequest = { error = null },
-        text = { Text(reason) },
+        text = { Text(reason, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton({ error = null }) { Text(tr("إغلاق","Close")) } }) }
     review?.let { req ->
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
             text = { Text(tr("من الخط ","From ") + me.number + "\n" + tr("البوابة المتوقعة ","Expected gateway ") +
                 req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
                 (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: "") +
-                tr("قد تُحتسب رسوم.","Charges may apply.")) },
+                tr("قد تُحتسب رسوم.","Charges may apply."), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { Button({ review = null; run(req) }) { Text(tr("اتصال","Call")) } },
             dismissButton = { TextButton({ review = null }) { Text(tr("إلغاء","Cancel")) } })
     }
     return { number, external, video, privateId ->
-        if (!busy && pending == null && validNumber(number, external)) {
+        if (!busy && pending == null && review == null && validNumber(number, external)) {
             pending = Request(Target(number, if (external) "external" else "internal", if (external) true else null), video, privateId)
             permission.launch(if (video) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                 else arrayOf(Manifest.permission.RECORD_AUDIO))
