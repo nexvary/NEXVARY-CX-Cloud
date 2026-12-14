@@ -183,6 +183,14 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
         ->component('Billing/Invoice')->where('invoice.total', '0.01')->where('invoice.status', 'draft')
         ->where('invoice.line_items.0.count', 2));
     $this->assertDatabaseCount('billing_invoice_entries', 2);
+    $csv = route('billing.invoices.csv', $invoice);
+    $export = $this->get($csv)->assertOk()->assertDownload("invoice-{$invoice->id}.csv")->streamedContent();
+    expect(substr_count($export, '0.006000'))->toBe(2);
+    $this->actingAs($otherAdmin)->get($csv)->assertNotFound();
+    $this->actingAs($admin);
+    $this->patch(route('billing.invoices.schedule', $outside), ['enabled' => true])->assertNotFound();
+    $this->patch(route('billing.invoices.schedule', $account), ['enabled' => true])->assertRedirect();
+    expect(\App\Services\Billing\InvoiceDrafts::enabled($tenant->id, $account->id))->toBeTrue();
     $this->post(route('billing.invoices.draft'), array_replace($draft, ['period_from' => now()->subDay()->toDateString()]))
         ->assertSessionHasErrors('period_to');
     expect($account->refresh()->balance)->toBe('2.988000');
@@ -197,6 +205,13 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
         ->assertJsonPath('id', $invoice->id)->assertJsonPath('total', '0.01');
     $this->getJson('/api/mobile/v1/billing/invoices/'.$invoice->id)->assertOk()
         ->assertJsonPath('status', 'draft')->assertJsonPath('line_items.0.count', 2);
+    $foreign->update(['status' => 'active', 'settings' => [\App\Services\Billing\InvoiceDrafts::SETTING => [$outside->id]]]);
+    $this->travelTo(now()->startOfMonth()->addMonth()->addDay());
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    expect(\App\Models\Invoice::where('billing_account_id', $outside->id)->count())->toBe(1);
+    $this->assertDatabaseCount('billing_invoice_entries', 3);
+    $this->travelBack();
 });
 
 it('assesses posted spending in the account tenant billing day with exact limits', function () {

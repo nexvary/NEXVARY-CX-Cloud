@@ -19,6 +19,7 @@ export default function InvoiceDetails({ invoice }: { invoice: Details }) {
           <h1 dir="ltr" className="nx-page-title break-all">{invoice.invoice_number}</h1>
           {invoice.account && <p dir="auto">{invoice.account.name}</p>}
         </div>
+        {items.length > 0 && <a className="nx-btn-secondary" href={'/billing/invoices/' + invoice.id + '/csv'} download>CSV</a>}
         <Link href="/billing/invoices" className="nx-btn-secondary">{t('billing_accounts.invoices')}</Link>
       </header>
       <section className="nx-card m-6 max-w-3xl space-y-4 p-6">
