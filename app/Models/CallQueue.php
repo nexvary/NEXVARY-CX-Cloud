@@ -21,6 +21,7 @@ class CallQueue extends Model
         'managed-least-talk' => 'agent-with-least-talk-time',
         'managed-fewest-calls' => 'agent-with-fewest-calls',
         'managed-sequential' => 'top-down',
+        'managed-priority' => 'longest-idle-agent',
         'managed-random' => 'random',
     ];
 

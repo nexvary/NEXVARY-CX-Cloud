@@ -179,3 +179,24 @@ it('returns only aggregate live counts and refuses malformed or foreign queue re
     $this->getJson($url)->assertStatus(503);
     $this->getJson($url)->assertOk()->assertExactJson(['waiting' => 0, 'active' => 0, 'longest_seconds' => 0]);
 });
+
+it('renders only assigned priority tiers and rejects out-of-range levels', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $line = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true, 'number' => '1209']);
+    $agent = CallAgent::factory()->create(['tenant_id' => $tenant->id, 'extension_id' => $line->id]);
+    $other = CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->once();
+    $params = ['name' => 'Tiers', 'strategy' => 'managed-priority', 'agent_ids' => [$agent->id]];
+    $this->actingAs($admin)->postJson(route('pbx.queues.store'), $params + ['tiers' => [$agent->id => 11]])
+        ->assertUnprocessable();
+    $this->post(route('pbx.queues.store'), $params + ['tiers' => [$agent->id => 3, $other->id => 2]])
+        ->assertRedirect();
+    $queue = CallQueue::forTenant($tenant->id)->sole();
+    expect((int) $queue->agents()->sole()->pivot->priority)->toBe(3);
+    $service = app(\App\Services\PBX\ManagedQueueProvisioningService::class);
+    $xml = (new ReflectionMethod($service, 'renderDefinitions'))->invoke($service, $queue, 'test.example', 'test');
+    expect($xml['tiers'])->toContain('level="3"')
+        ->and($xml['queues'])->toContain('name="tier-rules-apply" value="true"');
+});
