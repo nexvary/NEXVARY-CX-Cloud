@@ -43,7 +43,13 @@ class VoicemailEmail
         return $this->eligible($tenant, $extension, $user) && $this->preference($extension, $user)->exists();
     }
 
-    public function setEnabled(Tenant $tenant, Extension $extension, User $user, bool $enabled): void
+    public function attaches(Tenant $tenant, Extension $extension, User $user): bool
+    {
+        return $this->eligible($tenant, $extension, $user)
+            && $this->preference($extension, $user)->where('recipient_fingerprint', $this->audioConsent($extension, $user))->exists();
+    }
+
+    public function setEnabled(Tenant $tenant, Extension $extension, User $user, bool $enabled, bool $attach = false): void
     {
         abort_unless($user->tenant_id === $tenant->id && $extension->user_id === $user->id, 403);
         $preferences = DB::table('voicemail_email_preferences');
@@ -55,11 +61,12 @@ class VoicemailEmail
 
         abort_unless($this->eligible($tenant, $extension, $user), 403);
         abort_unless($this->available(), 503, __('voicemail.email_unavailable'));
-        if (!$this->preference($extension, $user)->exists()) {
+        $consent = $attach ? $this->audioConsent($extension, $user) : $this->fingerprint($user);
+        if (!$this->preference($extension, $user)->where('recipient_fingerprint', $consent)->exists()) {
             $preferences->upsert([[
                 'user_id' => $user->id,
                 'extension_id' => $extension->id,
-                'recipient_fingerprint' => $this->fingerprint($user),
+                'recipient_fingerprint' => $consent,
                 'enabled_at' => now(),
             ]], ['user_id'], ['extension_id', 'recipient_fingerprint', 'enabled_at']);
         }
@@ -80,7 +87,8 @@ class VoicemailEmail
                 continue;
             }
             [$tenant, $extension, $user] = $mailboxOwner;
-            if (!hash_equals($preference->recipient_fingerprint, $this->fingerprint($user))) {
+            $attach = hash_equals($preference->recipient_fingerprint, $this->audioConsent($extension, $user));
+            if (!$attach && !hash_equals($preference->recipient_fingerprint, $this->fingerprint($user))) {
                 continue;
             }
 
@@ -108,11 +116,13 @@ class VoicemailEmail
                     break;
                 }
                 [, $box, $recipient] = $current;
-                if (!$this->preference($box, $recipient)->where('id', $preference->id)->where('enabled_at', $preference->enabled_at)->exists()) {
+                if (!$this->preference($box, $recipient)->where('id', $preference->id)
+                    ->where('recipient_fingerprint', $preference->recipient_fingerprint)
+                    ->where('enabled_at', $preference->enabled_at)->exists()) {
                     break;
                 }
 
-                $state = $this->send($box, $recipient, $message['id']);
+                $state = $this->send($tenant, $box, $recipient, $message['id'], $attach, $preference);
                 if ($state !== null) {
                     $counts[$state]++;
                 }
@@ -140,7 +150,7 @@ class VoicemailEmail
         return $extension === null || !$this->eligible($tenant, $extension, $user) ? null : [$tenant, $extension, $user];
     }
 
-    private function send(Extension $extension, User $user, string $messageId): ?string
+    private function send(Tenant $tenant, Extension $extension, User $user, string $messageId, bool $attach, object $consent): ?string
     {
         $deliveries = DB::table('voicemail_email_deliveries');
         $key = ['user_id' => $user->id, 'extension_id' => $extension->id, 'message_id' => $messageId];
@@ -151,8 +161,28 @@ class VoicemailEmail
         // A lost transport response is ambiguous. A claimed message is never resent automatically.
         $locale = $user->locale === 'ar' ? 'ar' : 'en';
         try {
-            $mail = Mail::raw(__('voicemail.email_body', [], $locale), fn (Message $message) => $message
-                ->to($user->email)->subject(__('voicemail.email_subject', [], $locale)));
+            $audio = null;
+            if ($attach) {
+                try {
+                    $path = $this->mailbox->audioPath($tenant, $extension, $messageId);
+                    $bytes = file_get_contents($path, false, null, 0, 4194305);
+                    if (is_string($bytes) && strlen($bytes) <= 4194304 && strlen($bytes) === filesize($path)) {
+                        $audio = $bytes;
+                    }
+                } catch (Throwable) {
+                    // An unavailable or oversized attachment never prevents a text notice.
+                }
+            }
+            $owner = $this->mailboxOwner($user->id, $extension->id);
+            abort_unless($owner && $this->preference($owner[1], $owner[2])->where('id', $consent->id)
+                ->where('recipient_fingerprint', $consent->recipient_fingerprint)
+                ->where('enabled_at', $consent->enabled_at)->exists(), 403);
+            $mail = Mail::raw(__('voicemail.email_body', [], $locale), function (Message $message) use ($user, $locale, $audio) {
+                $message->to($user->email)->subject(__('voicemail.email_subject', [], $locale));
+                if ($audio !== null) {
+                    $message->attachData($audio, 'voicemail.wav', ['mime' => 'audio/wav']);
+                }
+            });
             $state = $mail === null ? 'failed' : 'sent';
         } catch (Throwable) {
             $state = 'failed';
@@ -165,7 +195,15 @@ class VoicemailEmail
     private function preference(Extension $extension, User $user): Builder
     {
         return DB::table('voicemail_email_preferences')->where('user_id', $user->id)
-            ->where('extension_id', $extension->id)->where('recipient_fingerprint', $this->fingerprint($user));
+            ->where('extension_id', $extension->id)
+            ->whereIn('recipient_fingerprint', [$this->fingerprint($user), $this->audioConsent($extension, $user)]);
+    }
+
+    // Domain-separated from notice-only preferences. Old grants never include audio.
+    private function audioConsent(Extension $extension, User $user): string
+    {
+        return hash_hmac('sha256', implode('|', ['voicemail-wav-v1', $user->tenant_id, $extension->id,
+            $user->id, $this->fingerprint($user)]), (string) config('app.key'));
     }
 
     private function fingerprint(User $user): string

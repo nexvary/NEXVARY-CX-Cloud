@@ -59,7 +59,7 @@ class VoicemailController extends Controller
             $owner = $request->user();
             $enabled = $email->enabled($tenant, $extension, $owner);
             $data['emailNotifications'] = $enabled || ($email->available() && $email->eligible($tenant, $extension, $owner))
-                ? ['enabled' => $enabled] : null;
+                ? ['enabled' => $enabled, 'attached' => $enabled && $email->attaches($tenant, $extension, $owner)] : null;
         }
 
         return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', $data);
@@ -67,9 +67,9 @@ class VoicemailController extends Controller
 
     public function email(Request $request, string $box, VoicemailEmail $email): RedirectResponse
     {
-        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $data = $request->validate(['enabled' => ['required', 'boolean'], 'attach' => ['sometimes', 'boolean']]);
         $tenant = $this->tenant($request);
-        $email->setEnabled($tenant, $this->extension($tenant, $box), $request->user(), (bool) $data['enabled']);
+        $email->setEnabled($tenant, $this->extension($tenant, $box), $request->user(), (bool) $data['enabled'], (bool) ($data['attach'] ?? false));
 
         return redirect()->route('pbx.voicemail.show', $box);
     }

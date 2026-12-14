@@ -107,3 +107,35 @@ it('keeps the same delivery claim when the transport fails and accepts opt-out w
     $this->patch($this->target, ['enabled' => false])->assertRedirect();
     $this->artisan('nexvary:pbx:dispatch-voicemail-email')->expectsOutputToContain('0 sent')->assertSuccessful();
 });
+
+it('binds future WAV attachments to separate mailbox consent and a verified recipient', function () {
+    $this->freezeSecond();
+    $root = sys_get_temp_dir().'/voice-email-'.Str::uuid();
+    config(['nexvary.freeswitch.voicemail_dir' => $root]);
+    $directory = $root.'/'.$this->tenant->sipDomain().'/4351';
+    mkdir($directory, 0700, true);
+    try {
+        $path = $directory.'/notice.wav';
+        $wav = 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1);
+        file_put_contents($path, $wav);
+        $this->actingAs($this->user)->patch($this->target, ['enabled' => true])->assertRedirect();
+        $mail = app(\App\Services\PBX\VoicemailEmail::class);
+        expect($mail->attaches($this->tenant, $this->box, $this->user))->toBeFalse();
+        $this->travel(10)->seconds();
+        $this->patch($this->target, ['enabled' => true, 'attach' => true])->assertRedirect();
+        expect($mail->attaches($this->tenant, $this->box, $this->user))->toBeTrue();
+        $entries = ($this->entry)((string) Str::uuid(), now()->timestamp - 1)
+            .($this->entry)((string) Str::uuid(), now()->timestamp + 1);
+        $xml = '<voicemail>'.str_replace('/private/synthetic/notice.wav', $path, $entries).'</voicemail>';
+        $this->mock(FreeSwitchService::class)->shouldReceive('api')->with('vm_list '.$this->identity.' xml')->twice()->andReturn($xml);
+        $this->travel(3)->seconds();
+        expect($mail->dispatch()['sent'])->toBe(1);
+        $message = Mail::getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        expect($message->getAttachments())->toHaveCount(1)
+            ->and($message->getAttachments()[0]->getBody())->toBe($wav);
+        $this->patch($this->target, ['enabled' => true, 'attach' => false])->assertRedirect();
+        expect($mail->attaches($this->tenant, $this->box, $this->user))->toBeFalse();
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});
