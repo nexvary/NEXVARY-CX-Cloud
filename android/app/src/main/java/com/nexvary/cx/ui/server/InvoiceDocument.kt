@@ -63,34 +63,40 @@ internal fun invoiceDocument(context: Context, entry: MobileInvoice, status: Str
     val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val stream = ByteArrayOutputStream()
-    PdfDocument().use { document ->
+    val document = PdfDocument()
+    try {
         val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
-        val canvas = page.canvas
-        fun line(text: String, y: Float, size: Float, color: String, bold: Boolean = false) {
-            paint.color = Color.parseColor(color)
-            paint.isFakeBoldText = bold
-            paint.textSize = size
-            paint.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
-            require(text.length <= 120 && text.none { it.isISOControl() })
-            while (paint.measureText(text) > 491f && paint.textSize > 9f) paint.textSize -= 1f
-            require(paint.measureText(text) <= 491f)
-            canvas.drawText(text, if (rtl) 543f else 52f, y, paint)
+        try {
+            val canvas = page.canvas
+            fun line(text: String, y: Float, size: Float, color: String, bold: Boolean = false) {
+                paint.color = Color.parseColor(color)
+                paint.isFakeBoldText = bold
+                paint.textSize = size
+                paint.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+                require(text.length <= 120 && text.none { it.isISOControl() })
+                while (paint.measureText(text) > 491f && paint.textSize > 9f) paint.textSize -= 1f
+                require(paint.measureText(text) <= 491f)
+                canvas.drawText(text, if (rtl) 543f else 52f, y, paint)
+            }
+            paint.color = Color.parseColor("#102945")
+            canvas.drawRect(0f, 0f, 595f, 142f, paint)
+            line("NEXVARY CX", 57f, 23f, "#FFFFFF", true)
+            line(context.getString(R.string.billing_summary), 106f, 20f, "#A6E7DF")
+            line(entry.number, 196f, 17f, "#102945", true)
+            line(status, 230f, 16f, "#046D69", true)
+            line(context.getString(R.string.billing_invoice_period, entry.from ?: "—", entry.to ?: "—"), 285f, 15f, "#102945")
+            entry.subtotal?.let { line(context.getString(R.string.billing_subtotal, it, entry.currency), 360f, 16f, "#102945") }
+            entry.tax?.let { line(context.getString(R.string.billing_tax, it, entry.currency), 402f, 16f, "#102945") }
+            paint.color = Color.parseColor("#E8F5F4")
+            canvas.drawRect(32f, 440f, 563f, 515f, paint)
+            line(context.getString(R.string.billing_invoice_total, entry.total, entry.currency), 485f, 21f, "#046D69", true)
+            line(entry.id, 788f, 11f, "#53697A")
+        } finally {
+            document.finishPage(page)
         }
-        paint.color = Color.parseColor("#102945")
-        canvas.drawRect(0f, 0f, 595f, 142f, paint)
-        line("NEXVARY CX", 57f, 23f, "#FFFFFF", true)
-        line(context.getString(R.string.billing_summary), 106f, 20f, "#A6E7DF")
-        line(entry.number, 196f, 17f, "#102945", true)
-        line(status, 230f, 16f, "#046D69", true)
-        line(context.getString(R.string.billing_invoice_period, entry.from ?: "—", entry.to ?: "—"), 285f, 15f, "#102945")
-        entry.subtotal?.let { line(context.getString(R.string.billing_subtotal, it, entry.currency), 360f, 16f, "#102945") }
-        entry.tax?.let { line(context.getString(R.string.billing_tax, it, entry.currency), 402f, 16f, "#102945") }
-        paint.color = Color.parseColor("#E8F5F4")
-        canvas.drawRect(32f, 440f, 563f, 515f, paint)
-        line(context.getString(R.string.billing_invoice_total, entry.total, entry.currency), 485f, 21f, "#046D69", true)
-        line(entry.id, 788f, 11f, "#53697A")
-        document.finishPage(page)
         document.writeTo(stream)
+    } finally {
+        document.close()
     }
     return stream.toByteArray()
 }
