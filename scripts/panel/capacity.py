@@ -70,13 +70,102 @@ class Peer(Endpoint):
             self.last = now
 
 
-def level(cli, ip, size):
+def quote_check(size):
+    # This input is run by the unprivileged app account. No ledger writes or real numbers.
+    php = r"""<?php
+    use App\Models\RateTable;
+    use App\Models\BillingAccount;
+    use App\Services\Billing\RatingEngine;
+    use Illuminate\Support\Facades\DB;
+    use Illuminate\Support\Str;
+    require 'vendor/autoload.php';
+    $app = require 'bootstrap/app.php';
+    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    if (gethostname() !== 'cx-isolated' || rtrim(config('app.url'), '/') !== 'https://pbx.nexvary.test') exit(2);
+    $size = (int) $argv[1];
+    if (!in_array($size, [10,25,50,100,250], true)) exit(2);
+    DB::beginTransaction();
+    try {
+        $table = RateTable::create(['name' => 'Lab '.Str::uuid(), 'currency' => 'GBP', 'enabled' => true]);
+        $account = new BillingAccount(['currency' => 'GBP']);
+        $account->setRelation('rateTable', $table);
+        foreach (['1' => '0.600000', '1202' => '0.060000'] as $prefix => $price) {
+            DB::table('rates')->insert(['id' => (string) Str::uuid(), 'rate_table_id' => $table->id,
+                'prefix' => $prefix, 'rate_per_minute' => $price, 'connection_fee' => '0.000001',
+                'billing_increment' => 6, 'minimum_duration' => 30, 'enabled' => true]);
+        }
+        $engine = app(RatingEngine::class);
+        $matched = 0;
+        for ($i = 0; $i < $size; $i++) {
+            $duration = 1 + ($i * 17) % 157;
+            $units = max(30, intdiv($duration + 5, 6) * 6);
+            $expected = '0.'.str_pad((string) ($units * 1000 + 1), 6, '0', STR_PAD_LEFT);
+            $quote = $engine->quote($account, '+12025550123', $duration);
+            if ($quote['amount'] === $expected && $quote['billable_seconds'] === $units) $matched++;
+        }
+    } finally {
+        DB::rollBack();
+    }
+    echo $matched;
+    """
+    value = subprocess.check_output(['runuser', '-u', 'nexvary', '--', 'php8.3', '--', str(size)],
+                                    input=php, cwd='/var/www/nexvary-cx', text=True, timeout=12)
+    return int(value.strip())
+
+
+def fifo_probe(cli, ip):
+    # One separate synthetic waiter under load. No registered extension, XML route or gateway.
+    name = 'lab-' + uuid.uuid4().hex
+    caller = Peer(ip, 28000, 400, 800)
+    agent = Peer(ip, 28001, 800, 400)
+    calls = []
+    try:
+        with selectors.DefaultSelector() as mux:
+            for peer in (caller, agent):
+                mux.register(peer.sip, selectors.EVENT_READ, peer.reply)
+                mux.register(peer.rtp, selectors.EVENT_READ, peer.receive)
+
+            def dial(peer, mode):
+                ref = str(uuid.uuid4())
+                calls.append(ref)
+                flags = '{origination_uuid=' + ref + ',originate_timeout=5,absolute_codec_string=PCMU}'
+                cli(f'bgapi originate {flags}sofia/internal/{peer.uri} &fifo({name} {mode})')
+
+            dial(caller, 'in undef silence_stream://-1')
+            tick = time.monotonic()
+            deadline = tick + 6
+            entered = None
+            while time.monotonic() < deadline:
+                now = time.monotonic()
+                if caller.acked and entered is None:
+                    entered = now
+                if entered and now - entered >= 1 and len(calls) == 1:
+                    dial(agent, 'out nowait')
+                if now >= tick:
+                    caller.transmit()
+                    agent.transmit()
+                    tick = now + .02
+                for key, _ in mux.select(.004):
+                    key.data()
+                if entered and caller.received and agent.received and agent.acked:
+                    return round(1000 * (time.monotonic() - entered), 2)
+            return None
+    finally:
+        for ref in calls:
+            cli('uuid_kill ' + ref)
+        for peer in (caller, agent):
+            peer.sip.close()
+            peer.rtp.close()
+
+
+def level(cli, ip, size, cps=8):
     before = cpu()
     initial = low = memory()
     if low < 320 + size:
         print("CAPACITY skipped due to VM memory", size, low, flush=True)
         return False
     calls, setups, probes = [], [], []
+    fifo = billing = None
     start = time.monotonic()
     tick = start
     next_call = start
@@ -99,7 +188,7 @@ def level(cli, ip, size):
                     flags = '{origination_uuid=' + call + ',originate_timeout=8,absolute_codec_string=PCMU}'
                     job = pool.submit(cli, f'bgapi originate {flags}sofia/internal/{a.uri} &bridge(sofia/internal/{b.uri})')
                     calls.append((call, a, b, now, job))
-                    next_call = now + .125
+                    next_call = now + 1 / cps
                 if now >= tick:
                     count = 0
                     for call, a, b, launched, job in calls:
@@ -119,6 +208,9 @@ def level(cli, ip, size):
                     last_sample = now
                 if len(calls) == size:
                     age = now - calls[-1][3]
+                    if age > .5 and fifo is None:
+                        fifo = pool.submit(fifo_probe, cli, ip)
+                        billing = pool.submit(quote_check, size)
                     if age > 2 and not probes:
                         def latency():
                             at = time.monotonic()
@@ -130,7 +222,7 @@ def level(cli, ip, size):
                         record_id = calls[0][0]
                         recorded = '/tmp/cx-lab-' + record_id + '.wav'
                         pool.submit(cli, 'uuid_record ' + record_id + ' start ' + recorded)
-                    if age > 5:
+                    if age > 8:
                         break
                 for key, _ in selector.select(.004):
                     key.data()
@@ -169,7 +261,8 @@ def level(cli, ip, size):
                             wav = len(frames) >= 16000 and len(set(frames)) > 2
                     finally:
                         path.unlink()
-            print("CAPACITY", json.dumps(dict(target=size, outcomes=outcomes, launched=len(calls), peak=peak, success=success,
+            print("CAPACITY", json.dumps(dict(target=size, target_cps=cps, outcomes=outcomes,
+                  quotes_matched=billing.result() if billing else None, fifo_ms=fifo.result() if fifo else None, launched=len(calls), peak=peak, success=success,
                   setup_p95_ms=p95(setups), rtp_gaps=lost, rtp_span=expected, jitter_peak_p95_ms=p95([1000*p.peak for p in peers]),
                   guest_cpu_pct=round(100*(1-(after[1]-before[1])/max(1,after[0]-before[0])), 2),
                   available_low_mib=low, consumed_delta_mib=initial-low, recording=wav,
@@ -183,6 +276,8 @@ def level(cli, ip, size):
             for stop in stops:
                 stop.result()
     time.sleep(2)
+    if billing is not None:
+        require(billing.result() == size)
     return low >= 220 and peak >= size * .8
 
 
@@ -205,6 +300,9 @@ def main():
             if not level(cli, ip, size):
                 print('CAPACITY stopped at resource or concurrency limit', size)
                 break
+        else:
+            # Same target, lower arrival rate. Do not replace or average the first observation.
+            level(cli, ip, 250, cps=4)
 
 
 if __name__ == '__main__':
