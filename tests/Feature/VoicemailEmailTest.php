@@ -110,6 +110,10 @@ it('keeps the same delivery claim when the transport fails and accepts opt-out w
 
 it('binds future WAV attachments to separate mailbox consent and a verified recipient', function () {
     $this->freezeSecond();
+    // The voicemail flag is a database default, absent on a newly inserted model.
+    $this->box->refresh();
+    $this->tenant->refresh();
+    $this->user->refresh();
     $root = sys_get_temp_dir().'/voice-email-'.Str::uuid();
     config(['nexvary.freeswitch.voicemail_dir' => $root]);
     $directory = $root.'/'.$this->tenant->sipDomain().'/4351';
@@ -123,7 +127,8 @@ it('binds future WAV attachments to separate mailbox consent and a verified reci
         expect($mail->attaches($this->tenant, $this->box, $this->user))->toBeFalse();
         $this->travel(10)->seconds();
         $this->patch($this->target, ['enabled' => true, 'attach' => true])->assertRedirect();
-        expect($mail->attaches($this->tenant, $this->box, $this->user))->toBeTrue();
+        expect($mail->enabled($this->tenant, $this->box, $this->user))->toBeTrue()
+            ->and($mail->attaches($this->tenant, $this->box, $this->user))->toBeTrue();
         $entries = ($this->entry)((string) Str::uuid(), now()->timestamp - 1)
             .($this->entry)((string) Str::uuid(), now()->timestamp + 1);
         $xml = '<voicemail>'.str_replace('/private/synthetic/notice.wav', $path, $entries).'</voicemail>';
