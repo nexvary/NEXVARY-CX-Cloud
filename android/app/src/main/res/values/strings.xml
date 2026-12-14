@@ -545,4 +545,6 @@
     <string name="select_management_organization">Choose an organization to manage extensions and gateways</string>
     <string name="platform_only">Platform only</string>
     <string name="owner_lock_required">Enable a screen lock to use owner tools.</string>
+    <string name="recording_filter_loaded">Filter loaded calls by number or date</string>
+    <string name="voicemail_filter_caller">Search by caller name or number</string>
 </resources>

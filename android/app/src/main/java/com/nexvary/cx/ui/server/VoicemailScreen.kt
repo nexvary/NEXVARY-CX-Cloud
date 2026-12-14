@@ -14,6 +14,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val jobs = rememberCoroutineScope()
     var box by remember { mutableStateOf<String?>(null) }
+    var filterText by remember(box) { mutableStateOf("") }
     var boxes by remember { mutableStateOf<MobileMailboxes?>(null) }
     var mailbox by remember { mutableStateOf<MobileMailboxDetail?>(null) }
     var page by remember { mutableIntStateOf(1) }
@@ -197,11 +199,25 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
             } else {
                 mailbox?.takeIf { it.mailbox.id == box }?.let { entry ->
                     item { Text(stringResource(R.string.voicemail_box, entry.mailbox.extension), style = MaterialTheme.typography.titleLarge) }
-                    if (entry.messages.isEmpty()) item { Text(stringResource(R.string.voicemail_no_messages)) }
-                    items(entry.messages, key = { it.id }) { message ->
+                    item {
+                        OutlinedTextField(value = filterText, onValueChange = {
+                            filterText = it.take(64)
+                            audio = null
+                        }, singleLine = true, label = { Text(stringResource(R.string.voicemail_filter_caller)) })
+                    }
+                    val term = filterText.trim()
+                    val digits = com.nexvary.cx.phone.normalizeNumber(term)
+                    val matches = entry.messages.filter {
+                        it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber
+                    }
+                    if (matches.isEmpty()) item { Text(stringResource(R.string.voicemail_no_messages)) }
+                    items(matches, key = { it.id }) { message ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(message.callerName.ifBlank { message.callerNumber.ifBlank { stringResource(R.string.voicemail_unknown_caller) } },
                                 style = MaterialTheme.typography.titleMedium)
+                            if (message.callerName.isNotBlank() && message.callerNumber.isNotBlank()) {
+                                Text(message.callerNumber)
+                            }
                             Text(stringResource(R.string.voicemail_message_details, message.createdAt, message.durationSeconds))
                             Text(stringResource(if (message.read) R.string.voicemail_read else R.string.voicemail_unread))
                             Button(onClick = {

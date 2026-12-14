@@ -544,4 +544,6 @@
     <string name="select_management_organization">اختر مؤسسة لإدارة الخطوط والبوابات</string>
     <string name="platform_only">إدارة المنصة فقط</string>
     <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
+    <string name="recording_filter_loaded">تصفية المكالمات المحمّلة بالرقم أو التاريخ</string>
+    <string name="voicemail_filter_caller">البحث باسم المتصل أو رقمه</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,6 +43,7 @@ class RecordingsViewModel @Inject constructor(internal val api: RecordingsApiSer
 fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltViewModel()) {
     val cache = LocalContext.current.cacheDir
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var search by remember { mutableStateOf("") }
     var records by remember { mutableStateOf<List<PrivateRecording>>(emptyList()) }
     var page by remember { mutableIntStateOf(1) }
     var reload by remember { mutableIntStateOf(0) }
@@ -121,9 +123,15 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
             ManagementFeedback(stringResource(R.string.recordings_media_unavailable), isError = true)
         }
         if (selected != null) Text(stringResource(if (playing) R.string.recordings_playing else R.string.recordings_preparing))
-        if (!loading && !listFailed && records.isEmpty()) Text(stringResource(R.string.recordings_empty))
+        OutlinedTextField(value = search, onValueChange = {
+            search = it.take(64)
+            selected = null
+        }, singleLine = true, label = { Text(stringResource(R.string.recording_filter_loaded)) })
+        val term = com.nexvary.cx.phone.normalizeNumber(search.trim())
+        val matches = records.filter { term in it.caller || term in it.destination || term in it.startedAt }
+        if (!loading && !listFailed && matches.isEmpty()) Text(stringResource(R.string.recordings_empty))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(records, key = { it.id }) { record ->
+            items(matches, key = { it.id }) { record ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.recordings_call, record.caller, record.destination))
                     Text(stringResource(R.string.recordings_details, record.startedAt, record.durationSeconds))
