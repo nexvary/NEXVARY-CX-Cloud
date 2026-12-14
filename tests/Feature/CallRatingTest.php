@@ -52,6 +52,25 @@ it('posts a single precise charge for a finalized answered tenant call', functio
     expect($entries[1]->amount)->toBe('-0.002470')->and($entries[1]->balance_after)->toBe('12.343208')
         ->and($entries[1]->call_charge_id)->toBe($charge->id);
 
+    $path = tempnam(sys_get_temp_dir(), 'provider');
+    try {
+        $params = ['tenant' => $tenant->id, 'account' => $account->id,
+            'day' => $call->started_at->copy()->utc()->toDateString(), 'csv' => $path];
+        $header = "uuid,answered_seconds,currency,wholesale\n";
+        $row = "{$call->uuid},7,GBP,0.001000\n";
+        file_put_contents($path, $header.$row);
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('unassigned GBP wholesale=0.001000 retail=0.002470 gross=0.001470')->assertSuccessful();
+        $this->artisan('nexvary:billing:reconcile', ['tenant' => $foreign->id] + $params)->assertFailed();
+        file_put_contents($path, $header.$row.$row);
+        $this->artisan('nexvary:billing:reconcile', $params)->assertExitCode(2);
+        file_put_contents($path, $header.str_replace(',7,', ',12,', $row));
+        $this->artisan('nexvary:billing:reconcile', $params)->assertFailed();
+        expect($account->refresh()->balance)->toBe('12.343208');
+    } finally {
+        unlink($path);
+    }
+
     $originalUuid = $call->uuid;
     $call->delete();
     $replayed = $makeCall($tenant->id, now(), 7);
