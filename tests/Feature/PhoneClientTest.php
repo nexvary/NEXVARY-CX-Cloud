@@ -272,3 +272,31 @@ it('honours translations and refuses altered destinations, freezes, queues and b
         ->once()->with($id)->andReturn(['blocked' => ['110']]);
     $preview()->assertForbidden();
 });
+
+it('requires every digit of a literal route and never falls through a denied or unavailable gateway', function () {
+    ($this->login)($this->b);
+    $tenant = $this->tenant->id;
+    $gateway = fn ($name) => Trunk::create(['tenant_id' => $tenant, 'name' => $name,
+        'sip_host' => 'gateway.invalid', 'enabled' => true]);
+    $primary = $gateway('Preferred');
+    $secondary = $gateway('Backup');
+    $route = fn ($trunk, $priority) => OutboundRoute::create(['tenant_id' => $tenant, 'name' => $trunk->name,
+        'enabled' => true, 'dial_pattern' => '\\+12025550123', 'priority' => $priority, 'trunk_id' => $trunk->id]);
+    $backup = $route($secondary, 20);
+    $first = $route($primary, 10);
+    $preview = fn ($number) => $this->postJson("$this->url/preview", ['number' => $number, 'mode' => 'external', 'flexible' => true]);
+    foreach (['+12025550123', '12025550123'] as $input) {
+        $preview($input)->assertOk()->assertExactJson(['target' => $input, 'dial' => '+12025550123',
+            'id' => $primary->id, 'label' => $primary->name, 'route' => $first->id]);
+    }
+    $preview('+12025550124')->assertNotFound()->assertJsonMissingPath('label');
+    $first->update(['allowed_roles' => ['admin']]);
+    $preview('+12025550123')->assertForbidden();
+    $first->update(['allowed_roles' => []]);
+    $primary->update(['enabled' => false]);
+    $preview('+12025550123')->assertNotFound()->assertJsonMissingPath('label');
+    $first->update(['enabled' => false]);
+    $preview('+12025550123')->assertOk()->assertJsonPath('route', $backup->id)->assertJsonPath('id', $secondary->id);
+    $this->travel(31)->days();
+    $preview('+12025550123')->assertUnauthorized();
+});
