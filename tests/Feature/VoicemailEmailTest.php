@@ -141,7 +141,7 @@ it('binds future WAV attachments to separate mailbox consent and a verified reci
             expect($receiver->waitUntil(fn ($type, $text) => $type === 'out' && str_contains($text, "\n")))->toBeTrue();
             $port = (int) trim($receiver->getOutput());
             expect($port)->toBeGreaterThan(1023);
-            config(['mail.default' => 'voicemail_loopback', 'mail.mailers.voicemail_loopback' => [
+            config(['mail.default' => 'smtp', 'mail.mailers.smtp' => [
                 'transport' => 'smtp', 'scheme' => 'smtp', 'host' => '127.0.0.1', 'port' => $port, 'timeout' => 5,
             ]]);
         }
