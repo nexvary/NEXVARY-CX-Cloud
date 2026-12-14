@@ -125,30 +125,44 @@ def fifo_probe(cli, ip):
                 mux.register(peer.sip, selectors.EVENT_READ, peer.reply)
                 mux.register(peer.rtp, selectors.EVENT_READ, peer.receive)
 
-            def dial(peer, mode):
+            def dial(peer):
                 ref = str(uuid.uuid4())
                 calls.append(ref)
                 flags = '{origination_uuid=' + ref + ',originate_timeout=5,absolute_codec_string=PCMU}'
-                cli(f'bgapi originate {flags}sofia/internal/{peer.uri} &fifo({name} {mode})')
+                cli(f'bgapi originate {flags}sofia/internal/{peer.uri} &park()')
 
-            dial(caller, 'in undef silence_stream://-1')
+            dial(caller)
+            dial(agent)
             tick = time.monotonic()
-            deadline = tick + 6
+            deadline = tick + 7
             entered = None
+            offered = False
             while time.monotonic() < deadline:
                 now = time.monotonic()
-                if caller.acked and entered is None:
-                    entered = now
-                if entered and now - entered >= 1 and len(calls) == 1:
-                    dial(agent, 'out nowait')
+                if caller.acked and agent.acked and entered is None:
+                    result = cli(f"uuid_transfer {calls[0]} 'fifo:{name} in undef silence_stream://-1' inline")
+                    if not result.startswith('+OK'):
+                        print('FIFO failed to enter', flush=True)
+                        return None
+                    entered = time.monotonic()
+                if entered and now - entered >= 1 and not offered:
+                    count = cli(f'fifo count {name}').split(':')
+                    if len(count) < 3 or count[2] != '1':
+                        print('FIFO missing confirmed waiter', flush=True)
+                        return None
+                    offered = True
+                    if not cli(f"uuid_transfer {calls[1]} 'fifo:{name} out nowait' inline").startswith('+OK'):
+                        print('FIFO failed to offer', flush=True)
+                        return None
                 if now >= tick:
                     caller.transmit()
                     agent.transmit()
                     tick = now + .02
                 for key, _ in mux.select(.004):
                     key.data()
-                if entered and caller.received and agent.received and agent.acked:
+                if offered and caller.received and agent.received:
                     return round(1000 * (time.monotonic() - entered), 2)
+            print('FIFO timeout', caller.acked, agent.acked, offered, len(caller.received), len(agent.received), flush=True)
             return None
     finally:
         for ref in calls:
@@ -296,13 +310,15 @@ def main():
 
         ip = cli('global_getvar local_ip_v4')
         require(ip.startswith('10.0.2.') and socket.inet_ntoa(socket.inet_aton(ip)) == ip)
+        print('FIFO module present', cli('module_exists mod_fifo') == 'true', flush=True)
+        # Independent run, same resource and media constraints. Start with the slower ramp.
         for size in [10, 25, 50, 100, 250]:
-            if not level(cli, ip, size):
+            if not level(cli, ip, size, cps=4):
                 print('CAPACITY stopped at resource or concurrency limit', size)
                 break
         else:
-            # Same target, lower arrival rate. Do not replace or average the first observation.
-            level(cli, ip, 250, cps=4)
+            # Same target, faster arrival rate. Do not replace or average the first observation.
+            level(cli, ip, 250, cps=8)
 
 
 if __name__ == '__main__':
