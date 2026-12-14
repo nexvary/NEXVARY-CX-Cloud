@@ -16,6 +16,7 @@ interface Recording {
 }
 
 interface Props {
+  holds: { data: { record_id: string; held_at: string }[]; prev_page_url: string | null; next_page_url: string | null } | null;
   can_access_media: boolean;
   recording_retention_days: number | null;
   pending_deletions: number;
@@ -76,8 +77,17 @@ const fmtDuration = (s: number) => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
+const RecordingsPage: React.FC<Props> = ({ records, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
   const { t } = useTranslation();
+  const { i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  const audio = useRef<HTMLAudioElement>(null);
+  function changeHold(id: string, enabled: boolean) {
+    const question = enabled
+      ? (ar ? 'منع حذف التسجيل حتى رفع الحماية؟' : 'Protect this recording from deletion until released?')
+      : (ar ? 'رفع الحماية؟ قد يُحذف التسجيل فورًا وفق سياسة الاحتفاظ.' : 'Release this hold? Retention may delete this recording immediately.');
+    if (window.confirm(question)) router.patch('/call-center/recordings/' + id + '/hold', { enabled }, { preserveScroll: true });
+  }
   const [playing, setPlaying] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -113,6 +123,15 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
       </div>
 
       <div className="p-6 nx-animate-in space-y-4">
+        {holds && holds.data.length > 0 && <section className="nx-card p-4">
+          <h2>{ar ? 'تسجيلات محمية من الحذف' : 'Legal holds'}</h2>
+          {holds.data.map(h => <div key={h.record_id} className="flex flex-wrap items-center gap-2">
+            <bdi>{h.record_id}</bdi><time>{h.held_at}</time>
+            <button className="nx-btn-secondary" onClick={() => changeHold(h.record_id, false)}>{ar ? 'رفع الحماية' : 'Release hold'}</button>
+          </div>)}
+          {holds.prev_page_url && <a href={holds.prev_page_url}>{ar ? 'السابق' : 'Previous'}</a>}
+          {holds.next_page_url && <a href={holds.next_page_url}>{ar ? 'التالي' : 'Next'}</a>}
+        </section>}
         {recording_consent && <RecordingConsent options={recording_consent} />}
         {can_access_media && (
           <form className="nx-card p-4 flex flex-wrap items-end gap-4" onSubmit={event => {
@@ -160,7 +179,11 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
                     {can_access_media && (
                       <div className="flex items-center justify-end gap-2 pe-2">
                         {playing === r.id
-                          ? <audio controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label={t('recordings.title')} />
+                          ? <><audio ref={audio} controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label={t('recordings.title')} />
+                            <select aria-label={ar ? 'سرعة التشغيل' : 'Playback speed'} defaultValue="1"
+                              onChange={e => { if (audio.current) audio.current.playbackRate = Number(e.target.value); }}>
+                              {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+                            </select></>
                           : (
                             <button className="nx-btn-ghost p-1.5" aria-label={t('recordings.play')} title={t('recordings.play')} onClick={() => setPlaying(r.id)}>
                               <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
@@ -169,7 +192,9 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
                         <a href={`/call-center/recordings/${r.id}/media?download=1`} className="nx-btn-ghost p-1.5" aria-label={t('recordings.download')} title={t('recordings.download')}>
                           <Download className="w-3.5 h-3.5" />
                         </a>
-                        <button className="nx-btn-ghost p-1.5" type="button"
+                        <button className="nx-btn-secondary" onClick={() => changeHold(r.id, true)}
+                          title={r.id}>{ar ? 'حماية من الحذف' : 'Legal hold'}</button>
+                        <button className="nx-btn-ghost p-1.5" type="button" disabled={holds?.data.some(h => h.record_id === r.id)}
                           aria-label={t('recordings.delete')} title={t('recordings.delete')} onClick={() => { setFailed(false); setSelected(r.id); }}>
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

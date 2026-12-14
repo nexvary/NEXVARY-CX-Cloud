@@ -127,6 +127,8 @@ class CallRecordController extends Controller
             'records' => $this->recordings->availableFor($tenant)->latest('started_at')->paginate(50),
             'can_access_media' => $canManage,
             'recording_retention_days' => $canManage ? $this->recordings->retentionDays($tenant) : null,
+            'holds' => $canManage ? \Illuminate\Support\Facades\DB::table('recording_holds')
+                ->where('tenant_id', $tenant->id)->orderBy('record_id')->paginate(25, ['record_id', 'held_at'], 'holds_page')->withQueryString() : null,
             'pending_deletions' => $canManage ? RecordingDeletion::where('tenant_id', $tenant->id)->whereNull('completed_at')->count() : 0,
             'recording_consent' => $canSetConsent ? [
                 'extension_id' => $consent['extension_id'] ?? null,
@@ -149,6 +151,7 @@ class CallRecordController extends Controller
         } catch (FileNotFoundException) {
             abort(404);
         }
+        $this->recordings->audit($call, $request->user()->id, $request->boolean('download') ? 'download' : 'stream');
         $response->setPrivate();
         $response->setContentDisposition(
             $request->boolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
@@ -181,6 +184,14 @@ class CallRecordController extends Controller
     {
         $data = $request->validate(['extension_id' => ['present', 'nullable', 'uuid'], 'notice' => ['nullable', 'file', 'max:512']]);
         $this->consent->configure($this->recordingTenant($request), $data['extension_id'], $request->file('notice')?->get());
+
+        return back();
+    }
+
+    public function recordingHold(Request $request, string $record): RedirectResponse
+    {
+        $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->recordings->hold($this->recordingTenant($request), $record, $request->user()->id, $request->boolean('enabled'));
 
         return back();
     }

@@ -139,3 +139,20 @@ it('matches web recording controls to media authorization without exposing stora
         ->assertHeader('Content-Disposition', 'attachment; filename='.$record->uuid.'.wav');
     $this->getJson(route('call_center.recordings.media', $foreign))->assertNotFound();
 });
+
+it('isolates holds and blocks manual and automated removal without extending playback access', function () {
+    $call = ($this->makeRecording)($this->tenant, 40);
+    $url = route('call_center.recordings.hold', $call);
+    $this->actingAs($this->staff)->patchJson($url, ['enabled' => true])->assertForbidden();
+    $this->actingAs($this->foreignOwner)->patchJson($url, ['enabled' => true])->assertNotFound();
+    $this->actingAs($this->owner)->patch($url, ['enabled' => true])->assertRedirect();
+    $this->deleteJson(route('call_center.recordings.delete', $call))->assertStatus(409);
+    $this->patch(route('call_center.recordings.retention'), ['days' => 30])->assertRedirect();
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    expect(is_file($call->recording_path))->toBeTrue();
+    $this->get(route('call_center.recordings.media', $call))->assertNotFound();
+    $this->patch($url, ['enabled' => false])->assertRedirect();
+    $this->assertDatabaseHas('recording_access_events', ['record_id' => $call->id, 'action' => 'release']);
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    expect(is_file($call->recording_path))->toBeFalse();
+});
