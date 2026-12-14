@@ -2,7 +2,7 @@ name: "NEXVARY CX Android — CI"
 
 on:
   push:
-    branches: ["feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
+    branches: ["feature/pbx-core-production-12", "feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
     paths:
       - "android/**"
       - "app/Http/Controllers/API/MobileController.php"
@@ -44,7 +44,7 @@ jobs:
 
       - name: Run unit tests
         working-directory: android
-        run: ./gradlew :app:test --no-daemon --stacktrace
+        run: ./gradlew :app:test :app:assembleRelease -PcxInternalPhone=true --no-daemon --stacktrace
 
       - name: Record Android release dependency inventory
         working-directory: android
@@ -105,7 +105,7 @@ jobs:
           source ../scripts/qa-android-emulator.sh
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace \
             -Pandroid.testInstrumentationRunnerArguments.captureSyntheticSms=true \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest,com.nexvary.cx.RecordingsScreenTest,com.nexvary.cx.SmsInboxScreenTest,com.nexvary.cx.CrmContactsScreenTest,com.nexvary.cx.BillingScreenTest,com.nexvary.cx.CallFlowsScreenTest,com.nexvary.cx.VoicemailScreenTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.CallFrameTest,com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest,com.nexvary.cx.RecordingsScreenTest,com.nexvary.cx.SmsInboxScreenTest,com.nexvary.cx.CrmContactsScreenTest,com.nexvary.cx.BillingScreenTest,com.nexvary.cx.CallFlowsScreenTest,com.nexvary.cx.VoicemailScreenTest
 
           adb pull /sdcard/Pictures/nexvary-qa-sms-search.png app/build/outputs/sms-search.png
           test "$(file -b --mime-type app/build/outputs/sms-search.png)" = image/png
