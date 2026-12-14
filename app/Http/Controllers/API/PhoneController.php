@@ -249,6 +249,13 @@ final class PhoneController
 
                 $quote = ['target' => $number, 'label' => $trunk->name, 'id' => $trunk->id];
 
+                if ($flexible) {
+                    $estimate = app(\App\Services\Billing\RatingEngine::class)->firstMinute($me, $number);
+                    if ($estimate !== null) {
+                        $quote['estimate'] = $estimate;
+                    }
+                }
+
                 return $this->reply($flexible ? $quote + ['dial' => $dial, 'route' => $route->id] : $quote);
             }
         }

@@ -62,6 +62,22 @@ class RatingEngine
         ];
     }
 
+    /** Retail estimate only. Admission still checks funding and reserves separately. */
+    public function firstMinute(\App\Models\Extension $line, string $destination): ?string
+    {
+        if (!$line->billing_account_id || !$line->tenant_id) {
+            return null;
+        }
+        $account = BillingAccount::forTenant($line->tenant_id)->where('enabled', true)
+            ->with('rateTable')->find($line->billing_account_id);
+        if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
+            return null;
+        }
+        $rate = $this->quote($account, $destination, 60);
+
+        return $rate === null ? null : $rate['amount'].' '.$account->currency;
+    }
+
     public function quote(BillingAccount $account, string $destination, int $seconds): ?array
     {
         $table = $account->rateTable;
