@@ -21,27 +21,66 @@ class UsageReportController extends Controller
             'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
         ])->validate();
 
+        $group = $request->validate(['group' => ['sometimes', 'in:destination,extension,gateway,direction']])['group'] ?? 'destination';
+        $start = Carbon::parse($dates['from'])->startOfDay();
+        $end = Carbon::parse($dates['to'])->startOfDay()->addDay();
+        $previous = $start->copy()->subDays((int) $start->diffInDays($end));
+        $summary = [];
         $user = $request->user();
         $tenantId = $user->tenant_id ?? ($user->hasRole('superadmin') ? $request->session()->get('admin_selected_tenant_id') : null);
 
         $usage = null;
         if ($tenantId) {
-            $usage = DB::table('call_charges as charge')
+            $base = DB::table('call_charges as charge')
                 ->join('billing_accounts as account', 'account.id', '=', 'charge.billing_account_id')
                 ->join('call_records as call', 'call.id', '=', 'charge.call_record_id')
                 ->where('account.tenant_id', $tenantId)
                 ->where('call.tenant_id', $tenantId)
-                ->where('charge.rated_at', '>=', Carbon::parse($dates['from'])->startOfDay())
-                ->where('charge.rated_at', '<', Carbon::parse($dates['to'])->startOfDay()->addDay())
-                ->select('account.id as account_id', 'account.name as account_name', 'charge.destination', 'charge.currency')
+                ->where('charge.rated_at', '<', $end);
+            $current = (clone $base)->where('charge.rated_at', '>=', $start);
+            $prior = (clone $base)->where('charge.rated_at', '>=', $previous)->where('charge.rated_at', '<', $start);
+            $total = fn ($query) => (clone $query)->select('charge.currency')
+                ->selectRaw('SUM(charge.billable_seconds) AS seconds, CAST(SUM(charge.amount) AS TEXT) AS amount')
+                ->groupBy('charge.currency')->get()->keyBy('currency');
+            $now = $total($current);
+            $before = $total($prior);
+            foreach ($now->keys()->merge($before->keys())->unique()->sort() as $currency) {
+                $summary[] = [
+                    'currency' => $currency,
+                    'minutes' => bcdiv((string) ($now[$currency]->seconds ?? 0), '60', 3),
+                    'amount' => $now[$currency]->amount ?? '0.000000',
+                    'previous' => $before[$currency]->amount ?? '0.000000',
+                ];
+            }
+            $column = match ($group) {
+                'extension' => 'call.extension_id',
+                'gateway' => 'call.trunk_id',
+                'direction' => 'call.direction',
+                default => 'charge.destination',
+            };
+            $usage = $current->select('account.id as account_id', 'account.name as account_name',
+                $column.' as destination', 'charge.currency')
                 ->selectRaw('COUNT(*) AS calls, SUM(charge.billable_seconds) AS billable_seconds, CAST(SUM(charge.amount) AS TEXT) AS amount')
-                ->groupBy('account.id', 'account.name', 'charge.destination', 'charge.currency')
-                ->orderBy('account.name')->orderBy('account.id')->orderBy('charge.destination')->orderBy('charge.currency')
-                ->paginate(25)->appends($dates);
+                ->groupBy('account.id', 'account.name', $column, 'charge.currency')
+                ->orderBy('charge.currency')->orderByRaw('SUM(charge.amount) DESC')
+                ->orderBy('account.id')->orderBy($column)
+                ->paginate(25)->appends($dates + ['group' => $group]);
+            if (in_array($group, ['gateway', 'extension'], true)) {
+                $gateway = $group === 'gateway';
+                $names = DB::table($gateway ? 'trunks' : 'extensions')->where('tenant_id', $tenantId)
+                    ->whereIn('id', $usage->pluck('destination')->filter())->pluck($gateway ? 'name' : 'number', 'id');
+                $usage->through(function ($row) use ($names) {
+                    $row->destination = $names[$row->destination] ?? null;
+
+                    return $row;
+                });
+            }
         }
 
         return Inertia::render('Billing/Reports', [
-            'period' => $dates,
+            'period' => $dates + ['group' => $group],
+            'summary' => $summary,
+            'previous' => [$previous->toDateString(), $start->copy()->subDay()->toDateString()],
             'usage' => $usage,
         ]);
     }

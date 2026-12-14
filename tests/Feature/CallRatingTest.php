@@ -138,6 +138,15 @@ it('aggregates posted call usage by account, destination and currency for the se
         ->where('usage.data.0.billable_seconds', 24)
         ->where('usage.data.0.amount', '0.004940')
         ->where('usage.data.0.currency', 'GBP'));
+    foreach (['extension', 'gateway', 'direction'] as $group) {
+        $this->get($url.'&group='.$group)->assertInertia(fn ($page) => $page
+            ->has('summary', 1)->where('summary.0.minutes', '0.400')
+            ->where('summary.0.amount', '0.004940')->where('summary.0.previous', '0.000000')
+            ->where('usage.data.0.calls', 2)->where('usage.data.0.destination', $group === 'direction' ? 'outbound' : null));
+    }
+    $this->get('/billing/reports?from=2026-11-30&to=2026-11-30')->assertInertia(fn ($page) => $page
+        ->where('summary.0.previous', '0.004940')->where('summary.0.amount', '0.002470'));
+    $this->get($url.'&group=invalid')->assertSessionHasErrors('group');
     $this->get('/billing/reports?from=2026-11-28&to=2026-11-28')->assertInertia(fn ($page) => $page->has('usage.data', 0));
     $this->get('/billing/reports?from=2026-11-30&to=2026-11-29')->assertSessionHasErrors('to');
 });

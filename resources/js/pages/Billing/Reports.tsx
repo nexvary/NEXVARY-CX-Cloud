@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/AppLayout';
 interface UsageRow {
     account_id: string;
     account_name: string;
-    destination: string;
+    destination: string | null;
     currency: string;
     calls: number;
     billable_seconds: number;
@@ -13,12 +13,19 @@ interface UsageRow {
 }
 
 interface Props {
-    period: { from: string; to: string };
+    period: { from: string; to: string; group: 'destination' | 'extension' | 'gateway' | 'direction' };
+    summary?: { currency: string; minutes: string; amount: string; previous: string }[];
+    previous?: string[];
     usage: { data: UsageRow[]; prev_page_url: string | null; next_page_url: string | null } | null;
 }
 
-export default function BillingReports({ period, usage }: Props) {
-    const { t } = useTranslation();
+export default function BillingReports({ period, usage, summary = [], previous = [] }: Props) {
+    const { t, i18n } = useTranslation();
+    const ar = i18n.language.startsWith('ar');
+    const groups = {
+        destination: t('usage_report.destination'), extension: ar ? 'الامتداد' : 'Extension',
+        gateway: ar ? 'البوابة' : 'Gateway', direction: ar ? 'الاتجاه' : 'Direction',
+    };
     const { data, setData, get, errors, processing } = useForm(period);
     const title = t('usage_report.title');
 
@@ -47,12 +54,26 @@ export default function BillingReports({ period, usage }: Props) {
                                 <input className="nx-input" type="date" required min={data.from} value={data.to}
                                     onChange={event => setData('to', event.target.value)} />
                             </label>
+                            <label className="grid gap-1">
+                                {ar ? 'ترتيب التكلفة حسب' : 'Rank costs by'}
+                                <select className="nx-select" value={data.group ?? 'destination'}
+                                    onChange={event => setData('group', event.target.value as keyof typeof groups)}>
+                                    {Object.entries(groups).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                                </select>
+                            </label>
                             <button className="nx-btn nx-btn-primary" disabled={processing} type="submit">
                                 {t('usage_report.apply')}
                             </button>
                             {(errors.from || errors.to) && <p role="alert">{t('usage_report.invalid_dates')}</p>}
                         </form>
 
+                        {summary.map(row => (
+                            <section className="nx-card flex flex-wrap gap-4 p-4" key={row.currency}>
+                                <strong><bdi>{row.amount} {row.currency}</bdi></strong>
+                                <span>{ar ? 'الدقائق المحتسبة' : 'Billable minutes'} <bdi>{row.minutes}</bdi></span>
+                                <span>{ar ? 'الفترة السابقة' : 'Previous period'} <bdi>{previous.join(' – ')}</bdi> · <bdi>{row.previous} {row.currency}</bdi></span>
+                            </section>
+                        ))}
                         {usage.data.length === 0 ? (
                             <p className="nx-card p-4">{t('usage_report.empty')}</p>
                         ) : (
@@ -60,14 +81,14 @@ export default function BillingReports({ period, usage }: Props) {
                                 <table className="w-full text-start text-sm">
                                     <thead>
                                         <tr>{(['account', 'destination', 'calls', 'billable_seconds', 'amount'] as const).map(key => (
-                                            <th key={key} scope="col" className="px-4 py-3 text-start">{t(`usage_report.${key}`)}</th>
+                                            <th key={key} scope="col" className="px-4 py-3 text-start">{key === 'destination' ? groups[period.group ?? 'destination'] : t('usage_report.' + key)}</th>
                                         ))}</tr>
                                     </thead>
                                     <tbody>
-                                        {usage.data.map(row => (
-                                            <tr key={`${row.account_id}/${row.destination}/${row.currency}`} className="border-t border-nx-border">
+                                        {usage.data.map((row, index) => (
+                                            <tr key={`${index}/${row.account_id}/${row.destination}/${row.currency}`} className="border-t border-nx-border">
                                                 <td className="px-4 py-3">{row.account_name}</td>
-                                                <td className="px-4 py-3"><bdi>{row.destination}</bdi></td>
+                                                <td className="px-4 py-3"><bdi>{row.destination ?? '—'}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.calls}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.billable_seconds}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.amount} {row.currency}</bdi></td>
