@@ -149,13 +149,7 @@ function PhoneOrganization({ phone, ar }: { phone: NonNullable<Props['phone']>; 
 export default function MobilePairing(standard: Props) {
     const { t, i18n } = useTranslation();
     const ar = i18n.language.startsWith('ar');
-    const [scope, setScope] = useState('console');
-    const dedicated = scope !== 'console';
-    const faxLabel = ar ? 'إدارة الفاكس فقط لمدة ساعة مع إرسال داخلي' : 'Manage fax only for one hour with internal sending';
-    const [otp, setOtp] = useState('');
-    const queueLabel = ar ? 'إدارة الطوابير فقط لمدة ساعة' : 'Manage queues only for one hour';
-    const dedicatedLabel = scope === 'fax' ? faxLabel : queueLabel;
-    const [duration, setDuration] = useState(1);
+    const [duration, setDuration] = useState(168);
     const durations = new Map([[1, ar ? 'ساعة' : '1 hour'], [24, ar ? 'يوم' : '1 day'],
         [168, ar ? '7 أيام' : '7 days'], [720, ar ? '30 يومًا' : '30 days']]);
     const combined = Boolean(standard.console_scopes?.length);
@@ -192,8 +186,8 @@ export default function MobilePairing(standard: Props) {
         setError('');
         setElevated(null);
         try {
-            const { data } = await axios.post<Props>('/settings/devices/pair/' + scope, {
-                ...(dedicated ? { code: otp } : { duration_hours: duration }),
+            const { data } = await axios.post<Props>('/settings/devices/pair/console', {
+                duration_hours: duration,
                 current_password: password,
             }, { headers: { Accept: 'application/json' } });
             setCopyResult(undefined);
@@ -202,7 +196,6 @@ export default function MobilePairing(standard: Props) {
             const response = axios.isAxiosError<{ message?: string }>(failure) ? failure.response : undefined;
             setError(response?.data.message ?? t('mobile_pair_admin_failed'));
         } finally {
-            setOtp('');
             setPassword('');
             setPending(false);
         }
@@ -239,19 +232,7 @@ export default function MobilePairing(standard: Props) {
 
                 {combined && !elevated && (
                     <form className="nx-card p-4 space-y-3" onSubmit={createManagementPairing}>
-                        <strong>{dedicated ? dedicatedLabel : consoleTitle}</strong>
-                        {standard.can_pair_queues && <select className="nx-input" value={scope}
-                            aria-label={ar ? 'صلاحية الجهاز' : 'Device permission'} disabled={pending}
-                            onChange={e => { setScope(e.target.value); setOtp(''); }}>
-                            <option value="console">{consoleTitle}</option>
-                            <option value="queues">{queueLabel}</option>
-                            {standard.can_pair_fax && <option value="fax">{faxLabel}</option>}
-                        </select>}
-                        {dedicated ? <label className="block">
-                            <span className="nx-label">{ar ? 'رمز المصادقة' : 'Authenticator code'}</span>
-                            <input className="nx-input" required autoComplete="one-time-code" value={otp}
-                                maxLength={30} onChange={e => setOtp(e.target.value)} />
-                        </label> : <>
+                        <strong>{consoleTitle}</strong>
                         <p>{t('mobile_pair_admin_hint')}</p>
                         {standard.can_pair_organizations && <p>{t('mobile_pair_owner_tools')}</p>}
                         <label className="block">
@@ -264,7 +245,6 @@ export default function MobilePairing(standard: Props) {
                         <p>{t('mobile_pair_console_detail')}</p>
                         <p>{standard.console_scopes?.map(key => key === 'organizations' ? organizations :
                             t('mobile_pair_' + key.replaceAll('-', '_'))).join(ar ? '، ' : ', ')}</p>
-                        </>}
                         <label className="block">
                             <span className="nx-label">{t('mobile_pair_password')}</span>
                             <input className="nx-input" type="password" autoComplete="current-password"
@@ -272,7 +252,7 @@ export default function MobilePairing(standard: Props) {
                         </label>
                         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
                         <button type="submit" disabled={pending} className="nx-btn-primary">
-                            {pending ? t('common.loading') : dedicated ? dedicatedLabel : t('mobile_pair_console_action')}
+                            {pending ? t('common.loading') : t('mobile_pair_console_action')}
                         </button>
                     </form>
                 )}
@@ -283,7 +263,7 @@ export default function MobilePairing(standard: Props) {
                     className="rounded-2xl p-4 sm:p-6 flex flex-col items-center gap-4"
                     style={{ background: 'var(--nx-card)' }}
                 >
-                    {elevated ? <strong>{dedicated ? dedicatedLabel : consoleTitle + ' · ' + durations.get(duration)}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
+                    {elevated ? <strong>{consoleTitle + ' · ' + durations.get(duration)}</strong> : <p className="text-sm text-nx-secondary">{t('mobile_pair_standard_duration')}</p>}
                     {qr_data_uri ? (
                         <img
                             src={qr_data_uri}

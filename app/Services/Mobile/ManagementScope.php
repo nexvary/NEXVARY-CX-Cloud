@@ -30,7 +30,7 @@ enum ManagementScope: string
     case Voicemail = 'voicemail';
 
     /** @return list<self> Explicitly reviewed grants only. */
-    public static function consoleScopes(User $user): array
+    public static function consoleScopes(User $user, bool $legacy = false): array
     {
         if (!$user->mfa_enabled || blank($user->mfa_secret) || !$user->hasAnyRole(['admin', 'superadmin'])) {
             return [];
@@ -45,29 +45,39 @@ enum ManagementScope: string
             ...$common, self::Extensions, self::Trunks, self::RingGroups, self::Ivr,
             self::SipProfiles, self::Provisioning, self::Calls, self::Recordings,
             self::Voicemail, self::CallFlows,
+            ...($legacy ? [] : [self::Queues, self::Fax]),
         ];
     }
 
     /** Bind the QR and the resulting grant to the same account, tenant and access policy. */
-    public static function consoleBinding(User $user): string
+    public static function consoleBinding(User $user, bool $legacy = false): string
     {
         return 'mobile.console.bound.'.hash('sha256', json_encode([
             $user->getKey(), $user->tenant_id, (int) $user->mfa_generation, $user->password,
-            $user->getRoleNames()->sort()->values()->all(), self::consoleScopes($user),
+            $user->getRoleNames()->sort()->values()->all(), self::consoleScopes($user, $legacy),
+            ...($legacy ? [] : ['unified-v2']),
             ...($user->isSystemOwner() ? [self::OWNER_TOOLS, self::OWNER_SESSIONS] : []),
         ], JSON_THROW_ON_ERROR));
     }
 
-    public static function consoleAbilities(User $user): array
+    public static function consoleAbilities(User $user, bool $legacy = false): array
     {
-        $scopes = self::consoleScopes($user);
+        $scopes = self::consoleScopes($user, $legacy);
         if (!$scopes) {
             return [];
         }
 
-        return ['mobile', self::Console->ability(), self::consoleBinding($user),
+        return ['mobile', self::Console->ability(), self::consoleBinding($user, $legacy),
             ...($user->isSystemOwner() ? [self::OWNER_TOOLS, self::OWNER_SESSIONS] : []),
             ...array_map(fn (self $scope) => $scope->ability(), $scopes)];
+    }
+
+    // Existing devices retain their exact signed-in policy until re-enrollment.
+    public static function matchesConsole(User $user, array $abilities): bool
+    {
+        return in_array(self::Console->ability(), $abilities, true)
+            && ($abilities === self::consoleAbilities($user)
+                || $abilities === self::consoleAbilities($user, legacy: true));
     }
 
     public function ability(): string

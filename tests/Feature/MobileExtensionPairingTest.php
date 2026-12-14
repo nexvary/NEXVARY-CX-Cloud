@@ -740,7 +740,7 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
         ->and(in_array('mobile.owner.sessions', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.organizations.manage', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.billing.manage', $token->abilities, true))->toBe(!$owner);
-    foreach (['mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.recordings.read', 'mobile.voicemail.manage'] as $ability) {
+    foreach (['mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.recordings.read', 'mobile.voicemail.manage', 'mobile.queues.manage', 'mobile.fax.manage'] as $ability) {
         expect(in_array($ability, $token->abilities, true))->toBe($mode === 'tenant');
     }
     auth()->forgetGuards();
@@ -812,7 +812,9 @@ it('projects only the chosen active organization for an owner console request', 
         ->assertJsonPath('capabilities.extension_access', false)->json('capabilities.management_organizations');
     $context = collect($choices)->firstWhere('name', $tenant->name)['context'];
     $this->withHeader('X-CX-Organization', $context)->getJson($status)->assertOk()
-        ->assertJsonPath('capabilities.owner_tools', true)->assertJsonPath('capabilities.gateway_access', true);
+        ->assertJsonPath('capabilities.owner_tools', true)->assertJsonPath('capabilities.gateway_access', true)
+        ->assertJsonPath('capabilities.queues_management', true)
+        ->assertJsonPath('capabilities.fax_management', true);
     $this->getJson($base.'extensions')->assertOk()->assertJsonPath('can_manage', true)
         ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $owned->id);
     $this->postJson($base.'extensions/'.$foreign->id.'/enabled', ['enabled' => true])->assertNotFound();
@@ -896,3 +898,24 @@ it('isolates mobile fax receipts and rejects mobile external submissions', funct
         ->assertUnprocessable()->assertJsonValidationErrors(['destination', 'external']);
     $this->getJson('/api/mobile/v1/queues')->assertForbidden();
 });
+
+it('preserves earlier console sessions without granting new modules', function (bool $owner) {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $user = $this->admin;
+    if ($owner) {
+        $user->forceFill(['tenant_id' => null, 'system_owner' => 1])->save();
+        $user->syncRoles([Role::findOrCreate('superadmin', 'web')]);
+        $tenant = Tenant::factory()->create(['status' => 'active']);
+    }
+    $abilities = \App\Services\Mobile\ManagementScope::consoleAbilities($user, legacy: true);
+    $secret = $user->createToken('device-legacy', $abilities, now()->addHour())->plainTextToken;
+    $url = '/api/mobile/v1/status?include=details';
+    $this->withToken($secret);
+    if ($owner) {
+        $choices = $this->getJson($url)->assertOk()->json('capabilities.management_organizations');
+        $this->withHeader('X-CX-Organization', collect($choices)->firstWhere('name', $tenant->name)['context']);
+    }
+    $this->getJson($url)->assertOk()->assertJsonPath('capabilities.gateway_access', true)
+        ->assertJsonPath('capabilities.queues_management', false)
+        ->assertJsonPath('capabilities.fax_management', false);
+})->with([true, false]);

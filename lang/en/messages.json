@@ -447,6 +447,8 @@
   "mobile_pair_console_tenant": "Administration for this organization",
   "mobile_pair_console_action": "Pair all available permissions",
   "mobile_pair_owner_tools": "Owner pairing also permits server checks, ending individual web sessions and removing browser trust for your account.",
+  "mobile_pair_queues": "Queue management",
+  "mobile_pair_fax": "Fax management and internal sending",
   "mobile_pair_console_detail": "Available phone permissions for your account",
   "mobile_pair_standard_duration": "Standard pairing lasts 30 days. This single-use code expires in 10 minutes.",
   "mobile_pair_admin_hint": "Confirm your password once. Scan within 5 minutes. QR expiry does not disconnect a paired device. Choose longer access only for trusted devices. You can revoke access at any time.",
