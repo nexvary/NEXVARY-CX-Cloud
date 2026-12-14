@@ -1,0 +1,24 @@
+<resources>
+    <string name="fax_title">Fax inboxes</string>
+    <string name="fax_out">Outbox</string>
+    <string name="fax_sending">In progress</string>
+    <string name="fax_scheduled">Scheduled</string>
+    <string name="fax_failed">Failed</string>
+    <string name="fax_uncertain">Result unknown</string>
+    <string name="fax_delivered">Delivered</string>
+    <string name="fax_queued">Queued</string>
+    <string name="fax_error">Unable to complete the request. Check status before sending again.</string>
+    <string name="fax_saved">PDF saved</string>
+    <string name="fax_preview">Preview PDF</string>
+    <string name="fax_download">Save PDF</string>
+    <string name="fax_choose">Select an internal extension after reviewing all pages.</string>
+    <string name="fax_delay">Delay in minutes (0–43200)</string>
+    <string name="fax_pick">Choose PDF up to 4 MiB</string>
+    <string name="fax_camera">Photograph a page</string>
+    <string name="fax_unavailable">No eligible internal fax destinations</string>
+    <string name="fax_pages">Pages %1$d</string>
+    <string name="fax_retry">Retry internal fax</string>
+    <string name="fax_send">Send internal fax</string>
+    <string name="fax_confirm">Extension %1$s · Delay %2$s min</string>
+    <string name="fax_accepted">Queued. Check the outbox for delivery status.</string>
+</resources>

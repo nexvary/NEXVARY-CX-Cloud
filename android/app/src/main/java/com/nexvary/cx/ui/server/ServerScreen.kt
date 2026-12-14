@@ -45,6 +45,7 @@ fun ServerScreen(
     onRecordings: () -> Unit = {},
     onSmsInbox: () -> Unit = {},
     onQueues: () -> Unit = {},
+    onFax: () -> Unit = {},
     onVoicemail: () -> Unit = {},
     onCallFlows: () -> Unit = {},
     onBilling: () -> Unit = {},
@@ -263,6 +264,9 @@ fun ServerScreen(
             }
             if (capabilities?.queuesManagement == true) {
                 OutlinedButton(onClick = onQueues) { Text(stringResource(R.string.queues_title)) }
+            }
+            if (capabilities?.faxManagement == true) {
+                OutlinedButton(onClick = onFax) { Text(stringResource(R.string.fax_title)) }
             }
             if (capabilities?.voicemailManagement == true) {
                 OutlinedButton(onClick = onVoicemail) { Text(stringResource(R.string.voicemail_title)) }

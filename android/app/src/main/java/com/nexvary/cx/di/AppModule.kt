@@ -19,6 +19,7 @@ import com.nexvary.cx.data.RingGroupApiService
 import com.nexvary.cx.data.SipProfileApiService
 import com.nexvary.cx.data.SmsInboxApiService
 import com.nexvary.cx.data.QueuesApiService
+import com.nexvary.cx.data.FaxApiService
 import com.nexvary.cx.data.VoicemailApiService
 import com.nexvary.cx.sip.LinphoneSipEngine
 import com.nexvary.cx.sip.SipEngine
@@ -136,6 +137,10 @@ object NetworkModule {
     @Singleton
     fun provideQueuesApiService(retrofit: Retrofit): QueuesApiService =
         retrofit.create(QueuesApiService::class.java)
+    @Provides
+    @Singleton
+    fun provideFaxApiService(retrofit: Retrofit): FaxApiService =
+        retrofit.create(FaxApiService::class.java)
     @Provides
     @Singleton
     fun provideVoicemailApiService(retrofit: Retrofit): VoicemailApiService =
