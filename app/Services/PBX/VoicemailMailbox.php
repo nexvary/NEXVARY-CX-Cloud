@@ -75,7 +75,10 @@ class VoicemailMailbox
         foreach ($xml->message as $item) {
             $entry = $this->message($item, $box, $domain);
             if ($entry !== null) {
-                $messages[$entry['id']] = $entry;
+                // A second path or read state for the same message is ambiguous.
+                $key = strtolower($entry['id']);
+                abort_if(isset($messages[$key]), 503, __('voicemail.unavailable'));
+                $messages[$key] = $entry;
             }
         }
         uasort($messages, fn (array $a, array $b) => $b['created_at'] <=> $a['created_at'] ?: strcmp($a['id'], $b['id']));

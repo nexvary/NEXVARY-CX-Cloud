@@ -107,3 +107,14 @@ it('changes read state only for a selected voicemail and confirms the state afte
     $this->patch($target, ['read' => true])->assertRedirect();
     $this->patch($target, ['read' => false])->assertRedirect();
 });
+
+it('refuses listing and deletion when the switch repeats a message identity', function () {
+    $mail = ($this->xml)($this->tenant->sipDomain());
+    $other = str_replace([$this->message, 'media.wav'], [strtoupper($this->message), 'other.wav'], $mail);
+    $duplicate = str_replace('</voicemail><voicemail>', '', $mail.$other);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->twice()->andReturn($duplicate);
+    $this->actingAs($this->admin)->get(route('pbx.voicemail.show', $this->box->id))->assertServiceUnavailable();
+    $this->deleteJson(route('pbx.voicemail.destroy', [$this->box->id, $this->message]))->assertServiceUnavailable();
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
+});

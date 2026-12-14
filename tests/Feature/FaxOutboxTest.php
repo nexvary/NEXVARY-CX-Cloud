@@ -286,3 +286,33 @@ it('holds conflicting fax reports in either order until complete delivery', func
     ($this->sendCdr)($job->id, $uuid, '1', 2)->assertOk();
     expect($job->fresh()->state)->toBe('delivered');
 })->with([[0, 1], [1, 0]]);
+
+it('moves a scheduled mobile submission into the sending filter at its deadline in one tenant', function () {
+    $this->freezeTime();
+    $base = '/api/mobile/v1/fax/jobs';
+    $device = $this->admin->createToken('scheduled', ['mobile', 'mobile.fax.manage'])->plainTextToken;
+    $foreign = $this->other->createToken('other', ['mobile', 'mobile.fax.manage'])->plainTextToken;
+    $submit = fn () => $this->withToken($device)->postJson($base, [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(), 'delay' => 1,
+    ]);
+    $id = $submit()->assertAccepted()->json('id');
+    auth()->forgetGuards();
+    $submit()->assertUnprocessable()->assertJsonValidationErrors('document');
+    $list = function (string $token, string $filter) use ($base) {
+        auth()->forgetGuards();
+
+        return $this->withToken($token)->getJson($base.'?filter='.$filter)->assertOk();
+    };
+    $list($foreign, 'scheduled')->assertJsonCount(0, 'jobs.data');
+    $list($device, 'scheduled')->assertJsonCount(1, 'jobs.data')->assertJsonPath('jobs.data.0.id', $id);
+    $list($device, 'sending')->assertJsonCount(0, 'jobs.data');
+    $this->travel(60)->seconds();
+    $list($device, 'scheduled')->assertJsonCount(0, 'jobs.data');
+    $list($device, 'sending')->assertJsonPath('jobs.data.0.id', $id);
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    foreach (['submitted' => 'sending', 'failed' => 'failed', 'uncertain' => 'uncertain', 'delivered' => 'delivered'] as $state => $filter) {
+        $job->update(['state' => $state]);
+        $list($device, $filter)->assertJsonPath('jobs.data.0.id', $id)->assertJsonPath('jobs.data.0.retryable', $state === 'failed');
+        $list($foreign, $filter)->assertJsonCount(0, 'jobs.data');
+    }
+});
