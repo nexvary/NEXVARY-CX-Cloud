@@ -829,3 +829,41 @@ it('projects only the chosen active organization for an owner console request', 
     $this->withHeader('X-CX-Organization', $context)->getJson($base.'extensions')->assertForbidden();
     $this->getJson($status)->assertOk()->assertJsonPath('capabilities.gateway_access', false);
 });
+
+it('restricts mobile queue membership and login to an explicit MFA grant and one tenant', function () {
+    $base = '/api/mobile/v1/queues';
+    $pair = $this->actingAs($this->admin)->postJson('/settings/devices/pair/queues', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairToken = json_decode($pair->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $mobile = $this->withToken($pairToken)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($mobile)->abilities)->toBe(['mobile', 'mobile.queues.manage']);
+    $standard = $this->admin->createToken('synthetic plain mobile grant', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($standard)->getJson($base)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($mobile);
+
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $queue = \App\Models\CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Support',
+        'strategy' => 'managed-round-robin', 'enabled' => true]);
+    $ext = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
+    $agent = \App\Models\CallAgent::factory()->create(['tenant_id' => $tenant->id,
+        'extension_id' => $ext->id, 'enabled' => true, 'status' => 'available', 'skill_level' => 3]);
+    $foreign = \App\Models\CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $this->mock(\App\Services\PBX\QueueProvisioningService::class)->shouldReceive('provision')->times(4);
+    $url = $base.'/'.$queue->id;
+    $this->getJson($base)->assertOk()->assertJsonCount(1, 'agents.data')->assertJsonPath('queues.data.0.managed', true);
+    $this->putJson($url.'/members/'.$foreign->id, ['assigned' => true])->assertNotFound();
+    $member = $url.'/members/'.$agent->id;
+    $this->putJson($member, ['assigned' => true])->assertOk();
+    $this->putJson($member, ['assigned' => true])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', false);
+    $this->patchJson($url.'/agents/'.$agent->id, ['available' => true])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', true);
+    $this->patchJson($url.'/agents/'.$agent->id, ['available' => false])->assertOk();
+    $this->putJson($member, ['assigned' => false])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonCount(0, 'queues.data.0.members');
+});

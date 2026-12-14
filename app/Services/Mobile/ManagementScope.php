@@ -25,6 +25,7 @@ enum ManagementScope: string
     case Sms = 'sms';
     case Billing = 'billing';
     case CallFlows = 'call-flows';
+    case Queues = 'queues';
     case Voicemail = 'voicemail';
 
     /** @return list<self> Explicitly reviewed grants only. */
@@ -89,7 +90,7 @@ enum ManagementScope: string
 
     public function requiresTenantPbx(): bool
     {
-        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning, self::Calls, self::Recordings, self::CallFlows, self::Voicemail], true);
+        return in_array($this, [self::RingGroups, self::Ivr, self::SipProfiles, self::Provisioning, self::Calls, self::Recordings, self::CallFlows, self::Voicemail, self::Queues], true);
     }
 
     public static function tenantPbxAbilities(): array

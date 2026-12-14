@@ -94,6 +94,8 @@ class MobileController extends Controller
                     && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Calls->ability()),
                 'recording_playback' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
                     && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Recordings->ability()),
+                'queues_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
+                    && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Queues->ability()),
                 'voicemail_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
                     && $actor->hasAnyRole(['admin', 'superadmin']) && $actor->tokenHasExplicitAbility(ManagementScope::Voicemail->ability()),
                 'call_flow_management' => !PbxMode::fusionPbx() && $actor->tenant_id !== null
@@ -339,6 +341,7 @@ class MobileController extends Controller
                 'options' => Tenant::where('status', 'active')->orderBy('name')->get(['id', 'name']),
             ] : null,
             'console_scopes' => array_map(fn (ManagementScope $scope) => $scope->value, ManagementScope::consoleScopes($request->user())),
+            'can_pair_queues' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_voicemail' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_call_flows' => $request->user()->tenant_id !== null && !PbxMode::fusionPbx(),
             'can_pair_sms' => $request->user()->tenant_id !== null,
@@ -414,6 +417,11 @@ class MobileController extends Controller
     public function generateRecordingPairingToken(Request $request): JsonResponse
     {
         return $this->generateManagementPairingToken($request, ManagementScope::Recordings);
+    }
+
+    public function generateQueuesPairingToken(Request $request): JsonResponse
+    {
+        return $this->generateManagementPairingToken($request, ManagementScope::Queues);
     }
 
     public function generateVoicemailPairingToken(Request $request): JsonResponse

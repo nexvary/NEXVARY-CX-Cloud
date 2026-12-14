@@ -30,6 +30,51 @@ class CallQueueController extends Controller
         ]);
     }
 
+    public function mobile(Request $request): JsonResponse
+    {
+        $tenant = $this->tenantId($request);
+        $queues = CallQueue::forTenant($tenant)->orderBy('name')->orderBy('id')
+            ->with(['agents' => fn ($agents) => $agents->where('call_agents.tenant_id', $tenant)
+                ->wherePivot('tenant_id', $tenant)->select('call_agents.id')])
+            ->paginate(20)->through(fn (CallQueue $queue) => [
+                'id' => $queue->id, 'name' => $queue->name, 'extension' => $queue->extension,
+                'managed' => $queue->enabled && $queue->usesManagedAgents(),
+                'members' => $queue->agents->map(fn ($agent) => [
+                    'id' => $agent->id, 'available' => $agent->pivot->status === 'available',
+                ])->values(),
+            ]);
+        $agents = CallAgent::forTenant($tenant)->orderBy('name')->orderBy('id')
+            ->paginate(50, ['id', 'name', 'enabled'], 'agents_page');
+
+        return response()->json(['queues' => $queues, 'agents' => $agents])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function membership(Request $request, CallQueue $queue, CallAgent $agent): JsonResponse
+    {
+        $tenant = $this->tenantId($request, $queue);
+        abort_unless($agent->tenant_id === $tenant, 404);
+        $assigned = (bool) $request->validate(['assigned' => ['required', 'boolean']])['assigned'];
+        DB::transaction(function () use ($queue, $tenant, $agent, $assigned) {
+            $current = CallQueue::forTenant($tenant)->lockForUpdate()->findOrFail($queue->id);
+            abort_unless($current->enabled && $current->usesManagedAgents(), 409);
+            $member = CallAgent::forTenant($tenant)->lockForUpdate()->findOrFail($agent->id);
+            $members = $current->agents()->wherePivot('tenant_id', $tenant);
+            $exists = $members->whereKey($member->id)->exists();
+            if ($exists === $assigned) {
+                return;
+            }
+            if ($assigned) {
+                abort_unless($member->enabled, 409);
+                $current->agents()->attach($member->id, ['tenant_id' => $tenant, 'status' => 'logged_out']);
+            } else {
+                $current->agents()->wherePivot('tenant_id', $tenant)->detach($member->id);
+            }
+            $this->provisioning->provision($current);
+        });
+
+        return response()->json(['assigned' => $assigned]);
+    }
+
     public function snapshot(Request $request, CallQueue $queue, \App\Services\PBX\QueueSnapshot $snapshot): JsonResponse
     {
         $this->tenantId($request, $queue);

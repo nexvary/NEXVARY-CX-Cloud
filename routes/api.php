@@ -156,6 +156,18 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::get('/{record}/media', [CallRecordController::class, 'recordingMedia'])->whereUuid('record')->name('media');
     });
 
+    Route::prefix('queues')->name('queues.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Queues->ability(), 'nexvary.admin', 'throttle:40,1,mobile-queues:',
+    ])->group(function () {
+        $queues = \App\Http\Controllers\PBX\CallQueueController::class;
+        Route::get('/', [$queues, 'mobile'])->name('index');
+        Route::get('/{queue}/snapshot', [$queues, 'snapshot'])->whereUuid('queue')->name('snapshot');
+        Route::patch('/{queue}/agents/{agent}', [$queues, 'setAgentAvailability'])
+            ->whereUuid(['queue', 'agent'])->middleware('throttle:12,1,mobile-agent:')->name('availability');
+        Route::put('/{queue}/members/{agent}', [$queues, 'membership'])
+            ->whereUuid(['queue', 'agent'])->middleware('throttle:12,1,mobile-member:')->name('membership');
+    });
+
     Route::prefix('voicemail')->name('voicemail.')->middleware([
         RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Voicemail->ability(), 'nexvary.admin', 'throttle:45,1,mobile-voicemail:',
     ])->group(function () {
