@@ -17,7 +17,7 @@ const val HOME = "https://cx.erthi.org"
 @Serializable data class Line(val id: String, val number: String, val name: String, val online: Boolean? = null, val latest: Long? = null)
 @Serializable class Directory(val lines: List<Line>)
 @Serializable data class Target(val number: String, val mode: String, val flexible: Boolean? = null)
-@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null)
+@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null, val estimate: String? = null)
 
 internal fun Preview.checkedDial(request: Target): String? {
     if (target != request.number) return null

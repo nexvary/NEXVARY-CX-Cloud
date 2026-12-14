@@ -44,8 +44,8 @@ private data class Request(val target: Target, val video: Boolean, val privateId
 fun callControl(model: PhoneModel, me: Account): StartCall {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<Request?>(null) }
-    var review by remember { mutableStateOf<Request?>(null) }
+    var pending by remember(me) { mutableStateOf<Request?>(null) }
+    var review by remember(me) { mutableStateOf<Request?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val ar = Arabic.current
     fun message(arabic: String, english: String) = if (ar) arabic else english
@@ -64,7 +64,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
                     state.inCall -> error = message("هناك مكالمة جارية.", "A call is already in progress.")
                     dial == null -> error = message("رقم الاتصال لا يطابق الرقم الذي أدخلته.", "Dialed destination mismatch.")
                     external && req.quote == null -> review = req.copy(quote = preview)
-                    external && req.quote != preview -> error = message("تغيّر المسار. راجع الاتصال مجددًا.", "Route changed. Review the call again.")
+                    external && req.quote != preview -> error = message("تغيّر المسار أو السعر. راجع الاتصال مجددًا.", "Route or price changed. Review the call again.")
                     !external && model.lines.none { it.number == preview.target && it.id == preview.id } ->
                         error = message("تغيّر دليل الخطوط. حدّث الدليل.", "Refresh the directory.")
                     else -> model.engine.callPeer(dial, req.video, req.privateId)
@@ -95,7 +95,9 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     review?.let { req ->
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
             text = { Text(tr("من الخط ","From ") + me.number + "\n" + tr("البوابة المتوقعة ","Expected gateway ") +
-                req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" + tr("قد تُحتسب رسوم.","Charges may apply.")) },
+                req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
+                (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: "") +
+                tr("قد تُحتسب رسوم.","Charges may apply.")) },
             confirmButton = { Button({ review = null; run(req) }) { Text(tr("اتصال","Call")) } },
             dismissButton = { TextButton({ review = null }) { Text(tr("إلغاء","Cancel")) } })
     }

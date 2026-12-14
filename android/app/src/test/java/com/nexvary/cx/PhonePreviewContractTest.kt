@@ -26,6 +26,10 @@ class PhonePreviewContractTest {
         assertNull(quote.checkedDial(target.copy(flexible = false)))
         assertNull(quote.copy(dial = "+12025550124").checkedDial(target))
         assertNull(quote.copy(dial = "2025550123").checkedDial(target))
+        val priced = quote.copy(estimate = "0.063000 GBP")
+        assertNotEquals(priced, priced.copy(estimate = "0.070000 GBP"))
+        assertNotEquals(priced, quote)
+        assertEquals(quote.dial, priced.checkedDial(target))
         assertNotEquals(quote, quote.copy(route = "two"))
     }
 
