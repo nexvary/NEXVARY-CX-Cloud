@@ -10,6 +10,7 @@ new=$base/app/database/migrations
 mkdir -p "$old" "$new"
 cp database/migrations/*.php "$new/"
 cp "$new"/*.php "$old/"
+rm "$old"/2026_12_14_160000_create_recording_controls.php
 rm "$old"/2026_12_12_230000* "$old"/2026_12_13_*
 sed -n '/^old="\$app\/database\/migrations"/,/^stage=\$(mktemp/{ /^stage=/!p; }' installer/native-panel-apply.sh > "$work/guard"
 test -s "$work/guard"
@@ -19,7 +20,7 @@ check
 touch "$new/unknown.php"
 reject unreviewed
 rm "$new/unknown.php"
-for file in "$new"/2026_12_1[23]*; do
+for file in "$new"/2026_12_1[23]* "$new"/2026_12_14_160000_create_recording_controls.php; do
   mv "$file" "$work/saved"
   reject missing
   echo changed > "$file"

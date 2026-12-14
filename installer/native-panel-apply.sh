@@ -36,6 +36,7 @@ for file in "$old"/*.php; do
   cmp -s "$file" "$new/${file##*/}"
 done
 declare -A reviewed=(
+  [2026_12_14_160000_create_recording_controls.php]=79d31fe06421af6728c4bbbde972c4874f1a3032c58ea523ae2fde779e99cf67
   [2026_12_12_180000_create_mfa_devices.php]=88c1b879032843a232c84977bca5961014f2642992fd590f0ee0763e4f4792ce
   [2026_12_12_210000_add_fax_destination.php]=0fa5b11c7f2930ffc9f568261fe3d910077459fe26e32ce9944194a29962f6e1
   [2026_12_12_220000_add_fax_mail_options.php]=dc4bee70dfeadb037f3895222ecc339019c98e10709d0dba468b44c9418ec704
