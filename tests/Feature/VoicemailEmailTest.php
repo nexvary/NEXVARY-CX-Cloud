@@ -134,7 +134,9 @@ it('binds future WAV attachments to separate mailbox consent and a verified reci
         $xml = '<voicemail>'.str_replace('/private/synthetic/notice.wav', $path, $entries).'</voicemail>';
         $this->mock(FreeSwitchService::class)->shouldReceive('api')->with('vm_list '.$this->identity.' xml')->twice()->andReturn($xml);
         $this->travel(3)->seconds();
-        expect($mail->dispatch()['sent'])->toBe(1);
+        // Resolve after binding the synthetic switch so this worker cannot use the actual ESL client.
+        $worker = new \App\Services\PBX\VoicemailEmail(new \App\Services\PBX\VoicemailMailbox(app(FreeSwitchService::class)));
+        expect($worker->dispatch())->toBe(['sent' => 1, 'failed' => 0, 'unavailable' => 0]);
         $message = Mail::getSymfonyTransport()->messages()->sole()->getOriginalMessage();
         expect($message->getAttachments())->toHaveCount(1)
             ->and($message->getAttachments()[0]->getBody())->toBe($wav);
