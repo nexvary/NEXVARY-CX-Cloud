@@ -496,3 +496,7 @@ F. Android Billing
 لا تفترض أن الخادم الحي تمت ترقيته إلى 11 دون التحقق.
 
 نفذ اختبار استعادة نسخة احتياطية واختبار الرجوع عند فشل التحديث.
+
+## Stabilization decision after 2a35da0
+
+All clauses above remain binding. [Current evidence and per-ID decisions](MASTER-CLOSURE-REGISTER.md) supersede the opening snapshot as a progress report. G43 through G47 are deferred by owner. Any reactivation needs a separate decision. Historical success does not close them. [Tests](PHASE-12-TEST-RESULTS.md), [gaps](PHASE-12-GAP-ANALYSIS.md), [performance](PHASE-12-PERFORMANCE.md), [release gates](PHASE-12-RELEASE-READINESS.md).
