@@ -149,7 +149,7 @@ it('serves WAV media only to the owning tenant administrator and rejects a linke
     $path = "{$root}/{$tenant->id}/{$uuid}.wav";
     $files = Illuminate\Support\Facades\File::class;
     $files::ensureDirectoryExists(dirname($path), 0700);
-    file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+    file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
     config(['nexvary.freeswitch.recordings_dir' => $root]);
     $record = CallRecord::create([
         'tenant_id' => $tenant->id, 'uuid' => $uuid, 'recording_path' => $path, 'direction' => 'outbound',

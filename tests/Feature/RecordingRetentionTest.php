@@ -28,7 +28,7 @@ beforeEach(function () {
         $directory = "{$this->root}/{$tenant->id}";
         File::ensureDirectoryExists($directory, 0700);
         $path = "{$directory}/{$uuid}.wav";
-        file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+        file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
 
         return CallRecord::create([
             'tenant_id' => $tenant->id,
@@ -57,7 +57,7 @@ it('applies tenant retention before file cleanup and keeps an idempotent audit e
     $this->get(route('call_center.recordings.media', $expired))->assertNotFound();
     $this->get(route('call_center.recordings.media', $recent))->assertOk();
     $this->get(route('call_center.recordings.media', $recent), ['Range' => 'bytes=0-3'])
-        ->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-3/12');
+        ->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-3/48');
     expect(File::exists($expired->recording_path))->toBeTrue();
 
     $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();

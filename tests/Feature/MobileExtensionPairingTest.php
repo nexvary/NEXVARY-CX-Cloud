@@ -411,7 +411,7 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         $directory = "{$root}/{$tenantId}";
         \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
         $path = "{$directory}/{$uuid}.wav";
-        file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+        file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
 
         return \App\Models\CallRecord::create([
             'tenant_id' => $tenantId, 'uuid' => $uuid, 'recording_path' => $path, 'direction' => 'internal',
@@ -438,7 +438,7 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
             ->assertJsonPath('data.0.id', $local->id)->assertJsonMissingPath('data.0.recording_path');
         auth()->forgetGuards();
         $this->get($endpoint.'/'.$local->id.'/media', ['Range' => 'bytes=0-3'])->assertStatus(206)
-            ->assertHeader('Content-Range', 'bytes 0-3/12')->assertHeader('Cache-Control', 'no-store, private');
+            ->assertHeader('Content-Range', 'bytes 0-3/48')->assertHeader('Cache-Control', 'no-store, private');
         auth()->forgetGuards();
         $this->get($endpoint.'/'.$expired->id.'/media')->assertNotFound();
         auth()->forgetGuards();
