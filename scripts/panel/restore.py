@@ -32,6 +32,46 @@ def inventory(db):
     return tables, selected, rows.stdout
 
 
+def failure_checks(shadow, expected):
+    # Only an independently restored DB may be made unavailable.
+    require(re.fullmatch('restore_[0-9a-f]{32}', shadow))
+    pg('psql', '-XAtqc', f'ALTER DATABASE {shadow} ALLOW_CONNECTIONS false', 'postgres')
+    try:
+        try:
+            pg('psql', '-XAtqc', 'SELECT 1', shadow, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as exc:
+            require(exc.returncode == 2)
+        else:
+            raise RuntimeError('Shadow database still accepted connections')
+    finally:
+        pg('psql', '-XAtqc', f'ALTER DATABASE {shadow} ALLOW_CONNECTIONS true', 'postgres')
+    require(inventory(shadow) == expected)
+    print('PASS restored database refused connections and recovered unchanged')
+
+    # Never fill the VM root volume. Exhaust only this 64 KiB private filesystem.
+    with tempfile.TemporaryDirectory() as mount:
+        subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=64k,mode=0700,nodev,nosuid,noexec',
+                        'tmpfs', mount], check=True)
+        try:
+            partial = Path(mount) / 'broken.dump'
+            with partial.open('wb') as output:
+                try:
+                    pg('pg_dump', '-Fc', '-Z0', shadow, stdout=output, stderr=subprocess.PIPE)
+                except subprocess.CalledProcessError:
+                    require(os.statvfs(mount).f_bavail == 0)
+                else:
+                    raise RuntimeError('Expected a storage error')
+            try:
+                pg('pg_restore', '-f', '/dev/null', stdin=partial.open('rb'), stderr=subprocess.PIPE)
+            except subprocess.CalledProcessError:
+                print('PASS full tmpfs failed backup, incomplete archive rejected')
+            else:
+                raise RuntimeError('Truncated backup was readable')
+        finally:
+            subprocess.run(['umount', mount], check=True)
+    require(inventory(shadow) == expected)
+
+
 def main():
     require(socket.gethostname() == 'cx-isolated' and os.geteuid() == 0)
     require(Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes())
@@ -52,6 +92,7 @@ def main():
         try:
             pg('pg_restore', '-x', '--no-owner', '--exit-on-error', '-d', shadow, stdin=archive)
             require(inventory(shadow) == expected)
+            failure_checks(shadow, expected)
         finally:
             pg('dropdb', shadow)
     print('PASS PostgreSQL backup and isolated restore', len(expected[0]), 'tables, row checks', expected[1])
