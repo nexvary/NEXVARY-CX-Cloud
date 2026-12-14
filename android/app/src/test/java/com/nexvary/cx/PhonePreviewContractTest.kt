@@ -19,6 +19,20 @@ class PhonePreviewContractTest {
         }
     }
 
+    @Test fun rejectsAnySingleDigitSubstitutionAtEverySupportedLength() {
+        for (length in 7..15) {
+            val number = "+" + "120255501234567".take(length)
+            val target = Target(number, "external", true)
+            val quote = Preview(number, "Lab", "gateway", number, "route")
+            assertEquals(number, quote.checkedDial(target))
+            for (index in 1..length) {
+                val changed = number.replaceRange(index, index + 1, if (number[index] == '8') "9" else "8")
+                assertNull(quote.copy(dial = changed).checkedDial(target))
+                assertNull(quote.copy(target = changed).checkedDial(target))
+            }
+        }
+    }
+
     @Test fun permitsOnlyEquivalentInternationalRepresentations() {
         val target = Target("12025550123", "external", true)
         val quote = Preview(target.number, "Demo", "a", "+12025550123", "one")

@@ -13,3 +13,9 @@ The [register](MASTER-CLOSURE-REGISTER.md) covers 323 IDs and the 22 earlier req
 |Platform|Baseline web and switch evidence is scoped.|Exercise all CRUD and publish flows, SMTP and update center factors, backup, interrupted upgrade, post-reboot service health and restored tenant identities on the candidate.|
 
 No field pass from a mock or UI-only test. Historical V1 gates remain in ../ACCEPTANCE-BLOCKERS.md and ../V1_RELEASE_SCOPE.md.
+
+## Recovery follow-up
+
+The register retains initial cause codes. B is a provisional implementation backlog and does not prove that every related code path is absent. A through D are engineering work. G70 requires the original signing environment and an installed device check. The 18 field rows also include cases suitable for SIP labs. They are not a count of external blockers.
+
+Remaining risks include real distribution for all eight strategies, queue callback and SLA, recording hold races and storage quotas, SIP deposit and MWI, fax receiver page hashes through CX, multi-leg and time-based pricing, invoice taxation and PDF. The managed web fixtures require distinct PostgreSQL databases, FusionPBX mappings and live service sockets. Do not substitute the compatibility tests.

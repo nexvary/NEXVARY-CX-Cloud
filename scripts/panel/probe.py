@@ -156,7 +156,7 @@ print('panel_elapsed_seconds', int(time.monotonic() - start_panel), 'apply_with_
 if (panel / 'from').is_file():
     assert props(request('/settings/operations')[2])['update']['channel'] == 'development'
     assert retention('check') == snapshot
-    print('PASS tenant, 109/110, offline gateway, NAT/TLS, route, CDR, MFA, SMTP and fax rows preserved')
+    print('PASS tenant, 109/110, offline gateway, NAT/TLS, route, CDR, MFA, SMTP, fax, device token, balance, tariff, invoice, queue and synthetic storage WAVs preserved')
 assert marker.read_text().strip() == target
 if upgrade_eleven:
     assert (app / '.env').read_bytes() == original_env

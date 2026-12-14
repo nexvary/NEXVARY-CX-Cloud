@@ -83,13 +83,32 @@ if (($argv[1] ?? '') === 'seed') {
             'direction' => 'internal', 'caller_id_number' => '109', 'destination_number' => '110',
             'started_at' => now(), 'ended_at' => now(), 'billable' => false, 'rated' => true]);
         DB::table('pbx_fax_inboxes')->insert(['id' => Str::uuid(), 'tenant_id' => $tenant, 'name' => 'Lab fax', 'enabled' => false]);
+        $rate = (string) Str::uuid();
+        $account = (string) Str::uuid();
+        DB::table('rate_tables')->insert(['id' => $rate, 'name' => 'Lab tariff', 'currency' => 'USD']);
+        DB::table('rates')->insert(['id' => Str::uuid(), 'rate_table_id' => $rate, 'prefix' => '1202',
+            'rate_per_minute' => '0.012345', 'connection_fee' => '0.004321']);
+        DB::table('billing_accounts')->insert(['id' => $account, 'tenant_id' => $tenant, 'name' => 'Lab balance',
+            'type' => 'prepaid', 'balance' => '14.123456', 'currency' => 'USD', 'rate_table_id' => $rate]);
+        DB::table('invoices')->insert(['id' => Str::uuid(), 'billing_account_id' => $account,
+            'invoice_number' => 'LAB-11', 'period_from' => '2026-11-01', 'period_to' => '2026-11-30',
+            'subtotal' => '1.23', 'total' => '1.23', 'currency' => 'USD']);
+        DB::table('call_queues')->insert(['id' => Str::uuid(), 'tenant_id' => $tenant,
+            'name' => 'Lab queue', 'extension' => '7821', 'enabled' => false]);
+        // Keep no usable plaintext. A row comparison is distinct from an on-device sign-in.
+        DB::table('personal_access_tokens')->insert(['tokenable_type' => App\Models\User::class,
+            'tokenable_id' => DB::table('users')->orderBy('id')->value('id'),
+            'name' => 'device-lab-upgrade', 'token' => hash('sha256', random_bytes(32)),
+            'abilities' => json_encode(['mobile']), 'expires_at' => now()->addDay(), 'created_at' => now()]);
         App\Services\Mail\ManagedSmtp::store(['host' => 'smtp.invalid', 'port' => '465', 'encryption' => 'smtps',
             'username' => 'lab', 'smtp_password' => Str::random(32), 'from_address' => 'lab@example.invalid', 'from_name' => 'Lab']);
     });
 }
 if (($argv[1] ?? '') === 'check') {
     $schema = DB::getSchemaBuilder();
-    if (!$schema->hasColumns('recording_holds', ['tenant_id', 'record_id', 'held_by'])
+    if (!$schema->hasColumn('call_queues', 'wrap_up_seconds')
+        || (int) DB::table('call_queues')->where('extension', '7821')->sole()->wrap_up_seconds !== 5
+        || !$schema->hasColumns('recording_holds', ['tenant_id', 'record_id', 'held_by'])
         || !$schema->hasColumns('recording_access_events', ['actor_id', 'action', 'occurred_at'])
         || !$schema->hasColumns('phone_messages', ['sender_scope', 'recipient_scope', 'photo', 'nonce'])
         || !$schema->hasColumn('sms_messages', 'sender_id')
@@ -98,8 +117,25 @@ if (($argv[1] ?? '') === 'check') {
     }
 }
 $rows = [];
-foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 'call_records', 'pbx_fax_inboxes'] as $table) {
+foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 'call_records', 'pbx_fax_inboxes',
+    'billing_accounts', 'invoices', 'rate_tables', 'rates'] as $table) {
     $rows[$table] = DB::table($table)->orderBy('id')->get();
+}
+$rows['device'] = DB::table('personal_access_tokens')->where('name', 'device-lab-upgrade')->sole();
+$rows['queue'] = DB::table('call_queues')->where('extension', '7821')->sole(['id', 'tenant_id', 'name', 'extension', 'enabled']);
+foreach (['recording', 'voicemail'] as $kind) {
+    $path = storage_path('app/'.$kind.'-lab.wav');
+    if (($argv[1] ?? '') === 'seed') {
+        $sound = random_bytes(16000);
+        $wav = 'RIFF'.pack('V', 16036).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('V', 16000).$sound;
+        if (file_put_contents($path, $wav) !== strlen($wav)) {
+            throw new RuntimeException('Could not stage synthetic media.');
+        }
+    }
+    if (!is_file($path) || filesize($path) !== 16044 || !is_readable($path)) {
+        throw new RuntimeException('Missing synthetic media.');
+    }
+    $rows[$kind] = hash_file('sha256', $path);
 }
 $rows['auth'] = DB::table('users')->orderBy('id')->get(['id', 'password', 'mfa_enabled', 'mfa_secret']);
 $rows['mail'] = DB::table('organization_settings')->where('key', 'platform.smtp.encrypted.v1')->value('value');

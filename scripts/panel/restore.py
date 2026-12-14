@@ -23,7 +23,8 @@ def inventory(db):
     tables = pg('psql', '-XAtqc', query, db, stdout=subprocess.PIPE, text=True).stdout.splitlines()
     selected = sorted(set(tables).intersection({
         'tenants', 'users', 'extensions', 'outbound_routes', 'sip_profiles', 'pbx_fax_inboxes',
-        'billing_accounts', 'recording_holds', 'migrations', 'call_queues', 'voicemail_mailboxes'
+        'billing_accounts', 'invoices', 'rate_tables', 'rates', 'personal_access_tokens',
+        'trunks', 'call_records', 'organization_settings', 'recording_holds', 'migrations', 'call_queues', 'voicemail_mailboxes'
     }))
     require({'users', 'migrations'}.issubset(selected) and len(selected) >= 4)
     queries = [f"""SELECT count(*), md5(string_agg(d, '' ORDER BY d))

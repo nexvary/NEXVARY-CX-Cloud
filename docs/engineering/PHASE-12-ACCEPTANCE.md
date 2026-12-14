@@ -500,3 +500,18 @@ F. Android Billing
 ## Stabilization decision after 2a35da0
 
 All clauses above remain binding. [Current evidence and per-ID decisions](MASTER-CLOSURE-REGISTER.md) supersede the opening snapshot as a progress report. G43 through G47 are deferred by owner. Any reactivation needs a separate decision. Historical success does not close them. [Tests](PHASE-12-TEST-RESULTS.md), [gaps](PHASE-12-GAP-ANALYSIS.md), [performance](PHASE-12-PERFORMANCE.md), [release gates](PHASE-12-RELEASE-READINESS.md).
+
+## Recovery review against 99f4075
+
+|Decision|At intake|Reviewed|
+|---|---:|---:|
+|Verified|6|26|
+|Implemented not verified|33|27|
+|Partial|96|112|
+|Blocked|165|135|
+|Field test required|18|18|
+|Deferred by owner|5|5|
+
+Verification is 26/323 (8.05%) and 26/318 (8.18%). The implementation floor counts distinct verified and implemented-only rows. The intake summary of 41 does not reconcile with 6 + 33, so use the individual IDs. No additional integration or field credit is inferred. The 20 newly verified IDs include existing paths with new or reviewed evidence.
+
+The 22 legacy items remain separate. CX01-003/004 and CX07-009/014 overlap G41–42 and G58–70. CX07-003/011/016 and CX13-003/008 overlap G14–29 and B27–33. CX02-001/004/007/008, CX13-005 and CX04-006 overlap X1–15 and G34. CX12-005/006/014–018 overlap G1–13 and G38–39. Distribution notices still require artifact review.
