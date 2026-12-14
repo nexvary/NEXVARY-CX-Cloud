@@ -206,3 +206,69 @@ it('negotiates the international dial string without replacing the reviewed dest
     Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '12025550100']);
     $preview()->assertStatus(409);
 });
+
+it('previews the same international route as the local FreeSWITCH projection', function () {
+    ($this->login)($this->b);
+    $tenant = $this->tenant;
+    $gateway = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'EG lab', 'sip_host' => 'eg.invalid', 'enabled' => true]);
+    $route = OutboundRoute::create(['tenant_id' => $tenant->id, 'name' => 'EG digits', 'dial_pattern' => '^(2010[0-9]{8})$',
+        'trunk_prefix' => '+', 'priority' => 10, 'enabled' => true, 'trunk_id' => $gateway->id]);
+    $preview = fn ($number) => $this->postJson("$this->url/preview", ['mode' => 'external', 'number' => $number, 'flexible' => true]);
+    $expected = ['dial' => '201000000000', 'label' => $gateway->name, 'id' => $gateway->id, 'route' => $route->id];
+    $number = '+201000000000';
+    $quote = $preview($number)->assertOk()->assertExactJson($expected + ['target' => $number])->json();
+    $preview($expected['dial'])->assertOk()->assertExactJson($expected + ['target' => $expected['dial']]);
+    $preview($number)->assertExactJson($quote);
+    $dir = sys_get_temp_dir().'/phone-dialplan-'.Str::uuid();
+    \Illuminate\Support\Facades\File::makeDirectory($dir);
+    config(['nexvary.freeswitch.conf_dir' => $dir]);
+    $this->mock(FreeSwitchService::class)->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    try {
+        app(\App\Services\PBX\OutboundRouteProvisioningService::class)->reconcile($tenant->id, $tenant->sipDomain());
+        $xml = simplexml_load_file("$dir/dialplan/{$tenant->sipDomain()}/nexvary-outbound-routes.xml");
+        $condition = $xml->xpath("//extension[@name='nexvary-outbound-{$quote['route']}']/condition")[0];
+        expect(preg_match('/'.$condition['expression'].'/D', $quote['dial'], $groups))->toBe(1);
+        $bridge = (string) $condition->xpath("action[@application='bridge']")[0]['data'];
+        expect(str_replace('$1', $groups[1], $bridge))->toBe("sofia/gateway/nexvary-{$quote['id']}/$number");
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($dir);
+    }
+    $gateway->update(['enabled' => false]);
+    $preview($number)->assertNotFound();
+    $gateway->update(['enabled' => true]);
+    $foreign = Trunk::create(['tenant_id' => $this->other->tenant_id, 'name' => 'Other', 'sip_host' => 'other.invalid', 'enabled' => true]);
+    $route->update(['trunk_id' => $foreign->id]);
+    $preview($number)->assertNotFound()->assertJsonMissing(['label' => 'Other']);
+});
+
+it('honours translations and refuses altered destinations, freezes, queues and blocked callers', function () {
+    ($this->login)($this->b);
+    $id = $this->tenant->id;
+    $gateway = Trunk::create(['tenant_id' => $id, 'name' => 'Test', 'sip_host' => 'test.invalid', 'enabled' => true]);
+    OutboundRoute::create(['tenant_id' => $id, 'name' => 'Digits', 'dial_pattern' => '^2010[0-9]{8}$',
+        'enabled' => true, 'trunk_id' => $gateway->id]);
+    $number = '+201000000000';
+    $preview = fn () => $this->postJson("$this->url/preview", ['mode' => 'external', 'number' => $number, 'flexible' => true]);
+    $translation = \App\Models\NumberTranslation::create(['tenant_id' => $id, 'name' => 'Strip plus', 'enabled' => true,
+        'direction' => 'outbound', 'pattern' => '^\+(2010[0-9]{8})$', 'replace' => '$1']);
+    $preview()->assertOk()->assertJsonPath('dial', $number)->assertJsonPath('id', $gateway->id);
+    $translation->update(['add_prefix' => '9']);
+    $preview()->assertForbidden();
+    $translation->update(['enabled' => false]);
+    $freeze = \App\Models\CallFreeze::create(['tenant_id' => $id, 'scope' => 'gateway', 'trunk_id' => $gateway->id,
+        'reason' => 'Test', 'activated_by' => Str::uuid(), 'activated_at' => now(), 'active' => true]);
+    $preview()->assertForbidden();
+    $freeze->update(['scope' => 'tenant', 'trunk_id' => null]);
+    $preview()->assertForbidden();
+    $freeze->update(['active' => false]);
+    foreach ([['denied_prefixes' => ['2010']], ['allowed_prefixes' => ['44']]] as $policy) {
+        $this->tenant->update(['settings' => ['outbound_policy' => $policy]]);
+        $preview()->assertForbidden();
+    }
+    $this->tenant->update(['settings' => []]);
+    \App\Models\CallQueue::create(['tenant_id' => $id, 'name' => 'Queue', 'extension' => '201000000000']);
+    $preview()->assertStatus(409);
+    $this->mock(\App\Services\Billing\OutboundBillingLimits::class)->shouldReceive('forTenant')
+        ->once()->with($id)->andReturn(['blocked' => ['110']]);
+    $preview()->assertForbidden();
+});

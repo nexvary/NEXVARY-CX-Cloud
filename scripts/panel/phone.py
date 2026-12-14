@@ -63,6 +63,13 @@ try:
     assert all('sip_password' not in line for line in lines)
     assert api('preview', a['token'], {'number': '110', 'mode': 'internal'})['id'] == b['id']
     api('preview', a['token'], {'number': '110', 'mode': 'external'}, expected=422)
+    target = {'number': '+201000000000', 'mode': 'external'}
+    api('preview', b['token'], target, expected=404)
+    quote = {'target': target['number'], 'dial': '201000000000', 'route': fixture['route'],
+             'id': fixture['gateway'], 'label': 'Preview lab'}
+    for _ in range(2):
+        assert api('preview', b['token'], dict(target, flexible=True)) == quote
+    print('PASS external preview and confirmation for numeric route with unchanged international target')
     payload = {'text': 'اختبار داخلي', 'nonce': str(uuid.uuid4()), 'photo': fixture['photo']}
     sent = api('chat/' + b['id'], a['token'], payload)
     assert sent == api('chat/' + b['id'], a['token'], payload)

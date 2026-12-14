@@ -28,6 +28,13 @@ if (($argv[1] ?? '') === 'phone') {
                 throw new RuntimeException('Synthetic extension unavailable.');
             }
         }
+        // HTTP preview only. No SIP registration or call leaves this guest.
+        $data['gateway'] = (string) Str::uuid();
+        $data['route'] = (string) Str::uuid();
+        DB::table('trunks')->insert(['id' => $data['gateway'], 'tenant_id' => $tenant->id, 'name' => 'Preview lab',
+            'sip_host' => 'preview.invalid', 'enabled' => true, 'register' => false]);
+        DB::table('outbound_routes')->insert(['id' => $data['route'], 'tenant_id' => $tenant->id, 'name' => 'International lab',
+            'dial_pattern' => '^(2010[0-9]{8})$', 'trunk_prefix' => '+', 'trunk_id' => $data['gateway'], 'enabled' => true]);
         return $data;
     });
     ob_start();

@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\CallFreeze;
+use App\Models\CallQueue;
 use App\Models\Extension;
+use App\Models\NumberTranslation;
 use App\Models\OutboundRoute;
+use App\Models\RingGroup;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Models\User;
 use App\Services\Billing\OutboundBillingLimits;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\NumberTranslationService;
 use App\Services\PBX\OutboundAdmission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -197,32 +201,37 @@ final class PhoneController
 
             return $this->reply(['target' => $number, 'label' => $peer->description ?? '', 'id' => $peer->id]);
         }
-        abort_unless(preg_match('/^\+[1-9][0-9]{6,14}$/D', $number), 422);
-        abort_if($this->lines($tenant)->where('number', $number)->exists(), 409);
+        $flexible = $request->json('flexible') === true;
+        abort_unless(preg_match('/^\+?[1-9][0-9]{6,14}$/D', $number)
+            && ($flexible || str_starts_with($number, '+')), 422);
         $freeze = CallFreeze::active()->where('tenant_id', $tenant->id)->get();
         abort_if($freeze->contains('scope', 'tenant')
             || in_array($me->number, $limits->forTenant($tenant->id)['blocked'] ?? [], true), 403);
         $policy = $tenant->settings[OutboundAdmission::POLICY] ?? [];
-        $digits = substr($number, 1);
+        $digits = ltrim($number, '+');
         abort_if(Str::startsWith($digits, $policy['denied_prefixes'] ?? [])
             || (! empty($policy['allowed_prefixes']) && ! Str::startsWith($digits, $policy['allowed_prefixes'])), 403);
         $routes = OutboundRoute::forTenant($tenant->id)->where('enabled', true)->orderBy('priority')->orderBy('id')->get();
-        // A legacy client always dials the original target. Only negotiate another
-        // representation with clients that recheck and use the approved dial string.
-        $flexible = $request->input('flexible') === true;
-        foreach ($flexible ? [$number, $digits] : [$number] as $dial) {
-            if ($dial !== $number) {
-                abort_if(Extension::forTenant($tenant->id)->where('number', $dial)->exists()
-                    || \App\Models\RingGroup::forTenant($tenant->id)->where('extension', $dial)->exists(), 409);
-            }
+        $translations = NumberTranslation::forTenant($tenant->id)->where('enabled', true)
+            ->whereIn('direction', ['outbound', 'both'])->orderBy('priority')->orderBy('id')->get();
+        // Keep E.164 first even for numeric input. A denial on that route must
+        // never be retried on a less restrictive route. Older clients dial target.
+        $representations = ['+'.$digits, $digits];
+        foreach ($flexible ? $representations : [$number] as $dial) {
+            $destination = $this->outboundDestination($dial, $translations);
+            abort_unless(in_array($destination, $representations, true), 403);
+            $local = array_unique([$dial, $destination]);
+            abort_if(Extension::forTenant($tenant->id)->whereIn('number', $local)->exists()
+                || RingGroup::forTenant($tenant->id)->whereIn('extension', $local)->exists()
+                || CallQueue::forTenant($tenant->id)->whereIn('extension', $local)->exists(), 409);
             foreach ($routes as $route) {
-                $match = @preg_match('/(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=100)\A(?:'.$route->dial_pattern.')\z/D', $dial, $parts, PREG_UNMATCHED_AS_NULL);
+                $match = @preg_match('/(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=100)\A(?:'.$route->dial_pattern.')\z/D', $destination, $parts, PREG_UNMATCHED_AS_NULL);
                 if ($match === 0) {
                     continue;
                 }
                 abort_unless($match === 1 && $route->trunk_id
                     && ! $freeze->where('scope', 'gateway')->contains('trunk_id', $route->trunk_id)
-                    && in_array(($route->trunk_prefix ?? '').(array_key_exists(1, $parts) ? $parts[1] : $dial), [$digits, $number], true), 403);
+                    && in_array(($route->trunk_prefix ?? '').(array_key_exists(1, $parts) ? $parts[1] : $destination), $representations, true), 403);
                 if ($route->allowed_roles) {
                     $user = User::where('tenant_id', $tenant->id)->whereKey($me->user_id)
                         ->where('active', true)->whereNull('deleted_at')->first();
@@ -236,6 +245,32 @@ final class PhoneController
             }
         }
         abort(404);
+    }
+
+    // The local dialplan applies the first outbound translation once, before
+    // selecting a gateway. The SIP request must still use the pre-transfer dial.
+    private function outboundDestination(string $dial, iterable $translations): string
+    {
+        foreach ($translations as $rule) {
+            $pattern = NumberTranslationService::dialPattern($rule->pattern);
+            abort_if($pattern === null, 403);
+            $matched = @preg_match('~'.$pattern.'~', $dial, $groups);
+            if ($matched === 0) {
+                continue;
+            }
+            abort_unless($matched === 1 && preg_match(NumberTranslationService::REPLACEMENT_PATTERN, $rule->replace)
+                && preg_match(NumberTranslationService::PREFIX_PATTERN, $rule->strip_prefix ?? '')
+                && preg_match(NumberTranslationService::PREFIX_PATTERN, $rule->add_prefix ?? ''), 403);
+            $value = preg_replace_callback('/\$([0-9])/', static fn ($m) => $groups[$m[1]] ?? '', $rule->replace);
+            $strip = $rule->strip_prefix ?? '';
+            if ($strip !== '' && str_starts_with($value, $strip)) {
+                $value = substr($value, strlen($strip));
+            }
+
+            return ($rule->add_prefix ?? '').$value;
+        }
+
+        return $dial;
     }
 
     private function participants(Request $request, string $peer): array
