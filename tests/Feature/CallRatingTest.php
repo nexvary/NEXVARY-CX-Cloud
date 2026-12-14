@@ -146,6 +146,12 @@ it('aggregates posted call usage by account, destination and currency for the se
     }
     $this->get('/billing/reports?from=2026-11-30&to=2026-11-30')->assertInertia(fn ($page) => $page
         ->where('summary.0.previous', '0.004940')->where('summary.0.amount', '0.002470'));
+    $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1125']);
+    $gateway = \App\Models\Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Lab only', 'sip_host' => 'example.test',
+        'auth_mode' => 'ip', 'enabled' => true]);
+    DB::table('call_records')->where('tenant_id', $tenant->id)->update(['extension_id' => $extension->id, 'trunk_id' => $gateway->id]);
+    $this->get($url.'&group=extension')->assertInertia(fn ($page) => $page->where('usage.data.0.destination', '1125'));
+    $this->get($url.'&group=gateway')->assertInertia(fn ($page) => $page->where('usage.data.0.destination', 'Lab only'));
     $this->get($url.'&group=invalid')->assertSessionHasErrors('group');
     $this->get('/billing/reports?from=2026-11-28&to=2026-11-28')->assertInertia(fn ($page) => $page->has('usage.data', 0));
     $this->get('/billing/reports?from=2026-11-30&to=2026-11-29')->assertSessionHasErrors('to');
