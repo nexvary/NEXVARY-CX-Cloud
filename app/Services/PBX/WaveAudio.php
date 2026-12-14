@@ -47,6 +47,10 @@ final class WaveAudio
                         }
                         $silence = $fmt['bits'] === 8 ? "\x80" : "\0";
                     } elseif (in_array($fmt['codec'], [6, 7], true)) {
+                        if ($fmt['bits'] !== 8 || $alignment !== $fmt['channels']
+                            || $fmt['bytes'] !== $alignment * $fmt['rate']) {
+                            return false;
+                        }
                         $silence = $fmt['codec'] === 6 ? "\xd5\x55" : "\xff\x7f";
                     }
                 } elseif (substr($chunk, 0, 4) === 'data') {

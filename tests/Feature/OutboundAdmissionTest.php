@@ -52,6 +52,9 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
         ->and((string) $local->reserved_amount)->toBe('0.350000');
     expect(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->count())->toBe(1);
 
+    // Reprice the prefix after admission. Settlement must use the reserved tariff.
+    $rate->rates()->where('prefix', '99')->update(['rate_per_minute' => '8.00', 'connection_fee' => '2.00']);
+    expect(app(RatingEngine::class)->firstMinute($first->fresh(), '+9911'))->toBe('10.000000 USD');
     $cdrSecret = Str::random(48);
     $start = now()->subMinute()->timestamp;
     $end = $start + 60;
@@ -92,6 +95,9 @@ XML;
 
     $deliver()->assertOk();
     $deliver()->assertOk();
+    $charge = DB::table('call_charges')->where('billing_account_id', $accountId)->sole();
+    expect((string) $charge->amount)->toBe('0.350000')
+        ->and((int) $charge->billable_seconds)->toBe(60);
     expect(DB::table('call_records')->where('uuid', $uuid)->count())->toBe(1)
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()

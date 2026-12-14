@@ -789,11 +789,16 @@ it('keeps a trusted device independent of QR lifetime and revokes it immediately
     $token = \Laravel\Sanctum\PersonalAccessToken::findToken($secret);
     expect($token->expires_at->timestamp)->toBe(now()->timestamp + 720 * 3600);
     $this->travel(2)->hours();
-    auth()->forgetGuards();
-    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertOk();
+    $paths = ['devices', 'extensions', 'trunks', 'queues', 'fax', 'fax/jobs', 'recordings', 'voicemail', 'billing/accounts'];
+    foreach ($paths as $path) {
+        auth()->forgetGuards();
+        $this->withToken($secret)->getJson('/api/mobile/v1/'.$path)->assertOk();
+    }
     $token->delete();
-    auth()->forgetGuards();
-    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertUnauthorized();
+    foreach ($paths as $path) {
+        auth()->forgetGuards();
+        $this->withToken($secret)->getJson('/api/mobile/v1/'.$path)->assertUnauthorized();
+    }
 });
 
 it('projects only the chosen active organization for an owner console request', function () {

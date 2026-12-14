@@ -205,8 +205,15 @@ class FaxOutbox
         $delivered = $result === '1' && $pages === $job->pages;
         // A partial transfer may already have printed pages, even on an internal endpoint.
         $failure = $result === '0' && $pages === 0 ? 'failed' : 'uncertain';
+        // A zero-page failure cannot disprove earlier evidence of partial delivery.
+        // Recheck the state atomically so racing reports cannot reopen a retry.
+        $states = match (true) {
+            $delivered => ['dispatching', 'submitted', 'uncertain', 'failed'],
+            $failure === 'failed' => ['dispatching', 'submitted'],
+            default => ['dispatching', 'submitted', 'failed'],
+        };
         PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('call_uuid', $job->call_uuid)
-            ->whereIn('state', ['dispatching', 'submitted', 'uncertain'])
+            ->whereIn('state', $states)
             ->update(['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished), 'updated_at' => now()]);
     }
 
