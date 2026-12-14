@@ -108,7 +108,7 @@ it('keeps the same delivery claim when the transport fails and accepts opt-out w
     $this->artisan('nexvary:pbx:dispatch-voicemail-email')->expectsOutputToContain('0 sent')->assertSuccessful();
 });
 
-it('binds future WAV attachments to separate mailbox consent and a verified recipient', function () {
+it('binds future WAV attachments to separate mailbox consent and a verified recipient', function (bool $smtp) {
     $this->freezeSecond();
     // The voicemail flag is a database default, absent on a newly inserted model.
     $this->box->refresh();
@@ -118,6 +118,7 @@ it('binds future WAV attachments to separate mailbox consent and a verified reci
     config(['nexvary.freeswitch.voicemail_dir' => $root]);
     $directory = $root.'/'.$this->tenant->sipDomain().'/4351';
     mkdir($directory, 0700, true);
+    $receiver = null;
     try {
         $path = $directory.'/notice.wav';
         $wav = 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1);
@@ -134,15 +135,31 @@ it('binds future WAV attachments to separate mailbox consent and a verified reci
         $xml = '<voicemail>'.str_replace('/private/synthetic/notice.wav', $path, $entries).'</voicemail>';
         $this->mock(FreeSwitchService::class)->shouldReceive('api')->with('vm_list '.$this->identity.' xml')->twice()->andReturn($xml);
         $this->travel(3)->seconds();
+        if ($smtp) {
+            $receiver = new \Symfony\Component\Process\Process(['python3', base_path('tests/fixtures/voicemail_smtp.py')]);
+            $receiver->setTimeout(15)->start();
+            expect($receiver->waitUntil(fn ($type, $text) => $type === 'out' && str_contains($text, "\n")))->toBeTrue();
+            $port = (int) trim($receiver->getOutput());
+            expect($port)->toBeGreaterThan(1023);
+            config(['mail.default' => 'voicemail_loopback', 'mail.mailers.voicemail_loopback' => [
+                'transport' => 'smtp', 'scheme' => 'smtp', 'host' => '127.0.0.1', 'port' => $port, 'timeout' => 5,
+            ]]);
+        }
         // Resolve after binding the synthetic switch so this worker cannot use the actual ESL client.
         $worker = new \App\Services\PBX\VoicemailEmail(new \App\Services\PBX\VoicemailMailbox(app(FreeSwitchService::class)));
         expect($worker->dispatch())->toBe(['sent' => 1, 'failed' => 0, 'unavailable' => 0]);
-        $message = Mail::getSymfonyTransport()->messages()->sole()->getOriginalMessage();
-        expect($message->getAttachments())->toHaveCount(1)
-            ->and($message->getAttachments()[0]->getBody())->toBe($wav);
+        if ($smtp) {
+            expect($receiver->wait())->toBe(0);
+            expect(trim($receiver->getOutput()))->toEndWith(hash('sha256', $wav));
+        } else {
+            $message = Mail::getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+            expect($message->getAttachments())->toHaveCount(1)
+                ->and($message->getAttachments()[0]->getBody())->toBe($wav);
+        }
         $this->patch($this->target, ['enabled' => true, 'attach' => false])->assertRedirect();
         expect($mail->attaches($this->tenant, $this->box, $this->user))->toBeFalse();
     } finally {
+        $receiver?->stop(1);
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }
-});
+})->with(['in-memory' => [false], 'loopback SMTP' => [true]]);

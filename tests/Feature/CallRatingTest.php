@@ -60,7 +60,21 @@ it('posts a single precise charge for a finalized answered tenant call', functio
         $row = "{$call->uuid},7,GBP,0.001000\n";
         file_put_contents($path, $header.$row);
         $this->artisan('nexvary:billing:reconcile', $params)
-            ->expectsOutput('unassigned GBP wholesale=0.001000 retail=0.002470 gross=0.001470')->assertSuccessful();
+            ->expectsOutput('unassigned GBP wholesale=0.001000 retail=0.002470 gross=0.001470')
+            ->expectsOutput('unassigned margin_percent=59.5141')
+            ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
+            ->assertSuccessful();
+        file_put_contents($path, $header.str_replace('0.001000', '0.004940', $row));
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('account GBP wholesale=0.004940 retail=0.002470 gross=-0.002470 margin_percent=-100.0000')
+            ->assertSuccessful();
+        file_put_contents($path, $header);
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('matched=0 missing_provider=1 missing_local=0 mismatched=0')->assertFailed();
+        file_put_contents($path, $header.$row.Str::uuid().",7,GBP,0.100000\n");
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('matched=1 missing_provider=0 missing_local=1 mismatched=0')->assertFailed();
+        file_put_contents($path, $header.$row);
         $this->artisan('nexvary:billing:reconcile', ['tenant' => $foreign->id] + $params)->assertFailed();
         file_put_contents($path, $header.$row.$row);
         $this->artisan('nexvary:billing:reconcile', $params)->assertExitCode(2);

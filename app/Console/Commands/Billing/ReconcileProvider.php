@@ -13,6 +13,13 @@ final class ReconcileProvider extends Command
 
     protected $description = 'Compare one account and UTC start day with provider UUID, answered seconds and wholesale amounts';
 
+    // Gross margin as a percentage of revenue, truncated to four decimal places.
+    private function margin(string $cost, string $revenue): string
+    {
+        return bccomp($revenue, '0', 6) === 0 ? 'n/a'
+            : bcdiv(bcmul(bcsub($revenue, $cost, 6), '100', 6), $revenue, 4);
+    }
+
     public function handle(): int
     {
         $tenant = $this->argument('tenant');
@@ -82,9 +89,16 @@ final class ReconcileProvider extends Command
         if ($missing || $different || $rows || !$count) {
             return self::FAILURE;
         }
+        $purchases = $sales = '0.000000';
+        ksort($groups);
         foreach ($groups as $gateway => [$buy, $sell]) {
+            $purchases = bcadd($purchases, $buy, 6);
+            $sales = bcadd($sales, $sell, 6);
             $this->line("$gateway {$owner->currency} wholesale=$buy retail=$sell gross=".bcsub($sell, $buy, 6));
+            $this->line("$gateway margin_percent=".$this->margin($buy, $sell));
         }
+        $this->line("account {$owner->currency} wholesale=$purchases retail=$sales gross=".bcsub($sales, $purchases, 6)
+            .' margin_percent='.$this->margin($purchases, $sales));
 
         return self::SUCCESS;
     }

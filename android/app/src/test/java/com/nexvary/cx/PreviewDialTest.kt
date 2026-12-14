@@ -13,6 +13,12 @@ class PreviewDialTest {
         assertEquals("12025550100", quote.copy(dial = "12025550100").checkedDial(target))
     }
 
+    @Test fun rejectsIncompleteGatewayIdentity() {
+        assertNull(quote.copy(id = "").checkedDial(target))
+        assertNull(quote.copy(label = " ").checkedDial(target))
+        assertNull(quote.copy(route = " ").checkedDial(target))
+    }
+
     @Test fun rejectsRedirectsAndInternalCollisions() {
         for (dial in listOf("110", "+12025550101", "12025550100@invalid", ""))
             assertNull(quote.copy(dial = dial).checkedDial(target))

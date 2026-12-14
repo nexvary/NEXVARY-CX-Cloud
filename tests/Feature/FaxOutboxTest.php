@@ -290,8 +290,26 @@ it('holds conflicting fax reports in either order until complete delivery', func
 it('moves a scheduled mobile submission into the sending filter at its deadline in one tenant', function () {
     $this->freezeTime();
     $base = '/api/mobile/v1/fax/jobs';
-    $device = $this->admin->createToken('scheduled', ['mobile', 'mobile.fax.manage'])->plainTextToken;
-    $foreign = $this->other->createToken('other', ['mobile', 'mobile.fax.manage'])->plainTextToken;
+    $pair = function (User $user) {
+        $otp = new \PragmaRX\Google2FA\Google2FA();
+        $secret = $otp->generateSecretKey();
+        $user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make('synthetic-web-password'),
+            'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString($secret), 'mfa_enabled' => true])->save();
+        $pairing = $this->actingAs($user)->postJson('/settings/devices/pair/fax', [
+            'current_password' => 'synthetic-web-password', 'code' => $otp->getCurrentOtp($secret),
+        ])->assertOk();
+        $qr = json_decode($pairing->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+        auth('web')->logout();
+        auth()->forgetGuards();
+        $token = $this->withToken($qr)->postJson('/api/mobile/v1/pair/exchange', [
+            'device_name' => 'Scheduled fax', 'device_id' => (string) Str::uuid(),
+        ])->assertOk()->json('token');
+        auth()->forgetGuards();
+
+        return $token;
+    };
+    $device = $pair($this->admin);
+    $foreign = $pair($this->other);
     $submit = fn () => $this->withToken($device)->postJson($base, [
         'extension_id' => $this->extension->id, 'document' => ($this->pdf)(), 'delay' => 1,
     ]);

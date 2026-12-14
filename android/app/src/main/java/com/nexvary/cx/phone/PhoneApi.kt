@@ -24,6 +24,7 @@ internal fun Preview.checkedDial(request: Target): String? {
     val actual = dial ?: target
     if (request.mode == "internal") return actual.takeIf { it == target && validNumber(it, false) }
     if (request.mode != "external" || !validNumber(target, true)) return null
+    if (id.isBlank() || label.isBlank() || route?.isBlank() == true) return null
     val digits = target.removePrefix("+")
     return actual.takeIf { it == target || (request.flexible == true && (it == digits || it == "+$digits")) }
 }

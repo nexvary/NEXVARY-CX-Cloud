@@ -53,11 +53,11 @@ class CallFrameTest {
         field.performTextReplacement("+12025550123")
         review.performScrollTo().assertIsEnabled().performClick()
         field.performTextReplacement("+12025550123x4")
-        field.assertTextEquals("")
+        assertEquals("", field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
         review.assertIsNotEnabled()
         field.performTextReplacement("+123456789012345")
         rule.onNodeWithText("6").performScrollTo().performClick()
-        field.assertTextEquals("")
+        assertEquals("", field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
         review.assertIsNotEnabled()
         rule.runOnIdle { assertEquals(listOf("+12025550123"), reviews) }
     }
