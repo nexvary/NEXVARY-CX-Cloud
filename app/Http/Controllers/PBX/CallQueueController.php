@@ -30,6 +30,13 @@ class CallQueueController extends Controller
         ]);
     }
 
+    public function snapshot(Request $request, CallQueue $queue, \App\Services\PBX\QueueSnapshot $snapshot): JsonResponse
+    {
+        $this->tenantId($request, $queue);
+
+        return response()->json($snapshot->read($queue))->header('Cache-Control', 'private, no-store');
+    }
+
     public function create(Request $request): Response
     {
         return $this->form($request);

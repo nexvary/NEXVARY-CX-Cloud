@@ -18,6 +18,46 @@ interface Props {
   signedInAgentIds: string[];
 }
 
+type Snapshot = { waiting: number; active: number; longest_seconds: number };
+
+function QueueMonitor({ id }: { id: string }) {
+  const { i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  const [snapshot, setSnapshot] = useState<Snapshot | null>();
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      if (!document.hidden) {
+        try {
+          const response = await axios.get<Snapshot>('/pbx/queues/' + id + '/snapshot', {
+            signal: controller.signal, timeout: 5000, headers: { Accept: 'application/json' },
+          });
+          const row = response.data;
+          if (!controller.signal.aborted) setSnapshot([row.waiting, row.active, row.longest_seconds].every(Number.isInteger) ? row : null);
+        } catch {
+          if (!controller.signal.aborted) setSnapshot(null);
+        }
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(refresh, 6000);
+    }
+    void refresh();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [id]);
+  return (
+    <section className="nx-card p-4">
+      <h2 className="font-semibold">{ar ? 'حالة الطابور الآن' : 'Live queue'}</h2>
+      {snapshot ? <dl className="grid gap-3 sm:grid-cols-3 mt-3">
+        <div><dt>{ar ? 'بانتظار الإجابة' : 'Waiting'}</dt><dd>{snapshot.waiting}</dd></div>
+        <div><dt>{ar ? 'مكالمات نشطة' : 'Active calls'}</dt><dd>{snapshot.active}</dd></div>
+        <div><dt>{ar ? 'أطول انتظار بالثواني' : 'Longest wait (seconds)'}</dt><dd>{snapshot.longest_seconds}</dd></div>
+      </dl> : <p role="status">{snapshot === null
+        ? (ar ? 'تعذّر تحديث الحالة، ستتم إعادة المحاولة.' : 'Status unavailable. Retrying.')
+        : (ar ? 'جارٍ التحديث…' : 'Loading…')}</p>}
+    </section>
+  );
+}
+
 const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, assignedAgentIds, signedInAgentIds }) => {
   const { t } = useTranslation();
   const isEdit = Boolean(queue?.id);
@@ -70,6 +110,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
           </h1>
         </div>
 
+        {queue?.id && queue.enabled && queue.strategy.startsWith('managed-') && <QueueMonitor key={queue.id} id={queue.id} />}
         <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
           <fieldset disabled={readonly} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">

@@ -156,3 +156,26 @@ it('distinguishes native callcenter strategies from legacy FIFO settings', funct
     expect((new CallQueue(['strategy' => 'ring-all']))->usesManagedAgents())->toBeFalse()
         ->and(CallQueue::MANAGED['managed-fewest-calls'])->toBe('agent-with-fewest-calls');
 });
+
+it('returns only aggregate live counts and refuses malformed or foreign queue results', function () {
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $this->freezeTime();
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $other = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id])->assignRole('admin');
+    $queue = CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Lab', 'enabled' => true,
+        'strategy' => 'managed-round-robin']);
+    $url = route('pbx.queues.snapshot', $queue);
+    $name = "nexvary-q-{$queue->id}@{$tenant->sipDomain()}";
+    $header = "queue|uuid|cid_number|state|joined_epoch\n";
+    $row = fn ($state, $age) => $name.'|'.\Illuminate\Support\Str::uuid().'|12345|'.$state.'|'.(now()->timestamp - $age)."\n";
+    $body = $header.$row('Waiting', 5).$row('Trying', 20).$row('Answered', 80).$row('Abandoned', 55)."+OK\n";
+    $this->mock(\App\Services\PBX\FreeSwitchService::class)->shouldReceive('api')
+        ->with("callcenter_config queue list members {$name}")->times(4)
+        ->andReturn($body, str_replace($name, 'foreign', $body), '-ERR', '+OK');
+    $this->actingAs($other)->getJson($url)->assertNotFound();
+    $this->actingAs($admin)->getJson($url)->assertOk()->assertExactJson(['waiting' => 2, 'active' => 1, 'longest_seconds' => 20]);
+    $this->getJson($url)->assertStatus(503);
+    $this->getJson($url)->assertStatus(503);
+    $this->getJson($url)->assertOk()->assertExactJson(['waiting' => 0, 'active' => 0, 'longest_seconds' => 0]);
+});

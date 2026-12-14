@@ -217,6 +217,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::resource('ivr', IvrController::class);
 
         // Call Queues
+        Route::get('queues/{queue}/snapshot', [CallQueueController::class, 'snapshot'])
+            ->whereUuid('queue')->middleware('throttle:20,1')->name('queues.snapshot');
         Route::resource('queues', CallQueueController::class);
         Route::patch('queues/{queue}/agents/{agent}/availability', [CallQueueController::class, 'setAgentAvailability'])
             ->whereUuid('queue')->whereUuid('agent')->name('queues.agent-availability');
