@@ -20,6 +20,7 @@ import com.nexvary.cx.ui.server.RingGroupsScreen
 import com.nexvary.cx.ui.server.ServerScreen
 import com.nexvary.cx.ui.server.SipProfilesScreen
 import com.nexvary.cx.ui.server.SmsInboxScreen
+import com.nexvary.cx.ui.server.QueuesScreen
 import com.nexvary.cx.ui.server.VoicemailScreen
 
 sealed class Route(val path: String) {
@@ -35,6 +36,7 @@ sealed class Route(val path: String) {
     object Operator : Route("operator")
     object Recordings : Route("recordings")
     object SmsInbox : Route("sms_inbox")
+    object Queues : Route("queues")
     object Voicemail : Route("voicemail")
     object CallFlows : Route("call_flows")
     object Billing : Route("billing")
@@ -62,6 +64,7 @@ fun NavGraph() {
                     onOperator = { navController.navigate(Route.Operator.path) },
                     onRecordings = { navController.navigate(Route.Recordings.path) },
                     onSmsInbox = { navController.navigate(Route.SmsInbox.path) },
+                    onQueues = { navController.navigate(Route.Queues.path) },
                     onVoicemail = { navController.navigate(Route.Voicemail.path) },
                     onCallFlows = { navController.navigate(Route.CallFlows.path) },
                     onBilling = { navController.navigate(Route.Billing.path) },
@@ -94,6 +97,9 @@ fun NavGraph() {
             }
             composable(Route.SmsInbox.path) {
                 SmsInboxScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Route.Queues.path) {
+                QueuesScreen(onBack = { navController.popBackStack() })
             }
             composable(Route.Voicemail.path) {
                 VoicemailScreen(onBack = { navController.popBackStack() })
