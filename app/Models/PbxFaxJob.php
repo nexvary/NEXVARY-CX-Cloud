@@ -16,6 +16,6 @@ class PbxFaxJob extends Model
 
     protected function casts(): array
     {
-        return ['pages' => 'integer', 'finished_at' => 'datetime'];
+        return ['available_at' => 'datetime', 'pages' => 'integer', 'finished_at' => 'datetime'];
     }
 }

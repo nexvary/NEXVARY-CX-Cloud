@@ -39,12 +39,12 @@ class FaxOutboxController extends Controller
         $jobs = PbxFaxJob::forTenant($tenant->id)
             ->when($reference, fn ($query) => $query->where(fn ($match) => $match->where('id', $reference)->orWhere('call_uuid', $reference)))
             ->when($state, fn ($query) => $query->where('state', $state))->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate(30, ['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'actor_id', 'fax_trunk_id', 'call_uuid'])->withQueryString();
+            ->paginate(30, ['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at', 'actor_id', 'fax_trunk_id', 'call_uuid'])->withQueryString();
         $names = \App\Models\User::where('tenant_id', $tenant->id)->whereIn('id', $jobs->pluck('actor_id'))->pluck('name', 'id');
         $gateways = \App\Models\Trunk::forTenant($tenant->id)->whereIn('id', $jobs->pluck('fax_trunk_id'))->pluck('name', 'id');
         $records = \Illuminate\Support\Facades\DB::table('call_records')->where('tenant_id', $tenant->id)
             ->whereIn('uuid', $jobs->pluck('call_uuid'))->pluck('uuid')->flip();
-        $jobs->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'finished_at']) + [
+        $jobs->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at']) + [
             'actor' => $names[$job->actor_id] ?? ($request->user()->id === $job->actor_id ? $request->user()->name : null),
             'gateway' => $gateways[$job->fax_trunk_id] ?? null,
             'call' => isset($records[$job->call_uuid]) ? $job->call_uuid : null,
@@ -59,6 +59,7 @@ class FaxOutboxController extends Controller
         $data = $request->validate([
             'extension_id' => ['required', 'uuid'],
             'external' => ['sometimes', 'boolean'],
+            'delay' => ['nullable', 'integer', 'between:0,43200'],
             'report' => ['sometimes', 'boolean'],
             'destination' => ['required_if:external,1,true', 'nullable', 'string', 'regex:'.FaxRoute::E164],
             'document' => ['required', 'file', 'max:4096'],
@@ -66,7 +67,7 @@ class FaxOutboxController extends Controller
         if (isset($data['destination']) && !$request->boolean('external')) {
             throw \Illuminate\Validation\ValidationException::withMessages(['destination' => __('fax.route_unavailable')]);
         }
-        $this->outbox->queue($this->tenant($request), $request->user(), $data['extension_id'], $data['document'], $data['destination'] ?? null, $request->boolean('report'));
+        $this->outbox->queue($this->tenant($request), $request->user(), $data['extension_id'], $data['document'], $data['destination'] ?? null, $request->boolean('report'), (int) ($data['delay'] ?? 0));
 
         return to_route('pbx.fax.outbox');
     }

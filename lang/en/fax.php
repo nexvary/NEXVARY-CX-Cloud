@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'duplicate' => 'This document is pending or was just submitted to this destination. Check the outbox before retrying.',
     'route_unavailable' => 'No permitted fax route for this number. Check the gateway, caller ID and outbound policy.',
     'tenant' => 'Select an active organization to manage fax inboxes.',
     'storage_unavailable' => 'Fax storage is unavailable.',

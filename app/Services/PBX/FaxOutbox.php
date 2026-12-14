@@ -29,7 +29,7 @@ class FaxOutbox
         return $this->enabled() && $this->inbox->available() && $this->documents->available();
     }
 
-    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false): PbxFaxJob
+    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false, int $delay = 0): PbxFaxJob
     {
         abort_unless($this->available(), 503, __('fax.outbox_unavailable'));
         $notices = app(FaxEmailNotice::class);
@@ -71,10 +71,25 @@ class FaxOutbox
                 'destination' => $destinationNumber, 'fax_route_id' => $route['route'] ?? null, 'fax_trunk_id' => $route['trunk'] ?? null,
                 'pages' => $pages, 'sha256' => $digest, 'state' => 'queued']);
             $job->id = $id;
+            if ($delay > 0) {
+                $job->available_at = now()->addMinutes($delay);
+            }
             if ($address) {
                 $job->report_fingerprint = $notices->reportToken($actor, $address);
             }
             DB::transaction(function () use ($job, $temporary, $destination): void {
+                // Serialize the final check and publication, not the conversion.
+                Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                $duplicate = PbxFaxJob::forTenant($job->tenant_id)
+                    ->where('actor_id', $job->actor_id)->where('sha256', $job->sha256)
+                    ->where('destination', $job->destination)->where('extension_id', $job->extension_id)
+                    ->where('fax_source_id', $job->fax_source_id)
+                    ->where(fn ($query) => $query->whereIn('state', ['queued', 'dispatching', 'submitted', 'uncertain'])
+                        ->orWhere('created_at', '>=', now()->subMinutes(2)))
+                    ->exists();
+                if ($duplicate) {
+                    throw ValidationException::withMessages(['document' => __('fax.duplicate')]);
+                }
                 $job->saveOrFail();
                 abort_unless(@link($temporary, $destination), 503, __('fax.outbox_unavailable'));
             });

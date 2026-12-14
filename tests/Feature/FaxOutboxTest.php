@@ -244,3 +244,17 @@ it('reports a final fax result once to the verified sender and filters only that
     expect($messages)->toHaveCount(1)
         ->and($messages->first()->getOriginalMessage()->getTo()[0]->getAddress())->toBe($this->admin->email);
 })->with(['delivered', 'failed']);
+
+it('defers delivery and rejects a repeated document for the same target', function () {
+    $this->freezeTime();
+    $this->actingAs($this->admin);
+    $post = fn ($minutes) => $this->postJson(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(), 'delay' => $minutes,
+    ]);
+    $post(43201)->assertUnprocessable();
+    $post(60)->assertRedirect();
+    $post(0)->assertUnprocessable()->assertJsonValidationErrors('document');
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    expect($job->available_at->timestamp)->toBe(now()->addHour()->timestamp)
+        ->and(app(\App\Services\PBX\FaxOutbox::class)->dispatch())->toBe(0);
+});
