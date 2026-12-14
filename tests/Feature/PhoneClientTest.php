@@ -181,3 +181,28 @@ it('returns the configured secure port and orders recent conversations without e
     config(['nexvary.freeswitch.tls_port' => 0]);
     $this->postJson("$this->url/login", $credentials)->assertStatus(503);
 });
+
+it('negotiates the international dial string without replacing the reviewed destination', function () {
+    ($this->login)($this->b);
+    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Lab', 'sip_host' => 'test.invalid', 'enabled' => true]);
+    $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Digits', 'dial_pattern' => '^1[0-9]{10}$',
+        'enabled' => true, 'trunk_id' => $trunk->id]);
+    $payload = ['number' => '+12025550100', 'mode' => 'external'];
+    $preview = fn () => $this->postJson("$this->url/preview", $payload + ['flexible' => true]);
+    $this->postJson("$this->url/preview", $payload)->assertNotFound();
+    $preview()->assertOk()->assertJsonPath('target', $payload['number'])->assertJsonPath('dial', '12025550100')
+        ->assertJsonPath('route', $route->id)->assertJsonPath('id', $trunk->id);
+    $route->update(['trunk_prefix' => '999']);
+    $preview()->assertForbidden();
+    $route->update(['trunk_prefix' => '', 'allowed_roles' => ['admin']]);
+    $preview()->assertForbidden();
+    $route->update(['allowed_roles' => []]);
+    $direct = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Direct', 'dial_pattern' => '^\+1[0-9]{10}$',
+        'enabled' => true, 'trunk_id' => $trunk->id, 'allowed_roles' => ['admin']]);
+    $preview()->assertForbidden();
+    $direct->update(['allowed_roles' => []]);
+    $preview()->assertOk()->assertJsonPath('dial', $payload['number'])->assertJsonPath('route', $direct->id);
+    $direct->update(['enabled' => false]);
+    Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '12025550100']);
+    $preview()->assertStatus(409);
+});

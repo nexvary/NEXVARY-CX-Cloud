@@ -206,22 +206,34 @@ final class PhoneController
         $digits = substr($number, 1);
         abort_if(Str::startsWith($digits, $policy['denied_prefixes'] ?? [])
             || (! empty($policy['allowed_prefixes']) && ! Str::startsWith($digits, $policy['allowed_prefixes'])), 403);
-        foreach (OutboundRoute::forTenant($tenant->id)->where('enabled', true)->orderBy('priority')->orderBy('id')->get() as $route) {
-            $match = @preg_match('/(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=100)\A(?:'.$route->dial_pattern.')\z/D', $number, $parts);
-            if ($match === 0) {
-                continue;
+        $routes = OutboundRoute::forTenant($tenant->id)->where('enabled', true)->orderBy('priority')->orderBy('id')->get();
+        // A legacy client always dials the original target. Only negotiate another
+        // representation with clients that recheck and use the approved dial string.
+        $flexible = $request->input('flexible') === true;
+        foreach ($flexible ? [$number, $digits] : [$number] as $dial) {
+            if ($dial !== $number) {
+                abort_if(Extension::forTenant($tenant->id)->where('number', $dial)->exists()
+                    || \App\Models\RingGroup::forTenant($tenant->id)->where('extension', $dial)->exists(), 409);
             }
-            abort_unless($match === 1 && $route->trunk_id
-                && ! $freeze->where('scope', 'gateway')->contains('trunk_id', $route->trunk_id)
-                && in_array(($route->trunk_prefix ?? '').($parts[1] ?? $number), [$digits, $number], true), 403);
-            if ($route->allowed_roles) {
-                $user = User::where('tenant_id', $tenant->id)->whereKey($me->user_id)
-                    ->where('active', true)->whereNull('deleted_at')->first();
-                abort_unless($user?->hasAnyRole($route->allowed_roles), 403);
-            }
-            $trunk = Trunk::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)->findOrFail($route->trunk_id);
+            foreach ($routes as $route) {
+                $match = @preg_match('/(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=100)\A(?:'.$route->dial_pattern.')\z/D', $dial, $parts, PREG_UNMATCHED_AS_NULL);
+                if ($match === 0) {
+                    continue;
+                }
+                abort_unless($match === 1 && $route->trunk_id
+                    && ! $freeze->where('scope', 'gateway')->contains('trunk_id', $route->trunk_id)
+                    && in_array(($route->trunk_prefix ?? '').(array_key_exists(1, $parts) ? $parts[1] : $dial), [$digits, $number], true), 403);
+                if ($route->allowed_roles) {
+                    $user = User::where('tenant_id', $tenant->id)->whereKey($me->user_id)
+                        ->where('active', true)->whereNull('deleted_at')->first();
+                    abort_unless($user?->hasAnyRole($route->allowed_roles), 403);
+                }
+                $trunk = Trunk::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)->findOrFail($route->trunk_id);
 
-            return $this->reply(['target' => $number, 'label' => $trunk->name, 'id' => $trunk->id]);
+                $quote = ['target' => $number, 'label' => $trunk->name, 'id' => $trunk->id];
+
+                return $this->reply($flexible ? $quote + ['dial' => $dial, 'route' => $route->id] : $quote);
+            }
         }
         abort(404);
     }

@@ -3,8 +3,7 @@ package com.nexvary.cx.phone
 import android.content.Context
 import com.nexvary.cx.R
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -71,12 +70,13 @@ fun CxRoot(content: @Composable (PhoneModel, Int, (Int) -> Unit, String, (String
     ) {
         PhoneTheme(theme) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                content(model, theme, { theme = it; prefs.edit().putInt("mode", it).apply() },
-                    lang, { lang = it; prefs.edit().putString("language", it).apply() })
-                if (sip.inCall) Dialog(onDismissRequest = {}, properties = DialogProperties(
-                    usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false, dismissOnClickOutside = false
-                )) {
-                    Surface(Modifier.fillMaxSize()) { ActiveCallScreen(model) }
+                val screens = rememberSaveableStateHolder()
+                // Use the activity window so the call receives the actual system bar insets.
+                if (sip.inCall) {
+                    ActiveCallScreen(model)
+                } else screens.SaveableStateProvider("phone-navigation") {
+                    content(model, theme, { theme = it; prefs.edit().putInt("mode", it).apply() },
+                        lang, { lang = it; prefs.edit().putString("language", it).apply() })
                 }
             }
         }

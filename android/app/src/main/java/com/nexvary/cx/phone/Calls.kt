@@ -24,24 +24,47 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Request?>(null) }
     var review by remember { mutableStateOf<Request?>(null) }
-    var error by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val ar = Arabic.current
+    fun message(arabic: String, english: String) = if (ar) arabic else english
     fun run(req: Request) {
         if (busy) return
         busy = true
         scope.launch {
             try {
                 val preview = model.api.preview(me.bearer(), req.target)
-                check(model.active === me && preview.target == req.target.number)
+                val dial = preview.checkedDial(req.target)
                 val state = model.sip.value
-                check(state.registered && state.extension == me.number && !state.inCall)
-                if (req.target.mode == "external" && req.quote == null) review = req.copy(quote = preview)
-                else {
-                    if (req.target.mode == "external") check(req.quote == preview)
-                    else check(model.lines.any { it.number == preview.target && it.id == preview.id })
-                    model.engine.callPeer(preview.target, req.video, req.privateId)
+                val external = req.target.mode == "external"
+                when {
+                    model.active !== me || state.extension != me.number || !state.registered ->
+                        error = message("الخط غير مسجّل على خادم SIP. تحقق من حالة الخط المحدد.", "The selected SIP line is not registered.")
+                    state.inCall -> error = message("هناك مكالمة جارية.", "A call is already in progress.")
+                    dial == null -> error = message("رقم الاتصال لا يطابق الرقم الذي أدخلته.", "Dialed destination mismatch.")
+                    external && req.quote == null -> review = req.copy(quote = preview)
+                    external && req.quote != preview -> error = message("تغيّر المسار. راجع الاتصال مجددًا.", "Route changed. Review the call again.")
+                    !external && model.lines.none { it.number == preview.target && it.id == preview.id } ->
+                        error = message("تغيّر دليل الخطوط. حدّث الدليل.", "Refresh the directory.")
+                    else -> model.engine.callPeer(dial, req.video, req.privateId)
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = true }
+            catch (e: retrofit2.HttpException) {
+                val reason = when (e.code()) {
+                    401 -> message("انتهت جلسة الخط. سجّل دخول الخط مجددًا.", "Line session expired. Sign in again.")
+                    403 -> message("رفض الخادم الاتصال. راجع صلاحيات الخط وقيود الوجهة والبوابة.", "Call denied. Check line, destination and gateway restrictions.")
+                    404 -> if (req.target.mode == "external") message("لم يجد الخادم مسارًا وبوابة نشطة للرقم. راجع نمط الاتصال الصادر.", "No matching route or active gateway. Check the outbound dial pattern.")
+                        else message("الامتداد غير متاح.", "Extension unavailable.")
+                    409 -> message("الوجهة تتعارض مع خط داخلي أو تحويل.", "Destination conflicts with an internal line or forwarding.")
+                    422 -> message("تحقّق من صيغة الرقم.", "Check the number format.")
+                    429 -> message("محاولات كثيرة. انتظر قليلًا.", "Too many attempts. Try again shortly.")
+                    else -> message("تعذّر على الخادم مراجعة الاتصال.", "Server could not review the call.")
+                }
+                error = "$reason (HTTP ${e.code()})"
+            } catch (_: java.io.IOException) {
+                error = message("تعذّر الوصول إلى خدمة مراجعة الاتصال.", "Cannot reach the call review service.")
+            } catch (_: Exception) {
+                error = message("تعذّر إعداد المكالمة. تحقق من حالة الخط.", "Call setup failed. Check the selected line.")
+            }
             finally { busy = false }
         }
     }
@@ -50,12 +73,12 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
         pending = null
         if (request != null && results[Manifest.permission.RECORD_AUDIO] == true &&
             (!request.video || results[Manifest.permission.CAMERA] == true)) run(request)
-        else error = true
+        else error = message("اسمح باستخدام الميكروفون والكاميرا للفيديو عند الحاجة.", "Allow microphone access and camera access for video.")
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (error) AlertDialog(onDismissRequest = { error = false },
-        text = { Text(tr("تعذر الاتصال. راجع تسجيل الخط والمسار وأذونات الهاتف.","Call unavailable. Check registration, routing and permissions.")) },
-        confirmButton = { TextButton({ error = false }) { Text(tr("إغلاق","Close")) } })
+    error?.let { reason -> AlertDialog(onDismissRequest = { error = null },
+        text = { Text(reason) },
+        confirmButton = { TextButton({ error = null }) { Text(tr("إغلاق","Close")) } }) }
     review?.let { req ->
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
             text = { Text(tr("من الخط ","From ") + me.number + "\n" + tr("البوابة المتوقعة ","Expected gateway ") +
@@ -65,7 +88,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     }
     return { number, external, video, privateId ->
         if (!busy && pending == null && validNumber(number, external)) {
-            pending = Request(Target(number, if (external) "external" else "internal"), video, privateId)
+            pending = Request(Target(number, if (external) "external" else "internal", if (external) true else null), video, privateId)
             permission.launch(if (video) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                 else arrayOf(Manifest.permission.RECORD_AUDIO))
         }

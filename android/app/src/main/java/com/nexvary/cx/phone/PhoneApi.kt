@@ -16,8 +16,17 @@ const val HOME = "https://cx.erthi.org"
 @Serializable class Account(val number: String, val password: String, val grant: Grant)
 @Serializable data class Line(val id: String, val number: String, val name: String, val online: Boolean? = null, val latest: Long? = null)
 @Serializable class Directory(val lines: List<Line>)
-@Serializable data class Target(val number: String, val mode: String)
-@Serializable data class Preview(val target: String, val label: String, val id: String)
+@Serializable data class Target(val number: String, val mode: String, val flexible: Boolean? = null)
+@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null)
+
+internal fun Preview.checkedDial(request: Target): String? {
+    if (target != request.number) return null
+    val actual = dial ?: target
+    if (request.mode == "internal") return actual.takeIf { it == target && validNumber(it, false) }
+    if (request.mode != "external" || !validNumber(target, true)) return null
+    val digits = target.drop(1)
+    return actual.takeIf { it == target || (request.flexible == true && it == digits) }
+}
 @Serializable class Message(val id: Long, val text: String, val mine: Boolean, val photo: Boolean, val time: String)
 @Serializable class ThreadPage(val messages: List<Message>)
 @Serializable class Draft(val nonce: String, val text: String, val photo: String? = null)

@@ -30,48 +30,62 @@ fun ActiveCallScreen(model: PhoneModel) {
         } else denied = true
     }
     BackHandler { keypad = false }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().navigationBarsPadding().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Reserve the end-call action even in landscape and with large fonts.
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val viewport = maxHeight
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewport),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(if (state.incoming) tr("مكالمة واردة","Incoming call") else tr("مكالمة","Call"))
-                Text(model.lines.firstOrNull { it.number == state.callNumber }?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
-                Text(state.callNumber, style = MaterialTheme.typography.headlineMedium)
-                if (state.hideMyNumber) Text(tr("طُلب إخفاء الرقم","Privacy requested"))
-                if (state.video) {
-                    AndroidView(factory = { ctx -> TextureView(ctx).also { model.engine.videoSurface(it) } },
-                        modifier = Modifier.fillMaxWidth().height((viewport - 240.dp).coerceAtLeast(128.dp)))
-                    DisposableEffect(Unit) { onDispose { model.engine.videoSurface(null) } }
-                } else Spacer(Modifier.weight(1f))
-                if (state.incoming) {
-                    if (denied) Text(tr("تحقق من الأذونات","Permission required"))
-                    Button({ video = false; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text(tr("رد صوتي","Answer audio")) }
-                    if (state.offeredVideo) Button({
-                        video = true; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA))
-                    }) { Text(tr("رد بالفيديو","Answer video")) }
-                } else {
-                    if (keypad) listOf("123","456","789","*0#").forEach { row ->
-                        Row { row.forEach { digit -> TextButton({ model.engine.digit(digit) }) { Text(digit.toString()) } } }
+    CallFrame(onEnd = { model.engine.hangUp() }) {
+    // Reserve the end-call action even in landscape and with large fonts.
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val viewport = maxHeight
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewport),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(if (state.incoming) tr("مكالمة واردة","Incoming call") else tr("مكالمة","Call"))
+            Text(model.lines.firstOrNull { it.number == state.callNumber }?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
+            Text(state.callNumber, style = MaterialTheme.typography.headlineMedium)
+            if (state.hideMyNumber) Text(tr("طُلب إخفاء الرقم","Privacy requested"))
+            if (state.video) {
+                AndroidView(factory = { ctx -> TextureView(ctx).also { model.engine.videoSurface(it) } },
+                    modifier = Modifier.fillMaxWidth().height((viewport - 240.dp).coerceAtLeast(128.dp)))
+                DisposableEffect(Unit) { onDispose { model.engine.videoSurface(null) } }
+            } else Spacer(Modifier.weight(1f))
+            if (state.incoming) {
+                if (denied) Text(tr("تحقق من الأذونات","Permission required"))
+                Button({ video = false; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text(tr("رد صوتي","Answer audio")) }
+                if (state.offeredVideo) Button({
+                    video = true; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA))
+                }) { Text(tr("رد بالفيديو","Answer video")) }
+            } else {
+                if (keypad) listOf("123","456","789","*0#").forEach { row ->
+                    Row { row.forEach { digit -> TextButton({ model.engine.digit(digit) }) { Text(digit.toString()) } } }
+                }
+                Row {
+                    IconButton({ model.engine.mute(!state.muted) }) {
+                        Icon(if (state.muted) Icons.Default.MicOff else Icons.Default.Mic, tr("الميكروفون","Microphone"))
                     }
-                    Row {
-                        IconButton({ model.engine.mute(!state.muted) }) {
-                            Icon(if (state.muted) Icons.Default.MicOff else Icons.Default.Mic, tr("الميكروفون","Microphone"))
-                        }
-                        IconButton({ keypad = !keypad }) { Icon(Icons.Default.Dialpad, tr("الأرقام","Keypad")) }
-                        IconButton({ model.engine.setSpeaker(!state.speakerOn) }) {
-                            Icon(if (state.speakerOn) Icons.Default.VolumeUp else Icons.Default.Phone, tr("مكبر الصوت","Speaker"))
-                        }
+                    IconButton({ keypad = !keypad }) { Icon(Icons.Default.Dialpad, tr("الأرقام","Keypad")) }
+                    IconButton({ model.engine.setSpeaker(!state.speakerOn) }) {
+                        Icon(if (state.speakerOn) Icons.Default.VolumeUp else Icons.Default.Phone, tr("مكبر الصوت","Speaker"))
                     }
                 }
             }
         }
-        Button({ model.engine.hangUp() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) {
+    }
+    }
+}
+
+@Composable
+internal fun CallFrame(
+    onEnd: () -> Unit,
+    insets: WindowInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // Some three-button Android builds report zero bottom inset. Keep the entire
+    // button above that area even then, using max rather than stacking insets.
+    val safe = insets.union(WindowInsets(bottom = 64.dp))
+    Column(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        content()
+        Button(onEnd, Modifier.fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) {
             Icon(Icons.Default.CallEnd, null)
             Text(tr("إنهاء المكالمة","End call"))
         }
