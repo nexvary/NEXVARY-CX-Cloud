@@ -249,6 +249,12 @@
       "round-robin": "التوزيع بالتناوب",
       "least-calls": "الأقل مكالمات",
       "random": "توزيع عشوائي",
+      "managed-ring-all": "وكلاء مُدارون · رنين جماعي",
+      "managed-round-robin": "وكلاء مُدارون · بالتناوب",
+      "managed-least-talk": "وكلاء مُدارون · الأقل تحدثًا",
+      "managed-fewest-calls": "وكلاء مُدارون · الأقل مكالمات",
+      "managed-sequential": "وكلاء مُدارون · تسلسلي حسب الأولوية",
+      "managed-random": "وكلاء مُدارون · عشوائي",
       "managed-longest-idle": "الوكلاء المُدارون، الأطول خمولًا أولًا"
     }
   },

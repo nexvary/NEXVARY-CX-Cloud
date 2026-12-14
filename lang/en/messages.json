@@ -249,6 +249,12 @@
       "round-robin": "Round robin",
       "least-calls": "Least calls",
       "random": "Random",
+      "managed-ring-all": "Managed · Ring all",
+      "managed-round-robin": "Managed · Round robin",
+      "managed-least-talk": "Managed · Least talk time",
+      "managed-fewest-calls": "Managed · Fewest calls",
+      "managed-sequential": "Managed · Sequential by priority",
+      "managed-random": "Managed · Random",
       "managed-longest-idle": "Managed agents, longest idle first"
     }
   },

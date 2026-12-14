@@ -6,7 +6,7 @@ import { Save } from '@/components/icons/ProductIcon';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
 
-const strategies = ['ring-all', 'round-robin', 'least-calls', 'random', 'managed-longest-idle'];
+const strategies = ['ring-all', 'round-robin', 'least-calls', 'random', 'managed-longest-idle', 'managed-ring-all', 'managed-round-robin', 'managed-least-talk', 'managed-fewest-calls', 'managed-sequential', 'managed-random'];
 
 interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; minimum_agent_skill?: number }
 interface Props {
@@ -94,7 +94,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
                   <option key={strategy} value={strategy}>{t('queue_page.strategy.' + strategy)}</option>)}
               </select>
               <p id="queue-engine" className="mt-1 text-xs text-nx-muted">
-                {t(data.strategy === 'managed-longest-idle' ? 'management.queue_managed_engine' : 'management.queue_strategy_engine')}
+                {t(data.strategy.startsWith('managed-') ? 'management.queue_managed_engine' : 'management.queue_strategy_engine')}
               </p>
             </div>
             <div>
@@ -105,7 +105,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             </div>
           </div>
 
-          {data.strategy === 'managed-longest-idle' && (
+          {data.strategy.startsWith('managed-') && (
             <label className="nx-label">
               {t('management.queue_minimum_agent_skill')}
               <input className="nx-input" type="number" min={1} max={10} value={data.minimum_agent_skill}
@@ -162,7 +162,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             <Link href="/pbx/queues" className="nx-btn-ghost">{t(readonly ? 'queue_page.back' : 'common.cancel')}</Link>
           </div>
         </form>
-        {queue?.id && queue.enabled && queue.strategy === 'managed-longest-idle' && !readonly && (
+        {queue?.id && queue.enabled && queue.strategy.startsWith('managed-') && !readonly && (
           <section className="nx-card space-y-3 p-6" aria-busy={presencePending}>
             <h2 className="nx-label">{t('management.queue_presence')}</h2>
             {presenceFailed && <p role="alert" className="nx-error">{t('queue_page.presence_failed')}</p>}

@@ -41,7 +41,7 @@ class ManagedQueueProvisioningService
         $moh = preg_match(QueueProvisioningService::MOH_PATTERN, (string) $queue->moh_sound)
             ? $queue->moh_sound : 'local_stream://default';
         foreach ([
-            'strategy' => 'longest-idle-agent',
+            'strategy' => CallQueue::MANAGED[$queue->strategy],
             'moh-sound' => $moh,
             'time-base-score' => 'queue',
             'max-wait-time' => (string) max(1, (int) $queue->timeout),

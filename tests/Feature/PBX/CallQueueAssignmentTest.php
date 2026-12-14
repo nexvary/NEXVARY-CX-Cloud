@@ -148,3 +148,11 @@ it('keeps platform queue and agent actions within the selected organization', fu
     $this->assertDatabaseHas('call_queues', ['id' => $foreignQueue->id, 'name' => 'Support']);
     $this->assertDatabaseHas('call_agents', ['id' => $foreignAgent->id, 'status' => $foreignAgent->status]);
 });
+
+it('distinguishes native callcenter strategies from legacy FIFO settings', function () {
+    foreach (CallQueue::MANAGED as $strategy => $native) {
+        expect((new CallQueue(['strategy' => $strategy]))->usesManagedAgents())->toBeTrue();
+    }
+    expect((new CallQueue(['strategy' => 'ring-all']))->usesManagedAgents())->toBeFalse()
+        ->and(CallQueue::MANAGED['managed-fewest-calls'])->toBe('agent-with-fewest-calls');
+});

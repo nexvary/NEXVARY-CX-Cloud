@@ -14,9 +14,19 @@ class CallQueue extends Model
 
     public const MANAGED_STRATEGY = 'managed-longest-idle';
 
+    public const MANAGED = [
+        self::MANAGED_STRATEGY => 'longest-idle-agent',
+        'managed-ring-all' => 'ring-all',
+        'managed-round-robin' => 'round-robin',
+        'managed-least-talk' => 'agent-with-least-talk-time',
+        'managed-fewest-calls' => 'agent-with-fewest-calls',
+        'managed-sequential' => 'top-down',
+        'managed-random' => 'random',
+    ];
+
     public function usesManagedAgents(): bool
     {
-        return $this->strategy === self::MANAGED_STRATEGY;
+        return isset(self::MANAGED[$this->strategy]);
     }
 
     protected $fillable = [
