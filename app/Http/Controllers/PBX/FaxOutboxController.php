@@ -19,6 +19,53 @@ class FaxOutboxController extends Controller
 {
     public function __construct(private readonly FaxOutbox $outbox) {}
 
+    public function mobile(Request $request): Response
+    {
+        $tenant = $this->tenant($request);
+        $filter = $request->validate(['filter' => ['nullable', 'in:scheduled,sending,failed,delivered,uncertain']])['filter'] ?? null;
+        $query = PbxFaxJob::forTenant($tenant->id);
+        if ($filter === 'scheduled') {
+            $query->where('state', 'queued')->where('available_at', '>', now());
+        } elseif ($filter === 'sending') {
+            $query->where(fn ($q) => $q->whereIn('state', ['dispatching', 'submitted'])->orWhere(fn ($q) => $q
+                ->where('state', 'queued')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))));
+        } elseif ($filter !== null) {
+            $query->where('state', $filter);
+        }
+        $jobs = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(30)
+            ->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'available_at']) + [
+                'retryable' => $job->state === 'failed' && $job->destination === null && $job->actor_id === $request->user()->id,
+            ]);
+        $available = $this->outbox->available();
+        $lines = $available ? Extension::forTenant($tenant->id)->where('enabled', true)->where('forward_enabled', false)
+            ->orderBy('number')->get(['id', 'number', 'follow_me_destinations'])
+            ->filter(fn ($ext) => empty($ext->follow_me_destinations))->map->only(['id', 'number'])->values() : [];
+
+        return response()->json(['jobs' => $jobs, 'lines' => $lines])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function mobileStore(Request $request): Response
+    {
+        $data = $request->validate([
+            'extension_id' => ['required', 'uuid'], 'document' => ['required', 'file', 'max:4096'],
+            'delay' => ['nullable', 'integer', 'between:0,43200'],
+            'destination' => ['prohibited'], 'external' => ['prohibited'],
+        ]);
+        $job = $this->outbox->queue($this->tenant($request), $request->user(), $data['extension_id'],
+            $data['document'], null, false, (int) ($data['delay'] ?? 0));
+
+        return response()->json(['id' => $job->id], 202)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function mobileRetry(Request $request, string $job): Response
+    {
+        $tenant = $this->tenant($request);
+        PbxFaxJob::forTenant($tenant->id)->whereNull('destination')->where('actor_id', $request->user()->id)->findOrFail($job);
+        $this->outbox->retry($tenant, $request->user(), $job);
+
+        return response()->json(['id' => $job], 202)->header('Cache-Control', 'private, no-store');
+    }
+
     public function index(Request $request): Response
     {
         $tenant = $this->tenant($request);

@@ -867,3 +867,32 @@ it('restricts mobile queue membership and login to an explicit MFA grant and one
     $this->putJson($member, ['assigned' => false])->assertOk();
     $this->getJson($base)->assertOk()->assertJsonCount(0, 'queues.data.0.members');
 });
+
+it('isolates mobile fax receipts and rejects mobile external submissions', function () {
+    $base = '/api/mobile/v1/fax';
+    $pair = $this->actingAs($this->admin)->postJson('/settings/devices/pair/fax', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairToken = json_decode($pair->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $mobile = $this->withToken($pairToken)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($mobile)->abilities)->toBe(['mobile', 'mobile.fax.manage']);
+    $standard = $this->admin->createToken('synthetic plain mobile grant', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($standard)->getJson($base)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($mobile);
+
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $a = \App\Models\PbxFaxInbox::create(['tenant_id' => $tenant->id, 'name' => 'My inbox']);
+    $b = \App\Models\PbxFaxInbox::create(['tenant_id' => Tenant::factory()->create()->id, 'name' => 'Private']);
+    $this->getJson($base)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $a->id);
+    $this->getJson($base.'/inboxes/'.$a->id)->assertOk();
+    $this->getJson($base.'/inboxes/'.$b->id)->assertNotFound();
+    $this->getJson($base.'/jobs?filter=scheduled')->assertOk()->assertJsonCount(0, 'jobs.data');
+    $this->getJson($base.'/jobs?filter=all')->assertUnprocessable();
+    $this->postJson($base.'/jobs', ['external' => true, 'destination' => '+12025550123'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['destination', 'external']);
+    $this->getJson('/api/mobile/v1/queues')->assertForbidden();
+});

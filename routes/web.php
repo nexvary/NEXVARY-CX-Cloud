@@ -417,6 +417,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.calls');
         Route::post('/devices/pair/recordings', [\App\Http\Controllers\API\MobileController::class, 'generateRecordingPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.recordings');
+        Route::post('/devices/pair/fax', [\App\Http\Controllers\API\MobileController::class, 'generateFaxPairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.fax');
         Route::post('/devices/pair/queues', [\App\Http\Controllers\API\MobileController::class, 'generateQueuesPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.queues');
         Route::post('/devices/pair/voicemail', [\App\Http\Controllers\API\MobileController::class, 'generateVoicemailPairingToken'])

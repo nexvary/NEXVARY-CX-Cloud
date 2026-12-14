@@ -156,6 +156,21 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         Route::get('/{record}/media', [CallRecordController::class, 'recordingMedia'])->whereUuid('record')->name('media');
     });
 
+    Route::prefix('fax')->name('fax.')->middleware([
+        RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Fax->ability(), 'nexvary.admin', 'throttle:35,1,mobile-fax:',
+    ])->group(function () {
+        $fax = \App\Http\Controllers\PBX\FaxController::class;
+        $outbox = \App\Http\Controllers\PBX\FaxOutboxController::class;
+        Route::get('/', [$fax, 'mobile'])->name('index');
+        Route::get('/inboxes/{inbox}', [$fax, 'mobileInbox'])->whereUuid('inbox')->name('inbox');
+        Route::get('/inboxes/{inbox}/{receipt}/pdf', [$fax, 'downloadPdf'])
+            ->whereUuid(['inbox', 'receipt'])->middleware('throttle:12,1,mobile-fax-pdf:')->name('pdf');
+        Route::get('/jobs', [$outbox, 'mobile'])->name('jobs');
+        Route::post('/jobs', [$outbox, 'mobileStore'])->middleware('throttle:6,1,mobile-fax-send:')->name('send');
+        Route::post('/jobs/{job}/retry', [$outbox, 'mobileRetry'])
+            ->whereUuid('job')->middleware('throttle:6,1,mobile-fax-send:')->name('retry');
+    });
+
     Route::prefix('queues')->name('queues.')->middleware([
         RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Queues->ability(), 'nexvary.admin', 'throttle:40,1,mobile-queues:',
     ])->group(function () {
