@@ -80,6 +80,9 @@ class RatingEngine
 
     public function quote(BillingAccount $account, string $destination, int $seconds): ?array
     {
+        if ($seconds < 1) {
+            return null;
+        }
         $table = $account->rateTable;
         if (!$table?->enabled || $table->currency !== $account->currency) {
             throw new RuntimeException("No enabled rate table in the account currency for {$account->id}");
@@ -195,6 +198,9 @@ class RatingEngine
         int $increment,
         int $minimum
     ): int {
+        if ($actualSeconds <= 0) {
+            return 0;
+        }
         if ($actualSeconds < $minimum) {
             return $minimum;
         }
@@ -212,6 +218,9 @@ class RatingEngine
         string $ratePerMinute,
         string $connectionFee
     ): string {
+        if ($billableSeconds <= 0) {
+            return '0.000000';
+        }
         $usage = bcmul((string) $billableSeconds, $ratePerMinute, 6);
         $fee = bcmul($connectionFee, '60', 6);
         $total = bcdiv(bcadd($usage, $fee, 6), '60', 7);

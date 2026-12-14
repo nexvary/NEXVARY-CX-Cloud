@@ -56,3 +56,14 @@ it('rounds a half micro-unit using decimal arithmetic', function () {
         ->and(callPrivate(makeEngine(), 'computeAmount', [1, '0.000029', '0.000000']))->toBe('0.000000')
         ->and((new CurrencyService)->format('9007199254740993.000005'))->toBe('9007199254740993.000005');
 });
+
+it('prices synthetic minute boundaries without charging an unanswered call', function (int $seconds, int $units, string $amount) {
+    $rate = ['billing_increment' => 60, 'minimum_duration' => 60,
+        'rate_per_minute' => '0.012000', 'connection_fee' => '0.005000'];
+    $quote = callPrivate(makeEngine(), 'price', [$rate, $seconds]);
+    expect($quote['billable_seconds'])->toBe($units)
+        ->and($quote['amount'])->toBe($amount);
+})->with([
+    [0, 0, '0.000000'], [1, 60, '0.017000'], [30, 60, '0.017000'],
+    [59, 60, '0.017000'], [60, 60, '0.017000'], [61, 120, '0.029000'],
+]);
