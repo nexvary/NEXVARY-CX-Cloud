@@ -166,7 +166,7 @@ class CallQueueController extends Controller
             'name' => ['required', 'string', 'max:255', $uniqueInTenant('name')],
             'extension' => ['nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueInTenant('extension')],
             'strategy' => ['required', 'string', 'max:32', Rule::in([
-                'ring-all', 'round-robin', 'least-calls', 'random', ...array_keys(CallQueue::MANAGED),
+                'ring-all', 'round-robin', 'least-calls', 'random', 'sequential', ...array_keys(CallQueue::MANAGED),
                 ...($queue ? [$queue->strategy] : []),
             ])],
             'timeout' => ['integer', 'between:30,3600'],
