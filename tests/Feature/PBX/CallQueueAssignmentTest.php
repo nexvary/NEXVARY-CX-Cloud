@@ -169,12 +169,16 @@ it('returns only aggregate live counts and refuses malformed or foreign queue re
     $name = "nexvary-q-{$queue->id}@{$tenant->sipDomain()}";
     $header = "queue|uuid|cid_number|state|joined_epoch\n";
     $row = fn ($state, $age) => $name.'|'.\Illuminate\Support\Str::uuid().'|12345|'.$state.'|'.(now()->timestamp - $age)."\n";
+    $first = $row('Waiting', 5);
+    $uuid = explode('|', $first)[1];
+    $duplicate = $header.$first.str_replace($uuid, strtoupper($uuid), $first)."+OK\n";
     $body = $header.$row('Waiting', 5).$row('Trying', 20).$row('Answered', 80).$row('Abandoned', 55)."+OK\n";
     $this->mock(\App\Services\PBX\FreeSwitchService::class)->shouldReceive('api')
-        ->with("callcenter_config queue list members {$name}")->times(4)
-        ->andReturn($body, str_replace($name, 'foreign', $body), '-ERR', '+OK');
+        ->with("callcenter_config queue list members {$name}")->times(5)
+        ->andReturn($body, str_replace($name, 'foreign', $body), '-ERR', $duplicate, '+OK');
     $this->actingAs($other)->getJson($url)->assertNotFound();
     $this->actingAs($admin)->getJson($url)->assertOk()->assertExactJson(['waiting' => 2, 'active' => 1, 'longest_seconds' => 20]);
+    $this->getJson($url)->assertStatus(503);
     $this->getJson($url)->assertStatus(503);
     $this->getJson($url)->assertStatus(503);
     $this->getJson($url)->assertOk()->assertExactJson(['waiting' => 0, 'active' => 0, 'longest_seconds' => 0]);

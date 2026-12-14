@@ -39,6 +39,8 @@ final class QueueSnapshot
             $values = explode('|', $line);
             abort_unless(count($values) === count($header), 503);
             $row = array_combine($header, $values);
+            // UUID text casing does not identify a different caller.
+            $row['uuid'] = strtolower($row['uuid']);
             abort_unless($row['queue'] === $name && Str::isUuid($row['uuid']) && !isset($seen[$row['uuid']]), 503);
             $seen[$row['uuid']] = true;
             if ($row['state'] === 'Abandoned') {
