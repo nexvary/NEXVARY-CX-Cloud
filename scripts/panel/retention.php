@@ -89,7 +89,9 @@ if (($argv[1] ?? '') === 'seed') {
 }
 if (($argv[1] ?? '') === 'check') {
     $schema = DB::getSchemaBuilder();
-    if (!$schema->hasColumns('phone_messages', ['sender_scope', 'recipient_scope', 'photo', 'nonce'])
+    if (!$schema->hasColumns('recording_holds', ['tenant_id', 'record_id', 'held_by'])
+        || !$schema->hasColumns('recording_access_events', ['actor_id', 'action', 'occurred_at'])
+        || !$schema->hasColumns('phone_messages', ['sender_scope', 'recipient_scope', 'photo', 'nonce'])
         || !$schema->hasColumn('sms_messages', 'sender_id')
         || config('nexvary.phone_tenant') || config('nexvary.verify_email')) {
         throw new RuntimeException('Unexpected mobile schema or implicit activation.');

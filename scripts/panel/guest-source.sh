@@ -11,7 +11,7 @@ stage=$(mktemp -d /var/www/.lab-XXXXXXXX)
 tar -xzf panel/source.tar.gz -C "$stage"
 app=$NX_APP_DIR
 if [[ -f panel/previous-sequence ]]; then
-  # The verified sequence 10 archive includes its own audited vendor tree (Predis 3.8.1).
+  # The verified sequence 11 archive includes its own audited vendor tree (Predis 3.8.1).
   echo "b7ef805423a17300b64fa40592a705150be9399e96794ad6975221f1d7799fe5  $app/composer.lock" | sha256sum -c -
   lock=d9a0e6d84e3943688ebd4164be6cbb1e4269ea73d43bb14cd18c3828c9256cfd
   echo "$lock  $stage/composer.lock" | sha256sum -c -
