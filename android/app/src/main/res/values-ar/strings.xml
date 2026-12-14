@@ -546,4 +546,13 @@
     <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
     <string name="recording_filter_loaded">تصفية المكالمات المحمّلة بالرقم أو التاريخ</string>
     <string name="voicemail_filter_caller">البحث باسم المتصل أو رقمه</string>
+    <string name="billing_daily_remaining">المتبقي من الحد اليومي قبل الحجوزات %1$s %2$s</string>
+    <string name="billing_recent_calls">آخر المكالمات المفوترة (حتى ٢٠)</string>
+    <string name="billing_rated_call">%1$s · %2$d ثانية محسوبة · %3$s %4$s</string>
+    <string name="billing_download_ok">تم حفظ الفاتورة</string>
+    <string name="billing_download_failed">تعذر الحفظ. حدّث الفاتورة وأعد المحاولة.</string>
+    <string name="billing_download_pdf">حفظ ملخص الفاتورة بصيغة PDF</string>
+    <string name="billing_summary">ملخص الفاتورة</string>
+    <string name="billing_subtotal">المجموع الفرعي %1$s %2$s</string>
+    <string name="billing_tax">الضريبة %1$s %2$s</string>
 </resources>
