@@ -35,6 +35,9 @@ if (($argv[1] ?? '') === 'phone') {
             'sip_host' => 'preview.invalid', 'enabled' => true, 'register' => false]);
         DB::table('outbound_routes')->insert(['id' => $data['route'], 'tenant_id' => $tenant->id, 'name' => 'International lab',
             'dial_pattern' => '^(2010[0-9]{8})$', 'trunk_prefix' => '+', 'trunk_id' => $data['gateway'], 'enabled' => true]);
+        $data['literal'] = (string) Str::uuid();
+        DB::table('outbound_routes')->insert(['id' => $data['literal'], 'tenant_id' => $tenant->id, 'name' => 'Literal lab',
+            'dial_pattern' => '\\+12025550123', 'trunk_id' => $data['gateway'], 'enabled' => true]);
         return $data;
     });
     ob_start();

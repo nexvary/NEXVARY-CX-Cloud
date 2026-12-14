@@ -183,7 +183,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, schedules =
             <>
               <div>
                 <label className="nx-label" htmlFor="route-dial_pattern">{t('operation_forms.dial_pattern')}</label>
-                <input id="route-dial_pattern"
+                <input id="route-dial_pattern" dir="ltr"
                   type="text"
                   value={data.dial_pattern}
                   onChange={e => setData('dial_pattern', e.target.value)}

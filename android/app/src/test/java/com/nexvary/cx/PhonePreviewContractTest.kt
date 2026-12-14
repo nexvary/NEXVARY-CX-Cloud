@@ -1,0 +1,40 @@
+package com.nexvary.cx
+
+import com.nexvary.cx.phone.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class PhonePreviewContractTest {
+    @Test fun entryPreservesLiteralDigitsAndClearsInvalidPastes() {
+        for (input in listOf("\\+12025550123", "^\\+12025550123$", "\u200f+١ (٢٠٢) ٥٥٥-٠١٢٣", "+12025550123")) {
+            val number = requireNotNull(externalEntry(input))
+            assertEquals("+12025550123", number)
+            assertEquals("""{"number":"+12025550123","mode":"external","flexible":true}""",
+                Json.encodeToString(Target(number, "external", true)))
+        }
+        for (input in listOf("\\+1202.*", "+12025550123\n+12025550124", "tel:12345678", "1234567890123456", "+12\u202e345678")) {
+            assertNull(externalEntry(input))
+        }
+    }
+
+    @Test fun permitsOnlyEquivalentInternationalRepresentations() {
+        val target = Target("12025550123", "external", true)
+        val quote = Preview(target.number, "Demo", "a", "+12025550123", "one")
+        assertEquals(quote.dial, quote.checkedDial(target))
+        assertNull(quote.checkedDial(target.copy(flexible = false)))
+        assertNull(quote.copy(dial = "+12025550124").checkedDial(target))
+        assertNull(quote.copy(dial = "2025550123").checkedDial(target))
+        assertNotEquals(quote, quote.copy(route = "two"))
+    }
+
+    @Test fun errorsDoNotReflectArbitraryHeadersOrBlameTheGatewayForAMismatch() {
+        val id = "ab12".repeat(8)
+        assertTrue(previewFailure(404, "destination_unmatched", id, true).contains("لا يطابق"))
+        assertTrue(previewFailure(404, "destination_unmatched", id, false).contains(id))
+        assertTrue(previewFailure(404, "gateway_unavailable", id, false).contains("gateway"))
+        assertFalse(previewFailure(404, "unsafe", "unsafe", false).contains("unsafe"))
+        assertFalse(previewFailure(403, "gateway_unavailable", null, false).contains("matching route"))
+    }
+}

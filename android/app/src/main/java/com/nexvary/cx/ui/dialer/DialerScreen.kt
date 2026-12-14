@@ -20,6 +20,7 @@ import com.nexvary.cx.phone.*
 fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
     var external by remember { mutableStateOf(false) }
     var value by remember { mutableStateOf("") }
+    var rejected by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var privateId by remember { mutableStateOf(false) }
     val call = callControl(model, me)
@@ -45,7 +46,7 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
                 val tone = if (i == 0) Color(0xFF078375) else Color(0xFF2167CA)
                 val selected = external == (i == 1)
                 Button({
-                    if (!selected) { external = !external; value = ""; privateId = false }
+                    if (!selected) { external = !external; value = ""; rejected = false; privateId = false }
                 }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(
                     containerColor = if (selected) tone else MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(title) }
@@ -58,12 +59,16 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
             Text(tr("اكتب الرقم مع مفتاح الدولة لمراجعة البوابة قبل الاتصال","Enter a country code and number to review the gateway"))
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 OutlinedTextField(value, { raw ->
-                    val normalized = normalizeNumber(raw).filterNot { it in " -()" }
-                    if (normalized.matches(Regex("[+]?[0-9]{0,15}"))) value = normalized
-                }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("+ …") },
-                    trailingIcon = { IconButton({ value = value.dropLast(1) }) {
+                    val next = externalEntry(raw)
+                    // A rejected paste must never leave an earlier, dialable destination selected.
+                    rejected = next == null
+                    value = next.orEmpty()
+                }, Modifier.fillMaxWidth(), singleLine = true, isError = rejected, placeholder = { Text("+ …") },
+                    trailingIcon = { IconButton({ rejected = false; value = value.dropLast(1) }) {
                         Icon(Icons.Default.Backspace, tr("حذف","Delete"))
                     } }, textStyle = MaterialTheme.typography.headlineSmall)
+                if (rejected) Text(tr("تعذّر قراءة الرقم. أدخل وجهة دولية واحدة مع مفتاح الدولة.",
+                    "Invalid input. Enter one destination including its country code."), color = MaterialTheme.colorScheme.error)
                 val digits = listOf("1","2","3","4","5","6","7","8","9","+","0","⌫")
                 val hints = listOf("","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ","","+","")
                 digits.chunked(3).forEachIndexed { row, keys ->
@@ -71,9 +76,11 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
                         keys.forEachIndexed { col, symbol ->
                             Box(Modifier.weight(1f).height(62.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
                                 .combinedClickable(onLongClick = {
+                                    rejected = false
                                     if (symbol == "⌫") value = ""
                                     if (symbol == "0" && !value.startsWith('+')) value = "+$value"
                                 }, onClick = {
+                                    rejected = false
                                     when (symbol) {
                                         "⌫" -> value = value.dropLast(1)
                                         "+" -> if (!value.startsWith('+')) value = "+$value"

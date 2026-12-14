@@ -1010,6 +1010,9 @@
     "delete_body": "Deletion is permanent. Confirm the selected item before continuing.",
     "delete_denied": "You are no longer authorized to perform this action. Check your session and permissions before retrying.",
     "delete_failed": "Deletion could not be confirmed. Try again.",
+    "destination_copied": "Destination copied.",
+    "destination_copy_error": "Could not copy the number.",
+    "copy_destination": "Copy destination number",
     "route_count_one": "{{count}} route",
     "route_count_other": "{{count}} routes"
   },

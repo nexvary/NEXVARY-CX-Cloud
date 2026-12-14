@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import ssl
@@ -19,14 +20,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 app = Path('/var/www/nexvary-cx')
 assert socket.gethostname() == 'cx-isolated' and os.geteuid() == 0
 assert Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes()
-assert Path('/etc/nexvary/update-sequence').read_text().startswith('10 ')
+assert Path('/etc/nexvary/update-sequence').read_text().startswith('11 ')
 domain = 'pbx.nexvary.test'
 assert socket.gethostbyname(domain) == '127.0.0.1'
 client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
                                     urllib.request.HTTPSHandler(context=ssl.create_default_context()))
 
 
-def api(path, token=None, body=None, expected=200):
+def api(path, token=None, body=None, expected=200, reason=None):
     headers = {'Accept': 'application/json', 'Content-Type': 'application/json'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
@@ -38,6 +39,10 @@ def api(path, token=None, body=None, expected=200):
         response = error
     with response:
         assert response.code == expected, (path.split('/')[0], response.code, expected)
+        if path == 'preview':
+            assert re.fullmatch('[0-9a-f]{32}', response.headers.get('X-Request-ID', ''))
+            if reason:
+                assert response.headers.get('X-Preview-Error') == reason
         return json.load(response) if expected == 200 else None
 
 
@@ -70,6 +75,12 @@ try:
     for _ in range(2):
         assert api('preview', b['token'], dict(target, flexible=True)) == quote
     print('PASS external preview and confirmation for numeric route with unchanged international target')
+    literal = {'number': '+12025550123', 'mode': 'external', 'flexible': True}
+    for number in ('+12025550123', '12025550123'):
+        result = api('preview', b['token'], dict(literal, number=number))
+        assert result == dict(quote, target=number, dial=literal['number'], route=fixture['literal'])
+    api('preview', b['token'], dict(literal, number='+12025550124'), 404, 'destination_unmatched')
+    print('PASS HTTPS literal destination, both formats, mismatch and diagnostic headers')
     payload = {'text': 'اختبار داخلي', 'nonce': str(uuid.uuid4()), 'photo': fixture['photo']}
     sent = api('chat/' + b['id'], a['token'], payload)
     assert sent == api('chat/' + b['id'], a['token'], payload)

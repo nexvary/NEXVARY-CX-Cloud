@@ -196,7 +196,11 @@ final class PhoneController
         $number = $data['number'];
         if ($data['mode'] === 'internal') {
             abort_unless(preg_match('/^[0-9]{1,20}$/D', $number), 422);
-            $peer = $this->lines($tenant)->where('number', $number)->where('forward_enabled', false)->firstOrFail();
+            $peer = $this->lines($tenant)->where('number', $number)->where('forward_enabled', false)->first();
+            if (! $peer) {
+                $request->attributes->set('phone_preview_failure', 'extension_unavailable');
+                abort(404);
+            }
             abort_if($peer->is($me) || ! empty($peer->follow_me_destinations), 409);
 
             return $this->reply(['target' => $number, 'label' => $peer->description ?? '', 'id' => $peer->id]);
@@ -237,13 +241,18 @@ final class PhoneController
                         ->where('active', true)->whereNull('deleted_at')->first();
                     abort_unless($user?->hasAnyRole($route->allowed_roles), 403);
                 }
-                $trunk = Trunk::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)->findOrFail($route->trunk_id);
+                $trunk = Trunk::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)->find($route->trunk_id);
+                if (! $trunk) {
+                    $request->attributes->set('phone_preview_failure', 'gateway_unavailable');
+                    abort(404);
+                }
 
                 $quote = ['target' => $number, 'label' => $trunk->name, 'id' => $trunk->id];
 
                 return $this->reply($flexible ? $quote + ['dial' => $dial, 'route' => $route->id] : $quote);
             }
         }
+        $request->attributes->set('phone_preview_failure', $routes->isEmpty() ? 'no_active_route' : 'destination_unmatched');
         abort(404);
     }
 

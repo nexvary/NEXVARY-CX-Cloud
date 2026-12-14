@@ -15,11 +15,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.nexvary.cx"
+        val internalPhone = providers.gradleProperty("cxInternalPhone").orNull == "true"
+        applicationId = if (internalPhone) "com.nexvary.cx.internal" else "com.nexvary.cx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = if (internalPhone) 11 else 1
+        versionName = if (internalPhone) "1.0.11" else "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

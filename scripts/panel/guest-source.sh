@@ -10,12 +10,17 @@ systemctl stop nexvary-queue nexvary-scheduler.timer php8.3-fpm
 stage=$(mktemp -d /var/www/.lab-XXXXXXXX)
 tar -xzf panel/source.tar.gz -C "$stage"
 app=$NX_APP_DIR
-cmp "$app/composer.lock" "$stage/composer.lock"
 if [[ -f panel/previous-sequence ]]; then
+  # The verified sequence 10 archive includes its own audited vendor tree (Predis 3.8.1).
+  echo "b7ef805423a17300b64fa40592a705150be9399e96794ad6975221f1d7799fe5  $app/composer.lock" | sha256sum -c -
+  lock=d9a0e6d84e3943688ebd4164be6cbb1e4269ea73d43bb14cd18c3828c9256cfd
+  echo "$lock  $stage/composer.lock" | sha256sum -c -
+  [[ $(head -n1 "$stage/.nexvary-php-audit") == "$lock" ]]
   [[ $(<"$stage/.nexvary-version") == "$(<panel/from)" && -s $stage/vendor/autoload.php ]]
   for file in "$app"/database/migrations/*.php; do cmp "$file" "$stage/database/migrations/${file##*/}"; done
   echo development > "$stage/.nexvary-channel"
 else
+  cmp "$app/composer.lock" "$stage/composer.lock"
   diff -qr "$app/database/migrations" "$stage/database/migrations"
   mv "$app/vendor" "$stage/"
 fi

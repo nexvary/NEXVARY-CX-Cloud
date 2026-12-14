@@ -9,6 +9,33 @@ import PbxDeleteDialog from '@/components/PbxDeleteDialog';
 interface Route { id: string; name: string; did?: string; dial_pattern?: string; destination?: string; trunk?: { name: string } | null; priority: number; enabled: boolean }
 interface Props { type: 'inbound' | 'outbound'; routes: Route[] }
 
+function OutboundPattern({ pattern, enabled }: { pattern?: string; enabled: boolean }) {
+  const { t } = useTranslation();
+  const [result, setResult] = useState<'copied' | 'copy_error'>();
+  // Only a single literal international destination is safe to copy. Never expand a regex.
+  const literal = enabled && pattern?.match(/^\^?\\\+([1-9][0-9]{6,14})\$?$/);
+  async function copyDestination() {
+    if (!literal) return;
+    try {
+      await navigator.clipboard.writeText('+' + literal[1]);
+      setResult('copied');
+    } catch {
+      setResult('copy_error');
+    }
+  }
+  return (
+    <>
+      <bdi dir="ltr">{pattern || '—'}</bdi>
+      {literal && (
+        <button type="button" className="nx-btn-ghost block text-xs" onClick={copyDestination}>
+          {t('pbx_lists.copy_destination')}
+        </button>
+      )}
+      <span role="status">{result && t('pbx_lists.destination_' + result)}</span>
+    </>
+  );
+}
+
 export default function RoutesIndex({ type, routes }: Props) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -61,7 +88,7 @@ export default function RoutesIndex({ type, routes }: Props) {
                     </div>
                   </td>
                   <td className="px-4 py-3 font-mono text-nx-muted">
-                    {isInbound ? (route.did || t('pbx_lists.any')) : (route.dial_pattern || '—')}
+                    {isInbound ? (route.did || t('pbx_lists.any')) : <OutboundPattern key={route.dial_pattern} pattern={route.dial_pattern} enabled={route.enabled} />}
                   </td>
                   <td className="px-4 py-3 text-nx-muted">{(isInbound ? route.destination : route.trunk?.name) || '—'}</td>
                   <td className="px-4 py-3 text-nx-muted">{route.priority}</td>

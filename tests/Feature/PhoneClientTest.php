@@ -289,14 +289,32 @@ it('requires every digit of a literal route and never falls through a denied or 
         $preview($input)->assertOk()->assertExactJson(['target' => $input, 'dial' => '+12025550123',
             'id' => $primary->id, 'label' => $primary->name, 'route' => $first->id]);
     }
-    $preview('+12025550124')->assertNotFound()->assertJsonMissingPath('label');
+    $preview('+12025550124')->assertNotFound()->assertJsonMissingPath('label')
+        ->assertHeader('X-Preview-Error', 'destination_unmatched');
     $first->update(['allowed_roles' => ['admin']]);
     $preview('+12025550123')->assertForbidden();
     $first->update(['allowed_roles' => []]);
     $primary->update(['enabled' => false]);
-    $preview('+12025550123')->assertNotFound()->assertJsonMissingPath('label');
+    $preview('+12025550123')->assertNotFound()->assertJsonMissingPath('label')
+        ->assertHeader('X-Preview-Error', 'gateway_unavailable');
     $first->update(['enabled' => false]);
     $preview('+12025550123')->assertOk()->assertJsonPath('route', $backup->id)->assertJsonPath('id', $secondary->id);
     $this->travel(31)->days();
-    $preview('+12025550123')->assertUnauthorized();
+    $preview('+12025550123')->assertUnauthorized()->assertHeader('X-Preview-Error', 'session_invalid');
+});
+
+it('correlates failed previews without logging destinations, session data or client-supplied IDs', function () {
+    ($this->login)($this->b);
+    $this->withHeader('X-Request-ID', 'untrusted');
+    $logger = \Illuminate\Support\Facades\Log::spy();
+    $request = fn ($mode, $number) => $this->postJson("$this->url/preview", compact('mode', 'number') + ['flexible' => true]);
+    $ok = $request('internal', '109')->assertOk()->assertHeaderMissing('X-Preview-Error');
+    $missing = $request('external', '+12025550123')->assertNotFound()->assertHeader('X-Preview-Error', 'no_active_route');
+    $id = $missing->headers->get('X-Request-ID');
+    expect($id)->toMatch('/^[0-9a-f]{32}$/D')->not->toBe($ok->headers->get('X-Request-ID'));
+    $logger->shouldHaveReceived('notice')->once()->with('phone.preview.failed', [
+        'request_id' => $id, 'status' => 404, 'reason' => 'no_active_route',
+    ]);
+    $request('internal', '111')->assertNotFound()->assertHeader('X-Preview-Error', 'extension_unavailable');
+    $request('external', '+invalid')->assertUnprocessable()->assertHeader('X-Preview-Error', 'invalid_request');
 });

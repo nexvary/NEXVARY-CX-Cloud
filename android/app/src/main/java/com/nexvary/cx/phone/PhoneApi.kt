@@ -24,8 +24,8 @@ internal fun Preview.checkedDial(request: Target): String? {
     val actual = dial ?: target
     if (request.mode == "internal") return actual.takeIf { it == target && validNumber(it, false) }
     if (request.mode != "external" || !validNumber(target, true)) return null
-    val digits = target.drop(1)
-    return actual.takeIf { it == target || (request.flexible == true && it == digits) }
+    val digits = target.removePrefix("+")
+    return actual.takeIf { it == target || (request.flexible == true && (it == digits || it == "+$digits")) }
 }
 @Serializable class Message(val id: Long, val text: String, val mine: Boolean, val photo: Boolean, val time: String)
 @Serializable class ThreadPage(val messages: List<Message>)
@@ -33,8 +33,15 @@ internal fun Preview.checkedDial(request: Target): String? {
 @Serializable class Picture(val photo: String)
 
 internal fun normalizeNumber(raw: String) = raw.map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+// Accept a single literal international pattern from the route editor, never a general regex.
+internal fun externalEntry(raw: String): String? {
+    val text = normalizeNumber(raw.trim()).filterNot { it in "\u200e\u200f\u061c\u2066\u2069" }
+    Regex("""\^?\\\+([1-9][0-9]{6,14})\$?""").matchEntire(text)?.let { return "+" + it.groupValues[1] }
+    return text.filterNot { it in " -()\u00a0\u202f" }.takeIf { it.matches(Regex("[+]?[0-9]{0,15}")) }
+}
+
 internal fun validNumber(value: String, external: Boolean) =
-    (if (external) Regex("[+][1-9][0-9]{6,14}") else Regex("[0-9]{1,20}")).matches(value)
+    (if (external) Regex("[+]?[1-9][0-9]{6,14}") else Regex("[0-9]{1,20}")).matches(value)
 
 interface PhoneApi {
     @POST("login") suspend fun login(@Body login: Login): Grant
