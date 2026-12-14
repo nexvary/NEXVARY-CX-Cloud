@@ -17,3 +17,21 @@ it('rejects empty, incomplete and overdeclared recorded media', function () {
         unlink($path);
     }
 });
+
+it('distinguishes digital silence from late signal without counting metadata', function () {
+    $path = tempnam(sys_get_temp_dir(), 'wave');
+    try {
+        foreach ([[1, 16, "\0"], [1, 8, "\x80"], [6, 8, "\xd5"], [7, 8, "\xff"]] as [$codec, $bits, $zero]) {
+            $width = intdiv($bits, 8);
+            $body = 'WAVEfmt '.pack('VvvVVvv', 16, $codec, 1, 8000, 8000 * $width, $width, $bits)
+                .'JUNK'.pack('V', 4).'test'.'data'.pack('V', 65540).str_repeat($zero, 65540);
+            $wav = 'RIFF'.pack('V', strlen($body)).$body;
+            file_put_contents($path, $wav);
+            expect(WaveAudio::hasSamples($path))->toBeFalse();
+            file_put_contents($path, substr_replace($wav, "\x12", -1));
+            expect(WaveAudio::hasSamples($path))->toBeTrue();
+        }
+    } finally {
+        unlink($path);
+    }
+});

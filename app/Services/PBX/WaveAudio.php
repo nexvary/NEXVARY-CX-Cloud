@@ -4,7 +4,7 @@ namespace App\Services\PBX;
 
 final class WaveAudio
 {
-    // Seek over metadata and samples. Never load a whole call into memory.
+    // Skip metadata and scan for signal in bounded blocks.
     public static function hasSamples(string $path): bool
     {
         $file = @fopen($path, 'rb');
@@ -19,6 +19,7 @@ final class WaveAudio
                 return false;
             }
             $alignment = 0;
+            $silence = null;
             $samples = false;
             for ($offset = 12, $i = 0; $offset < $size && $i < 1024; $i++) {
                 if (fseek($file, $offset) !== 0 || strlen($chunk = fread($file, 8)) !== 8) {
@@ -33,12 +34,37 @@ final class WaveAudio
                     if ($alignment || $length < 16 || strlen($format = fread($file, 16)) !== 16) {
                         return false;
                     }
-                    $alignment = unpack('v', substr($format, 12, 2))[1];
+                    $fmt = unpack('vcodec/vchannels/Vrate/Vbytes/valign/vbits', $format);
+                    $alignment = $fmt['align'];
+                    if (!$alignment || !$fmt['channels'] || !$fmt['rate']) {
+                        return false;
+                    }
+                    if ($fmt['codec'] === 1) {
+                        if (!in_array($fmt['bits'], [8, 16, 24, 32], true)
+                            || $alignment * 8 !== $fmt['channels'] * $fmt['bits']
+                            || $fmt['bytes'] !== $alignment * $fmt['rate']) {
+                            return false;
+                        }
+                        $silence = $fmt['bits'] === 8 ? "\x80" : "\0";
+                    } elseif (in_array($fmt['codec'], [6, 7], true)) {
+                        $silence = $fmt['codec'] === 6 ? "\xd5\x55" : "\xff\x7f";
+                    }
                 } elseif (substr($chunk, 0, 4) === 'data') {
                     if (!$alignment || !$length || $length % $alignment !== 0) {
                         return false;
                     }
-                    $samples = true;
+                    // Preserve the structural check for codecs requiring an external decoder.
+                    if ($silence === null) {
+                        $samples = true;
+                    }
+                    while (!$samples && $length > 0) {
+                        $block = fread($file, min($length, 65536));
+                        if ($block === false || $block === '') {
+                            return false;
+                        }
+                        $length -= strlen($block);
+                        $samples = strspn($block, $silence) !== strlen($block);
+                    }
                 }
             }
 
