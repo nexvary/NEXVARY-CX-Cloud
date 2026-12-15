@@ -3,10 +3,13 @@
 use App\Models\Extension;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\Flow\FlowCompiler;
 use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\VoicemailEmail;
 use App\Services\PBX\VoicemailMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -42,9 +45,10 @@ function voicemailFrame($socket): array
 it('stores a SIP deposit, plays and emails the same signal once, and updates native MWI', function () {
     config(['mail.default' => 'array', 'nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false, 'nexvary.freeswitch.voicemail_email' => true]);
     $tenant = Tenant::factory()->create(['slug' => 'vm-lab']);
-    $owner = User::factory()->create(['tenant_id' => $tenant->id, 'email' => 'mailbox-owner@example.test'])
+    $password = Str::random(32);
+    $owner = User::factory()->create(['password' => bcrypt($password), 'tenant_id' => $tenant->id, 'email' => 'mailbox-owner@example.test'])
         ->assignRole(Role::findOrCreate('admin', 'web'));
-    $box = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'user_id' => $owner->id])->refresh();
+    $box = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'voicemail_pin' => (string) random_int(100000, 999999), 'user_id' => $owner->id])->refresh();
     $this->actingAs($owner)->patch(route('pbx.voicemail.email', $box->id), ['enabled' => true, 'attach' => true])->assertRedirect();
 
     $switch = FreeSwitchService::make();
@@ -56,6 +60,25 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
         sleep(1);
     }
     expect($attempt)->toBeLessThan(40);
+    $root = '/usr/local/var/lib/freeswitch/storage/fs';
+    $domain = $tenant->sipDomain();
+    config(['nexvary.freeswitch.manage_tenant_xml' => true, 'nexvary.freeswitch.conf_dir' => $root]);
+    (new FusionPbxConfigService($root))->writeExtensionConfig($box, Str::random(36), $domain);
+    $name = 'Synthetic mailbox';
+    $flow = $this->postJson('/pbx/flow-data', ['name' => $name])->assertCreated()->json('id');
+    $url = '/pbx/flow-data/'.$flow;
+    $graph = [
+        'version' => 1, 'start' => 'start', 'nodes' => [
+            ['id' => 'start', 'type' => 'trigger', 'next' => 'mailbox'],
+            ['id' => 'mailbox', 'type' => 'voicemail', 'resource' => $box->id],
+        ],
+    ];
+    $this->patchJson($url, ['version' => 1, 'name' => $name, 'graph' => $graph])->assertOk();
+    $this->postJson($url.'/revisions', ['version' => 2])->assertOk();
+    $this->postJson($url.'/publication', [
+        'version' => 2, 'operation' => (string) Str::uuid(), 'rollback' => false, 'current_password' => $password,
+    ])->assertOk()->assertJsonPath('state', 'applied');
+    expect(trim($switch->api('user_data 4101@vm-lab.pbx var nexvary_extension_id')))->toBe($box->id);
     $events = stream_socket_client('tcp://127.0.0.1:8021');
     stream_set_timeout($events, 45);
     expect(voicemailFrame($events)['Content-Type'])->toBe('auth/request');
@@ -73,7 +96,7 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
     expect($mailbox->messages($tenant, $box))->toBe([]);
     sleep(1); // consent must precede the switch's whole-second creation timestamp
     $result = $switch->api('originate {origination_caller_id_number=4102,send_silence_when_idle=-1,playback_timer_name=soft,timer_name=soft,absolute_codec_string=PCMU}'
-        .'sofia/caller/4101@127.0.0.1:5082 &playback(/usr/local/var/lib/freeswitch/storage/caller.wav)');
+        .'sofia/caller/'.FlowCompiler::entry($flow).'@127.0.0.1:5082 &playback(/usr/local/var/lib/freeswitch/storage/caller.wav)');
     expect(trim($result))->toStartWith('+OK');
     $mwi('yes', '1/0');
     $message = collect($mailbox->messages($tenant, $box))->sole();

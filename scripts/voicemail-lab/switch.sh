@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 test -f /.dockerenv && test "${CX_VM_LAB:-}" = ephemeral && test -s /tmp/esl || exit 1
-cp -r /usr/share/nexvary/freeswitch-defaults /tmp/fs
-cd /tmp/fs
+cp -r /usr/share/nexvary/freeswitch-defaults /usr/local/var/lib/freeswitch/storage/fs
+cd /usr/local/var/lib/freeswitch/storage/fs
 sed -i 's/local_ip_v4=auto/local_ip_v4=127.0.0.1/g; s/host:.*freeswitch.org/127.0.0.1/g; s/stun:.*freeswitch.org/127.0.0.1/g' vars.xml
 cat >autoload_configs/modules.conf.xml <<'XML'
 <configuration name="modules.conf"><modules>
@@ -44,23 +44,4 @@ cat >autoload_configs/sofia.conf.xml <<'XML'
 </settings></profile>
 </profiles></configuration>
 XML
-cat >directory/voicemail.xml <<'XML'
-<include>
-<domain name="vm-lab.pbx"><groups><group name="default"><users>
-<user id="4101"><params><param name="vm-password" value="__PIN__"/></params></user>
-</users></group></groups></domain>
-</include>
-XML
-sed -i "s/__PIN__/$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')/" directory/voicemail.xml
-cat >dialplan/voicemail.xml <<'XML'
-<include>
-<context name="vm-lab.pbx"><extension name="synthetic">
-<condition field="destination_number" expression="^4101$">
-<action application="answer"/>
-<action application="set" data="sound_prefix=$${sounds_dir}/en/us/callie"/>
-<action application="set" data="sound_prefix_enforced=true"/>
-<action application="voicemail" data="default vm-lab.pbx 4101"/>
-</condition></extension></context>
-</include>
-XML
-exec freeswitch -nf -nonat -conf /tmp/fs -log /tmp/fslog -db /tmp/db -run /tmp/run
+exec freeswitch -nf -nonat -conf /usr/local/var/lib/freeswitch/storage/fs -log /tmp/fslog -db /tmp/db -run /tmp/run
