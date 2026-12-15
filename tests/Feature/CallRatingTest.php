@@ -53,6 +53,7 @@ it('posts a single precise charge for a finalized answered tenant call', functio
         ->and($entries[1]->call_charge_id)->toBe($charge->id);
 
     $path = tempnam(sys_get_temp_dir(), 'provider');
+    $rates = tempnam(sys_get_temp_dir(), 'tariffs');
     try {
         $params = ['tenant' => $tenant->id, 'account' => $account->id,
             'day' => $call->started_at->copy()->utc()->toDateString(), 'csv' => $path];
@@ -83,6 +84,28 @@ it('posts a single precise charge for a finalized answered tenant call', functio
             file_put_contents($path, $checkedHeader.$invalid);
             $this->artisan('nexvary:billing:reconcile', $params)->assertExitCode(2);
         }
+        $tariffHeader = "gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds\n";
+        $contract = "unassigned,1202,GBP,0.004,0.0002,6,6\n";
+        $verify = $params + ['--tariffs' => $rates];
+        file_put_contents($rates, $tariffHeader."unassigned,1,GBP,0.8,0,1,1\n".$contract);
+        file_put_contents($path, $header.$row);
+        $this->artisan('nexvary:billing:reconcile', $verify)
+            ->expectsOutput('tariff_mismatches=0 unpriced=0')
+            ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
+            ->assertSuccessful();
+        // A matching statement and self-reported expected cost cannot override the contract.
+        file_put_contents($path, $checkedHeader."{$call->uuid},7,GBP,0.001001,0.001001\n");
+        $this->artisan('nexvary:billing:reconcile', $verify)
+            ->expectsOutput('tariff_mismatches=1 unpriced=0')
+            ->doesntExpectOutputToContain('margin_percent=')->assertFailed();
+        file_put_contents($rates, $tariffHeader.str_replace('unassigned', (string) Str::uuid(), $contract));
+        $this->artisan('nexvary:billing:reconcile', $verify)
+            ->expectsOutput('tariff_mismatches=0 unpriced=1')
+            ->doesntExpectOutputToContain('margin_percent=')->assertFailed();
+        foreach ([$contract.$contract, str_replace('GBP', 'USD', $contract), ''] as $invalid) {
+            file_put_contents($rates, $tariffHeader.$invalid);
+            $this->artisan('nexvary:billing:reconcile', $verify)->assertExitCode(2);
+        }
         file_put_contents($path, $header.str_replace('0.001000', '0.004940', $row));
         $this->artisan('nexvary:billing:reconcile', $params)
             ->expectsOutput('account GBP wholesale=0.004940 retail=0.002470 gross=-0.002470 margin_percent=-100.0000')
@@ -101,6 +124,7 @@ it('posts a single precise charge for a finalized answered tenant call', functio
         $this->artisan('nexvary:billing:reconcile', $params)->assertFailed();
         expect($account->refresh()->balance)->toBe('12.343208');
     } finally {
+        unlink($rates);
         unlink($path);
     }
 

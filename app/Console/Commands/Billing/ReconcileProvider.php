@@ -3,17 +3,18 @@
 namespace App\Console\Commands\Billing;
 
 use App\Models\BillingAccount;
+use App\Services\Billing\SupplierTariffs;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class ReconcileProvider extends Command
 {
-    protected $signature = 'nexvary:billing:reconcile {tenant} {account} {day : UTC date YYYY-MM-DD} {csv : Local provider statement}';
+    protected $signature = 'nexvary:billing:reconcile {tenant} {account} {day : UTC date YYYY-MM-DD} {csv : Local provider statement} {--tariffs= : Local contracted rates for this account and UTC day}';
 
     protected $description = 'Compare one account and UTC start day with provider UUID, answered seconds and wholesale amounts';
 
-    protected $help = 'Use uuid,answered_seconds,currency,wholesale. To check the billed wholesale cost against an independent tariff calculation, append expected_wholesale to the header and supply the expected total for every call in the same currency.';
+    protected $help = 'Use uuid,answered_seconds,currency,wholesale. To check the billed wholesale cost against an independent tariff calculation, append expected_wholesale to the header and supply the expected total for every call in the same currency. Use --tariffs for an independent calculation from gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds. Use a gateway UUID or unassigned. The minimum is followed by whole increments.';
 
     private const AMOUNT = '/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/D';
 
@@ -40,6 +41,16 @@ final class ReconcileProvider extends Command
         $owner = BillingAccount::forTenant($tenant)->find($account);
         if (!$owner) {
             return self::FAILURE;
+        }
+        $tariffs = null;
+        if ($this->input->hasParameterOption('--tariffs')) {
+            try {
+                $tariffs = new SupplierTariffs((string) $this->option('tariffs'), $owner->currency);
+            } catch (\InvalidArgumentException $error) {
+                $this->error($error->getMessage());
+
+                return self::INVALID;
+            }
         }
         $file = new \SplFileObject($path, 'rb');
         $file->setMaxLineLen(512);
@@ -72,8 +83,8 @@ final class ReconcileProvider extends Command
             ->where('c.tenant_id', $tenant)->where('c.billing_account_id', $account)->where('p.billing_account_id', $account)
             ->where('c.direction', 'outbound')->where('c.started_at', '>=', $day)
             ->where('c.started_at', '<', $day->modify('+1 day'))->orderBy('c.id')
-            ->select(['c.uuid', 'c.billable_seconds', 'c.trunk_id', 'p.currency', 'p.amount'])->cursor();
-        $missing = $different = $count = $costMismatches = 0;
+            ->select(['c.uuid', 'c.destination_number', 'c.billable_seconds', 'c.trunk_id', 'p.currency', 'p.amount'])->cursor();
+        $missing = $different = $count = $unpriced = $tariffDifferences = $costMismatches = 0;
         $groups = [];
         foreach ($calls as $call) {
             $uuid = strtolower($call->uuid);
@@ -84,6 +95,18 @@ final class ReconcileProvider extends Command
             [$seconds, $cost, $expected] = $rows[$uuid];
             unset($rows[$uuid]);
             $costMismatch = $expected !== null && bccomp($cost, $expected, 6) !== 0;
+            if ($tariffs) {
+                $computed = $tariffs->expected($call->trunk_id, $call->destination_number, (int) $call->billable_seconds);
+                if ($computed === null) {
+                    $unpriced++;
+                    $different++;
+                    continue;
+                }
+                if (bccomp($cost, $computed, 6) !== 0) {
+                    $tariffDifferences++;
+                    $costMismatch = true;
+                }
+            }
             if ($costMismatch) {
                 $costMismatches++;
             }
@@ -97,7 +120,10 @@ final class ReconcileProvider extends Command
             $groups[$gateway] = [bcadd($buy, $cost, 6), bcadd($sell, $call->amount, 6)];
         }
         $this->line("matched=$count missing_provider=$missing missing_local=".count($rows)." mismatched=$different");
-        if ($checkCosts) {
+        if ($tariffs) {
+            $this->line("tariff_mismatches=$tariffDifferences unpriced=$unpriced");
+        }
+        if ($checkCosts || $tariffs) {
             $this->line("wholesale_mismatches=$costMismatches");
         }
         if ($missing || $different || $rows || !$count) {
