@@ -21,7 +21,7 @@ $app->make(Kernel::class)->bootstrap();
 const PHONE_DIGITS = '201000000000';
 $stage = $argv[1] ?? '';
 set_exception_handler(static function (Throwable $failure) use ($stage): never {
-    fprintf(STDERR, "Outbound admission fixture failed at %s (%s).\n", $stage, $failure::class);
+    fprintf(STDERR, "Outbound admission fixture failed at %s (%s, line %d).\n", $stage, $failure::class, $failure->getLine());
     exit(1);
 });
 abort_unless($app->environment('ci', 'testing'), 403);
@@ -95,7 +95,7 @@ if (in_array($stage, ['approved', 'unsupported', 'unauthorized', 'conflict'], tr
     $settings[CallerPrivacy::KEY] = [];
     foreach (['selected', 'alternate'] as $key) {
         $route = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} {$key}")->sole();
-        $gateway = $route->trunk;
+        $gateway = \App\Models\Trunk::forTenant($tenant->id)->findOrFail($route->trunk_id);
         abort_unless($gateway->sip_host === '127.0.0.1' && in_array((int) $gateway->sip_port, [5610, 5612], true), 500);
         $gateway->forceFill(['caller_id_number' => '+12025550100'])->saveOrFail();
         $settings[CallerPrivacy::KEY][$gateway->id] = [
