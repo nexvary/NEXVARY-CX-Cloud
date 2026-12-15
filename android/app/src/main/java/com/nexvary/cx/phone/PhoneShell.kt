@@ -71,6 +71,13 @@ fun CxRoot(content: @Composable (PhoneModel, Int, (Int) -> Unit, String, (String
         PhoneTheme(theme) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val screens = rememberSaveableStateHolder()
+                sip.setupFailure?.takeUnless { sip.inCall }?.let { failure ->
+                    AlertDialog(
+                        onDismissRequest = model.engine::dismissSetupFailure,
+                        text = { Text(sipFailure(failure.code, failure.previewId, Arabic.current)) },
+                        confirmButton = { TextButton(onClick = model.engine::dismissSetupFailure) { Text(tr("إغلاق", "Close")) } }
+                    )
+                }
                 // Use the activity window so the call receives the actual system bar insets.
                 if (sip.inCall) {
                     ActiveCallScreen(model)

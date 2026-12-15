@@ -30,6 +30,7 @@ data class SipState(
     val muted: Boolean = false,
     val speakerOn: Boolean = false,
     val hideMyNumber: Boolean = false,
+    val setupFailure: SetupFailure? = null,
 )
 
 interface SipEngine {
@@ -38,7 +39,8 @@ interface SipEngine {
     /** Clear all accounts and authentication state without touching call state. */
     fun reset()
     fun makeCall(number: String, hideNumber: Boolean = false)
-    fun callPeer(number: String, video: Boolean, privateId: Boolean) {
+    fun dismissSetupFailure() {}
+    fun callPeer(number: String, video: Boolean, privateId: Boolean, line: ReviewedLine? = null) {
         check(!video)
         makeCall(number, privateId)
     }

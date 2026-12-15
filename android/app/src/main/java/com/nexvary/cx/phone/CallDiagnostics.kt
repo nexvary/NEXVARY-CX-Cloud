@@ -1,0 +1,40 @@
+package com.nexvary.cx.phone
+
+internal fun String?.safeTrace() = this?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+
+internal fun previewFailure(status: Int, reason: String?, requestId: String?, arabic: Boolean): String {
+    fun text(ar: String, en: String) = if (arabic) ar else en
+    val message = when (status) {
+        401 -> text("انتهت جلسة الخط. سجّل دخول الخط مجددًا.", "Line session expired. Sign in again.")
+        403 -> text("رفض الخادم الاتصال. راجع صلاحيات الخط وقيود الوجهة والبوابة.", "Call denied. Check line, destination and gateway restrictions.")
+        404 -> when (reason) {
+            "destination_unmatched" -> text("الرقم لا يطابق أي مسار صادر مفعّل. تحقق من كل الخانات ومفتاح الدولة.", "No enabled outbound route matches this number. Check every digit and the country code.")
+            "no_active_route" -> text("لا يوجد مسار صادر مفعّل.", "No outbound route is enabled.")
+            "gateway_unavailable" -> text("البوابة المرتبطة بالمسار غير متاحة.", "The matching route’s gateway is unavailable.")
+            "extension_unavailable" -> text("الامتداد غير متاح.", "Extension unavailable.")
+            "preview_unavailable" -> text("خدمة مراجعة الاتصال غير متاحة. راجع إعدادات الخدمة مع المسؤول.", "Call review is unavailable. Ask the administrator to check the service configuration.")
+            else -> text("لم يصل تشخيص من خدمة مراجعة الاتصال. تحقّق من مسار الخدمة وإصدار الخادم.", "No call review diagnosis was returned. Check the service path and server version.")
+        }
+        409 -> text("الوجهة تتعارض مع خط داخلي أو تحويل.", "Destination conflicts with an internal line or forwarding.")
+        422 -> text("تحقّق من صيغة الرقم.", "Check the number format.")
+        429 -> text("محاولات كثيرة. انتظر قليلًا.", "Too many attempts. Try again shortly.")
+        else -> text("تعذّر على الخادم مراجعة الاتصال.", "Server could not review the call.")
+    }
+    val id = requestId.safeTrace()
+    val trace = if (id == null) "" else "\n" + text("معرّف الطلب ", "Request ID ") + "\u2066$id\u2069"
+    return "$message (HTTP $status)$trace"
+}
+
+internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean): String {
+    fun text(ar: String, en: String) = if (arabic) ar else en
+    val message = when (code) {
+        404 -> text("تعذّر العثور على الوجهة أثناء إنشاء مكالمة SIP. راجع مسار الاتصال.", "SIP destination not found during call setup. Check the call route.")
+        403 -> text("رُفض إنشاء مكالمة SIP.", "SIP call setup was refused.")
+        408, 480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")
+        486, 600 -> text("الوجهة مشغولة.", "The destination is busy.")
+        else -> text("تعذّر إنشاء مكالمة SIP.", "SIP call setup failed.")
+    }
+    val status = if (code in 400..699) " (SIP $code)" else ""
+    val trace = previewId.safeTrace()?.let { "\n" + text("معرّف المراجعة ", "Preview ID ") + "\u2066$it\u2069" }.orEmpty()
+    return message + status + trace
+}

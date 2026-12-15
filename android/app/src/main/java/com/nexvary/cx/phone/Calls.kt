@@ -1,6 +1,7 @@
 package com.nexvary.cx.phone
 
 import android.Manifest
+import com.nexvary.cx.sip.ReviewedLine
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -16,28 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
-
-internal fun previewFailure(status: Int, reason: String?, requestId: String?, arabic: Boolean): String {
-    fun text(ar: String, en: String) = if (arabic) ar else en
-    val message = when (status) {
-        401 -> text("انتهت جلسة الخط. سجّل دخول الخط مجددًا.", "Line session expired. Sign in again.")
-        403 -> text("رفض الخادم الاتصال. راجع صلاحيات الخط وقيود الوجهة والبوابة.", "Call denied. Check line, destination and gateway restrictions.")
-        404 -> when (reason) {
-            "destination_unmatched" -> text("الرقم لا يطابق أي مسار صادر مفعّل. تحقق من كل الخانات ومفتاح الدولة.", "No enabled outbound route matches this number. Check every digit and the country code.")
-            "no_active_route" -> text("لا يوجد مسار صادر مفعّل.", "No outbound route is enabled.")
-            "gateway_unavailable" -> text("البوابة المرتبطة بالمسار غير متاحة.", "The matching route’s gateway is unavailable.")
-            "extension_unavailable" -> text("الامتداد غير متاح.", "Extension unavailable.")
-            else -> text("تعذّرت مراجعة الوجهة. تحقق من الرقم وإعدادات الخدمة.", "Could not review this destination. Check the number and service settings.")
-        }
-        409 -> text("الوجهة تتعارض مع خط داخلي أو تحويل.", "Destination conflicts with an internal line or forwarding.")
-        422 -> text("تحقّق من صيغة الرقم.", "Check the number format.")
-        429 -> text("محاولات كثيرة. انتظر قليلًا.", "Too many attempts. Try again shortly.")
-        else -> text("تعذّر على الخادم مراجعة الاتصال.", "Server could not review the call.")
-    }
-    val id = requestId?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
-    val trace = if (id == null) "" else "\n" + text("معرّف الطلب ", "Request ID ") + "\u2066$id\u2069"
-    return "$message (HTTP $status)$trace"
-}
 
 typealias StartCall = (String, Boolean, Boolean, Boolean) -> Unit
 private data class Request(val target: Target, val video: Boolean, val privateId: Boolean, val quote: Preview? = null)
@@ -63,7 +42,9 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
         busy = true
         scope.launch {
             try {
-                val preview = model.api.preview(me.bearer(), req.target)
+                val response = model.api.preview(me.bearer(), req.target)
+                if (!response.isSuccessful) throw retrofit2.HttpException(response)
+                val preview = checkNotNull(response.body())
                 val dial = preview.checkedDial(req.target)
                 val state = model.sip.value
                 val external = req.target.mode == "external"
@@ -76,7 +57,8 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
                     external && req.quote != preview -> error = message("تغيّر المسار أو السعر. راجع الاتصال مجددًا.", "Route or price changed. Review the call again.")
                     !external && model.lines.none { it.number == preview.target && it.id == preview.id } ->
                         error = message("تغيّر دليل الخطوط. حدّث الدليل.", "Refresh the directory.")
-                    else -> model.engine.callPeer(dial, req.video, req.privateId)
+                    else -> model.engine.callPeer(dial, req.video, req.privateId,
+                        ReviewedLine(me.number, me.grant.realm, response.headers()["X-Request-ID"].safeTrace()))
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: retrofit2.HttpException) {

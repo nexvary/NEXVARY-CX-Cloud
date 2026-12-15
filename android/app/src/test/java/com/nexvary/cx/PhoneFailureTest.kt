@@ -1,0 +1,46 @@
+package com.nexvary.cx
+
+import com.nexvary.cx.phone.previewFailure
+import com.nexvary.cx.phone.sipFailure
+import com.nexvary.cx.sip.ReviewedLine
+import org.junit.Assert.*
+import org.junit.Test
+
+class PhoneFailureTest {
+    private val id = "ab01".repeat(8)
+    private val line = ReviewedLine("109", "synthetic.pbx", id)
+
+    @Test fun onlyTheReviewedSipIdentityMayInvite() {
+        assertTrue(line.matches("109", "SYNTHETIC.PBX"))
+        assertFalse(line.matches("110", "synthetic.pbx"))
+        assertFalse(line.matches("109", "other.pbx"))
+        assertFalse(line.matches(null, "synthetic.pbx"))
+        assertFalse(line.matches("109", null))
+    }
+
+    @Test fun separatesHttpAndSipNotFoundInBothLanguages() {
+        for (arabic in listOf(false, true)) {
+            val http = previewFailure(404, "destination_unmatched", id, arabic)
+            val setup = previewFailure(404, "preview_unavailable", id, arabic)
+            val missing = previewFailure(404, null, null, arabic)
+            val failure = requireNotNull(line.failure(404, true))
+            val sip = sipFailure(failure.code, failure.previewId, arabic)
+            assertTrue(http.contains("HTTP 404") && http.contains(id))
+            assertNotEquals(http, setup)
+            assertNotEquals(previewFailure(404, "preview_unavailable", null, arabic), missing)
+            assertTrue(sip.contains("SIP 404") && sip.contains(id))
+            assertFalse(sip.contains("HTTP"))
+            assertFalse(http.contains("SIP 404"))
+        }
+    }
+
+    @Test fun noFailureOnCancellationOrNormalEndAndNoRawDiagnostics() {
+        assertNull(line.failure(487, true))
+        assertNull(line.failure(200, false))
+        assertNull(line.failure(0, false))
+        assertEquals(0, line.failure(0, true)?.code)
+        assertEquals(486, line.failure(486, false)?.code)
+        assertFalse(sipFailure(404, "untrusted", false).contains("untrusted"))
+        assertFalse(sipFailure(900, id, false).contains("900"))
+    }
+}
