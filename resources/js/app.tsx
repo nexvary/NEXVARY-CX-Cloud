@@ -1,3 +1,4 @@
+import { asLocale, direction } from '@nexvary/i18n';
 import './bootstrap';
 import '../css/nexvary.css';
 
@@ -8,8 +9,8 @@ import i18n from './i18n';
 import { I18nextProvider } from 'react-i18next';
 
 function applyPageLocale(locale: unknown) {
-    const language = locale === 'ar' ? 'ar' : 'en';
-    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    const language = asLocale(typeof locale === 'string' ? locale : 'en');
+    document.documentElement.dir = direction(language);
     document.documentElement.lang = language;
     void i18n.changeLanguage(language);
 }

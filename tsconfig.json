@@ -12,6 +12,8 @@
         "noEmit": true,
         "types": ["vite/client"],
         "paths": {
+            "@nexvary/i18n": ["./resources/js/components/design/locale.ts"],
+            "@nexvary/tokens": ["./resources/js/components/design/appearance.ts"],
             "@/*": ["./resources/js/*"]
         }
     },

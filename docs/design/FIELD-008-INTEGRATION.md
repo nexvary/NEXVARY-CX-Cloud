@@ -77,3 +77,17 @@ not evidence of a new RC.3 visual integration.
 The [managed acceptance record](../engineering/FINAL-MANAGED-ACCEPTANCE.md)
 tracks the tested environment and current gates for the update and maintenance
 templates.
+
+## RC.4 locale and appearance in the CX application
+
+Use a separate authorized NEXVARY-Design checkout at `0cc5f2b665674cd1d7d92a9b48f250b927da72a9`. Run `npm ci` and `npm run build:packages` there. From CX run the following with the actual absolute checkout path.
+
+```sh
+npm ci
+NEXVARY_DESIGN_ROOT=/path/to/NEXVARY-Design npm run build
+QA_CHROMIUM_PATH=/usr/bin/chromium node scripts/qa-navigation.mjs
+```
+
+Vite checks each package name, version 1.0.0-rc.4 and compiled JavaScript SHA-256 before use. Update hashes only after reviewing and testing a new build. The i18n entry supplies locale selection and direction on initial load and navigation. The tokens entry validates imported light and dark preferences. The CX shell keeps its day and night values and system fallback. This path uses the actual Inertia application. It loads no Design CSS, showcase storage, second React runtime or new charting stack.
+
+Without the environment variable public builds use the small CX adapters. The test runs both legacy theme names and serialized preferences. A specified but missing or mismatched Design build must fail. Do not commit private packages or output assets to this repository.
