@@ -49,11 +49,17 @@ if (($argv[1] ?? '') === 'phone') {
 // The source already has phone_messages. In the disposable guest simulate a missing
 // migration record and restore the original record after the failed switch.
 if (in_array($argv[1] ?? '', ['conflict', 'clear-conflict'], true) && gethostname() === 'cx-isolated') {
-    $name = '2026_12_13_060000_create_phone_messages';
-    $pair = [$name, 'synthetic_panel_conflict'];
-    [$from, $to] = $argv[1] === 'conflict' ? $pair : array_reverse($pair);
-    if (DB::table('migrations')->where('migration', $from)->update(['migration' => $to]) !== 1) {
-        throw new RuntimeException('Expected one disposable migration record.');
+    // Keep the signed source's migration ledger intact. A disposable view collides
+    // with the new CREATE TABLE and cannot be mistaken for the real billing table.
+    if ($argv[1] === 'conflict') {
+        DB::statement('CREATE VIEW billing_rate_versions AS SELECT 1 AS cx_lab_collision');
+    } else {
+        if (!DB::getSchemaBuilder()->hasColumn('pbx_fax_jobs', 'source_sha256')
+            || DB::table('migrations')->where('migration', '2026_12_15_050000_schedule_billing_rate_versions')->exists()
+            || DB::table('billing_rate_versions')->value('cx_lab_collision') != 1) {
+            throw new RuntimeException('Expected the fax migration and an uncommitted billing migration.');
+        }
+        DB::statement('DROP VIEW billing_rate_versions');
     }
 }
 if (($argv[1] ?? '') === 'seed') {
@@ -106,7 +112,10 @@ if (($argv[1] ?? '') === 'seed') {
 }
 if (($argv[1] ?? '') === 'check') {
     $schema = DB::getSchemaBuilder();
-    if (!$schema->hasColumn('call_queues', 'wrap_up_seconds')
+    if (!$schema->hasColumn('pbx_fax_jobs', 'source_sha256')
+        || !$schema->hasColumns('billing_rate_versions', ['rate_id', 'effective_from', 'billing_increment'])
+        || !$schema->hasColumns('call_charges', ['rate_version_id', 'billing_increment', 'minimum_duration'])
+        || !$schema->hasColumn('call_queues', 'wrap_up_seconds')
         || (int) DB::table('call_queues')->where('extension', '7821')->sole()->wrap_up_seconds !== 5
         || !$schema->hasColumns('recording_holds', ['tenant_id', 'record_id', 'held_by'])
         || !$schema->hasColumns('recording_access_events', ['actor_id', 'action', 'occurred_at'])

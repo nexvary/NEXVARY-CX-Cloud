@@ -27,7 +27,9 @@ app=$NX_APP_DIR
 [[ -f "$app/.env" && ! -L "$app/.env" && $(stat -c %u "$app/.env") == 0 ]]
 [[ ! -e "$base/app/.env" && ! -L "$base/app/.env" && ! -e "$base/app/storage" ]]
 [[ ! -e /etc/nexvary/panel-pending ]]
+reason=source_health_failed
 nx_op_verify ''
+reason=switch_pid_invalid
 switch_pid=$(systemctl show --property MainPID --value freeswitch.service)
 [[ $switch_pid =~ ^[1-9][0-9]*$ ]]
 # Admit unchanged migration history and reviewed additive migrations.
@@ -126,8 +128,8 @@ phase=migrate
 reason=migration_failed
 # Consume all output privately. Only report a known PostgreSQL diagnostic.
 if (cd "$app" && runuser -u nexvary -- php8.3 artisan migrate --force --no-interaction --no-ansi) 2>&1 |
-  awk '/SQLSTATE\[42P07\]/{duplicate=1} /phone_messages/{phone=1}
-       END {if (duplicate && phone) print "panel_conflict=phone_messages_duplicate_table"}'; then
+  awk '/SQLSTATE\[42P07\]/{duplicate=1} /billing_rate_versions/{billing=1}
+       END {if (duplicate && billing) print "panel_conflict=billing_rate_versions_duplicate_relation"}'; then
   phase=cache
   reason=cache_failed
 else

@@ -99,9 +99,9 @@ def operation(action, tag=None, expected='completed'):
                 events = []
                 for log in set(Path('/var/log').glob('nexvary-update-*.log')) - logs:
                     for line in log.read_text(errors='replace').splitlines():
-                        if line in ('panel_conflict=phone_messages_duplicate_table', 'panel_rollback=verified') or re.fullmatch(
+                        if line in ('panel_conflict=billing_rate_versions_duplicate_relation', 'panel_rollback=verified') or re.fullmatch(
                             r'panel_failure stage=(preflight|admission|staging|activation|migrate|cache|services|verification|rollback) '
-                            r'reason=(precondition_failed|history_changed|unreviewed_migration|digest_mismatch|staging_failed|'
+                            r'reason=(precondition_failed|source_health_failed|switch_pid_invalid|history_changed|unreviewed_migration|digest_mismatch|staging_failed|'
                             r'switch_failed|scheduler_busy|migration_failed|cache_failed|restart_failed|health_check_failed|restore_failed)', line
                         ):
                             events.append(line)
