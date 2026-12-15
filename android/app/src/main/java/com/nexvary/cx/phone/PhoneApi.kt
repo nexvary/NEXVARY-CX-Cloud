@@ -17,13 +17,14 @@ const val HOME = "https://cx.erthi.org"
 @Serializable data class Line(val id: String, val number: String, val name: String, val online: Boolean? = null, val latest: Long? = null)
 @Serializable class Directory(val lines: List<Line>)
 @Serializable data class Target(val number: String, val mode: String, val flexible: Boolean? = null)
-@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null)
+@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null, val estimate: String? = null)
 
 internal fun Preview.checkedDial(request: Target): String? {
     if (target != request.number) return null
     val actual = dial ?: target
     if (request.mode == "internal") return actual.takeIf { it == target && validNumber(it, false) }
     if (request.mode != "external" || !validNumber(target, true)) return null
+    if (id.isBlank() || label.isBlank() || route?.isBlank() == true) return null
     val digits = target.removePrefix("+")
     return actual.takeIf { it == target || (request.flexible == true && (it == digits || it == "+$digits")) }
 }
@@ -47,7 +48,7 @@ interface PhoneApi {
     @POST("login") suspend fun login(@Body login: Login): Grant
     @POST("logout") suspend fun logout(@Header("Authorization") auth: String)
     @GET("directory") suspend fun directory(@Header("Authorization") auth: String): Directory
-    @POST("preview") suspend fun preview(@Header("Authorization") auth: String, @Body target: Target): Preview
+    @POST("preview") suspend fun preview(@Header("Authorization") auth: String, @Body target: Target): retrofit2.Response<Preview>
     @GET("chat/{peer}") suspend fun history(@Header("Authorization") auth: String, @Path("peer") peer: String,
         @Query("before") before: Long? = null): ThreadPage
     @POST("chat/{peer}") suspend fun send(@Header("Authorization") auth: String, @Path("peer") peer: String, @Body draft: Draft)

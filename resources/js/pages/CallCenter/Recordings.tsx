@@ -16,16 +16,59 @@ interface Recording {
 }
 
 interface Props {
+  archiveEnabled?: boolean;
+  filters?: { number?: string; uuid?: string; from?: string; to?: string };
+  holds: { data: { record_id: string; held_at: string }[]; prev_page_url: string | null; next_page_url: string | null } | null;
   can_access_media: boolean;
   recording_retention_days: number | null;
   pending_deletions: number;
   recording_consent: ConsentOptions | null;
+  recording_quota?: QuotaSummary | null;
   records: {
     data: Recording[];
+    next_page_url?: string | null;
+    prev_page_url?: string | null;
     current_page: number;
     last_page: number;
     total: number;
   };
+}
+
+interface QuotaSummary {
+  limit_mib: number | null;
+  used_bytes: number | null;
+  status: 'unlimited' | 'ok' | 'warning' | 'full' | 'unavailable';
+}
+
+function RecordingQuota({ summary, ar }: { summary: QuotaSummary; ar: boolean }) {
+  const form = useForm({ limit_mib: summary.limit_mib?.toString() ?? '' });
+  const used = summary.used_bytes;
+  const format = new Intl.NumberFormat(ar ? 'ar' : 'en', { maximumFractionDigits: 2 });
+  return (
+    <form className="nx-card p-4 space-y-3" onSubmit={event => {
+      event.preventDefault();
+      form.patch('/call-center/recordings/quota', { preserveScroll: true });
+    }}>
+      <label className="nx-label">
+        {ar ? 'حصة تسجيلات المؤسسة المحلية (MiB)' : 'Organization recording quota (MiB)'}
+        <input className="nx-input" type="number" min="1" max="1048576" value={form.data.limit_mib}
+          onChange={event => form.setData('limit_mib', event.target.value)} />
+      </label>
+      <p className="text-sm text-nx-muted">{ar
+        ? 'اتركها فارغة لإلغاء الحد. يُفحص الاستخدام كل دقيقة. عند بلوغ الحد تتوقف التسجيلات الجديدة بعد تطبيق السياسة، وتستمر المكالمات والتسجيلات الجارية.'
+        : 'Leave blank for no limit. Usage is checked every minute. Once the limit is applied, new recordings pause. Active calls and recordings continue.'}</p>
+      {used !== null && summary.limit_mib !== null && <div>
+        <p>{ar ? 'المساحة المستخدمة' : 'Storage used'} <bdi>{format.format(used / 1048576)} / {format.format(summary.limit_mib)} MiB</bdi></p>
+        <progress aria-label={ar ? 'استخدام حصة التسجيلات' : 'Recording quota usage'} className="w-full"
+          max={summary.limit_mib * 1048576} value={Math.min(used, summary.limit_mib * 1048576)} />
+      </div>}
+      {summary.status === 'warning' && <p role="alert">{ar ? 'بلغ استهلاك حصة التسجيلات ٩٠٪ أو أكثر.' : 'Recording storage is at least 90% full.'}</p>}
+      {summary.status === 'full' && <p role="alert">{ar ? 'بلغت حصة التسجيلات حدها. حرّر مساحة أو ارفع الحد لاستئناف التسجيلات الجديدة.' : 'Quota reached. Free space or raise the limit to resume new recordings.'}</p>}
+      {summary.status === 'unavailable' && <p role="alert">{ar ? 'تعذّر حساب الاستخدام. تحقق من مجلد التسجيلات قبل استئناف التسجيل.' : 'Cannot measure usage. Check the recording directory before resuming recording.'}</p>}
+      {form.errors.limit_mib && <p role="alert" className="nx-error">{form.errors.limit_mib}</p>}
+      <button className="nx-btn-secondary" type="submit" disabled={form.processing}>{ar ? 'حفظ الحصة' : 'Save quota'}</button>
+    </form>
+  );
 }
 
 interface ConsentOptions {
@@ -76,13 +119,75 @@ const fmtDuration = (s: number) => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
+function RecordingPlayer({ id, ar }: { id: string; ar: boolean }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [rate, setRate] = useState(1);
+  function seek(delta: number) {
+    const player = audio.current;
+    if (player && Number.isFinite(player.duration)) {
+      player.currentTime = Math.min(player.duration, Math.max(0, player.currentTime + delta));
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <audio ref={audio} controls autoPlay src={`/call-center/recordings/${id}/media`}
+        aria-label={ar ? 'مشغل التسجيل' : 'Recording player'}
+        onLoadedMetadata={() => setReady(true)}
+        onRateChange={event => setRate(event.currentTarget.playbackRate)}
+        onError={() => setFailed(true)} />
+      <div className="flex items-center gap-2">
+        <button className="nx-btn-secondary" type="button" disabled={!ready || failed}
+          onClick={() => seek(-10)}>{ar ? 'إرجاع 10 ثوانٍ' : 'Back 10 seconds'}</button>
+        <select aria-label={ar ? 'سرعة التشغيل' : 'Playback speed'} value={rate} disabled={!ready || failed}
+          onChange={event => { if (audio.current) audio.current.playbackRate = Number(event.target.value); }}>
+          {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+        </select>
+        <button className="nx-btn-secondary" type="button" disabled={!ready || failed}
+          onClick={() => seek(10)}>{ar ? 'تقديم 10 ثوانٍ' : 'Forward 10 seconds'}</button>
+      </div>
+      {failed && <p role="alert">{ar ? 'تعذر تشغيل هذا التسجيل.' : 'Cannot play this recording.'}</p>}
+    </div>
+  );
+}
+
+const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent, recording_quota }) => {
   const { t } = useTranslation();
+  const { i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  function changeHold(id: string, enabled: boolean) {
+    const question = enabled
+      ? (ar ? 'منع حذف التسجيل حتى رفع الحماية؟' : 'Protect this recording from deletion until released?')
+      : (ar ? 'رفع الحماية؟ قد يُحذف التسجيل فورًا وفق سياسة الاحتفاظ.' : 'Release this hold? Retention may delete this recording immediately.');
+    if (window.confirm(question)) router.patch('/call-center/recordings/' + id + '/hold', { enabled }, { preserveScroll: true });
+  }
   const [playing, setPlaying] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [failed, setFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [archive, choose] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [archiveError, setArchiveError] = useState(false);
+  const search = useForm({ number: filters?.number ?? '', uuid: filters?.uuid ?? '', from: filters?.from ?? '', to: filters?.to ?? '' });
+  async function downloadSelected() {
+    if (saving || !archive.length) return;
+    setSaving(true);
+    setArchiveError(false);
+    try {
+      const result = await axios.post('/call-center/recordings/archive', { ids: archive }, { responseType: 'blob', headers: { Accept: 'application/json' } });
+      if (!(result.data instanceof Blob) || result.data.size < 22 || result.data.type.includes('html')) throw new Error();
+      const url = URL.createObjectURL(result.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'recordings.zip';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      choose([]);
+    } catch { setArchiveError(true); }
+    finally { setSaving(false); }
+  }
   const policy = useForm<{ days: string | null }>({ days: recording_retention_days?.toString() ?? null });
 
   async function remove() {
@@ -113,6 +218,16 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
       </div>
 
       <div className="p-6 nx-animate-in space-y-4">
+        {holds && holds.data.length > 0 && <section className="nx-card p-4">
+          <h2>{ar ? 'تسجيلات محمية من الحذف' : 'Legal holds'}</h2>
+          {holds.data.map(h => <div key={h.record_id} className="flex flex-wrap items-center gap-2">
+            <bdi>{h.record_id}</bdi><time>{h.held_at}</time>
+            <button className="nx-btn-secondary" onClick={() => changeHold(h.record_id, false)}>{ar ? 'رفع الحماية' : 'Release hold'}</button>
+          </div>)}
+          {holds.prev_page_url && <a href={holds.prev_page_url}>{ar ? 'السابق' : 'Previous'}</a>}
+          {holds.next_page_url && <a href={holds.next_page_url}>{ar ? 'التالي' : 'Next'}</a>}
+        </section>}
+        {recording_quota && <RecordingQuota summary={recording_quota} ar={ar} />}
         {recording_consent && <RecordingConsent options={recording_consent} />}
         {can_access_media && (
           <form className="nx-card p-4 flex flex-wrap items-end gap-4" onSubmit={event => {
@@ -130,6 +245,25 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
           </form>
         )}
         {pending_deletions > 0 && <p role="status" className="text-sm text-nx-muted">{t('recordings.pending', { count: pending_deletions })}</p>}
+        <form className="nx-card flex flex-wrap items-end gap-3 p-4" onSubmit={event => {
+          event.preventDefault();
+          search.get('/call-center/recordings', { preserveState: true, onSuccess: () => { choose([]); setPlaying(null); } });
+        }}>
+          {(['number', 'uuid', 'from', 'to'] as const).map((field, i) => <label className="grid gap-1" key={field}>
+            {(ar ? ['رقم المتصل أو الوجهة', 'معرف المكالمة', 'من', 'إلى'] : ['Exact caller or destination', 'Call UUID', 'From', 'To'])[i]}
+            <input className="nx-input" type={i > 1 ? 'date' : 'text'} value={search.data[field]}
+              onChange={event => search.setData(field, event.target.value)} />
+          </label>)}
+          <button type="submit" className="nx-btn-secondary">{ar ? 'بحث' : 'Search'}</button>
+          <a href="/call-center/recordings">{ar ? 'مسح الفلاتر' : 'Clear filters'}</a>
+          {Object.keys(search.errors).length > 0 && <p role="alert">{ar ? 'تحقق من الرقم والمعرف والتواريخ' : 'Check number, UUID and dates'}</p>}
+        </form>
+        {archiveEnabled && <div className="flex flex-wrap gap-3">
+          <button type="button" className="nx-btn-secondary" disabled={!archive.length || saving} onClick={() => void downloadSelected()}>
+            {ar ? 'تنزيل المحدد' : 'Download selected'} ({archive.length}/10) · 25 MiB
+          </button>
+          {archiveError && <p role="alert">{ar ? 'تعذر تنزيل الأرشيف. تحقق من الحجم وصلاحية التسجيلات.' : 'Check size and recording availability.'}</p>}
+        </div>}
         <div className="nx-card overflow-x-auto">
           <table className="nx-table">
             <thead>
@@ -152,7 +286,10 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
               )}
               {records.data.map(r => (
                 <tr key={r.id}>
-                  <td className="font-mono text-sm">{r.caller_id_number}</td>
+                  <td className="font-mono text-sm">{archiveEnabled && <input type="checkbox" className="me-2"
+                    aria-label={(ar ? 'اختيار ' : 'Select ') + r.id} checked={archive.includes(r.id)}
+                    disabled={saving || (!archive.includes(r.id) && archive.length >= 10)}
+                    onChange={e => choose(e.target.checked ? [...archive, r.id] : archive.filter(id => id !== r.id))} />}{r.caller_id_number}</td>
                   <td className="font-mono text-sm">{r.destination_number}</td>
                   <td className="text-nx-secondary">{fmtDuration(r.duration_seconds)}</td>
                   <td className="text-xs text-nx-muted">{r.started_at}</td>
@@ -160,7 +297,7 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
                     {can_access_media && (
                       <div className="flex items-center justify-end gap-2 pe-2">
                         {playing === r.id
-                          ? <audio controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label={t('recordings.title')} />
+                          ? <RecordingPlayer key={r.id} id={r.id} ar={ar} />
                           : (
                             <button className="nx-btn-ghost p-1.5" aria-label={t('recordings.play')} title={t('recordings.play')} onClick={() => setPlaying(r.id)}>
                               <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
@@ -169,7 +306,9 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
                         <a href={`/call-center/recordings/${r.id}/media?download=1`} className="nx-btn-ghost p-1.5" aria-label={t('recordings.download')} title={t('recordings.download')}>
                           <Download className="w-3.5 h-3.5" />
                         </a>
-                        <button className="nx-btn-ghost p-1.5" type="button"
+                        <button className="nx-btn-secondary" onClick={() => changeHold(r.id, true)}
+                          title={r.id}>{ar ? 'حماية من الحذف' : 'Legal hold'}</button>
+                        <button className="nx-btn-ghost p-1.5" type="button" disabled={holds?.data.some(h => h.record_id === r.id)}
                           aria-label={t('recordings.delete')} title={t('recordings.delete')} onClick={() => { setFailed(false); setSelected(r.id); }}>
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -183,6 +322,8 @@ const RecordingsPage: React.FC<Props> = ({ records, can_access_media, recording_
 
           {records.last_page > 1 && (
             <div className="px-4 py-3 border-t border-nx flex items-center justify-between text-sm text-nx-muted">
+              {records.prev_page_url && <a href={records.prev_page_url}>{ar ? 'السابق' : 'Previous'}</a>}
+              {records.next_page_url && <a href={records.next_page_url}>{ar ? 'التالي' : 'Next'}</a>}
               <span>{t('recordings.page', { current: records.current_page, total: records.last_page })}</span>
             </div>
           )}

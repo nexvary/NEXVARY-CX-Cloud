@@ -1,0 +1,24 @@
+<resources>
+    <string name="fax_title">صناديق الفاكس</string>
+    <string name="fax_out">الصادر</string>
+    <string name="fax_sending">قيد الإرسال</string>
+    <string name="fax_scheduled">المجدول</string>
+    <string name="fax_failed">فشل الإرسال أو الاستقبال</string>
+    <string name="fax_uncertain">النتيجة غير مؤكدة</string>
+    <string name="fax_delivered">تم التسليم</string>
+    <string name="fax_queued">في قائمة الانتظار</string>
+    <string name="fax_error">تعذر إتمام الطلب. تحقق من الحالة قبل الإرسال مجددًا.</string>
+    <string name="fax_saved">تم حفظ ملف PDF</string>
+    <string name="fax_preview">معاينة ملف PDF</string>
+    <string name="fax_download">حفظ ملف PDF</string>
+    <string name="fax_choose">اختر امتدادًا داخليًا بعد مراجعة جميع الصفحات.</string>
+    <string name="fax_delay">التأخير بالدقائق (0–43200)</string>
+    <string name="fax_pick">اختيار ملف PDF بحجم يصل إلى 4 ميبيبايت</string>
+    <string name="fax_camera">تصوير صفحة</string>
+    <string name="fax_unavailable">لا توجد وجهات فاكس داخلية متاحة</string>
+    <string name="fax_pages">الصفحات %1$d</string>
+    <string name="fax_retry">إعادة المحاولة داخليًا</string>
+    <string name="fax_send">إرسال فاكس داخلي</string>
+    <string name="fax_confirm">الامتداد %1$s · التأخير %2$s دقيقة</string>
+    <string name="fax_accepted">تمت الإضافة إلى القائمة. راجع الصادر للتحقق من التسليم.</string>
+</resources>

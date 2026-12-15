@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Services\PBX;
+
+use App\Models\Tenant;
+use FilesystemIterator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use UnexpectedValueException;
+
+final class RecordingQuota
+{
+    private const SETTING = 'recording_quota_mib';
+
+    public function save(Tenant $tenant, ?int $limit): void
+    {
+        PbxMode::requireLocalManagement();
+        abort_unless(config('nexvary.freeswitch.manage_tenant_xml'), 403);
+
+        DB::transaction(function () use ($tenant, $limit) {
+            $current = Tenant::query()->where('status', 'active')->lockForUpdate()->findOrFail($tenant->id);
+            $settings = $current->settings ?? [];
+            if ($limit === null) {
+                unset($settings[self::SETTING]);
+            } else {
+                $settings[self::SETTING] = $limit;
+            }
+            $current->update(['settings' => $settings]);
+        });
+    }
+
+    /** @return array{limit_mib: ?int, used_bytes: ?int, status: string} */
+    public function summary(Tenant $tenant): array
+    {
+        $limit = $tenant->settings[self::SETTING] ?? null;
+        if ($limit === null) {
+            return ['limit_mib' => null, 'used_bytes' => null, 'status' => 'unlimited'];
+        }
+        if (!is_int($limit) || $limit < 1 || $limit > 1048576) {
+            return ['limit_mib' => null, 'used_bytes' => null, 'status' => 'unavailable'];
+        }
+        $bytes = $limit * 1048576;
+        $used = $this->usage($tenant->id);
+
+        return ['limit_mib' => $limit, 'used_bytes' => $used, 'status' => match (true) {
+            $used === null => 'unavailable',
+            $used >= $bytes => 'full',
+            $used >= (int) ceil($bytes * 0.9) => 'warning',
+            default => 'ok',
+        }];
+    }
+
+    // Include legal holds, expired files awaiting cleanup, and recordings not yet indexed by a CDR.
+    private function usage(string $tenant): ?int
+    {
+        $root = rtrim((string) config('nexvary.freeswitch.recordings_dir'), '/');
+        clearstatcache(true);
+        if (!Str::isUuid($tenant) || $root === '' || realpath($root) !== $root || !is_dir($root) || !is_executable($root)) {
+            return null;
+        }
+        $directory = $root.'/'.$tenant;
+        if (is_link($directory)) {
+            return null;
+        }
+        if (!file_exists($directory)) {
+            return 0;
+        }
+        if (realpath($directory) !== $directory || !is_dir($directory) || !is_readable($directory)) {
+            return null;
+        }
+        $bytes = 0;
+        try {
+            foreach (new FilesystemIterator($directory) as $entry) {
+                if (strtolower($entry->getExtension()) !== 'wav') {
+                    continue;
+                }
+                $stat = @lstat($entry->getPathname());
+                if (!$stat || ($stat['mode'] & 0170000) !== 0100000) {
+                    return null;
+                }
+                $bytes += $stat['size'];
+            }
+        } catch (UnexpectedValueException) {
+            return null;
+        }
+
+        return $bytes;
+    }
+}

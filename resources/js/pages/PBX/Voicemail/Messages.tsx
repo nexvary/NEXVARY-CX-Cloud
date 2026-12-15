@@ -17,7 +17,7 @@ interface Message {
 export default function VoicemailMessages({ mailbox, messages, emailNotifications }: {
   mailbox: Mailbox;
   messages: Message[];
-  emailNotifications?: { enabled: boolean } | null;
+  emailNotifications?: { enabled: boolean; attached?: boolean } | null;
 }) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
@@ -43,7 +43,23 @@ export default function VoicemailMessages({ mailbox, messages, emailNotification
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
         {emailNotifications && <section className="nx-card space-y-2 p-4">
-          <p>{t('voicemail.email_help')}</p>
+          {!emailNotifications.attached && <p>{t('voicemail.email_help')}</p>}
+          {emailNotifications.enabled && <div className="space-y-2">
+            <p>{i18n.language.startsWith('ar')
+              ? 'يرسل خيار المرفقات نسخة صوتية من الرسائل الجديدة فقط إلى بريدك الموثق. الملفات الأكبر من 4 ميبيبايت أو غير المتاحة ترسل إشعارًا نصيًا فقط.'
+              : 'Attachments copy new audio to your verified email. Unavailable files and files above 4 MiB trigger text notices only.'}</p>
+            <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => {
+              if (!emailNotifications.attached && !window.confirm(i18n.language.startsWith('ar')
+                ? 'هل توافق على إرسال نسخ صوتية إلى بريدك؟ قد تبقى هناك بعد حذفها من المقسم.'
+                : 'Send audio copies to your email? Copies can remain there after PBX deletion.')) return;
+              setPending(true);
+              router.patch('/pbx/voicemail/' + mailbox.id + '/email', { enabled: true, attach: !emailNotifications.attached }, {
+                preserveScroll: true, onFinish: () => setPending(false),
+              });
+            }}>{emailNotifications.attached
+              ? (i18n.language.startsWith('ar') ? 'إيقاف المرفقات' : 'Stop audio attachments')
+              : (i18n.language.startsWith('ar') ? 'إرفاق الصوت' : 'Attach voicemail audio')}</button>
+          </div>}
           <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => {
             setPending(true);
             router.patch(`/pbx/voicemail/${mailbox.id}/email`, { enabled: !emailNotifications.enabled }, {

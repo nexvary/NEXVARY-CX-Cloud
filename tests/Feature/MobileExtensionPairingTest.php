@@ -411,7 +411,7 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         $directory = "{$root}/{$tenantId}";
         \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
         $path = "{$directory}/{$uuid}.wav";
-        file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+        file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
 
         return \App\Models\CallRecord::create([
             'tenant_id' => $tenantId, 'uuid' => $uuid, 'recording_path' => $path, 'direction' => 'internal',
@@ -438,7 +438,7 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
             ->assertJsonPath('data.0.id', $local->id)->assertJsonMissingPath('data.0.recording_path');
         auth()->forgetGuards();
         $this->get($endpoint.'/'.$local->id.'/media', ['Range' => 'bytes=0-3'])->assertStatus(206)
-            ->assertHeader('Content-Range', 'bytes 0-3/12')->assertHeader('Cache-Control', 'no-store, private');
+            ->assertHeader('Content-Range', 'bytes 0-3/48')->assertHeader('Cache-Control', 'no-store, private');
         auth()->forgetGuards();
         $this->get($endpoint.'/'.$expired->id.'/media')->assertNotFound();
         auth()->forgetGuards();
@@ -578,7 +578,7 @@ it('uses the same isolated mailbox, read, playback and deletion policy with a de
     $root = sys_get_temp_dir().'/native-voicemail-'.\Illuminate\Support\Str::uuid();
     $path = "$root/$domain/3101/sample.wav";
     \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
-    file_put_contents($path, 'RIFF'.pack('V', 16).'WAVEfmt '.str_repeat("\0", 8));
+    file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
     config(['nexvary.freeswitch.voicemail_dir' => $root]);
     $readEpoch = 0;
     $existing = true;
@@ -740,7 +740,7 @@ it('bounds a combined mobile grant to the issuing role, tenant, mode and hour', 
         ->and(in_array('mobile.owner.sessions', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.organizations.manage', $token->abilities, true))->toBe($owner)
         ->and(in_array('mobile.billing.manage', $token->abilities, true))->toBe(!$owner);
-    foreach (['mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.recordings.read', 'mobile.voicemail.manage'] as $ability) {
+    foreach (['mobile.extensions.manage', 'mobile.trunks.manage', 'mobile.recordings.read', 'mobile.voicemail.manage', 'mobile.queues.manage', 'mobile.fax.manage'] as $ability) {
         expect(in_array($ability, $token->abilities, true))->toBe($mode === 'tenant');
     }
     auth()->forgetGuards();
@@ -789,11 +789,16 @@ it('keeps a trusted device independent of QR lifetime and revokes it immediately
     $token = \Laravel\Sanctum\PersonalAccessToken::findToken($secret);
     expect($token->expires_at->timestamp)->toBe(now()->timestamp + 720 * 3600);
     $this->travel(2)->hours();
-    auth()->forgetGuards();
-    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertOk();
+    $paths = ['devices', 'extensions', 'trunks', 'queues', 'fax', 'fax/jobs', 'recordings', 'voicemail', 'billing/accounts'];
+    foreach ($paths as $path) {
+        auth()->forgetGuards();
+        $this->withToken($secret)->getJson('/api/mobile/v1/'.$path)->assertOk();
+    }
     $token->delete();
-    auth()->forgetGuards();
-    $this->withToken($secret)->getJson('/api/mobile/v1/devices')->assertUnauthorized();
+    foreach ($paths as $path) {
+        auth()->forgetGuards();
+        $this->withToken($secret)->getJson('/api/mobile/v1/'.$path)->assertUnauthorized();
+    }
 });
 
 it('projects only the chosen active organization for an owner console request', function () {
@@ -812,7 +817,9 @@ it('projects only the chosen active organization for an owner console request', 
         ->assertJsonPath('capabilities.extension_access', false)->json('capabilities.management_organizations');
     $context = collect($choices)->firstWhere('name', $tenant->name)['context'];
     $this->withHeader('X-CX-Organization', $context)->getJson($status)->assertOk()
-        ->assertJsonPath('capabilities.owner_tools', true)->assertJsonPath('capabilities.gateway_access', true);
+        ->assertJsonPath('capabilities.owner_tools', true)->assertJsonPath('capabilities.gateway_access', true)
+        ->assertJsonPath('capabilities.queues_management', true)
+        ->assertJsonPath('capabilities.fax_management', true);
     $this->getJson($base.'extensions')->assertOk()->assertJsonPath('can_manage', true)
         ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $owned->id);
     $this->postJson($base.'extensions/'.$foreign->id.'/enabled', ['enabled' => true])->assertNotFound();
@@ -828,4 +835,120 @@ it('projects only the chosen active organization for an owner console request', 
     $tenant->increment('access_generation');
     $this->withHeader('X-CX-Organization', $context)->getJson($base.'extensions')->assertForbidden();
     $this->getJson($status)->assertOk()->assertJsonPath('capabilities.gateway_access', false);
+});
+
+it('restricts mobile queue membership and login to an explicit MFA grant and one tenant', function () {
+    $base = '/api/mobile/v1/queues';
+    $pair = $this->actingAs($this->admin)->postJson('/settings/devices/pair/queues', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairToken = json_decode($pair->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $mobile = $this->withToken($pairToken)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($mobile)->abilities)->toBe(['mobile', 'mobile.queues.manage']);
+    $standard = $this->admin->createToken('synthetic plain mobile grant', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($standard)->getJson($base)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($mobile);
+
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $queue = \App\Models\CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Support',
+        'strategy' => 'managed-round-robin', 'enabled' => true]);
+    $ext = Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true]);
+    $agent = \App\Models\CallAgent::factory()->create(['tenant_id' => $tenant->id,
+        'extension_id' => $ext->id, 'enabled' => true, 'status' => 'available', 'skill_level' => 3]);
+    $foreign = \App\Models\CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+    $this->mock(\App\Services\PBX\QueueProvisioningService::class)->shouldReceive('provision')->times(4);
+    $url = $base.'/'.$queue->id;
+    $this->getJson($base)->assertOk()->assertJsonCount(1, 'agents.data')->assertJsonPath('queues.data.0.managed', true);
+    $this->putJson($url.'/members/'.$foreign->id, ['assigned' => true])->assertNotFound();
+    $member = $url.'/members/'.$agent->id;
+    $this->putJson($member, ['assigned' => true])->assertOk();
+    $this->putJson($member, ['assigned' => true])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', false);
+    $this->patchJson($url.'/agents/'.$agent->id, ['available' => true])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', true);
+    $this->patchJson($url.'/agents/'.$agent->id, ['available' => false])->assertOk();
+    $this->putJson($member, ['assigned' => false])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonCount(0, 'queues.data.0.members');
+});
+
+it('isolates mobile fax receipts and rejects mobile external submissions', function () {
+    $base = '/api/mobile/v1/fax';
+    $pair = $this->actingAs($this->admin)->postJson('/settings/devices/pair/fax', [
+        'current_password' => 'synthetic-web-password', 'code' => $this->otp->getCurrentOtp($this->secret),
+    ])->assertOk();
+    $pairToken = json_decode($pair->json('payload'), true, flags: JSON_THROW_ON_ERROR)['pairing_token'];
+    auth('web')->logout();
+    auth()->forgetGuards();
+    $mobile = $this->withToken($pairToken)->postJson($this->exchange, $this->device)->assertOk()->json('token');
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($mobile)->abilities)->toBe(['mobile', 'mobile.fax.manage']);
+    $standard = $this->admin->createToken('synthetic plain mobile grant', ['mobile'])->plainTextToken;
+    auth()->forgetGuards();
+    $this->withToken($standard)->getJson($base)->assertForbidden();
+    auth()->forgetGuards();
+    $this->withToken($mobile);
+
+    $tenant = Tenant::findOrFail($this->admin->tenant_id);
+    $a = \App\Models\PbxFaxInbox::create(['tenant_id' => $tenant->id, 'name' => 'My inbox']);
+    $b = \App\Models\PbxFaxInbox::create(['tenant_id' => Tenant::factory()->create()->id, 'name' => 'Private']);
+    $this->getJson($base)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $a->id);
+    $this->getJson($base.'/inboxes/'.$a->id)->assertOk();
+    $this->getJson($base.'/inboxes/'.$b->id)->assertNotFound();
+    $this->getJson($base.'/jobs?filter=scheduled')->assertOk()->assertJsonCount(0, 'jobs.data');
+    $this->getJson($base.'/jobs?filter=all')->assertUnprocessable();
+    $this->postJson($base.'/jobs', ['external' => true, 'destination' => '+12025550123'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['destination', 'external']);
+    $this->getJson('/api/mobile/v1/queues')->assertForbidden();
+});
+
+it('preserves earlier console sessions without granting new modules', function (bool $owner) {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $user = $this->admin;
+    if ($owner) {
+        $user->forceFill(['tenant_id' => null, 'system_owner' => 1])->save();
+        $user->syncRoles([Role::findOrCreate('superadmin', 'web')]);
+        $tenant = Tenant::factory()->create(['status' => 'active']);
+    }
+    $abilities = \App\Services\Mobile\ManagementScope::consoleAbilities($user, legacy: true);
+    $secret = $user->createToken('device-legacy', $abilities, now()->addHour())->plainTextToken;
+    $url = '/api/mobile/v1/status?include=details';
+    $this->withToken($secret);
+    if ($owner) {
+        $choices = $this->getJson($url)->assertOk()->json('capabilities.management_organizations');
+        $this->withHeader('X-CX-Organization', collect($choices)->firstWhere('name', $tenant->name)['context']);
+    }
+    $this->getJson($url)->assertOk()->assertJsonPath('capabilities.gateway_access', true)
+        ->assertJsonPath('capabilities.queues_management', false)
+        ->assertJsonPath('capabilities.fax_management', false);
+})->with([true, false]);
+
+it('renews only a live owned console grant and consumes the recovery factor once', function () {
+    $this->freezeTime();
+    $user = $this->admin;
+    $user->forceFill(['mfa_recovery_codes' => [Hash::make('ABCD-EFGH-1234')]])->save();
+    $abilities = \App\Services\Mobile\ManagementScope::consoleAbilities($user, legacy: true);
+    $device = $user->createToken('device-old', $abilities, now()->addHour())->accessToken;
+    $other = $user->createToken('device-second', $abilities, now()->addHour())->accessToken;
+    $url = fn ($token) => '/settings/devices/'.$token->id.'/renew';
+    $input = ['current_password' => 'synthetic-web-password', 'code' => 'abcdefgh1234'];
+    $this->actingAs($user)->postJson($url($device), $input)->assertOk();
+    expect($device->refresh()->abilities)->toBe($abilities)
+        ->and($device->expires_at->timestamp)->toBe(now()->addDays(7)->timestamp);
+    $this->postJson($url($other), $input)->assertUnprocessable();
+    $this->travel(2)->hours();
+    $this->postJson($url($other), $input)->assertNotFound();
+    $device->delete();
+    $this->postJson($url($device), $input)->assertNotFound();
+});
+
+it('denies renewal of a foreign or single-module device', function () {
+    $user = $this->admin;
+    $foreign = User::factory()->create()->createToken('device-other', ['mobile'], now()->addHour())->accessToken;
+    $limited = $user->createToken('device-limited', ['mobile', 'mobile.fax.manage'], now()->addHour())->accessToken;
+    $input = ['current_password' => 'synthetic-web-password', 'code' => '123456'];
+    $this->actingAs($user)->postJson('/settings/devices/'.$foreign->id.'/renew', $input)->assertNotFound();
+    $this->postJson('/settings/devices/'.$limited->id.'/renew', $input)->assertForbidden();
 });

@@ -48,7 +48,7 @@ final class FaxRoute
             if ($matches !== 1 || !$route->trunk_id || !Str::isUuid($route->trunk_id)
                 || $freezes->where('scope', 'gateway')->contains('trunk_id', $route->trunk_id)
                 || ($route->allowed_roles && (!$actor->hasAnyRole($route->allowed_roles)
-                    || !$source->user?->hasAnyRole($route->allowed_roles)))) {
+                    || !$route->allowsLineRole($source)))) {
                 return null;
             }
             $trunk = Trunk::forTenant($tenant->id)->where('enabled', true)->find($route->trunk_id);

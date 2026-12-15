@@ -50,7 +50,7 @@ final class ManagedOutboundCalls
             }
             $matches = true;
             if (!$route->trunk || $unavailable->has($route->trunk_id)
-                || ($route->allowed_roles && !$identity?->user?->hasAnyRole($route->allowed_roles))) {
+                || !$route->allowsLineRole($identity)) {
                 continue;
             }
             $target = ($route->trunk_prefix ?? '').($groups[1] ?? $dialed);

@@ -20,6 +20,24 @@ class FaxController extends Controller
 {
     public function __construct(private readonly FaxInbox $fax) {}
 
+    public function mobile(Request $request): Response
+    {
+        $boxes = PbxFaxInbox::forTenant($this->tenant($request)->id)->where('enabled', true)
+            ->orderBy('name')->orderBy('id')->paginate(20, ['id', 'name']);
+
+        return response()->json($boxes)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function mobileInbox(Request $request, string $inbox): Response
+    {
+        $tenant = $this->tenant($request);
+        PbxFaxInbox::forTenant($tenant->id)->where('enabled', true)->findOrFail($inbox);
+        $receipts = PbxFaxReceipt::forTenant($tenant->id)->where('inbox_id', $inbox)
+            ->orderByDesc('finished_at')->orderByDesc('id')->paginate(30, ['id', 'received', 'pages', 'finished_at']);
+
+        return response()->json($receipts)->header('Cache-Control', 'private, no-store');
+    }
+
     public function index(Request $request): Response
     {
         $inboxes = PbxFaxInbox::forTenant($this->tenant($request)->id)->where('enabled', true)
@@ -91,6 +109,9 @@ class FaxController extends Controller
     public function downloadPdf(Request $request, string $inbox, string $receipt, FaxPdf $pdf): BinaryFileResponse
     {
         $entry = $this->receipt($request, $inbox, $receipt);
+        if ($request->is('api/mobile/*')) {
+            PbxFaxInbox::forTenant($this->tenant($request)->id)->where('enabled', true)->findOrFail($inbox);
+        }
         $path = $this->fax->download($entry, $request->user());
         $converted = $pdf->convert($path);
 

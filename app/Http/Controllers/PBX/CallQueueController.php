@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,6 +31,58 @@ class CallQueueController extends Controller
         ]);
     }
 
+    public function mobile(Request $request): JsonResponse
+    {
+        $tenant = $this->tenantId($request);
+        $queues = CallQueue::forTenant($tenant)->orderBy('name')->orderBy('id')
+            ->with(['agents' => fn ($agents) => $agents->where('call_agents.tenant_id', $tenant)
+                ->wherePivot('tenant_id', $tenant)->select('call_agents.id')])
+            ->paginate(20)->through(fn (CallQueue $queue) => [
+                'id' => $queue->id, 'name' => $queue->name, 'extension' => $queue->extension,
+                'managed' => $queue->enabled && $queue->usesManagedAgents(),
+                'members' => $queue->agents->map(fn ($agent) => [
+                    'id' => $agent->id, 'available' => $agent->pivot->status === 'available',
+                ])->values(),
+            ]);
+        $agents = CallAgent::forTenant($tenant)->orderBy('name')->orderBy('id')
+            ->paginate(50, ['id', 'name', 'enabled'], 'agents_page');
+
+        return response()->json(['queues' => $queues, 'agents' => $agents])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function membership(Request $request, CallQueue $queue, CallAgent $agent): JsonResponse
+    {
+        $tenant = $this->tenantId($request, $queue);
+        abort_unless($agent->tenant_id === $tenant, 404);
+        $assigned = (bool) $request->validate(['assigned' => ['required', 'boolean']])['assigned'];
+        DB::transaction(function () use ($queue, $tenant, $agent, $assigned) {
+            $current = CallQueue::forTenant($tenant)->lockForUpdate()->findOrFail($queue->id);
+            abort_unless($current->enabled && $current->usesManagedAgents(), 409);
+            $member = CallAgent::forTenant($tenant)->lockForUpdate()->findOrFail($agent->id);
+            $members = $current->agents()->wherePivot('tenant_id', $tenant);
+            $exists = $members->whereKey($member->id)->exists();
+            if ($exists === $assigned) {
+                return;
+            }
+            if ($assigned) {
+                abort_unless($member->enabled, 409);
+                $current->agents()->attach($member->id, ['tenant_id' => $tenant, 'status' => 'logged_out']);
+            } else {
+                $current->agents()->wherePivot('tenant_id', $tenant)->detach($member->id);
+            }
+            $this->provisioning->provision($current);
+        });
+
+        return response()->json(['assigned' => $assigned]);
+    }
+
+    public function snapshot(Request $request, CallQueue $queue, \App\Services\PBX\QueueSnapshot $snapshot): JsonResponse
+    {
+        $this->tenantId($request, $queue);
+
+        return response()->json($snapshot->read($queue, $request->boolean('agents')))->header('Cache-Control', 'private, no-store');
+    }
+
     public function create(Request $request): Response
     {
         return $this->form($request);
@@ -40,8 +93,8 @@ class CallQueueController extends Controller
         $tenantId = $this->tenantId($request);
         $validated = $this->validateQueue($request, $tenantId);
         DB::transaction(function () use ($tenantId, $validated) {
-            $queue = CallQueue::create(['tenant_id' => $tenantId] + Arr::except($validated, 'agent_ids'))->refresh();
-            $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? []);
+            $queue = CallQueue::create(['tenant_id' => $tenantId] + Arr::except($validated, ['agent_ids', 'tiers']))->refresh();
+            $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? [], $validated['tiers'] ?? []);
             $this->provisioning->provision($queue);
         });
 
@@ -67,6 +120,8 @@ class CallQueueController extends Controller
             'queue' => $queue,
             'readonly' => $readonly,
             'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled', 'skill_level']),
+            'tiers' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
+                ->mapWithKeys(fn ($agent) => [$agent->id => max(1, min(10, (int) $agent->pivot->priority))]) ?? [],
             'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
             'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
@@ -81,9 +136,9 @@ class CallQueueController extends Controller
         DB::transaction(function () use ($queue, $validated) {
             $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             $wasManaged = $queue->usesManagedAgents();
-            $queue->update(Arr::except($validated, 'agent_ids'));
-            if (array_key_exists('agent_ids', $validated)) {
-                $this->syncAgentAssignments($queue, $validated['agent_ids']);
+            $queue->update(Arr::except($validated, ['agent_ids', 'tiers']));
+            if (isset($validated['agent_ids']) || isset($validated['tiers'])) {
+                $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? null, $validated['tiers'] ?? []);
             }
             $this->provisioning->provision($queue, $wasManaged);
         });
@@ -131,11 +186,13 @@ class CallQueueController extends Controller
         return $request->expectsJson() ? response()->json(['available' => $available]) : back();
     }
 
-    private function syncAgentAssignments(CallQueue $queue, array $agentIds): void
+    private function syncAgentAssignments(CallQueue $queue, ?array $agentIds, array $tiers): void
     {
-        $agentIds = array_map(strtolower(...), $agentIds);
-        $agents = $queue->agents();
+        $agents = $queue->agents()->where('call_agents.tenant_id', $queue->tenant_id)
+            ->wherePivot('tenant_id', $queue->tenant_id);
         $assigned = $agents->pluck('call_agents.id')->all();
+        // Omitting agent_ids edits existing tiers. An explicit empty list removes all members.
+        $agentIds = $agentIds === null ? $assigned : array_map(strtolower(...), $agentIds);
         $removed = array_diff($assigned, $agentIds);
         if ($removed !== []) {
             $agents->detach($removed);
@@ -143,6 +200,16 @@ class CallQueueController extends Controller
         $added = array_diff($agentIds, $assigned);
         if ($added !== []) {
             $agents->attach($added, ['tenant_id' => $queue->tenant_id]);
+        }
+        if ($queue->strategy === 'managed-priority') {
+            $levels = array_change_key_case($tiers, CASE_LOWER);
+            if (count($levels) !== count($tiers)) {
+                throw ValidationException::withMessages(['tiers' => __('validation.distinct', ['attribute' => 'tiers'])]);
+            }
+            foreach (array_intersect_key($levels, array_flip($agentIds)) as $agent => $level) {
+                $queue->agents()->wherePivot('tenant_id', $queue->tenant_id)
+                    ->updateExistingPivot($agent, ['priority' => (int) $level]);
+            }
         }
     }
 
@@ -165,8 +232,12 @@ class CallQueueController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255', $uniqueInTenant('name')],
             'extension' => ['nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueInTenant('extension')],
-            'strategy' => ['required', 'string', 'max:32'],
+            'strategy' => ['required', 'string', 'max:32', Rule::in([
+                'ring-all', 'round-robin', 'least-calls', 'random', 'sequential', ...array_keys(CallQueue::MANAGED),
+                ...($queue ? [$queue->strategy] : []),
+            ])],
             'timeout' => ['integer', 'between:30,3600'],
+            'wrap_up_seconds' => ['sometimes', 'integer', 'between:0,3600'],
             'minimum_agent_skill' => ['sometimes', 'integer', 'between:1,10'],
             'overflow_extension' => [
                 'bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
@@ -174,6 +245,8 @@ class CallQueueController extends Controller
             ],
             'moh_sound' => ['nullable', 'string', 'regex:'.QueueProvisioningService::MOH_PATTERN],
             'enabled' => ['boolean'],
+            'tiers' => ['sometimes', 'array', 'max:100'],
+            'tiers.*' => ['required', 'integer', 'between:1,10'],
             'agent_ids' => ['sometimes', 'array', 'list', 'max:100'],
             'agent_ids.*' => ['required', 'uuid', 'distinct:ignore_case',
                 Rule::exists('call_agents', 'id')->where('tenant_id', $tenantId)],

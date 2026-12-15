@@ -49,6 +49,9 @@ jobs:
         run: |
           node scripts/check-navigation.mjs
           QA_CHROMIUM_PATH="$(command -v google-chrome)" node scripts/qa-navigation.mjs
+          QA_CHROMIUM_PATH="$(command -v google-chrome)" node scripts/qa-recording-player.mjs
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          QA_CHROMIUM_PATH="$(command -v google-chrome)" node scripts/qa-invoice-print.mjs
           QA_CHROMIUM_PATH="$(command -v google-chrome)" node --experimental-strip-types scripts/qa-call-quality.mjs
 
       - name: Upload build artifacts
@@ -153,6 +156,11 @@ jobs:
           REDIS_HOST: 127.0.0.1
           FREESWITCH_HOST: ""
           FREESWITCH_CONF_DIR: ${{ runner.temp }}/nexvary-freeswitch-config
+
+      - name: Exercise managed FusionPBX gateway, inbound and outbound fixtures
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pbx-core-production-12' && matrix.php == '8.3'
+        timeout-minutes: 12
+        run: bash scripts/managed-web-lab/run.sh
 
       - name: Upload test results
         if: always()

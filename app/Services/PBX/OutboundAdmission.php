@@ -134,10 +134,7 @@ class OutboundAdmission
 
     private function funded(BillingAccount $account, string $amount): bool
     {
-        // Keep the decimal aggregate in the database's exact representation.
-        $held = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
-            ->where('billing_account_id', $account->id)->whereNull('hold_released_at')
-            ->selectRaw('CAST(COALESCE(SUM(reserved_amount), 0) AS VARCHAR) AS total')->first()->total;
+        $held = $this->budget->reserved($account);
         $required = bcadd((string) $held, $amount, 6);
         $available = match (true) {
             $account->type === 'prepaid' => $account->balance,

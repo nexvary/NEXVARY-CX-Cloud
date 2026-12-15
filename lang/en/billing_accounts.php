@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'scheduled_tariff' => 'A table with scheduled rates must retain its currency and history.',
     'tenant_required' => 'Select an active organization to manage billing accounts.',
     'rate_unavailable' => 'Choose an enabled rate table in the account currency.',
     'currency_in_use' => 'Clear the spending limits before changing currency. Accounts with a balance or usage keep their currency.',

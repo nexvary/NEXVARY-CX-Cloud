@@ -6,9 +6,20 @@ use App\Models\BillingAccount;
 use App\Models\Tenant;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
+use Illuminate\Support\Facades\DB;
 
 class BillingBudget
 {
+    public function reserved(BillingAccount $account): string
+    {
+        // Keep the decimal aggregate in the database's exact representation.
+        $held = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('billing_account_id', $account->id)->whereNull('hold_released_at')
+            ->selectRaw('CAST(COALESCE(SUM(reserved_amount), 0) AS VARCHAR) AS total')->first()->total;
+
+        return bcadd((string) $held, '0', 6);
+    }
+
     public function assess(BillingAccount $account): array
     {
         $storage = config('app.timezone', 'UTC');

@@ -52,6 +52,82 @@ it('posts a single precise charge for a finalized answered tenant call', functio
     expect($entries[1]->amount)->toBe('-0.002470')->and($entries[1]->balance_after)->toBe('12.343208')
         ->and($entries[1]->call_charge_id)->toBe($charge->id);
 
+    $path = tempnam(sys_get_temp_dir(), 'provider');
+    $rates = tempnam(sys_get_temp_dir(), 'tariffs');
+    try {
+        $params = ['tenant' => $tenant->id, 'account' => $account->id,
+            'day' => $call->started_at->copy()->utc()->toDateString(), 'csv' => $path];
+        $header = "uuid,answered_seconds,currency,wholesale\n";
+        $row = "{$call->uuid},7,GBP,0.001000\n";
+        file_put_contents($path, $header.$row);
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('unassigned GBP wholesale=0.001000 retail=0.002470 gross=0.001470')
+            ->expectsOutput('unassigned margin_percent=59.5141')
+            ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
+            ->assertSuccessful();
+        $checkedHeader = "uuid,answered_seconds,currency,wholesale,expected_wholesale\n";
+        $checkedRow = "{$call->uuid},7,GBP,0.001000,";
+        file_put_contents($path, $checkedHeader.$checkedRow."0.001\n");
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('wholesale_mismatches=0')
+            ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
+            ->assertSuccessful();
+        foreach (['0.000999', '0.001001'] as $expected) {
+            file_put_contents($path, $checkedHeader.$checkedRow.$expected."\n");
+            $this->artisan('nexvary:billing:reconcile', $params)
+                ->expectsOutput('matched=0 missing_provider=0 missing_local=0 mismatched=1')
+                ->expectsOutput('wholesale_mismatches=1')
+                ->doesntExpectOutputToContain('margin_percent=')
+                ->assertFailed();
+        }
+        foreach ([$row, $checkedRow."\n", $checkedRow."0.0010001\n"] as $invalid) {
+            file_put_contents($path, $checkedHeader.$invalid);
+            $this->artisan('nexvary:billing:reconcile', $params)->assertExitCode(2);
+        }
+        $tariffHeader = "gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds\n";
+        $contract = "unassigned,1202,GBP,0.004,0.0002,6,6\n";
+        $verify = $params + ['--tariffs' => $rates];
+        file_put_contents($rates, $tariffHeader."unassigned,1,GBP,0.8,0,1,1\n".$contract);
+        file_put_contents($path, $header.$row);
+        $this->artisan('nexvary:billing:reconcile', $verify)
+            ->expectsOutput('tariff_mismatches=0 unpriced=0')
+            ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
+            ->assertSuccessful();
+        // A matching statement and self-reported expected cost cannot override the contract.
+        file_put_contents($path, $checkedHeader."{$call->uuid},7,GBP,0.001001,0.001001\n");
+        $this->artisan('nexvary:billing:reconcile', $verify)
+            ->expectsOutput('tariff_mismatches=1 unpriced=0')
+            ->doesntExpectOutputToContain('margin_percent=')->assertFailed();
+        file_put_contents($rates, $tariffHeader.str_replace('unassigned', (string) Str::uuid(), $contract));
+        $this->artisan('nexvary:billing:reconcile', $verify)
+            ->expectsOutput('tariff_mismatches=0 unpriced=1')
+            ->doesntExpectOutputToContain('margin_percent=')->assertFailed();
+        foreach ([$contract.$contract, str_replace('GBP', 'USD', $contract), ''] as $invalid) {
+            file_put_contents($rates, $tariffHeader.$invalid);
+            $this->artisan('nexvary:billing:reconcile', $verify)->assertExitCode(2);
+        }
+        file_put_contents($path, $header.str_replace('0.001000', '0.004940', $row));
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('account GBP wholesale=0.004940 retail=0.002470 gross=-0.002470 margin_percent=-100.0000')
+            ->assertSuccessful();
+        file_put_contents($path, $header);
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('matched=0 missing_provider=1 missing_local=0 mismatched=0')->assertFailed();
+        file_put_contents($path, $header.$row.Str::uuid().",7,GBP,0.100000\n");
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('matched=1 missing_provider=0 missing_local=1 mismatched=0')->assertFailed();
+        file_put_contents($path, $header.$row);
+        $this->artisan('nexvary:billing:reconcile', ['tenant' => $foreign->id] + $params)->assertFailed();
+        file_put_contents($path, $header.$row.$row);
+        $this->artisan('nexvary:billing:reconcile', $params)->assertExitCode(2);
+        file_put_contents($path, $header.str_replace(',7,', ',12,', $row));
+        $this->artisan('nexvary:billing:reconcile', $params)->assertFailed();
+        expect($account->refresh()->balance)->toBe('12.343208');
+    } finally {
+        unlink($rates);
+        unlink($path);
+    }
+
     $originalUuid = $call->uuid;
     $call->delete();
     $replayed = $makeCall($tenant->id, now(), 7);
@@ -119,6 +195,21 @@ it('aggregates posted call usage by account, destination and currency for the se
         ->where('usage.data.0.billable_seconds', 24)
         ->where('usage.data.0.amount', '0.004940')
         ->where('usage.data.0.currency', 'GBP'));
+    foreach (['extension', 'gateway', 'direction'] as $group) {
+        $this->get($url.'&group='.$group)->assertInertia(fn ($page) => $page
+            ->has('summary', 1)->where('summary.0.minutes', '0.400')
+            ->where('summary.0.amount', '0.004940')->where('summary.0.previous', '0.000000')
+            ->where('usage.data.0.calls', 2)->where('usage.data.0.destination', $group === 'direction' ? 'outbound' : null));
+    }
+    $this->get('/billing/reports?from=2026-11-30&to=2026-11-30')->assertInertia(fn ($page) => $page
+        ->where('summary.0.previous', '0.004940')->where('summary.0.amount', '0.002470'));
+    $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '1125']);
+    $gateway = \App\Models\Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Lab only', 'sip_host' => 'example.test',
+        'auth_mode' => 'ip', 'enabled' => true]);
+    DB::table('call_records')->where('tenant_id', $tenant->id)->update(['extension_id' => $extension->id, 'trunk_id' => $gateway->id]);
+    $this->get($url.'&group=extension')->assertInertia(fn ($page) => $page->where('usage.data.0.destination', '1125'));
+    $this->get($url.'&group=gateway')->assertInertia(fn ($page) => $page->where('usage.data.0.destination', 'Lab only'));
+    $this->get($url.'&group=invalid')->assertSessionHasErrors('group');
     $this->get('/billing/reports?from=2026-11-28&to=2026-11-28')->assertInertia(fn ($page) => $page->has('usage.data', 0));
     $this->get('/billing/reports?from=2026-11-30&to=2026-11-29')->assertSessionHasErrors('to');
 });
@@ -164,6 +255,14 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
         ->component('Billing/Invoice')->where('invoice.total', '0.01')->where('invoice.status', 'draft')
         ->where('invoice.line_items.0.count', 2));
     $this->assertDatabaseCount('billing_invoice_entries', 2);
+    $csv = route('billing.invoices.csv', $invoice);
+    $export = $this->get($csv)->assertOk()->assertDownload("invoice-{$invoice->id}.csv")->streamedContent();
+    expect(substr_count($export, '0.006000'))->toBe(2);
+    $this->actingAs($otherAdmin)->get($csv)->assertNotFound();
+    $this->actingAs($admin);
+    $this->patch(route('billing.invoices.schedule', $outside), ['enabled' => true])->assertNotFound();
+    $this->patch(route('billing.invoices.schedule', $account), ['enabled' => true])->assertRedirect();
+    expect(\App\Services\Billing\InvoiceDrafts::enabled($tenant->id, $account->id))->toBeTrue();
     $this->post(route('billing.invoices.draft'), array_replace($draft, ['period_from' => now()->subDay()->toDateString()]))
         ->assertSessionHasErrors('period_to');
     expect($account->refresh()->balance)->toBe('2.988000');
@@ -178,6 +277,13 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
         ->assertJsonPath('id', $invoice->id)->assertJsonPath('total', '0.01');
     $this->getJson('/api/mobile/v1/billing/invoices/'.$invoice->id)->assertOk()
         ->assertJsonPath('status', 'draft')->assertJsonPath('line_items.0.count', 2);
+    $foreign->update(['status' => 'active', 'settings' => [\App\Services\Billing\InvoiceDrafts::SETTING => [$outside->id]]]);
+    $this->travelTo(now()->startOfMonth()->addMonth()->addDay());
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    expect(\App\Models\Invoice::where('billing_account_id', $outside->id)->count())->toBe(1);
+    $this->assertDatabaseCount('billing_invoice_entries', 3);
+    $this->travelBack();
 });
 
 it('assesses posted spending in the account tenant billing day with exact limits', function () {
@@ -264,7 +370,8 @@ it('shares billing actions with a dedicated tenant mobile grant and preserves we
     $this->patchJson($detail.'/limits', ['credit_limit' => null])->assertOk();
     $this->getJson($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('account.balance', '12.345678')->assertJsonPath('account.daily_limit', '3.210000')
-        ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within');
+        ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within')
+        ->assertJsonPath('budget.reserved', '0.000000');
     $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id]);
     $this->patchJson($detail.'/extensions', ['extension_id' => $extension->id, 'assigned' => true])->assertOk();
     expect($extension->fresh()->billing_account_id)->toBe($account->id);

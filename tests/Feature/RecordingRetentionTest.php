@@ -28,7 +28,7 @@ beforeEach(function () {
         $directory = "{$this->root}/{$tenant->id}";
         File::ensureDirectoryExists($directory, 0700);
         $path = "{$directory}/{$uuid}.wav";
-        file_put_contents($path, 'RIFF'.pack('V', 4).'WAVE');
+        file_put_contents($path, 'RIFF'.pack('V', 40).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('Vvv', 4, 0, 1));
 
         return CallRecord::create([
             'tenant_id' => $tenant->id,
@@ -57,7 +57,7 @@ it('applies tenant retention before file cleanup and keeps an idempotent audit e
     $this->get(route('call_center.recordings.media', $expired))->assertNotFound();
     $this->get(route('call_center.recordings.media', $recent))->assertOk();
     $this->get(route('call_center.recordings.media', $recent), ['Range' => 'bytes=0-3'])
-        ->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-3/12');
+        ->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-3/48');
     expect(File::exists($expired->recording_path))->toBeTrue();
 
     $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
@@ -138,4 +138,99 @@ it('matches web recording controls to media authorization without exposing stora
     $this->get(route('call_center.recordings.media', [$record, 'download' => 1]))->assertOk()
         ->assertHeader('Content-Disposition', 'attachment; filename='.$record->uuid.'.wav');
     $this->getJson(route('call_center.recordings.media', $foreign))->assertNotFound();
+});
+
+it('isolates holds and blocks manual and automated removal without extending playback access', function () {
+    $call = ($this->makeRecording)($this->tenant, 40);
+    $url = route('call_center.recordings.hold', $call);
+    $this->actingAs($this->staff)->patchJson($url, ['enabled' => true])->assertForbidden();
+    $this->actingAs($this->foreignOwner)->patchJson($url, ['enabled' => true])->assertNotFound();
+    $this->actingAs($this->owner)->patch($url, ['enabled' => true])->assertRedirect();
+    $this->deleteJson(route('call_center.recordings.delete', $call))->assertStatus(409);
+    $this->patch(route('call_center.recordings.retention'), ['days' => 30])->assertRedirect();
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    expect(is_file($call->recording_path))->toBeTrue();
+    $this->get(route('call_center.recordings.media', $call))->assertNotFound();
+    $this->patch($url, ['enabled' => false])->assertRedirect();
+    $this->assertDatabaseHas('recording_access_events', ['record_id' => $call->id, 'action' => 'release']);
+    $this->artisan('nexvary:pbx:purge-recordings')->assertSuccessful();
+    expect(is_file($call->recording_path))->toBeFalse();
+});
+
+it('filters recordings and exports only a complete authorized selection with per-record auditing', function () {
+    $first = ($this->makeRecording)($this->tenant, 1);
+    $second = ($this->makeRecording)($this->tenant, 10);
+    $foreign = ($this->makeRecording)($this->foreign, 1);
+    $url = '/call-center/recordings';
+    $this->actingAs($this->owner)->get($url.'?number=1001&uuid='.$first->uuid)->assertInertia(fn ($page) => $page
+        ->has('records.data', 1)->where('records.data.0.id', $first->id)->missing('records.data.0.recording_path'));
+    $this->get($url.'?from='.now()->subDays(5)->toDateString())->assertInertia(fn ($page) => $page->has('records.data', 1));
+    $this->get($url.'?number=1003')->assertInertia(fn ($page) => $page->has('records.data', 0));
+    $url .= '/archive';
+    $ids = [$first->id, $second->id];
+    $this->actingAs($this->staff)->postJson($url, compact('ids'))->assertForbidden();
+    $this->actingAs($this->owner)->postJson($url, ['ids' => [$first->id, $foreign->id]])->assertNotFound();
+    $this->postJson($url, ['ids' => [$first->id, $first->id]])->assertUnprocessable();
+    $this->assertDatabaseCount('recording_access_events', 0);
+    $result = $this->postJson($url, compact('ids'))->assertOk()->assertDownload('recordings.zip');
+    $file = $result->baseResponse->getFile()->getPathname();
+    $zip = new ZipArchive();
+    try {
+        expect($zip->open($file))->toBeTrue()->and($zip->numFiles)->toBe(2);
+        foreach ($ids as $id) {
+            expect($zip->getFromName($id.'.wav'))->toStartWith('RIFF');
+            $this->assertDatabaseHas('recording_access_events', ['record_id' => $id, 'action' => 'download']);
+        }
+        $zip->close();
+    } finally {
+        @unlink($file);
+    }
+});
+
+it('serves the synthetic CDR tone once and refuses empty, ambiguous or damaged audio before auditing playback', function () {
+    $secret = Str::random(48);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    $domain = \App\Models\Domain::create(['tenant_id' => $this->tenant->id, 'name' => 'tone.pbx.test', 'type' => 'sip', 'enabled' => true]);
+    $uuid = (string) Str::uuid();
+    $dir = "{$this->root}/{$this->tenant->id}";
+    File::ensureDirectoryExists($dir, 0700);
+    $path = "$dir/$uuid.wav";
+    $encoded = rawurlencode($path);
+    $xml = <<<XML
+    <cdr><variables>
+    <uuid>{$uuid}</uuid><direction>inbound</direction><domain_name>{$domain->name}</domain_name>
+    <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944953</end_epoch>
+    <duration>1</duration><billsec>1</billsec><caller_id_number>1001</caller_id_number>
+    <destination_number>1002</destination_number><record_path>{$encoded}</record_path>
+    </variables></cdr>
+    XML;
+    for ($i = 0; $i < 2; $i++) {
+        $this->call('POST', route('webhooks.freeswitch.cdr'), server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $xml)->assertOk();
+    }
+    $call = CallRecord::forTenant($this->tenant->id)->sole();
+    expect($call->uuid)->toBe($uuid)->and($call->recording_path)->toBe($path);
+    $media = route('call_center.recordings.media', $call);
+    // One second, 1 kHz at 8 kHz sample rate.
+    $pcm = str_repeat(pack('v*', 0, 8485, 12000, 8485, 0, -8485, -12000, -8485), 1000);
+    $fmt = 'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16);
+    $data = fn (string $bytes) => 'data'.pack('V', strlen($bytes)).$bytes;
+    $wave = fn (string $chunks) => 'RIFF'.pack('V', strlen($fmt.$chunks)).$fmt.$chunks;
+    $audio = $wave($data($pcm));
+    $this->actingAs($this->owner);
+    foreach ([$wave($data('')), $wave($data(str_repeat("\0", 16000))), $wave($data($pcm).$data($pcm)),
+        substr_replace($audio, pack('v', 65535), 20, 2), substr($audio, 0, -1), $wave($data($pcm).'JUNK'.pack('V', 12).'x')] as $bad) {
+        file_put_contents($path, $bad);
+        $this->get($media)->assertNotFound();
+    }
+    $this->assertDatabaseCount('recording_access_events', 0);
+    file_put_contents($path, $audio);
+    $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
+    $response = $this->actingAs($this->owner)->get($media)->assertOk()->assertHeader('Content-Type', 'audio/wav');
+    ob_start();
+    $response->baseResponse->sendContent();
+    $received = ob_get_clean();
+    expect(hash('sha256', $received))->toBe(hash('sha256', $audio));
+    $this->assertDatabaseHas('recording_access_events', ['record_id' => $call->id, 'action' => 'stream', 'actor_id' => $this->owner->id]);
 });

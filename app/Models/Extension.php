@@ -41,9 +41,9 @@ class Extension extends Model
         return $this->belongsTo(Tenant::class);
     }
 
-    public function user(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
-        return $this->hasOne(User::class);
+        return $this->belongsTo(User::class);
     }
 
     public function callRecords(): HasMany

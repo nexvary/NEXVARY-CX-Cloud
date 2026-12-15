@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -14,12 +14,36 @@ export interface Invoice {
 }
 
 interface Props {
+  monthly: string[];
+  taxRates: Record<string, string>;
   invoices: { data: Invoice[]; prev_page_url: string | null; next_page_url: string | null };
   accounts: { id: string; name: string; currency: string }[];
 }
 
-export default function Invoices({ invoices, accounts }: Props) {
-  const { t } = useTranslation();
+function AccountTax({ account, percent, ar }: { account: Props['accounts'][number]; percent: string; ar: boolean }) {
+  const form = useForm({ percent });
+  return (
+    <form className="flex flex-wrap items-end gap-3 py-2" onSubmit={event => {
+      event.preventDefault();
+      form.patch('/billing/accounts/' + account.id + '/invoice-tax', { preserveScroll: true });
+    }}>
+      <label className="grid gap-1">
+        <bdi>{account.name} ({account.currency})</bdi>
+        <span>{ar ? 'الضريبة (%)' : 'Tax (%)'}</span>
+        <input className="nx-input" type="number" dir="ltr" min="0" max="100" step="0.01" required
+          value={form.data.percent} onChange={event => form.setData('percent', event.target.value)} />
+      </label>
+      <button className="nx-btn-secondary" disabled={form.processing || form.data.percent === percent}>
+        {ar ? 'حفظ' : 'Save'}
+      </button>
+      {form.errors.percent && <span role="alert" className="nx-error">{form.errors.percent}</span>}
+    </form>
+  );
+}
+
+export default function Invoices({ invoices, accounts, monthly, taxRates }: Props) {
+  const { t, i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
   const draft = useForm({ account_id: '', period_from: '', period_to: '' });
 
   return (
@@ -27,6 +51,24 @@ export default function Invoices({ invoices, accounts }: Props) {
       <Head title={t('billing_accounts.invoices')} />
       <header className="nx-page-header"><h1 className="nx-page-title">{t('billing_accounts.invoices')}</h1></header>
       <div className="space-y-4 p-6">
+        {accounts.length > 0 && <details className="nx-card max-w-3xl p-5">
+          <summary>{ar ? 'ضريبة الفاتورة' : 'Invoice tax'}</summary>
+          <p>{ar ? 'تُطبق على المجموع الفرعي للمسودات الجديدة فقط.' : 'Applies to the subtotal of new drafts only.'}</p>
+          {accounts.map(account => <AccountTax key={account.id + (taxRates[account.id] ?? '0.00')}
+            account={account} percent={taxRates[account.id] ?? '0.00'} ar={ar} />)}
+        </details>}
+        {accounts.length > 0 && <details className="nx-card max-w-3xl p-5">
+          <summary>{ar ? 'مسودات الفواتير الشهرية' : 'Monthly invoice drafts'}</summary>
+          <p>{ar ? 'مسودة للشهر السابق من القيود المسجلة فقط، دون إرسال أو تحصيل.' : 'Draft the previous month from posted charges. No email or collection.'}</p>
+          {accounts.map(account => <label key={account.id} className="flex gap-2 py-2">
+            <input type="checkbox" checked={monthly.includes(account.id)} onChange={event => {
+              if (window.confirm(ar ? 'تغيير إعداد المسودة الشهرية لهذا الحساب؟' : 'Change monthly drafts for this account?')) {
+                router.patch('/billing/accounts/' + account.id + '/monthly-drafts', { enabled: event.target.checked }, { preserveScroll: true });
+              }
+            }} />
+            {account.name} ({account.currency})
+          </label>)}
+        </details>}
         {accounts.length > 0 && (
           <form className="nx-card flex max-w-3xl flex-wrap items-end gap-4 p-6" onSubmit={event => {
             event.preventDefault();

@@ -15,6 +15,7 @@ type Job = {
   call: string | null;
   state: 'queued' | 'dispatching' | 'submitted' | 'delivered' | 'failed' | 'uncertain';
   created_at: string;
+  available_at: string | null;
   finished_at: string | null;
 };
 
@@ -33,8 +34,8 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
   const search = useForm({ reference: reference ?? '', state: state ?? '' });
   const upload = useRef<HTMLInputElement>(null);
   const [retrying, setRetrying] = useState<string>();
-  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; external: boolean; report: boolean; destination: string; document: File | null}>({
-    extension_id: '', external: false, report: false, destination: '', document: null,
+  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; external: boolean; report: boolean; delay: string; destination: string; document: File | null}>({
+    extension_id: '', external: false, report: false, delay: '', destination: '', document: null,
   });
 
   const [pages, setPages] = useState<Scan[]>([]);
@@ -196,6 +197,12 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
               if (upload.current) upload.current.value = '';
             }}>{ar ? 'مسح المستند' : 'Clear document'}</button>}
           </fieldset>
+          <label className="block">
+            {ar ? 'تأخير الإرسال بالدقائق (حتى ٣٠ يومًا، فارغ للإرسال الآن)' : 'Delay in minutes (up to 30 days, blank for immediate delivery)'}
+            <input type="number" min="0" max="43200" className="nx-input" disabled={processing}
+              value={data.delay} onChange={event => setData('delay', event.target.value)} />
+          </label>
+          {errors.delay && <p role="alert">{errors.delay}</p>}
           {canReport && <label className="flex gap-2">
             <input type="checkbox" checked={data.report} onChange={event => setData('report', event.target.checked)} />
             {ar ? 'إرسال تقرير النتيجة إلى بريدي الموثّق' : 'Email the result to my verified address'}
@@ -230,6 +237,9 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
               {job.destination && <bdi dir="ltr">{job.destination}</bdi>}
               <p className="font-semibold">{t(`fax.status_${job.state}`)}</p>
               <p className="text-sm text-nx-secondary">
+                {job.state === 'queued' && job.available_at && <span>
+                  {ar ? 'متاح للإرسال من ' : 'Eligible from '}{date.format(new Date(job.available_at))}
+                </span>}
                 <time dateTime={job.finished_at ?? job.created_at}>{date.format(new Date(job.finished_at ?? job.created_at))}</time>
                 <span> · {t('fax.page_count', {count: job.pages})}</span>
               </p>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="queues_title">Call queues</string>
+    <string name="queues_back">Back</string>
+    <string name="queues_refresh">Refresh</string>
+    <string name="queues_error">Request failed. Refresh before retrying.</string>
+    <string name="queues_empty">No entries on this page</string>
+    <string name="queues_disabled">Live controls require an enabled managed queue.</string>
+    <string name="queues_unknown">Live statistics unavailable</string>
+    <string name="queues_stats">Waiting %1$d · Active %2$d · Longest wait %3$d s</string>
+    <string name="queues_in">Signed in</string>
+    <string name="queues_out">Signed out</string>
+    <string name="queues_logout">Sign agent out</string>
+    <string name="queues_login">Sign agent in</string>
+    <string name="queues_remove">Remove from queue</string>
+    <string name="queues_add">Add to queue</string>
+    <string name="queues_prev">Previous</string>
+    <string name="queues_next">Next</string>
+</resources>

@@ -5,16 +5,14 @@ namespace App\Http\Controllers\Billing;
 use App\Http\Controllers\Controller;
 use App\Models\BillingAccount;
 use App\Models\Invoice;
-use App\Services\Billing\CurrencyService;
+use App\Models\Tenant;
+use App\Services\Billing\InvoiceDrafts;
 use App\Support\TenantContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,6 +28,12 @@ class InvoiceController extends Controller
                 ->orderBy('name')->get(['id', 'name', 'currency']),
         ];
 
+        if (!$request->routeIs('mobile.billing.*')) {
+            $settings = Tenant::findOrFail($tenant)->settings;
+            $details['monthly'] = $settings[InvoiceDrafts::SETTING] ?? [];
+            $details['taxRates'] = $settings[InvoiceDrafts::TAX_SETTING] ?? [];
+        }
+
         return $request->routeIs('mobile.billing.*')
             ? response()->json($details)->header('Cache-Control', 'private, no-store')
             : Inertia::render('Billing/Invoices', $details);
@@ -44,7 +48,7 @@ class InvoiceController extends Controller
             : Inertia::render('Billing/Invoice', compact('invoice'));
     }
 
-    public function draft(Request $request, CurrencyService $currency): RedirectResponse|JsonResponse
+    public function draft(Request $request, InvoiceDrafts $drafts): RedirectResponse|JsonResponse
     {
         $tenant = $this->tenant($request);
         $data = $request->validate([
@@ -52,56 +56,70 @@ class InvoiceController extends Controller
             'period_from' => ['required', 'date_format:Y-m-d'],
             'period_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_from'],
         ]);
-        $invoice = DB::transaction(function () use ($tenant, $data, $currency): Invoice {
-            $account = BillingAccount::forTenant($tenant)->where('enabled', true)->lockForUpdate()->findOrFail($data['account_id']);
-            $existing = Invoice::query()->where('billing_account_id', $account->id)->where('status', 'draft')
-                ->where('period_from', $data['period_from'])->where('period_to', $data['period_to'])->first();
-            if ($existing) {
-                return $existing;
-            }
-
-            $legacyOverlap = Invoice::query()->where('billing_account_id', $account->id)
-                ->where('status', '!=', 'cancelled')->where('period_from', '<=', $data['period_to'])
-                ->where('period_to', '>=', $data['period_from'])
-                ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('billing_invoice_entries')
-                    ->whereColumn('billing_invoice_entries.invoice_id', 'invoices.id'))->exists();
-            if ($legacyOverlap) {
-                throw ValidationException::withMessages(['period_to' => __('billing_accounts.invoice_legacy_overlap')]);
-            }
-
-            $from = CarbonImmutable::parse($data['period_from'])->startOfDay();
-            $before = CarbonImmutable::parse($data['period_to'])->startOfDay()->addDay();
-            $entries = DB::table('billing_ledger_entries')->where('tenant_id', $tenant)
-                ->where('billing_account_id', $account->id)->where('currency', $account->currency)
-                ->where('kind', 'call_debit')->where('amount', '<', 0)
-                ->where('created_at', '>=', $from)->where('created_at', '<', $before)
-                ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('billing_invoice_entries')
-                    ->whereColumn('billing_invoice_entries.billing_ledger_entry_id', 'billing_ledger_entries.id'));
-
-            $summary = (clone $entries)->selectRaw('COUNT(*) AS entry_count, CAST(SUM(ABS(amount)) AS VARCHAR) AS amount')->first();
-            if ((int) $summary->entry_count === 0) {
-                throw ValidationException::withMessages(['period_to' => __('billing_accounts.no_invoice_debits')]);
-            }
-            $subtotal = $currency->format((string) $summary->amount, $account->currency, 2);
-            if (bccomp($subtotal, '9999999999999.99', 2) > 0) {
-                throw ValidationException::withMessages(['period_to' => __('billing_accounts.invoice_range')]);
-            }
-            $invoice = Invoice::create([
-                'invoice_number' => 'DRAFT-'.Str::uuid(),
-                'billing_account_id' => $account->id, 'status' => 'draft',
-                'period_from' => $data['period_from'], 'period_to' => $data['period_to'],
-                'subtotal' => $subtotal, 'tax' => '0.00', 'total' => $subtotal, 'currency' => $account->currency,
-                'line_items' => [['kind' => 'call_debits', 'count' => (int) $summary->entry_count, 'amount' => $subtotal]],
-            ]);
-            DB::table('billing_invoice_entries')->insertUsing(['invoice_id', 'billing_ledger_entry_id'],
-                $entries->selectRaw('?, billing_ledger_entries.id', [$invoice->id]));
-
-            return $invoice;
-        });
+        $invoice = $drafts->create($tenant, $data);
 
         return $request->routeIs('mobile.billing.*')
             ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
             : redirect()->route('billing.invoices.show', $invoice);
+    }
+
+    public function tax(Request $request, string $account): RedirectResponse
+    {
+        $tenant = $this->tenant($request);
+        $data = $request->validate([
+            'percent' => ['required', 'string', 'regex:/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', 'numeric', 'between:0,100'],
+        ]);
+        DB::transaction(function () use ($tenant, $account, $data) {
+            $owner = Tenant::lockForUpdate()->findOrFail($tenant);
+            $target = BillingAccount::forTenant($tenant)->where('enabled', true)->lockForUpdate()->findOrFail($account);
+            $settings = $owner->settings ?? [];
+            $settings[InvoiceDrafts::TAX_SETTING][$target->id] = bcadd($data['percent'], '0', 2);
+            $owner->update(['settings' => $settings]);
+        });
+
+        return back();
+    }
+
+    public function schedule(Request $request, string $account): RedirectResponse
+    {
+        $tenant = $this->tenant($request);
+        $request->validate(['enabled' => ['required', 'boolean']]);
+        DB::transaction(function () use ($tenant, $account, $request) {
+            $owner = Tenant::lockForUpdate()->findOrFail($tenant);
+            $target = BillingAccount::forTenant($tenant)->where('enabled', true)->findOrFail($account);
+            $settings = $owner->settings ?? [];
+            $ids = array_diff($settings[InvoiceDrafts::SETTING] ?? [], [$target->id]);
+            if ($request->boolean('enabled')) {
+                $ids[] = $target->id;
+            }
+            $settings[InvoiceDrafts::SETTING] = array_values($ids);
+            $owner->update(['settings' => $settings]);
+        });
+
+        return back();
+    }
+
+    public function csv(Request $request, string $invoice): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $tenant = $this->tenant($request);
+        $bill = $this->scoped($tenant)->findOrFail($invoice);
+        $lines = DB::table('billing_invoice_entries as link')
+            ->join('billing_ledger_entries as e', 'e.id', '=', 'link.billing_ledger_entry_id')
+            ->where('link.invoice_id', $bill->id)->where('e.tenant_id', $tenant)
+            ->where('e.billing_account_id', $bill->billing_account_id)->where('e.currency', $bill->currency)
+            ->where('e.kind', 'call_debit')->orderBy('e.sequence')
+            ->select(['e.sequence', 'e.created_at', 'e.amount']);
+        abort_unless($lines->exists() && preg_match('/^[A-Z]{3}$/D', $bill->currency), 404);
+
+        return response()->streamDownload(function () use ($bill, $lines) {
+            $file = fopen('php://output', 'wb');
+            fputcsv($file, ['invoice_id', 'sequence', 'posted_at', 'currency', 'charge'], ',', '"', '');
+            foreach ($lines->cursor() as $line) {
+                fputcsv($file, [$bill->id, $line->sequence, $line->created_at, $bill->currency,
+                    bcsub('0', (string) $line->amount, 6)], ',', '"', '');
+            }
+            fclose($file);
+        }, "invoice-{$bill->id}.csv", ['Content-Type' => 'text/csv', 'Cache-Control' => 'private, no-store']);
     }
 
     private function scoped(string $tenant): Builder

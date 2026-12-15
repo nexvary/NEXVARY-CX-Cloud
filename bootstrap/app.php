@@ -36,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:voice-ai:purge-content')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:audit:prune-details')->hourly()->withoutOverlapping(30);
+        $schedule->command('nexvary:billing:monthly-drafts')->dailyAt('03:20')->withoutOverlapping(60);
         $schedule->command('nexvary:billing:refresh-outbound-limits')->everyMinute()->withoutOverlapping(3);
         $schedule->command('nexvary:sms:dispatch')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
@@ -44,6 +45,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:dispatch-fax-email')->everyMinute()->withoutOverlapping(10);
     })
     ->withMiddleware(function (Middleware $middleware) {
+        // Only phone preview uses this middleware. Include early refusals in its request trace.
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\ThrottleRequests::class,
+            \App\Http\Middleware\PhonePreviewDiagnostics::class,
+        );
         $middleware->encryptCookies(except: ['__Host-nexvary-rtc']);
         $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'smtp_password', 'current_password']);
         $middleware->web(append: [

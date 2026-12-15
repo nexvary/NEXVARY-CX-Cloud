@@ -189,9 +189,13 @@ it('negotiates the international dial string without replacing the reviewed dest
         'enabled' => true, 'trunk_id' => $trunk->id]);
     $payload = ['number' => '+12025550100', 'mode' => 'external'];
     $preview = fn () => $this->postJson("$this->url/preview", $payload + ['flexible' => true]);
+    $log = \Illuminate\Support\Facades\Log::spy();
     $this->postJson("$this->url/preview", $payload)->assertNotFound();
-    $preview()->assertOk()->assertJsonPath('target', $payload['number'])->assertJsonPath('dial', '12025550100')
+    $accepted = $preview()->assertOk()->assertJsonPath('target', $payload['number'])->assertJsonPath('dial', '12025550100')
         ->assertJsonPath('route', $route->id)->assertJsonPath('id', $trunk->id);
+    $log->shouldHaveReceived('info')->with('phone.preview.approved', [
+        'request_id' => $accepted->headers->get('X-Request-ID'), 'status' => 200, 'dial_format' => 'digits',
+    ])->once();
     $route->update(['trunk_prefix' => '999']);
     $preview()->assertForbidden();
     $route->update(['trunk_prefix' => '', 'allowed_roles' => ['admin']]);
@@ -201,7 +205,11 @@ it('negotiates the international dial string without replacing the reviewed dest
         'enabled' => true, 'trunk_id' => $trunk->id, 'allowed_roles' => ['admin']]);
     $preview()->assertForbidden();
     $direct->update(['allowed_roles' => []]);
-    $preview()->assertOk()->assertJsonPath('dial', $payload['number'])->assertJsonPath('route', $direct->id);
+    $plus = $preview()->assertOk()->assertJsonPath('dial', $payload['number'])->assertJsonPath('route', $direct->id);
+    $log->shouldHaveReceived('info')->with('phone.preview.approved', [
+        'request_id' => $plus->headers->get('X-Request-ID'), 'status' => 200, 'dial_format' => 'e164',
+    ])->once();
+    $log->shouldHaveReceived('info')->twice();
     $direct->update(['enabled' => false]);
     Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '12025550100']);
     $preview()->assertStatus(409);
@@ -317,4 +325,78 @@ it('correlates failed previews without logging destinations, session data or cli
     ]);
     $request('internal', '111')->assertNotFound()->assertHeader('X-Preview-Error', 'extension_unavailable');
     $request('external', '+invalid')->assertUnprocessable()->assertHeader('X-Preview-Error', 'invalid_request');
+});
+
+it('quotes the assigned retail tariff without posting a debit or exposing account details', function () {
+    $id = $this->tenant->id;
+    $table = \App\Models\RateTable::create(['name' => 'Synthetic retail', 'currency' => 'GBP', 'enabled' => true]);
+    $account = \App\Models\BillingAccount::create(['tenant_id' => $id, 'name' => 'Synthetic', 'currency' => 'GBP',
+        'balance' => '10.000000', 'rate_table_id' => $table->id, 'enabled' => true]);
+    foreach (['1' => '1.000000', '1202' => '0.060000'] as $prefix => $rate) {
+        DB::table('rates')->insert(['id' => (string) Str::uuid(), 'rate_table_id' => $table->id,
+            'prefix' => $prefix, 'rate_per_minute' => $rate, 'connection_fee' => '0.003000', 'billing_increment' => 6]);
+    }
+    $this->b->forceFill(['billing_account_id' => $account->id])->save();
+    $gateway = Trunk::create(['tenant_id' => $id, 'name' => 'Demo', 'sip_host' => 'gateway.invalid', 'enabled' => true]);
+    OutboundRoute::create(['tenant_id' => $id, 'name' => 'Demo', 'enabled' => true,
+        'dial_pattern' => '\\+12025550123', 'priority' => 10, 'trunk_id' => $gateway->id]);
+    ($this->login)($this->b);
+    $preview = fn () => $this->postJson("$this->url/preview", ['number' => '+12025550123', 'mode' => 'external', 'flexible' => true]);
+    $preview()->assertOk()->assertJsonPath('estimate', '0.063000 GBP')->assertJsonMissingPath('balance');
+    expect($account->fresh()->balance)->toBe('10.000000');
+    $this->other->billing_account_id = $account->id;
+    expect(app(\App\Services\Billing\RatingEngine::class)->firstMinute($this->other, '+12025550123'))->toBeNull();
+    ($this->login)($this->a);
+    $preview()->assertOk()->assertJsonMissingPath('estimate');
+});
+
+it('rechecks line roles between the Android quote and confirmation', function () {
+    $tenant = $this->tenant->id;
+    $user = User::factory()->create(['tenant_id' => $tenant]);
+    $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $this->a->update(['user_id' => $user->id]);
+    ($this->login)($this->a);
+    $trunk = Trunk::create(['tenant_id' => $tenant, 'name' => 'Restricted', 'sip_host' => 'test.invalid', 'enabled' => true]);
+    $route = OutboundRoute::create(['tenant_id' => $tenant, 'name' => 'Lab', 'dial_pattern' => '[+]12025550100',
+        'enabled' => true, 'trunk_id' => $trunk->id, 'allowed_roles' => ['admin']]);
+    $preview = fn () => $this->postJson("$this->url/preview", [
+        'number' => '+12025550100', 'mode' => 'external', 'flexible' => true,
+    ]);
+    $preview()->assertOk()->assertJsonPath('route', $route->id);
+    $user->removeRole('admin');
+    $preview()->assertForbidden();
+});
+
+it('traces pre-controller refusals and conceals tenant configuration on preview 404', function () {
+    $request = fn () => $this->postJson("$this->url/preview", [
+        'mode' => 'external', 'number' => '+12025550123', 'flexible' => true,
+    ]);
+    $log = \Illuminate\Support\Facades\Log::spy();
+    config(['nexvary.freeswitch.fusionpbx' => true]);
+    $blocked = $request()->assertForbidden()->assertHeader('X-Preview-Error', 'call_denied');
+    $previous = $blocked->headers->get('X-Request-ID');
+    expect($previous)->toMatch('/^[0-9a-f]{32}$/D');
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    foreach (['invalid' => 'organization_unconfigured', (string) Str::uuid() => 'organization_unavailable'] as $tenant => $reason) {
+        config(['nexvary.phone_tenant' => $tenant]);
+        $response = $request()->assertNotFound()->assertHeader('X-Preview-Error', 'preview_unavailable')
+            ->assertDontSee($tenant)->assertDontSee($reason);
+        $id = $response->headers->get('X-Request-ID');
+        expect($id)->toMatch('/^[0-9a-f]{32}$/D')->not->toBe($previous);
+        $log->shouldHaveReceived('notice')->with('phone.preview.failed', [
+            'request_id' => $id, 'status' => 404, 'reason' => $reason,
+        ])->once();
+        $previous = $id;
+    }
+});
+
+it('keeps preview throttling in force and attaches a trace to its response', function () {
+    ($this->login)($this->b);
+    $preview = fn () => $this->postJson("$this->url/preview", ['mode' => 'internal', 'number' => '109']);
+    for ($i = 0; $i < 60; $i++) {
+        $preview()->assertOk();
+    }
+    $limited = $preview()->assertStatus(429)->assertHeader('Retry-After')
+        ->assertHeader('X-Preview-Error', 'rate_limited');
+    expect($limited->headers->get('X-Request-ID'))->toMatch('/^[0-9a-f]{32}$/D');
 });

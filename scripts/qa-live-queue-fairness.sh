@@ -53,7 +53,13 @@ declare -A callers endpoints peers
 sip_port=18540
 media_port=9200
 register() {
-    endpoint "$1" "$2" "$sip_port" "$media_port" "$3" "${4:-scripts/qa-parking-endpoint.xml}"
+    local start=endpoint
+    # A restarted switch can retain contacts for earlier, one-call SIPp processes.
+    # Confirm Sofia selected the new socket before testing the recovered bridge.
+    if [[ $phase == outage-and-recovery && $2 == 1002 ]]; then
+        start=endpoint_with_current_contact
+    fi
+    "$start" "$1" "$2" "$sip_port" "$media_port" "$3" "${4:-scripts/qa-parking-endpoint.xml}"
     sip_port=$((sip_port + 1))
     media_port=$((media_port + 4))
 }
@@ -95,6 +101,7 @@ answered() {
         fi
         sleep .2
     done
+    printf 'No queue bridge appeared for %s before the answer deadline.\n' "$label" >&2
     return 1
 }
 

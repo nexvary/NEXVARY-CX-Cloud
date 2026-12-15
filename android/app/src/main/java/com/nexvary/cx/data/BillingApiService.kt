@@ -32,6 +32,7 @@ data class MobileBillingBudget(
     val status: String,
     @SerialName("daily_spend") val dailySpend: String,
     val timezone: String,
+    val reserved: String? = null,
 )
 
 @Serializable
@@ -50,6 +51,15 @@ data class MobileBillingReconciliation(val status: String)
 data class MobileBillingExtension(val id: String, val number: String)
 
 @Serializable
+data class MobileCharge(
+    val id: String,
+    @SerialName("rated_at") val ratedAt: String? = null,
+    @SerialName("billable_seconds") val seconds: Int,
+    val amount: String,
+    val currency: String,
+)
+
+@Serializable
 data class MobileBillingDetail(
     val account: MobileBillingAccount,
     val budget: MobileBillingBudget,
@@ -57,6 +67,7 @@ data class MobileBillingDetail(
     val reconciliation: MobileBillingReconciliation,
     val extensions: List<MobileBillingExtension>,
     @SerialName("assigned_extensions") val assignedExtensions: List<MobileBillingExtension>,
+    val charges: List<MobileCharge> = emptyList(),
 )
 
 @Serializable
@@ -68,6 +79,8 @@ data class MobileInvoice(
     val status: String,
     val total: String,
     val currency: String,
+    val subtotal: String? = null,
+    val tax: String? = null,
 )
 
 @Serializable

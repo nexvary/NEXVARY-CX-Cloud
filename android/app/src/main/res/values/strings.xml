@@ -303,6 +303,7 @@
     <string name="billing_no_accounts">No billing accounts.</string>
     <string name="billing_no_invoices">No invoices.</string>
     <string name="billing_balance">Balance %1$s %2$s</string>
+    <string name="billing_reserved">Reserved for calls %1$s %2$s</string>
     <string name="billing_daily_spend">Call debits posted today %1$s %2$s</string>
     <string name="billing_timezone">Billing time zone %1$s</string>
     <string name="billing_credit_limit">Credit limit</string>
@@ -545,4 +546,15 @@
     <string name="select_management_organization">Choose an organization to manage extensions and gateways</string>
     <string name="platform_only">Platform only</string>
     <string name="owner_lock_required">Enable a screen lock to use owner tools.</string>
+    <string name="recording_filter_loaded">Filter loaded calls by number or date</string>
+    <string name="voicemail_filter_caller">Search by caller name or number</string>
+    <string name="billing_daily_remaining">Remaining daily limit before holds %1$s %2$s</string>
+    <string name="billing_recent_calls">Recent rated calls (up to 20)</string>
+    <string name="billing_rated_call">%1$s · %2$d billed seconds · %3$s %4$s</string>
+    <string name="billing_download_ok">Invoice saved</string>
+    <string name="billing_download_failed">Could not save. Refresh the invoice and retry.</string>
+    <string name="billing_download_pdf">Save invoice summary as PDF</string>
+    <string name="billing_summary">Invoice summary</string>
+    <string name="billing_subtotal">Subtotal %1$s %2$s</string>
+    <string name="billing_tax">Tax %1$s %2$s</string>
 </resources>

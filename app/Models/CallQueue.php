@@ -14,14 +14,25 @@ class CallQueue extends Model
 
     public const MANAGED_STRATEGY = 'managed-longest-idle';
 
+    public const MANAGED = [
+        self::MANAGED_STRATEGY => 'longest-idle-agent',
+        'managed-ring-all' => 'ring-all',
+        'managed-round-robin' => 'round-robin',
+        'managed-least-talk' => 'agent-with-least-talk-time',
+        'managed-fewest-calls' => 'agent-with-fewest-calls',
+        'managed-sequential' => 'top-down',
+        'managed-priority' => 'longest-idle-agent',
+        'managed-random' => 'random',
+    ];
+
     public function usesManagedAgents(): bool
     {
-        return $this->strategy === self::MANAGED_STRATEGY;
+        return isset(self::MANAGED[$this->strategy]);
     }
 
     protected $fillable = [
         'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
-        'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill',
+        'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill', 'wrap_up_seconds',
     ];
 
     protected function casts(): array
@@ -32,6 +43,7 @@ class CallQueue extends Model
             'timeout'          => 'integer',
             'max_waiters'      => 'integer',
             'minimum_agent_skill' => 'integer',
+            'wrap_up_seconds' => 'integer',
         ];
     }
 

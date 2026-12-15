@@ -302,6 +302,7 @@
     <string name="billing_no_accounts">لا توجد حسابات فوترة.</string>
     <string name="billing_no_invoices">لا توجد فواتير.</string>
     <string name="billing_balance">الرصيد %1$s %2$s</string>
+    <string name="billing_reserved">الرصيد المحجوز للمكالمات %1$s %2$s</string>
     <string name="billing_daily_spend">خصوم المكالمات المسجّلة اليوم %1$s %2$s</string>
     <string name="billing_timezone">منطقة توقيت الفوترة %1$s</string>
     <string name="billing_credit_limit">حد الائتمان</string>
@@ -544,4 +545,15 @@
     <string name="select_management_organization">اختر مؤسسة لإدارة الخطوط والبوابات</string>
     <string name="platform_only">إدارة المنصة فقط</string>
     <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
+    <string name="recording_filter_loaded">تصفية المكالمات المحمّلة بالرقم أو التاريخ</string>
+    <string name="voicemail_filter_caller">البحث باسم المتصل أو رقمه</string>
+    <string name="billing_daily_remaining">المتبقي من الحد اليومي قبل الحجوزات %1$s %2$s</string>
+    <string name="billing_recent_calls">آخر المكالمات المفوترة (حتى ٢٠)</string>
+    <string name="billing_rated_call">%1$s · %2$d ثانية محسوبة · %3$s %4$s</string>
+    <string name="billing_download_ok">تم حفظ الفاتورة</string>
+    <string name="billing_download_failed">تعذر الحفظ. حدّث الفاتورة وأعد المحاولة.</string>
+    <string name="billing_download_pdf">حفظ ملخص الفاتورة بصيغة PDF</string>
+    <string name="billing_summary">ملخص الفاتورة</string>
+    <string name="billing_subtotal">المجموع الفرعي %1$s %2$s</string>
+    <string name="billing_tax">الضريبة %1$s %2$s</string>
 </resources>

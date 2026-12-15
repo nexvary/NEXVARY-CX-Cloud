@@ -25,6 +25,13 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.NexvaryCx.Starting">
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.faxcamera"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fax_camera" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

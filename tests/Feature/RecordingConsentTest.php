@@ -34,8 +34,9 @@ it('limits recording policy to the tenant and activates only after a successful 
         ->andReturn('+OK [Success]', '+OK [XML error]', '+OK [Success]', '+OK [Success]', '+OK [Success]');
     $url = route('call_center.recordings.consent');
     $dialplan = $root.'/pbx/dialplan/'.$domain.'/20-nexvary-recording-consent.xml';
-    $wave = 'RIFF'.pack('V', 16036).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16)
-        .'data'.pack('V', 16000).str_repeat("\0", 16000);
+    $header = 'RIFF'.pack('V', 16036).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16)
+        .'data'.pack('V', 16000);
+    $wave = $header.str_repeat(pack('v*', 0, 12000, 0, -12000), 2000);
     $notice = fn () => UploadedFile::fake()->createWithContent('synthetic.wav', $wave);
 
     try {
@@ -43,6 +44,11 @@ it('limits recording policy to the tenant and activates only after a successful 
         $this->actingAs($admin)->post($url, ['extension_id' => $foreign->id, 'notice' => $notice()])->assertNotFound();
         $this->post($url, ['extension_id' => $extension->id, 'notice' => UploadedFile::fake()->createWithContent('invalid.wav', 'invalid')])
             ->assertSessionHasErrors('notice');
+        foreach ([$header.str_repeat("\0", 16000), $header.str_repeat("\x20", 16000),
+            substr_replace($wave, pack('V', 16037), 4, 4).'x'] as $bad) {
+            $this->post($url, ['extension_id' => $extension->id, 'notice' => UploadedFile::fake()->createWithContent('notice.wav', $bad)])
+                ->assertSessionHasErrors('notice');
+        }
         $this->post($url, ['extension_id' => $extension->id, 'notice' => $notice()])->assertRedirect();
         expect($tenant->fresh()->settings[RecordingConsentService::SETTING]['active'])->toBeFalse()
             ->and(File::exists($dialplan))->toBeFalse();

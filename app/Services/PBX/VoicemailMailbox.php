@@ -31,10 +31,11 @@ class VoicemailMailbox
         $root = rtrim((string) config('nexvary.freeswitch.voicemail_dir'), '/');
         $filename = basename($entry['path']);
         $path = $root.'/'.$tenant->sipDomain().'/'.$box->number.'/'.$filename;
+        clearstatcache(true);
         abort_unless($root !== '' && str_starts_with($root, '/') && preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,191}\.wav\z/D', $filename)
             && $entry['path'] === $path && realpath($path) === $path && is_file($path) && is_readable($path), 404);
-        $header = @file_get_contents($path, length: 12);
-        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
+        // Canonical paths alone do not detect hard links to another mailbox.
+        abort_unless((@lstat($path)['nlink'] ?? 0) === 1 && WaveAudio::hasSamples($path), 404);
 
         return $path;
     }
@@ -76,7 +77,10 @@ class VoicemailMailbox
         foreach ($xml->message as $item) {
             $entry = $this->message($item, $box, $domain);
             if ($entry !== null) {
-                $messages[$entry['id']] = $entry;
+                // A second path or read state for the same message is ambiguous.
+                $key = strtolower($entry['id']);
+                abort_if(isset($messages[$key]), 503, __('voicemail.unavailable'));
+                $messages[$key] = $entry;
             }
         }
         uasort($messages, fn (array $a, array $b) => $b['created_at'] <=> $a['created_at'] ?: strcmp($a['id'], $b['id']));
@@ -104,7 +108,7 @@ class VoicemailMailbox
     private function identity(Tenant $tenant, Extension $box, string $domain): string
     {
         PbxMode::requireLocalManagement();
-        abort_unless($tenant->isActive() && $box->tenant_id === $tenant->id && $box->voicemail_enabled
+        abort_unless($tenant->isActive() && $box->tenant_id === $tenant->id && $box->voicemail_enabled && $box->deleted_at === null
             && FusionPbxConfigService::validExtensionIdentity($box->number, $domain), 404);
 
         return $box->number.'@'.$domain;
@@ -112,6 +116,9 @@ class VoicemailMailbox
 
     private function message(SimpleXMLElement $item, Extension $box, string $domain): ?array
     {
+        foreach (['username', 'domain', 'folder', 'uuid', 'path'] as $field) {
+            abort_unless(count($item->{$field}) === 1, 503, __('voicemail.unavailable'));
+        }
         // The switch reply carries the mailbox identity. Check it before using any message fields.
         abort_unless((string) $item->username === $box->number && (string) $item->domain === $domain,
             503, __('voicemail.unavailable'));

@@ -1,0 +1,33 @@
+.nx-invoice-sheet { display: none; }
+
+@media print {
+  body:has(> .nx-invoice-sheet) {
+    display: block !important;
+    background: white !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  body:has(> .nx-invoice-sheet) > :not(.nx-invoice-sheet) { display: none !important; }
+  .nx-invoice-sheet {
+    display: block;
+    padding: 10mm;
+    color: #15223b;
+    overflow-wrap: anywhere;
+    font: 11pt/1.6 Arial, sans-serif;
+  }
+  .nx-invoice-sheet :is(header, dl, p) { display: flex; justify-content: space-between; gap: 5mm; }
+  .nx-invoice-sheet header { border-bottom: 2pt solid #14625f; padding-bottom: 3mm; color: #14625f; }
+  .nx-invoice-sheet h1 { font: bold 24pt/1.3 Arial, sans-serif; margin: 8mm 0 1mm; }
+  .nx-invoice-sheet dl { margin: 10mm 0; }
+  .nx-invoice-sheet dt { color: #485b72; }
+  .nx-invoice-sheet dd { margin: 0; font-weight: bold; }
+  .nx-invoice-sheet table { width: 100%; border-collapse: collapse; }
+  .nx-invoice-sheet :is(td, th) { text-align: start; padding: 3mm 0; border-bottom: 1pt solid #94a3b8; }
+  .nx-invoice-sheet :is(td, th):last-child { text-align: end; }
+  .nx-invoice-sheet :is(tr, section) { break-inside: avoid; }
+  .nx-invoice-sheet section { margin: 8mm 0 8mm auto; width: 60%; }
+  .nx-invoice-sheet[dir=rtl] section { margin: 8mm auto 8mm 0; }
+  .nx-invoice-sheet p { margin: 0; padding: 2mm 0; }
+  .nx-invoice-sheet p:last-child { border-top: 2pt solid #14625f; font-weight: bold; font-size: 14pt; }
+  .nx-invoice-sheet footer { border-top: 1pt solid #94a3b8; padding-top: 4mm; color: #485b72; }
+}

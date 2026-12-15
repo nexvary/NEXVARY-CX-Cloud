@@ -10,12 +10,12 @@ class PbxFaxJob extends Model
 {
     use BelongsToTenant, HasUuids;
 
-    protected $fillable = ['tenant_id', 'extension_id', 'actor_id', 'destination', 'fax_source_id', 'fax_route_id', 'fax_trunk_id', 'pages', 'sha256', 'state', 'call_uuid', 'finished_at'];
+    protected $fillable = ['tenant_id', 'extension_id', 'actor_id', 'destination', 'fax_source_id', 'fax_route_id', 'fax_trunk_id', 'pages', 'sha256', 'source_sha256', 'state', 'call_uuid', 'finished_at'];
 
-    protected $hidden = ['tenant_id', 'actor_id', 'sha256', 'call_uuid', 'report_fingerprint'];
+    protected $hidden = ['tenant_id', 'actor_id', 'sha256', 'source_sha256', 'call_uuid', 'report_fingerprint'];
 
     protected function casts(): array
     {
-        return ['pages' => 'integer', 'finished_at' => 'datetime'];
+        return ['available_at' => 'datetime', 'pages' => 'integer', 'finished_at' => 'datetime'];
     }
 }

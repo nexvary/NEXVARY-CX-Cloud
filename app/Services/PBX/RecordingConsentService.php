@@ -15,6 +15,7 @@ class RecordingConsentService
     public function __construct(
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $fs,
+        private readonly RecordingQuota $quota,
     ) {}
 
     public function configure(Tenant $tenant, ?string $extensionId, ?string $notice): void
@@ -81,6 +82,15 @@ class RecordingConsentService
                 return false;
             }
 
+            // Pause only new recording attempts. Never interrupt a bridge or purge held media.
+            $capacity = $this->quota->summary($current)['status'];
+            if (in_array($capacity, ['full', 'unavailable'], true)) {
+                $this->config->reconcileRecordingConsent($domain, null, $wave, $this->reload(...));
+                $this->saveActive($current, $settings, false);
+
+                return $capacity === 'full';
+            }
+
             $this->config->assertTenantManifestsManaged($domain);
             $dialplan = strtr(file_get_contents(resource_path('pbx/recording-consent.xml')), [
                 '__REALM_PATTERN__' => preg_quote($domain, '~'),
@@ -124,7 +134,7 @@ class RecordingConsentService
         }
         $wave = @file_get_contents($path);
 
-        return is_string($wave) && hash_equals($digest, hash('sha256', $wave)) ? $wave : null;
+        return is_string($wave) && hash_equals($digest, hash('sha256', $wave)) && $this->validWave($wave) ? $wave : null;
     }
 
     private function storage(string $tenantId): ?string
@@ -153,13 +163,17 @@ class RecordingConsentService
         }
 
         $rate = 0;
+        $signal = false;
         for ($offset = 12; $offset + 8 <= $size; $offset += 8 + $length + ($length % 2)) {
             $tag = substr($wave, $offset, 4);
             $length = unpack('V', substr($wave, $offset + 4, 4))[1];
             if ($offset + 8 + $length > $size) {
                 return false;
             }
-            if ($tag === 'fmt ' && $length >= 16) {
+            if ($tag === 'fmt ') {
+                if ($rate !== 0 || $length < 16) {
+                    return false;
+                }
                 $format = unpack('vcodec/vchannels/VsampleRate/VbyteRate/valign/vbits', substr($wave, $offset + 8, 16));
                 if ($format['codec'] !== 1 || $format['channels'] !== 1 || $format['bits'] !== 16 || $format['align'] !== 2
                     || !in_array($format['sampleRate'], [8000, 16000, 24000, 32000, 44100, 48000], true)
@@ -168,11 +182,19 @@ class RecordingConsentService
                 }
                 $rate = $format['byteRate'];
             } elseif ($tag === 'data') {
-                return $rate > 0 && $length >= $rate && $length % 2 === 0;
+                if ($signal || !$rate || $length < $rate || $length % 2 !== 0) {
+                    return false;
+                }
+                // Silent and constant-offset PCM cannot announce a consent request.
+                $first = substr($wave, $offset + 8, 2);
+                if (substr($wave, $offset + 8, $length) === str_repeat($first, intdiv($length, 2))) {
+                    return false;
+                }
+                $signal = true;
             }
         }
 
-        return false;
+        return $signal && $offset === $size;
     }
 
     private function reload(): bool

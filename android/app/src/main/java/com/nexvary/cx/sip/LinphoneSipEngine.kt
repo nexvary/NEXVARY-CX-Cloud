@@ -29,6 +29,7 @@ class LinphoneSipEngine @Inject constructor(
 
     private var core: Core? = null
     private var currentCall: Call? = null
+    private var pendingReview: ReviewedLine? = null
 
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
@@ -47,6 +48,7 @@ class LinphoneSipEngine @Inject constructor(
             if (currentCall != null && call != currentCall) return
             when (state) {
                 Call.State.Connected, Call.State.StreamsRunning -> {
+                    pendingReview = null
                     currentCall = call
                     _state.value = _state.value.copy(
                         inCall = true, incoming = false, video = call.currentParams.isVideoEnabled,
@@ -56,6 +58,8 @@ class LinphoneSipEngine @Inject constructor(
                 }
                 Call.State.End, Call.State.Released, Call.State.Error -> {
                     if (call != currentCall) return
+                    val failure = pendingReview?.failure(call.errorInfo?.protocolCode ?: 0, state == Call.State.Error)
+                    pendingReview = null
                     currentCall = null
                     core.isMicEnabled = true
                     core.setVideoCaptureEnabled(false)
@@ -63,16 +67,17 @@ class LinphoneSipEngine @Inject constructor(
                     _state.value = _state.value.copy(
                         inCall = false, incoming = false, video = false, offeredVideo = false, hideMyNumber = false,
                         callNumber = "",
-                        durationSeconds = 0L,
+                        durationSeconds = 0L, setupFailure = failure,
                         muted = false,
                         speakerOn = false,
                     )
                     runCatching { stopService() }
                 }
                 Call.State.IncomingReceived -> {
+                    pendingReview = null
                     currentCall = call
                     _state.value = _state.value.copy(
-                        inCall = true, incoming = true, offeredVideo = call.remoteParams?.isVideoEnabled == true,
+                        setupFailure = null, inCall = true, incoming = true, offeredVideo = call.remoteParams?.isVideoEnabled == true,
                         callNumber = call.remoteAddress?.username ?: "",
                     )
 
@@ -142,10 +147,16 @@ class LinphoneSipEngine @Inject constructor(
 
     override fun makeCall(number: String, hideNumber: Boolean) = callPeer(number, false, hideNumber)
 
-    override fun callPeer(number: String, video: Boolean, privateId: Boolean) {
+    override fun dismissSetupFailure() {
+        _state.value = _state.value.copy(setupFailure = null)
+    }
+
+    override fun callPeer(number: String, video: Boolean, privateId: Boolean, line: ReviewedLine?) {
         val c = checkNotNull(core)
         check(state.value.registered && !state.value.inCall)
-        val realm = checkNotNull(c.defaultAccount?.params?.identityAddress?.domain)
+        val identity = checkNotNull(c.defaultAccount?.params?.identityAddress)
+        val realm = checkNotNull(identity.domain)
+        check(line == null || line.matches(identity.username, realm))
         require(number.matches(Regex("[0-9]{1,20}|[+][1-9][0-9]{6,14}")))
         val address = checkNotNull(Factory.instance().createAddress("sip:$number@$realm"))
         val params = checkNotNull(c.createCallParams(null))
@@ -160,7 +171,8 @@ class LinphoneSipEngine @Inject constructor(
             error("Call rejected")
         }
         currentCall = call
-        _state.value = _state.value.copy(inCall = true, video = video, callNumber = number, hideMyNumber = privateId)
+        pendingReview = line
+        _state.value = _state.value.copy(setupFailure = null, inCall = true, video = video, callNumber = number, hideMyNumber = privateId)
     }
 
     override fun videoSurface(surface: Any?) { core?.setNativeVideoWindowId(surface) }
@@ -179,6 +191,7 @@ class LinphoneSipEngine @Inject constructor(
     }
 
     override fun hangUp() {
+        pendingReview = null
         currentCall?.terminate()
         core?.terminateAllCalls()
     }

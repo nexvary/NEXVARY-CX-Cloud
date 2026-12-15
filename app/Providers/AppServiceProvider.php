@@ -80,7 +80,7 @@ class AppServiceProvider extends ServiceProvider
                 return false;
             }
             if (in_array(ManagementScope::Console->ability(), $abilities, true)
-                && $abilities !== ManagementScope::consoleAbilities($user)) {
+                && !ManagementScope::matchesConsole($user, $abilities)) {
                 return false;
             }
             $management = ['mobile.admin', ...ManagementScope::abilities()];

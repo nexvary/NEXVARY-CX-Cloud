@@ -147,7 +147,7 @@ class OperationsController extends Controller
         $token = $current->tokens()->whereKey($owner->currentAccessToken()->getKey())
             ->where('expires_at', '>', now())->lockForUpdate()->first();
         abort_unless($current->active && $current->isSystemOwner() && $token
-            && $token->abilities === ManagementScope::consoleAbilities($current), 403);
+            && ManagementScope::matchesConsole($current, $token->abilities), 403);
 
         return $current->withAccessToken($token);
     }

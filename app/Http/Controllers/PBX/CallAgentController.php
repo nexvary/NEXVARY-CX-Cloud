@@ -128,7 +128,7 @@ class CallAgentController extends Controller
             return DB::transaction(function () use ($agent, $mutation, &$applied) {
                 $queues = $agent->queues()->where('call_queues.tenant_id', $agent->tenant_id)
                     ->wherePivot('tenant_id', $agent->tenant_id)
-                    ->where('call_queues.strategy', CallQueue::MANAGED_STRATEGY)->where('call_queues.enabled', true)
+                    ->whereIn('call_queues.strategy', array_keys(CallQueue::MANAGED))->where('call_queues.enabled', true)
                     ->orderBy('call_queues.id')->lockForUpdate()->get();
                 $current = CallAgent::forTenant($agent->tenant_id)->lockForUpdate()->findOrFail($agent->id);
                 $mutation($current);

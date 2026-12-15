@@ -52,10 +52,36 @@ class RecordingService
     {
         $path = $this->expectedPath($call);
         abort_unless($path !== null && realpath($path) === $path && is_file($path) && is_readable($path), 404);
-        $header = @file_get_contents($path, length: 12);
-        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
+        abort_unless(WaveAudio::hasSamples($path, requireDecodedSignal: true), 404);
 
         return $path;
+    }
+
+    public function audit(CallRecord $call, string $actor, string $action): void
+    {
+        DB::table('recording_access_events')->insert([
+            'tenant_id' => $call->tenant_id, 'record_id' => $call->id, 'actor_id' => $actor,
+            'action' => $action, 'occurred_at' => now(),
+        ]);
+    }
+
+    public function hold(Tenant $tenant, string $record, string $actor, bool $enabled): void
+    {
+        DB::transaction(function () use ($tenant, $record, $actor, $enabled) {
+            $call = CallRecord::forTenant($tenant->id)->whereNotNull('recording_path')->lockForUpdate()->findOrFail($record);
+            abort_if(RecordingDeletion::where('tenant_id', $tenant->id)->where('record_id', $call->id)->exists(), 409);
+            $key = ['record_id' => $call->id, 'tenant_id' => $tenant->id];
+            $holds = DB::table('recording_holds')->where($key);
+            if ($holds->exists() === $enabled) {
+                return;
+            }
+            if ($enabled) {
+                DB::table('recording_holds')->insert($key + ['held_by' => $actor, 'held_at' => now()]);
+            } else {
+                $holds->delete();
+            }
+            $this->audit($call, $actor, $enabled ? 'hold' : 'release');
+        });
     }
 
     public function requestDeletion(string $tenantId, string $recordId, ?string $actorId): ?RecordingDeletion
@@ -74,6 +100,11 @@ class RecordingService
                 return null;
             }
             abort_if($call === null, 404);
+            if (DB::table('recording_holds')->where('tenant_id', $tenantId)->where('record_id', $call->id)->exists()) {
+                abort_if($actorId !== null, 409);
+
+                return null;
+            }
             $previous = RecordingDeletion::where('tenant_id', $tenantId)->find($call->id);
             if ($previous !== null) {
                 return $previous;
@@ -101,6 +132,9 @@ class RecordingService
                 return true;
             }
 
+            if (DB::table('recording_holds')->where('tenant_id', $deletion->tenant_id)->where('record_id', $deletion->record_id)->exists()) {
+                return false;
+            }
             $current->attempts++;
             if ($call === null || !$this->removeFile($call)) {
                 $current->last_failed_at = now();

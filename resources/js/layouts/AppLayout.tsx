@@ -1,3 +1,5 @@
+import { asLocale, direction } from '@nexvary/i18n';
+import { parseAppearance } from '@nexvary/tokens';
 import SectionNavigator from './SectionNavigator';
 import { groupTools } from './sections';
 import HeaderClock from '@/components/design/HeaderClock';
@@ -58,8 +60,12 @@ const STORAGE_KEY = 'nx-theme';
 
 const getInitialTheme = (): Theme => {
   if (typeof window === 'undefined') return 'night';
-  const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
+  const stored = localStorage.getItem(STORAGE_KEY);
   if (stored === 'day' || stored === 'night') return stored;
+  if (stored) {
+    const preference = parseAppearance(stored).theme;
+    if (preference === 'light' || preference === 'dark') return preference === 'light' ? 'day' : 'night';
+  }
   return window.matchMedia('(prefers-color-scheme: light)').matches ? 'day' : 'night';
 };
 
@@ -334,8 +340,8 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
 
   // Set document direction from locale
   useEffect(() => {
-    const rtlLocales = ['ar', 'fa', 'ur', 'he'];
-    document.documentElement.dir = rtlLocales.includes(i18n.language) ? 'rtl' : 'ltr';
+    const rtlLocales = ['fa', 'ur', 'he'];
+    document.documentElement.dir = rtlLocales.includes(i18n.language) ? 'rtl' : direction(asLocale(i18n.language));
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
 

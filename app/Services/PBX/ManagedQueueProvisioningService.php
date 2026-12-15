@@ -41,7 +41,11 @@ class ManagedQueueProvisioningService
         $moh = preg_match(QueueProvisioningService::MOH_PATTERN, (string) $queue->moh_sound)
             ? $queue->moh_sound : 'local_stream://default';
         foreach ([
-            'strategy' => 'longest-idle-agent',
+            ...($queue->strategy === 'managed-priority' ? [
+                'tier-rules-apply' => 'true', 'tier-rule-wait-second' => '5',
+                'tier-rule-wait-multiply-level' => 'true', 'tier-rule-no-agent-no-wait' => 'true',
+            ] : []),
+            'strategy' => CallQueue::MANAGED[$queue->strategy],
             'moh-sound' => $moh,
             'time-base-score' => 'queue',
             'max-wait-time' => (string) max(1, (int) $queue->timeout),
@@ -76,12 +80,14 @@ class ManagedQueueProvisioningService
                 'contact' => $contact,
                 'status' => $available ? 'Available' : 'Logged Out',
                 'max-no-answer' => '0',
-                'wrap-up-time' => '5',
+                'wrap-up-time' => (string) max(0, min(3600, (int) ($queue->wrap_up_seconds ?? 5))),
                 'busy-delay-time' => '5',
                 'no-answer-delay-time' => '5',
             ]);
             $this->append($tiers, $tierList, 'tier', [
-                'agent' => $agent, 'queue' => $name, 'level' => '1',
+                'agent' => $agent, 'queue' => $name,
+                'level' => $queue->strategy === 'managed-priority'
+                    ? (string) max(1, min(10, (int) $member->pivot->priority)) : '1',
                 'position' => (string) max(1, (int) $member->pivot->priority),
             ]);
         }

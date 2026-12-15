@@ -16,6 +16,14 @@ final class PhonePreviewDiagnostics
         $response->headers->set('X-Request-ID', $id);
         $response->headers->set('Cache-Control', 'private, no-store');
         if ($response->isSuccessful()) {
+            // Android can cite the last approved preview when SIP setup fails later.
+            $format = $request->attributes->get('phone_dial_format');
+            if (in_array($format, ['digits', 'e164'], true)) {
+                Log::info('phone.preview.approved', [
+                    'request_id' => $id, 'status' => $response->getStatusCode(), 'dial_format' => $format,
+                ]);
+            }
+
             return $response;
         }
 
@@ -31,7 +39,9 @@ final class PhonePreviewDiagnostics
             default => 'preview_unavailable',
         };
         $response->headers->set('X-Preview-Error', $reason);
-        Log::notice('phone.preview.failed', ['request_id' => $id, 'status' => $status, 'reason' => $reason]);
+        // Before authentication, keep the installation details server-side.
+        $diagnosis = $status === 404 ? $request->attributes->get('phone_setup_failure', $reason) : $reason;
+        Log::notice('phone.preview.failed', ['request_id' => $id, 'status' => $status, 'reason' => $diagnosis]);
 
         return $response;
     }

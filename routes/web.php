@@ -217,6 +217,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::resource('ivr', IvrController::class);
 
         // Call Queues
+        Route::get('queues/{queue}/snapshot', [CallQueueController::class, 'snapshot'])
+            ->whereUuid('queue')->middleware('throttle:20,1')->name('queues.snapshot');
         Route::resource('queues', CallQueueController::class);
         Route::patch('queues/{queue}/agents/{agent}/availability', [CallQueueController::class, 'setAgentAvailability'])
             ->whereUuid('queue')->whereUuid('agent')->name('queues.agent-availability');
@@ -292,12 +294,18 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/records/export', [CallRecordController::class, 'export'])->name('records.export');
         Route::get('/records',   [CallRecordController::class, 'index'])->name('records');
         Route::get('/recordings',[CallRecordController::class, 'recordings'])->name('recordings');
+        Route::post('/recordings/archive', [CallRecordController::class, 'recordingArchive'])
+            ->middleware(['nexvary.admin', 'throttle:4,1,recording-archive:'])->name('recordings.archive');
         Route::get('/recordings/{record}/media', [CallRecordController::class, 'recordingMedia'])
             ->middleware('nexvary.admin')->whereUuid('record')->name('recordings.media');
         Route::patch('/recordings/retention', [CallRecordController::class, 'updateRecordingRetention'])
             ->middleware('nexvary.admin')->name('recordings.retention');
+        Route::patch('/recordings/quota', [CallRecordController::class, 'updateRecordingQuota'])
+            ->middleware([RequireLocalPbx::class, 'nexvary.admin', 'throttle:15,1'])->name('recordings.quota');
         Route::post('/recordings/consent', [CallRecordController::class, 'updateRecordingConsent'])
             ->middleware([RequireLocalPbx::class, 'nexvary.admin', 'throttle:15,1'])->name('recordings.consent');
+        Route::patch('/recordings/{record}/hold', [CallRecordController::class, 'recordingHold'])
+            ->middleware(['nexvary.admin', 'throttle:20,1'])->whereUuid('record')->name('recordings.hold');
         Route::delete('/recordings/{record}', [CallRecordController::class, 'deleteRecording'])
             ->middleware(['nexvary.admin', 'throttle:30,1'])->whereUuid('record')->name('recordings.delete');
     });
@@ -340,6 +348,12 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
             ->whereUuid('account')->name('accounts.extensions');
         Route::resource('rates', RateTableController::class);
+        Route::patch('/accounts/{account}/invoice-tax', [InvoiceController::class, 'tax'])
+            ->whereUuid('account')->middleware('throttle:20,1')->name('invoices.tax');
+        Route::patch('/accounts/{account}/monthly-drafts', [InvoiceController::class, 'schedule'])
+            ->whereUuid('account')->middleware('throttle:20,1')->name('invoices.schedule');
+        Route::get('/invoices/{invoice}/csv', [InvoiceController::class, 'csv'])
+            ->whereUuid('invoice')->middleware('throttle:15,1')->name('invoices.csv');
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices');
         Route::post('/invoices', [InvoiceController::class, 'draft'])->name('invoices.draft');
         Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->whereUuid('invoice')->name('invoices.show');
@@ -409,6 +423,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.calls');
         Route::post('/devices/pair/recordings', [\App\Http\Controllers\API\MobileController::class, 'generateRecordingPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.recordings');
+        Route::post('/devices/pair/fax', [\App\Http\Controllers\API\MobileController::class, 'generateFaxPairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.fax');
+        Route::post('/devices/pair/queues', [\App\Http\Controllers\API\MobileController::class, 'generateQueuesPairingToken'])
+             ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.queues');
         Route::post('/devices/pair/voicemail', [\App\Http\Controllers\API\MobileController::class, 'generateVoicemailPairingToken'])
              ->middleware([RequireLocalPbx::class, 'throttle:6,1'])->name('devices.pair.voicemail');
         Route::post('/devices/pair/call-flows', [\App\Http\Controllers\API\MobileController::class, 'generateCallFlowPairingToken'])
@@ -417,6 +435,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
              ->middleware('throttle:6,1')->name('devices.pair.sms');
         Route::post('/devices/pair/billing', [\App\Http\Controllers\API\MobileController::class, 'generateBillingPairingToken'])
              ->middleware('throttle:6,1')->name('devices.pair.billing');
+        Route::post('/devices/{tokenId}/renew', [\App\Http\Controllers\API\MobileController::class, 'renewDevice'])
+            ->whereNumber('tokenId')->middleware('throttle:5,1,device-renew:')->name('devices.renew');
         Route::get('/devices/inventory', [\App\Http\Controllers\API\MobileController::class, 'listDevices'])
              ->name('devices.inventory');
         Route::delete('/devices/{tokenId}', [\App\Http\Controllers\API\MobileController::class, 'revokeDevice'])

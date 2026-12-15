@@ -9,6 +9,7 @@ import unittest
 APPLY = Path(__file__).resolve().parents[1] / 'native-panel-apply.sh'
 PRELUDE = r'''
 set -euo pipefail
+fixture=$PWD
 app=$PWD/live
 stage=$PWD/stage
 next=$stage/next
@@ -23,8 +24,22 @@ systemctl() {
     *) exit 65 ;;
   esac
 }
+runuser() {
+  local -a expected=(-u nexvary -- php8.3 artisan migrate --force --no-interaction --no-ansi)
+  [[ $PWD == "$app" && $phase == migrate && $(<revision) == new ]] || return 64
+  [[ $# == ${#expected[@]} ]] || return 64
+  local arg
+  for arg in "${expected[@]}"; do
+    [[ $1 == "$arg" ]] || return 64
+    shift
+  done
+  if [[ $fault == migration ]]; then
+    echo failed > "$fixture/migration-result"
+    return 1
+  fi
+  echo applied > "$fixture/migration-result"
+}
 artisan() {
-  if [[ "$1" == migrate && $fault == migration ]]; then return 1; fi
   if [[ "$1" == down ]]; then touch "$app/storage/down"; fi
   if [[ "$1" == up ]]; then rm -f "$app/storage/down"; fi
 }
@@ -104,10 +119,12 @@ class NativeSwitch(unittest.TestCase):
 
     def test_migration_error(self):
         self.assertEqual(self.run_switch('migration'), 1)
+        self.assertEqual((self.root / 'migration-result').read_text().strip(), 'failed')
         self.assert_live('old')
 
     def test_success(self):
         self.assertEqual(self.run_switch('none'), 0)
+        self.assertEqual((self.root / 'migration-result').read_text().strip(), 'applied')
         self.assert_live('new')
         self.assertFalse(self.stage.exists())
 

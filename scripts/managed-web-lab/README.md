@@ -1,0 +1,7 @@
+# Disposable managed web lab
+
+On Linux amd64, install the locked Composer dependencies including development packages in a clean checkout. Run `bash scripts/managed-web-lab/run.sh` from the repository root with Bash, Docker, curl, Git, coreutils and OpenSSL. First use needs access to Debian, Docker Hub, GHCR and GitHub codeload. The script tests a Git archive of HEAD with the local vendor directory. It copies the lab scripts separately so they can be developed locally.
+
+The two containers share an isolated loopback network. They expose no ports and mount no host paths. PostgreSQL starts with a fresh data directory and Unix sockets only. Each test receives its own database name and fixture opt-in. The script generates ephemeral credentials and removes its own containers at exit. Skipped cases and warnings fail the run.
+
+This verifies CX web operations with the real gateway broker, the pinned FusionPBX schema and PHP driver, a real FreeSWITCH process and a loopback Digest registrar. The lab uses a PHP socket acceptor in place of systemd and a small loopback renderer for enabled synthetic Sofia gateways. It does not qualify the production Lua XML handler, service permissions, managed host installation, a captured inbound call, outbound call admission, carrier connectivity or media. The outbound endpoint is deliberately offline. Never install the lab renderer on a managed host or expose its loopback response, which carries disposable registration credentials.

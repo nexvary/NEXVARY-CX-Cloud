@@ -56,3 +56,31 @@ it('rounds a half micro-unit using decimal arithmetic', function () {
         ->and(callPrivate(makeEngine(), 'computeAmount', [1, '0.000029', '0.000000']))->toBe('0.000000')
         ->and((new CurrencyService)->format('9007199254740993.000005'))->toBe('9007199254740993.000005');
 });
+
+it('prices synthetic minute boundaries without charging an unanswered call', function (int $seconds, int $units, string $amount) {
+    $rate = ['billing_increment' => 60, 'minimum_duration' => 60,
+        'rate_per_minute' => '0.012000', 'connection_fee' => '0.005000'];
+    $quote = callPrivate(makeEngine(), 'price', [$rate, $seconds]);
+    expect($quote['billable_seconds'])->toBe($units)
+        ->and($quote['amount'])->toBe($amount);
+})->with([
+    [0, 0, '0.000000'], [1, 60, '0.017000'], [30, 60, '0.017000'],
+    [59, 60, '0.017000'], [60, 60, '0.017000'], [61, 120, '0.029000'],
+]);
+
+it('reconciles interval quotes with an independent integer micro-unit calculator', function () {
+    $engine = makeEngine();
+    foreach ([[1, 1], [6, 30], [60, 60]] as [$step, $minimum]) {
+        foreach ([1, 29, 30, 31, 12345, 999999] as $micros) {
+            $rate = ['billing_increment' => $step, 'minimum_duration' => $minimum,
+                'rate_per_minute' => sprintf('0.%06d', $micros), 'connection_fee' => '0.000017'];
+            foreach ([0, 1, 5, 6, 7, 29, 30, 31, 59, 60, 61, 119, 120, 121, 3600] as $seconds) {
+                $units = $seconds ? max($minimum, (int) ceil($seconds / $step) * $step) : 0;
+                $amount = $units ? 17 + intdiv($units * $micros + 30, 60) : 0;
+                $expected = sprintf('%d.%06d', intdiv($amount, 1000000), $amount % 1000000);
+                $quote = callPrivate($engine, 'price', [$rate, $seconds]);
+                expect($quote['billable_seconds'])->toBe($units)->and($quote['amount'])->toBe($expected);
+            }
+        }
+    }
+});

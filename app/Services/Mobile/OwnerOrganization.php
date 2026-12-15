@@ -12,7 +12,7 @@ final class OwnerOrganization
     public static function allowed(User $user): bool
     {
         return $user->isSystemOwner() && $user->tokenHasExplicitAbility(ManagementScope::OWNER_TOOLS)
-            && $user->currentAccessToken()->abilities === ManagementScope::consoleAbilities($user);
+            && ManagementScope::matchesConsole($user, $user->currentAccessToken()->abilities);
     }
 
     private static function context(User $user, Tenant $tenant): string
@@ -50,7 +50,8 @@ final class OwnerOrganization
         $actor->tenant_id = $tenant->id;
         $token = clone $owner->currentAccessToken();
         $token->abilities = ['mobile'];
-        foreach (ManagementScope::consoleScopes($actor) as $scope) {
+        $legacy = $owner->currentAccessToken()->abilities === ManagementScope::consoleAbilities($owner, legacy: true);
+        foreach (ManagementScope::consoleScopes($actor, $legacy) as $scope) {
             if ($scope !== ManagementScope::Devices) {
                 $token->abilities = [...$token->abilities, $scope->ability()];
             }

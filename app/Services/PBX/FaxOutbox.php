@@ -29,7 +29,7 @@ class FaxOutbox
         return $this->enabled() && $this->inbox->available() && $this->documents->available();
     }
 
-    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false): PbxFaxJob
+    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false, int $delay = 0): PbxFaxJob
     {
         abort_unless($this->available(), 503, __('fax.outbox_unavailable'));
         $notices = app(FaxEmailNotice::class);
@@ -64,17 +64,28 @@ class FaxOutbox
         try {
             abort_unless(dirname($temporary) === $directory, 503, __('fax.outbox_unavailable'));
             $pages = $this->documents->convert($document, $temporary);
+            // Ghostscript writes the conversion time into TIFF metadata. Identify
+            // repeated uploads by source bytes and verify the actual TIFF at dispatch.
+            $sourceDigest = hash_file('sha256', $document->getRealPath());
             $digest = hash_file('sha256', $temporary);
-            abort_unless(is_string($digest) && chmod($temporary, 0660), 503, __('fax.outbox_unavailable'));
+            abort_unless(is_string($sourceDigest) && is_string($digest) && chmod($temporary, 0660), 503, __('fax.outbox_unavailable'));
             $job = new PbxFaxJob(['tenant_id' => $tenant->id, 'extension_id' => $destinationNumber === null ? $extensionId : null,
                 'fax_source_id' => $destinationNumber !== null ? $extensionId : null, 'actor_id' => $actor->id,
                 'destination' => $destinationNumber, 'fax_route_id' => $route['route'] ?? null, 'fax_trunk_id' => $route['trunk'] ?? null,
-                'pages' => $pages, 'sha256' => $digest, 'state' => 'queued']);
+                'pages' => $pages, 'sha256' => $digest, 'source_sha256' => $sourceDigest, 'state' => 'queued']);
             $job->id = $id;
+            if ($delay > 0) {
+                $job->available_at = now()->addMinutes($delay);
+            }
             if ($address) {
                 $job->report_fingerprint = $notices->reportToken($actor, $address);
             }
             DB::transaction(function () use ($job, $temporary, $destination): void {
+                // Serialize the final check and publication, not the conversion.
+                Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                if ($this->duplicate($job)) {
+                    throw ValidationException::withMessages(['document' => __('fax.duplicate')]);
+                }
                 $job->saveOrFail();
                 abort_unless(@link($temporary, $destination), 503, __('fax.outbox_unavailable'));
             });
@@ -88,6 +99,26 @@ class FaxOutbox
         } finally {
             @unlink($temporary);
         }
+    }
+
+    // Both publication and retry hold the tenant lock while testing and changing state.
+    private function duplicate(PbxFaxJob $job): bool
+    {
+        return PbxFaxJob::forTenant($job->tenant_id)
+            ->whereKeyNot($job->id)
+            ->where('actor_id', $job->actor_id)->where('destination', $job->destination)
+            ->where('extension_id', $job->extension_id)->where('fax_source_id', $job->fax_source_id)
+            ->where(function ($query) use ($job) {
+                $query->where('sha256', $job->sha256);
+                if ($job->source_sha256 !== null) {
+                    $query->orWhere('source_sha256', $job->source_sha256);
+                }
+            })
+            ->where(fn ($query) => $query->whereIn('state', ['queued', 'dispatching', 'submitted', 'uncertain'])
+                ->orWhere('created_at', '>=', now()->subMinutes(2))
+                ->orWhere(fn ($recent) => $recent->where('state', 'delivered')
+                    ->where('finished_at', '>=', now()->subMinutes(2))))
+            ->exists();
     }
 
     public function dispatch(): int
@@ -188,18 +219,28 @@ class FaxOutbox
         $result = (string) $variables->fax_success;
         $pages = filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT);
         $delivered = $result === '1' && $pages === $job->pages;
-        $failure = $job->destination !== null && ($result !== '0' || $pages !== 0) ? 'uncertain' : 'failed';
+        // A partial transfer may already have printed pages, even on an internal endpoint.
+        $failure = $result === '0' && $pages === 0 ? 'failed' : 'uncertain';
+        // A zero-page failure cannot disprove earlier evidence of partial delivery.
+        // Recheck the state atomically so racing reports cannot reopen a retry.
+        $states = match (true) {
+            $delivered => ['dispatching', 'submitted', 'uncertain', 'failed'],
+            $failure === 'failed' => ['dispatching', 'submitted'],
+            default => ['dispatching', 'submitted', 'failed'],
+        };
         PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('call_uuid', $job->call_uuid)
-            ->whereIn('state', ['dispatching', 'submitted', 'uncertain'])
+            ->whereIn('state', $states)
             ->update(['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished), 'updated_at' => now()]);
     }
 
     public function retry(Tenant $tenant, User $actor, string $id): void
     {
         abort_unless($this->enabled(), 503, __('fax.outbox_unavailable'));
-        $job = PbxFaxJob::forTenant($tenant->id)->findOrFail($id);
-        abort_if($job->destination !== null && $actor->id !== $job->actor_id, 403);
         DB::transaction(function () use ($tenant, $actor, $id): void {
+            Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            $job = PbxFaxJob::forTenant($tenant->id)->lockForUpdate()->findOrFail($id);
+            abort_if($job->destination !== null && $actor->id !== $job->actor_id, 403);
+            abort_if($this->duplicate($job), 409, __('fax.duplicate'));
             $updated = PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('state', 'failed')
                 ->update(['state' => 'queued', 'call_uuid' => null, 'available_at' => null, 'finished_at' => null, 'updated_at' => now()]);
             abort_unless($updated === 1, 409, __('fax.retry_unavailable'));

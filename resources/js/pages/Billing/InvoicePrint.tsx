@@ -1,0 +1,49 @@
+import { createPortal } from 'react-dom';
+import type { Invoice } from './Invoices';
+import './invoice-print.css';
+
+type Sheet = Invoice & { subtotal: string; tax: string };
+type Entry = { amount: string; count: number; tax_percent?: string };
+
+export default function InvoicePrint({ invoice, items, ar, status }: {
+  invoice: Sheet; items: Entry[]; ar: boolean; status: string;
+}) {
+  const amount = (value: string) => <bdi dir="ltr">{value} {invoice.currency}</bdi>;
+  return (
+    <>
+      <button type="button" className="nx-btn-secondary" onClick={() => window.print()}>
+        {ar ? 'طباعة أو حفظ PDF' : 'Print or save PDF'}
+      </button>
+      {typeof document !== 'undefined' && createPortal(
+        <article className="nx-invoice-sheet" lang={ar ? 'ar' : 'en'} dir={ar ? 'rtl' : 'ltr'}>
+          <header><bdi dir="ltr">NEXVARY CX CLOUD</bdi> <strong>{status}</strong></header>
+          <h1>{ar ? 'فاتورة الخدمات' : 'Service invoice'}</h1>
+          <bdi dir="ltr">{invoice.invoice_number}</bdi>
+          <dl>
+            <div><dt>{ar ? 'حساب الفوترة' : 'Billing account'}</dt><dd><bdi>{invoice.account?.name}</bdi></dd></div>
+            <div><dt>{ar ? 'فترة الفاتورة' : 'Billing period'}</dt><dd><bdi dir="ltr">{invoice.period_from} – {invoice.period_to}</bdi></dd></div>
+          </dl>
+          <table>
+            <thead><tr>
+              <th>{ar ? 'الخدمة' : 'Service'}</th>
+              <th>{ar ? 'العدد' : 'Count'}</th>
+              <th>{ar ? 'المبلغ' : 'Amount'}</th>
+            </tr></thead>
+            <tbody>
+              {items.map((item, index) => <tr key={index}>
+                <td>{ar ? 'رسوم المكالمات' : 'Call charges'}</td>
+                <td>{item.count}</td>
+                <td>{amount(item.amount)}</td>
+              </tr>)}
+            </tbody>
+          </table>
+          <section>
+            <p>{ar ? 'المجموع الفرعي' : 'Subtotal'} {amount(invoice.subtotal)}</p>
+            <p><span>{ar ? 'الضريبة' : 'Tax'} {items[0]?.tax_percent && <bdi dir="ltr">{items[0].tax_percent}%</bdi>}</span> {amount(invoice.tax)}</p>
+            <p>{ar ? 'الإجمالي' : 'Total'} {amount(invoice.total)}</p>
+          </section>
+          {invoice.status === 'draft' && <footer>{ar ? 'مسودة للمراجعة فقط. لا تُعدّ مطالبة بالدفع.' : 'Draft for review only. No payment is requested.'}</footer>}
+        </article>, document.body)}
+    </>
+  );
+}

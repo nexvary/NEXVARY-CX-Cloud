@@ -20,7 +20,9 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         managePlatformAdministrators: owner, roles: [owner ? 'superadmin' : scope === 'reader' ? 'agent' : 'admin'],
         tenantAssigned: !owner && scope !== 'unassigned', tenantContext: scope !== 'unassigned' },
     pbxStatus: { connected: true, active_calls: 12 }, fusionPbx: scope === 'managed', managedGateways: scope === 'managed', browserRegistration: tenant };
-    await page.addInitScript(value => localStorage.setItem('nx-theme', value), theme);
+    // Exercise both legacy CX storage and imported Design preferences.
+    const stored = width === 390 && tenant ? JSON.stringify({ theme: theme === 'day' ? 'light' : 'dark' }) : theme;
+    await page.addInitScript(value => localStorage.setItem('nx-theme', value), stored);
     let estimates = 0;
     const submissions = [];
     await page.route('**/*', async route => {

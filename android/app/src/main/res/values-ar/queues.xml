@@ -1,0 +1,18 @@
+<resources>
+    <string name="queues_title">طوابير المكالمات</string>
+    <string name="queues_back">رجوع</string>
+    <string name="queues_refresh">تحديث</string>
+    <string name="queues_error">تعذر تنفيذ الطلب. حدّث البيانات قبل إعادة المحاولة.</string>
+    <string name="queues_empty">لا توجد عناصر في هذه الصفحة</string>
+    <string name="queues_disabled">يتطلب التحكم المباشر طابورًا مُدارًا ومفعّلًا.</string>
+    <string name="queues_unknown">الإحصائيات اللحظية غير متاحة</string>
+    <string name="queues_stats">انتظار %1$d · نشطة %2$d · أطول انتظار %3$d ثانية</string>
+    <string name="queues_in">مسجّل الدخول</string>
+    <string name="queues_out">خارج الطابور</string>
+    <string name="queues_logout">تسجيل خروج الوكيل</string>
+    <string name="queues_login">تسجيل دخول الوكيل</string>
+    <string name="queues_remove">إزالة من الطابور</string>
+    <string name="queues_add">إضافة إلى الطابور</string>
+    <string name="queues_prev">السابق</string>
+    <string name="queues_next">التالي</string>
+</resources>

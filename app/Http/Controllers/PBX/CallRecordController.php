@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\RecordingConsentService;
+use App\Services\PBX\RecordingQuota;
 use App\Services\PBX\RecordingService;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +30,7 @@ class CallRecordController extends Controller
         private readonly ActiveCallService $calls,
         private readonly RecordingService $recordings,
         private readonly RecordingConsentService $consent,
+        private readonly RecordingQuota $quota,
     ) {}
 
     public function live(Request $request): Response
@@ -123,11 +125,36 @@ class CallRecordController extends Controller
         $canSetConsent = $canManage && !PbxMode::fusionPbx() && config('nexvary.freeswitch.manage_tenant_xml');
         $consent = $tenant->settings[RecordingConsentService::SETTING] ?? [];
 
+        $filters = $request->validate([
+            'number' => ['nullable', 'string', 'regex:/\A\+?[0-9]{1,32}\z/D'],
+            'uuid' => ['nullable', 'uuid'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
+        ]);
+        $query = $this->recordings->availableFor($tenant);
+        if ($number = $filters['number'] ?? null) {
+            $query->where(fn ($q) => $q->where('caller_id_number', $number)->orWhere('destination_number', $number));
+        }
+        if ($uuid = $filters['uuid'] ?? null) {
+            $query->where('uuid', $uuid);
+        }
+        if ($from = $filters['from'] ?? null) {
+            $query->where('started_at', '>=', \Illuminate\Support\Carbon::parse($from)->startOfDay());
+        }
+        if ($to = $filters['to'] ?? null) {
+            $query->where('started_at', '<', \Illuminate\Support\Carbon::parse($to)->startOfDay()->addDay());
+        }
+
         return Inertia::render('CallCenter/Recordings', [
-            'records' => $this->recordings->availableFor($tenant)->latest('started_at')->paginate(50),
+            'filters' => $filters,
+            'archiveEnabled' => $canManage && class_exists(\ZipArchive::class),
+            'records' => $query->latest('started_at')->orderBy('id')->paginate(50)->appends($filters),
             'can_access_media' => $canManage,
             'recording_retention_days' => $canManage ? $this->recordings->retentionDays($tenant) : null,
+            'holds' => $canManage ? \Illuminate\Support\Facades\DB::table('recording_holds')
+                ->where('tenant_id', $tenant->id)->orderBy('record_id')->paginate(25, ['record_id', 'held_at'], 'holds_page')->withQueryString() : null,
             'pending_deletions' => $canManage ? RecordingDeletion::where('tenant_id', $tenant->id)->whereNull('completed_at')->count() : 0,
+            'recording_quota' => $canSetConsent ? $this->quota->summary($tenant) : null,
             'recording_consent' => $canSetConsent ? [
                 'extension_id' => $consent['extension_id'] ?? null,
                 'active' => $consent['active'] ?? false,
@@ -135,6 +162,57 @@ class CallRecordController extends Controller
                     ->filter(fn (Extension $extension) => ctype_digit($extension->number))->values(),
             ] : null,
         ]);
+    }
+
+    public function recordingArchive(Request $request): BinaryFileResponse
+    {
+        $tenant = $this->recordingTenant($request);
+        $ids = $request->validate([
+            'ids' => ['required', 'array', 'list', 'min:1', 'max:10'],
+            'ids.*' => ['required', 'uuid', 'distinct:ignore_case'],
+        ])['ids'];
+        $records = $this->recordings->availableFor($tenant)->whereIn('id', $ids)->orderBy('id')->get();
+        abort_unless($records->count() === count($ids), 404);
+        abort_unless(class_exists(\ZipArchive::class), 503);
+        $path = tempnam(sys_get_temp_dir(), 'cx-audio-');
+        abort_if($path === false, 503);
+        register_shutdown_function(static function () use ($path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        });
+        try {
+            $zip = new \ZipArchive();
+            abort_unless($zip->open($path, \ZipArchive::OVERWRITE) === true, 503);
+            $remaining = 25 * 1024 * 1024;
+            foreach ($records as $record) {
+                $source = $this->recordings->pathForPlayback($record);
+                $size = filesize($source);
+                abort_unless(is_int($size) && $size > 0 && $size <= $remaining, 413);
+                $audio = file_get_contents($source, false, null, 0, $size + 1);
+                abort_unless(is_string($audio) && strlen($audio) === $size
+                    && $this->recordings->pathForPlayback($record) === $source, 409);
+                abort_unless($zip->addFromString($record->id.'.wav', $audio), 503);
+                unset($audio);
+                $remaining -= $size;
+            }
+            abort_unless($zip->close() && chmod($path, 0600), 503);
+            clearstatcache(true, $path);
+            \Illuminate\Support\Facades\DB::transaction(function () use ($records, $request, $tenant, $ids) {
+                abort_unless($this->recordings->availableFor($tenant->fresh())->whereIn('id', $ids)->count() === count($ids), 409);
+                foreach ($records as $record) {
+                    $this->recordings->audit($record, $request->user()->id, 'download');
+                }
+            });
+
+            return response()->download($path, 'recordings.zip', [
+                'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+            ])->deleteFileAfterSend()->setPrivate();
+        } catch (\Throwable $error) {
+            unset($zip);
+            @unlink($path);
+            throw $error;
+        }
     }
 
     public function recordingMedia(Request $request, string $record): BinaryFileResponse
@@ -149,6 +227,7 @@ class CallRecordController extends Controller
         } catch (FileNotFoundException) {
             abort(404);
         }
+        $this->recordings->audit($call, $request->user()->id, $request->boolean('download') ? 'download' : 'stream');
         $response->setPrivate();
         $response->setContentDisposition(
             $request->boolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
@@ -177,10 +256,26 @@ class CallRecordController extends Controller
         return back();
     }
 
+    public function updateRecordingQuota(Request $request): RedirectResponse
+    {
+        $limit = $request->validate(['limit_mib' => ['present', 'nullable', 'integer', 'between:1,1048576']])['limit_mib'];
+        $this->quota->save($this->recordingTenant($request), $limit === null ? null : (int) $limit);
+
+        return back();
+    }
+
     public function updateRecordingConsent(Request $request): RedirectResponse
     {
         $data = $request->validate(['extension_id' => ['present', 'nullable', 'uuid'], 'notice' => ['nullable', 'file', 'max:512']]);
         $this->consent->configure($this->recordingTenant($request), $data['extension_id'], $request->file('notice')?->get());
+
+        return back();
+    }
+
+    public function recordingHold(Request $request, string $record): RedirectResponse
+    {
+        $request->validate(['enabled' => ['required', 'boolean']]);
+        $this->recordings->hold($this->recordingTenant($request), $record, $request->user()->id, $request->boolean('enabled'));
 
         return back();
     }

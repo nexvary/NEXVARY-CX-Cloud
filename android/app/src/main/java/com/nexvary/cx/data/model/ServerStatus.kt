@@ -52,6 +52,8 @@ data class ServerCapabilities(
     @SerialName("sip_profile_management") val sipProfileManagement: Boolean = false,
     @SerialName("provisioning_management") val provisioningManagement: Boolean = false,
     @SerialName("call_management") val callManagement: Boolean = false,
+    @SerialName("queues_management") val queuesManagement: Boolean = false,
+    @SerialName("fax_management") val faxManagement: Boolean = false,
     @SerialName("voicemail_management") val voicemailManagement: Boolean = false,
     @SerialName("call_flow_management") val callFlowManagement: Boolean = false,
     @SerialName("billing_management") val billingManagement: Boolean = false,

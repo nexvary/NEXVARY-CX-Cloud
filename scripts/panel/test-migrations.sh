@@ -10,7 +10,21 @@ new=$base/app/database/migrations
 mkdir -p "$old" "$new"
 cp database/migrations/*.php "$new/"
 cp "$new"/*.php "$old/"
-rm "$old"/2026_12_12_230000* "$old"/2026_12_13_*
+# Reconstruct b6f95da2ff94b1042da7e6474b03ebd041be8b6b, even in shallow CI.
+export LC_ALL=C
+additions=(
+  2026_12_14_160000_create_recording_controls.php
+  2026_12_15_000001_queue_wrap_up.php
+  2026_12_15_030000_add_fax_source_digest.php
+  2026_12_15_050000_schedule_billing_rate_versions.php
+)
+for name in "${additions[@]}"; do rm "$old/$name"; done
+history=$(cd "$old" && for f in *.php; do
+  printf '%s\n' "$f"
+  sha256sum -b "$f" | cut -c1-64
+done | sha256sum)
+[[ ${history%% *} == 2809eff67c529cd9aec2c9077b8fe500b5bad52c17b29ab37bc91e7056a89a90 ]] ||
+  { echo 'Update 11 migration history mismatch' >&2; exit 1; }
 sed -n '/^old="\$app\/database\/migrations"/,/^stage=\$(mktemp/{ /^stage=/!p; }' installer/native-panel-apply.sh > "$work/guard"
 test -s "$work/guard"
 check() { app="$app" base="$base" bash -eu -o pipefail "$work/guard"; }
@@ -19,7 +33,8 @@ check
 touch "$new/unknown.php"
 reject unreviewed
 rm "$new/unknown.php"
-for file in "$new"/2026_12_1[23]*; do
+for name in "${additions[@]}"; do
+  file="$new/$name"
   mv "$file" "$work/saved"
   reject missing
   echo changed > "$file"
@@ -28,6 +43,9 @@ for file in "$new"/2026_12_1[23]*; do
   reject symlink
   mv -f "$work/saved" "$file"
 done
-rm "$old"/2026_12_12_*
+history_file=$(find "$old" -name '*.php' -print -quit)
+printf 'changed\n' >> "$history_file"
+reject history
+cp "$new/${history_file##*/}" "$history_file"
 check
-echo 'PASS Native migration history and cumulative additions'
+echo 'PASS Update 11 history and all four Update 12 additions'
