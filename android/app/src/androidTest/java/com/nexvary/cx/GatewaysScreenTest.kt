@@ -24,6 +24,8 @@ import com.nexvary.cx.data.GatewayStatus
 import com.nexvary.cx.ui.server.GatewaysScreen
 import com.nexvary.cx.ui.server.GatewaysViewModel
 import org.junit.Rule
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Test
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
@@ -31,6 +33,21 @@ import retrofit2.Response
 
 class GatewaysScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun reviewAndSuspendIdentity() {
+        val fixture = GatewayFixture()
+        val model = GatewaysViewModel(fixture)
+        compose.setContent { GatewaysScreen(onBack = {}, viewModel = model) }
+        awaitLabel("Lab gateway")
+        compose.onNodeWithText("Caller ID").performClick()
+        awaitLabel("Suspend")
+        compose.onNodeWithText("Suspend").performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(java.util.UUID.randomUUID().toString())
+        compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("123456")
+        compose.onNodeWithText("Confirm suspension").performClick()
+        awaitLabel("Lab · +12025550123 · suspended")
+    }
 
     @Test
     fun confirmsActivationDeactivationAndDeletion() {
@@ -84,6 +101,14 @@ class GatewaysScreenTest {
         private var gateway: Gateway? = Gateway("test-gateway", false, "Lab gateway", "lab.example.invalid")
         var denyList = false
 
+        var suspended=false
+        override suspend fun identityRegister() = com.nexvary.cx.data.IdentityRegister("test",1,listOf(
+            com.nexvary.cx.data.IdentitySummary("one","Lab","+12025550123",if(suspended)"suspended" else "active")))
+        override suspend fun suspendIdentity(change:com.nexvary.cx.data.IdentitySuspension):Response<Unit> {
+            check(change.id=="one" && change.confirmed && change.action=="suspended")
+            suspended=true
+            return Response.success(Unit)
+        }
         override suspend fun gateways(page: Int): GatewayPage {
             if (denyList) throw HttpException(Response.error<Unit>(403, "".toResponseBody()))
             return GatewayPage(listOfNotNull(gateway), 1)

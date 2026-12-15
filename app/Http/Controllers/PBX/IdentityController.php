@@ -25,6 +25,27 @@ final class IdentityController
         return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, 'Select an organization.'));
     }
 
+    public function mobile(Request $request)
+    {
+        $org = $this->organization($request);
+        $state = Registry::read($org->id);
+        $items = [];
+        foreach ($state['pool'] as $item) {
+            $items[] = ['id'=>$item['id'],'label'=>$item['label'],'number'=>$item['number'],
+                'state'=>Selector::state($item,time())];
+        }
+
+        return response()->json(['organization'=>$org->id,'revision'=>$state['revision'],'items'=>$items])
+            ->header('Cache-Control','no-store');
+    }
+
+    public function suspend(Request $request, OutboundRouteProvisioningService $routes)
+    {
+        abort_unless($request->input('action') === 'suspended', 403);
+
+        return $this->change($request,$routes);
+    }
+
     public function index(Request $request)
     {
         $org = $this->organization($request);
@@ -35,12 +56,14 @@ final class IdentityController
             $item['state'] = Selector::state($item, time());
             $item['gateways'] = array_keys($item['bindings']);
 
-            return array_intersect_key($item, array_flip(['id','label','number','kind','expires','state','private','lines','routes','gateways']));
+            return array_intersect_key($item, array_flip(['id','label','number','kind','expires','state','private','lines','routes','gateways','groups','imported']));
         }, $state['pool']));
+        $state['linePrivacy'] = array_map(fn ($row) => $row['mode'], $state['linePrivacy'] ?? []);
         $state['rules'] = array_values($state['rules']);
         $data = $state + ['organization'=>$id, 'name'=>$org->name, 'owner'=>$request->user()->isSystemOwner(),
             'lines'=>Extension::forTenant($id)->whereNull('deleted_at')->where('enabled', true)->get(['id','number']),
             'gateways'=>Trunk::forTenant($id)->whereNull('deleted_at')->get(['id','name','provider','preset_key','enabled']),
+            'groups'=>\App\Models\TenantUserGroup::where('tenant_id',$id)->get(['id','name']),
             'paths'=>OutboundRoute::forTenant($id)->get(['id','name','trunk_id','enabled']),
             'audit'=>Registry::revisions($id)->orderByDesc('revision')->simplePaginate(25,['revision','action','created_at','actor']),
             'decisions'=>DB::table('caller_identity_decisions as d')->where('d.tenant_id',$id)
@@ -63,11 +86,14 @@ final class IdentityController
             'action'=>'required|in:add,verify,active,disabled,suspended,rejected,policy,rule,toggle,restore',
             'id'=>'required_unless:action,add,policy,restore|uuid', 'number'=>['required_if:action,add','regex:/^\+[1-9][0-9]{6,14}$/D'],
             'label'=>['required_if:action,add','string','max:60','regex:/^[\pL\pM\pN ._-]+$/uD'],
+            'inventory'=>['nullable','string','regex:/^[0-9]{1,24}$/D'],
             'kind'=>'required_if:action,add|in:company,default,extension,alternate',
             'until'=>'required_if:action,add,verify|date_format:Y-m-d|after:today|before:+2 years',
             'gateways'=>'required_if:action,add|array|list|min:1|max:20', 'gateways.*'=>'uuid|distinct:strict',
             'lines'=>'required_if:action,add|array|list|min:1|max:250', 'lines.*'=>'uuid|distinct:strict',
             'routes'=>'required_if:action,add|array|list|min:1|max:100', 'routes.*'=>'uuid|distinct:strict',
+            'groups'=>'sometimes|array|list|max:100','groups.*'=>'uuid|distinct:strict',
+            'line_privacy'=>'sometimes|array|max:250', 'line_privacy.*'=>'in:required,disabled',
             'private'=>'required_if:action,add|boolean', 'reference'=>['required_if:action,verify','string','min:6','max:80','regex:/^[a-zA-Z0-9_.-]+$/D'],
             'conditions'=>'required_if:action,rule|array:'.implode(',',Selector::SCOPES),
             'conditions.*'=>['required','string','max:64','regex:/^[a-zA-Z0-9_.-]+$/D'],
@@ -75,11 +101,21 @@ final class IdentityController
             'privacy'=>'required_if:action,policy|in:disabled,required,optional', 'required'=>'required_if:action,policy|boolean',
             'code'=>'required|digits:6', 'current_password'=>'required|string|current_password',
         ]);
+        foreach (array_keys($data['line_privacy'] ?? []) as $id) {
+            abort_unless(is_string($id) && \Illuminate\Support\Str::isUuid($id),422);
+        }
         abort_unless($actor->mfa_enabled && AccountFactor::verify($actor, $data['code']), 403);
         $factor = hash_hmac('sha256', $actor->id.':'.$data['code'], app('encrypter')->getKey());
         $key = 'cid:mfa:'.$factor;
         abort_unless(Cache::add($key, $data['operation'], 150) || Cache::get($key) === $data['operation'], 409);
         unset($data['code'], $data['current_password']);
+        if ($data['action'] === 'add' && isset($data['inventory'])) {
+            abort_unless($actor->isSystemOwner(),403);
+            abort_unless(\App\Services\Telnyx\TelnyxService::configured(),409);
+            $number = \App\Services\Telnyx\TelnyxService::make()->inventoryNumber($data['inventory']);
+            abort_unless($number !== null && $number === $data['number'],422);
+            $data['number'] = $number;
+        }
         $revision = DB::transaction(function () use ($org, $actor, $data, $routes) {
             $tenant = Tenant::whereKey($org->id)->lockForUpdate()->firstOrFail();
             $revision = Registry::change($org->id, $actor->id, $actor->isSystemOwner(), $data);

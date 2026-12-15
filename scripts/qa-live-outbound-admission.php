@@ -150,9 +150,9 @@ if (in_array($stage, ['preview', 'history', 'selection'], true)) {
             $gateway = \App\Models\Trunk::forTenant($tenant->id)->findOrFail($path->trunk_id);
             abort_unless($gateway->sip_host === '127.0.0.1' && !Registry::revisions($tenant->id)->exists(), 409);
             $gateway->forceFill(['preset_key'=>'telnyx'])->saveOrFail();
-            $reviewer = User::where('id','!=',$actor->id)->firstOrFail();
+            $reviewer = (string) Str::uuid(); // Independent synthetic actor for this registry-level fixture.
             $operations = array_map(fn () => (string) Str::uuid(),range(0,3));
-            $write = fn ($n,$action,$args) => Registry::change($tenant->id,$n===1?$reviewer->id:$actor->id,$n===1,
+            $write = fn ($n,$action,$args) => Registry::change($tenant->id,$n===1?$reviewer:$actor->id,$n===1,
                 ['operation'=>$operations[$n],'revision'=>$n,'action'=>$action]+$args);
             $write(0,'add',['number'=>'+12025550123','label'=>'Loopback','private'=>true,'until'=>'+1 day',
                 'kind'=>'company','gateways'=>[$gateway->id],'lines'=>[$extension->id],'routes'=>[$path->id]]);

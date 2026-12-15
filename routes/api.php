@@ -82,6 +82,9 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     ])->group(function () {
         $controller = \App\Http\Controllers\PBX\TrunkController::class;
         Route::get('/', [$controller, 'mobileIndex'])->name('index');
+        Route::get('/identity-center', [\App\Http\Controllers\PBX\IdentityController::class, 'mobile'])->name('identities');
+        Route::post('/identity-center/suspend', [\App\Http\Controllers\PBX\IdentityController::class, 'suspend'])
+            ->middleware('throttle:6,1,cid-suspend:')->name('suspend-identity');
         Route::post('/', [$controller, 'store'])->name('store');
         Route::patch('/{trunk}', [$controller, 'update'])->name('update');
         Route::delete('/{trunk}', [$controller, 'destroy'])->name('destroy');

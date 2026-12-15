@@ -55,26 +55,38 @@ final class Registry
             $id = $input['id'] ?? '';
             $action = $input['action'];
             if ($action === 'add') {
+                abort_unless(!$owner || isset($input['inventory']), 422);
                 abort_unless(count($pool) < 250 && Selector::number($input['number']), 422);
                 abort_if(in_array($input['number'], array_column($pool, 'number'), true), 409);
                 $bindings = [];
                 foreach ($input['gateways'] as $key) {
                     $gateway = Trunk::forTenant($tenant)->whereNull('deleted_at')->findOrFail($key);
-                    abort_unless(strtolower((string) ($gateway->preset_key ?: $gateway->provider)) === 'telnyx', 422);
+                    abort_unless(Carrier::adapter($gateway) !== null, 422);
                     $bindings[$key] = CallerPrivacy::binding($gateway);
                 }
                 abort_unless(OutboundRoute::forTenant($tenant)->whereIn('trunk_id', array_keys($bindings))
                     ->whereIn('id', $input['routes'])->count() === count($input['routes']), 422);
+                $groups = $input['groups'] ?? [];
+                abort_unless(\App\Models\TenantUserGroup::where('tenant_id',$tenant)->whereIn('id',$groups)->count() === count($groups), 422);
                 $lines = Extension::forTenant($tenant)->whereNull('deleted_at')->whereIn('id', $input['lines'])->get();
                 abort_unless($lines->count() === count($input['lines']), 422);
                 $id = (string) Str::uuid();
                 $pool[$id] = ['id'=>$id, 'tenant'=>$tenant, 'number'=>$input['number'], 'label'=>$input['label'],
-                    'creator'=>$actor, 'kind'=>$input['kind'], 'expires'=>strtotime($input['until']),
+                    'creator'=>$actor, 'imported'=>$owner && isset($input['inventory']), 'kind'=>$input['kind'], 'expires'=>strtotime($input['until']),
                     'state'=>'pending', 'bindings'=>$bindings, 'routes'=>$input['routes'], 'lines'=>$input['lines'],
                     'scopes'=>$lines->mapWithKeys(fn ($line) => [$line->id=>$line->phoneScope()])->all(),
-                    'groups'=>[], 'private'=>(bool) $input['private']];
+                    'groups'=>$groups, 'private'=>(bool) $input['private']];
             } elseif ($action === 'policy') {
+                $state['policySet'] = true;
                 $state['privacy'] = $input['privacy'];
+                $state['linePrivacy'] = [];
+                if (!empty($input['line_privacy'])) {
+                    $lines = Extension::forTenant($tenant)->whereNull('deleted_at')->whereIn('id', array_keys($input['line_privacy']))->get();
+                    abort_unless($lines->count() === count($input['line_privacy']), 422);
+                    foreach ($lines as $line) {
+                        $state['linePrivacy'][$line->id] = ['scope'=>$line->phoneScope(), 'mode'=>$input['line_privacy'][$line->id]];
+                    }
+                }
                 $state['required'] = (bool) $input['required'];
             } elseif ($action === 'restore') {
                 // Never restore an old grant, expiry, assignment or privacy permission.
@@ -88,10 +100,14 @@ final class Registry
                 if ($action === 'rule') {
                     abort_unless(count($state['rules']) < 250 && Selector::state($item, time()) === 'active', 409);
                     $key = (string) Str::uuid();
+                    foreach ($state['rules'] as $old) {
+                        abort_if($old['enabled'] && $old['priority'] === (int) $input['priority']
+                            && $old['conditions'] == $input['conditions'], 409);
+                    }
                     $state['rules'][$key] = ['id'=>$key, 'identity'=>$id, 'conditions'=>$input['conditions'],
                         'priority'=>(int) $input['priority'], 'enabled'=>true];
                 } elseif ($action === 'verify') {
-                    abort_unless($owner && $actor !== $item['creator'], 403);
+                    abort_unless(($owner || ($item['imported'] ?? false)) && $actor !== $item['creator'], 403);
                     // Independent review of carrier evidence for this exact number and gateway set.
                     abort_unless($item['state'] !== 'active', 409);
                     foreach ($item['bindings'] as $gateway => $binding) {

@@ -4,13 +4,13 @@ import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
 import {ProductIcon} from '@/components/icons/ProductIcon';
 
-type Item={id:string;label:string;number:string;kind:string;state:string;expires:number;lines:string[];gateways:string[];routes:string[];private:boolean};
+type Item={imported?:boolean;id:string;label:string;number:string;kind:string;state:string;expires:number;lines:string[];gateways:string[];routes:string[];private:boolean};
 type Site={id:string;name:string;provider?:string;preset_key?:string;enabled:boolean;trunk_id?:string};
 type Rule={id:string;conditions:Record<string,string>;priority:number;identity:string;enabled:boolean};
 type Log={revision:number;actor:string;action:string;created_at:string};
 type Decision={call_id:string;identity:string;requested:string;gateway:string;rule?:string;correlation:string;privacy:boolean;actual?:string;ended_at?:string};
 type Page<T>={data:T[];current_page:number;next_page_url?:string};
-interface Props {organization:string;name:string;revision:number;pool:Item[];lines:{id:string;number:string}[];gateways:Site[];
+interface Props {groups:Site[];linePrivacy:Record<string,string>;organization:string;name:string;revision:number;pool:Item[];lines:{id:string;number:string}[];gateways:Site[];
     paths:Site[];rules:Rule[];owner:boolean;privacy:string;required:boolean;audit:Page<Log>;decisions:Page<Decision>}
 const url='/pbx/v1/identities';
 const names=['Overview','Caller ID pool','Verification','Rules','Assignments','Organization','Gateways','Privacy','Providers','Diagnostics','Audit','Settings'];
@@ -42,10 +42,10 @@ export default function IdentityCenter(p:Props){
         const data=new FormData(form);
         const fields=Object.fromEntries(data);
         if(mode==='add'){
-            open({...fields,action:mode,private:data.has('private'),lines:data.getAll('lines'),routes:data.getAll('routes'),gateways:data.getAll('gateways')});return;
+            open({...fields,action:mode,private:data.has('private'),groups:data.getAll('groups'),lines:data.getAll('lines'),routes:data.getAll('routes'),gateways:data.getAll('gateways')});return;
         }
         if(mode==='rule'){open({action:mode,id:fields.id,priority:fields.priority,conditions:{[String(fields.scope)]:fields.value}});return}
-        if(mode==='policy'){open({action:mode,privacy:fields.privacy,required:data.has('required')});return}
+        if(mode==='policy'){open({action:mode,privacy:fields.privacy,line_privacy:{...Object.fromEntries(Object.entries(p.linePrivacy??{}).filter(([,mode])=>mode==='disabled')),...Object.fromEntries(data.getAll('privateLines').map(id=>[String(id),'required']))},required:data.has('required')});return}
         if(mode==='verify'){open({...fields,action:mode});return}
         wait(true);notify('');
         try{
@@ -73,6 +73,9 @@ export default function IdentityCenter(p:Props){
     const policy=<form className={card} onSubmit={e=>submit(e,'policy')}>
         <label>{t('خصوصية الأرقام المختارة','Selected number privacy')}<select className="nx-input w-full" name="privacy" defaultValue={p.privacy}>{['disabled','optional','required'].map(x=><option key={x} value={x}>{word(x)}</option>)}</select></label>
         <label className="block"><input type="checkbox" name="required" defaultChecked={p.required}/> {t('اشترط اختيار هوية على البوابات ذات سياسة الهوية. قد يمنع ذلك الهواتف القديمة.','Require a selection on gateways with identity policy. Older phones may be blocked.')}</label>
+        <label className="block">{t('خطوط تتطلب الخصوصية في الوضع الاختياري','Require privacy on these lines in optional mode')}
+            <select className="nx-input w-full" name="privateLines" multiple defaultValue={Object.keys(p.linePrivacy??{}).filter(key=>p.linePrivacy[key]==='required')}>
+                {p.lines.map(x=><option key={x.id} value={x.id}>{x.number}</option>)}</select></label>
         <p>{t('يبقى إخفاء الرقم مقيدًا بالوجهات والخطوط المعتمدة. العرض الفعلي يحدده المزود.','Privacy remains subject to line and destination restrictions. Recipient display depends on the carrier.')}</p>
         <button className={primary}>{t('مراجعة السياسة','Review policy')}</button></form>;
     const pager=(page:Page<unknown>)=><div className="flex gap-3">{page.current_page>1&&<Link preserveState href={url+'?page='+(page.current_page-1)}>{t('السابق','Previous')}</Link>}
@@ -91,22 +94,24 @@ export default function IdentityCenter(p:Props){
             <p>{t('المسارات','Routes')} · {x.routes.map(id=>p.paths.find(r=>r.id===id)?.name??'—').join(', ')}</p>
             <div className="flex gap-2 flex-wrap">{['verified','disabled'].includes(x.state)&&change('active',x.id,t('تفعيل','Activate'))}
                 {x.state==='active'&&change('disabled',x.id,t('تعطيل','Disable'))}{change('suspended',x.id,t('إيقاف','Suspend'))}{change('rejected',x.id,t('رفض المزود','Provider rejected'))}</div>
-            {tab===2&&p.owner&&x.state!=='active'&&<form onSubmit={e=>submit(e,'verify')} className="space-y-2"><input type="hidden" name="id" value={x.id}/>
+            {tab===2&&(p.owner||x.imported)&&x.state!=='active'&&<form onSubmit={e=>submit(e,'verify')} className="space-y-2"><input type="hidden" name="id" value={x.id}/>
                 <label>{t('مرجع إثبات المزود لكل البوابات، دون أسرار','Carrier evidence reference for all gateways, no secrets')}<input name="reference" className="nx-input w-full" required minLength={6}/></label>{until}
                 <button className={primary}>{t('تحققت مستقلاً من التفويض','I independently verified authorization')}</button></form>}
         </article>)}</div></>}
         {tab===1&&<form className={card} onSubmit={e=>submit(e,'add')}>
-            <p>{t('التسجيل يضيف رقمًا معلقًا. يلزم تحقق مستقل من المالك.','Registration creates a pending record. Independent owner verification required.')}</p>
+            <p>{t('التسجيل يضيف رقمًا معلقًا. يتطلب الإدخال اليدوي مراجعة المالك، والاستيراد مراجعة مسؤول آخر.','Manual entries need owner review. Owner imports need independent administrator review.')}</p>
+            {p.owner&&<label>{t('استيراد من حساب Telnyx · معرف السجل النشط','Telnyx import · Active inventory ID')}<input required name="inventory" inputMode="numeric" className="nx-input w-full"/></label>}
             <label>{t('الاسم','Label')}<input required maxLength={60} name="label" className="nx-input w-full"/></label>
             <label>E.164<input type="tel" required dir="ltr" name="number" className="nx-input w-full"/></label>
             {choose('kind',t('النوع','Type'),['company','default','extension','alternate'].map(k=>[k,word(k)]))}
             {choose('gateways',t('البوابات','Gateways'),p.gateways.filter(x=>(x.preset_key||x.provider)?.toLowerCase()==='telnyx').map(g=>[g.id,g.name]),true)}
+            <label className="block">{t('مجموعات إضافية','Additional groups')}<select className="nx-input w-full" name="groups" multiple>{p.groups?.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
             {choose('routes',t('المسارات','Routes'),pathOptions,true)}{choose('lines',t('الخطوط','Lines'),lineOptions,true)}{until}
             <label><input name="private" type="checkbox"/> {t('السماح بطلب الخصوصية','Allow privacy requests')}</label>
             <button className={primary}>{t('تسجيل','Register')}</button></form>}
         {tab===3&&<div className="grid gap-3 lg:grid-cols-2">
             <form className={card} onSubmit={e=>submit(e,'rule')}>{choose('id',t('الهوية','Identity'),identityOptions)}
-                {choose('scope',t('شرط','Condition'),['prefix','extension','route','gateway','user','group','tenant'].map(x=>[x,word(x)]))}
+                {choose('scope',t('شرط','Condition'),['prefix','extension','route','gateway','user','group','tenant','department','country'].map(x=>[x,word(x)]))}
                 <label>{t('البادئة أو المعرف','Prefix or ID')}<input required name="value" className="nx-input w-full"/></label>
                 <label>{t('الأولوية، الأصغر أولًا','Priority, lowest first')}<input required name="priority" type="number" min="1" max="9999" className="nx-input w-full"/></label>
                 <button className={primary}>{t('إضافة قاعدة','Add rule')}</button></form>

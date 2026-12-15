@@ -259,6 +259,7 @@ final class PhoneController
 
     public function browserOptions(Request $request): JsonResponse
     {
+        abort_unless(config('nexvary.webrtc.browser_calling'), 403);
         $request->validate(['line'=>'required|uuid']);
         $tenant = Tenant::where('status', 'active')->findOrFail($request->user()->tenant_id);
         $line = $this->lines($tenant)->where('user_id', $request->user()->id)->findOrFail($request->input('line'));
@@ -268,6 +269,7 @@ final class PhoneController
 
     public function browserReview(Request $request, OutboundBillingLimits $limits): JsonResponse
     {
+        abort_unless(config('nexvary.webrtc.browser_calling'), 403);
         $request->validate(['line'=>'required|uuid', 'identity'=>'required|string|max:36', 'mode'=>'required|in:external']);
         $tenant = Tenant::where('status', 'active')->findOrFail($request->user()->tenant_id);
         $line = $this->lines($tenant)->where('user_id', $request->user()->id)->findOrFail($request->input('line'));
@@ -352,7 +354,7 @@ final class PhoneController
                     $quote += \App\Services\Identity\Review::issue($tenant, $me, $trunk, $route, $destination,
                         $request->input('identity'), $private, $quote, $session);
                 } elseif (isset($identity['number'])) {
-                    abort_if(\App\Services\Identity\Registry::read($tenant->id)['required'], 403);
+                    abort_unless(\App\Services\Identity\Review::permitsGatewayDefault($tenant->id,$me,$private), 403);
                 }
 
                 $request->attributes->set('phone_dial_format', str_starts_with($dial, '+') ? 'e164' : 'digits');

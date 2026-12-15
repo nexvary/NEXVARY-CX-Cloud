@@ -577,3 +577,30 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
     ($this->login)($this->b);
     $this->getJson("$this->url/identities")->assertOk()->assertJsonCount(0,'items');
 });
+
+it('restricts identity management to tenant admins and requires MFA before mutations', function () {
+    $admin = User::factory()->create(['tenant_id'=>$this->tenant->id,'mfa_enabled'=>false]);
+    $this->actingAs($admin)->getJson(route('cid.index'))->assertForbidden();
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $this->actingAs($admin)->getJson(route('cid.index'))->assertOk()
+        ->assertJsonPath('organization',$this->tenant->id)->assertJsonPath('revision',0);
+    $this->postJson(route('cid.change'),['organization'=>$this->other->tenant_id])->assertConflict();
+    $this->postJson(route('cid.change'),['organization'=>$this->tenant->id,'operation'=>(string) Str::uuid(),
+        'action'=>'policy','privacy'=>'disabled','required'=>false,'confirmed'=>true,'revision'=>0])->assertUnprocessable();
+    expect(DB::table('caller_identity_revisions')->count())->toBe(0);
+});
+
+it('reads a single active carrier inventory record without following redirects or accepting raw headers',function () {
+    $endpoint='https://api.telnyx.com/v2/phone_numbers/123';
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    \Illuminate\Support\Facades\Http::fake([$endpoint=>\Illuminate\Support\Facades\Http::sequence()
+        ->push(['data'=>['id'=>'123','status'=>'active','phone_number'=>'+12025550123']])
+        ->push(['data'=>['id'=>'999','status'=>'active','phone_number'=>'+12025550123']])
+        ->push('',302,['Location'=>'https://test.invalid/'])]);
+    $service = new \App\Services\Telnyx\TelnyxService(Str::random(32));
+    expect($service->inventoryNumber('123'))->toBe('+12025550123')
+        ->and($service->inventoryNumber('123'))->toBeNull()
+        ->and($service->inventoryNumber('123'))->toBeNull()
+        ->and($service->inventoryNumber("1\r\nFake:header"))->toBeNull();
+    \Illuminate\Support\Facades\Http::assertSentCount(3);
+});

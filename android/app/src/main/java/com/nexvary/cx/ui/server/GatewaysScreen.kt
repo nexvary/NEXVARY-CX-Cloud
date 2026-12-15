@@ -61,6 +61,9 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
     var permitted by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var editor by remember { mutableStateOf<Gateway?>(null) }
+    var register by remember { mutableStateOf<com.nexvary.cx.data.IdentityRegister?>(null) }
+    var suspension by remember { mutableStateOf<com.nexvary.cx.data.IdentitySummary?>(null) }
+    val ar = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
     var creating by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Pair<Gateway, GatewayAction>?>(null) }
 
@@ -77,6 +80,8 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
             } to ""
             if (failure.code() == 401 || failure.code() == 403) {
                 permitted = false
+                register = null
+                suspension = null
                 page = null
                 editor = null
                 creating = false
@@ -100,6 +105,39 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
         }
     }
 
+    register?.takeIf { permitted }?.let { entries ->
+        val selected = suspension
+        if (selected != null) {
+            var password by remember(selected) { mutableStateOf("") }
+            var code by remember(selected) { mutableStateOf("") }
+            AlertDialog(onDismissRequest={ suspension=null }, title={ Text((if(ar)"إيقاف " else "Suspend ") + selected.label) },
+                text={ Column {
+                    Text(selected.number)
+                    OutlinedTextField(password,{password=it},label={Text(if(ar)"كلمة المرور" else "Password")},visualTransformation=PasswordVisualTransformation())
+                    OutlinedTextField(code,{code=it},label={Text(if(ar)"رمز التحقق" else "MFA code")},visualTransformation=PasswordVisualTransformation())
+                } }, confirmButton={ TextButton(enabled=!busy && password.isNotEmpty() && code.length==6,onClick={
+                    val body=com.nexvary.cx.data.IdentitySuspension(entries.organization,entries.revision,selected.id,
+                        java.util.UUID.randomUUID().toString(),code,password,"suspended",true)
+                    suspension=null;register=null
+                    scope.launch { request {
+                        val result=api.suspendIdentity(body)
+                        if(!result.isSuccessful) throw HttpException(result)
+                        register=api.identityRegister()
+                    } }
+                }){Text(if(ar)"تأكيد الإيقاف" else "Confirm suspension")} },
+                dismissButton={ TextButton(onClick={suspension=null}){Text(if(ar)"إلغاء" else "Cancel")} })
+        } else {
+            AlertDialog(onDismissRequest={register=null},title={Text(if(ar)"مركز إدارة هوية المتصل" else "Caller Identity Center")},
+                text={ LazyColumn {
+                    if(entries.items.isEmpty()) item { Text(if(ar)"لا توجد أرقام" else "No numbers") }
+                    items(entries.items,key={it.id}) { entry ->
+                        Text(entry.label+" · "+entry.number+" · "+entry.state)
+                        if(entry.state=="active") TextButton(onClick={suspension=entry}){Text(if(ar)"إيقاف" else "Suspend")}
+                    }
+                } },confirmButton={TextButton(onClick={register=null}){Text(if(ar)"إغلاق" else "Close")}})
+        }
+    }
+
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow {
             TextButton(onClick = onBack) { Text(stringResource(R.string.extensions_back)) }
@@ -107,6 +145,9 @@ fun GatewaysScreen(onBack: () -> Unit, viewModel: GatewaysViewModel = hiltViewMo
                 Text(stringResource(R.string.extensions_refresh))
             }
             if (permitted) {
+                TextButton(enabled=!busy,onClick={scope.launch { request { register=api.identityRegister() } }}) {
+                    Text(if(ar)"هوية المتصل" else "Caller ID")
+                }
                 TextButton(enabled = !busy, onClick = { feedback = null; creating = true }) { Text(stringResource(R.string.gateways_add)) }
             }
         }

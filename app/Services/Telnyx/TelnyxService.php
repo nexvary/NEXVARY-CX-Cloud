@@ -76,6 +76,27 @@ class TelnyxService
         return $response->json('data', []);
     }
 
+    /** Exact inventory record only. Ownership does not confer a voice route permission. */
+    public function inventoryNumber(string $id): ?string
+    {
+        if (!preg_match('/^[0-9]{1,24}$/D', $id)) {
+            return null;
+        }
+        try {
+            $response = Http::withToken($this->apiKey)->withoutRedirecting()->acceptJson()
+                ->connectTimeout(3)->timeout(8)->get(self::API_BASE.'/phone_numbers/'.$id);
+            $record = $response->json('data');
+            if ($response->ok() && is_array($record) && ($record['id'] ?? null) === $id
+                && ($record['status'] ?? null) === 'active' && \App\Services\Identity\Selector::number($record['phone_number'] ?? null)) {
+                return $record['phone_number'];
+            }
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            return null;
+        }
+
+        return null;
+    }
+
     public function getPhoneNumbers(): array
     {
         $response = $this->get('/phone_numbers', [

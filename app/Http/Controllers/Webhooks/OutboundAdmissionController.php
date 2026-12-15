@@ -76,7 +76,7 @@ class OutboundAdmissionController
                 return response('NX-DENY:identity', 403);
             }
         } else {
-            if (isset($identity['number']) && \App\Services\Identity\Registry::read($tenant)['required']) {
+            if (isset($identity['number']) && !\App\Services\Identity\Review::permitsGatewayDefault($tenant,$line,$private)) {
                 return response('NX-DENY:identity', 403);
             }
             $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination);

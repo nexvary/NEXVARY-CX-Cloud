@@ -17,18 +17,41 @@ use Illuminate\Support\Facades\DB;
 
 final class Review
 {
+    private static function linePrivacy(array $state, Extension $line): string
+    {
+        $policy = $state['linePrivacy'][$line->id] ?? null;
+        if ($state['privacy'] === 'optional' && $policy && $policy['scope'] === $line->phoneScope()) {
+            return $policy['mode'];
+        }
+
+        return $state['privacy'];
+    }
+
+    public static function permitsGatewayDefault(string $tenant, Extension $line, bool $private): bool
+    {
+        $state = Registry::read($tenant);
+        if (!($state['policySet'] ?? false)) {
+            return true;
+        }
+        $mode = self::linePrivacy($state, $line);
+
+        return !$state['required'] && ($private ? $mode !== 'disabled' : $mode !== 'required');
+    }
+
     public static function options(Tenant $tenant, Extension $line): array
     {
         $state = Registry::read($tenant->id);
+        $group = $line->user_id ? $line->user()->where('tenant_id',$tenant->id)->where('active',true)
+            ->whereNull('deleted_at')->value('group_id') : null;
         $items = [];
         foreach ($state['pool'] as $id => $item) {
             if (Selector::state($item, time()) === 'active' && $item['tenant'] === $tenant->id
-                && ($item['scopes'][$line->id] ?? null) === $line->phoneScope()) {
+                && (($item['scopes'][$line->id] ?? null) === $line->phoneScope() || ($group && in_array($group,$item['groups'],true)))) {
                 $items[] = ['id'=>$id, 'label'=>$item['label'], 'number'=>$item['number'], 'kind'=>$item['kind']];
             }
         }
 
-        return ['items'=>$items, 'privacy'=>$state['privacy'], 'required'=>$state['required']];
+        return ['items'=>$items, 'privacy'=>self::linePrivacy($state, $line), 'required'=>$state['required']];
     }
 
     public static function resolve(Tenant $tenant, Extension $line, Trunk $gateway, OutboundRoute $route,
@@ -37,20 +60,22 @@ final class Review
         $state = Registry::read($tenant->id);
         $policy = $tenant->settings[CallerPrivacy::KEY][$gateway->id] ?? null;
         abort_unless(!PbxMode::fusionPbx() && $policy && isset($tenant->settings[OutboundAdmission::POLICY])
-            && strtolower((string) ($gateway->preset_key ?: $gateway->provider)) === 'telnyx' && filled(config('nexvary.freeswitch.cdr_secret'))
+            && Carrier::adapter($gateway) !== null && filled(config('nexvary.freeswitch.cdr_secret'))
             && Selector::number('+'.ltrim($destination, '+'))
             && isset(CallerPrivacy::decision($tenant, $gateway, $route, $line, $destination, $private)['number']), 403);
         $owner = $line->user_id ? $line->user()->where('tenant_id', $tenant->id)->where('active', true)->whereNull('deleted_at')->first() : null;
         abort_if($line->user_id && !$owner, 403);
         $context = ['platform'=>'local', 'tenant'=>$tenant->id, 'organization'=>$tenant->id, 'extension'=>$line->id,
-            'group'=>$owner?->group_id, 'user'=>$owner?->id, 'route'=>$route->id, 'gateway'=>$gateway->id,
-            'binding'=>CallerPrivacy::binding($gateway), 'destination'=>$destination, 'privacy'=>$state['privacy']];
+            'department'=>$owner?->department, 'country'=>Carrier::country($destination), 'group'=>$owner?->group_id, 'user'=>$owner?->id, 'route'=>$route->id, 'gateway'=>$gateway->id,
+            'binding'=>CallerPrivacy::binding($gateway), 'destination'=>$destination, 'privacy'=>self::linePrivacy($state, $line)];
         try {
             $selected = Selector::choose($state['pool'], $state['rules'], $context, $choice, $private, time());
         } catch (\DomainException $e) {
             abort(403, $e->getMessage());
         }
-        abort_unless(($state['pool'][$selected['id']]['scopes'][$line->id] ?? null) === $line->phoneScope(), 403);
+        $grant = $state['pool'][$selected['id']];
+        abort_unless(($grant['scopes'][$line->id] ?? null) === $line->phoneScope()
+            || ($owner?->group_id && in_array($owner->group_id,$grant['groups'],true)), 403);
 
         return $selected + ['revision'=>$state['revision'], 'binding'=>$context['binding']];
     }
@@ -59,9 +84,10 @@ final class Review
         string $destination, string $choice, bool $private, array $quote, ?string $session): array
     {
         $selected = self::resolve($tenant, $line, $gateway, $route, $destination, $choice, $private);
+        abort_unless($session !== null || config('nexvary.webrtc.browser_calling'), 403);
         $token = bin2hex(random_bytes(16));
         $payload = [$tenant->id, $line->id, $gateway->id, $route->id, ltrim($destination, '+'), $private,
-            $choice, $selected, $quote['target'], $quote['estimate'] ?? null, $session, $tenant->access_generation];
+            $choice, $selected, $quote['target'], $quote['estimate'] ?? null, $session, $tenant->access_generation, $line->phoneScope()];
         abort_unless(Cache::put('cid:'.hash('sha256', $token), Crypt::encrypt($payload), 45), 503);
 
         return ['identity'=>$selected['id'], 'caller'=>$selected['number'], 'provider'=>'Telnyx',
@@ -78,16 +104,17 @@ final class Review
             $raw = Cache::get('cid:'.$key);
             abort_unless(is_string($raw) && preg_match('/^[a-f0-9]{32}$/D', $token), 403);
             $payload = Crypt::decrypt($raw);
-            [$t,$id,$g,$r,$digits,$privacy,$choice,$reviewed,$target,$price,$session,$generation] = $payload;
+            [$t,$id,$g,$r,$digits,$privacy,$choice,$reviewed,$target,$price,$session,$generation,$scope] = $payload;
             abort_unless([$t,$g,$r,$digits,$privacy,$generation] === [$tenant,$gateway,$route,ltrim($destination, '+'),$private,$org->access_generation]
                 && $realm === $org->sipDomain(), 403);
             $line = Extension::forTenant($tenant)->whereNull('deleted_at')->where('number', $extension)->lockForUpdate()->findOrFail($id);
+            abort_unless($scope === $line->phoneScope(), 403);
             if ($session !== null) {
                 $auth = Cache::get($session);
                 abort_unless(($auth['line'] ?? null) === $id && ($auth['expires'] ?? 0) > now()->timestamp
                     && hash_equals($auth['binding'], \App\Http\Controllers\API\PhoneController::lineBinding($line)), 403);
             } else {
-                abort_unless($line->user_id, 403);
+                abort_unless($line->user_id && config('nexvary.webrtc.browser_calling'), 403);
             }
             abort_if(CallFreeze::active()->where('tenant_id', $tenant)->where(fn ($q) => $q->where('scope','tenant')
                 ->orWhere('trunk_id', $gateway))->exists(), 403);
