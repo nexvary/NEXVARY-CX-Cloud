@@ -425,3 +425,35 @@ it('binds privacy to the approved gateway, route and authenticated line without 
     $trunk->update(['caller_id_number' => '+12025550101']);
     $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'identity_conflict');
 });
+
+it('isolates SIP diagnostics and verifies draft scope, storage and gateway selection', function () {
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $home = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'SIP lab', 'sip_host' => 'lab.invalid', 'enabled' => true]);
+    $away = Trunk::create(['tenant_id' => $this->other->tenant_id, 'name' => 'Other', 'sip_host' => 'away.invalid', 'enabled' => true]);
+    $draft = ['name' => 'Egypt lab', 'trunk_id' => $home->id, 'extension' => '109', 'number' => '+201000000000',
+        'dial_pattern' => '2010[0-9]{8}', 'priority' => 10, 'enabled' => true, 'privacy' => false];
+    $url = route('pbx.sip-test');
+    $this->actingAs(User::factory()->create(['tenant_id' => $this->tenant->id]))->postJson($url, $draft)->assertForbidden();
+    $this->actingAs($admin)->get(route('pbx.sip-center'))->assertInertia(fn ($page) => $page
+        ->component('PBX/SipCenter')->has('gateways', 1)->where('gateways.0.id', $home->id)->missing('gateways.0.password'));
+    $this->postJson($url, ['trunk_id' => $away->id] + $draft)->assertNotFound();
+    $this->postJson($url, ['extension' => '111'] + $draft)->assertNotFound();
+    $this->postJson($url, ['scope' => 'admin'] + $draft)->assertOk()->assertJsonPath('error', 'line_denied');
+    $this->postJson($url, ['privacy' => true] + $draft)->assertOk()->assertJsonPath('error', 'privacy_unsupported');
+    $this->postJson($url, ['number' => '+201100000000'] + $draft)->assertOk()->assertJsonPath('error', 'unmatched');
+    $this->postJson($url, $draft)->assertOk()->assertJsonPath('gateway', $home->name)->assertJsonPath('route', null);
+    expect(OutboundRoute::forTenant($this->tenant->id)->count())->toBe(0);
+    $dir = sys_get_temp_dir().'/sip-center-'.Str::uuid();
+    \Illuminate\Support\Facades\File::makeDirectory($dir);
+    config(['nexvary.freeswitch.conf_dir' => $dir]);
+    $this->mock(FreeSwitchService::class)->shouldReceive('reloadDialplan')->once()->andReturn(true);
+    try {
+        $this->post(route('pbx.outbound_routes.store'), $draft)->assertRedirect(route('pbx.outbound_routes.index'));
+        $saved = OutboundRoute::forTenant($this->tenant->id)->sole();
+        expect($saved->dial_pattern)->toBe($draft['dial_pattern'])->and($saved->trunk_id)->toBe($home->id);
+        $this->postJson($url, ['priority' => 20] + $draft)->assertOk()->assertJsonPath('route', $saved->name);
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($dir);
+    }
+});

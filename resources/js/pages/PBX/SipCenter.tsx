@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
+import { openPanel } from '@/layouts/Workspace';
 import AppLayout from '@/layouts/AppLayout';
 import { ProductIcon } from '@/components/icons/ProductIcon';
 
@@ -80,6 +81,10 @@ export default function SipCenter({organization,admission,gateways,lines}:Props)
             <div><h1 className="text-2xl font-bold">{title}</h1><p className="text-nx-secondary">{organization} · {gateways.length} {ar?'بوابات':'gateways'}</p></div>
             <Link href="/pbx/trunks/create" className="nx-btn-primary">+ {ar?'إضافة بوابة':'Add gateway'}</Link>
         </div>
+        {window.top===window && <div className="flex flex-wrap gap-3">
+            <button className="nx-btn-secondary" data-sip-panel onClick={()=>openPanel('/pbx/sip-center',title)}>{ar?'فتح المركز في نافذة':'Open center in workspace'}</button>
+            <button className="nx-btn-secondary" data-route-panel onClick={()=>openPanel('/pbx/outbound-routes/create',ar?'مسار صادر جديد':'New outbound route')}>{ar?'مسار صادر في نافذة جديدة':'New outbound route in workspace'}</button>
+        </div>}
         <nav className="grid grid-cols-2 lg:grid-cols-3 gap-3">{tools.map(([path,a,b])=><Link className="nx-card flex gap-3 items-center p-4 hover:underline" href={'/pbx/'+path} key={path}><ProductIcon name={path==='trunks'?'gateway':'routing'} size={24}/>{ar?a:b}</Link>)}</nav>
         <h2 className="text-lg font-semibold">{ar?'تشخيص البوابات وسياسة الاتصال':'Gateway diagnostics and calling policy'}</h2>
         <div className="grid xl:grid-cols-2 gap-4">{gateways.map(g=><GatewayCard key={g.id} g={g} lines={lines} ar={ar} admission={admission}/>)}</div>
