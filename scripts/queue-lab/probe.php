@@ -1,0 +1,225 @@
+<?php
+
+use App\Http\Controllers\PBX\CallQueueController;
+use App\Models\CallAgent;
+use App\Models\CallQueue;
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\PBX\FreeSwitchService;
+use App\Services\PBX\FusionPbxConfigService;
+use App\Services\PBX\QueueProvisioningService;
+use App\Services\PBX\QueueSnapshot;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+if (! is_file('/.dockerenv') || getenv('DB_DATABASE') !== 'queue_lab' || getenv('DB_HOST') !== '/tmp') {
+    exit(1);
+}
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+set_exception_handler(function (Throwable $e) {
+    if ($e->getFile() === __FILE__) {
+        echo $e->getMessage().' ';
+    }
+    echo 'Queue lab failed at '.basename($e->getFile()).':'.$e->getLine().PHP_EOL;
+    exit(1);
+});
+$fs = FreeSwitchService::make();
+function api($command)
+{
+    global $fs;
+
+    return trim((string) $fs->api($command));
+}
+for ($i = 0; $i < 35 && api('module_exists mod_callcenter') !== 'true'; $i++) {
+    sleep(1);
+}
+check(api('module_exists mod_callcenter') === 'true', 'FreeSWITCH unavailable');
+$tenant = Tenant::factory()->create(['slug' => 'queue-'.bin2hex(random_bytes(3))]);
+$domain = $tenant->sipDomain();
+$service = app(QueueProvisioningService::class);
+$agents = [];
+foreach ([8001, 8002] as $number) {
+    $ext = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => (string) $number, 'enabled' => true]);
+    app(FusionPbxConfigService::class)->writeExtensionConfig($ext, bin2hex(random_bytes(16)), $domain);
+    $agents[] = CallAgent::factory()->create(['tenant_id' => $tenant->id, 'extension_id' => $ext->id]);
+}
+function check($ok, $message)
+{
+    if (! $ok) {
+        throw new RuntimeException($message);
+    }
+}
+function rows($command)
+{
+    $lines = explode("\n", api($command));
+    check(array_pop($lines) === '+OK', 'Missing switch acknowledgement');
+    if (! $lines) {
+        return [];
+    }
+    $header = explode('|', array_shift($lines));
+
+    return array_map(fn ($line) => array_combine($header, explode('|', $line)), $lines);
+}
+function waitFor($fn, $message)
+{
+    for ($i = 0; $i < 80; $i++) {
+        if ($result = $fn()) {
+            return $result;
+        }
+        usleep(100000);
+    }
+    throw new RuntimeException($message);
+}
+function callQueue($name, $domain, $ids, $strategy, $queue)
+{
+    if ($strategy === 'managed-random') {
+        foreach ($ids as $id) {
+            check(api("callcenter_config agent set status $id 'Logged Out'") === '+OK', 'Logout failed');
+        }
+    }
+    $uuid = api('create_uuid');
+    $response = api("originate {origination_uuid=$uuid,cc_moh_override=silence_stream://-1,domain_name=$domain,loopback_bowout=false}loopback/8000/probe 3291 XML $domain");
+    check($response === "+OK $uuid", 'Caller failed');
+    try {
+        if ($strategy === 'managed-random') {
+            waitFor(function () use ($name, $queue, $uuid) {
+                $members = rows("callcenter_config queue list members $name");
+                if (count($members) !== 1 || $members[0]['session_uuid'] !== $uuid || $members[0]['state'] !== 'Waiting') {
+                    return false;
+                }
+                $before = time();
+                $stats = app(QueueSnapshot::class)->read($queue);
+                $joined = (int) $members[0]['joined_epoch'];
+
+                return $stats['active'] === 0 && $stats['waiting'] === 1 && $stats['longest_seconds'] >= 2
+                    && $stats['longest_seconds'] >= $before - $joined && $stats['longest_seconds'] <= time() - $joined;
+            }, 'Wait or oldest caller mismatch');
+            foreach ($ids as $id) {
+                check(api("callcenter_config agent set status $id Available") === '+OK', 'Login failed');
+            }
+        }
+        $both = false;
+        $winner = waitFor(function () use ($name, $uuid, $ids, &$both, $queue) {
+            $agents = rows("callcenter_config queue list agents $name");
+            if (count(array_filter($agents, fn ($row) => $row['state'] === 'Receiving')) === 2) {
+                $both = true;
+            }
+            $connected = array_values(array_filter($agents, fn ($row) => $row['state'] === 'In a queue call'));
+            if (! $connected) {
+                return false;
+            }
+            check(count($connected) === 1, 'Duplicate answer');
+            if (api("uuid_getvar $uuid signal_bond") !== $connected[0]['uuid']) {
+                return false;
+            }
+            $index = array_search($connected[0]['name'], $ids, true);
+            check($index !== false, 'Unassigned agent');
+            $snapshot = app(QueueSnapshot::class)->read($queue);
+            if ($snapshot['active'] !== 1 || $snapshot['waiting'] !== 0) {
+                return false;
+            }
+
+            return $index + 1;
+        }, 'Missing SIP bridge or snapshot');
+        check($strategy !== 'managed-ring-all' || $both, 'Ring-all did not offer both agents');
+        if ($strategy === 'managed-least-talk') {
+            usleep(1100000);
+        }
+    } finally {
+        api("uuid_kill $uuid");
+    }
+    waitFor(function () use ($name) {
+        return count(array_filter(rows("callcenter_config queue list agents $name"), fn ($a) => $a['state'] === 'Waiting')) === 2;
+    }, 'Agents did not return to waiting');
+
+    waitFor(fn () => app(QueueSnapshot::class)->read($queue) === ['waiting' => 0, 'active' => 0, 'longest_seconds' => 0], 'Stale member after hangup');
+
+    return $winner;
+}
+$actor = new User(['tenant_id' => $tenant->id]);
+auth()->setUser($actor);
+$request = function ($method, array $params) use ($actor) {
+    $input = Request::create('/pbx/queues', $method, $params, [], [], ['HTTP_ACCEPT' => 'application/json']);
+    $input->setUserResolver(fn () => $actor);
+
+    return $input;
+};
+$controller = app(CallQueueController::class);
+$fields = ['strategy' => 'managed-priority', 'name' => 'Lifecycle', 'enabled' => true, 'extension' => '3290'];
+$controller->store($request('POST', $fields + ['agent_ids' => [$agents[0]->id]]));
+$queue = CallQueue::forTenant($tenant->id)->sole();
+$name = "nexvary-q-{$queue->id}@{$domain}";
+$route = "/tmp/fs/dialplan/$domain/nexvary-queue-dp-{$queue->id}.xml";
+$loaded = fn () => in_array($name, array_column(rows('callcenter_config queue list'), 'name'), true);
+check($loaded() && str_contains(file_get_contents($route), '|3290)'), 'Queue creation failed');
+try {
+    $controller->store($request('POST', ['name' => 'Collision'] + $fields));
+    throw new RuntimeException('Duplicate queue number accepted');
+} catch (ValidationException $e) {
+    check(isset($e->errors()['extension']), 'Missing collision error');
+}
+foreach ([true, false] as $login) {
+    $controller->setAgentAvailability($request('PATCH', ['available' => $login]), $queue, $agents[0]);
+    check(api("callcenter_config agent get status nx-q-{$queue->id}-{$agents[0]->id}") === ($login ? 'Available' : 'Logged Out'), 'Agent state mismatch');
+}
+$fields['extension'] = '3291';
+$controller->update($request('PATCH', $fields + ['agent_ids' => [$agents[1]->id], 'tiers' => [$agents[1]->id => 3]]), $queue);
+check(! str_contains(file_get_contents($route), '|3290)') && str_contains(file_get_contents($route), '|3291)'), 'Stale extension');
+$tiers = rows("callcenter_config queue list tiers $name");
+check(count($tiers) === 1 && $tiers[0]['agent'] === "nx-q-{$queue->id}-{$agents[1]->id}" && $tiers[0]['level'] === '3', 'Wrong membership');
+$controller->update($request('PATCH', ['enabled' => false] + $fields), $queue);
+check(! $loaded() && ! is_file($route), 'Disabled queue still active');
+$controller->update($request('PATCH', $fields), $queue);
+check($loaded() && is_file($route), 'Queue did not resume');
+$controller->destroy($request('DELETE', []), $queue);
+check(! $loaded() && ! is_file($route) && ! CallQueue::forTenant($tenant->id)->exists(), 'Queue not removed');
+echo "Queue lifecycle PASS\n";
+
+$expected = [
+    'managed-longest-idle' => [1, 2],
+    'managed-ring-all' => [null],
+    'managed-round-robin' => [1, 2],
+    'managed-least-talk' => [1, 2],
+    'managed-fewest-calls' => [1, 2],
+    'managed-sequential' => [1, 1],
+    'managed-priority' => [1, 1],
+    'managed-random' => [null],
+    'wrap-up' => [1, 2],
+];
+foreach ($expected as $scenario => $order) {
+    echo "$scenario ";
+    $strategy = $scenario === 'wrap-up' ? 'managed-sequential' : $scenario;
+    $wrap = $scenario === 'wrap-up' ? 6 : 0;
+    $queue = CallQueue::create(['tenant_id' => $tenant->id, 'name' => $strategy, 'strategy' => $strategy, 'extension' => '3291', 'enabled' => true, 'timeout' => 30, 'wrap_up_seconds' => $wrap]);
+    $name = "nexvary-q-{$queue->id}@{$domain}";
+    foreach ($agents as $index => $agent) {
+        $queue->agents()->attach($agent->id, ['tenant_id' => $tenant->id, 'status' => 'available', 'priority' => $index + 1]);
+        $ids[$index] = "nx-q-{$queue->id}-{$agent->id}";
+    }
+    $service->provision($queue);
+    $live = array_column(rows('callcenter_config queue list'), null, 'name')[$name];
+    check($live['strategy'] === CallQueue::MANAGED[$strategy], 'Wrong switch strategy');
+    check(($live['tier_rules_apply'] === 'true') === ($strategy === 'managed-priority'), 'Unexpected tier rules');
+    // Keep CX tier and status publication intact. Route only synthetic callback legs to a second local SIP profile.
+    foreach ($ids as $index => $id) {
+        $number = 8001 + $index;
+        check(api("callcenter_config agent set contact $id sofia/external/$number@127.0.0.1:5081") === '+OK', 'Synthetic SIP contact rejected');
+    }
+    foreach ($order as $position => $wanted) {
+        $actual = callQueue($name, $domain, $ids, $strategy, $queue);
+        echo "$actual ";
+        check($wanted === null || $actual === $wanted, 'Unexpected selection');
+        if ($position === 0 && count($order) > 1) {
+            // Exclude FreeSWITCH's one-second timestamp granularity as the reason for changing agent.
+            sleep(1);
+        }
+    }
+    $service->deprovision($queue);
+    check(! in_array($name, array_column(rows('callcenter_config queue list'), 'name'), true), 'Queue stayed loaded');
+    $queue->delete();
+    echo "PASS\n";
+}
