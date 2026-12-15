@@ -64,6 +64,25 @@ it('posts a single precise charge for a finalized answered tenant call', functio
             ->expectsOutput('unassigned margin_percent=59.5141')
             ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
             ->assertSuccessful();
+        $checkedHeader = "uuid,answered_seconds,currency,wholesale,expected_wholesale\n";
+        $checkedRow = "{$call->uuid},7,GBP,0.001000,";
+        file_put_contents($path, $checkedHeader.$checkedRow."0.001\n");
+        $this->artisan('nexvary:billing:reconcile', $params)
+            ->expectsOutput('wholesale_mismatches=0')
+            ->expectsOutput('account GBP wholesale=0.001000 retail=0.002470 gross=0.001470 margin_percent=59.5141')
+            ->assertSuccessful();
+        foreach (['0.000999', '0.001001'] as $expected) {
+            file_put_contents($path, $checkedHeader.$checkedRow.$expected."\n");
+            $this->artisan('nexvary:billing:reconcile', $params)
+                ->expectsOutput('matched=0 missing_provider=0 missing_local=0 mismatched=1')
+                ->expectsOutput('wholesale_mismatches=1')
+                ->doesntExpectOutputToContain('margin_percent=')
+                ->assertFailed();
+        }
+        foreach ([$row, $checkedRow."\n", $checkedRow."0.0010001\n"] as $invalid) {
+            file_put_contents($path, $checkedHeader.$invalid);
+            $this->artisan('nexvary:billing:reconcile', $params)->assertExitCode(2);
+        }
         file_put_contents($path, $header.str_replace('0.001000', '0.004940', $row));
         $this->artisan('nexvary:billing:reconcile', $params)
             ->expectsOutput('account GBP wholesale=0.004940 retail=0.002470 gross=-0.002470 margin_percent=-100.0000')

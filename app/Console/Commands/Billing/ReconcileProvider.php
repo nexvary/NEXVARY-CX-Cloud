@@ -13,6 +13,10 @@ final class ReconcileProvider extends Command
 
     protected $description = 'Compare one account and UTC start day with provider UUID, answered seconds and wholesale amounts';
 
+    protected $help = 'Use uuid,answered_seconds,currency,wholesale. To check the billed wholesale cost against an independent tariff calculation, append expected_wholesale to the header and supply the expected total for every call in the same currency.';
+
+    private const AMOUNT = '/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/D';
+
     // Gross margin as a percentage of revenue, truncated to four decimal places.
     private function margin(string $cost, string $revenue): string
     {
@@ -39,8 +43,11 @@ final class ReconcileProvider extends Command
         }
         $file = new \SplFileObject($path, 'rb');
         $file->setMaxLineLen(512);
-        if (rtrim($file->fgets(), "\r\n") !== 'uuid,answered_seconds,currency,wholesale') {
-            $this->error('Expected uuid,answered_seconds,currency,wholesale');
+        $header = rtrim($file->fgets(), "\r\n");
+        $columns = 'uuid,answered_seconds,currency,wholesale';
+        $checkCosts = $header === $columns.',expected_wholesale';
+        if (!$checkCosts && $header !== $columns) {
+            $this->error('Expected '.$columns.' with optional trailing expected_wholesale');
 
             return self::INVALID;
         }
@@ -52,21 +59,21 @@ final class ReconcileProvider extends Command
             }
             $row = str_getcsv($line, ',', '"', '');
             $uuid = strtolower($row[0] ?? '');
-            if (count($rows) >= 50000 || count($row) !== 4 || !Str::isUuid($uuid) || isset($rows[$uuid])
+            if (count($rows) >= 50000 || count($row) !== ($checkCosts ? 5 : 4) || !Str::isUuid($uuid) || isset($rows[$uuid])
                 || !preg_match('/^[0-9]{1,9}$/D', $row[1]) || $row[2] !== $owner->currency
-                || !preg_match('/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/D', $row[3])) {
+                || !preg_match(self::AMOUNT, $row[3]) || ($checkCosts && !preg_match(self::AMOUNT, $row[4]))) {
                 $this->error('Invalid, duplicate or oversized statement at row '.(count($rows) + 2));
 
                 return self::INVALID;
             }
-            $rows[$uuid] = [(int) $row[1], $row[3]];
+            $rows[$uuid] = [(int) $row[1], $row[3], $row[4] ?? null];
         }
         $calls = DB::table('call_records as c')->join('call_charges as p', 'p.call_record_id', '=', 'c.id')
             ->where('c.tenant_id', $tenant)->where('c.billing_account_id', $account)->where('p.billing_account_id', $account)
             ->where('c.direction', 'outbound')->where('c.started_at', '>=', $day)
             ->where('c.started_at', '<', $day->modify('+1 day'))->orderBy('c.id')
             ->select(['c.uuid', 'c.billable_seconds', 'c.trunk_id', 'p.currency', 'p.amount'])->cursor();
-        $missing = $different = $count = 0;
+        $missing = $different = $count = $costMismatches = 0;
         $groups = [];
         foreach ($calls as $call) {
             $uuid = strtolower($call->uuid);
@@ -74,9 +81,13 @@ final class ReconcileProvider extends Command
                 $missing++;
                 continue;
             }
-            [$seconds, $cost] = $rows[$uuid];
+            [$seconds, $cost, $expected] = $rows[$uuid];
             unset($rows[$uuid]);
-            if ($seconds !== (int) $call->billable_seconds || $call->currency !== $owner->currency) {
+            $costMismatch = $expected !== null && bccomp($cost, $expected, 6) !== 0;
+            if ($costMismatch) {
+                $costMismatches++;
+            }
+            if ($costMismatch || $seconds !== (int) $call->billable_seconds || $call->currency !== $owner->currency) {
                 $different++;
                 continue;
             }
@@ -86,6 +97,9 @@ final class ReconcileProvider extends Command
             $groups[$gateway] = [bcadd($buy, $cost, 6), bcadd($sell, $call->amount, 6)];
         }
         $this->line("matched=$count missing_provider=$missing missing_local=".count($rows)." mismatched=$different");
+        if ($checkCosts) {
+            $this->line("wholesale_mismatches=$costMismatches");
+        }
         if ($missing || $different || $rows || !$count) {
             return self::FAILURE;
         }
