@@ -76,7 +76,12 @@ def failure_checks(shadow, expected):
 def main():
     require(socket.gethostname() == 'cx-isolated' and os.geteuid() == 0)
     require(Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes())
-    require(Path('/root/lab/panel/previous-sequence').read_text().startswith('11 '))
+    panel = Path('/root/lab/panel')
+    source = (panel / 'from').read_text().strip()
+    sequence = {'b6f95da2ff94b1042da7e6474b03ebd041be8b6b': 11, 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841': 12}[source]
+    target = (panel / 'target').read_text().strip()
+    require((panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} '))
+    require(Path('/etc/nexvary/update-sequence').read_text().startswith(f'{sequence + 1} {target} '))
     php = r"""require 'vendor/autoload.php';
     $app = require 'bootstrap/app.php';
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
