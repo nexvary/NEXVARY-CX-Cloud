@@ -118,7 +118,7 @@ phone_fixture() {
     if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
         app=(docker exec -i -e CI_SIP_PASS_A "$QA_SIP_APP_CONTAINER")
     else
-        app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e CI_SIP_PASS_A app)
+        app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e NEXVARY_CDR_SECRET -e CI_SIP_PASS_A app)
     fi
     fixture "$1"
 }
