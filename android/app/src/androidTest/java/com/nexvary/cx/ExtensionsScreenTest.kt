@@ -105,11 +105,10 @@ class ExtensionsScreenTest {
             compose.runOnIdle { kotlinx.coroutines.runBlocking { model.refresh(checkNotNull(model.active)) } }
             compose.runOnIdle { assertEquals(6091, configuredPort) }
             compose.onNodeWithText("Calls").performClick()
-            compose.onNodeWithText("Internal").assertIsDisplayed()
+            compose.onNodeWithText("History").assertIsDisplayed()
             compose.onNodeWithText("Contacts").performClick()
             compose.onNodeWithText("Reception").assertIsDisplayed()
             compose.onNodeWithText("Keypad").performClick()
-            compose.onNodeWithText("External").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("+١٢٠٢٥٥٥٠١٢٣")
             compose.onNodeWithText("+12025550123").assertExists()
             compose.onNode(hasSetTextAction()).performTextReplacement("+12025550123,+12025550124")
