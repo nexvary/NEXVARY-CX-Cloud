@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+const PHONE_DIGITS = '58410001';
 $stage = $argv[1] ?? '';
 set_exception_handler(static function (Throwable $failure) use ($stage): never {
     fprintf(STDERR, "Outbound admission fixture failed at %s (%s).\n", $stage, $failure::class);
@@ -38,6 +39,7 @@ $table = RateTable::where('name', $name)->first();
 $extension = Extension::forTenant($tenant->id)->where('number', '1001')->sole();
 $routes = app(OutboundRouteProvisioningService::class);
 $switch = app(FreeSwitchService::class);
+$selected = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} selected");
 
 if ($stage === 'cleanup') {
     if ($account === null || $actor === null) {
@@ -67,6 +69,7 @@ if ($stage === 'prepare') {
     $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => $name, 'type' => 'prepaid',
         'balance' => '1.10', 'currency' => 'USD', 'rate_table_id' => $table->id, 'enabled' => true]);
     $extension->forceFill(['billing_account_id' => $account->id])->saveOrFail();
+    abort_unless($selected->update(['dial_pattern' => PHONE_DIGITS]) === 1, 500);
     OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")
         ->update(['dial_pattern' => '584[23]']);
 }
@@ -84,6 +87,44 @@ if (in_array($stage, ['prepare', 'raise-limit'], true)) {
     exit;
 }
 
+if ($stage === 'preview') {
+    // Exercise the actual phone routes in-process, then hand only the approved
+    // digits and synthetic trunk UUID back to the isolated SIPp process.
+    config(['nexvary.phone_tenant' => $tenant->id]);
+    $kernel = app(\Illuminate\Contracts\Http\Kernel::class);
+    $post = static function (string $path, array $body, ?string $token = null) use ($kernel) {
+        $request = Request::create('https://localhost/api/mobile/v1/phone/'.$path, 'POST', server: [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => $token ? 'Bearer '.$token : '',
+        ], content: json_encode($body, JSON_THROW_ON_ERROR));
+        $response = $kernel->handle($request);
+        abort_unless($response->getStatusCode() === 200, 500);
+
+        return $response;
+    };
+    $session = $post('login', ['number' => $extension->number, 'password' => getenv('CI_SIP_PASS_A')])->getData(true);
+    $token = $session['token'];
+    try {
+        abort_unless($session['realm'] === $domain && $session['id'] === $extension->id, 500);
+        $target = ['number' => '+'.PHONE_DIGITS, 'mode' => 'external', 'flexible' => true];
+        $route = $selected->sole();
+        $first = $post('preview', $target, $token);
+        $second = $post('preview', $target, $token);
+        $trace = $first->headers->get('X-Request-ID');
+        $confirmation = $second->headers->get('X-Request-ID');
+        $quote = $second->getData(true);
+        abort_unless(preg_match('/^[0-9a-f]{32}$/D', $trace) && preg_match('/^[0-9a-f]{32}$/D', $confirmation)
+            && $trace !== $confirmation && $first->getData(true) === $quote
+            && $quote['target'] === $target['number'] && $quote['dial'] === PHONE_DIGITS
+            && $quote['route'] === $route->id && $quote['id'] === $route->trunk_id
+            && $quote['label'] === $route->name && $quote['estimate'] === '0.600000 USD', 500);
+    } finally {
+        $post('logout', [], $token);
+    }
+    echo $quote['dial'].' '.$quote['id'].PHP_EOL;
+    exit;
+}
+
 $held = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id);
 $charged = DB::table('billing_ledger_entries')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)
     ->where('kind', 'call_debit');
@@ -91,17 +132,32 @@ if ($stage === 'retry-same') {
     $row = (clone $held)->whereNull('ended_at')->sole();
     $callback = Request::create('/webhooks/freeswitch/outbound-admission', 'POST', [
         'tenant' => $tenant->id, 'token' => OutboundAdmission::credential($tenant->id), 'call' => $row->call_uuid,
-        'realm' => $domain, 'extension' => '1001', 'destination' => '5841',
+        'realm' => $domain, 'extension' => '1001', 'destination' => PHONE_DIGITS,
     ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
     $response = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($callback);
     abort_unless($response->getStatusCode() === 200 && str_starts_with($response->getContent(), 'NX-ADMIT:')
         && $held->count() === 1 && (string) $row->reserved_amount === '0.600000', 500);
 } elseif ($stage === 'completed') {
     $expected = (int) ($argv[3] ?? 1);
-    $settled = (clone $held)->whereNotNull('hold_released_at')->where('destination', '5841')->pluck('call_uuid');
+    $settled = (clone $held)->whereNotNull('hold_released_at')->where('destination', PHONE_DIGITS)->pluck('call_uuid');
     abort_unless($settled->count() === $expected && $charged->count() === $expected
         && DB::table('call_records')->where('tenant_id', $tenant->id)->whereIn('uuid', $settled)->count() === $expected
         && !DB::table('call_records')->where('tenant_id', $other->id)->whereIn('uuid', $settled)->exists(), 500);
+    abort_unless($settled->containsStrict($argv[4] ?? null), 500);
+    $balance = '1.100000';
+    $gatewayId = $selected->sole()->trunk_id;
+    foreach ($settled as $uuid) {
+        $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $uuid)->sole();
+        $debit = (clone $charged)->where('call_uuid', $uuid)->sole();
+        // The fixture charges one cent per second with no fee or minimum.
+        $amount = bcmul((string) $cdr->billable_seconds, '0.01', 6);
+        abort_unless($cdr->rated && $cdr->direction === 'outbound' && $cdr->billable_seconds > 0
+            && $cdr->destination_number === PHONE_DIGITS && $cdr->trunk_id === $gatewayId
+            && $cdr->extension_id === $extension->id && $cdr->billing_account_id === $account->id
+            && $debit->currency === 'USD' && bccomp($debit->amount, '-'.$amount, 6) === 0, 500);
+        $balance = bcsub($balance, $amount, 6);
+    }
+    abort_unless(bccomp($account->fresh()->balance, $balance, 6) === 0, 500);
 } elseif ($stage === 'failed') {
     $failed = (clone $held)->where('destination', '5843')->whereNotNull('hold_released_at')->sole();
     $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $failed->call_uuid)->sole();

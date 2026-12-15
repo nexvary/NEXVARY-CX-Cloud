@@ -7,7 +7,7 @@ if [[ -z ${QA_SIP_FS_CONTAINER:-} ]]; then
     app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e NEXVARY_CDR_SECRET app)
 fi
 run=$(openssl rand -hex 6)
-fixture() { run_app_fixture scripts/qa-live-outbound-admission.php "$1" "$run" "${2:-}"; }
+fixture() { run_app_fixture scripts/qa-live-outbound-admission.php "$1" "$run" "${2:-}" "${3:-}"; }
 gateways() { run_app_fixture scripts/qa-live-gateway-freeze.php "$1" "$run"; }
 cleanup() {
     cleanup_calls
@@ -106,23 +106,44 @@ stage=destination
 call a 5842 5668 9712 403
 echo 'Outbound admission denied the blocked destination with SIP 403.'
 
+stage=phone-preview
+# Forward the ephemeral password by environment name only for login.
+review=$(
+    export CI_SIP_PASS_A
+    if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
+        app=(docker exec -i -e CI_SIP_PASS_A "$QA_SIP_APP_CONTAINER")
+    else
+        app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e CI_SIP_PASS_A app)
+    fi
+    fixture preview
+)
+[[ $review =~ ^([1-9][0-9]{6,14})[[:space:]]([a-f0-9-]{36})$ ]]
+approved=${BASH_REMATCH[1]}
+trunk=${BASH_REMATCH[2]}
+verify_review() {
+    [[ $(fs "uuid_getvar $1 nexvary_admitted_destination") == "$approved" ]]
+    [[ $(fs "uuid_getvar $1 nexvary_gateway_id") == "$trunk" ]]
+}
+echo 'Two phone API previews matched the expected route, gateway and first-minute tariff.'
+
 stage=simultaneous
-call a 5841 5670 9716 bridge
+call a "$approved" 5670 9716 bridge
 first_pid=$call_pid
-call a 5841 5672 9720 bridge
+call a "$approved" 5672 9720 bridge
 second_pid=$call_pid
 wait_for race_decided
 winner=5670
 if [[ -f "$test_dir/answered-5672" ]]; then winner=5672; fi
 wait_for find_caller "$winner"
 selected=$caller selected_gateway=$gateway
+verify_review "$selected"
 verify_media "$selected" "$selected_gateway" 'Admitted caller after concurrent attempts'
 fixture retry-same
 echo 'Concurrent attempts admitted one caller and rejected one; same-call retry preserved a single spending hold.'
 
 stage=spending-and-isolation
 fixture raise-limit
-call a 5841 5674 9724 403
+call a "$approved" 5674 9724 403
 call b 5841 5676 9728 bridge
 other_pid=$call_pid
 wait_for test -f "$test_dir/answered-5676"
@@ -143,7 +164,7 @@ if [[ -n ${QA_CDR_INTERRUPTION_DIR:-} ]]; then
     wait_for test -f "$QA_CDR_INTERRUPTION_DIR/interruption-observed"
     wait_for test -f "$QA_CDR_INTERRUPTION_DIR/retry-and-replay-observed"
 fi
-wait_for fixture completed 1
+wait_for fixture completed 1 "$selected"
 [[ $(fs "uuid_getvar $foreign bridge_uuid") == "$foreign_gateway" ]]
 verify_media "$foreign" "$foreign_gateway" 'Other tenant after admitted-call CDR recovery'
 echo 'Spending was denied with a free slot. The admitted call settled once after CDR delivery resumed.'
@@ -152,14 +173,16 @@ stage=unanswered-release
 call a 5843 5678 9732 486
 wait_for fixture failed
 stage=fresh-retry
-call a 5841 5680 9736 bridge
+call a "$approved" 5680 9736 bridge
 retry_pid=$call_pid
 wait_for test -f "$test_dir/answered-5680"
 wait_for find_caller 5680
+verify_review "$caller"
 verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$retry_pid"
-wait_for fixture completed 2
+wait_for fixture completed 2 "$caller"
 [[ $(fs "uuid_kill $foreign NORMAL_CLEARING") == +OK* ]]
 wait "$other_pid"
 echo 'The unanswered CDR released the hold without a debit; a fresh call carried RTP and settled once.'
+echo 'The reviewed digits and gateway matched both calls. Each call UUID reconciled to its CDR, exact debit and final balance.'
