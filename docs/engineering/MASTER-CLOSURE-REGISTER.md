@@ -47,7 +47,7 @@ Each row uses the module key below as the starting point for investigation. A re
 |Q5|Q|تسجيل دخول وخروج الوكلاء.|A - Per-membership login and logout with isolated mobile grant. Live state pending|Locate or complete implementation and run Q check|[MobileExtensionPairingTest](../../tests/Feature/MobileExtensionPairingTest.php)|PARTIAL|
 |Q6|Q|حالات الوكيل:|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q7|Q|دعم استراتيجيات توزيع المكالمات:|Endpoint evidence missing|Run Q device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
-|Q8|Q|تحديد أولوية الوكلاء ومستوياتهم.|Code located, acceptance trace incomplete|Exercise full Q path above|See Q index|IMPLEMENTED NOT VERIFIED|
+|Q8|Q|تحديد أولوية الوكلاء ومستوياتهم.|Tier-only PATCH tested with retained membership and status at 5051a9d. Live routing open|Exercise full Q path above|See Q index|IMPLEMENTED NOT VERIFIED|
 |Q9|Q|تحديد الحد الأقصى للمتصلين المنتظرين.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q10|Q|تحديد الحد الأقصى لمدة الانتظار.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q11|Q|الموسيقى أثناء الانتظار.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
@@ -237,8 +237,8 @@ Each row uses the module key below as the starting point for investigation. A re
 |B43|B|تثبيت نسخة التعريفة المستخدمة لكل مكالمة.|Reserved tariff survives repricing. Unreserved calls need tariff history|Exercise full B path above|[OutboundAdmissionTest](../../tests/Feature/OutboundAdmissionTest.php)|IMPLEMENTED NOT VERIFIED|
 |B44|B|سجل محاسبي غير قابل للتعديل المباشر.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B45|B|تنفيذ التصحيحات بقيود عكسية موثقة.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
-|B46|B|مطابقة استهلاك النظام مع سجلات مزود الخدمة.|A - Local supplier statement matched by account, UTC date, UUID and seconds. Duplicate, foreign, missing and mismatched statements rejected|Retain regression across both PHP versions|[CallRatingTest](../../tests/Feature/CallRatingTest.php)|VERIFIED|
-|B47|B|فصل تكلفة الشراء عن سعر البيع.|A - Local supplier statement matched by account, UTC date, UUID and seconds. Duplicate, foreign, missing and mismatched statements rejected|Retain regression across both PHP versions|[CallRatingTest](../../tests/Feature/CallRatingTest.php)|VERIFIED|
+|B46|B|مطابقة استهلاك النظام مع سجلات مزود الخدمة.|A - Local supplier statement matched by account, UTC date, UUID and seconds. Optional expected wholesale checked at aca5952. Duplicate, foreign, missing and mismatched statements rejected|Retain regression across both PHP versions|[CallRatingTest](../../tests/Feature/CallRatingTest.php)|VERIFIED|
+|B47|B|فصل تكلفة الشراء عن سعر البيع.|A - Local supplier statement matched by account, UTC date, UUID and seconds. Optional expected wholesale checked at aca5952. Duplicate, foreign, missing and mismatched statements rejected|Retain regression across both PHP versions|[CallRatingTest](../../tests/Feature/CallRatingTest.php)|VERIFIED|
 |B48|B|حساب الأرباح والهامش لكل بوابة وعميل.|C - Wholesale, gross and percentage by gateway and account. Multiple named gateways still need a combined fixture|Locate or complete implementation and run B check|[CallRatingTest](../../tests/Feature/CallRatingTest.php)|PARTIAL|
 |B49|B|إنشاء الفواتير الشهرية تلقائيًا.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B50|B|فواتير مفصلة ومختصرة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
@@ -286,7 +286,7 @@ Each row uses the module key below as the starting point for investigation. A re
 |X6|X|عرض التكلفة التقديرية عند توفر التعريفة.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
 |X7|X|عرض أسباب الفشل الحقيقية.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
 |X8|X|توفير Request ID للتشخيص.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Code located, acceptance trace incomplete|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
+|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Role revocation between preview and confirmation tested at f27e4ce. Device trace open|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
 |X10|X|إرسال SIP INVITE للوجهة المعتمدة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X11|X|الصوت في الاتجاهين.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X12|X|إنهاء المكالمة بصورة سليمة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|

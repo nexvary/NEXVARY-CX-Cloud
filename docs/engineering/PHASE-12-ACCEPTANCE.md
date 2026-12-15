@@ -515,3 +515,13 @@ All clauses above remain binding. [Current evidence and per-ID decisions](MASTER
 Verification is 26/323 (8.05%) and 26/318 (8.18%). The implementation floor counts distinct verified and implemented-only rows. The intake summary of 41 does not reconcile with 6 + 33, so use the individual IDs. No additional integration or field credit is inferred. The 20 newly verified IDs include existing paths with new or reviewed evidence.
 
 The 22 legacy items remain separate. CX01-003/004 and CX07-009/014 overlap G41–42 and G58–70. CX07-003/011/016 and CX13-003/008 overlap G14–29 and B27–33. CX02-001/004/007/008, CX13-005 and CX04-006 overlap X1–15 and G34. CX12-005/006/014–018 overlap G1–13 and G38–39. Distribution notices still require artifact review.
+
+## Continuous delivery from c45bd56 through f27e4ce
+
+|Scope|Revision and local evidence|Still required|
+|---|---|---|
+|B46–47|aca5952 adds an optional fifth CSV column `expected_wholesale` to `nexvary:billing:reconcile`. Supply an independent cost in the account currency for each call. A difference of 0.000001 blocks margin output. Legacy four-column statements still work. CallRatingTest and RatingEngineTest passed 19 cases.|Validate the supplier tariff source and reconcile actual authorized statements. The command does not derive expected cost.|
+|Q8|5051a9d preserves membership and availability on tier-only edits and rejects duplicate UUID spellings. CallQueueAssignmentTest passed seven cases.|Observe distribution across two agents and confirm failover.|
+|X9, G14–15, fax|f27e4ce fixes PostgreSQL 42703 on restricted fax. The owner key is extensions.user_id. Phone preview, fax and managed outbound share the role check. PhoneClientTest, FaxOutboxTest and OutboundAdmissionTest passed 32 cases including role removal before confirmation.|Trace a registered handset, managed dispatcher, gateway, two-way audio, teardown and settlement. The database error does not explain the historical HTTP 404.|
+
+The full local PHP 8.4.27 suite on isolated PostgreSQL 17 passed 736 tests with 10,652 assertions at f27e4ce. Four skipped cases need the CI concurrency fixture or managed FusionPBX gateway, inbound and outbound fixtures. Focused counts overlap the suite. No status promotion, production approval or capacity exercise. Design PR #33 remained at 0cc5f2b (1.0.0-rc.4). These server changes required no shared UI modification.
