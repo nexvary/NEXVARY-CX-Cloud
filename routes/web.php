@@ -75,6 +75,8 @@ Route::middleware(['installed'])->group(function () {
 // ── Authenticated application ─────────────────────────────────────────────
 Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
 
+    Route::post('/rtc/v1/identity-review', [\App\Http\Controllers\API\PhoneController::class, 'browserReview'])
+        ->middleware([RequireLocalPbx::class, 'throttle:30,1,cid-browser:']);
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
     Route::patch('/profile', [ProfileController::class, 'update'])->middleware('throttle:12,1,profile:')->name('profile.update');
     Route::patch('/profile/password', [ProfileController::class, 'changePassword'])

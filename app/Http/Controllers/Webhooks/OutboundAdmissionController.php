@@ -64,7 +64,23 @@ class OutboundAdmissionController
                 return response('NX-DENY:identity', 403);
             }
         }
-        $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination);
+        $ticket = $request->request->get('selection');
+        if ($ticket !== null) {
+            if (!is_string($ticket) || !isset($identity['number'], $routeId)) {
+                return response('NX-DENY:identity', 403);
+            }
+            try {
+                [$result, $identity['number']] = \App\Services\Identity\Review::admit($admission, $tenant, strtolower($uuid),
+                    $realm, $extension, $destination, $gateway, $routeId, $private, $ticket);
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Database\Eloquent\ModelNotFoundException) {
+                return response('NX-DENY:identity', 403);
+            }
+        } else {
+            if (isset($identity['number']) && \App\Services\Identity\Registry::read($tenant)['required']) {
+                return response('NX-DENY:identity', 403);
+            }
+            $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination);
+        }
         if (is_int($result)) {
             return response('NX-ADMIT:'.$result.(isset($identity['number']) ? ':'.$identity['number'] : ''), 200)->header('Content-Type', 'text/plain');
         }

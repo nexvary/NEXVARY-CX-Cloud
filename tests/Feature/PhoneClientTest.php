@@ -535,3 +535,45 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     ($this->login)($this->a);
     $this->getJson($endpoint)->assertJsonCount(0, 'calls');
 });
+
+it('refuses pending, substituted, replayed and revoked identity choices before billing', function () {
+    config(['nexvary.freeswitch.admission_url'=>'http://127.0.0.1',
+        'nexvary.freeswitch.cdr_secret'=>Str::random(32), 'nexvary.freeswitch.admission_secret'=>Str::random(32)]);
+    $org = $this->tenant;
+    $trunk = Trunk::create(['tenant_id'=>$org->id, 'provider'=>'telnyx', 'name'=>'Synthetic trunk',
+        'sip_host'=>'test.invalid', 'enabled'=>true, 'caller_id_number'=>'+12025550100'])->refresh();
+    $route = OutboundRoute::create(['tenant_id'=>$org->id, 'name'=>'Mobile', 'dial_pattern'=>'^2010[0-9]{8}$',
+        'enabled'=>true, 'trunk_id'=>$trunk->id]);
+    $org->update(['settings'=>['outbound_policy'=>['maximum_seconds'=>60,'reserve_spending'=>false],
+        'outbound_identity_v1'=>[$trunk->id=>['mode'=>'telnyx', 'binding'=>\App\Services\PBX\CallerPrivacy::binding($trunk),
+            'lines'=>[$this->a->id], 'routes'=>[$route->id]]]]]);
+    $admin = User::factory()->create();
+    $owner = User::factory()->create();
+    $change = fn ($action,$revision,$args) => \App\Services\Identity\Registry::change($org->id,
+        $action === 'verify' ? $owner->id : $admin->id, $action === 'verify',
+        ['operation'=>(string) Str::uuid(), 'revision'=>$revision, 'action'=>$action]+$args);
+    $change('add',0,['number'=>'+12025550123', 'label'=>'Synthetic', 'until'=>'+1 day', 'private'=>true,
+        'kind'=>'company','gateways'=>[$trunk->id], 'lines'=>[$this->a->id], 'routes'=>[$route->id]]);
+    $id = array_key_first(\App\Services\Identity\Registry::read($org->id)['pool']);
+    ($this->login)($this->a);
+    $request = ['mode'=>'external', 'flexible'=>true, 'number'=>'+201000000000','identity'=>$id];
+    $this->postJson("$this->url/preview", $request)->assertForbidden();
+    $change('verify',1,compact('id')+['reference'=>'test-only','until'=>'+1 day']);
+    $change('active',2,compact('id'));
+    $this->getJson("$this->url/identities")->assertOk()->assertJsonPath('items.0.id',$id);
+    $preview = fn () => $this->postJson("$this->url/preview", $request)->assertOk()->assertJsonPath('caller','+12025550123')->json('ticket');
+    $admit = fn ($token,$destination='201000000000') => \App\Services\Identity\Review::admit(
+        app(\App\Services\PBX\OutboundAdmission::class), $org->id,(string) Str::uuid(),$org->sipDomain(),'109',
+        $destination,$trunk->id,$route->id,false,$token);
+    $ticket = $preview();
+    expect(fn () => $admit($ticket,'201000000001'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($admit($ticket))->toBe([60,'+12025550123']);
+    expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $ticket = $preview();
+    $change('suspended',3,compact('id'));
+    expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(DB::table('caller_identity_decisions')->count())->toBe(1)
+        ->and(DB::table('outbound_call_reservations')->count())->toBe(1);
+    ($this->login)($this->b);
+    $this->getJson("$this->url/identities")->assertOk()->assertJsonCount(0,'items');
+});

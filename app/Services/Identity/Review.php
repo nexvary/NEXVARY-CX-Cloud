@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Services\Identity;
+
+use App\Models\CallFreeze;
+use App\Models\Extension;
+use App\Models\OutboundRoute;
+use App\Models\Tenant;
+use App\Models\Trunk;
+use App\Services\Billing\RatingEngine;
+use App\Services\PBX\CallerPrivacy;
+use App\Services\PBX\OutboundAdmission;
+use App\Services\PBX\PbxMode;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+
+final class Review
+{
+    public static function options(Tenant $tenant, Extension $line): array
+    {
+        $state = Registry::read($tenant->id);
+        $items = [];
+        foreach ($state['pool'] as $id => $item) {
+            if (Selector::state($item, time()) === 'active' && $item['tenant'] === $tenant->id
+                && ($item['scopes'][$line->id] ?? null) === $line->phoneScope()) {
+                $items[] = ['id'=>$id, 'label'=>$item['label'], 'number'=>$item['number'], 'kind'=>$item['kind']];
+            }
+        }
+
+        return ['items'=>$items, 'privacy'=>$state['privacy'], 'required'=>$state['required']];
+    }
+
+    public static function resolve(Tenant $tenant, Extension $line, Trunk $gateway, OutboundRoute $route,
+        string $destination, string $choice, bool $private): array
+    {
+        $state = Registry::read($tenant->id);
+        $policy = $tenant->settings[CallerPrivacy::KEY][$gateway->id] ?? null;
+        abort_unless(!PbxMode::fusionPbx() && $policy && isset($tenant->settings[OutboundAdmission::POLICY])
+            && strtolower((string) $gateway->provider) === 'telnyx' && filled(config('nexvary.freeswitch.cdr_secret'))
+            && Selector::number('+'.ltrim($destination, '+'))
+            && isset(CallerPrivacy::decision($tenant, $gateway, $route, $line, $destination, $private)['number']), 403);
+        $owner = $line->user_id ? $line->user()->where('tenant_id', $tenant->id)->where('active', true)->whereNull('deleted_at')->first() : null;
+        abort_if($line->user_id && !$owner, 403);
+        $context = ['platform'=>'local', 'tenant'=>$tenant->id, 'organization'=>$tenant->id, 'extension'=>$line->id,
+            'group'=>$owner?->group_id, 'user'=>$owner?->id, 'route'=>$route->id, 'gateway'=>$gateway->id,
+            'binding'=>CallerPrivacy::binding($gateway), 'destination'=>$destination, 'privacy'=>$state['privacy']];
+        try {
+            $selected = Selector::choose($state['pool'], $state['rules'], $context, $choice, $private, time());
+        } catch (\DomainException $e) {
+            abort(403, $e->getMessage());
+        }
+        abort_unless(($state['pool'][$selected['id']]['scopes'][$line->id] ?? null) === $line->phoneScope(), 403);
+
+        return $selected + ['revision'=>$state['revision'], 'binding'=>$context['binding']];
+    }
+
+    public static function issue(Tenant $tenant, Extension $line, Trunk $gateway, OutboundRoute $route,
+        string $destination, string $choice, bool $private, array $quote, ?string $session): array
+    {
+        $selected = self::resolve($tenant, $line, $gateway, $route, $destination, $choice, $private);
+        $token = bin2hex(random_bytes(16));
+        $payload = [$tenant->id, $line->id, $gateway->id, $route->id, ltrim($destination, '+'), $private,
+            $choice, $selected, $quote['target'], $quote['estimate'] ?? null, $session, $tenant->access_generation];
+        abort_unless(Cache::put('cid:'.hash('sha256', $token), Crypt::encrypt($payload), 45), 503);
+
+        return ['identity'=>$selected['id'], 'caller'=>$selected['number'], 'provider'=>'Telnyx',
+            'extension'=>$line->number, 'ticket'=>$token, 'revision'=>$selected['revision'], 'rule'=>$selected['rule']];
+    }
+
+    /** Called under the same tenant lock and transaction as the existing spending hold. */
+    public static function admit(OutboundAdmission $admission, string $tenant, string $uuid, string $realm,
+        string $extension, string $destination, string $gateway, string $route, bool $private, string $token): array
+    {
+        return DB::transaction(function () use ($admission, $tenant, $uuid, $realm, $extension, $destination, $gateway, $route, $private, $token) {
+            $org = Tenant::whereKey($tenant)->where('status', 'active')->lockForUpdate()->firstOrFail();
+            $key = hash('sha256', $token);
+            $raw = Cache::get('cid:'.$key);
+            abort_unless(is_string($raw) && preg_match('/^[a-f0-9]{32}$/D', $token), 403);
+            $payload = Crypt::decrypt($raw);
+            [$t,$id,$g,$r,$digits,$privacy,$choice,$reviewed,$target,$price,$session,$generation] = $payload;
+            abort_unless([$t,$g,$r,$digits,$privacy,$generation] === [$tenant,$gateway,$route,ltrim($destination, '+'),$private,$org->access_generation]
+                && $realm === $org->sipDomain(), 403);
+            $line = Extension::forTenant($tenant)->whereNull('deleted_at')->where('number', $extension)->lockForUpdate()->findOrFail($id);
+            if ($session !== null) {
+                $auth = Cache::get($session);
+                abort_unless(($auth['line'] ?? null) === $id && ($auth['expires'] ?? 0) > now()->timestamp
+                    && hash_equals($auth['binding'], \App\Http\Controllers\API\PhoneController::lineBinding($line)), 403);
+            } else {
+                abort_unless($line->user_id, 403);
+            }
+            abort_if(CallFreeze::active()->where('tenant_id', $tenant)->where(fn ($q) => $q->where('scope','tenant')
+                ->orWhere('trunk_id', $gateway))->exists(), 403);
+            $trunk = Trunk::forTenant($tenant)->whereNull('deleted_at')->lockForUpdate()->findOrFail($gateway);
+            $path = OutboundRoute::forTenant($tenant)->lockForUpdate()->findOrFail($route);
+            $selected = self::resolve($org, $line, $trunk, $path, $destination, $choice, $private);
+            abort_unless($selected === $reviewed && app(RatingEngine::class)->firstMinute($line, $target) === $price, 403);
+            $decisions = DB::table('caller_identity_decisions')->where('tenant_id', $tenant);
+            $trace = substr($key, 0, 32);
+            abort_if($decisions->where(fn ($q) => $q->where('call_id', $uuid)->orWhere('correlation', $trace))->exists()
+                || DB::table('outbound_call_reservations')->where('tenant_id',$tenant)->where('call_uuid',$uuid)->exists(), 403);
+            $result = $admission->admit($tenant, $uuid, $realm, $extension, $destination);
+            if (is_int($result)) {
+                DB::table('caller_identity_decisions')->insert(['tenant_id'=>$tenant, 'call_id'=>$uuid, 'gateway'=>$gateway,
+                    'route'=>$route, 'line'=>$id, 'identity'=>$selected['id'], 'rule'=>$selected['rule'], 'requested'=>$choice,
+                    'privacy'=>$private, 'revision'=>$selected['revision'], 'correlation'=>$trace, 'created_at'=>now()]);
+            }
+
+            return [$result, $selected['number']];
+        });
+    }
+}
