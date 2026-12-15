@@ -46,6 +46,7 @@ class ExtensionsScreenTest {
         val previews = mutableListOf<com.nexvary.cx.phone.Target>()
         val invites = mutableListOf<Pair<String, ReviewedLine?>>()
         val api = object : PhoneApi {
+            override suspend fun calls(auth: String, page: Int) = com.nexvary.cx.phone.CallPage(emptyList(), false)
             override suspend fun login(login: Login): Grant {
                 check(login.number in setOf("109", "110"))
                 return Grant("line" + login.number, "a".repeat(64), "synthetic.pbx",
@@ -105,7 +106,9 @@ class ExtensionsScreenTest {
             compose.runOnIdle { assertEquals(6091, configuredPort) }
             compose.onNodeWithText("Calls").performClick()
             compose.onNodeWithText("Internal").assertIsDisplayed()
+            compose.onNodeWithText("Contacts").performClick()
             compose.onNodeWithText("Reception").assertIsDisplayed()
+            compose.onNodeWithText("Keypad").performClick()
             compose.onNodeWithText("External").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("+١٢٠٢٥٥٥٠١٢٣")
             compose.onNodeWithText("+12025550123").assertExists()
