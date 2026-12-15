@@ -569,3 +569,5 @@ Design `engineering/debian-installer` at `0cc5f2b665674cd1d7d92a9b48f250b927da72
 ### Managed web fixtures at bd1f4d3
 
 All three unmodified tests passed separately against disposable PostgreSQL 17 databases, FusionPBX schema 53c822d, the native CX broker and isolated FreeSWITCH 1.10.11. ManagedFusionPbxGatewayLiveTest passed 432 assertions including Digest registration with a synthetic registrar. ManagedFusionPbxInboundLiveTest passed 31 assertions including tenant CDR isolation. ManagedFusionPbxOutboundLiveTest passed seven assertions including publishing two routes. A loopback XML adapter projected the gateway rows for Sofia and a socket acceptor replaced systemd activation. Native vendor XML generation, optional A-leg capture, external calls and production readiness remain open.
+
+The [disposable managed web lab](../../scripts/managed-web-lab/README.md) repeated all 470 assertions against 4e7bdb5 and 7965299. The PHP 8.3 CI job on Phase 12 pushes invokes the isolated Debian PHP 8.4 lab separately. Ordinary Pest runs continue to skip the three privileged fixtures outside the lab. Check the dedicated step before reporting a pass.

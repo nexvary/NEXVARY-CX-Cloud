@@ -154,6 +154,11 @@ jobs:
           FREESWITCH_HOST: ""
           FREESWITCH_CONF_DIR: ${{ runner.temp }}/nexvary-freeswitch-config
 
+      - name: Exercise managed FusionPBX gateway, inbound and outbound fixtures
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pbx-core-production-12' && matrix.php == '8.3'
+        timeout-minutes: 12
+        run: bash scripts/managed-web-lab/run.sh
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
