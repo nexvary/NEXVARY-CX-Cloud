@@ -149,7 +149,33 @@ class FreeSwitchCdrController extends Controller
         $mos = filter_var((string) ($audio?->mos ?? ''), FILTER_VALIDATE_FLOAT,
             ['options' => ['min_range' => 1, 'max_range' => 5]]);
 
+        // SIP display headers never confer access. Match authenticated A-leg
+        // credentials and the actual tenant-bound recipient independently.
+        $origin = null;
+        $recipient = null;
+        if (!$managed && !$externalFax) {
+            $auth = rawurldecode((string) $vars->sip_auth_username);
+            if (rawurldecode((string) $vars->sip_auth_realm) === $tenant->sipDomain()
+                && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $auth)) {
+                $origin = Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('number', $auth)->first();
+            }
+            if ($direction !== 'outbound' && $extension && $destination === $extensionNumber) {
+                $recipient = Extension::forTenant($tenant->id)->whereNull('deleted_at')->find($extension->id);
+            }
+        }
+        $flags = array_map(static fn ($v) => strtolower(trim(rawurldecode((string) $v))), [
+            $vars->sip_privacy, $vars->sip_h_Privacy, $vars->{'sip_h_X-Nexvary-Privacy'},
+            $vars->privacy_hide_number, $vars->privacy_hide_name, $vars->nexvary_private_attempt,
+            $profile?->privacy_hide_number, $profile?->privacy_hide_name,
+        ]);
+        $masked = array_diff($flags, ['', 'none', 'false', '0']) !== []
+            || preg_match('/anonymous|private|withheld|restricted|unknown|unavailable|مخفي|مجهول/iu', $name.' '.$caller)
+            || preg_match('/anonymous|restricted/i', rawurldecode((string) $vars->sip_from_user));
+
         $record = [
+            'phone_origin' => $origin?->phoneScope(),
+            'phone_recipient' => $recipient?->phoneScope(),
+            'phone_private' => (bool) $masked,
             'id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
             'uuid' => strtolower($uuid),

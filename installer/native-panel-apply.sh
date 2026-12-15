@@ -45,6 +45,7 @@ for file in "$old"/*.php; do
 done
 reason=unreviewed_migration
 declare -A reviewed=(
+  [2026_12_15_200000_scope_phone_cdr.php]=82a29cc0353a499260e3b11cf738888933a98594b7e7fb9f743edfac437d7855
   [2026_12_15_030000_add_fax_source_digest.php]=66ff7a7a1cb26d4a85efb4e1587d419c5d5b18e215ce829ab182366a13fbd11d
   [2026_12_15_050000_schedule_billing_rate_versions.php]=150160d1d2975808a3a177d87374f8e6583d6a41dcaf990a8b0571cba8f1a858
   [2026_12_15_000001_queue_wrap_up.php]=17ec15ee23ac56785d44d57113333c7b859332970800a775b3b469cbee68ba0e

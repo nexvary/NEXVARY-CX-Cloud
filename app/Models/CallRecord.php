@@ -11,7 +11,7 @@ class CallRecord extends Model
 {
     use HasFactory, HasUuids, BelongsToTenant;
 
-    protected $hidden = ['recording_path'];
+    protected $hidden = ['recording_path', 'phone_origin', 'phone_recipient', 'phone_private'];
 
     protected $fillable = [
         'tenant_id', 'uuid', 'caller_id_number', 'caller_id_name', 'destination_number', 'direction',
@@ -24,6 +24,7 @@ class CallRecord extends Model
     {
         return [
             'duration_seconds' => 'integer',
+            'phone_private' => 'boolean',
             'billable_seconds' => 'integer',
             'started_at'       => 'datetime',
             'answered_at'      => 'datetime',

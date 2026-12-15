@@ -113,15 +113,16 @@ echo 'Outbound admission denied the blocked destination with SIP 403.'
 
 stage=phone-preview
 # Forward the ephemeral password by environment name only for login.
-review=$(
+phone_fixture() {
     export CI_SIP_PASS_A
     if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
         app=(docker exec -i -e CI_SIP_PASS_A "$QA_SIP_APP_CONTAINER")
     else
         app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e CI_SIP_PASS_A app)
     fi
-    fixture preview
-)
+    fixture "$1"
+}
+review=$(phone_fixture preview)
 [[ $review =~ ^([1-9][0-9]{6,14})[[:space:]]([a-f0-9-]{36})$ ]]
 approved=${BASH_REMATCH[1]}
 trunk=${BASH_REMATCH[2]}
@@ -224,6 +225,8 @@ verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$retry_pid"
 wait_for fixture completed 3 "$caller"
+stage=phone-history
+phone_fixture history
 stage=wire-identity
 wait "$final_peer"
 awk '

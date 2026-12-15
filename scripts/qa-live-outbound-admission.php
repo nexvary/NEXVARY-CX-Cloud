@@ -108,7 +108,16 @@ if (in_array($stage, ['approved', 'unsupported', 'unauthorized', 'conflict'], tr
     exit;
 }
 
-if ($stage === 'preview') {
+if (in_array($stage, ['preview', 'history'], true)) {
+    if ($stage === 'preview') {
+        $checks = \App\Services\PBX\AdmissionReadiness::inspect($tenant->id, $switch);
+        foreach ($checks as $name => $ready) {
+            if (!$ready) {
+                fprintf(STDERR, "Not ready: %s\n", $name);
+                exit(1);
+            }
+        }
+    }
     // Exercise the actual phone routes in-process, then hand only the approved
     // digits and synthetic trunk UUID back to the isolated SIPp process.
     config(['nexvary.phone_tenant' => $tenant->id]);
@@ -127,6 +136,17 @@ if ($stage === 'preview') {
     $token = $session['token'];
     try {
         abort_unless($session['realm'] === $domain && $session['id'] === $extension->id, 500);
+        if ($stage === 'history') {
+            $response = $kernel->handle(Request::create('https://localhost/api/mobile/v1/phone/calls', 'GET',
+                server: ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token]));
+            abort_unless($response->getStatusCode() === 200, 500);
+            $calls = collect($response->getData(true)['calls']);
+            $answered = $calls->where('number', PHONE_DIGITS)->where('status', 'answered')->where('outgoing', true);
+            abort_unless($answered->count() === 3 && $answered->pluck('id')->unique()->count() === 3, 500);
+            $post('logout', [], $token);
+            echo 'PASS authenticated history contains all three distinct settled calls.'.PHP_EOL;
+            exit;
+        }
         $target = ['number' => '+'.PHONE_DIGITS, 'mode' => 'external', 'flexible' => true];
         $route = $selected->sole();
         $first = $post('preview', $target, $token);

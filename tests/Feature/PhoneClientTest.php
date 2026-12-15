@@ -496,3 +496,42 @@ it('requires switch readiness and activates admission once before authorizing pr
         \Illuminate\Support\Facades\File::deleteDirectory($dir);
     }
 });
+
+it('projects authenticated CDRs once per participant and never exposes withheld peers', function () {
+    config(['nexvary.freeswitch.cdr_secret' => 'synthetic-cdr']);
+    $post = function ($from, $to, $private, $cause, $auth = '') {
+        $uuid = (string) Str::uuid();
+        $start = time() - 30;
+        $end = $start + 20;
+        $xml = "<cdr><variables><uuid>$uuid</uuid><direction>inbound</direction><domain_name>synthetic.pbx</domain_name>"
+            ."<nexvary_tenant_id>{$this->tenant->id}</nexvary_tenant_id><start_epoch>$start</start_epoch><end_epoch>$end</end_epoch>"
+            ."<caller_id_number>$from</caller_id_number><caller_id_name>Protected Name</caller_id_name><destination_number>$to</destination_number>"
+            ."<sip_auth_username>$auth</sip_auth_username><sip_auth_realm>synthetic.pbx</sip_auth_realm><sip_h_Privacy>$private</sip_h_Privacy>"
+            ."<duration>20</duration><billsec>0</billsec><hangup_cause>$cause</hangup_cause></variables></cdr>";
+        for ($i = 0; $i < 2; $i++) {
+            $this->call('POST', route('webhooks.freeswitch.cdr'), [], [], [], [
+                'CONTENT_TYPE' => 'text/xml', 'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('nexvary:synthetic-cdr'),
+            ], $xml)->assertOk();
+        }
+    };
+    $post('109', '110', '', 'NO_ANSWER', '109');
+    $post('+12025550100', '110', 'id', 'CALL_REJECTED');
+    $post('+12025550101', '109', '', 'NO_ANSWER');
+    $endpoint = "$this->url/calls";
+    $this->getJson($endpoint)->assertUnauthorized();
+    ($this->login)($this->a);
+    $this->getJson($endpoint)->assertOk()->assertJsonCount(2, 'calls')->assertJsonFragment(['number' => '110', 'outgoing' => true])
+        ->assertJsonFragment(['number' => '+12025550101'])->assertJsonMissingPath('calls.0.tenant_id');
+    ($this->login)($this->b);
+    $this->getJson($endpoint)->assertOk()->assertJsonCount(2, 'calls')
+        ->assertJsonFragment(['number' => '109', 'status' => 'missed'])
+        ->assertJsonFragment(['number' => null, 'status' => 'failed'])
+        ->assertDontSee('12025550100')->assertDontSee('12025550101')->assertDontSee('Protected Name');
+    ($this->login)($this->c);
+    $this->getJson($endpoint)->assertJsonCount(0, 'calls');
+    $this->a->update(['sip_password' => hash('sha256', $this->password.'new')]);
+    $this->a->update(['user_id' => User::factory()->create(['tenant_id' => $this->tenant->id])->id]);
+    $this->a->update(['sip_password' => hash('sha256', $this->password)]);
+    ($this->login)($this->a);
+    $this->getJson($endpoint)->assertJsonCount(0, 'calls');
+});

@@ -122,9 +122,51 @@ final class PhoneController
     {
         // Assigned users keep history across password changes. On shared lines
         // the only available boundary is rotation of the SIP credential.
-        $owner = $line->user_id ? 'user:'.$line->user_id : 'shared:'.$line->sip_password;
+        return $line->phoneScope();
+    }
 
-        return hash_hmac('sha256', 'inbox:'.$line->tenant_id.'|'.$line->id.'|'.$line->number.'|'.$owner, config('app.key'));
+    public function calls(Request $request): JsonResponse
+    {
+        [$tenant, $me] = $this->identity($request);
+        $request->validate(['page' => 'sometimes|integer|min:1|max:10000']);
+        $scope = $me->phoneScope();
+        $rows = \App\Models\CallRecord::forTenant($tenant->id)->whereNotNull('ended_at')
+            ->where(function ($q) use ($me, $scope) {
+                $q->where('phone_origin', $scope)->orWhere('phone_recipient', $scope);
+                // Legacy CDRs have no privacy or owner snapshot. Only use the
+                // stable extension ID after its last change, never a number join.
+                if ($me->updated_at) {
+                    $q->orWhere(fn ($old) => $old->whereNull('phone_private')
+                        ->where('extension_id', $me->id)->where('started_at', '>=', $me->updated_at));
+                }
+            })->orderByDesc('started_at')->orderByDesc('id')->simplePaginate(50, [
+                'id', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
+                'phone_origin', 'phone_recipient', 'phone_private', 'caller_id_number', 'caller_id_name',
+                'destination_number', 'hangup_cause',
+            ]);
+        $items = [];
+        foreach ($rows as $row) {
+            $out = $row->phone_origin === $scope || ($row->phone_private === null && $row->direction === 'outbound');
+            $internal = $row->direction === 'internal' || ($row->phone_origin && $row->phone_recipient);
+            $number = $out ? $row->destination_number : $row->caller_id_number;
+            $pattern = $internal ? '/^[0-9]{1,20}$/D' : '/^\+?[1-9][0-9]{6,14}$/D';
+            if ((!$out && $row->phone_private !== false) || !preg_match($pattern, (string) $number)) {
+                $number = null;
+            }
+            $cause = in_array($row->hangup_cause, ['NORMAL_CLEARING', 'NO_ANSWER', 'USER_BUSY', 'CALL_REJECTED',
+                'ORIGINATOR_CANCEL', 'NO_USER_RESPONSE', 'USER_NOT_REGISTERED', 'NORMAL_TEMPORARY_FAILURE',
+                'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'RECOVERY_ON_TIMER_EXPIRE', 'ALLOTTED_TIMEOUT',
+                'NETWORK_OUT_OF_ORDER', 'GATEWAY_DOWN', 'INVALID_GATEWAY'], true) ? $row->hangup_cause : null;
+            $status = $row->answered_at ? 'answered' : (!$out && in_array($cause, [
+                'NO_ANSWER', 'NO_USER_RESPONSE', 'ORIGINATOR_CANCEL', 'NORMAL_CLEARING', 'USER_BUSY',
+            ], true) ? 'missed' : 'failed');
+            $items[] = ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
+                'number' => $number, 'name' => $number && !$out && !$internal ? $row->caller_id_name : null,
+                'status' => $status, 'cause' => $cause, 'time' => $row->started_at->timestamp,
+                'duration' => $row->duration_seconds, 'talk' => $row->billable_seconds];
+        }
+
+        return $this->reply(['calls' => $items, 'more' => $rows->hasMorePages()]);
     }
 
     private function identity(Request $request): array

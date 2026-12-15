@@ -36,6 +36,13 @@ class Extension extends Model
         ];
     }
 
+    public function phoneScope(): string
+    {
+        $owner = $this->user_id ? 'user:'.$this->user_id : 'shared:'.$this->sip_password;
+
+        return hash_hmac('sha256', 'inbox:'.$this->tenant_id.'|'.$this->id.'|'.$this->number.'|'.$owner, config('app.key'));
+    }
+
     public function tenant(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Tenant::class);
