@@ -33,6 +33,7 @@ abort_unless(preg_match('/\A[0-9a-f]{12}\z/', $run), 422);
 $tenant = Tenant::where('slug', 'ci-tenant-a')->sole();
 $other = Tenant::where('slug', 'ci-tenant-b')->sole();
 $domain = $tenant->sipDomain();
+$reviewEmail = "synthetic-cid-review-{$run}@example.test";
 $actor = User::where('email', "synthetic-gateway-freeze-{$run}@example.test")->where('tenant_id', $tenant->id)->first();
 if ($stage !== 'cleanup') {
     abort_unless($actor, 409);
@@ -49,6 +50,8 @@ if ($stage === 'cleanup') {
     if ($account === null || $actor === null) {
         exit;
     }
+    User::where('tenant_id', $tenant->id)->where('email', $reviewEmail)
+        ->where('active', false)->where('name', 'Synthetic CID reviewer')->delete();
     $fixture = Cache::pull('qa-cid:'.$run);
     if ($fixture) {
         Cache::forget($fixture['session']);
@@ -150,7 +153,10 @@ if (in_array($stage, ['preview', 'history', 'selection'], true)) {
             $gateway = \App\Models\Trunk::forTenant($tenant->id)->findOrFail($path->trunk_id);
             abort_unless($gateway->sip_host === '127.0.0.1' && !Registry::revisions($tenant->id)->exists(), 409);
             $gateway->forceFill(['preset_key'=>'telnyx'])->saveOrFail();
-            $reviewer = (string) Str::uuid(); // Independent synthetic actor for this registry-level fixture.
+            // audit_logs.user_id references users. Never borrow an existing user.
+            $reviewer = User::create(['tenant_id'=>$tenant->id,'email'=>$reviewEmail,
+                'name'=>'Synthetic CID reviewer','active'=>false,
+                'password'=>\Illuminate\Support\Facades\Hash::make(Str::random(40))])->id;
             $operations = array_map(fn () => (string) Str::uuid(),range(0,3));
             $write = fn ($n,$action,$args) => Registry::change($tenant->id,$n===1?$reviewer:$actor->id,$n===1,
                 ['operation'=>$operations[$n],'revision'=>$n,'action'=>$action]+$args);

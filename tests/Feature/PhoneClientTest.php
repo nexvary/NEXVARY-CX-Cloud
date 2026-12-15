@@ -590,6 +590,26 @@ it('restricts identity management to tenant admins and requires MFA before mutat
     expect(DB::table('caller_identity_revisions')->count())->toBe(0);
 });
 
+it('commits an authenticated privacy policy once and rejects reuse of the second factor', function () {
+    $otp = new \PragmaRX\Google2FA\Google2FA();
+    $secret = $otp->generateSecretKey(32);
+    $password = Str::random(32);
+    $admin = User::factory()->create(['tenant_id'=>$this->tenant->id, 'mfa_enabled'=>true,
+        'password'=>\Illuminate\Support\Facades\Hash::make($password)]);
+    $admin->forceFill(['mfa_secret'=>\Illuminate\Support\Facades\Crypt::encryptString($secret)])->saveOrFail();
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $payload = ['organization'=>$this->tenant->id,'operation'=>(string) Str::uuid(),
+        'action'=>'policy','privacy'=>'optional','required'=>false,'confirmed'=>true,'revision'=>0,
+        'code'=>$otp->getCurrentOtp($secret),'current_password'=>$password];
+    $this->actingAs($admin)->postJson(route('cid.change'),$payload)->assertOk()->assertJsonPath('revision',1);
+    $this->postJson(route('cid.change'),$payload)->assertOk()->assertJsonPath('revision',1);
+    $payload['operation'] = (string) Str::uuid();
+    $payload['revision'] = 1;
+    $this->postJson(route('cid.change'),$payload)->assertConflict();
+    expect(\App\Services\Identity\Registry::read($this->tenant->id)['privacy'])->toBe('optional')
+        ->and(DB::table('caller_identity_revisions')->count())->toBe(1);
+});
+
 it('reads a single active carrier inventory record without following redirects or accepting raw headers',function () {
     $endpoint='https://api.telnyx.com/v2/phone_numbers/123';
     \Illuminate\Support\Facades\Http::preventStrayRequests();
