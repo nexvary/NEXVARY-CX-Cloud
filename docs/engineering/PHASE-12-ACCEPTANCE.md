@@ -544,3 +544,9 @@ Design `engineering/debian-installer` at `0cc5f2b665674cd1d7d92a9b48f250b927da72
 - **i18n and tokens** passed isolated strict TypeScript, Vite production build and Chromium checks on the CX stack. Arabic search normalized marks, kashida and two digit sets. English normalized case. Both directions and dark/light preference values reached the DOM. The test rejects a different Design revision. It does not apply global CSS or alter product dependencies.
 - **admin, auth-ui, forms, icons, tables and ui** declare React 19 peers. Retain existing CX components and licensed artwork. Treat visual parity, fonts and redistribution notices separately.
 - **charts** also depends on Recharts 3. **inertia** depends on core 3 and admin. Retain the current integrations until separate compatibility tests cover charts, navigation and forms. No peer override, second React renderer or SIP behavior change.
+
+### Queue restart follow-up
+
+[Docker run 49475184843](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49475184843) at f27e4ce failed awaiting the first recovered tenant A agent after switch restart. The queue tiers and caller entry checks had passed. The evidence does not identify the selected SIP contact. [Run 49475769208](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49475769208) later passed with the original fixture. Use the existing Sofia contact check for both recovered synthetic agents to rule out stale endpoint selection. Keep the original answer deadline, tenant, media and CDR assertions. A passing rerun alone cannot establish the earlier cause.
+
+[Cloud CI at c6c5fe9](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49476115549) passed 739 tests with 10,670 assertions on each of PHP 8.3 and 8.5. Three managed fixtures skipped. The release decision stays unchanged.
