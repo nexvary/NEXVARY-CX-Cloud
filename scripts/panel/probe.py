@@ -8,10 +8,10 @@ target = (panel / 'target').read_text().strip()
 marker = Path('/etc/nexvary/installed_revision')
 before = marker.read_text()
 app = Path('/var/www/nexvary-cx')
-upgrade_eleven = (panel / 'previous-sequence').is_file()
+signed_source = (panel / 'previous-sequence').is_file()
 sequence_file = Path('/etc/nexvary/update-sequence')
 original_env = (app / '.env').read_bytes()
-if not upgrade_eleven:
+if not signed_source:
     # Baseline installation uses a private APT list directory. Populate the guest's
     # standard signed Debian indexes for the explicitly authorized package addition.
     subprocess.run(['apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2',
@@ -34,13 +34,14 @@ else:
 assert 'prepare-update' in props(request('/settings/operations')[2])['managedOperations']
 
 
-if upgrade_eleven:
+if signed_source:
     previous = (panel / 'previous-sequence').read_text()
-    assert previous.startswith('11 ' + before.strip() + ' ')
+    source_sequence = 12 if before.strip() == 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841' else 11
+    assert previous.startswith(str(source_sequence) + ' ' + before.strip() + ' ')
     with sequence_file.open('x') as stream:
         sequence_file.chmod(0o600)
         stream.write(previous)
-    expected_sequence = '12 ' + target + ' ' + (panel / 'assets/release.manifest').read_text().split('archive_sha256=')[1]
+    expected_sequence = str(source_sequence + 1) + ' ' + target + ' ' + (panel / 'assets/release.manifest').read_text().split('archive_sha256=')[1]
 
 
 class LabAssets(http.server.SimpleHTTPRequestHandler):
@@ -106,7 +107,7 @@ def operation(action, tag=None, expected='completed'):
                         ):
                             events.append(line)
                             print(line, flush=True)
-                if expected == 'failed' and upgrade_eleven:
+                if expected == 'failed' and signed_source:
                     assert events == ['panel_conflict=billing_rate_versions_duplicate_relation',
                                       'panel_failure stage=migrate reason=migration_failed',
                                       'panel_rollback=verified'], 'Missing collision or verified rollback evidence'
@@ -145,32 +146,33 @@ print('PASS rejected modified archive without activation')
 start_panel = time.monotonic()
 assert operation('prepare-update', tag)['prepared'] == tag
 assert marker.read_text() == before
-if upgrade_eleven:
+if signed_source:
     assert sequence_file.read_text() == previous
-apply_tag = tag if upgrade_eleven else None
+apply_tag = tag if signed_source else None
 print('PASS authenticated owner prepared verified application archive')
-if (panel / 'from').is_file():
+# The collision fixture targets billing DDL introduced in 12, already present on 12.
+if (panel / 'from').is_file() and (not signed_source or source_sequence == 11):
     assert retention('conflict') == snapshot
     assert operation('update', apply_tag, expected='failed')['prepared'] == tag
     assert marker.read_text() == before and (app / '.env').read_bytes() == original_env
     assert not Path('/etc/nexvary/panel-pending').exists()
     assert (app / 'storage').stat().st_ino == storage and property_value('MainPID', 'freeswitch.service') == fs
-    if upgrade_eleven:
+    if signed_source:
         assert sequence_file.read_text() == expected_sequence
     assert retention('clear-conflict') == snapshot
     print('PASS injected migration collision recovered original code, environment and storage')
 start_apply = time.monotonic()
 assert not operation('update', apply_tag)['prepared']
-if upgrade_eleven:
+if signed_source:
     assert sequence_file.read_text() == expected_sequence
-    print('PASS sequence 11 to 12, preserved admission for identical retry')
+    print('PASS sequence', source_sequence, 'to', source_sequence + 1, 'and exact admitted digest')
 print('panel_elapsed_seconds', int(time.monotonic() - start_panel), 'apply_with_totp_seconds', int(time.monotonic() - start_apply))
 if (panel / 'from').is_file():
     assert props(request('/settings/operations')[2])['update']['channel'] == 'development'
     assert retention('check') == snapshot
     print('PASS tenant, 109/110, offline gateway, NAT/TLS, route, CDR, MFA, SMTP, fax, device token, balance, tariff, invoice, queue and synthetic storage WAVs preserved')
 assert marker.read_text().strip() == target
-if upgrade_eleven:
+if signed_source:
     assert (app / '.env').read_bytes() == original_env
     assert not Path('/etc/nexvary/panel-fax-target').exists()
 else:
