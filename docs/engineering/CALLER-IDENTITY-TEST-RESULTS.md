@@ -34,3 +34,8 @@ Base 633878440a4621c8fce2b0d1ed100ef451556749. [Draft and final-head checks](htt
 See [acceptance register](CALLER-IDENTITY-ACCEPTANCE.md) for outstanding checks, including paired-device regression and provider presentation.
 
 The outbound admission and spending reservations step passed at 5ed0720. The selective gateway freeze step also passed. The remaining Docker run was stopped after those checks. This is scoped loopback verification only. The subsequent admin query fix does not change dialplan, selection, rating, or SIPp fixture code.
+
+
+## CX13-CID-B qualification follow-up
+
+56 selector and 42 CID-B checks passed. Debug JVM tests passed 13/13, emulator 4/4, browser 4/4, migration guard and 5 interruption scenarios passed. [4165f61 CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49658615258) passed 764 with 3 skips on each PHP version. Earlier ca230bd failed logout and revocation tests. [Intermediate Docker](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49656941233) failed waiting for the reset call and was stopped. The lab now waits for the original attempt with an upper bound. [Final checks](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/12/checks) determine status. [Rendered UI evidence](cid-evidence/) uses synthetic data. No field observations.

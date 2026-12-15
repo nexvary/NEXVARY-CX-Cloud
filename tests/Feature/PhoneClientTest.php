@@ -586,6 +586,15 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
         ->assertJsonPath('decisions.data.0.identity',$id)
         ->assertJsonPath('decisions.data.0.actual',null)
         ->assertJsonCount(1,'decisions.data');
+    $call = DB::table('caller_identity_decisions')->where('tenant_id',$org->id)->value('call_id');
+    \App\Services\Identity\Inspector::observe($org->id,$call,"sip:403\r\nAuthorization: blocked");
+    $this->getJson(route('cid.index',['sip'=>403]))->assertOk()->assertJsonCount(0,'decisions.data');
+    \App\Services\Identity\Inspector::observe($org->id,$call,'sip%3A403');
+    $this->getJson(route('cid.index',['sip'=>403]))->assertOk()->assertJsonPath('decisions.data.0.sip.code',403);
+    expect(fn () => \App\Services\Identity\Inspector::lab($this->other->tenant_id,$call,'invalid'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => \App\Services\Identity\Inspector::lab($org->id,$call,'Authorization: blocked'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $change('revoke',4,compact('id'));
     expect(fn () => $change('verify',5,['id'=>$id]+['until'=>'+1 day','reference'=>'test-only']))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);

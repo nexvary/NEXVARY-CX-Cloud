@@ -29,3 +29,8 @@ Handle 401 by authenticating again, 403 by stopping, 409 by refreshing state, 42
 Platform is local. Organization maps to tenant. User, group and department come from an active line owner. Queue is a reserved predicate without an authoritative source. Country matching covers reviewed EG mobile ranges only. Managed compatibility retains its existing admission path. Dynamic choices require native mode. A rule restore copies rules only. Deployment rollback and active-call continuity need separate lab evidence.
 
 Design references reviewed 2026-12-15 include [outbound options](https://support.portsip.com/portsip-communications-solution/portsip-pbx-administration-guide/7-trunk-management/handle-outbound-calls-through-sip-trunk) and [trunk configuration](https://support.portsip.com/portsip-communications-solution/portsip-pbx-administration-guide/7-trunk-management/configuring-sip-trunk). No third-party PBX code is required. [SIP](https://www.rfc-editor.org/rfc/rfc3261.html), [privacy](https://www.rfc-editor.org/rfc/rfc3323.html) and [trusted asserted identity](https://www.rfc-editor.org/rfc/rfc3325.html) govern separate concerns. No [Identity signing](https://www.rfc-editor.org/rfc/rfc8224.html) or [PASSporT issuance](https://www.rfc-editor.org/rfc/rfc8225.html) is implemented.
+
+
+## CX13-CID-B qualification follow-up
+
+The current browser path reopens the saved login and checks roles, permissions, password, MFA and generation. [International metadata](CARRIER-ADAPTER-ARCHITECTURE.md) and tenant-scoped active memberships extend destination selection. See [SIP Inspector](SIP-INSPECTOR-ARCHITECTURE.md) for new query parameters and limits.

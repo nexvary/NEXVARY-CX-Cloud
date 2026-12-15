@@ -50,7 +50,12 @@ final class IdentityController
     {
         $org = $this->organization($request);
         $id = $org->id;
-        $request->validate(['page'=>'sometimes|integer|min:1|max:10000']);
+        $filter = $request->validate(['page'=>'sometimes|integer|min:1|max:10000',
+            'day'=>'nullable|date_format:Y-m-d','call_id'=>'nullable|uuid','gateway'=>'nullable|uuid',
+            'identity'=>'nullable|uuid','line'=>'nullable|uuid','privacy'=>'nullable|boolean',
+            'provider'=>'nullable|string|max:64','result'=>'nullable|in:pending,answered,failed',
+            'sip'=>'nullable|integer|min:100|max:699']);
+        unset($filter['page']);
         $state = Registry::read($id);
         unset($state['operationDigest'],$state['revoked']);
         $state['pool'] = array_values(array_map(static function ($item) {
@@ -67,9 +72,10 @@ final class IdentityController
             'groups'=>\App\Models\TenantUserGroup::where('tenant_id',$id)->get(['id','name']),
             'paths'=>OutboundRoute::forTenant($id)->get(['id','name','trunk_id','enabled']),
             'audit'=>Registry::revisions($id)->orderByDesc('revision')->simplePaginate(25,['revision','action','created_at','actor']),
-            'decisions'=>DB::table('caller_identity_decisions as d')->where('d.tenant_id',$id)
-                ->leftJoin('call_records as c', fn ($join) => $join->on('c.tenant_id','=','d.tenant_id')->on('c.uuid','=',DB::raw('CAST(d.call_id AS TEXT)')))
-                ->orderByDesc('d.created_at')->orderByDesc('d.call_id')->simplePaginate(25, ['d.*','c.trunk_id as actual','c.ended_at'])];
+            'profiles'=>\App\Services\Identity\Carrier::PROFILES,
+            'denials'=>DB::table('audit_logs')->where('tenant_id',$id)->where('action','caller.identity.denied')
+                ->orderByDesc('created_at')->limit(25)->get(['model_id','created_at']),
+            'decisions'=>\App\Services\Identity\Inspector::decisions($id,$filter)];
         if ($request->expectsJson()) {
             return response()->json($data)->header('Cache-Control', 'private, no-store');
         }
@@ -121,6 +127,9 @@ final class IdentityController
         }
         $revision = DB::transaction(function () use ($org, $actor, $data, $routes) {
             $tenant = Tenant::whereKey($org->id)->lockForUpdate()->firstOrFail();
+            if ($data['action']==='policy' && ($data['required'] || $data['privacy']==='required' || !empty($data['line_privacy']))) {
+                abort_unless(isset($tenant->settings[OutboundAdmission::POLICY]),409);
+            }
             $revision = Registry::change($org->id, $actor->id, $actor->isSystemOwner(), $data);
             if ($data['action'] === 'active') {
                 abort_unless(isset($tenant->settings[OutboundAdmission::POLICY]), 409);

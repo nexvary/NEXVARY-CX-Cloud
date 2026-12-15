@@ -45,8 +45,14 @@ class OutboundAdmissionController
             if (!$org) {
                 return response('NX-DENY:identity', 403);
             }
-            if (($dispatch || !$request->request->has('gateway')) && !empty(\App\Services\Identity\Registry::read($tenant)['revoked'])) {
-                return response('NX-DENY:identity', 403);
+            $deny = function (string $reason = 'identity') use ($tenant,$uuid,$request) {
+                \App\Services\Identity\Inspector::audit($tenant,strtolower($uuid),$reason,$request->request->get('privacy') === '1');
+                return response('NX-DENY:'.$reason,403)->header('Content-Type','text/plain');
+            };
+            $rules = \App\Services\Identity\Registry::read($tenant);
+            if (($dispatch || !$request->request->has('gateway')) && (!empty($rules['revoked']) || !empty($rules['required'])
+                || $rules['privacy'] === 'required' || !empty($rules['linePrivacy']))) {
+                return $deny();
             }
             if ($dispatch) {
                 return response($managed->plan($tenant, strtolower($uuid), $realm, $extension, $destination))
@@ -58,34 +64,34 @@ class OutboundAdmissionController
             if ($gateway !== null || $private) {
                 $routeId = $request->request->get('route');
                 if (!is_string($gateway) || !Str::isUuid($gateway) || !is_string($routeId) || !Str::isUuid($routeId)) {
-                    return response('NX-DENY:identity', 403);
+                    return $deny();
                 }
                 $company = \App\Models\Tenant::where('status', 'active')->find($tenant);
                 $trunk = \App\Models\Trunk::forTenant($tenant)->whereNull('deleted_at')->find($gateway);
                 $route = \App\Models\OutboundRoute::forTenant($tenant)->find($routeId);
                 $line = \App\Models\Extension::forTenant($tenant)->whereNull('deleted_at')->where('number', $extension)->first();
                 if (!$company || !$trunk || !$route || !$line) {
-                    return response('NX-DENY:identity', 403);
+                    return $deny();
                 }
                 $identity = \App\Services\PBX\CallerPrivacy::decision($company, $trunk, $route, $line, $destination, $private);
                 if (isset($identity['error'])) {
-                    return response('NX-DENY:identity', 403);
+                    return $deny();
                 }
             }
             $ticket = $request->request->get('selection');
             if ($ticket !== null) {
                 if (!is_string($ticket) || !isset($identity['number'], $routeId)) {
-                    return response('NX-DENY:identity', 403);
+                    return $deny();
                 }
                 try {
                     [$result, $identity['number']] = \App\Services\Identity\Review::admit($admission, $tenant, strtolower($uuid),
                         $realm, $extension, $destination, $gateway, $routeId, $private, $ticket);
                 } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Database\Eloquent\ModelNotFoundException) {
-                    return response('NX-DENY:identity', 403);
+                    return $deny();
                 }
             } else {
                 if (isset($identity['number']) && !\App\Services\Identity\Review::permitsGatewayDefault($tenant,$line,$private)) {
-                    return response('NX-DENY:identity', 403);
+                    return $deny();
                 }
                 $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination);
             }
@@ -94,7 +100,7 @@ class OutboundAdmissionController
             }
 
             if (in_array($result, ['destination', 'concurrency', 'spending'], true)) {
-                return response('NX-DENY:'.$result, 403)->header('Content-Type', 'text/plain');
+                return $deny($result);
             }
 
             return response('NX-UNAVAILABLE', 403)->header('Content-Type', 'text/plain');

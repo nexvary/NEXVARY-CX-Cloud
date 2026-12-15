@@ -21,3 +21,8 @@ Independent identifiers. Existing Phase 12 rows and production gates remain open
 | CID-015 | Release | Draft only | Phase gates, security review and separate owner approval |
 
 See [test scope](CALLER-IDENTITY-TEST-RESULTS.md), [security](CALLER-IDENTITY-SECURITY.md) and [carrier evidence](CALLER-IDENTITY-PROVIDER-MATRIX.md).
+
+
+## CX13-CID-B qualification follow-up
+
+The [B acceptance matrix](CALLER-IDENTITY-CX13-CID-B.md) adds CID-B01 through CID-B13 without renumbering earlier requirements. Partial rows stay open.

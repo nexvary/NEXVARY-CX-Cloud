@@ -1,0 +1,9 @@
+# NEXVARY SIP Inspector
+
+[IdentityController](../../app/Http/Controllers/PBX/IdentityController.php) requires local PBX administration. GET /pbx/v1/identities supports day, line, identity, gateway, call_id, provider, result, privacy, sip and page. All joins include tenant. Results are paginated by 25. The latest 25 denial references are separate from the filtered decisions. Destination shows the last three digits. No trace export or upload HTTP route is granted.
+
+[Inspector](../../app/Services/Identity/Inspector.php) accepts the normalized numeric last-bridge status only from the authenticated [FreeSWITCH XML CDR](../../app/Http/Controllers/Webhooks/FreeSwitchCdrController.php) for a selected outbound attempt. Response cache holds at most 250 rows per tenant for up to 24 hours. Cache failure cannot reverse a settlement. A response does not establish provider identity acceptance. Unknown causes are withheld. The gateway label is current configuration. Call UUID and revision identify the original decision.
+
+Existing caller-leg packet count and FreeSWITCH MOS estimate, answer, end, duration, rated flag and billable seconds are sourced from call_records. Missing jitter, RTT, loss, codec, PDD and provider cost remain unknown. No synthesized MOS or SIP responses.
+
+The [SIPp harness](../../scripts/qa-live-outbound-admission.sh) selects the second controlled bridge after validating three INVITEs, PAI and privacy. Only observed timestamp, direction and allowlisted method or code can reach the lab CLI. The [fixture](../../scripts/qa-live-outbound-admission.php) checks the specific call UUID and company decision. Lab mode holds at most 24 messages for one call per tenant for five minutes. A missing capture stays empty. No permanent packet capture, raw header storage or inferred ladder. ESL channel state and XML CDR cannot reconstruct packet order. A protected, tenant-correlated HEP feed would need separate review before live use.

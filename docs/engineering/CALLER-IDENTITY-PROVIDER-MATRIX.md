@@ -23,3 +23,8 @@ Only the Telnyx profile can resolve new grants. Its number policy prioritizes PP
 Twilio requires a project number or verified E.164 identity. VoIP.ms documents verified third-party numbers. Vonage documents PAI before From and geographical constraints. DIDWW requires trunk permission for verified numbers. Flowroute CNAM storage (up to 15 characters) gives no recipient display guarantee. A Sinch switch for CLI does not establish verification behavior. No sufficient SIP-specific evidence was obtained for Bandwidth, Wavix or QuestBlue. Do not infer trunk features from programmable voice APIs.
 
 Before enabling a new adapter, record the current carrier policy, account authorization, header precedence, restrictions, denial mapping and synthetic bridge tests. With separate owner authorization compare provider records and actual recipient display on each supported route.
+
+
+## CX13-CID-B qualification follow-up
+
+See the [new adapter review](CARRIER-ADAPTER-ARCHITECTURE.md) for updated trunk references, account restrictions, deny-by-default profiles, license and country resolution.

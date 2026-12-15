@@ -32,3 +32,8 @@ Evidence refers to the revisions in the [requirement register](FEATURE-PARITY.md
 ## CX13-CID development record (2026-12-15)
 
 Both clients review a selected identity through PhoneController. Web supplies administration, rule simulation and audit. Android supports review and suspension under trunk management scope. Android debug evidence covers the picker and suspension with test services. WebRTC and device carrier parity are unqualified.
+
+
+## CX13-CID-B qualification follow-up
+
+Web administration includes permanent number withdrawal and the SIP Inspector. Android has scoped suspension and a [privacy selector](engineering/cid-evidence/privacy-selector.png). Debug only, package identity and signing unchanged.

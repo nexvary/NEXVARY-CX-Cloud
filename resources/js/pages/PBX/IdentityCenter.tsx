@@ -8,13 +8,14 @@ type Item={imported?:boolean;id:string;label:string;number:string;kind:string;st
 type Site={id:string;name:string;provider?:string;preset_key?:string;enabled:boolean;trunk_id?:string};
 type Rule={id:string;conditions:Record<string,string>;priority:number;identity:string;enabled:boolean};
 type Log={revision:number;actor:string;action:string;created_at:string};
-type Decision={call_id:string;identity:string;requested:string;gateway:string;rule?:string;correlation:string;privacy:boolean;actual?:string;ended_at?:string};
-type Page<T>={data:T[];current_page:number;next_page_url?:string};
-interface Props {groups:Site[];linePrivacy:Record<string,string>;organization:string;name:string;revision:number;pool:Item[];lines:{id:string;number:string}[];gateways:Site[];
+type Decision={ladder?:{time:string;out:boolean;message:string}[];line:string;destination?:string;provider?:string;sip?:{code:number;observed:number};started_at?:string;answered_at?:string;
+    duration_seconds?:number;billable_seconds?:number;rated?:boolean;caller_leg_media_packets?:number;caller_leg_mos?:string;hangup_cause?:string;call_id:string;identity:string;requested:string;gateway:string;rule?:string;correlation:string;privacy:boolean;actual?:string;ended_at?:string};
+type Page<T>={prev_page_url?:string;data:T[];current_page:number;next_page_url?:string};
+interface Props {profiles?:Record<string,{enabled?:boolean;identity?:string;display?:string}>;denials?:{model_id:string;created_at:string}[];groups:Site[];linePrivacy:Record<string,string>;organization:string;name:string;revision:number;pool:Item[];lines:{id:string;number:string}[];gateways:Site[];
     paths:Site[];rules:Rule[];owner:boolean;privacy:string;required:boolean;audit:Page<Log>;decisions:Page<Decision>}
 const url='/pbx/v1/identities';
-const names=['Overview','Caller ID pool','Verification','Rules','Assignments','Organization','Gateways','Privacy','Providers','Diagnostics','Audit','Settings'];
-const arabic=['نظرة عامة','أرقام الاتصال','التحقق','القواعد','تعيين الامتدادات','المؤسسة','البوابات','الخصوصية','المزودون','التشخيص','التدقيق','الإعدادات'];
+const names=['Overview','Caller ID pool','Verification','Rules','Assignments','Organization','Gateways','Privacy','Providers','SIP Inspector','Audit','Settings'];
+const arabic=['نظرة عامة','أرقام الاتصال','التحقق','القواعد','تعيين الامتدادات','المؤسسة','البوابات','الخصوصية','المزودون','تحليل SIP','التدقيق','الإعدادات'];
 const words:Record<string,string>={agent:'وكيل متاح',queue:'عضوية طابور نشطة',ring:'مجموعة رنين',countryGroup:'مجموعة دول',revoked:'ملغى نهائيًا',revoke:'إلغاء اعتماد الرقم نهائيًا',company:'الشركة',extension:'الامتداد',alternate:'إضافي',default:'افتراضي',route:'المسار',optional:'اختيارية',required:'إلزامية',disabled:'معطّل',active:'نشط',pending:'قيد التحقق',verified:'موثّق',suspended:'موقوف',rejected:'رفض المزود',expired:'منتهي',verify:'تحقق',rule:'قاعدة',restore:'استعادة',policy:'سياسة',add:'إضافة',toggle:'تبديل'};
 export default function IdentityCenter(p:Props){
     const ar=usePage().props.locale==='ar';
@@ -29,6 +30,13 @@ export default function IdentityCenter(p:Props){
     const item=(id:string)=>p.pool.find(x=>x.id===id)?.label??word(id);
     const gate=(id:string)=>p.gateways.find(x=>x.id===id)?.name??id;
     const rows=p.pool.filter(x=>[x.label,x.number,word(x.state)].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+    function filter(e:FormEvent<HTMLFormElement>){
+        e.preventDefault();
+        const values:Record<string,string>={};
+        new FormData(e.currentTarget).forEach((v,k)=>{if(typeof v==='string' && v.trim())values[k]=v.trim()});
+        router.get(url,values,{preserveState:true,preserveScroll:true});
+    }
+    const unknown=t('غير متاح','Unavailable');
     const card='nx-card p-4 space-y-3 min-w-0 break-words';
     const primary='nx-btn-primary';
     const secondary='nx-btn-secondary';
@@ -78,8 +86,8 @@ export default function IdentityCenter(p:Props){
                 {p.lines.map(x=><option key={x.id} value={x.id}>{x.number}</option>)}</select></label>
         <p>{t('يبقى إخفاء الرقم مقيدًا بالوجهات والخطوط المعتمدة. العرض الفعلي يحدده المزود.','Privacy remains subject to line and destination restrictions. Recipient display depends on the carrier.')}</p>
         <button className={primary}>{t('مراجعة السياسة','Review policy')}</button></form>;
-    const pager=(page:Page<unknown>)=><div className="flex gap-3">{page.current_page>1&&<Link preserveState href={url+'?page='+(page.current_page-1)}>{t('السابق','Previous')}</Link>}
-        {page.next_page_url&&<Link preserveState href={url+'?page='+(page.current_page+1)}>{t('التالي','Next')}</Link>}</div>;
+    const pager=(page:Page<unknown>)=><div className="flex gap-3">{page.current_page>1&&<Link preserveState href={page.prev_page_url??url}>{t('السابق','Previous')}</Link>}
+        {page.next_page_url&&<Link preserveState href={page.next_page_url}>{t('التالي','Next')}</Link>}</div>;
     return <AppLayout title={title}><main dir={ar?'rtl':'ltr'} className="p-4 md:p-8 space-y-4" data-cid>
         <div className="flex gap-3 items-center"><ProductIcon name="gateway" size={36}/><div><h1 className="text-2xl font-bold">{title}</h1><p>{p.name} · {t('المراجعة','Revision')} {p.revision}</p></div></div>
         <nav className="flex flex-wrap gap-2">{(ar?arabic:names).map((label,i)=><button className={tab===i?primary:secondary} key={i} data-cid-tab={i} aria-pressed={tab===i} onClick={()=>{tabTo(i);notify('')}}>{label}</button>)}</nav>
@@ -109,6 +117,7 @@ export default function IdentityCenter(p:Props){
             {choose('routes',t('المسارات','Routes'),pathOptions,true)}{choose('lines',t('الخطوط','Lines'),lineOptions,true)}{until}
             <label><input name="private" type="checkbox"/> {t('السماح بطلب الخصوصية','Allow privacy requests')}</label>
             <button className={primary}>{t('تسجيل','Register')}</button></form>}
+        {tab===3&&<p>{t('قواعد دولية · استخدم رمز الدولة مثل EG أو مجموعة GCC أو EEA. شروط الطابور والوكيل تتطلب عضوية متاحة مؤكدة من الخادم.','International rules · use a region such as EG or a group such as GCC or EEA. Queue and agent conditions require available server membership.')}</p>}
         {tab===3&&<div className="grid gap-3 lg:grid-cols-2">
             <form className={card} onSubmit={e=>submit(e,'rule')}>{choose('id',t('الهوية','Identity'),identityOptions)}
                 {choose('scope',t('شرط','Condition'),['prefix','extension','route','gateway','user','group','tenant','department','agent','queue','ring','countryGroup','country'].map(x=>[x,word(x)]))}
@@ -121,11 +130,44 @@ export default function IdentityCenter(p:Props){
             {p.rules.map(r=><div className={card} key={r.id}>{r.priority} · {item(r.identity)} · {JSON.stringify(r.conditions)} {change('toggle',r.id,r.enabled?t('تعطيل','Disable'):t('تفعيل','Enable'))}</div>)}</div>}
         {[5,7].includes(tab)&&policy}
         {tab===6&&<section className={card}>{p.gateways.map(g=><p key={g.id}>{g.name} · {g.preset_key||g.provider} · {g.enabled?t('مفعّل','Enabled'):word('disabled')}</p>)}<Link className={secondary} href="/pbx/sip-center">{t('إدارة سياسات البوابة','Manage gateway policies')}</Link></section>}
-        {tab===8&&<section className={card}><p>Telnyx · {t('مقيّد، اختبار ميداني مطلوب','Restricted, field verification required')}</p><p>Twilio · VoIP.ms · Vonage · Bandwidth · DIDWW · Flowroute · Wavix · QuestBlue · Sinch · Generic SIP</p><p>{t('الاختيار الديناميكي غير مؤهل لهؤلاء المزودين.','Dynamic selection is not qualified for these providers.')}</p></section>}
-        {tab===9&&<section className="space-y-3">{!p.decisions.data.length&&empty}{p.decisions.data.map(d=><article className={card} key={d.call_id}>
-            <b>{t('المطلوب ← المصرح به','Requested → authorized')} · {item(d.requested)} → {item(d.identity)}</b><p>{gate(d.gateway)} · {word(d.privacy?'required':'disabled')} · {t('قُبلت','Admitted')}</p>
-            <p>UUID · {d.call_id} · ID · {d.correlation}</p><p>{t('القاعدة','Rule')} · {d.rule??'—'} · CDR · {d.ended_at?gate(d.actual??''):t('معلق','Pending')}</p>
-            <p>{t('لا يتوفر تتبع موثوق لإثبات هوية الإرسال أو نتيجة المزود أو شاشة المستقبل.','No trusted trace of transmitted identity, provider outcome or recipient display.')}</p></article>)}{pager(p.decisions)}</section>}
+        {tab===8&&<section className={card}>
+            <h3>{t('تأهيل المزودين','Carrier qualification')}</h3>
+            <p>{t('لا يوجد اعتماد ميداني. يقتصر طلب الخصوصية على المحمول المصري المصرح به.','No field qualification. Privacy requests restricted to approved Egyptian mobile destinations.')}</p>
+            {Object.entries(p.profiles??{}).map(([name,profile])=><div className="flex flex-wrap gap-3 border-b py-2" key={name}>
+                <strong>{name}</strong><span>{profile.identity??profile.display??unknown}</span>
+                <span>{profile.enabled?t('اختيار مقيّد','Restricted selection'):t('الاختيار معطّل','Selection disabled')}</span></div>)}
+        </section>}
+        {tab===9&&<section className="space-y-3">
+            <h3 className="font-bold">{t('مركز تحليل وتشخيص اتصالات SIP','NEXVARY SIP Inspector')}</h3>
+            <p>{p.name} · {t('القرارات المقبولة. العرض لدى المستقبل غير متحقق.','Admitted decisions. Recipient presentation unverified.')}</p>
+            <form className="grid gap-2 sm:grid-cols-3" onSubmit={filter}>
+                {Object.entries({day:t('التاريخ','Date'),call_id:'UUID',provider:t('المزود','Provider'),sip:t('رمز SIP','SIP code')}).map(([key,label])=>
+                    <label key={key}>{label}<input name={key} className="nx-input w-full" type={key==='day'?'date':'text'} /></label>)}
+                {([['line',t('الخط','Line'),lineOptions],['gateway',t('البوابة','Gateway'),p.gateways.map(g=>[g.id,g.name])],
+                    ['identity',t('الهوية','Identity'),identityOptions],['privacy',t('الخصوصية','Privacy'),[['1',t('خاص','Private')],['0',t('عادي','Normal')]]],
+                    ['result',t('النتيجة','Result'),[['answered',t('رد','Answered')],['failed',t('دون رد','Unanswered')],['pending',t('معلق','Pending')]]]] as [string,string,string[][]][]).map(([key,label,list])=>
+                    <label key={key}>{label}<select name={key} className="nx-input w-full"><option value="">{t('الكل','All')}</option>{list.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>)}
+                <button className={primary}>{t('تصفية','Filter')}</button>
+            </form>
+            {!p.decisions.data.length&&empty}{p.decisions.data.map(d=><article className={card} key={d.call_id}>
+                <b>{t('المطلوب ← المصرح به','Requested → authorized')} · {item(d.requested)} → {item(d.identity)}</b>
+                <p>{p.lines.find(l=>l.id===d.line)?.number??unknown} · {d.destination??unknown} · {gate(d.gateway)} · {d.provider??unknown}</p>
+                <p>{d.privacy?t('طلب الخصوصية مسموح بالسياسة','Privacy requested and allowed by policy'):t('اتصال عادي','Normal call')} · {t('العرض غير متحقق','Display unverified')}</p>
+                <p dir="ltr">UUID · {d.call_id} · ID · {d.correlation}</p>
+                <p>{t('القاعدة','Rule')} · {d.rule??'—'} · CDR · {d.ended_at?gate(d.actual??''):t('معلق','Pending')}</p>
+                <p>{t('بدء / رد / انتهاء','Start / answer / end')} · {d.started_at??'—'} / {d.answered_at??'—'} / {d.ended_at??'—'}</p>
+                <p>SIP · {d.sip?.code??unknown} · {d.hangup_cause??unknown} · {t('التسعير','Rating')} · {d.rated?t('تم','Rated'):unknown}</p>
+                <p>{t('مدة المكالمة / الثواني المفوترة','Duration / billable seconds')} · {d.duration_seconds??'—'} / {d.billable_seconds??'—'}</p>
+                <h4>{t('جودة الاتصال · طرف المتصل','Call quality · caller leg')}</h4>
+                <p>RTP · {d.caller_leg_media_packets??unknown} · MOS ({t('تقدير FreeSWITCH','FreeSWITCH estimate')}) · {d.caller_leg_mos??unknown}</p>
+                {d.ladder?.length?<table className="w-full text-sm" dir="ltr"><caption>{t('تتبع مختبر SIPp','SIPp lab capture')}</caption>
+                    <thead><tr><th>Time</th><th>FreeSWITCH</th><th>SIPp</th></tr></thead>
+                    <tbody>{d.ladder.map((event,n)=><tr key={n}><td>{event.time}</td><td colSpan={2} className="text-center">{event.out?event.message+' ⟶':'⟵ '+event.message}</td></tr>)}</tbody>
+                </table>:<p>{t('لا تتوفر رسائل SIP موثقة لهذا الحوار.','No verified SIP messages for this dialog.')}</p>}
+            </article>)}{pager(p.decisions)}
+            <h4>{t('آخر حالات الرفض · خارج التصفية','Recent denials · unfiltered')}</h4>
+            {p.denials?.map(d=><p key={d.model_id+d.created_at}>{d.created_at} · {d.model_id}</p>)}
+        </section>}
         {tab===10&&<section className={card}>{!p.audit.data.length&&empty}{p.audit.data.map(a=><p key={a.revision}>{a.revision} · {word(a.action)} · {a.created_at} · {a.actor}
             <button className={secondary} onClick={()=>open({action:'restore',version:a.revision})}>{t('استعادة القواعد فقط','Restore rules only')}</button></p>)}{pager(p.audit)}</section>}
         {tab===11&&<section className={card}><p>{t('يلزم تحقق متعدد العوامل لكل تغيير. صلاحية المراجعة 45 ثانية.','Changes require MFA. Reviews expire after 45 seconds.')}</p><Link href="/settings/mfa/enroll">{t('إعداد المصادقة','Set up MFA')}</Link></section>}

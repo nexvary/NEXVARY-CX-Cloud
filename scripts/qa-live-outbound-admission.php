@@ -46,6 +46,15 @@ $routes = app(OutboundRouteProvisioningService::class);
 $switch = app(FreeSwitchService::class);
 $selected = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} selected");
 
+if ($stage === 'ladder') {
+    $decision = DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)->sole();
+    abort_unless($decision->privacy && $decision->requested === 'company' && $decision->call_id === ($argv[4] ?? null),409);
+    \App\Services\Identity\Inspector::lab($tenant->id,$decision->call_id,$argv[3]);
+    abort_unless(\App\Services\Identity\Inspector::decisions($tenant->id,[])->first()->ladder !== [],409);
+    echo "PASS SIPp timeline linked to selected call.\n";
+    exit;
+}
+
 if ($stage === 'cleanup') {
     if ($account === null || $actor === null) {
         exit;

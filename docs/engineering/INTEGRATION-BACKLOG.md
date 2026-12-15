@@ -47,3 +47,8 @@ External provider, physical device and release acceptance require their applicab
 ## CX13-CID development record (2026-12-15)
 
 Keep Phase 12 gates open. Track queue and country context, field CLIR evidence, managed regression, browser session revocation, active-call rollback, wholesale reconciliation and trusted SIP events under [CID acceptance](CALLER-IDENTITY-ACCEPTANCE.md). No approval for external calls.
+
+
+## CX13-CID-B qualification follow-up
+
+Track the remaining [B gates](CALLER-IDENTITY-CX13-CID-B.md), especially multi-session races, transfer and callback authority, provider CDRs, field consent and active-call deployment recovery.

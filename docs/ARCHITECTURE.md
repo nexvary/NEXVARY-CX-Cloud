@@ -162,3 +162,8 @@ For a legacy ownership inventory, run `php artisan nexvary:pbx:inventory-legacy-
 ## CX13-CID development record (2026-12-15)
 
 The identity registry binds encrypted tenant revisions to reviewed outbound choices. Existing FreeSWITCH admission revalidates the choice and tariff, then links the single spending hold to a decision and the existing CDR. See [architecture and API](engineering/CALLER-IDENTITY-ARCHITECTURE.md).
+
+
+## CX13-CID-B qualification follow-up
+
+Web review now verifies the persisted login at admission. Caller identity remains inside the existing hold and settlement path. See [CID-B](engineering/CALLER-IDENTITY-CX13-CID-B.md).

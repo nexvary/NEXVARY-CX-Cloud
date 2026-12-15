@@ -23,3 +23,8 @@ For revocation use Suspend in the web center or authorized Android gateway manag
 من مركز SIP راجع قبول المكالمات والبوابة والمسار والامتدادات والفوترة. افتح مركز إدارة هوية المتصل واختر المؤسسة، ثم أضف رقمًا مفوضًا وحدد انتهاء التفويض ونطاقه. يحتاج الرقم إلى مراجعة مستقلة قبل التفعيل. استخدم كلمة المرور ورمز تحقق جديدًا لكل تغيير.
 
 اختبر القاعدة بالمحاكاة أولًا. قبل الاتصال راجع الهوية والوجهة والبوابة والتكلفة. إذا رُفض طلب الإخفاء فتوقف وراجع سياسة البوابة وصلاحية الامتداد والوجهة. لا تعاود الاتصال برقم ظاهر تلقائيًا. راجع معرّف المكالمة في التشخيص وقارنه بسجلها. لا تؤكد الإخفاء إلا بدليل من جهة الاستقبال.
+
+
+## CX13-CID-B qualification follow-up
+
+Choose Suspend for pool-only withdrawal. Revoke permanently blocks the number throughout protected tenant admission and can block unattested legacy routes. In Rules use a two-letter region or GCC or EEA, or an available server-side agent or queue membership. In SIP Inspector filter by date, UUID, line, gateway, identity, privacy, provider, outcome or response. See [interpretation](CALLER-PRIVACY-QUALIFICATION.md).

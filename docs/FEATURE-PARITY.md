@@ -132,3 +132,8 @@ See the [V1 acceptance review](engineering/V1-ACCEPTANCE-CLOSURE.md) for the bas
 ## CX13-CID development record (2026-12-15)
 
 CID-001 through CID-015 cover outbound identity selection, scoped approval, private presentation and CDR correlation. Native dynamic choice is integrated. Provider behavior, queue context, complete SIP diagnostics and managed parity remain open.
+
+
+## CX13-CID-B qualification follow-up
+
+CID-B01 through B13 extend the original CID rows. Restricted carrier coverage and lab diagnostics remain separate from field qualification. [Register](engineering/CALLER-IDENTITY-CX13-CID-B.md).

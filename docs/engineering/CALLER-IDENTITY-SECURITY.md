@@ -16,3 +16,8 @@
 ## Open controls
 
 Validate browser logout, concurrent policy changes, MFA replay across channels, account reassignment, denied-call audit coverage, database retention and key rotation under controlled conditions. Require protected, redacted traces before adding a SIP ladder. Never upload raw SIP, bearer values or real telephone numbers to public CI.
+
+
+## CX13-CID-B qualification follow-up
+
+See [withdrawal and audit custody](IDENTITY-REVOCATION-SECURITY.md). Permanent withdrawal overrides the gateway default in protected native admission. Separate pool suspension remains available. The existing login audit and new denial events use the existing audit table.

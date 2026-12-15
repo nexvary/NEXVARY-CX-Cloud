@@ -27,6 +27,9 @@ final class CallerPrivacy
             return ['error'=>'identity_conflict'];
         }
         if (!$policy) {
+            if (!\App\Services\Identity\Review::permitsGatewayDefault($tenant->id,$line,$private)) {
+                return ['error'=>'privacy_denied'];
+            }
             return $private ? ['error' => 'privacy_unsupported'] : [];
         }
         if (PbxMode::fusionPbx() || !isset($tenant->settings[OutboundAdmission::POLICY])

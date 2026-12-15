@@ -92,3 +92,8 @@ Follow the [product vision](docs/PRODUCT-VISION.md) and [ordered delivery phases
 ## CX13-CID development record (2026-12-15)
 
 Handoff for the separate owner-approved development track from 6338784 on feature/cx13-caller-identity-center into feature/cx-update-14, Draft PR #12. See [the independent acceptance matrix](docs/engineering/CALLER-IDENTITY-ACCEPTANCE.md) and [test results](docs/engineering/CALLER-IDENTITY-TEST-RESULTS.md). Phase 12 and production gates remain open.
+
+
+## CX13-CID-B qualification follow-up
+
+Draft PR #12 continues on the owner-approved CID branch from b9a5999. [Scope and evidence](docs/engineering/CALLER-IDENTITY-CX13-CID-B.md). No release, merge, live work or external carrier calls. Check PR #12 and its head explicitly because the Phase 12 helper targets PR #11.

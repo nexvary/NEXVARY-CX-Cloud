@@ -204,6 +204,7 @@ call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid
 wait_for test -f "$test_dir/answered-5686"
 wait_for find_caller 5686
+private_uuid=$caller
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
@@ -219,9 +220,16 @@ final_peer=${pids[-1]}
 stage=fresh-retry
 call a "$approved" 5680 9736 bridge
 retry_pid=$call_pid
-if ! wait_for test -f "$test_dir/answered-5680"; then
+# A new SIPp process owns the gateway port. Wait for the authenticated leg,
+# but stop immediately on a denial instead of retrying the call.
+for _ in {1..100}; do
+    [[ ! -f "$test_dir/answered-5680" && ! -f "$test_dir/denied-5680" ]] || break
+    kill -0 "$retry_pid" 2>/dev/null || break
+    sleep .2
+done
+if [[ ! -f "$test_dir/answered-5680" ]]; then
     if [[ -f "$test_dir/denied-5680" ]]; then echo 'Reset call denied with SIP 403.'; fi
-    grep -Eo 'SIP/2.0 [0-9]{3}' "$test_dir/caller-5680.errors" | tail -1 || true
+    grep -hEo 'SIP/2[.]0 [0-9]{3}' "$test_dir/caller-5680."{errors,log} 2>/dev/null | tail -1 || true
     exit 1
 fi
 wait_for find_caller 5680
@@ -245,6 +253,24 @@ awk '
         printf "INVITEs=%d PAI=%d/%d/%d privacy=%d/%d/%d forbidden=%d\n",n,identity[1],identity[2],identity[3],private[1],private[2],private[3],bad
         exit !(n==3 && !bad && identity[1]==1 && identity[2]==1 && identity[3]==1 && !private[1] && private[2]==1 && !private[3]) }
 ' "$test_dir/initial.messages" "$test_dir/peer-5610.messages"
+# Publish only timestamp, endpoint direction, and observed start-line token.
+# Never print the raw request URI, headers, SDP, Call-ID or authentication.
+timeline=$(awk '
+    /^-+ [0-9]/ { stamp=$2 " " $3; dir="" }
+    /UDP message received/ { dir="FS>lab" }
+    /UDP message sent/ { dir="lab>FS" }
+    /^INVITE / { leg++ }
+    leg == 2 && count < 24 && dir && stamp ~ /^[0-9:. \/-]+$/ && length(stamp)<=36 &&
+      ($1 ~ /^(INVITE|ACK|BYE|CANCEL)$/ || ($1=="SIP/2.0" && $2 ~ /^[1-6][0-9][0-9]$/)) {
+        print "CID-LAB", stamp, dir, ($1=="SIP/2.0" ? $2 : $1); count++; dir=""
+    }
+' "$test_dir/initial.messages")
+if [[ $timeline == "CID-LAB "*" FS>lab INVITE"* ]]; then
+    printf '%s\n' "$timeline"
+    fixture ladder "$timeline" "$private_uuid"
+else
+    echo "SIPp chronology unavailable on this capture format."
+fi
 echo 'CLIR normal, private and reset identity verified on loopback.'
 [[ $(fs "uuid_kill $foreign NORMAL_CLEARING") == +OK* ]]
 wait "$other_pid"

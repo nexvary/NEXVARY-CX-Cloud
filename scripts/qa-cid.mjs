@@ -23,7 +23,8 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
         '/pbx/v1/identities':['PBX/IdentityCenter',{name:org.name,organization:org.id,revision:1,owner:true,privacy:'disabled',required:false,
           lines:[{id:'l',number:'109'}],paths:[{id:'r',trunk_id:'lab',name:'Egypt mobile',enabled:true}],gateways:[{...gateways[0],preset_key:'telnyx'}],
           pool:[{id:'n',number:'+12025550123',kind:'company',state:'pending',label:locale==='ar'?'رقم الاختبار':'Lab number',expires:1800000000,lines:['l'],routes:['r'],gateways:['lab']}],
-          rules:[],audit:{current_page:1,data:[]},decisions:{current_page:1,data:[]}}],
+          profiles:{Telnyx:{enabled:true,identity:'PAI'},Twilio:{identity:'owned-or-verified'},'VoIP.ms':{},Vonage:{},DIDWW:{},Bandwidth:{},Flowroute:{},Wavix:{},QuestBlue:{},Sinch:{},'Generic SIP':{}},
+          rules:[],audit:{current_page:1,data:[]},decisions:{current_page:1,data:[{line:'l',gateway:'lab',identity:'n',requested:'company',correlation:'lab-only',call_id:'lab-only',privacy:true,provider:'SIPp',destination:'••••000'}]}}],
         '/dashboard':['Dashboard/Index',{organization_selected:true,stats:{extensions:1,trunks:1,calls_today:0,open_tickets:0,active_calls:0,available_trunks:1,unread_sms:0,today_call_minutes:0},pbx_health:{connected:true},trunks:[],services:{database:true,redis:true,freeswitch:true}}],
         '/pbx/sip-center':['PBX/SipCenter',{organization:org.name,lines:[{id:'l',number:'1001'}],admission:false,organizationId:org.id,checks:{endpoint:true,credential:true,cdr:true,mod_lua:true,mod_curl:true,mod_xml_cdr:true,callback:false},gateways}],
         '/pbx/outbound-routes/create':['PBX/Routes/Form',{type:'outbound',canScope:true,trunks:[{...gateways[0],sip_host:'127.0.0.1'}]}],
@@ -71,7 +72,22 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     await shot('overview');
     await tab(9);
     await shot('diagnostics');
+    await tab(8);
+    await shot('providers');
+    await tab(3);
+    await page.locator('select[name=scope]').selectOption('queue');
+    await shot('queue');
+    await page.locator('select[name=scope]').selectOption('countryGroup');
+    await shot('international');
+    await tab(10);
+    await shot('security');
+    await tab(7);
+    await shot('privacy');
     await tab(1);
+    await shot('pool');
+    await page.getByRole('button',{name:/Permanently revoke|إلغاء اعتماد الرقم للمؤسسة/}).click();
+    await shot('revocation');
+    await page.locator('dialog button[type=button]').click();
     await page.locator('[type=search]').fill('50123');
     assert.equal(await page.locator('[data-cid] article').count(),1);
     await page.locator('[type=search]').fill('99999');
