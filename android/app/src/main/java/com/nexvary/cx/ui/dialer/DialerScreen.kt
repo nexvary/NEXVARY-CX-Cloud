@@ -19,7 +19,7 @@ import com.nexvary.cx.phone.*
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
-    var external by remember { mutableStateOf(false) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(me.grant.id) { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val call = callControl(model, me)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -39,20 +39,16 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
             }
             IconButton(onClick = { add() }) { Icon(Icons.Default.Add, tr("إضافة خط","Add line")) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(tr("اتصال داخلي","Internal"),tr("اتصال خارجي","External")).forEachIndexed { i, title ->
-                val tone = if (i == 0) Color(0xFF078375) else Color(0xFF2167CA)
-                val selected = external == (i == 1)
-                Button({
-                    if (!selected) { external = !external }
-                }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selected) tone else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(title) }
+        TabRow(selectedTabIndex = tab) {
+            listOf(tr("الأرقام","Keypad"), tr("السجل","History"), tr("جهات الاتصال","Contacts")).forEachIndexed { i, label ->
+                Tab(selected = i == tab, onClick = { tab = i }, text = { Text(label) })
             }
         }
-        if (!external) {
-            LineList(model, me, chat, call)
-        } else ExternalDialPad(call)
+        when (tab) {
+            0 -> ExternalDialPad(call)
+            1 -> PhoneHistory(model, me, call)
+            else -> LineList(model, me, chat, call)
+        }
     }
 }
 

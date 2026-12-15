@@ -49,6 +49,7 @@ interface PhoneApi {
     @POST("login") suspend fun login(@Body login: Login): Grant
     @POST("logout") suspend fun logout(@Header("Authorization") auth: String)
     @GET("directory") suspend fun directory(@Header("Authorization") auth: String): Directory
+    @GET("calls") suspend fun calls(@Header("Authorization") auth: String, @Query("page") page: Int): CallPage
     @POST("preview") suspend fun preview(@Header("Authorization") auth: String, @Body target: Target): retrofit2.Response<Preview>
     @GET("chat/{peer}") suspend fun history(@Header("Authorization") auth: String, @Path("peer") peer: String,
         @Query("before") before: Long? = null): ThreadPage
