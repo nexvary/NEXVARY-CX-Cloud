@@ -16,4 +16,4 @@ Android API 35 emulator accepted install -r over 1.0.12 (14). The application ID
 
 ## Interface
 
-Run scripts/qa-update13.mjs against the production bundle with QA_CHROMIUM_PATH and QA_SCREENSHOTS set. All four language and theme combinations passed on Chrome. The images show synthetic lab data. Tests cover direct links, opening and moving panels, minimizing, restoring, tiling, keeping an unsaved field, mobile tabs and canceling a dirty close. An active browser media call needs separate verification.
+Run scripts/qa-update13.mjs against the production bundle with QA_CHROMIUM_PATH and QA_SCREENSHOTS set. All four language and theme combinations passed on Chrome. The images show synthetic lab data. Tests cover direct links, opening and moving panels, minimizing, restoring, tiling, keeping an unsaved field, mobile tabs and canceling a dirty close. Two in-frame WebRTC peers exchanged generated audio across an Inertia page transition. Provider calls and the browser SIP registration flow require separate verification.

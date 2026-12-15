@@ -32,7 +32,7 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
             const [component,view]=pages[path];
             const data={component,props:{...props,...view},url:path,version:'test'};
             if(route.request().headers()['x-inertia'])return route.fulfill({headers:{'X-Inertia':'true'},json:data});
-            return route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/build/${css}"><script type="module" src="/build/${script.file}"></script></head><body><div id="app" data-page='${JSON.stringify(data)}'></div></body></html>`});
+            return route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/build/${css}"><script type="module" src="/build/${script.file}"></script></head><body><div id="app" data-page='${JSON.stringify(data)}'></div></body></html>`});
         }
         if(path==='/settings/clock')return route.fulfill({json:{timestampMs:Date.now(),timeZone:'UTC'}});
         if(/^\/(build\/assets|images\/design)\/[a-zA-Z0-9_.-]+$/.test(path))return route.fulfill({path:'public'+path});
@@ -50,6 +50,7 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     await shot('dashboard');
     await centers.locator('a[href="/pbx/sip-center"]').click();
     await page.locator('[data-route-panel]').waitFor();
+    assert((await page.locator("#app-main").innerText()).includes(org.name));
     assert.equal(await page.locator('dialog[open]').count(),0);
     await shot('sip');
     await page.locator('[data-sip-panel]').click();
@@ -80,6 +81,46 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     await page.locator('[data-window-bar] button').first().click();
     await page.waitForTimeout(250);
     await shot('workspace');
+    if (locale==='ar' && theme==='day') {
+        // Both endpoints live in the same workspace frame. No microphone, TURN or provider.
+        const lab=page.frames().find(f=>f!==page.mainFrame() && f.url().endsWith('/pbx/sip-center'));
+        await lab.evaluate(async ()=>{
+            const ctx=new AudioContext();
+            const peers=[new RTCPeerConnection({iceServers:[]}),new RTCPeerConnection({iceServers:[]})];
+            const [a,b]=peers;
+            for (const [i,p] of peers.entries()) {
+                const tone=ctx.createOscillator();
+                tone.frequency.value=440+110*i;
+                const stream=ctx.createMediaStreamDestination();
+                tone.connect(stream);
+                tone.start();
+                p.addTrack(stream.stream.getAudioTracks()[0],stream.stream);
+            }
+            const describe=async (src,dst,desc)=>{
+                await src.setLocalDescription(desc);
+                if(src.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{
+                    const timer=setTimeout(()=>reject(new Error('Local ICE timeout')),6000);
+                    src.onicegatheringstatechange=()=>{if(src.iceGatheringState==='complete'){clearTimeout(timer);resolve()}};
+                });
+                await dst.setRemoteDescription(src.localDescription);
+            };
+            await describe(a,b,await a.createOffer());
+            await describe(b,a,await b.createAnswer());
+            window.readAudio=async()=>Promise.all(peers.map(async p=>{
+                const stats=Array.from((await p.getStats()).values()).find(s=>s.type==='inbound-rtp' && s.kind==='audio');
+                return p.connectionState==='connected' && stats?.totalAudioEnergy>0 ? stats.packetsReceived : 0;
+            }));
+            window.finishAudio=()=>{peers.forEach(p=>p.close());return ctx.close()};
+        });
+        await lab.waitForFunction(async ()=>(await window.readAudio()).every(n=>n>5));
+        const before=await lab.evaluate(()=>window.readAudio());
+        await page.locator('header.nx-app-header a[href="/dashboard"]').click();
+        await centers.waitFor();
+        await lab.waitForFunction(async old=>(await window.readAudio()).every((n,i)=>n>old[i]+10),before);
+        console.log('PASS WebRTC packets across navigation',before,await lab.evaluate(()=>window.readAudio()));
+        await lab.evaluate(()=>window.finishAudio());
+        assert.equal(await frame.locator('#route-name').inputValue(),'Egypt mobile');
+    }
     await page.setViewportSize({width:390,height:840});
     await page.waitForFunction(()=>document.querySelectorAll('[data-window-bar] button').length===2);
     assert.equal(await page.locator('[data-window]:visible').count(),1);
