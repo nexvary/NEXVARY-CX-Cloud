@@ -30,7 +30,7 @@ peer() {
     fi
     sed "s|__TONE__|$test_dir/550.ulaw|" "$4" > "$scenario"
     "${endpoint_command[@]}" -aa -sf "$scenario" -i 127.0.0.1 -mi 127.0.0.1 -bind_local \
-        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" -trace_msg -message_file "$test_dir/peer-$port.messages" -m "$count" -t u1 -timeout 130 -nostdin \
+        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 2*count + 1))" -trace_msg -message_file "$test_dir/peer-$port.messages" -m "$count" -t u1 -timeout 130 -nostdin \
         >"$test_dir/peer-$port.log" 2>&1 &
     pids+=("$!")
     for _ in {1..30}; do
@@ -106,8 +106,8 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-peer 5610 9700 2 scripts/qa-parking-endpoint.xml
-initial_peer=${pids[-1]}
+peer 5610 9780 3 scripts/qa-parking-endpoint.xml
+final_peer=${pids[-1]}
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
 stage=destination
@@ -210,29 +210,26 @@ verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$private_pid"
 wait_for fixture completed 2 "$caller"
-stage=verify-initial-peer
-wait "$initial_peer"
-mv "$test_dir/peer-5610.messages" "$test_dir/initial.messages"
-# Use a fresh SIPp media allocation on the same gateway for the third bridge.
-# Do not restart the switch or change the admission policy between B and G.
-peer 5610 9780 1 scripts/qa-parking-endpoint.xml
-final_peer=${pids[-1]}
+# Retain the same listening peer, dialog log and isolated media range for
+# all three calls. No port handover, new registration or policy reset.
+kill -0 "$final_peer"
 stage=fresh-retry
-call a "$approved" 5680 9736 bridge
+call a "$approved" 5782 9792 bridge
 retry_pid=$call_pid
-# A new SIPp process owns the gateway port. Wait for the authenticated leg,
+# Wait for the authenticated leg,
 # but stop immediately on a denial instead of retrying the call.
 for _ in {1..100}; do
-    [[ ! -f "$test_dir/answered-5680" && ! -f "$test_dir/denied-5680" ]] || break
+    [[ ! -f "$test_dir/answered-5782" && ! -f "$test_dir/denied-5782" ]] || break
     kill -0 "$retry_pid" 2>/dev/null || break
     sleep .2
 done
-if [[ ! -f "$test_dir/answered-5680" ]]; then
-    if [[ -f "$test_dir/denied-5680" ]]; then echo 'Reset call denied with SIP 403.'; fi
-    grep -hEo 'SIP/2[.]0 [0-9]{3}' "$test_dir/caller-5680."{errors,log} 2>/dev/null | tail -1 || true
+if [[ ! -f "$test_dir/answered-5782" ]]; then
+    if [[ -f "$test_dir/denied-5782" ]]; then echo 'Reset call denied with SIP 403.'; fi
+    printf 'Reset failed, gateway INVITEs observed: %s\n' "$(grep -c '^INVITE ' "$test_dir/peer-5610.messages" || true)"
+    grep -hEo 'SIP/2[.]0 [0-9]{3}' "$test_dir/caller-5782."{errors,log} 2>/dev/null | tail -1 || true
     exit 1
 fi
-wait_for find_caller 5680
+wait_for find_caller 5782
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
@@ -252,7 +249,7 @@ awk '
     END {
         printf "INVITEs=%d PAI=%d/%d/%d privacy=%d/%d/%d forbidden=%d\n",n,identity[1],identity[2],identity[3],private[1],private[2],private[3],bad
         exit !(n==3 && !bad && identity[1]==1 && identity[2]==1 && identity[3]==1 && !private[1] && private[2]==1 && !private[3]) }
-' "$test_dir/initial.messages" "$test_dir/peer-5610.messages"
+' "$test_dir/peer-5610.messages"
 # Publish only timestamp, endpoint direction, and observed start-line token.
 # Never print the raw request URI, headers, SDP, Call-ID or authentication.
 timeline=$(awk '
@@ -264,7 +261,7 @@ timeline=$(awk '
       ($1 ~ /^(INVITE|ACK|BYE|CANCEL)$/ || ($1=="SIP/2.0" && $2 ~ /^[1-6][0-9][0-9]$/)) {
         print "CID-LAB", stamp, dir, ($1=="SIP/2.0" ? $2 : $1); count++; dir=""
     }
-' "$test_dir/initial.messages")
+' "$test_dir/peer-5610.messages")
 if [[ $timeline == "CID-LAB "*" FS>lab INVITE"* ]]; then
     printf '%s\n' "$timeline"
     fixture ladder "$timeline" "$private_uuid"
