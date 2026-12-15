@@ -1,5 +1,6 @@
 import { asLocale, direction } from '@nexvary/i18n';
 import './bootstrap';
+import Workspace from './layouts/Workspace';
 import '../css/nexvary.css';
 
 import { createInertiaApp, router } from '@inertiajs/react';
@@ -29,9 +30,11 @@ createInertiaApp({
 
         applyPageLocale(props.initialPage.props.locale);
 
+        const auth = props.initialPage.props.auth as {user?:{id:string};organization?:{id:string}}|undefined;
         root.render(
             <I18nextProvider i18n={i18n}>
                 <App {...props} />
+                {window.top===window && <Workspace scope={[auth?.user?.id,auth?.organization?.id].join('/')}/>}
             </I18nextProvider>,
         );
     },

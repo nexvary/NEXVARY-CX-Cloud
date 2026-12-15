@@ -86,17 +86,19 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         }
     }
     await page.setViewportSize({ width, height: width < 768 ? 844 : 960 });
-    const panel = page.locator('dialog[open]');
+    const panel = page.locator('[data-tool-search]:visible,dialog[open]');
     const cards = panel.locator('a[data-tool]');
     const mobile = width < 768;
     if (mobile) await page.locator('button[aria-controls="app-navigation"]').click();
     assert.equal(await page.locator('html').getAttribute('dir'), locale === 'ar' ? 'rtl' : 'ltr');
     assert.equal(await page.locator('html').getAttribute('data-nx-theme'), theme);
     if (tenant) {
-        assert.equal(await page.locator('button[data-section]').count(), 14);
-        await page.locator('[data-section="pbx"]').click();
+        assert.equal(await page.locator('a[data-section]').count(), 15);
+        assert.equal(await page.locator('[data-section="pbx"]').getAttribute('href'),'/pbx/sip-center');
+        assert.equal(await page.locator('dialog[open]').count(),0);
+        await page.keyboard.press('Control+k');
         await panel.waitFor();
-        assert.equal(await cards.count(), 14);
+        assert.equal(await cards.count(),51);
         assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.evaluate(() => document.fonts.ready);
@@ -104,7 +106,7 @@ async function exercise(locale, theme, width, scope = 'tenant-admin') {
         await panel.locator('button[aria-pressed]').first().click();
         await page.keyboard.press('Escape');
         await panel.waitFor({ state: 'hidden' });
-        assert.equal(await page.evaluate(() => document.activeElement.dataset.section), 'pbx');
+        assert.equal(await page.locator('dialog[open]').count(),0);
         if (mobile) await page.locator('button[aria-controls="app-navigation"]').click();
     }
     await page.keyboard.press('Control+k');

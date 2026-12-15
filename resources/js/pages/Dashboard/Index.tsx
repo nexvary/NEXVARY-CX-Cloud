@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, ArrowRight, ArrowLeft } from 'lucide-react';
@@ -9,6 +11,7 @@ interface Trunk { id: string; name: string; host: string; enabled: boolean }
 interface Services { freeswitch: boolean; database: boolean; redis: boolean }
 
 interface Props {
+    updateStatus?: {installed?:string;channel:string};
     fusionPbx?: boolean;
     organization_selected: boolean;
     stats: {
@@ -291,10 +294,25 @@ const ModuleCard: React.FC<{
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 
-export default function Dashboard({ fusionPbx, organization_selected, stats, pbx_health, trunks = [], services }: Props) {
-    const { t } = useTranslation();
+export default function Dashboard({ updateStatus, fusionPbx, organization_selected, stats, pbx_health, trunks = [], services }: Props) {
+    const { t, i18n } = useTranslation();
+    const ar=i18n.language==='ar';
+    const [available,setAvailable]=useState('');
+    const [operation,setOperation]=useState('');
+    useEffect(()=>{
+        if(!updateStatus?.channel) return;
+        const controller=new AbortController();
+        const signal=controller.signal;
+        void axios.get('/settings/operations/releases',{params:{channel:updateStatus.channel},signal})
+          .then(({data})=>{ if(typeof data.available==='string') setAvailable(data.available); }).catch(()=>undefined);
+        void axios.get('/settings/operations/managed',{signal}).then(({data})=>{
+            const op=data.operation;
+            if(op?.action==='update' && typeof op.state==='string') setOperation(op.state);
+        }).catch(()=>undefined);
+        return ()=>controller.abort();
+    },[updateStatus?.channel]);
     const { auth, browserRegistration } = usePage<{
-        auth: { roles?: string[]; tenantAssigned?: boolean }; browserRegistration?: boolean;
+        auth: { systemOwner?:boolean; roles?: string[]; tenantAssigned?: boolean }; browserRegistration?: boolean;
     }>().props;
     const platform = auth.tenantAssigned === false && (auth.roles ?? []).includes('superadmin');
     const admin = (auth.roles ?? []).some(role => role === 'admin' || role === 'superadmin');
@@ -352,6 +370,16 @@ export default function Dashboard({ fusionPbx, organization_selected, stats, pbx
                 {canManagePbx && <SipPanel trunks={trunks} services={services ?? { freeswitch: pbx_health.connected, database: false, redis: false }} />}
 
                 {/* RIGHT: Module cards grid */}
+                <div className="grid gap-3 mb-4 sm:grid-cols-2" data-testid="centers">
+                    {admin && !fusionPbx && (organization_selected ?
+                        <Link href="/pbx/sip-center" className="nx-card p-5 flex items-center gap-4 border-s-4 border-s-sky-500">
+                            <ProductIcon name="gateway" size={34}/><div><strong>SIP CENTER</strong><p className="text-sm text-nx-secondary">{ar?'إدارة SIP والبوابات والمسارات':'Gateways, routes and caller privacy'}</p></div>
+                        </Link> : <Link className="nx-card p-5" href="/settings/organization">SIP CENTER · {t('management.select_tenant_prompt')}</Link>)}
+                    {auth.systemOwner && <Link href="/settings/operations" className="nx-card p-5 flex gap-4 items-center border-s-4 border-s-emerald-500">
+                        <ProductIcon name="terminal" size={34}/><div><strong>UPDATE CENTER</strong><p className="text-sm text-nx-secondary">{ar?'مركز التحديثات وإدارة الإصدارات':'Updates and release management'}</p>
+                        {updateStatus && <p className="text-xs break-all" dir="ltr">{[updateStatus.channel,updateStatus.installed?.slice(0,7),available,operation].filter(Boolean).join(' · ')}</p>}</div>
+                    </Link>}
+                </div>
                 <div data-testid="dashboard-modules" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                     {modules.map(m => (
                         <ModuleCard

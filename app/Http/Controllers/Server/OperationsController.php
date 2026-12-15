@@ -54,6 +54,13 @@ class OperationsController extends Controller
         ]);
     }
 
+    public function dashboardStatus(Request $request): array
+    {
+        abort_unless($request->user()->isSystemOwner(), 403);
+
+        return $this->updateReport($this->installedChannel(base_path() === '/var/www/nexvary-cx'));
+    }
+
     private function installedChannel(bool $native): string
     {
         $channel = $native ? trim((string) @file_get_contents(base_path('.nexvary-channel'), false, null, 0, 32)) : 'development';

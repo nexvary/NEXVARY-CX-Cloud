@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Building2 } from 'lucide-react';
 import { Save } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
@@ -180,6 +180,7 @@ const OrganizationSettings: React.FC<OrgProps> = ({ organization, canManageTenan
             <div><button type="submit" disabled={create.processing} className="nx-btn-primary">{arabic ? 'إنشاء مؤسسة' : 'Create organization'}</button></div>
           </form>
           {tenants.map(tenant => <div key={tenant.id} className="space-y-3">
+            {tenant.status==='active' && <button className="nx-btn-secondary" onClick={()=>router.post('/admin/select-tenant',{tenant_id:tenant.id,from_header:true},{preserveState:false})}>{arabic?'إدارة المؤسسة':'Manage organization'}</button>}
             <RenameTenant tenant={tenant} arabic={arabic} />
             <TenantLifecycle tenant={tenant} arabic={arabic} enabled={canChangeLifecycle} />
           </div>)}

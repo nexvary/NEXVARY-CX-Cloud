@@ -2,7 +2,7 @@ import { useState } from 'react';
 import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, AudioLines, Building2, Cable, ContactRound, CreditCard, Headphones, ListOrdered, MessageSquare, Route, Server, Shield, Workflow } from 'lucide-react';
+import { ArrowLeft, ArrowRight, AudioLines, Cable, ContactRound, CreditCard, Headphones, ListOrdered, MessageSquare, Route, Server, Shield, Workflow } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 
 const icons = {
@@ -17,7 +17,7 @@ type Diagnostics = { collected_at: string; fax: Record<string, number>; messagin
 
 export default function Guide({
     modules, module, columns = [], records, checks = {}, draftFields = [],
-    noTenantSelected = false, auditExportAvailable = false, auditRetention, organizationDiagnostics, availableTenants = [], selectedTenant,
+    noTenantSelected = false, auditExportAvailable = false, auditRetention, organizationDiagnostics, selectedTenant,
 }: {
     modules: Module[]; module?: Module; columns?: string[]; draftFields?: string[];
     records?: { data: Row[]; next_page_url?: string; prev_page_url?: string };
@@ -32,37 +32,14 @@ export default function Guide({
     const { t, i18n } = useTranslation();
     const { flash, errors: pageErrors = {} } = usePage<{ flash?: { success?: string }; errors?: Record<string, string> }>().props;
     const form = useForm({ first_name: '', last_name: '', email: '', phone: '' });
-    const tenantForm = useForm({ tenant_id: selectedTenant ?? '' });
+
     const Back = i18n.dir() === 'rtl' ? ArrowRight : ArrowLeft;
     const title = t(module ? `management.${module}` : 'management.title');
     const hasRecords = Boolean(records?.data?.length);
 
-    const selectedTenantName = availableTenants.find(t => t.id === selectedTenant)?.name;
-
     return <AppLayout title={title}>
         {module && <Link href="/admin" className="nx-btn-secondary mb-4"><Back aria-hidden="true" className="size-4" />{t('setup.back')}</Link>}
         <h1 className="text-2xl font-semibold">{title}</h1>
-
-        {/* Superadmin tenant selector — only shown when multiple tenants exist (single tenant is auto-selected) */}
-        {availableTenants.length > 1 && <div className="nx-card mt-3 flex flex-wrap items-center gap-3 p-3">
-            <Building2 aria-hidden="true" className="size-4 shrink-0 text-sky-300" />
-            {selectedTenantName
-                ? <span className="text-sm">{t('management.working_as', { name: selectedTenantName })}</span>
-                : <span className="text-sm nx-quiet">{t('management.no_tenant_selected')}</span>}
-            <form className="flex flex-wrap items-center gap-2 ms-auto" onSubmit={event => {
-                event.preventDefault();
-                tenantForm.post('/admin/select-tenant', { preserveScroll: true });
-            }}>
-                <select className="nx-input text-sm" value={tenantForm.data.tenant_id}
-                    onChange={event => tenantForm.setData('tenant_id', event.target.value)}>
-                    <option value="">{t('management.select_tenant_prompt')}</option>
-                    {availableTenants.map(tn => <option key={tn.id} value={tn.id}>{tn.name}</option>)}
-                </select>
-                <button className="nx-btn-secondary text-sm" disabled={!tenantForm.data.tenant_id || tenantForm.processing}>
-                    {t('management.select_tenant_button')}
-                </button>
-            </form>
-        </div>}
 
         {module ? <>
             <p className="mb-4 mt-2 text-sm text-nx-secondary">{t(`management.${module}_help`)}</p>

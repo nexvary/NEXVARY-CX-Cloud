@@ -201,6 +201,10 @@ class GuideController extends Controller
 
         session(['admin_selected_tenant_id' => $request->input('tenant_id')]);
 
+        if ($request->boolean('from_header')) {
+            return redirect()->route('dashboard')->with('success', 'tenant_selected');
+        }
+
         return redirect()->back()->with('success', 'tenant_selected');
     }
 

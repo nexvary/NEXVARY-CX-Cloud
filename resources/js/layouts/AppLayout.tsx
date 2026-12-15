@@ -21,6 +21,7 @@ interface PageProps {
     testLoginMfaPaused?: boolean;
     tenantAssigned?: boolean;
     tenantContext?: boolean;
+    organization?: { id:string|null; switchable:boolean; choices:{id:string;name:string}[] };
   };
   fusionPbx?: boolean;
   managedGateways?: boolean;
@@ -280,6 +281,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
     if (item.roles && !item.roles.some(role => roles.includes(role))) return false;
     if (auth.tenantAssigned === false) {
       const path = item.href;
+      if (!rawProps.fusionPbx && auth.tenantContext && ['/pbx/extensions','/pbx/trunks','/pbx/sip-profiles','/pbx/inbound-routes','/pbx/outbound-routes','/pbx/number-translations'].includes(path)) return true;
       if (path === '/pbx/flows' || (managedPbxPages.includes(path) && rawProps.managedGateways)) return auth.tenantContext === true;
       if (path === '/pbx/feature-codes') return true;
       if (path.startsWith('/pbx/') || path.startsWith('/crm/') || path.startsWith('/call-center/') ||
@@ -345,6 +347,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
     document.documentElement.lang = i18n.language;
   }, [i18n.language]);
 
+  if(window.top!==window && window.name==='cx-workspace')return <main id="app-main" className="min-h-screen bg-nx-base text-nx-primary">{children}</main>;
   const languages = [
     { code: 'ar', label: 'العربية' },
     { code: 'en', label: 'English' },
@@ -383,6 +386,17 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
           </Link>
         </div>
 
+        {auth.organization && <div className="flex items-center gap-1 min-w-0">
+          {auth.organization.switchable ? <select aria-label={t('nav.organization')} className="nx-input max-w-32 lg:max-w-44 text-xs truncate"
+            value={auth.organization.id??''} onChange={e=>{
+              if(!e.target.value || !window.dispatchEvent(new Event('cx:leave-tenant',{cancelable:true}))) return;
+              router.post('/admin/select-tenant',{tenant_id:e.target.value,from_header:true},{preserveState:false});
+            }}>
+            <option value="" disabled>{t('management.select_tenant_prompt')}</option>
+            {auth.organization.choices.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
+          </select> : <span className="max-w-32 truncate">{auth.organization.choices[0]?.name}</span>}
+          <Link href="/settings/organization" aria-label={t('nav.organization')}><ProductIcon name="crm" size={18}/></Link>
+        </div>}
         {/* PBX Status */}
         <div className="hidden shrink-0 md:flex">
           {!rawProps.fusionPbx && typeof pbxStatus?.connected === 'boolean' && <PbxStatusChip status={pbxStatus} />}
@@ -400,10 +414,10 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
         <HeaderClock locale={i18n.resolvedLanguage === 'ar' ? 'ar' : 'en'} />
 
         <button type="button" aria-label={t('workspace.all')} aria-keyshortcuts="Control+k Meta+k"
-          aria-haspopup="dialog" className="nx-btn-ghost !p-1.5" onClick={() => select('all')}>
+          aria-expanded={selected!==null} className="nx-btn-ghost !p-1.5" onClick={() => select('all')}>
           <Search className="size-5"/><kbd className="hidden text-xs lg:inline">Ctrl K</kbd>
         </button>
-        {tools.some(item => !!item.badge) && <button type="button" className="nx-btn-ghost !p-1.5" aria-haspopup="dialog"
+        {tools.some(item => !!item.badge) && <button type="button" className="nx-btn-ghost !p-1.5" aria-expanded={selected!==null}
           aria-label={t('workspace.unread')} onClick={() => select('unread')}><Bell size={18}/></button>}
 
         {/* Day / Night theme toggle */}
@@ -481,6 +495,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
       <aside
         id="app-navigation"
         onKeyDown={event => {
+          if (selected && event.key==='Escape'){ select(null);navigationToggle.current?.focus();return; }
           if (selected || event.key !== 'Escape' || window.matchMedia('(min-width: 768px)').matches) return;
           event.preventDefault();
           setSidebarOpen(false);
@@ -521,7 +536,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
               <li><Link className="hover:underline" href="/dashboard">{t('nav.dashboard')}</Link></li>
               <li aria-hidden="true">/</li>
               {parent && t('workspace.' + parent.id) !== section.label && <>
-                <li><button className="hover:underline" type="button" aria-haspopup="dialog"
+                <li><button className="hover:underline" type="button" aria-expanded={selected!==null}
                   onClick={() => select(parent.id)}>{t('workspace.' + parent.id)}</button></li>
                 <li aria-hidden="true">/</li>
               </>}

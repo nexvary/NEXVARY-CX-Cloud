@@ -41,6 +41,16 @@ class HandleInertiaRequests extends Middleware
                 'systemOwner' => fn () => $request->user()?->isSystemOwner() ?? false,
                 'managePlatformAdministrators' => fn () => $request->user()?->canManagePlatformAdministrators() ?? false,
                 'tenantAssigned' => $request->user()?->tenant_id !== null,
+                'organization' => function () use ($request) {
+                    $user = $request->user();
+                    if (!$user || !$user->hasAnyRole(['admin', 'superadmin'])) return null;
+                    $id = TenantContext::selectedId($request);
+                    $organizations = \App\Models\Tenant::where('status', 'active')->whereNull('deleted_at')
+                        ->when(!$user->isPlatformAdministrator(), fn ($q) => $q->whereKey($id))
+                        ->orderBy('name')->get(['id', 'name']);
+
+                    return ['id' => $id, 'choices' => $organizations, 'switchable' => $user->isPlatformAdministrator()];
+                },
                 'tenantContext' => fn () => $request->user() && TenantContext::selectedId($request) !== null,
             ],
             'flash' => [

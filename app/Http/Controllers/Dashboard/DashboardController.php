@@ -57,6 +57,8 @@ class DashboardController extends Controller
         $redisHealthy = $this->services->redisHealthy();
 
         return Inertia::render('Dashboard/Index', [
+            'updateStatus' => $request->user()->isSystemOwner()
+                ? app(\App\Http\Controllers\Server\OperationsController::class)->dashboardStatus($request) : null,
             'organization_selected' => $tenantId !== null,
             'stats' => [
                 'extensions'             => $totalExtensions,
