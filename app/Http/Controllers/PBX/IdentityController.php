@@ -67,7 +67,7 @@ final class IdentityController
             'paths'=>OutboundRoute::forTenant($id)->get(['id','name','trunk_id','enabled']),
             'audit'=>Registry::revisions($id)->orderByDesc('revision')->simplePaginate(25,['revision','action','created_at','actor']),
             'decisions'=>DB::table('caller_identity_decisions as d')->where('d.tenant_id',$id)
-                ->leftJoin('call_records as c', fn ($join) => $join->on('c.tenant_id','=','d.tenant_id')->on('c.uuid','=','d.call_id'))
+                ->leftJoin('call_records as c', fn ($join) => $join->on('c.tenant_id','=','d.tenant_id')->on('c.uuid','=',DB::raw('CAST(d.call_id AS TEXT)')))
                 ->orderByDesc('d.created_at')->orderByDesc('d.call_id')->simplePaginate(25, ['d.*','c.trunk_id as actual','c.ended_at'])];
         if ($request->expectsJson()) {
             return response()->json($data)->header('Cache-Control', 'private, no-store');

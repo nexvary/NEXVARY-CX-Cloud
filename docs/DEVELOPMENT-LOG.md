@@ -1769,3 +1769,8 @@ through a temporary config cache. Exercise HTTPS session revocation,
 internal versus external preview, a duplicate request and JPEG retrieval.
 Restore the original configuration and require the API to close again.
 No mobile app, phone line or configuration on the field server is touched.
+
+
+## CX13-CID development record (2026-12-15)
+
+The owner authorized an independent draft from Update 14 at 6338784 into feature/cx-update-14. PR #12 adds registry and admission, web and Android selection, restricted mobile suspension, migration verification and synthetic QA. No official release, live deployment or merge.

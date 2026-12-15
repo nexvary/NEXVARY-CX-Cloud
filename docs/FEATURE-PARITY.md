@@ -127,3 +127,8 @@ The labels below correspond to the [versioned evidence index](https://github.com
 <a id="l91"></a>L91 <a id="l92"></a>L92 <a id="l93"></a>L93 <a id="l94"></a>L94 <a id="l95"></a>L95 <a id="l96"></a>L96 <a id="l97"></a>L97 <a id="l98"></a>L98 <a id="l99"></a>L99 <a id="l100"></a>L100 <a id="l101"></a>L101 <a id="r1"></a>R1
 
 See the [V1 acceptance review](engineering/V1-ACCEPTANCE-CLOSURE.md) for the baseline partial items, current evidence and external test owners.
+
+
+## CX13-CID development record (2026-12-15)
+
+CID-001 through CID-015 cover outbound identity selection, scoped approval, private presentation and CDR correlation. Native dynamic choice is integrated. Provider behavior, queue context, complete SIP diagnostics and managed parity remain open.

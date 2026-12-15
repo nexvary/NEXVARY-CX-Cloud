@@ -570,12 +570,26 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
     expect($admit($ticket))->toBe([60,'+12025550123']);
     expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $ticket = $preview();
+    $this->postJson("$this->url/logout")->assertOk();
+    expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    ($this->login)($this->a);
+    $ticket = $preview();
     $change('suspended',3,compact('id'));
     expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect(DB::table('caller_identity_decisions')->count())->toBe(1)
         ->and(DB::table('outbound_call_reservations')->count())->toBe(1);
     ($this->login)($this->b);
     $this->getJson("$this->url/identities")->assertOk()->assertJsonCount(0,'items');
+    $admin->forceFill(['tenant_id'=>$org->id])->saveOrFail();
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $this->actingAs($admin)->getJson(route('cid.index'))->assertOk()
+        ->assertJsonPath('decisions.data.0.identity',$id)
+        ->assertJsonPath('decisions.data.0.actual',null)
+        ->assertJsonCount(1,'decisions.data');
+    DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',4)
+        ->update(['action'=>'active']);
+    expect(fn () => \App\Services\Identity\Registry::read($org->id))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
 
 it('restricts identity management to tenant admins and requires MFA before mutations', function () {

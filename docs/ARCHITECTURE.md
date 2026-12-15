@@ -157,3 +157,8 @@ The application writes individual extension XML files. Each tenant needs a loade
 Extension XML contains the SIP secret and requires mode 0640 on a shared configuration volume. The application user needs write access to its tenant directory and the PBX process needs read access. Keep legacy directory entries until their tenant ownership has been verified. A database rollback or XML restoration cannot re-create a registration already removed from Sofia. The endpoint must register again.
 
 For a legacy ownership inventory, run `php artisan nexvary:pbx:inventory-legacy-extensions /path/to/copied/directory` against the matching database in the isolated lab. It inventories the shared root and `default` directory, prints a verified record ID only when ownership is unique, and leaves ambiguous entries for review. It neither writes the copy nor reloads FreeSWITCH.
+
+
+## CX13-CID development record (2026-12-15)
+
+The identity registry binds encrypted tenant revisions to reviewed outbound choices. Existing FreeSWITCH admission revalidates the choice and tariff, then links the single spending hold to a decision and the existing CDR. See [architecture and API](engineering/CALLER-IDENTITY-ARCHITECTURE.md).
