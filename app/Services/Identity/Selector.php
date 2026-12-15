@@ -8,7 +8,7 @@ use DomainException;
 final class Selector
 {
     public const SCOPES = ['platform', 'tenant', 'organization', 'user', 'extension', 'group',
-        'department', 'route', 'gateway', 'queue', 'country', 'prefix'];
+        'department', 'route', 'gateway', 'queue', 'agent', 'ring', 'countryGroup', 'country', 'prefix'];
 
     public static function number(mixed $value): bool
     {
@@ -40,6 +40,10 @@ final class Selector
             if ($key === 'prefix') {
                 if (!preg_match('/^[1-9][0-9]{0,14}$/D', $value)
                     || !str_starts_with(ltrim($context['destination'], '+'), $value)) {
+                    return false;
+                }
+            } elseif (in_array($key,['agent','queue','ring'],true) && is_array($context[$key] ?? null)) {
+                if (!in_array($value,$context[$key],true)) {
                     return false;
                 }
             } elseif (($context[$key] ?? null) !== $value) {

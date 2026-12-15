@@ -15,7 +15,7 @@ interface Props {groups:Site[];linePrivacy:Record<string,string>;organization:st
 const url='/pbx/v1/identities';
 const names=['Overview','Caller ID pool','Verification','Rules','Assignments','Organization','Gateways','Privacy','Providers','Diagnostics','Audit','Settings'];
 const arabic=['نظرة عامة','أرقام الاتصال','التحقق','القواعد','تعيين الامتدادات','المؤسسة','البوابات','الخصوصية','المزودون','التشخيص','التدقيق','الإعدادات'];
-const words:Record<string,string>={revoked:'ملغى نهائيًا',revoke:'إلغاء اعتماد الرقم نهائيًا',company:'الشركة',extension:'الامتداد',alternate:'إضافي',default:'افتراضي',route:'المسار',optional:'اختيارية',required:'إلزامية',disabled:'معطّل',active:'نشط',pending:'قيد التحقق',verified:'موثّق',suspended:'موقوف',rejected:'رفض المزود',expired:'منتهي',verify:'تحقق',rule:'قاعدة',restore:'استعادة',policy:'سياسة',add:'إضافة',toggle:'تبديل'};
+const words:Record<string,string>={agent:'وكيل متاح',queue:'عضوية طابور نشطة',ring:'مجموعة رنين',countryGroup:'مجموعة دول',revoked:'ملغى نهائيًا',revoke:'إلغاء اعتماد الرقم نهائيًا',company:'الشركة',extension:'الامتداد',alternate:'إضافي',default:'افتراضي',route:'المسار',optional:'اختيارية',required:'إلزامية',disabled:'معطّل',active:'نشط',pending:'قيد التحقق',verified:'موثّق',suspended:'موقوف',rejected:'رفض المزود',expired:'منتهي',verify:'تحقق',rule:'قاعدة',restore:'استعادة',policy:'سياسة',add:'إضافة',toggle:'تبديل'};
 export default function IdentityCenter(p:Props){
     const ar=usePage().props.locale==='ar';
     const t=(a:string,b:string)=>ar?a:b;
@@ -111,7 +111,7 @@ export default function IdentityCenter(p:Props){
             <button className={primary}>{t('تسجيل','Register')}</button></form>}
         {tab===3&&<div className="grid gap-3 lg:grid-cols-2">
             <form className={card} onSubmit={e=>submit(e,'rule')}>{choose('id',t('الهوية','Identity'),identityOptions)}
-                {choose('scope',t('شرط','Condition'),['prefix','extension','route','gateway','user','group','tenant','department','country'].map(x=>[x,word(x)]))}
+                {choose('scope',t('شرط','Condition'),['prefix','extension','route','gateway','user','group','tenant','department','agent','queue','ring','countryGroup','country'].map(x=>[x,word(x)]))}
                 <label>{t('البادئة أو المعرف','Prefix or ID')}<input required name="value" className="nx-input w-full"/></label>
                 <label>{t('الأولوية، الأصغر أولًا','Priority, lowest first')}<input required name="priority" type="number" min="1" max="9999" className="nx-input w-full"/></label>
                 <button className={primary}>{t('إضافة قاعدة','Add rule')}</button></form>

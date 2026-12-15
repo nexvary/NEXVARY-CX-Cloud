@@ -57,6 +57,9 @@ final class Review
 
     public static function options(Tenant $tenant, Extension $line): array
     {
+        if (PbxMode::fusionPbx()) {
+            return ['items'=>[], 'privacy'=>'disabled', 'required'=>false];
+        }
         $state = Registry::read($tenant->id);
         $group = $line->user_id ? $line->user()->where('tenant_id',$tenant->id)->where('active',true)
             ->whereNull('deleted_at')->value('group_id') : null;
@@ -82,8 +85,21 @@ final class Review
             && isset(CallerPrivacy::decision($tenant, $gateway, $route, $line, $destination, $private)['number']), 403);
         $owner = $line->user_id ? $line->user()->where('tenant_id', $tenant->id)->where('active', true)->whereNull('deleted_at')->first() : null;
         abort_if($line->user_id && !$owner, 403);
-        $context = ['platform'=>'local', 'tenant'=>$tenant->id, 'organization'=>$tenant->id, 'extension'=>$line->id,
-            'department'=>$owner?->department, 'country'=>Carrier::country($destination), 'group'=>$owner?->group_id, 'user'=>$owner?->id, 'route'=>$route->id, 'gateway'=>$gateway->id,
+        $plan = Carrier::destination($destination);
+        abort_unless($plan && (!$private || $plan['privateCandidate']),403);
+        $members = ['queue'=>[], 'ring'=>[], 'agent'=>[]];
+        if (array_filter($state['rules'],fn ($rule) => $rule['enabled'] && array_intersect_key($rule['conditions'],$members))) {
+            $agents = \App\Models\CallAgent::forTenant($tenant->id)->where('extension_id',$line->id)
+                ->where('enabled',true)->where('status','available')->pluck('id')->all();
+            $members['agent'] = $agents;
+            $members['queue'] = DB::table('call_queue_memberships as m')->join('call_queues as q','q.id','=','m.call_queue_id')
+                ->where('m.tenant_id',$tenant->id)->where('q.tenant_id',$tenant->id)->where('q.enabled',true)
+                ->whereIn('m.call_agent_id',$agents)->where('m.status','available')->pluck('q.id')->all();
+            $members['ring'] = \App\Models\RingGroup::forTenant($tenant->id)->where('enabled',true)
+                ->whereHas('members',fn ($q)=>$q->where('number',$line->number))->pluck('id')->all();
+        }
+        $context = $members + ['countryGroup'=>$plan['countryGroup'],'platform'=>'local', 'tenant'=>$tenant->id, 'organization'=>$tenant->id, 'extension'=>$line->id,
+            'department'=>$owner?->department, 'country'=>$plan['country'], 'group'=>$owner?->group_id, 'user'=>$owner?->id, 'route'=>$route->id, 'gateway'=>$gateway->id,
             'binding'=>CallerPrivacy::binding($gateway), 'destination'=>$destination, 'privacy'=>self::linePrivacy($state, $line)];
         try {
             $selected = Selector::choose($state['pool'], $state['rules'], $context, $choice, $private, time());

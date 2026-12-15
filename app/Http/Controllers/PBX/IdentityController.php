@@ -109,6 +109,7 @@ final class IdentityController
         $factor = hash_hmac('sha256', $actor->id.':'.$data['code'], app('encrypter')->getKey());
         $key = 'cid:mfa:'.$factor;
         unset($data['code'], $data['current_password']);
+        $data['auditChannel'] = $request->is('api/mobile/*') ? 'mobile' : 'web';
         $proof = hash('sha256',serialize([$request->route()->getName(),$data]));
         abort_unless(Cache::add($key, $proof, 150) || Cache::get($key) === $proof, 409);
         if ($data['action'] === 'add' && isset($data['inventory'])) {

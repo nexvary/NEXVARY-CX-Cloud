@@ -18,10 +18,43 @@ final class Registry
         return DB::table('caller_identity_revisions')->where('tenant_id', $tenant);
     }
 
-    private static function seal(object $row, string $previous): string
+    private static function seal(object $row, string $previous, ?string $key = null): string
     {
         return hash_hmac('sha256', json_encode(['cid-v1', $row->tenant_id, $row->revision, $row->operation,
-            $row->actor, $row->action, $row->snapshot, $previous], JSON_THROW_ON_ERROR), app('encrypter')->getKey());
+            $row->actor, $row->action, $row->snapshot, $previous], JSON_THROW_ON_ERROR), $key ?? app('encrypter')->getKey());
+    }
+
+    private static function valid(object $row, string $previous): bool
+    {
+        foreach (app('encrypter')->getAllKeys() as $key) {
+            if (hash_equals(self::seal($row,$previous,$key),$row->seal)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Offline integrity check. A previously exported head must remain a prefix.
+    public static function checkpoint(string $tenant, ?array $anchor = null): array
+    {
+        $version = 0;
+        $seal = '';
+        if ($anchor !== null) {
+            abort_unless(($anchor['tenant'] ?? null) === $tenant && is_int($anchor['revision'] ?? null)
+                && $anchor['revision'] > 0 && is_string($anchor['seal'] ?? null),409);
+        }
+        foreach (self::revisions($tenant)->orderBy('revision')->cursor() as $row) {
+            abort_unless(++$version === $row->revision && self::valid($row,$seal),409);
+            $state = json_decode(Crypt::decryptString($row->snapshot),true,32,JSON_THROW_ON_ERROR);
+            abort_unless($state['revision'] === $version,409);
+            $seal = $row->seal;
+            if ($anchor && $version === $anchor['revision']) {
+                abort_unless(hash_equals($anchor['seal'],$seal),409);
+            }
+        }
+        abort_if(!$version || ($anchor && $version < $anchor['revision']),409);
+
+        return ['tenant'=>$tenant,'revision'=>$version,'seal'=>$seal];
     }
 
     public static function read(string $tenant, ?int $version = null): array
@@ -34,7 +67,7 @@ final class Registry
             return ['revision'=>0, 'pool'=>[], 'rules'=>[], 'privacy'=>'disabled', 'required'=>false];
         }
         $previous = $row->revision > 1 ? self::revisions($tenant)->where('revision', $row->revision - 1)->value('seal') : '';
-        abort_unless(is_string($previous) && hash_equals(self::seal($row, $previous), $row->seal), 409);
+        abort_unless(is_string($previous) && self::valid($row, $previous), 409);
 
         return json_decode(Crypt::decryptString($row->snapshot), true, 32, JSON_THROW_ON_ERROR);
     }
@@ -147,7 +180,8 @@ final class Registry
             DB::table('caller_identity_revisions')->insert((array) $row);
             DB::table('audit_logs')->insert(['id'=>Str::uuid(), 'tenant_id'=>$tenant, 'user_id'=>$actor,
                 'action'=>'caller.identity.'.$action, 'model_type'=>'caller_identity', 'created_at'=>now(), 'updated_at'=>now(),
-                'new_values'=>json_encode(['revision'=>$state['revision'], 'seal'=>$row->seal], JSON_THROW_ON_ERROR)]);
+                'new_values'=>json_encode(['revision'=>$state['revision'], 'seal'=>$row->seal,'channel'=>$input['auditChannel'] ?? 'service',
+                    'mfa'=>isset($input['auditChannel']),'import'=>isset($input['inventory'])], JSON_THROW_ON_ERROR)]);
 
             return $state['revision'];
         });

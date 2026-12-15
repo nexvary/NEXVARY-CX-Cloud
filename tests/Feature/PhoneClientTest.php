@@ -587,7 +587,7 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
         ->assertJsonPath('decisions.data.0.actual',null)
         ->assertJsonCount(1,'decisions.data');
     $change('revoke',4,compact('id'));
-    expect(fn () => $change('verify',5,compact('id')+['until'=>'+1 day','reference'=>'test-only']))
+    expect(fn () => $change('verify',5,['id'=>$id]+['until'=>'+1 day','reference'=>'test-only']))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $trunk->caller_id_number = '+12025550123';
     $settings = $org->settings;
@@ -595,6 +595,15 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
     $org->settings = $settings;
     expect(\App\Services\PBX\CallerPrivacy::decision($org,$trunk,$route,$this->a,'201000000000',false))
         ->toBe(['error'=>'identity_conflict']);
+    $anchor = \App\Services\Identity\Registry::checkpoint($org->id);
+    expect($anchor['revision'])->toBe(5);
+    $tail = DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',5);
+    $saved = $tail->first();
+    $tail->delete();
+    expect(fn () => \App\Services\Identity\Registry::checkpoint($org->id,$anchor))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    DB::table('caller_identity_revisions')->insert((array)$saved);
+    expect(\App\Services\Identity\Registry::checkpoint($org->id,$anchor))->toBe($anchor);
     DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',5)
         ->update(['action'=>'active']);
     expect(fn () => \App\Services\Identity\Registry::read($org->id))
@@ -661,6 +670,7 @@ it('binds CID browser authority to a persisted login, current roles and logout',
     expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $user->removeRole('test-cid');
     $check();
-    $this->post('/logout')->assertRedirect();
+    $this->withCookie(config('session.cookie'),$proof['web'])->post('/logout')->assertRedirect('/login');
+    $this->assertGuest('web');
     expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });

@@ -116,6 +116,12 @@ class ExtensionsScreenTest {
             java.io.File(ctx.cacheDir,"identity-picker.png").outputStream().use {
                 compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
             }
+            compose.onNodeWithTag("privacy-choice").performScrollTo().performClick()
+            compose.onNodeWithTag("privacy-status").performScrollTo().assertIsDisplayed()
+            java.io.File(ctx.cacheDir,"privacy-selector.png").outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+            compose.onNodeWithTag("privacy-choice").performScrollTo().performClick()
             compose.onNodeWithText("Caller ID · Company").performClick()
             compose.onNodeWithText("Gateway setting").performClick()
             compose.onNodeWithText("Contacts").performClick()

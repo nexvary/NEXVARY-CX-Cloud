@@ -94,6 +94,7 @@ class BrowserRegistrationController extends Controller
 
     public static function verifySession(string $sessionId, User $user): void
     {
+        abort_if(Cache::has('cid:ended:'.hash('sha256',$sessionId)),403);
         $tenantGeneration = $user?->tenantAccessGeneration();
         abort_if($tenantGeneration === null, 403);
 

@@ -81,7 +81,7 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
             }
         }
         when (tab) {
-            0 -> ExternalDialPad(call)
+            0 -> key(me.grant.id) { ExternalDialPad(if (choice != null) choices?.privacy else null, call) }
             1 -> PhoneHistory(model, me, call)
             else -> LineList(model, me, chat, call)
         }
@@ -90,10 +90,13 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ExternalDialPad(call: StartCall) {
+internal fun ExternalDialPad(privacy: String? = null, call: StartCall) {
     var value by remember { mutableStateOf("") }
     var rejected by remember { mutableStateOf(false) }
-    var privateId by remember { mutableStateOf(false) }
+    var privateId by remember { mutableStateOf(privacy == "required") }
+    LaunchedEffect(privacy) { if (privacy == "required") privateId = true }
+    val requestPrivate = privateId || privacy == "required"
+    val conflict = requestPrivate && privacy == "disabled"
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("اكتب الرقم مع مفتاح الدولة لمراجعة البوابة قبل الاتصال","Enter a country code and number to review the gateway"))
@@ -142,10 +145,17 @@ internal fun ExternalDialPad(call: StartCall) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (privateId) tr("مفعّل · طلب إخفاء الرقم", "ON · Request caller ID privacy") else tr("متوقف · هوية الاتصال العادية", "OFF · Normal caller ID"), Modifier.weight(1f))
-                Switch(privateId, { privateId = it })
+                Text(if (requestPrivate) tr("مفعّل · طلب إخفاء الرقم", "ON · Request caller ID privacy") else tr("متوقف · هوية الاتصال العادية", "OFF · Normal caller ID"), Modifier.weight(1f))
+                Switch(requestPrivate, { privateId = it }, modifier = Modifier.testTag("privacy-choice"),
+                    enabled = privacy != "required" && (privacy != "disabled" || privateId))
             }
-            Button(onClick = { call(value, true, false, privateId) }, enabled = validNumber(value, true),
+            if (requestPrivate || privacy == "disabled") Text(when {
+                conflict -> tr("تغيّر التفويض. أوقف الطلب بنفسك أو اختر هوية أخرى.","Authorization changed. Clear the request or select another identity.")
+                privacy == "disabled" -> tr("الخصوصية معطلة لهذه السياسة","Privacy disabled by policy")
+                privacy == "required" -> tr("الخصوصية إلزامية. العرض غير مؤكد.","Privacy required. Display unconfirmed.")
+                else -> tr("تخضع الخصوصية للوجهة والبوابة. العرض غير مؤكد.","Subject to route and gateway. Display unconfirmed.")
+            }, Modifier.testTag("privacy-status"))
+            Button(onClick = { call(value, true, false, requestPrivate) }, enabled = validNumber(value, true) && !conflict,
                 modifier = Modifier.testTag("review-call").fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2167CA), contentColor = Color.White)) {
                 Icon(Icons.Default.Call, null)
                 Text(tr(" مراجعة الاتصال"," Review call"))

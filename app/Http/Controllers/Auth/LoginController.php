@@ -77,6 +77,8 @@ class LoginController extends Controller
 
     public function logout(Request $request): \Illuminate\Http\RedirectResponse
     {
+        // A concurrent request can save the old session again after invalidate().
+        \Illuminate\Support\Facades\Cache::put('cid:ended:'.hash('sha256',$request->session()->getId()),true,120);
         $this->audit($request, 'logout');
         PlatformBrowserSession::end($request);
         Auth::logout();
