@@ -14,6 +14,17 @@ use Illuminate\Support\Facades\DB;
 
 class OutboundPolicyController extends Controller
 {
+    public function activate(Request $request, OutboundRouteProvisioningService $routes, FreeSwitchService $switch): \Illuminate\Http\JsonResponse
+    {
+        $id = TenantContext::id($request, 'Select an active organization.');
+        abort_unless($request->input('organization') === $id, 409);
+        $request->validate(['confirmed' => 'accepted', 'enabled' => 'accepted']);
+        abort_if(in_array(false, \App\Services\PBX\AdmissionReadiness::inspect($id, $switch), true), 503);
+        $this->update($request, $routes, $switch);
+
+        return response()->json(['saved' => true]);
+    }
+
     public function update(Request $request, OutboundRouteProvisioningService $routes, FreeSwitchService $switch): RedirectResponse
     {
         $tenantId = TenantContext::id($request, 'Outbound policy requires a tenant context.');
@@ -35,11 +46,13 @@ class OutboundPolicyController extends Controller
             }
         }
 
-        DB::transaction(function () use ($routes, $tenantId, $data) {
+        $activate = $request->routeIs('pbx.sip-activate');
+        DB::transaction(function () use ($routes, $tenantId, $data, $activate) {
             $tenant = Tenant::query()->whereKey($tenantId)->where('status', 'active')->lockForUpdate()->firstOrFail();
             $domain = $tenant->sipDomain();
             $routes->lock($domain);
             $settings = $tenant->settings ?? [];
+            abort_if($activate && isset($settings[OutboundAdmission::POLICY]), 409);
             abort_if(!$data['enabled'] && !empty($settings[\App\Services\PBX\CallerPrivacy::KEY]), 409,
                 'Remove gateway identity policies before disabling admission.');
             abort_if(!$data['enabled'] && \App\Models\OutboundRoute::forTenant($tenantId)->get(['allowed_roles'])

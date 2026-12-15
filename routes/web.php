@@ -126,6 +126,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     Route::middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
         Route::get('/pbx/sip-center', [\App\Http\Controllers\PBX\SipCenterController::class, 'index'])->name('pbx.sip-center');
         Route::patch('/pbx/sip-center/{trunk}/policy', [\App\Http\Controllers\PBX\SipCenterController::class, 'policy'])->name('pbx.sip-policy');
+        Route::post('/pbx/sip-center/admission', [\App\Http\Controllers\Admin\OutboundPolicyController::class, 'activate'])
+            ->middleware([\App\Http\Middleware\RequireOutboundManagement::class, 'throttle:10,1'])->name('pbx.sip-activate');
         Route::post('/pbx/sip-center/test-number', [\App\Http\Controllers\PBX\SipCenterController::class, 'testNumber'])
             ->middleware('throttle:30,1')->name('pbx.sip-test');
     });

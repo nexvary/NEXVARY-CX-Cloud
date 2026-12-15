@@ -25,12 +25,28 @@ class OutboundAdmission
     {
         $secret = (string) config('nexvary.freeswitch.admission_secret');
 
+        // Native installs already protect CDR delivery. Derive a separate admission
+        // key only when no explicit setting exists. Never pass the root to the switch.
+        if (config('nexvary.freeswitch.admission_secret') === null && self::nativeDefaults()) {
+            $secret = hash_hkdf('sha256', app('encrypter')->getKey(), 32, 'nexvary/native-admission/v1');
+        }
+
         return strlen($secret) >= 32 ? hash_hmac('sha256', 'outbound-admission:'.$tenant, $secret) : null;
+    }
+
+    private static function nativeDefaults(): bool
+    {
+        return !PbxMode::fusionPbx() && config('nexvary.freeswitch.manage_tenant_xml')
+            && filled(config('nexvary.freeswitch.cdr_secret'))
+            && str_starts_with((string) config('app.url'), 'https://');
     }
 
     public static function url(): ?string
     {
         $base = (string) config('nexvary.freeswitch.admission_url');
+        if (config('nexvary.freeswitch.admission_url') === null && self::nativeDefaults()) {
+            $base = (string) config('app.url');
+        }
         if (!preg_match('~\A(?:https://[a-zA-Z0-9.-]+|http://127\.0\.0\.1)(?::[0-9]{1,5})?/?\z~', $base)) {
             return null;
         }

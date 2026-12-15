@@ -9,7 +9,64 @@ type Line = { id:string; number:string };
 type Gateway = { id:string; name:string; provider:string; enabled:boolean; register:boolean; caller_id_number?:string;
     failure?:string; changed:boolean; routes:{id:string; name:string; enabled:boolean}[];
     policy:{mode?:string; routes?:string[]; lines?:string[]} };
-type Props = { organization:string; admission:boolean; gateways:Gateway[]; lines:Line[] };
+type Props = { organizationId:string;checks:Record<string,boolean>;limits?:Limits|null; organization:string; admission:boolean; gateways:Gateway[]; lines:Line[] };
+type Limits = {allowed_prefixes:string[];denied_prefixes:string[];maximum_seconds:number;concurrent_limit?:number;reserve_spending:boolean};
+function Admission({checks,limits,organizationId,ar}:{checks:Record<string,boolean>;limits?:Limits|null;organizationId:string;ar:boolean}) {
+    const t=(a:string,b:string)=>ar?a:b;
+    const [pending,setPending]=useState(false);
+    const [error,setError]=useState('');
+    const [confirm,setConfirm]=useState(false);
+    const [allow,setAllow]=useState('');
+    const [deny,setDeny]=useState('');
+    const [seconds,setSeconds]=useState('');
+    const [slots,setSlots]=useState('');
+    const [reserve,setReserve]=useState(true);
+    const labels:Record<string,string>={
+        endpoint:t('عنوان القبول · راجع عنوان HTTPS الموثوق','Admission URL · verify the trusted HTTPS origin'),
+        credential:t('اعتماد القبول · راجع تهيئة التوقيع المحلي','Admission credential · check protected native configuration'),
+        cdr:t('اعتماد سجل المكالمات · راجع تهيئة CDR','CDR credential · check CDR provisioning'),
+        callback:t('وصول FreeSWITCH · راجع DNS وشهادة TLS ومسار الاستدعاء','Switch callback · check DNS, TLS trust and callback routing'),
+    };
+    const ready=Object.keys(checks).length===7&&Object.values(checks).every(Boolean);
+    const split=(s:string)=>s.trim()?s.trim().split(/[،,\s]+/):[];
+    async function activate(){
+        setPending(true);setError('');
+        try{
+            const {data}=await axios.post('/pbx/sip-center/admission',{organization:organizationId,confirmed:confirm,enabled:true,
+                allowed_prefixes:split(allow),denied_prefixes:split(deny),maximum_seconds:Number(seconds),
+                concurrent_limit:slots?Number(slots):null,reserve_spending:reserve});
+            if(data.saved!==true)throw new Error();
+            router.reload({only:['admission','checks','limits','gateways']});
+        }catch(e){
+            const status=axios.isAxiosError(e)?e.response?.status:0;
+            setError(status===409?t('تغيرت المؤسسة أو السياسة. أعد التحميل.','Organization or policy changed. Reload.'):
+                status===422?t('راجع البادئات الرقمية والحدود.','Check numeric prefixes and limits.'):
+                status===403?t('لا تملك صلاحية التفعيل','Activation not permitted'):t('تعذر التفعيل. أعد الفحص وراجع خدمة الاتصال.','Activation failed. Recheck switch readiness.'));
+        }finally{setPending(false)}
+    }
+    return <section data-admission className="nx-card p-5 space-y-4">
+        <div className="flex flex-wrap justify-between gap-2"><h2 className="font-bold">{t('قبول المكالمات الصادرة','Outbound admission')} · {limits?t('مفعّل','Enabled'):t('غير مفعّل','Inactive')}</h2>
+          <button className="nx-btn-secondary" onClick={()=>router.reload()}>{t('إعادة الفحص','Recheck')}</button></div>
+        <ul className="grid gap-2 md:grid-cols-2 text-sm">{Object.entries(checks).map(([key,ok])=>
+            <li key={key}>{ok?'✓ ':'✗ '}{ok?(labels[key]?.split(' · ')[0]??key):(labels[key]??key+t(' · راجع اتصال ESL وتحميل الوحدة',' · check ESL and load this module'))}</li>)}</ul>
+        {limits?<div className="text-sm space-y-2">
+            <p>{t('المدة بالثواني','Maximum seconds')} {limits.maximum_seconds} · {t('التزامن','Concurrent')} {limits.concurrent_limit??'—'} · {t('حجز الرصيد','Reserve funds')} {limits.reserve_spending?'✓':'—'}</p>
+            <p>{t('مسموح','Allow')} {limits.allowed_prefixes?.join(', ')||'—'} · {t('محظور','Deny')} {limits.denied_prefixes?.join(', ')||'—'}</p>
+        </div>:<form className="space-y-3" onSubmit={e=>{e.preventDefault();void activate()}}>
+            <p>{t('تشمل السياسة كل المسارات الصادرة للمؤسسة. البادئات الفارغة لا تضيف قيودًا. راجع الأرقام الضرورية والطوارئ قبل التأكيد.','Applies to all outbound routes in this organization. Empty prefix lists add no restriction. Review essential and emergency destinations first.')}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+                <label>{t('بادئات مسموحة','Allowed prefixes')}<input className="nx-input w-full" dir="ltr" value={allow} onChange={e=>setAllow(e.target.value)}/></label>
+                <label>{t('بادئات محظورة','Denied prefixes')}<input className="nx-input w-full" dir="ltr" value={deny} onChange={e=>setDeny(e.target.value)}/></label>
+                <label>{t('أقصى مدة بالثواني','Maximum seconds')}<input name="seconds" className="nx-input w-full" type="number" min={1} max={86400} required value={seconds} onChange={e=>setSeconds(e.target.value)}/></label>
+                <label>{t('الحد المتزامن الاختياري','Optional concurrency limit')}<input className="nx-input w-full" type="number" min={1} max={1000} value={slots} onChange={e=>setSlots(e.target.value)}/></label>
+            </div>
+            <label className="block"><input type="checkbox" checked={reserve} onChange={e=>setReserve(e.target.checked)}/> {t('حجز الرصيد يتطلب حسابًا ممولًا وتعرفة لكل خط','Reserve spending requires a funded account and rate for every line')}</label>
+            <label className="block"><input name="confirm" type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> {t('راجعت حدود المؤسسة والفوترة','I reviewed organization limits and billing')}</label>
+            <button type="submit" className="nx-btn-primary" disabled={!ready||pending||!confirm||!seconds}>{t('تفعيل سياسة القبول','Enable admission')}</button>
+            {error&&<p role="alert">{error}</p>}
+        </form>}
+    </section>
+}
 function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;admission:boolean}) {
     const t = (a:string,b:string) => ar?a:b;
     const [mode,setMode] = useState(g.policy.mode ?? 'legacy');
@@ -61,7 +118,7 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
                     <option value="public">{t('رقم البوابة المعتمد','Verified gateway number')}</option>
                     <option value="telnyx">{t('إخفاء اختياري · محمول مصر فقط','Optional CLIR · Egypt mobile only')}</option>
                 </select>
-                {!admission && <p>{t('فعّل سياسة قبول المكالمات أولًا.','Enable outbound admission first.')}</p>}
+                {!admission && <p>{t('راجع حالة القبول والمتطلبات أعلاه.','Check admission readiness above.')}</p>}
                 {mode==='telnyx' && <>
                     <fieldset><legend>{t('مسارات الإخفاء','CLIR routes')}</legend>{g.routes.map(r=><label key={r.id} className="block"><input type="checkbox" checked={routes.includes(r.id)} onChange={()=>setRoutes(toggle(routes,r.id))}/> {r.name}</label>)}</fieldset>
                     <fieldset><legend>{t('الخطوط المصرّح لها','Authorized lines')}</legend>{lines.map(l=><label key={l.id} className="me-3"><input type="checkbox" checked={allowed.includes(l.id)} onChange={()=>setAllowed(toggle(allowed,l.id))}/> {l.number}</label>)}</fieldset>
@@ -72,7 +129,7 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
         </details>
     </article>
 }
-export default function SipCenter({organization,admission,gateways,lines}:Props) {
+export default function SipCenter({organization,admission,gateways,lines,checks,limits,organizationId}:Props) {
     const ar=usePage().props.locale==='ar';
     const tools=[['trunks','البوابات والجذوع','Gateways & trunks'],['sip-profiles','ملفات SIP','SIP profiles'],['extensions','الامتدادات والتسجيل','Extensions & registration'],['inbound-routes','المسارات الواردة','Inbound routes'],['outbound-routes','المسارات الصادرة','Outbound routes'],['number-translations','تحويل الأرقام','Number translation']];
     const title=ar?'مركز إدارة SIP':'SIP CENTER';
@@ -86,6 +143,7 @@ export default function SipCenter({organization,admission,gateways,lines}:Props)
             <button className="nx-btn-secondary" data-route-panel onClick={()=>openPanel('/pbx/outbound-routes/create',ar?'مسار صادر جديد':'New outbound route')}>{ar?'مسار صادر في نافذة جديدة':'New outbound route in workspace'}</button>
         </div>}
         <nav className="grid grid-cols-2 lg:grid-cols-3 gap-3">{tools.map(([path,a,b])=><Link className="nx-card flex gap-3 items-center p-4 hover:underline" href={'/pbx/'+path} key={path}><ProductIcon name={path==='trunks'?'gateway':'routing'} size={24}/>{ar?a:b}</Link>)}</nav>
+        <Admission key={organizationId} {...{organizationId,checks:checks??{},limits,ar}}/>
         <h2 className="text-lg font-semibold">{ar?'تشخيص البوابات وسياسة الاتصال':'Gateway diagnostics and calling policy'}</h2>
         <div className="grid xl:grid-cols-2 gap-4">{gateways.map(g=><GatewayCard key={g.id} g={g} lines={lines} ar={ar} admission={admission}/>)}</div>
     </div></AppLayout>

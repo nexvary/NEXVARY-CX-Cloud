@@ -15,6 +15,10 @@ class OutboundAdmissionController
     public function __invoke(Request $request, OutboundAdmission $admission, ManagedOutboundCalls $managed): Response
     {
         abort_unless($request->isMethod('POST') && $request->getContentTypeFormat() === 'form', 415);
+        $probe = $request->request->get('probe');
+        if (is_string($probe) && preg_match('/^[a-f0-9]{32}$/D', $probe) && count($request->request->all()) === 1) {
+            return response('NX-PROBE:'.$probe, 200)->header('Content-Type', 'text/plain');
+        }
         $tenant = $request->request->get('tenant');
         $token = $request->request->get('managed') === '1'
             ? ($request->getUser() === 'nexvary-outbound' ? $request->getPassword() : null)

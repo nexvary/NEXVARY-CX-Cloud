@@ -9,6 +9,8 @@ use App\Models\OutboundRoute;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\Billing\RatingEngine;
+use App\Services\PBX\AdmissionReadiness;
+use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\CallerPrivacy;
 use App\Services\PBX\OutboundAdmission;
 use App\Services\PBX\OutboundRouteProvisioningService;
@@ -24,7 +26,7 @@ final class SipCenterController
         return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, 'Select an active organization.'));
     }
 
-    public function index(Request $request): \Inertia\Response
+    public function index(Request $request, FreeSwitchService $switch): \Inertia\Response
     {
         $tenant = $this->tenant($request);
         $routes = OutboundRoute::forTenant($tenant->id)->orderBy('priority')->get(['id', 'name', 'trunk_id', 'enabled']);
@@ -42,15 +44,22 @@ final class SipCenterController
                 ];
             });
 
+        $checks = AdmissionReadiness::inspect($tenant->id, $switch);
+        $policy = $tenant->settings[OutboundAdmission::POLICY] ?? null;
+
         return Inertia::render('PBX/SipCenter', [
             'organization' => $tenant->name, 'gateways' => $gateways,
-            'admission' => isset($tenant->settings[OutboundAdmission::POLICY]) && OutboundAdmission::url() && OutboundAdmission::credential($tenant->id),
+            'admission' => $policy !== null && !in_array(false, $checks, true),
+            'checks' => $checks, 'organizationId' => $tenant->id,
+            'limits' => $policy === null ? null : array_intersect_key($policy, array_flip([
+                'allowed_prefixes', 'denied_prefixes', 'maximum_seconds', 'concurrent_limit', 'reserve_spending',
+            ])),
             'lines' => Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)
                 ->orderBy('number')->get(['id', 'number']),
         ]);
     }
 
-    public function policy(Request $request, Trunk $trunk, OutboundRouteProvisioningService $projection): \Illuminate\Http\RedirectResponse
+    public function policy(Request $request, Trunk $trunk, OutboundRouteProvisioningService $projection): \Illuminate\Http\RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $tenant = $this->tenant($request);
         abort_unless($tenant->id === $trunk->tenant_id, 404);
@@ -59,6 +68,9 @@ final class SipCenterController
             'number' => 'nullable|string|max:16', 'lines' => 'present|array|list|max:500',
             'lines.*' => 'uuid|distinct', 'routes' => 'present|array|list|max:500', 'routes.*' => 'uuid|distinct',
         ]);
+        if ($data['mode'] !== 'legacy') {
+            abort_if(in_array(false, AdmissionReadiness::inspect($tenant->id, app(FreeSwitchService::class)), true), 503);
+        }
         DB::transaction(function () use ($tenant, $trunk, $data, $projection) {
             $tenant = Tenant::where('status', 'active')->lockForUpdate()->findOrFail($tenant->id);
             $projection->lock($tenant->sipDomain());
@@ -84,7 +96,7 @@ final class SipCenterController
             $projection->reconcile($tenant->id, $tenant->sipDomain());
         });
 
-        return back();
+        return $request->expectsJson() ? response()->json(['saved' => true]) : back();
     }
 
     public function testNumber(Request $request, RatingEngine $rating): \Illuminate\Http\JsonResponse

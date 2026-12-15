@@ -457,3 +457,42 @@ it('isolates SIP diagnostics and verifies draft scope, storage and gateway selec
         \Illuminate\Support\Facades\File::deleteDirectory($dir);
     }
 });
+
+it('requires switch readiness and activates admission once before authorizing private routes', function () {
+    $user = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $body = ['organization' => $this->tenant->id, 'confirmed' => true, 'enabled' => true,
+        'allowed_prefixes' => ['2010'], 'denied_prefixes' => ['20109'], 'maximum_seconds' => 90,
+        'concurrent_limit' => 2, 'reserve_spending' => true];
+    $url = route('pbx.sip-activate');
+    $this->actingAs($user)->postJson($url, $body)->assertForbidden();
+    $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $this->actingAs($user);
+    $dir = sys_get_temp_dir().'/admission-'.Str::uuid();
+    \Illuminate\Support\Facades\File::makeDirectory($dir);
+    config(['nexvary.freeswitch.conf_dir' => $dir, 'nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
+        'nexvary.freeswitch.admission_secret' => Str::random(48), 'nexvary.freeswitch.cdr_secret' => null]);
+    $fs = $this->mock(FreeSwitchService::class);
+    $fs->shouldReceive('api')->andReturnUsing(fn ($cmd) => str_starts_with($cmd, 'curl ') ? 'NX-PROBE:'.substr($cmd, -32) : 'true');
+    $fs->shouldReceive('reloadDialplan')->andReturn(true);
+    try {
+        $this->postJson($url, $body)->assertStatus(503);
+        config(['nexvary.freeswitch.cdr_secret' => Str::random(48)]);
+        $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Test', 'sip_host' => 'lab.invalid',
+            'enabled' => true, 'caller_id_number' => '+12025550100']);
+        $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Allowed', 'enabled' => true,
+            'dial_pattern' => '2010[0-9]{8}', 'trunk_id' => $trunk->id]);
+        $this->postJson($url, $body)->assertOk();
+        $this->postJson($url, ['maximum_seconds' => 3600] + $body)->assertConflict();
+        $policy = ['confirmed' => true, 'mode' => 'telnyx', 'number' => $trunk->caller_id_number,
+            'lines' => [$this->a->id], 'routes' => [$route->id]];
+        $path = route('pbx.sip-policy', $trunk);
+        $this->patchJson($path, ['lines' => [$this->other->id]] + $policy)->assertUnprocessable();
+        $this->patchJson($path, $policy)->assertOk()->assertJsonPath('saved', true);
+        $settings = $this->tenant->refresh()->settings;
+        expect($settings['outbound_policy']['maximum_seconds'])->toBe(90)
+            ->and($settings['outbound_policy']['reserve_spending'])->toBeTrue()
+            ->and($settings['outbound_identity_v1'][$trunk->id]['lines'])->toBe([$this->a->id]);
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($dir);
+    }
+});
