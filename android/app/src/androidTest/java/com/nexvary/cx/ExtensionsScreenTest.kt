@@ -2,6 +2,7 @@ package com.nexvary.cx
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
@@ -108,6 +109,11 @@ class ExtensionsScreenTest {
             compose.onNodeWithText("External").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("+١٢٠٢٥٥٥٠١٢٣")
             compose.onNodeWithText("+12025550123").assertExists()
+            compose.onNode(hasSetTextAction()).performTextReplacement("+12025550123,+12025550124")
+            compose.onNodeWithText("+12025550123").assertDoesNotExist()
+            compose.onNodeWithText("Invalid input.", substring = true).assertExists()
+            compose.onNodeWithTag("review-call").assertIsNotEnabled()
+            compose.onNode(hasSetTextAction()).performTextReplacement("+١٢٠٢٥٥٥٠١٢٣")
             compose.runOnIdle {
                 val selected = checkNotNull(model.active)
                 missingDirectory = true
