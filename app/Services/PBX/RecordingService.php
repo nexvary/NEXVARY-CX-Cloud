@@ -52,7 +52,7 @@ class RecordingService
     {
         $path = $this->expectedPath($call);
         abort_unless($path !== null && realpath($path) === $path && is_file($path) && is_readable($path), 404);
-        abort_unless(WaveAudio::hasSamples($path), 404);
+        abort_unless(WaveAudio::hasSamples($path, requireDecodedSignal: true), 404);
 
         return $path;
     }

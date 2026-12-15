@@ -186,3 +186,51 @@ it('filters recordings and exports only a complete authorized selection with per
         @unlink($file);
     }
 });
+
+it('serves the synthetic CDR tone once and refuses empty, ambiguous or damaged audio before auditing playback', function () {
+    $secret = Str::random(48);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    $domain = \App\Models\Domain::create(['tenant_id' => $this->tenant->id, 'name' => 'tone.pbx.test', 'type' => 'sip', 'enabled' => true]);
+    $uuid = (string) Str::uuid();
+    $dir = "{$this->root}/{$this->tenant->id}";
+    File::ensureDirectoryExists($dir, 0700);
+    $path = "$dir/$uuid.wav";
+    $encoded = rawurlencode($path);
+    $xml = <<<XML
+    <cdr><variables>
+    <uuid>{$uuid}</uuid><direction>inbound</direction><domain_name>{$domain->name}</domain_name>
+    <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944953</end_epoch>
+    <duration>1</duration><billsec>1</billsec><caller_id_number>1001</caller_id_number>
+    <destination_number>1002</destination_number><record_path>{$encoded}</record_path>
+    </variables></cdr>
+    XML;
+    for ($i = 0; $i < 2; $i++) {
+        $this->call('POST', route('webhooks.freeswitch.cdr'), server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $xml)->assertOk();
+    }
+    $call = CallRecord::forTenant($this->tenant->id)->sole();
+    expect($call->uuid)->toBe($uuid)->and($call->recording_path)->toBe($path);
+    $media = route('call_center.recordings.media', $call);
+    // One second, 1 kHz at 8 kHz sample rate.
+    $pcm = str_repeat(pack('v*', 0, 8485, 12000, 8485, 0, -8485, -12000, -8485), 1000);
+    $fmt = 'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16);
+    $data = fn (string $bytes) => 'data'.pack('V', strlen($bytes)).$bytes;
+    $wave = fn (string $chunks) => 'RIFF'.pack('V', strlen($fmt.$chunks)).$fmt.$chunks;
+    $audio = $wave($data($pcm));
+    $this->actingAs($this->owner);
+    foreach ([$wave($data('')), $wave($data(str_repeat("\0", 16000))), $wave($data($pcm).$data($pcm)),
+        substr_replace($audio, pack('v', 65535), 20, 2), substr($audio, 0, -1), $wave($data($pcm).'JUNK'.pack('V', 12).'x')] as $bad) {
+        file_put_contents($path, $bad);
+        $this->get($media)->assertNotFound();
+    }
+    $this->assertDatabaseCount('recording_access_events', 0);
+    file_put_contents($path, $audio);
+    $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
+    $response = $this->actingAs($this->owner)->get($media)->assertOk()->assertHeader('Content-Type', 'audio/wav');
+    ob_start();
+    $response->baseResponse->sendContent();
+    $received = ob_get_clean();
+    expect(hash('sha256', $received))->toBe(hash('sha256', $audio));
+    $this->assertDatabaseHas('recording_access_events', ['record_id' => $call->id, 'action' => 'stream', 'actor_id' => $this->owner->id]);
+});
