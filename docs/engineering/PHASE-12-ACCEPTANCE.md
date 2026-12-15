@@ -571,3 +571,11 @@ Design `engineering/debian-installer` at `0cc5f2b665674cd1d7d92a9b48f250b927da72
 All three unmodified tests passed separately against disposable PostgreSQL 17 databases, FusionPBX schema 53c822d, the native CX broker and isolated FreeSWITCH 1.10.11. ManagedFusionPbxGatewayLiveTest passed 432 assertions including Digest registration with a synthetic registrar. ManagedFusionPbxInboundLiveTest passed 31 assertions including tenant CDR isolation. ManagedFusionPbxOutboundLiveTest passed seven assertions including publishing two routes. A loopback XML adapter projected the gateway rows for Sofia and a socket acceptor replaced systemd activation. Native vendor XML generation, optional A-leg capture, external calls and production readiness remain open.
 
 The [disposable managed web lab](../../scripts/managed-web-lab/README.md) repeated all 470 assertions against 4e7bdb5 and 7965299. The PHP 8.3 CI job on Phase 12 pushes invokes the isolated Debian PHP 8.4 lab separately. Ordinary Pest runs continue to skip the three privileged fixtures outside the lab. Check the dedicated step before reporting a pass.
+
+### GitHub verification of the outbound and managed changes
+
+|Scope|Revision|Result and limits|
+|---|---|---|
+|X1–2, X5–10, X14|[Android 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|Unit tests and builds passed. The Android 15 emulator completed 28 tests. ExtensionsScreenTest retained registration on directory 404, displayed a preview 404 with a trace ID, blocked the changed route and handed approved digits to a synthetic SIP engine exactly once. No actual INVITE or audio claim.|
+|Preview and billing regression|[CX 01fce15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49486230451)|PHP 8.3 and 8.5 each passed 741 tests with 10,761 assertions. The default suite skipped the three managed tests.|
+|Managed web fixtures|[Dedicated step at 01fce15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49486230451)|All three passed inside the isolated Debian lab launched from the PHP 8.3 job. The lab itself runs PHP 8.4. Counts were 432 gateway, 31 inbound and 7 outbound assertions. Separate local reproduction at the same SHA also passed.|

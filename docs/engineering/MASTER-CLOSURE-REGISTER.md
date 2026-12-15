@@ -278,20 +278,20 @@ Each row uses the module key below as the starting point for investigation. A re
 |B84|B|تقدير تكلفة الدقيقة قبل الاتصال الخارجي.|Code located, acceptance trace incomplete|Exercise full B path above|See B index|IMPLEMENTED NOT VERIFIED|
 |B85|B|عرض البوابة المستخدمة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B86|B|عرض تكلفة المكالمة بعد انتهائها.|C - Integration incomplete|Locate or complete implementation and run B check|Open|BLOCKED|
-|X1|X|قبول الأرقام الدولية الصحيحة.|Code located, acceptance trace incomplete|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
-|X2|X|عدم تغيير الرقم المدخل دون علم المستخدم.|Code located, acceptance trace incomplete|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
+|X1|X|قبول الأرقام الدولية الصحيحة.|Arabic digits with a country code normalized in the Android 15 dial pad|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X2|X|عدم تغيير الرقم المدخل دون علم المستخدم.|All five synthetic review requests retained the same international number|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
 |X3|X|عدم الاحتفاظ برقم سابق عند فشل اللصق.|Only part of the journey has evidence|Complete remaining clauses and run X test above|See X index|PARTIAL|
 |X4|X|مطابقة بوابة الاتصال الصحيحة.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X5|X|عرض اسم البوابة قبل الاتصال.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X6|X|عرض التكلفة التقديرية عند توفر التعريفة.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X7|X|عرض أسباب الفشل الحقيقية.|HTTP and SIP 404 separated in PhoneFailureTest at bd1f4d3. Historical cause unknown|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X8|X|توفير Request ID للتشخيص.|Early refusals and protected setup diagnosis tested at 181da3d. Handset correlation pending|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Role revocation between preview and confirmation tested at f27e4ce. Linphone account check at bd1f4d3. Device trace open|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
-|X10|X|إرسال SIP INVITE للوجهة المعتمدة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
+|X5|X|عرض اسم البوابة قبل الاتصال.|Synthetic gateway label displayed before confirmation|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X6|X|عرض التكلفة التقديرية عند توفر التعريفة.|Synthetic first-minute estimate displayed before confirmation|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X7|X|عرض أسباب الفشل الحقيقية.|HTTP and SIP 404 separated in PhoneFailureTest at bd1f4d3. Historical cause unknown|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X8|X|توفير Request ID للتشخيص.|Early refusals and protected setup diagnosis tested at 181da3d. Handset correlation pending|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Route change prevented dispatch. Matching second review dispatched once to the fake engine. Account and role guards at bd1f4d3 and f27e4ce|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X10|X|إرسال SIP INVITE للوجهة المعتمدة.|Synthetic engine received approved digits. Real INVITE unobserved|Run X device or switch journey above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|FIELD TEST REQUIRED|
 |X11|X|الصوت في الاتجاهين.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X12|X|إنهاء المكالمة بصورة سليمة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X13|X|عدم تداخل زر الإغلاق مع شريط تنقل Android.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
-|X14|X|الحفاظ على تسجيل الامتداد واستعادة الاتصال بعد تغير الشبكة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
+|X14|X|الحفاظ على تسجيل الامتداد واستعادة الاتصال بعد تغير الشبكة.|Directory 404 retained the selected line and simulated registration. Network change on hardware pending|Run X device or switch journey above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|FIELD TEST REQUIRED|
 |X15|X|استمرار دعم طلب إخفاء الرقم وفق صلاحيات المؤسسة ودعم المزود.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |G1|G|تصميم موحد مع هوية NEXVARY.|Only part of the journey has evidence|Complete remaining clauses and run G test above|See G index|PARTIAL|
 |G2|G|دعم العربية والإنجليزية.|Only part of the journey has evidence|Complete remaining clauses and run G test above|See G index|PARTIAL|
