@@ -5,6 +5,8 @@ namespace App\Services\Billing;
 use App\Models\CallRecord;
 use App\Models\RateTable;
 use App\Models\BillingAccount;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -38,7 +40,7 @@ class RatingEngine
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
-        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds)
+        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at)
             : $this->price($snapshot, min($call->billable_seconds, $snapshot['maximum_seconds']));
         if ($quote === null) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
@@ -50,6 +52,9 @@ class RatingEngine
             'billing_account_id'=> $account->id,
             'rate_table_id'     => $quote['rate_table_id'],
             'rate_id'           => $quote['id'],
+            'rate_version_id'   => $quote['rate_version_id'] ?? null,
+            'minimum_duration'  => $quote['minimum_duration'],
+            'billing_increment' => $quote['billing_increment'],
             'destination'       => $call->destination_number,
             'prefix_matched'    => $quote['prefix'],
             'duration_seconds'  => $call->duration_seconds,
@@ -78,7 +83,7 @@ class RatingEngine
         return $rate === null ? null : $rate['amount'].' '.$account->currency;
     }
 
-    public function quote(BillingAccount $account, string $destination, int $seconds): ?array
+    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null): ?array
     {
         if ($seconds < 1) {
             return null;
@@ -87,7 +92,8 @@ class RatingEngine
         if (!$table?->enabled || $table->currency !== $account->currency) {
             throw new RuntimeException("No enabled rate table in the account currency for {$account->id}");
         }
-        $rate = $this->findRate($table, $destination);
+        $at = $startedAt ? CarbonImmutable::instance($startedAt)->utc() : CarbonImmutable::now('UTC');
+        $rate = $this->findRate($table, $destination, $at);
 
         return $rate === null ? null : $this->price($rate + ['maximum_seconds' => $seconds], $seconds);
     }
@@ -172,7 +178,7 @@ class RatingEngine
 
     // ── Rate Lookup ───────────────────────────────────────────────────────────
 
-    private function findRate(RateTable $table, string $number): ?array
+    private function findRate(RateTable $table, string $number, CarbonImmutable $at): ?array
     {
         $number = preg_replace('/[^0-9]/', '', $number);
         $prefixes = [''];
@@ -188,7 +194,31 @@ class RatingEngine
             ->orderBy('id')
             ->first();
 
-        return $rate ? (array) $rate : null;
+        if (!$rate) {
+            return null;
+        }
+        // Versions override only the winning prefix. Unreserved delayed CDRs use the call start.
+        $minute = $at->hour * 60 + $at->minute;
+        $version = DB::table('billing_rate_versions')->where('rate_id', $rate->id)
+            ->where('effective_from', '<=', $at)
+            ->where(fn ($q) => $q->whereNull('effective_until')->orWhere('effective_until', '>', $at))
+            ->where(fn ($q) => $q->whereNull('iso_weekday')->orWhere('iso_weekday', $at->dayOfWeekIso))
+            ->where('from_minute', '<=', $minute)->where('until_minute', '>', $minute)
+            ->orderByDesc('effective_from')->first();
+        if (!$version) {
+            return (array) $rate;
+        }
+        if ($version->currency !== $table->currency) {
+            throw new RuntimeException('The scheduled tariff has a different currency.');
+        }
+
+        return [
+            'rate_version_id' => $version->id,
+            'rate_per_minute' => $version->rate_per_minute,
+            'connection_fee' => $version->connection_fee,
+            'billing_increment' => $version->billing_increment,
+            'minimum_duration' => $version->minimum_duration,
+        ] + (array) $rate;
     }
 
     // ── Billing Math ──────────────────────────────────────────────────────────
