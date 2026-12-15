@@ -4,11 +4,12 @@ import AppLayout from '@/layouts/AppLayout';
 import type { Invoice } from './Invoices';
 
 interface Details extends Invoice {
-  line_items: { kind: string; count: number; amount: string }[] | null;
+  tax: string;
+  line_items: { tax_percent?: string; kind: string; count: number; amount: string }[] | null;
 }
 
 export default function InvoiceDetails({ invoice }: { invoice: Details }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const items = Array.isArray(invoice.line_items) ? invoice.line_items.filter(item => item?.kind === 'call_debits') : [];
   const states = ['draft', 'issued', 'paid', 'overdue', 'cancelled'];
   return (
@@ -41,6 +42,10 @@ export default function InvoiceDetails({ invoice }: { invoice: Details }) {
             </li>
           ))}
         </ul>
+        <p className="flex justify-between gap-3">
+          <span>{i18n.language.startsWith('ar') ? 'الضريبة' : 'Tax'} {items[0]?.tax_percent && <bdi dir="ltr">{items[0].tax_percent}%</bdi>}</span>
+          <bdi dir="ltr">{invoice.tax} {invoice.currency}</bdi>
+        </p>
         <p className="font-semibold">{t('billing_accounts.invoice_total')} <bdi dir="ltr">{invoice.total} {invoice.currency}</bdi></p>
       </section>
     </AppLayout>

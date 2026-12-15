@@ -14,6 +14,8 @@ final class InvoiceDrafts
 {
     public const SETTING = 'monthly_draft_accounts';
 
+    public const TAX_SETTING = 'invoice_tax_percent';
+
     public function __construct(private readonly CurrencyService $currency) {}
 
     public static function enabled(string $tenant, string $account): bool
@@ -60,15 +62,20 @@ final class InvoiceDrafts
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.no_invoice_debits')]);
             }
             $subtotal = $this->currency->format((string) $summary->amount, $account->currency, 2);
-            if (bccomp($subtotal, '9999999999999.99', 2) > 0) {
+            $percent = Tenant::findOrFail($tenant)->settings[self::TAX_SETTING][$account->id] ?? '0.00';
+            // Apply the account rate once to the rounded invoice subtotal, without altering the ledger.
+            $tax = $this->currency->format(bcdiv(bcmul($subtotal, $percent, 4), '100', 6), $account->currency, 2);
+            $total = bcadd($subtotal, $tax, 2);
+            if (bccomp($total, '9999999999999.99', 2) > 0) {
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.invoice_range')]);
             }
             $invoice = Invoice::create([
                 'invoice_number' => 'DRAFT-'.Str::uuid(),
                 'billing_account_id' => $account->id, 'status' => 'draft',
                 'period_from' => $data['period_from'], 'period_to' => $data['period_to'],
-                'subtotal' => $subtotal, 'tax' => '0.00', 'total' => $subtotal, 'currency' => $account->currency,
-                'line_items' => [['kind' => 'call_debits', 'count' => (int) $summary->entry_count, 'amount' => $subtotal]],
+                'subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'currency' => $account->currency,
+                'line_items' => [['kind' => 'call_debits', 'count' => (int) $summary->entry_count, 'amount' => $subtotal,
+                    'tax_percent' => $percent]],
             ]);
             DB::table('billing_invoice_entries')->insertUsing(['invoice_id', 'billing_ledger_entry_id'],
                 $entries->selectRaw('?, billing_ledger_entries.id', [$invoice->id]));

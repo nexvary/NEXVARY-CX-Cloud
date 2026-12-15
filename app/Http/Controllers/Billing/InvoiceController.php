@@ -29,7 +29,9 @@ class InvoiceController extends Controller
         ];
 
         if (!$request->routeIs('mobile.billing.*')) {
-            $details['monthly'] = Tenant::findOrFail($tenant)->settings[InvoiceDrafts::SETTING] ?? [];
+            $settings = Tenant::findOrFail($tenant)->settings;
+            $details['monthly'] = $settings[InvoiceDrafts::SETTING] ?? [];
+            $details['taxRates'] = $settings[InvoiceDrafts::TAX_SETTING] ?? [];
         }
 
         return $request->routeIs('mobile.billing.*')
@@ -59,6 +61,23 @@ class InvoiceController extends Controller
         return $request->routeIs('mobile.billing.*')
             ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
             : redirect()->route('billing.invoices.show', $invoice);
+    }
+
+    public function tax(Request $request, string $account): RedirectResponse
+    {
+        $tenant = $this->tenant($request);
+        $data = $request->validate([
+            'percent' => ['required', 'string', 'regex:/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', 'numeric', 'between:0,100'],
+        ]);
+        DB::transaction(function () use ($tenant, $account, $data) {
+            $owner = Tenant::lockForUpdate()->findOrFail($tenant);
+            $target = BillingAccount::forTenant($tenant)->where('enabled', true)->lockForUpdate()->findOrFail($account);
+            $settings = $owner->settings ?? [];
+            $settings[InvoiceDrafts::TAX_SETTING][$target->id] = bcadd($data['percent'], '0', 2);
+            $owner->update(['settings' => $settings]);
+        });
+
+        return back();
     }
 
     public function schedule(Request $request, string $account): RedirectResponse

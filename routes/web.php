@@ -346,6 +346,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
             ->whereUuid('account')->name('accounts.extensions');
         Route::resource('rates', RateTableController::class);
+        Route::patch('/accounts/{account}/invoice-tax', [InvoiceController::class, 'tax'])
+            ->whereUuid('account')->middleware('throttle:20,1')->name('invoices.tax');
         Route::patch('/accounts/{account}/monthly-drafts', [InvoiceController::class, 'schedule'])
             ->whereUuid('account')->middleware('throttle:20,1')->name('invoices.schedule');
         Route::get('/invoices/{invoice}/csv', [InvoiceController::class, 'csv'])
