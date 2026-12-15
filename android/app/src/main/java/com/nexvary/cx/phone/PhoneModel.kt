@@ -130,7 +130,7 @@ class PhoneModel @Inject constructor(
             if (active === account) {
                 reachable = false
                 lines = emptyList()
-                if (e is HttpException && e.code() in listOf(401, 403, 404)) remove(account)
+                if (e is HttpException && revokeAfterDirectoryFailure(e.code())) remove(account)
             }
         }
     }

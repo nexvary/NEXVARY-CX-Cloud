@@ -2,6 +2,7 @@ package com.nexvary.cx
 
 import com.nexvary.cx.phone.previewFailure
 import com.nexvary.cx.phone.sipFailure
+import com.nexvary.cx.phone.revokeAfterDirectoryFailure
 import com.nexvary.cx.sip.ReviewedLine
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,6 +10,11 @@ import org.junit.Test
 class PhoneFailureTest {
     private val id = "ab01".repeat(8)
     private val line = ReviewedLine("109", "synthetic.pbx", id)
+
+    @Test fun directoryOutageKeepsTheLineButAuthenticationFailureRevokesIt() {
+        for (status in listOf(404, 429, 500, 503)) assertFalse(revokeAfterDirectoryFailure(status))
+        for (status in listOf(401, 403)) assertTrue(revokeAfterDirectoryFailure(status))
+    }
 
     @Test fun onlyTheReviewedSipIdentityMayInvite() {
         assertTrue(line.matches("109", "SYNTHETIC.PBX"))

@@ -38,3 +38,6 @@ internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean): String 
     val trace = previewId.safeTrace()?.let { "\n" + text("معرّف المراجعة ", "Preview ID ") + "\u2066$it\u2069" }.orEmpty()
     return message + status + trace
 }
+
+// A missing directory endpoint is not evidence that the saved line was revoked.
+internal fun revokeAfterDirectoryFailure(status: Int) = status == 401 || status == 403

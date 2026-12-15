@@ -26,6 +26,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import retrofit2.Response
+import com.nexvary.cx.sip.ReviewedLine
+import com.nexvary.cx.sip.SipState
+import kotlinx.coroutines.flow.MutableStateFlow
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 class ExtensionsScreenTest {
     @get:Rule val compose = createComposeRule()
@@ -37,6 +41,9 @@ class ExtensionsScreenTest {
             override fun getSharedPreferences(name: String, mode: Int) = super.getSharedPreferences("test_calls_" + name, mode)
             override fun deleteSharedPreferences(name: String) = super.deleteSharedPreferences("test_calls_" + name)
         }
+        var missingDirectory = false
+        val previews = mutableListOf<com.nexvary.cx.phone.Target>()
+        val invites = mutableListOf<Pair<String, ReviewedLine?>>()
         val api = object : PhoneApi {
             override suspend fun login(login: Login): Grant {
                 check(login.number in setOf("109", "110"))
@@ -44,8 +51,25 @@ class ExtensionsScreenTest {
                     if (login.number == "109") "Support" else "Reception", System.currentTimeMillis() / 1000 + 600, 6091)
             }
             override suspend fun logout(auth: String) = Unit
-            override suspend fun directory(auth: String) = Directory(listOf(Line("line110", "110", "Reception", true)))
-            override suspend fun preview(auth: String, target: com.nexvary.cx.phone.Target) = error("Unexpected call")
+            override suspend fun directory(auth: String): Directory {
+                if (missingDirectory) throw retrofit2.HttpException(Response.error<Unit>(404, "".toResponseBody()))
+                return Directory(listOf(Line("line110", "110", "Reception", true)))
+            }
+            override suspend fun preview(auth: String, target: com.nexvary.cx.phone.Target): Response<Preview> {
+                previews += target
+                val id = previews.size.toString().padStart(32, '0')
+                val headers = okhttp3.Headers.Builder().add("X-Request-ID", id)
+                if (previews.size == 1) {
+                    val raw = okhttp3.Response.Builder().protocol(okhttp3.Protocol.HTTP_1_1)
+                        .request(okhttp3.Request.Builder().url("https://synthetic.invalid/preview").build())
+                        .headers(headers.add("X-Preview-Error", "destination_unmatched").build())
+                        .code(404).message("Not Found").build()
+                    return Response.error("".toResponseBody(), raw)
+                }
+                val route = if (previews.size == 2) "old" else "current"
+                return Response.success(Preview(target.number, "Lab gateway", "gateway",
+                    target.number.removePrefix("+"), route, "0.040000 USD"), headers.build())
+            }
             override suspend fun history(auth: String, peer: String, before: Long?) = error("Unexpected chat")
             override suspend fun send(auth: String, peer: String, draft: Draft) = error("Unexpected send")
             override suspend fun photo(auth: String, id: Long) = error("Unexpected download")
@@ -55,7 +79,15 @@ class ExtensionsScreenTest {
         try {
             var configuredPort = 0
             val engine = object : com.nexvary.cx.sip.SipEngine by IdleSipEngine {
-                override fun configure(config: com.nexvary.cx.sip.SipConfig) { configuredPort = config.port }
+                override val state = MutableStateFlow(SipState())
+                override fun configure(config: com.nexvary.cx.sip.SipConfig) {
+                    configuredPort = config.port
+                    state.value = SipState(extension = config.extension, registered = true)
+                }
+                override fun reset() { state.value = SipState() }
+                override fun callPeer(number: String, video: Boolean, privateId: Boolean, line: ReviewedLine?) {
+                    invites += number to line
+                }
             }
             val model = PhoneModel(ctx, engine, CredentialStore(ctx), api)
             compose.setContent {
@@ -76,6 +108,44 @@ class ExtensionsScreenTest {
             compose.onNodeWithText("External").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("+١٢٠٢٥٥٥٠١٢٣")
             compose.onNodeWithText("+12025550123").assertExists()
+            compose.runOnIdle {
+                val selected = checkNotNull(model.active)
+                missingDirectory = true
+                kotlinx.coroutines.runBlocking { model.refresh(selected) }
+                assertEquals(selected, model.active)
+                assertEquals(true, engine.state.value.registered)
+                assertEquals(false, model.reachable)
+                missingDirectory = false
+                kotlinx.coroutines.runBlocking { model.refresh(selected) }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                    ctx.packageName, android.Manifest.permission.RECORD_AUDIO)
+                fun review() {
+                    compose.onNodeWithTag("review-call").performScrollTo().performClick()
+                    compose.waitForIdle()
+                }
+                review()
+                compose.onNodeWithText("HTTP 404", substring = true).assertExists()
+                compose.onNodeWithText("1".padStart(32, '0'), substring = true).assertExists()
+                compose.onNodeWithText("Close").performClick()
+                review()
+                compose.onNodeWithText("Lab gateway", substring = true).assertExists()
+                compose.onNodeWithText("0.040000 USD", substring = true).assertExists()
+                compose.onNodeWithText("Call").performClick()
+                compose.onNodeWithText("Route or price changed", substring = true).assertExists()
+                compose.onNodeWithText("Close").performClick()
+                compose.runOnIdle { assertEquals(0, invites.size) }
+                review()
+                compose.onNodeWithText("Call").performClick()
+                compose.runOnIdle {
+                    assertEquals(5, previews.size)
+                    assertEquals(setOf(com.nexvary.cx.phone.Target("+12025550123", "external", true)), previews.toSet())
+                    assertEquals("12025550123", invites.single().first)
+                    assertEquals(ReviewedLine("109", "synthetic.pbx", "5".padStart(32, '0')), invites.single().second)
+                    assertEquals(true, engine.state.value.registered)
+                }
+            }
             compose.runOnIdle { model.login("110", java.util.UUID.randomUUID().toString()) {} }
             compose.waitUntil(10000) { model.active?.number == "110" }
             compose.onNodeWithText("From  110 · Reception").performClick()
