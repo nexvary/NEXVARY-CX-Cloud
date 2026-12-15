@@ -354,3 +354,57 @@ it('rechecks the assigned tenant user on role-restricted outbound routes', funct
     $this->extension->update(['user_id' => null]);
     expect($resolve())->toBeNull();
 });
+
+it('blocks re-upload and retry despite TIFF metadata changing between renders', function () {
+    $this->freezeTime();
+    // Ghostscript embeds the rendering time in each TIFF directory.
+    $stamp = 0;
+    Process::fake(function ($process) use (&$stamp) {
+        $flag = collect($process->command)->first(fn ($arg) => str_starts_with($arg, '-sOutputFile='));
+        File::put(substr($flag, strlen('-sOutputFile=')), "II*\0".pack('VvV', 8, 0, 0).(++$stamp));
+
+        return Process::result();
+    });
+    $this->actingAs($this->admin);
+    $submit = fn ($extension) => $this->postJson(route('pbx.fax.outbox.store'), [
+        'extension_id' => $extension->id, 'document' => ($this->pdf)(),
+    ]);
+    $submit($this->extension)->assertRedirect();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    $job->update(['state' => 'uncertain']);
+    $this->travel(1)->day();
+    $submit($this->extension)->assertUnprocessable()->assertJsonValidationErrors('document');
+    expect($job->toArray())->not->toHaveKey('source_sha256');
+    $submit(Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '4581']))->assertRedirect();
+
+    $job->update(['state' => 'failed']);
+    $submit($this->extension)->assertRedirect();
+    $replacement = PbxFaxJob::forTenant($this->tenant->id)->where('extension_id', $this->extension->id)
+        ->where('state', 'queued')->sole();
+    expect($replacement->source_sha256)->toBe(hash('sha256', "%PDF-1.4\n% Fixture\n"))
+        ->and($replacement->sha256)->not->toBe($job->sha256);
+    $replacement->update(['state' => 'uncertain']);
+    $this->travel(1)->day();
+    $this->postJson(route('pbx.fax.outbox.retry', $job->id))->assertConflict();
+    expect($job->fresh()->state)->toBe('failed');
+});
+
+it('dispatches a scheduled fax exactly once at its deadline', function () {
+    $this->freezeTime();
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(), 'delay' => 60,
+    ])->assertRedirect();
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('hasSofiaContact')->once()->andReturn(true);
+    $switch->shouldReceive('api')->once()->andReturnUsing(function ($command) {
+        preg_match('/origination_uuid=([a-f0-9-]{36})/', $command, $parts);
+
+        return '+OK '.$parts[1];
+    });
+    $outbox = app(\App\Services\PBX\FaxOutbox::class);
+    $this->travel(3599)->seconds();
+    expect($outbox->dispatch())->toBe(0);
+    $this->travel(1)->second();
+    expect($outbox->dispatch())->toBe(1)->and($outbox->dispatch())->toBe(0)
+        ->and(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('submitted');
+});
