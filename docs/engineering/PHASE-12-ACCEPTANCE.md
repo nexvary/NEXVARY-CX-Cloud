@@ -531,3 +531,16 @@ The full local PHP 8.4.27 suite on isolated PostgreSQL 17 passed 736 tests with 
 [ConcurrentRecordingHoldTest](../../tests/Feature/ConcurrentRecordingHoldTest.php) observes the worker blocked by the parent PostgreSQL session before commit. Hold first leaves one audit event and no deletion. Retention first refuses the later hold with HTTP 409 and leaves only the deletion request. Both orders passed three consecutive runs locally on PHP 8.4 and PostgreSQL 17. Together with RecordingRetentionTest, seven tests passed with 163 assertions. No live file was removed. Managed storage recovery remains open.
 
 The race test truncates fixtures. It only runs on a disposable loopback PostgreSQL database named `nexvary_cx_test` in GitHub Actions or with explicit `CX_RECORDING_RACE_TEST=1`.
+
+### G1–4 shared Design compatibility
+
+Design `engineering/debian-installer` at `0cc5f2b665674cd1d7d92a9b48f250b927da72a9` is 1.0.0-rc.4. Use a trusted clean checkout there, run `npm ci` and `npm run build:packages`, then run `bash scripts/qa-design-compatibility.sh /path/to/NEXVARY-Design` from CX. Set `QA_CHROMIUM_PATH` if Chromium is outside /usr/bin/chromium. The script checks the revision and trusts the locally built outputs. It installs only in a temporary fixture.
+
+|Lockfile|React|Inertia core|Vite|TypeScript|Recharts|
+|---|---|---|---|---|---|
+|CX|18.3.1|2.3.29|6.4.6|5.9.3|2.15.4|
+|Design|19.2.8|3.11.0|8.3.5|5.9.3|3.11.3|
+
+- **i18n and tokens** passed isolated strict TypeScript, Vite production build and Chromium checks on the CX stack. Arabic search normalized marks, kashida and two digit sets. English normalized case. Both directions and dark/light preference values reached the DOM. The test rejects a different Design revision. It does not apply global CSS or alter product dependencies.
+- **admin, auth-ui, forms, icons, tables and ui** declare React 19 peers. Retain existing CX components and licensed artwork. Treat visual parity, fonts and redistribution notices separately.
+- **charts** also depends on Recharts 3. **inertia** depends on core 3 and admin. Retain the current integrations until separate compatibility tests cover charts, navigation and forms. No peer override, second React renderer or SIP behavior change.
