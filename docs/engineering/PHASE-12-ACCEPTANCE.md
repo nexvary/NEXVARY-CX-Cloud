@@ -550,3 +550,22 @@ Design `engineering/debian-installer` at `0cc5f2b665674cd1d7d92a9b48f250b927da72
 [Docker run 49475184843](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49475184843) at f27e4ce failed awaiting the first recovered tenant A agent after switch restart. The queue tiers and caller entry checks had passed. The evidence does not identify the selected SIP contact. [Run 49475769208](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49475769208) later passed with the original fixture. Use the existing Sofia contact check for both recovered synthetic agents to rule out stale endpoint selection. Keep the original answer deadline, tenant, media and CDR assertions. A passing rerun alone cannot establish the earlier cause.
 
 [Cloud CI at c6c5fe9](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49476115549) passed 739 tests with 10,670 assertions on each of PHP 8.3 and 8.5. Three managed fixtures skipped. The release decision stays unchanged.
+
+## Android outbound diagnosis after c10b9c4
+
+|Gate|Change and test|Boundary|
+|---|---|---|
+|X7–8|181da3d adds an ID to early preview refusals. PhoneClientTest reproduces setup 404, disabled gateway, unmatched digits, no route, blocked PBX and throttling. The current middleware records approved external formats as well. PHP 8.4 and PostgreSQL 17 passed 37 phone, PBX mode and admission cases with 730 assertions.|A missing historical request ID prevents attribution. Never infer a gateway failure from HTTP status alone.|
+|X7–10|bd1f4d3 checks the Linphone account username and realm at INVITE. HTTP and SIP errors use separate messages. The SIP failure dialog uses the last preview ID, outside the quote comparison.|A preview ID identifies the HTTPS operation. It is not a SIP Call-ID. No carrier proof.|
+|X9, X14|4e7bdb5 keeps registration and removes stale directory entries on directory 404. Authentication failures still remove the revoked session. PhoneFailureTest, PreviewDialTest and PhonePreviewContractTest passed 12 JVM cases on Kotlin 2.0.21. ExtensionsScreenTest covers changed routes and dispatch to a synthetic engine.|Require a handset trace across network change, audio, teardown and final billing.|
+
+### Trace a reported 404
+
+1. Record the phase shown on the device, time and random request ID in the restricted support system. Keep credentials, phone numbers, customer records and raw logs out of GitHub.
+2. For HTTP 404, look up the exact ID under `phone.preview.failed`. The server distinguishes `https_required`, `organization_unconfigured` and `organization_unavailable` without disclosing setup details to the client. After authentication, check `no_active_route`, `destination_unmatched` or `gateway_unavailable`. An internal lookup can return `extension_unavailable`.
+3. Without a recognized response header, check the installed version, proxy routing and HTTPS POST path `/api/mobile/v1/phone/preview` in authorized logs. A missing header does not prove where the response originated.
+4. For SIP 404, check `phone.preview.approved` at info level for the confirmation ID. Only the ID, HTTP status and approved format are included. Correlate with authorized switch events independently. Confirm active identity, route, actual dial string and destination on a synthetic trace. Do not retry via a less restrictive gateway or change carrier settings.
+
+### Managed web fixtures at bd1f4d3
+
+All three unmodified tests passed separately against disposable PostgreSQL 17 databases, FusionPBX schema 53c822d, the native CX broker and isolated FreeSWITCH 1.10.11. ManagedFusionPbxGatewayLiveTest passed 432 assertions including Digest registration with a synthetic registrar. ManagedFusionPbxInboundLiveTest passed 31 assertions including tenant CDR isolation. ManagedFusionPbxOutboundLiveTest passed seven assertions including publishing two routes. A loopback XML adapter projected the gateway rows for Sofia and a socket acceptor replaced systemd activation. Native vendor XML generation, optional A-leg capture, external calls and production readiness remain open.

@@ -264,6 +264,8 @@ final class PhoneController
                     }
                 }
 
+                $request->attributes->set('phone_dial_format', str_starts_with($dial, '+') ? 'e164' : 'digits');
+
                 return $this->reply($flexible ? $quote + ['dial' => $dial, 'route' => $route->id] : $quote);
             }
         }

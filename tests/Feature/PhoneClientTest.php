@@ -189,9 +189,13 @@ it('negotiates the international dial string without replacing the reviewed dest
         'enabled' => true, 'trunk_id' => $trunk->id]);
     $payload = ['number' => '+12025550100', 'mode' => 'external'];
     $preview = fn () => $this->postJson("$this->url/preview", $payload + ['flexible' => true]);
+    $log = \Illuminate\Support\Facades\Log::spy();
     $this->postJson("$this->url/preview", $payload)->assertNotFound();
-    $preview()->assertOk()->assertJsonPath('target', $payload['number'])->assertJsonPath('dial', '12025550100')
+    $accepted = $preview()->assertOk()->assertJsonPath('target', $payload['number'])->assertJsonPath('dial', '12025550100')
         ->assertJsonPath('route', $route->id)->assertJsonPath('id', $trunk->id);
+    $log->shouldHaveReceived('info')->with('phone.preview.approved', [
+        'request_id' => $accepted->headers->get('X-Request-ID'), 'status' => 200, 'dial_format' => 'digits',
+    ])->once();
     $route->update(['trunk_prefix' => '999']);
     $preview()->assertForbidden();
     $route->update(['trunk_prefix' => '', 'allowed_roles' => ['admin']]);
@@ -201,7 +205,11 @@ it('negotiates the international dial string without replacing the reviewed dest
         'enabled' => true, 'trunk_id' => $trunk->id, 'allowed_roles' => ['admin']]);
     $preview()->assertForbidden();
     $direct->update(['allowed_roles' => []]);
-    $preview()->assertOk()->assertJsonPath('dial', $payload['number'])->assertJsonPath('route', $direct->id);
+    $plus = $preview()->assertOk()->assertJsonPath('dial', $payload['number'])->assertJsonPath('route', $direct->id);
+    $log->shouldHaveReceived('info')->with('phone.preview.approved', [
+        'request_id' => $plus->headers->get('X-Request-ID'), 'status' => 200, 'dial_format' => 'e164',
+    ])->once();
+    $log->shouldHaveReceived('info')->twice();
     $direct->update(['enabled' => false]);
     Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '12025550100']);
     $preview()->assertStatus(409);

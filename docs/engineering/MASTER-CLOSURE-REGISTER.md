@@ -284,9 +284,9 @@ Each row uses the module key below as the starting point for investigation. A re
 |X4|X|مطابقة بوابة الاتصال الصحيحة.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
 |X5|X|عرض اسم البوابة قبل الاتصال.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
 |X6|X|عرض التكلفة التقديرية عند توفر التعريفة.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X7|X|عرض أسباب الفشل الحقيقية.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X8|X|توفير Request ID للتشخيص.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Role revocation between preview and confirmation tested at f27e4ce. Device trace open|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
+|X7|X|عرض أسباب الفشل الحقيقية.|HTTP and SIP 404 separated in PhoneFailureTest at bd1f4d3. Historical cause unknown|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
+|X8|X|توفير Request ID للتشخيص.|Early refusals and protected setup diagnosis tested at 181da3d. Handset correlation pending|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
+|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Role revocation between preview and confirmation tested at f27e4ce. Linphone account check at bd1f4d3. Device trace open|Exercise full X path above|PreviewDialTest / 38850cf|IMPLEMENTED NOT VERIFIED|
 |X10|X|إرسال SIP INVITE للوجهة المعتمدة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X11|X|الصوت في الاتجاهين.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X12|X|إنهاء المكالمة بصورة سليمة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
