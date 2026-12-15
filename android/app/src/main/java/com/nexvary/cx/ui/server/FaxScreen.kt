@@ -19,7 +19,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.nexvary.cx.R
 import com.nexvary.cx.data.*
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,6 +44,7 @@ private val filters = linkedMapOf(null to R.string.fax_out, "sending" to R.strin
 fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     val api = viewModel.api
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var box by remember { mutableStateOf<FaxBox?>(null) }
     var outgoing by remember { mutableStateOf(false) }
@@ -54,6 +58,7 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     var notice by remember { mutableIntStateOf(0) }
     var document by remember { mutableStateOf<ByteArray?>(null) }
     var index by remember(document) { mutableIntStateOf(0) }
+    var viewed by remember(document) { mutableStateOf(emptySet<Int>()) }
     var image by remember(document, index) { mutableStateOf<Pair<Bitmap, Int>?>(null) }
     var line by remember { mutableStateOf<FaxLine?>(null) }
     var minutes by remember { mutableStateOf("0") }
@@ -114,7 +119,10 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     LaunchedEffect(document, index) {
         val bytes = document ?: return@LaunchedEffect
         val number = index
-        try { image = withContext(Dispatchers.IO) { renderFax(context.cacheDir, bytes, number) } }
+        try {
+            image = withContext(Dispatchers.IO) { renderFax(context.cacheDir, bytes, number) }
+            viewed = viewed + number
+        }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { notice = R.string.fax_error }
     }
@@ -131,6 +139,19 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
         catch (_: Exception) { notice = R.string.fax_error }
     }
 
+    val pending = outbox?.jobs?.data?.any { faxInProgress(it.state) } == true
+    LaunchedEffect(lifecycle, pending, outgoing, page, filter, revision, document, busy, retry) {
+        if (outgoing && pending && document == null && !busy && retry == null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (isActive) {
+                    delay(15000)
+                    try { outbox = api.outbox(page, filter) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { notice = R.string.fax_error; break }
+                }
+            }
+        }
+    }
     val data = document
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
         Row {
@@ -162,7 +183,7 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                             }
                         }
                     }
-                    if (outgoing && image != null) items(outbox?.lines.orEmpty(), key = { it.id }) { target ->
+                    if (outgoing && faxReviewed(image?.second ?: 0, viewed)) items(outbox?.lines.orEmpty(), key = { it.id }) { target ->
                         OutlinedButton(onClick = { line = target }, enabled = !busy && (minutes.toIntOrNull() ?: -1) in 0..43200) {
                             Text(target.number)
                         }
@@ -211,7 +232,7 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                         }) + " · " + stringResource(R.string.fax_pages, job.pages))
                         Text(job.destination ?: job.id)
                         Text(job.scheduled ?: job.created)
-                        if (job.retryable && job.state == "failed" && job.destination == null)
+                        if (faxMayRetry(job.state, job.retryable, job.destination))
                             OutlinedButton(enabled = !busy, onClick = { retry = job }) { Text(stringResource(R.string.fax_retry)) }
                         HorizontalDivider()
                     }
