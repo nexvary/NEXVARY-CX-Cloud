@@ -117,7 +117,7 @@ review=$(
     if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
         app=(docker exec -i -e CI_SIP_PASS_A "$QA_SIP_APP_CONTAINER")
     else
-        app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e CI_SIP_PASS_A app)
+        app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e CI_SIP_PASS_A app)
     fi
     fixture preview
 )
@@ -213,7 +213,7 @@ wait_for fixture completed 3 "$caller"
 stage=wire-identity
 awk '
     /^INVITE / { active=1; n++; next }
-    /^Content-Length:/ { active=0 }
+    /^[[:space:]]*$/ { active=0 }
     active && /^Privacy: id/ { private[n]++ }
     active && /^P-Asserted-Identity: .*sip:[+]12025550100@/ { identity[n]++ }
     active && /^(Remote-Party-ID|P-Preferred-Identity|X-Nexvary-Privacy):/ { bad++ }
