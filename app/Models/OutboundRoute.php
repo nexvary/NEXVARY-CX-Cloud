@@ -28,6 +28,22 @@ class OutboundRoute extends Model
         ];
     }
 
+    public function allowsLineRole(?Extension $line): bool
+    {
+        if (!$this->allowed_roles) {
+            return true;
+        }
+        if (!$line || $line->tenant_id !== $this->tenant_id || !$line->enabled || $line->deleted_at !== null) {
+            return false;
+        }
+
+        // Re-read the assignment's owner on each decision, including delayed dispatch.
+        $owner = $line->user()->where('tenant_id', $this->tenant_id)
+            ->where('active', true)->whereNull('deleted_at')->first();
+
+        return $owner !== null && $owner->hasAnyRole($this->allowed_roles);
+    }
+
     public function trunk(): BelongsTo
     {
         return $this->belongsTo(Trunk::class);

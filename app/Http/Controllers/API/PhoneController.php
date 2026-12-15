@@ -236,11 +236,7 @@ final class PhoneController
                 abort_unless($match === 1 && $route->trunk_id
                     && ! $freeze->where('scope', 'gateway')->contains('trunk_id', $route->trunk_id)
                     && in_array(($route->trunk_prefix ?? '').(array_key_exists(1, $parts) ? $parts[1] : $destination), $representations, true), 403);
-                if ($route->allowed_roles) {
-                    $user = User::where('tenant_id', $tenant->id)->whereKey($me->user_id)
-                        ->where('active', true)->whereNull('deleted_at')->first();
-                    abort_unless($user?->hasAnyRole($route->allowed_roles), 403);
-                }
+                abort_unless($route->allowsLineRole($me), 403);
                 $trunk = Trunk::forTenant($tenant->id)->whereNull('deleted_at')->where('enabled', true)->find($route->trunk_id);
                 if (! $trunk) {
                     $request->attributes->set('phone_preview_failure', 'gateway_unavailable');

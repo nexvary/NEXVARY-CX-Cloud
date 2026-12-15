@@ -334,3 +334,23 @@ it('moves a scheduled mobile submission into the sending filter at its deadline 
         $list($foreign, $filter)->assertJsonCount(0, 'jobs.data');
     }
 });
+
+it('rechecks the assigned tenant user on role-restricted outbound routes', function () {
+    [$route] = prepareFaxCarrier($this->tenant);
+    $route->update(['allowed_roles' => ['admin']]);
+    $resolve = fn () => app(\App\Services\PBX\FaxRoute::class)
+        ->resolve($this->tenant, $this->admin, $this->extension, '+12025550123');
+    $owner = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $this->extension->update(['user_id' => $owner->id]);
+    expect($resolve())->toBeNull();
+    $owner->assignRole('admin');
+    expect($resolve()['route'])->toBe($route->id);
+    $owner->update(['active' => false]);
+    expect($resolve())->toBeNull();
+    $owner->forceFill(['active' => true, 'deleted_at' => now()])->save();
+    expect($resolve())->toBeNull();
+    $this->extension->update(['user_id' => $this->other->id]);
+    expect($resolve())->toBeNull();
+    $this->extension->update(['user_id' => null]);
+    expect($resolve())->toBeNull();
+});

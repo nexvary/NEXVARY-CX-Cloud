@@ -341,3 +341,20 @@ it('quotes the assigned retail tariff without posting a debit or exposing accoun
     ($this->login)($this->a);
     $preview()->assertOk()->assertJsonMissingPath('estimate');
 });
+
+it('rechecks line roles between the Android quote and confirmation', function () {
+    $tenant = $this->tenant->id;
+    $user = User::factory()->create(['tenant_id' => $tenant]);
+    $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $this->a->update(['user_id' => $user->id]);
+    ($this->login)($this->a);
+    $trunk = Trunk::create(['tenant_id' => $tenant, 'name' => 'Restricted', 'sip_host' => 'test.invalid', 'enabled' => true]);
+    $route = OutboundRoute::create(['tenant_id' => $tenant, 'name' => 'Lab', 'dial_pattern' => '[+]12025550100',
+        'enabled' => true, 'trunk_id' => $trunk->id, 'allowed_roles' => ['admin']]);
+    $preview = fn () => $this->postJson("$this->url/preview", [
+        'number' => '+12025550100', 'mode' => 'external', 'flexible' => true,
+    ]);
+    $preview()->assertOk()->assertJsonPath('route', $route->id);
+    $user->removeRole('admin');
+    $preview()->assertForbidden();
+});
