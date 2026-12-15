@@ -103,7 +103,8 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-peer 5610 9700 3 scripts/qa-parking-endpoint.xml
+peer 5610 9700 2 scripts/qa-parking-endpoint.xml
+initial_peer=${pids[-1]}
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
 stage=destination
@@ -177,9 +178,11 @@ stage=unanswered-release
 call a 5843 5678 9732 486
 wait_for fixture failed
 stage=privacy-denials
+deny_port=5690
 for policy in unsupported unauthorized conflict; do
     fixture "$policy"
-    call a "$approved" 5688 9752 403 private
+    call a "$approved" "$deny_port" 9752 403 private
+    deny_port=$((deny_port+2))
     echo "CLIR denied $policy with 403."
 done
 fixture approved
@@ -200,10 +203,21 @@ verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$private_pid"
 wait_for fixture completed 2 "$caller"
+stage=verify-initial-peer
+wait "$initial_peer"
+mv "$test_dir/peer-5610.messages" "$test_dir/initial.messages"
+# Use a fresh SIPp media allocation on the same gateway for the third bridge.
+# Do not restart the switch or change the admission policy between B and G.
+peer 5610 9780 1 scripts/qa-parking-endpoint.xml
+final_peer=${pids[-1]}
 stage=fresh-retry
 call a "$approved" 5680 9736 bridge
 retry_pid=$call_pid
-wait_for test -f "$test_dir/answered-5680"
+if ! wait_for test -f "$test_dir/answered-5680"; then
+    if [[ -f "$test_dir/denied-5680" ]]; then echo 'Reset call denied with SIP 403.'; fi
+    grep -Eo 'SIP/2.0 [0-9]{3}' "$test_dir/caller-5680.errors" | tail -1 || true
+    exit 1
+fi
 wait_for find_caller 5680
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
@@ -211,14 +225,17 @@ verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
 wait "$retry_pid"
 wait_for fixture completed 3 "$caller"
 stage=wire-identity
+wait "$final_peer"
 awk '
     /^INVITE / { active=1; n++; next }
     /^[[:space:]]*$/ { active=0 }
     active && /^Privacy: id/ { private[n]++ }
     active && /^P-Asserted-Identity: .*sip:[+]12025550100@/ { identity[n]++ }
     active && /^(Remote-Party-ID|P-Preferred-Identity|X-Nexvary-Privacy):/ { bad++ }
-    END { exit !(n==3 && !bad && identity[1]==1 && identity[2]==1 && identity[3]==1 && !private[1] && private[2]==1 && !private[3]) }
-' "$test_dir/peer-5610.messages"
+    END {
+        printf "INVITEs=%d PAI=%d/%d/%d privacy=%d/%d/%d forbidden=%d\n",n,identity[1],identity[2],identity[3],private[1],private[2],private[3],bad
+        exit !(n==3 && !bad && identity[1]==1 && identity[2]==1 && identity[3]==1 && !private[1] && private[2]==1 && !private[3]) }
+' "$test_dir/initial.messages" "$test_dir/peer-5610.messages"
 echo 'CLIR normal, private and reset identity verified on loopback.'
 [[ $(fs "uuid_kill $foreign NORMAL_CLEARING") == +OK* ]]
 wait "$other_pid"
