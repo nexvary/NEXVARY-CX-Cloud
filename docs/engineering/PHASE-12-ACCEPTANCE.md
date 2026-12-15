@@ -525,3 +525,9 @@ The 22 legacy items remain separate. CX01-003/004 and CX07-009/014 overlap G41â€
 |X9, G14â€“15, fax|f27e4ce fixes PostgreSQL 42703 on restricted fax. The owner key is extensions.user_id. Phone preview, fax and managed outbound share the role check. PhoneClientTest, FaxOutboxTest and OutboundAdmissionTest passed 32 cases including role removal before confirmation.|Trace a registered handset, managed dispatcher, gateway, two-way audio, teardown and settlement. The database error does not explain the historical HTTP 404.|
 
 The full local PHP 8.4.27 suite on isolated PostgreSQL 17 passed 736 tests with 10,652 assertions at f27e4ce. Four skipped cases need the CI concurrency fixture or managed FusionPBX gateway, inbound and outbound fixtures. Focused counts overlap the suite. No status promotion, production approval or capacity exercise. Design PR #33 remained at 0cc5f2b (1.0.0-rc.4). These server changes required no shared UI modification.
+
+### R28 legal hold and retention
+
+[ConcurrentRecordingHoldTest](../../tests/Feature/ConcurrentRecordingHoldTest.php) observes the worker blocked by the parent PostgreSQL session before commit. Hold first leaves one audit event and no deletion. Retention first refuses the later hold with HTTP 409 and leaves only the deletion request. Both orders passed three consecutive runs locally on PHP 8.4 and PostgreSQL 17. Together with RecordingRetentionTest, seven tests passed with 163 assertions. No live file was removed. Managed storage recovery remains open.
+
+The race test truncates fixtures. It only runs on a disposable loopback PostgreSQL database named `nexvary_cx_test` in GitHub Actions or with explicit `CX_RECORDING_RACE_TEST=1`.

@@ -109,7 +109,7 @@ Each row uses the module key below as the starting point for investigation. A re
 |R25|R|دعم التخزين المحلي وS3 Compatible Storage.|D - Lab coverage needed|Locate or complete implementation and run R check|Open|BLOCKED|
 |R26|R|سجل تدقيق لكل عملية استماع وتنزيل وحذف.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
 |R27|R|منع الوصول المباشر إلى روابط التسجيلات.|A - Scoped media route hides paths and rejects foreign IDs. Verify server direct URL denial|Locate or complete implementation and run R check|[RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|PARTIAL|
-|R28|R|دعم Legal Hold لمنع الحذف عند الحاجة.|Manual and scheduled deletion denied while held. Concurrent hold race pending|Exercise full R path above|[RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|IMPLEMENTED NOT VERIFIED|
+|R28|R|دعم Legal Hold لمنع الحذف عند الحاجة.|Manual and scheduled deletion denied while held. Both lock orders passed on isolated PostgreSQL 17|Exercise full R path above|[ConcurrentRecordingHoldTest](../../tests/Feature/ConcurrentRecordingHoldTest.php), [RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|IMPLEMENTED NOT VERIFIED|
 |R29|R|دعم سياسات الإشعار والموافقة على التسجيل وفق المتطلبات القانونية.|C - Integration incomplete|Locate or complete implementation and run R check|Open|BLOCKED|
 |R30|R|حماية البيانات الحساسة أثناء المكالمات.|B - Implementation gap to investigate|Locate or complete implementation and run R check|Open|BLOCKED|
 |R31|R|عرض التسجيلات المصرح بها.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
