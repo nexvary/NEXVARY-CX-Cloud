@@ -78,6 +78,7 @@ def fresh_code():
 
 
 def operation(action, tag=None, expected='completed'):
+    logs = set(Path('/var/log').glob('nexvary-update-*.log'))
     fields = {'action': action, 'password': password, 'code': fresh_code()}
     if tag:
         fields['tag'] = tag
@@ -94,11 +95,22 @@ def operation(action, tag=None, expected='completed'):
         result = json.loads(data)
         record = result['operation']
         if record and record['action'] == action and record['state'] != 'running':
-            if record['state'] != expected:
-                for log in Path('/var/log').glob('nexvary-update-*.log'):
+            if record['state'] == 'failed' and action == 'update':
+                events = []
+                for log in set(Path('/var/log').glob('nexvary-update-*.log')) - logs:
                     for line in log.read_text(errors='replace').splitlines():
-                        if re.fullmatch(r'[a-zA-Z0-9._-]+=(active|running|available|ok|unavailable|missing|not_run)', line):
-                            print(line)
+                        if line in ('panel_conflict=phone_messages_duplicate_table', 'panel_rollback=verified') or re.fullmatch(
+                            r'panel_failure stage=(preflight|admission|staging|activation|migrate|cache|services|verification|rollback) '
+                            r'reason=(precondition_failed|history_changed|unreviewed_migration|digest_mismatch|staging_failed|'
+                            r'switch_failed|scheduler_busy|migration_failed|cache_failed|restart_failed|health_check_failed|restore_failed)', line
+                        ):
+                            events.append(line)
+                            print(line, flush=True)
+                if expected == 'failed' and upgrade_eleven:
+                    assert events == ['panel_conflict=phone_messages_duplicate_table',
+                                      'panel_failure stage=migrate reason=migration_failed',
+                                      'panel_rollback=verified'], 'Missing collision or verified rollback evidence'
+            if record['state'] != expected:
                 raise RuntimeError(f"{action}: {record['state']}")
             return result
     raise RuntimeError('Panel operation timed out')

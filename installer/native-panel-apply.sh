@@ -12,6 +12,10 @@ source "$base/installer/lib/panel-fax.sh"
 fax_site=/etc/nginx/conf.d/nexvary-cx.conf
 fax_pool=/etc/php/8.3/fpm/pool.d/nexvary-cx.conf
 fax_request=/etc/nexvary/panel-fax-target
+# Only fixed stage and reason codes enter the diagnostic stream.
+phase=preflight
+reason=precondition_failed
+trap 'printf "panel_failure stage=%s reason=%s\n" "$phase" "$reason" >&2' ERR
 exec 9>>/run/nexvary/install.lock
 flock -n 9
 nx_op_probe /
@@ -28,6 +32,8 @@ switch_pid=$(systemctl show --property MainPID --value freeswitch.service)
 [[ $switch_pid =~ ^[1-9][0-9]*$ ]]
 # Admit unchanged migration history and reviewed additive migrations.
 # Never automatically reverse a migration or overwrite database contents.
+phase=admission
+reason=history_changed
 old="$app/database/migrations"
 new="$base/app/database/migrations"
 [[ -d "$old" && ! -L "$old" && -d "$new" && ! -L "$new" ]]
@@ -35,7 +41,10 @@ for file in "$old"/*.php; do
   [[ -f "$file" && ! -L "$file" ]]
   cmp -s "$file" "$new/${file##*/}"
 done
+reason=unreviewed_migration
 declare -A reviewed=(
+  [2026_12_15_030000_add_fax_source_digest.php]=66ff7a7a1cb26d4a85efb4e1587d419c5d5b18e215ce829ab182366a13fbd11d
+  [2026_12_15_050000_schedule_billing_rate_versions.php]=150160d1d2975808a3a177d87374f8e6583d6a41dcaf990a8b0571cba8f1a858
   [2026_12_15_000001_queue_wrap_up.php]=17ec15ee23ac56785d44d57113333c7b859332970800a775b3b469cbee68ba0e
   [2026_12_14_160000_create_recording_controls.php]=79d31fe06421af6728c4bbbde972c4874f1a3032c58ea523ae2fde779e99cf67
   [2026_12_12_180000_create_mfa_devices.php]=88c1b879032843a232c84977bca5961014f2642992fd590f0ee0763e4f4792ce
@@ -50,9 +59,12 @@ for file in "$new"/*.php; do
   [[ -f "$file" && ! -L "$file" && "$name" =~ ^[a-zA-Z0-9_]+\.php$ ]]
   [[ -f "$old/$name" || -n ${reviewed[$name]:-} ]]
 done
+reason=digest_mismatch
 for name in "${!reviewed[@]}"; do
   printf '%s  %s\n' "${reviewed[$name]}" "$new/$name" | sha256sum --check --strict --quiet
 done
+phase=staging
+reason=staging_failed
 stage=$(mktemp -d /var/www/.nexvary-panel.XXXXXXXX)
 trap 'rm -rf -- "${stage:?}"' EXIT
 next="$stage/next"
@@ -76,6 +88,8 @@ mv -T "$next/storage" "$stage/unused"
 artisan() (cd "$app"; runuser -u nexvary -- php8.3 artisan "$@" --no-interaction >/dev/null 2>&1)
 restore() {
   trap - EXIT
+  phase=rollback
+  reason=restore_failed
   set -e
   if [[ -d "$stage/previous" ]]; then
     systemctl stop nexvary-queue nexvary-scheduler.timer
@@ -90,29 +104,46 @@ restore() {
   systemctl start nexvary-queue nexvary-scheduler.timer
   nx_op_verify ''
   unlink /etc/nexvary/panel-pending
+  echo 'panel_rollback=verified'
   exit 1
 }
 # Leave a durable location for manual recovery on power loss or failed restore.
 printf '%s\n' "$stage" > /etc/nexvary/panel-pending
 trap restore EXIT
+phase=activation
+reason=switch_failed
 artisan down --retry=15
 systemctl stop nexvary-scheduler.timer nexvary-queue
 for _ in {1..60}; do
   if ! systemctl is-active --quiet nexvary-scheduler.service; then break; fi
   sleep 1
 done
-if systemctl is-active --quiet nexvary-scheduler.service; then exit 1; fi
+if systemctl is-active --quiet nexvary-scheduler.service; then reason=scheduler_busy; false; fi
 mv -T "$app" "$stage/previous"
 mv -T "$stage/previous/storage" "$next/storage"
 mv -T "$next" "$app"
-artisan migrate --force
+phase=migrate
+reason=migration_failed
+# Consume all output privately. Only report a known PostgreSQL diagnostic.
+if (cd "$app" && runuser -u nexvary -- php8.3 artisan migrate --force --no-interaction --no-ansi) 2>&1 |
+  awk '/SQLSTATE\[42P07\]/{duplicate=1} /phone_messages/{phone=1}
+       END {if (duplicate && phone) print "panel_conflict=phone_messages_duplicate_table"}'; then
+  phase=cache
+  reason=cache_failed
+else
+  false
+fi
 artisan config:cache
 artisan route:cache
 artisan view:cache
+phase=services
+reason=restart_failed
 if [[ -e "$stage/site.after" ]]; then nx_panel_fax_switch "$stage" after; fi
 systemctl reload php8.3-fpm
 artisan up
 systemctl start nexvary-queue nexvary-scheduler.timer
+phase=verification
+reason=health_check_failed
 nx_op_verify ''
 [[ $(systemctl show --property MainPID --value freeswitch.service) == "$switch_pid" ]]
 NX_DEPLOYED_COMMIT=$2
