@@ -6,7 +6,12 @@ internal fun previewFailure(status: Int, reason: String?, requestId: String?, ar
     fun text(ar: String, en: String) = if (arabic) ar else en
     val message = when (status) {
         401 -> text("انتهت جلسة الخط. سجّل دخول الخط مجددًا.", "Line session expired. Sign in again.")
-        403 -> text("رفض الخادم الاتصال. راجع صلاحيات الخط وقيود الوجهة والبوابة.", "Call denied. Check line, destination and gateway restrictions.")
+        403 -> when (reason) {
+            "privacy_unsupported" -> text("إخفاء الرقم غير متاح لهذه البوابة أو الوجهة.", "Privacy unsupported for this gateway or destination.")
+            "privacy_denied", "line_denied" -> text("لا يملك الخط صلاحية الطلب على هذا المسار.", "Line not authorized for this route.")
+            "identity_conflict" -> text("تعارض في هوية البوابة. راجع المسؤول.", "Gateway identity conflict. Contact the administrator.")
+            else -> text("رفض الخادم الاتصال. راجع صلاحيات الخط وقيود الوجهة والبوابة.", "Call denied. Check line, destination and gateway restrictions.")
+        }
         404 -> when (reason) {
             "destination_unmatched" -> text("الرقم لا يطابق أي مسار صادر مفعّل. تحقق من كل الخانات ومفتاح الدولة.", "No enabled outbound route matches this number. Check every digit and the country code.")
             "no_active_route" -> text("لا يوجد مسار صادر مفعّل.", "No outbound route is enabled.")
@@ -25,9 +30,11 @@ internal fun previewFailure(status: Int, reason: String?, requestId: String?, ar
     return "$message (HTTP $status)$trace"
 }
 
-internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean): String {
+internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean, privateCall: Boolean = false): String {
     fun text(ar: String, en: String) = if (arabic) ar else en
-    val message = when (code) {
+    val message = if (privateCall && code in listOf(403, 433, 603))
+        text("رُفض الاتصال مع طلب الإخفاء. لم تُعد المحاولة برقم ظاهر.", "Call with privacy rejected. No public retry.")
+    else when (code) {
         404 -> text("تعذّر العثور على الوجهة أثناء إنشاء مكالمة SIP. راجع مسار الاتصال.", "SIP destination not found during call setup. Check the call route.")
         403 -> text("رُفض إنشاء مكالمة SIP.", "SIP call setup was refused.")
         408, 480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")

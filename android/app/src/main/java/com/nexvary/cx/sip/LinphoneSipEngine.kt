@@ -161,7 +161,14 @@ class LinphoneSipEngine @Inject constructor(
         val address = checkNotNull(Factory.instance().createAddress("sip:$number@$realm"))
         val params = checkNotNull(c.createCallParams(null))
         params.mediaEncryption = MediaEncryption.SRTP
-        if (privateId) params.privacy = Privacy.Id.toInt()
+        if (privateId) {
+            val route = requireNotNull(line?.privateRoute)
+            require(route.matches(Regex("[a-f0-9-]{36}")))
+            params.privacy = Privacy.Id.toInt()
+            params.addCustomHeader("X-Nexvary-Privacy", "id")
+            params.addCustomHeader("X-Nexvary-Route", route)
+            line?.previewId?.let { params.addCustomHeader("X-Nexvary-Review", it) }
+        }
         c.setVideoDisplayEnabled(video)
         c.setVideoCaptureEnabled(video)
         params.setVideoEnabled(video)

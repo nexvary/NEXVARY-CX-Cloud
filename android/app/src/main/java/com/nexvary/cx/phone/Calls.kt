@@ -52,13 +52,15 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
                     model.active !== me || state.extension != me.number || !state.registered ->
                         error = message("الخط غير مسجّل على خادم SIP. تحقق من حالة الخط المحدد.", "The selected SIP line is not registered.")
                     state.inCall -> error = message("هناك مكالمة جارية.", "A call is already in progress.")
+                    external && req.privateId && !preview.privacy ->
+                        error = previewFailure(403, "privacy_unsupported", response.headers()["X-Request-ID"], ar)
                     dial == null -> error = message("رقم الاتصال لا يطابق الرقم الذي أدخلته.", "Dialed destination mismatch.")
                     external && req.quote == null -> review = req.copy(quote = preview)
                     external && req.quote != preview -> error = message("تغيّر المسار أو السعر. راجع الاتصال مجددًا.", "Route or price changed. Review the call again.")
                     !external && model.lines.none { it.number == preview.target && it.id == preview.id } ->
                         error = message("تغيّر دليل الخطوط. حدّث الدليل.", "Refresh the directory.")
                     else -> model.engine.callPeer(dial, req.video, req.privateId,
-                        ReviewedLine(me.number, me.grant.realm, response.headers()["X-Request-ID"].safeTrace()))
+                        ReviewedLine(me.number, me.grant.realm, response.headers()["X-Request-ID"].safeTrace(), preview.route.takeIf { req.privateId }))
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: retrofit2.HttpException) {
@@ -86,7 +88,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     review?.let { req ->
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
             text = { Text(tr("من الخط ","From ") + me.number + "\n" + tr("البوابة المتوقعة ","Expected gateway ") +
-                req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
+                (if (req.privateId) tr("طلب إخفاء الرقم · ", "Privacy requested · ") else "") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
                 (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: "") +
                 tr("قد تُحتسب رسوم.","Charges may apply."), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { Button({ review = null; run(req) }) { Text(tr("اتصال","Call")) } },
@@ -94,7 +96,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     }
     return { number, external, video, privateId ->
         if (!busy && pending == null && review == null && validNumber(number, external)) {
-            pending = Request(Target(number, if (external) "external" else "internal", if (external) true else null), video, privateId)
+            pending = Request(Target(number, if (external) "external" else "internal", if (external) true else null, if (external && privateId) true else null), video, privateId)
             permission.launch(if (video) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                 else arrayOf(Manifest.permission.RECORD_AUDIO))
         }

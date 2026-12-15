@@ -110,7 +110,7 @@ internal fun ExternalDialPad(call: StartCall) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("طلب إخفاء الرقم","Request caller ID privacy"), Modifier.weight(1f))
+                Text(if (privateId) tr("مفعّل · طلب إخفاء الرقم", "ON · Request caller ID privacy") else tr("متوقف · هوية الاتصال العادية", "OFF · Normal caller ID"), Modifier.weight(1f))
                 Switch(privateId, { privateId = it })
             }
             Button(onClick = { call(value, true, false, privateId) }, enabled = validNumber(value, true),

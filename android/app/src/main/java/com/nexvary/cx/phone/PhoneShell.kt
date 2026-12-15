@@ -74,7 +74,7 @@ fun CxRoot(content: @Composable (PhoneModel, Int, (Int) -> Unit, String, (String
                 sip.setupFailure?.takeUnless { sip.inCall }?.let { failure ->
                     AlertDialog(
                         onDismissRequest = model.engine::dismissSetupFailure,
-                        text = { Text(sipFailure(failure.code, failure.previewId, Arabic.current)) },
+                        text = { Text(sipFailure(failure.code, failure.previewId, Arabic.current, failure.privateCall)) },
                         confirmButton = { TextButton(onClick = model.engine::dismissSetupFailure) { Text(tr("إغلاق", "Close")) } }
                     )
                 }
