@@ -257,6 +257,15 @@ final class PhoneController
         return $this->reply(\App\Services\Identity\Review::options($tenant, $me));
     }
 
+    public function browserOptions(Request $request): JsonResponse
+    {
+        $request->validate(['line'=>'required|uuid']);
+        $tenant = Tenant::where('status', 'active')->findOrFail($request->user()->tenant_id);
+        $line = $this->lines($tenant)->where('user_id', $request->user()->id)->findOrFail($request->input('line'));
+
+        return $this->reply(\App\Services\Identity\Review::options($tenant, $line));
+    }
+
     public function browserReview(Request $request, OutboundBillingLimits $limits): JsonResponse
     {
         $request->validate(['line'=>'required|uuid', 'identity'=>'required|string|max:36', 'mode'=>'required|in:external']);

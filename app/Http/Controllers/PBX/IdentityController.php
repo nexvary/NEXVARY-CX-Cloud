@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Http\Controllers\PBX;
+
+use App\Models\Extension;
+use App\Models\OutboundRoute;
+use App\Models\Tenant;
+use App\Models\Trunk;
+use App\Services\AccountFactor;
+use App\Services\Identity\Registry;
+use App\Services\Identity\Review;
+use App\Services\Identity\Selector;
+use App\Services\PBX\OutboundAdmission;
+use App\Services\PBX\OutboundRouteProvisioningService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+
+final class IdentityController
+{
+    private function organization(Request $request): Tenant
+    {
+        return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, 'Select an organization.'));
+    }
+
+    public function index(Request $request)
+    {
+        $org = $this->organization($request);
+        $id = $org->id;
+        $request->validate(['page'=>'sometimes|integer|min:1|max:10000']);
+        $state = Registry::read($id);
+        $state['pool'] = array_values(array_map(static function ($item) {
+            $item['state'] = Selector::state($item, time());
+            $item['gateways'] = array_keys($item['bindings']);
+
+            return array_intersect_key($item, array_flip(['id','label','number','kind','expires','state','private','lines','routes','gateways']));
+        }, $state['pool']));
+        $state['rules'] = array_values($state['rules']);
+        $data = $state + ['organization'=>$id, 'name'=>$org->name, 'owner'=>$request->user()->isSystemOwner(),
+            'lines'=>Extension::forTenant($id)->whereNull('deleted_at')->where('enabled', true)->get(['id','number']),
+            'gateways'=>Trunk::forTenant($id)->whereNull('deleted_at')->get(['id','name','provider','preset_key','enabled']),
+            'paths'=>OutboundRoute::forTenant($id)->get(['id','name','trunk_id','enabled']),
+            'audit'=>Registry::revisions($id)->orderByDesc('revision')->simplePaginate(25,['revision','action','created_at','actor']),
+            'decisions'=>DB::table('caller_identity_decisions as d')->where('d.tenant_id',$id)
+                ->leftJoin('call_records as c', fn ($join) => $join->on('c.tenant_id','=','d.tenant_id')->on('c.uuid','=','d.call_id'))
+                ->orderByDesc('d.created_at')->orderByDesc('d.call_id')->simplePaginate(25, ['d.*','c.trunk_id as actual','c.ended_at'])];
+        if ($request->expectsJson()) {
+            return response()->json($data)->header('Cache-Control', 'private, no-store');
+        }
+
+        return Inertia::render('PBX/IdentityCenter', $data);
+    }
+
+    public function change(Request $request, OutboundRouteProvisioningService $routes)
+    {
+        $org = $this->organization($request);
+        $actor = $request->user();
+        abort_unless($request->isJson() && $request->input('organization') === $org->id, 409);
+        $data = $request->validate([
+            'operation'=>'required|uuid', 'revision'=>'required|integer|min:0', 'confirmed'=>'accepted',
+            'action'=>'required|in:add,verify,active,disabled,suspended,rejected,policy,rule,toggle,restore',
+            'id'=>'required_unless:action,add,policy,restore|uuid', 'number'=>['required_if:action,add','regex:/^\+[1-9][0-9]{6,14}$/D'],
+            'label'=>['required_if:action,add','string','max:60','regex:/^[\pL\pM\pN ._-]+$/uD'],
+            'kind'=>'required_if:action,add|in:company,default,extension,alternate',
+            'until'=>'required_if:action,add,verify|date_format:Y-m-d|after:today|before:+2 years',
+            'gateways'=>'required_if:action,add|array|list|min:1|max:20', 'gateways.*'=>'uuid|distinct:strict',
+            'lines'=>'required_if:action,add|array|list|min:1|max:250', 'lines.*'=>'uuid|distinct:strict',
+            'routes'=>'required_if:action,add|array|list|min:1|max:100', 'routes.*'=>'uuid|distinct:strict',
+            'private'=>'required_if:action,add|boolean', 'reference'=>['required_if:action,verify','string','min:6','max:80','regex:/^[a-zA-Z0-9_.-]+$/D'],
+            'conditions'=>'required_if:action,rule|array:'.implode(',',Selector::SCOPES),
+            'conditions.*'=>['required','string','max:64','regex:/^[a-zA-Z0-9_.-]+$/D'],
+            'priority'=>'required_if:action,rule|integer|between:1,9999', 'version'=>'required_if:action,restore|integer|min:1',
+            'privacy'=>'required_if:action,policy|in:disabled,required,optional', 'required'=>'required_if:action,policy|boolean',
+            'code'=>'required|digits:6', 'current_password'=>'required|string|current_password',
+        ]);
+        abort_unless($actor->mfa_enabled && AccountFactor::verify($actor, $data['code']), 403);
+        $factor = hash_hmac('sha256', $actor->id.':'.$data['code'], app('encrypter')->getKey());
+        $key = 'cid:mfa:'.$factor;
+        abort_unless(Cache::add($key, $data['operation'], 150) || Cache::get($key) === $data['operation'], 409);
+        unset($data['code'], $data['current_password']);
+        $revision = DB::transaction(function () use ($org, $actor, $data, $routes) {
+            $tenant = Tenant::whereKey($org->id)->lockForUpdate()->firstOrFail();
+            $revision = Registry::change($org->id, $actor->id, $actor->isSystemOwner(), $data);
+            if ($data['action'] === 'active') {
+                abort_unless(isset($tenant->settings[OutboundAdmission::POLICY]), 409);
+                $routes->lock($tenant->sipDomain());
+                $routes->reconcile($tenant->id, $tenant->sipDomain(), [], true);
+            }
+
+            return $revision;
+        });
+
+        return response()->json(compact('revision'))->header('Cache-Control','no-store');
+    }
+
+    public function simulate(Request $request)
+    {
+        $org = $this->organization($request);
+        $data = $request->validate(['line'=>'required|uuid','route'=>'required|uuid','identity'=>'required|string|max:36',
+            'destination'=>['required','regex:/^\+[1-9][0-9]{6,14}$/D'], 'private'=>'required|boolean']);
+        $line = Extension::forTenant($org->id)->whereNull('deleted_at')->findOrFail($data['line']);
+        $route = OutboundRoute::forTenant($org->id)->findOrFail($data['route']);
+        $trunk = Trunk::forTenant($org->id)->whereNull('deleted_at')->findOrFail($route->trunk_id);
+        $result = Review::resolve($org,$line,$trunk,$route,$data['destination'],$data['identity'],(bool) $data['private']);
+
+        return response()->json(array_intersect_key($result,array_flip(['id','rule','revision'])))->header('Cache-Control','no-store');
+    }
+}

@@ -55,6 +55,9 @@ call() {
             -e '/<recv response="100" optional="true" response_txn="authenticated"/a\  <recv response="180" optional="true" response_txn="authenticated" />' \
             scripts/qa-blacklist-uac.xml > "$scenario"
     fi
+    if [[ $port == 5686 ]]; then
+        sed -i "/^Contact:/i X-Nexvary-Selection: $selection" "$scenario"
+    fi
     if [[ ${6:-} == private ]]; then
         sed -i '/^Contact:/i Privacy: id\nX-Nexvary-Privacy: id' "$scenario"
     fi
@@ -195,6 +198,8 @@ wait_for fixture rejected
 grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
 echo 'Provider refusal settled without a debit.'
 stage=private-call
+selection=$(phone_fixture selection)
+[[ $selection =~ ^[a-f0-9]{32}$ ]]
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid
 wait_for test -f "$test_dir/answered-5686"
@@ -233,8 +238,9 @@ awk '
     /^INVITE / { active=1; n++; next }
     /^[[:space:]]*$/ { active=0 }
     active && /^Privacy: id/ { private[n]++ }
-    active && /^P-Asserted-Identity: .*sip:[+]12025550100@/ { identity[n]++ }
-    active && /^(Remote-Party-ID|P-Preferred-Identity|X-Nexvary-Privacy):/ { bad++ }
+    active && n != 2 && /^P-Asserted-Identity: .*sip:[+]12025550100@/ { identity[n]++ }
+    active && n == 2 && /^P-Asserted-Identity: .*sip:[+]12025550123@/ { identity[n]++ }
+    active && /^(Remote-Party-ID|P-Preferred-Identity|X-Nexvary-Privacy|X-Nexvary-Selection):/ { bad++ }
     END {
         printf "INVITEs=%d PAI=%d/%d/%d privacy=%d/%d/%d forbidden=%d\n",n,identity[1],identity[2],identity[3],private[1],private[2],private[3],bad
         exit !(n==3 && !bad && identity[1]==1 && identity[2]==1 && identity[3]==1 && !private[1] && private[2]==1 && !private[3]) }

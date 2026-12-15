@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+// Render the real production bundle with synthetic Inertia data and no upstream requests.
+const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'));
+const script = manifest['resources/js/app.tsx'];
+const css = manifest['resources/css/nexvary.css'].file;
+const browser = await chromium.launch({ executablePath: process.env.QA_CHROMIUM_PATH });
+const evidence = process.env.QA_SCREENSHOTS;
+if (evidence) mkdirSync(evidence, { recursive: true });
+for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','night']]) {
+    const page = await browser.newPage({viewport:{width:1480,height:960}});
+    page.setDefaultTimeout(9000);
+    page.on('pageerror',err=>console.error(err.message));
+    await page.addInitScript(value=>localStorage.setItem('nx-theme',value),theme);
+    const org = {id:'lab',name:locale==='ar'?'مختبر القاهرة':'Cairo Lab'};
+    const props = {locale,auth:{user:{id:'demo',name:'QA'},systemOwner:true,roles:['superadmin'],tenantAssigned:false,
+        tenantContext:true,organization:{id:org.id,switchable:true,choices:[org]}},pbxStatus:{connected:true,active_calls:0}};
+    const gateways=[{id:'lab',name:'Cairo • Loopback',provider:'SIPp',enabled:true,caller_id_number:'+12025550100',
+        routes:[{id:'r',name:'Egypt mobile',enabled:true}],policy:{}}];
+    const pages={
+        '/pbx/v1/identities':['PBX/IdentityCenter',{name:org.name,organization:org.id,revision:1,owner:true,privacy:'disabled',required:false,
+          lines:[{id:'l',number:'109'}],paths:[{id:'r',trunk_id:'lab',name:'Egypt mobile',enabled:true}],gateways:[{...gateways[0],preset_key:'telnyx'}],
+          pool:[{id:'n',number:'+12025550123',kind:'company',state:'pending',label:locale==='ar'?'رقم الاختبار':'Lab number',expires:1800000000,lines:['l'],routes:['r'],gateways:['lab']}],
+          rules:[],audit:{current_page:1,data:[]},decisions:{current_page:1,data:[]}}],
+        '/dashboard':['Dashboard/Index',{organization_selected:true,stats:{extensions:1,trunks:1,calls_today:0,open_tickets:0,active_calls:0,available_trunks:1,unread_sms:0,today_call_minutes:0},pbx_health:{connected:true},trunks:[],services:{database:true,redis:true,freeswitch:true}}],
+        '/pbx/sip-center':['PBX/SipCenter',{organization:org.name,lines:[{id:'l',number:'1001'}],admission:false,organizationId:org.id,checks:{endpoint:true,credential:true,cdr:true,mod_lua:true,mod_curl:true,mod_xml_cdr:true,callback:false},gateways}],
+        '/pbx/outbound-routes/create':['PBX/Routes/Form',{type:'outbound',canScope:true,trunks:[{...gateways[0],sip_host:'127.0.0.1'}]}],
+    };
+    await page.route('**/*',async route=>{
+        const url=new URL(route.request().url());
+        if(url.origin!=='https://qa.test')return route.abort();
+        const path=url.pathname;
+        const center=pages['/pbx/sip-center'][1];
+        if(path==='/pbx/sip-center/admission'){
+            const data=route.request().postDataJSON();
+            assert.equal(data.organization,'lab');
+            assert.equal(data.maximum_seconds,90);
+            assert(data.reserve_spending && data.confirmed && center.checks.callback);
+            center.limits=data;
+            center.admission=true;
+            return route.fulfill({json:{saved:true}});
+        }
+        if(path==='/pbx/sip-center/lab/policy'){
+            const data=route.request().postDataJSON();
+            assert.deepEqual(data.lines,['l']);
+            assert.deepEqual(data.routes,['r']);
+            assert(data.confirmed && data.mode==='telnyx' && center.admission);
+            gateways[0].policy=data;
+            return route.fulfill({json:{saved:true}});
+        }
+        if(pages[path]){
+            const [component,view]=pages[path];
+            const data={component,props:{...props,...view},url:path,version:'test'};
+            if(route.request().headers()['x-inertia'])return route.fulfill({headers:{'X-Inertia':'true'},json:data});
+            return route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/build/${css}"><script type="module" src="/build/${script.file}"></script></head><body><div id="app" data-page='${JSON.stringify(data)}'></div></body></html>`});
+        }
+        if(path==='/settings/clock')return route.fulfill({json:{timestampMs:Date.now(),timeZone:'UTC'}});
+        if(/^\/(build\/assets|images\/design)\/[a-zA-Z0-9_.-]+$/.test(path))return route.fulfill({path:'public'+path});
+        return route.abort();
+    });
+    const shot=async name=>{
+        await page.evaluate(()=>document.fonts.ready);
+        if(evidence)await page.screenshot({path:evidence+'/'+name+'-'+locale+'-'+theme+'.jpg',quality:84});
+    };
+    await page.goto('https://qa.test/pbx/v1/identities');
+    const tab=i=>page.locator('[data-cid-tab="'+i+'"]').click();
+    await page.locator('[data-cid]').waitFor();
+    assert.equal(await page.locator('[data-cid-tab]').count(),12);
+    await shot('overview');
+    await tab(9);
+    await shot('diagnostics');
+    await tab(1);
+    await page.locator('[type=search]').fill('50123');
+    assert.equal(await page.locator('[data-cid] article').count(),1);
+    await page.locator('[type=search]').fill('99999');
+    await page.locator('[data-cid] article').waitFor({state:'hidden'});
+    await page.locator('[type=search]').fill('');
+    await page.setViewportSize({width:390,height:844});
+    await page.reload();
+    await tab(1);
+    await page.locator('[data-cid] article').waitFor();
+    await shot('mobile');
+    await tab(7);
+    await page.locator('[data-cid] form button').click();
+    await page.locator('dialog[open] input[name=code]').waitFor();
+    console.log('PASS identity center',locale,theme);
+    await page.close();
+}
+await browser.close();

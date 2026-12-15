@@ -60,7 +60,7 @@ final class Registry
                 $bindings = [];
                 foreach ($input['gateways'] as $key) {
                     $gateway = Trunk::forTenant($tenant)->whereNull('deleted_at')->findOrFail($key);
-                    abort_unless(strtolower((string) $gateway->provider) === 'telnyx', 422);
+                    abort_unless(strtolower((string) ($gateway->preset_key ?: $gateway->provider)) === 'telnyx', 422);
                     $bindings[$key] = CallerPrivacy::binding($gateway);
                 }
                 abort_unless(OutboundRoute::forTenant($tenant)->whereIn('trunk_id', array_keys($bindings))

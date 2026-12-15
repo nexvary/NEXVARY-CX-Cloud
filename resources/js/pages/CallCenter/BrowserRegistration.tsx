@@ -12,7 +12,19 @@ interface Grant { socket: string; address: string; ice_servers?: RTCIceServer[];
 type CallPhase = 'idle' | 'ringing' | 'calling' | 'connected' | 'failed';
 
 export default function BrowserRegistration({ extensions, callQuality = false }: { extensions: Extension[]; callQuality?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ar=i18n.language?.startsWith('ar');
+  const [identities,setIdentities]=useState<{id:string;label:string;number:string}[]>([]);
+  const [choice,selectIdentity]=useState('');
+  const [privateCall,setPrivateCall]=useState(false);
+  const [error,setIdentityError]=useState(false);
+  async function fetchOptions(){
+    try{
+      const {data}=await axios.get('/rtc/v1/identities',{params:{line:extension}});
+      setIdentities(data.items);
+      setIdentityError(false);
+    }catch{setIdentities([]);setIdentityError(true)}
+  }
   const [extension, setExtension] = useState(extensions[0]?.id ?? '');
   const [password, setPassword] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
@@ -48,6 +60,7 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
     const agent = current.current;
     current.current = null;
     clearCall();
+    setIdentities([]);selectIdentity("");setPrivateCall(false);
     setPhase('idle');
     if (agent) void agent.stop().catch(() => {});
   }
@@ -74,9 +87,29 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
     try {
       const sip = await import('sip.js');
       if (generation.current !== attempt || current.current !== agent) return;
-      const address = sip.UserAgent.makeURI('sip:'+number+'@'+agent.configuration.uri.host);
+      let dialNumber=number;
+      const extraHeaders:string[]=[];
+      if(choice||privateCall){
+        const body={number,line:extension,mode:'external',flexible:true,privacy:privateCall,identity:choice||'default'};
+        const {data:first}=await axios.post('/rtc/v1/identity-review',body);
+        if(!first.caller||first.target!==number||first.provider!=='Telnyx'||Boolean(first.privacy)!==privateCall||
+          !window.confirm([first.extension,first.caller,first.target,first.label,first.provider,first.estimate,
+            privateCall?(ar?'طلب خصوصية دون ضمان العرض':'Privacy requested, display unconfirmed'):(ar?'اتصال عادي':'Normal call')].join('\n'))){
+          setCallPhase('idle');return;
+        }
+        const {data:checked}=await axios.post('/rtc/v1/identity-review',body);
+        if(current.current!==agent||generation.current!==attempt||call.current||
+          !/^[a-f0-9]{32}$/.test(checked.ticket)||!/^[a-f0-9-]{36}$/.test(checked.route)||
+          !/^\+?[1-9][0-9]{6,14}$/.test(checked.dial)||checked.dial.replace(/^\+/,'')!==number.replace(/^\+/,'')||
+          JSON.stringify({...first,ticket:null})!==JSON.stringify({...checked,ticket:null}))throw new Error('Review changed');
+        dialNumber=checked.dial;
+        extraHeaders.push('X-Nexvary-Selection: '+checked.ticket);
+        if(privateCall)extraHeaders.push('X-Nexvary-Privacy: id','X-Nexvary-Route: '+checked.route);
+      }
+      const address = sip.UserAgent.makeURI('sip:'+dialNumber+'@'+agent.configuration.uri.host);
       if (!address) throw new Error('Invalid SIP destination');
       const invite = new sip.Inviter(agent, address, {
+        extraHeaders,
         sessionDescriptionHandlerOptions: { constraints: { audio: true, video: false } },
       });
       watchCall(invite, sip);
@@ -308,6 +341,20 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
               <input className="nx-input" type="tel" inputMode="tel" required maxLength={21} value={number}
                 disabled={callPhase !== 'idle' && callPhase !== 'failed'} onChange={event => setNumber(event.target.value)} />
             </label>
+            {['idle','failed'].includes(callPhase)&&<div className="space-y-2">
+              <label className="nx-label">{ar?'هوية المتصل':'Caller ID'}
+                <select className="nx-input" value={choice} onChange={e=>selectIdentity(e.target.value)}>
+                  <option value="">{ar?'إعداد البوابة':'Gateway setting'}</option>
+                  <option value="default">{ar?'الافتراضي المعتمد':'Authorized default'}</option>
+                  <option value="company">{ar?'الشركة':'Company'}</option><option value="extension">{ar?'الامتداد':'Extension'}</option>
+                  <option value="route">{ar?'حسب المسار':'By route'}</option>
+                  {identities.map(x=><option key={x.id} value={x.id}>{x.label} · {x.number}</option>)}
+                </select>
+              </label>
+              <button type="button" className="nx-btn-secondary" onClick={fetchOptions}>{ar?'تحميل الأرقام المصرح بها':'Load authorized numbers'}</button>
+              <label><input type="checkbox" checked={privateCall} onChange={e=>setPrivateCall(e.target.checked)}/> {ar?'طلب إخفاء الرقم':'Request privacy'}</label>
+              {error&&<p role="alert">{ar?'تعذر تحميل الأرقام':'Unable to load numbers'}</p>}
+            </div>}
             <audio ref={remoteAudio} autoPlay aria-label={t('rtc.remote_audio')} />
             {callPhase !== 'idle' && <p role={callPhase === 'failed' ? 'alert' : 'status'} className="text-sm text-nx-secondary">{t('rtc.call_'+callPhase)}</p>}
             {callPhase === 'ringing' && (

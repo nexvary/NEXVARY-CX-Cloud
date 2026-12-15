@@ -37,7 +37,7 @@ final class Review
         $state = Registry::read($tenant->id);
         $policy = $tenant->settings[CallerPrivacy::KEY][$gateway->id] ?? null;
         abort_unless(!PbxMode::fusionPbx() && $policy && isset($tenant->settings[OutboundAdmission::POLICY])
-            && strtolower((string) $gateway->provider) === 'telnyx' && filled(config('nexvary.freeswitch.cdr_secret'))
+            && strtolower((string) ($gateway->preset_key ?: $gateway->provider)) === 'telnyx' && filled(config('nexvary.freeswitch.cdr_secret'))
             && Selector::number('+'.ltrim($destination, '+'))
             && isset(CallerPrivacy::decision($tenant, $gateway, $route, $line, $destination, $private)['number']), 403);
         $owner = $line->user_id ? $line->user()->where('tenant_id', $tenant->id)->where('active', true)->whereNull('deleted_at')->first() : null;
