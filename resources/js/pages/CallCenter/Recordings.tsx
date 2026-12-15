@@ -119,11 +119,43 @@ const fmtDuration = (s: number) => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
+function RecordingPlayer({ id, ar }: { id: string; ar: boolean }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [rate, setRate] = useState(1);
+  function seek(delta: number) {
+    const player = audio.current;
+    if (player && Number.isFinite(player.duration)) {
+      player.currentTime = Math.min(player.duration, Math.max(0, player.currentTime + delta));
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <audio ref={audio} controls autoPlay src={`/call-center/recordings/${id}/media`}
+        aria-label={ar ? 'مشغل التسجيل' : 'Recording player'}
+        onLoadedMetadata={() => setReady(true)}
+        onRateChange={event => setRate(event.currentTarget.playbackRate)}
+        onError={() => setFailed(true)} />
+      <div className="flex items-center gap-2">
+        <button className="nx-btn-secondary" type="button" disabled={!ready || failed}
+          onClick={() => seek(-10)}>{ar ? 'إرجاع 10 ثوانٍ' : 'Back 10 seconds'}</button>
+        <select aria-label={ar ? 'سرعة التشغيل' : 'Playback speed'} value={rate} disabled={!ready || failed}
+          onChange={event => { if (audio.current) audio.current.playbackRate = Number(event.target.value); }}>
+          {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+        </select>
+        <button className="nx-btn-secondary" type="button" disabled={!ready || failed}
+          onClick={() => seek(10)}>{ar ? 'تقديم 10 ثوانٍ' : 'Forward 10 seconds'}</button>
+      </div>
+      {failed && <p role="alert">{ar ? 'تعذر تشغيل هذا التسجيل.' : 'Cannot play this recording.'}</p>}
+    </div>
+  );
+}
+
 const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent, recording_quota }) => {
   const { t } = useTranslation();
   const { i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
-  const audio = useRef<HTMLAudioElement>(null);
   function changeHold(id: string, enabled: boolean) {
     const question = enabled
       ? (ar ? 'منع حذف التسجيل حتى رفع الحماية؟' : 'Protect this recording from deletion until released?')
@@ -265,11 +297,7 @@ const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, hol
                     {can_access_media && (
                       <div className="flex items-center justify-end gap-2 pe-2">
                         {playing === r.id
-                          ? <><audio ref={audio} controls autoPlay src={`/call-center/recordings/${r.id}/media`} aria-label={t('recordings.title')} />
-                            <select aria-label={ar ? 'سرعة التشغيل' : 'Playback speed'} defaultValue="1"
-                              onChange={e => { if (audio.current) audio.current.playbackRate = Number(e.target.value); }}>
-                              {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
-                            </select></>
+                          ? <RecordingPlayer key={r.id} id={r.id} ar={ar} />
                           : (
                             <button className="nx-btn-ghost p-1.5" aria-label={t('recordings.play')} title={t('recordings.play')} onClick={() => setPlaying(r.id)}>
                               <Play className="w-3.5 h-3.5" style={{ color: 'var(--nx-green)' }} />
