@@ -7,6 +7,7 @@ use App\Models\OutboundRoute;
 use App\Models\RateTable;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PBX\CallerPrivacy;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\OutboundAdmission;
 use App\Services\PBX\OutboundRouteProvisioningService;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-const PHONE_DIGITS = '58410001';
+const PHONE_DIGITS = '201000000000';
 $stage = $argv[1] ?? '';
 set_exception_handler(static function (Throwable $failure) use ($stage): never {
     fprintf(STDERR, "Outbound admission fixture failed at %s (%s).\n", $stage, $failure::class);
@@ -54,7 +55,7 @@ if ($stage === 'cleanup') {
     DB::transaction(function () use ($tenant, $domain, $routes): void {
         $routes->lock($domain);
         $settings = $tenant->settings ?? [];
-        unset($settings[OutboundAdmission::POLICY]);
+        unset($settings[OutboundAdmission::POLICY], $settings[CallerPrivacy::KEY]);
         $tenant->update(['settings' => $settings]);
         $routes->reconcile($tenant->id, $domain);
     });
@@ -62,21 +63,23 @@ if ($stage === 'cleanup') {
 }
 
 if ($stage === 'prepare') {
-    abort_if(isset($tenant->settings[OutboundAdmission::POLICY]) || $extension->billing_account_id !== null || $account !== null, 409);
+    abort_if(isset($tenant->settings[CallerPrivacy::KEY]) || isset($tenant->settings[OutboundAdmission::POLICY]) || $extension->billing_account_id !== null || $account !== null, 409);
     $table = RateTable::create(['name' => $name, 'currency' => 'USD', 'enabled' => true]);
     $table->rates()->create(['prefix' => '584', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
+        'billing_increment' => 1, 'enabled' => true]);
+    $table->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
         'billing_increment' => 1, 'enabled' => true]);
     $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => $name, 'type' => 'prepaid',
         'balance' => '1.10', 'currency' => 'USD', 'rate_table_id' => $table->id, 'enabled' => true]);
     $extension->forceFill(['billing_account_id' => $account->id])->saveOrFail();
     abort_unless($selected->update(['dial_pattern' => PHONE_DIGITS]) === 1, 500);
     OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")
-        ->update(['dial_pattern' => '584[23]']);
+        ->update(['dial_pattern' => '(?:584[23]|201000000001)']);
 }
 
 if (in_array($stage, ['prepare', 'raise-limit'], true)) {
     $request = Request::create('/admin/fraud-protection/policy', 'PATCH', [
-        'enabled' => true, 'allowed_prefixes' => ['584'], 'denied_prefixes' => ['5842'],
+        'enabled' => true, 'allowed_prefixes' => ['584', '2010'], 'denied_prefixes' => ['5842'],
         'concurrent_limit' => $stage === 'prepare' ? 1 : 2, 'maximum_seconds' => 60, 'reserve_spending' => true,
     ]);
     $request->setUserResolver(static fn () => $actor);
@@ -84,6 +87,24 @@ if (in_array($stage, ['prepare', 'raise-limit'], true)) {
     $loaded = (string) $switch->api("xml_locate dialplan context name {$domain}");
     $foreign = (string) $switch->api('xml_locate dialplan context name '.$other->sipDomain());
     abort_unless(str_contains($loaded, 'nexvary-outbound-admission.lua') && !str_contains($foreign, 'nexvary-outbound-admission.lua'), 500);
+    exit;
+}
+
+if (in_array($stage, ['approved', 'unsupported', 'unauthorized', 'conflict'], true)) {
+    $settings = $tenant->settings;
+    $settings[CallerPrivacy::KEY] = [];
+    foreach (['selected', 'alternate'] as $key) {
+        $route = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} {$key}")->sole();
+        $gateway = $route->trunk;
+        abort_unless($gateway->sip_host === '127.0.0.1' && in_array((int) $gateway->sip_port, [5610, 5612], true), 500);
+        $gateway->forceFill(['caller_id_number' => '+12025550100'])->saveOrFail();
+        $settings[CallerPrivacy::KEY][$gateway->id] = [
+            'mode' => $stage === 'unsupported' ? 'off' : 'telnyx',
+            'binding' => $stage === 'conflict' ? 'stale' : CallerPrivacy::binding($gateway->refresh()),
+            'lines' => $stage === 'unauthorized' ? [] : [$extension->id], 'routes' => [$route->id],
+        ];
+    }
+    $tenant->update(['settings' => $settings]);
     exit;
 }
 
@@ -110,6 +131,9 @@ if ($stage === 'preview') {
         $route = $selected->sole();
         $first = $post('preview', $target, $token);
         $second = $post('preview', $target, $token);
+        $private = $post('preview', $target + ['privacy' => true], $token)->getData(true);
+        abort_unless(($private['privacy'] ?? false) === true, 500);
+        abort_unless($private['route'] === $route->id && $private['dial'] === PHONE_DIGITS, 500);
         $trace = $first->headers->get('X-Request-ID');
         $confirmation = $second->headers->get('X-Request-ID');
         $quote = $second->getData(true);
@@ -158,6 +182,11 @@ if ($stage === 'retry-same') {
         $balance = bcsub($balance, $amount, 6);
     }
     abort_unless(bccomp($account->fresh()->balance, $balance, 6) === 0, 500);
+} elseif ($stage === 'rejected') {
+    $failed = (clone $held)->where('destination', '201000000001')->whereNotNull('hold_released_at')->sole();
+    $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $failed->call_uuid)->sole();
+    abort_unless($cdr->hangup_cause === 'CALL_REJECTED' && (int) $cdr->billable_seconds === 0
+        && !(clone $charged)->where('call_uuid', $failed->call_uuid)->exists(), 500);
 } elseif ($stage === 'failed') {
     $failed = (clone $held)->where('destination', '5843')->whereNotNull('hold_released_at')->sole();
     $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $failed->call_uuid)->sole();

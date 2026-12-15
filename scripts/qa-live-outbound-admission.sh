@@ -20,6 +20,7 @@ trap 'printf "Outbound admission failed during %s at line %s.\n" "$stage" "$LINE
 
 gateways setup
 fixture prepare
+fixture approved
 
 peer() {
     local port=$1 media=$2 count=$3 scenario="$test_dir/endpoint-$1.xml"
@@ -29,7 +30,7 @@ peer() {
     fi
     sed "s|__TONE__|$test_dir/550.ulaw|" "$4" > "$scenario"
     "${endpoint_command[@]}" -aa -sf "$scenario" -i 127.0.0.1 -mi 127.0.0.1 -bind_local \
-        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" -m "$count" -t u1 -timeout 130 -nostdin \
+        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" -trace_msg -message_file "$test_dir/peer-$port.messages" -m "$count" -t u1 -timeout 130 -nostdin \
         >"$test_dir/peer-$port.log" 2>&1 &
     pids+=("$!")
     for _ in {1..30}; do
@@ -53,6 +54,9 @@ call() {
         sed -e "s/response=\"603\"/response=\"$result\"/" \
             -e '/<recv response="100" optional="true" response_txn="authenticated"/a\  <recv response="180" optional="true" response_txn="authenticated" />' \
             scripts/qa-blacklist-uac.xml > "$scenario"
+    fi
+    if [[ ${6:-} == private ]]; then
+        sed -i '/^Contact:/i Privacy: id\nX-Nexvary-Privacy: id' "$scenario"
     fi
     "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
         -cid_str "nexvary-admission-$run-$port@fixture.test" -key caller 1001 -key domain "$domain" -s "$number" \
@@ -99,7 +103,7 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-peer 5610 9700 2 scripts/qa-parking-endpoint.xml
+peer 5610 9700 3 scripts/qa-parking-endpoint.xml
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
 stage=destination
@@ -172,6 +176,30 @@ echo 'Spending was denied with a free slot. The admitted call settled once after
 stage=unanswered-release
 call a 5843 5678 9732 486
 wait_for fixture failed
+stage=privacy-denials
+for policy in unsupported unauthorized conflict; do
+    fixture "$policy"
+    call a "$approved" 5688 9752 403 private
+    echo "CLIR denied $policy with 403."
+done
+fixture approved
+stage=provider-rejection
+sed 's/486 Busy Here/403 Forbidden/' scripts/qa-ring-reject-endpoint.xml > "$test_dir/refusal.xml"
+peer 5612 9704 1 "$test_dir/refusal.xml"
+call a 201000000001 5684 9744 403 private
+wait_for fixture rejected
+grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
+echo 'Provider refusal settled without a debit.'
+stage=private-call
+call a "$approved" 5686 9748 bridge private
+private_pid=$call_pid
+wait_for test -f "$test_dir/answered-5686"
+wait_for find_caller 5686
+verify_review "$caller"
+verify_media "$caller" "$gateway" 'CLIR bidirectional media'
+[[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
+wait "$private_pid"
+wait_for fixture completed 2 "$caller"
 stage=fresh-retry
 call a "$approved" 5680 9736 bridge
 retry_pid=$call_pid
@@ -181,7 +209,17 @@ verify_review "$caller"
 verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$retry_pid"
-wait_for fixture completed 2 "$caller"
+wait_for fixture completed 3 "$caller"
+stage=wire-identity
+awk '
+    /^INVITE / { active=1; n++; next }
+    /^Content-Length:/ { active=0 }
+    active && /^Privacy: id/ { private[n]++ }
+    active && /^P-Asserted-Identity: .*sip:[+]12025550100@/ { identity[n]++ }
+    active && /^(Remote-Party-ID|P-Preferred-Identity|X-Nexvary-Privacy):/ { bad++ }
+    END { exit !(n==3 && !bad && identity[1]==1 && identity[2]==1 && identity[3]==1 && !private[1] && private[2]==1 && !private[3]) }
+' "$test_dir/peer-5610.messages"
+echo 'CLIR normal, private and reset identity verified on loopback.'
 [[ $(fs "uuid_kill $foreign NORMAL_CLEARING") == +OK* ]]
 wait "$other_pid"
 echo 'The unanswered CDR released the hold without a debit; a fresh call carried RTP and settled once.'
