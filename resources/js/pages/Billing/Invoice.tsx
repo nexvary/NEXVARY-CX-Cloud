@@ -1,9 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import InvoicePrint from './InvoicePrint';
 import type { Invoice } from './Invoices';
 
 interface Details extends Invoice {
+  subtotal: string;
   tax: string;
   line_items: { tax_percent?: string; kind: string; count: number; amount: string }[] | null;
 }
@@ -12,6 +14,7 @@ export default function InvoiceDetails({ invoice }: { invoice: Details }) {
   const { t, i18n } = useTranslation();
   const items = Array.isArray(invoice.line_items) ? invoice.line_items.filter(item => item?.kind === 'call_debits') : [];
   const states = ['draft', 'issued', 'paid', 'overdue', 'cancelled'];
+  const status = states.includes(invoice.status) ? t('billing_accounts.invoice_' + invoice.status) : invoice.status;
   return (
     <AppLayout title={invoice.invoice_number}>
       <Head title={invoice.invoice_number} />
@@ -21,13 +24,16 @@ export default function InvoiceDetails({ invoice }: { invoice: Details }) {
           {invoice.account && <p dir="auto">{invoice.account.name}</p>}
         </div>
         {items.length > 0 && <a className="nx-btn-secondary" href={'/billing/invoices/' + invoice.id + '/csv'} download>CSV</a>}
+        {items.length > 0 && items.length === invoice.line_items?.length && (
+          <InvoicePrint invoice={invoice} items={items} status={status} ar={i18n.language.startsWith('ar')} />
+        )}
         <Link href="/billing/invoices" className="nx-btn-secondary">{t('billing_accounts.invoices')}</Link>
       </header>
       <section className="nx-card m-6 max-w-3xl space-y-4 p-6">
         <dl className="grid gap-3 sm:grid-cols-2">
           <div>
             <dt className="text-sm text-nx-secondary">{t('billing_accounts.status')}</dt>
-            <dd>{states.includes(invoice.status) ? t('billing_accounts.invoice_' + invoice.status) : invoice.status}</dd>
+            <dd>{status}</dd>
           </div>
           <div>
             <dt className="text-sm text-nx-secondary">{t('billing_accounts.period')}</dt>
