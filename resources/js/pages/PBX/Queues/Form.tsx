@@ -19,7 +19,7 @@ interface Props {
   signedInAgentIds: string[];
 }
 
-type Snapshot = { waiting: number; active: number; longest_seconds: number };
+type Snapshot = { waiting: number; active: number; longest_seconds: number; available_agents: number; busy_agents: number };
 
 function QueueMonitor({ id }: { id: string }) {
   const { i18n } = useTranslation();
@@ -31,11 +31,11 @@ function QueueMonitor({ id }: { id: string }) {
     async function refresh() {
       if (!document.hidden) {
         try {
-          const response = await axios.get<Snapshot>('/pbx/queues/' + id + '/snapshot', {
+          const response = await axios.get<Snapshot>('/pbx/queues/' + id + '/snapshot?agents=1', {
             signal: controller.signal, timeout: 5000, headers: { Accept: 'application/json' },
           });
           const row = response.data;
-          if (!controller.signal.aborted) setSnapshot([row.waiting, row.active, row.longest_seconds].every(Number.isInteger) ? row : null);
+          if (!controller.signal.aborted) setSnapshot([row.waiting, row.active, row.longest_seconds, row.available_agents, row.busy_agents].every(n => Number.isInteger(n) && n >= 0) ? row : null);
         } catch {
           if (!controller.signal.aborted) setSnapshot(null);
         }
@@ -52,6 +52,8 @@ function QueueMonitor({ id }: { id: string }) {
         <div><dt>{ar ? 'بانتظار الإجابة' : 'Waiting'}</dt><dd>{snapshot.waiting}</dd></div>
         <div><dt>{ar ? 'مكالمات نشطة' : 'Active calls'}</dt><dd>{snapshot.active}</dd></div>
         <div><dt>{ar ? 'أطول انتظار بالثواني' : 'Longest wait (seconds)'}</dt><dd>{snapshot.longest_seconds}</dd></div>
+        <div><dt>{ar ? 'وكلاء متاحون' : 'Available agents'}</dt><dd>{snapshot.available_agents}</dd></div>
+        <div><dt>{ar ? 'وكلاء مشغولون' : 'Busy agents'}</dt><dd>{snapshot.busy_agents}</dd></div>
       </dl> : <p role="status">{snapshot === null
         ? (ar ? 'تعذّر تحديث الحالة، ستتم إعادة المحاولة.' : 'Status unavailable. Retrying.')
         : (ar ? 'جارٍ التحديث…' : 'Loading…')}</p>}

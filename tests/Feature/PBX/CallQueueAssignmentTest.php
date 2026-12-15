@@ -238,3 +238,46 @@ it('patches priority tiers by UUID without replacing or signing out existing mem
         ->and($retained->pivot->status)->toBe('available')
         ->and((int) $retained->pivot->priority)->toBe(4);
 });
+
+it('counts live assigned agents without exposing contacts or reporting wrap-up as available', function () {
+    $this->freezeTime();
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $queue = CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Presence', 'enabled' => true,
+        'strategy' => 'managed-round-robin']);
+    $name = "nexvary-q-{$queue->id}@{$tenant->sipDomain()}";
+    $url = route('pbx.queues.snapshot', $queue).'?agents=1';
+    $tier = "queue|agent|state\n";
+    $rows = "name|contact|status|state|last_bridge_end|wrap_up_time|ready_time|external_calls_count\n";
+    $now = now()->timestamp;
+    foreach ([
+        ['Available', 'Waiting', $now - 6, 0, 0],
+        ['Available', 'Waiting', $now - 5, 0, 0],
+        ['Available', 'Waiting', 0, $now + 2, 0],
+        ['On Break', 'Waiting', 0, 0, 0],
+        ['Logged Out', 'Waiting', 0, 0, 0],
+        ['Available', 'In a queue call', 0, 0, 0],
+        ['Available', 'Receiving', 0, 0, 0],
+        ['Available', 'Waiting', 0, 0, 1],
+    ] as [$status, $state, $ended, $ready, $external]) {
+        $agent = CallAgent::factory()->create(['tenant_id' => $tenant->id]);
+        $queue->agents()->attach($agent->id, ['tenant_id' => $tenant->id]);
+        $id = "nx-q-{$queue->id}-{$agent->id}";
+        $tier .= "$name|$id|Ready\n";
+        $last = "$id|hidden|$status|$state|$ended|5|$ready|$external\n";
+        $rows .= $last;
+    }
+    $switch = $this->mock(\App\Services\PBX\FreeSwitchService::class);
+    $switch->shouldReceive('api')->with("callcenter_config queue list members $name")->times(5)->andReturn('+OK');
+    $switch->shouldReceive('api')->with("callcenter_config queue list tiers $name")->times(5)
+        ->andReturn($tier.'+OK', str_replace($name, 'other', $tier).'+OK', $tier.'+OK');
+    $switch->shouldReceive('api')->with("callcenter_config queue list agents $name")->times(4)
+        ->andReturn($rows.'+OK', $rows.$last.'+OK', str_replace($last, '', $rows).'+OK', str_replace('|5|', '|bad|', $rows).'+OK');
+    $this->actingAs($admin)->getJson($url)->assertOk()->assertExactJson([
+        'waiting' => 0, 'active' => 0, 'longest_seconds' => 0, 'available_agents' => 1, 'busy_agents' => 3,
+    ]);
+    for ($i = 0; $i < 4; $i++) {
+        $this->getJson($url)->assertServiceUnavailable();
+    }
+});

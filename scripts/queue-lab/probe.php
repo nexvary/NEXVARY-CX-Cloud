@@ -92,10 +92,10 @@ function callQueue($name, $domain, $ids, $strategy, $queue)
                     return false;
                 }
                 $before = time();
-                $stats = app(QueueSnapshot::class)->read($queue);
+                $stats = app(QueueSnapshot::class)->read($queue, true);
                 $joined = (int) $members[0]['joined_epoch'];
 
-                return $stats['active'] === 0 && $stats['waiting'] === 1 && $stats['longest_seconds'] >= 2
+                return $stats['available_agents'] === 0 && $stats['busy_agents'] === 0 && $stats['active'] === 0 && $stats['waiting'] === 1 && $stats['longest_seconds'] >= 2
                     && $stats['longest_seconds'] >= $before - $joined && $stats['longest_seconds'] <= time() - $joined;
             }, 'Wait or oldest caller mismatch');
             foreach ($ids as $id) {
@@ -118,8 +118,8 @@ function callQueue($name, $domain, $ids, $strategy, $queue)
             }
             $index = array_search($connected[0]['name'], $ids, true);
             check($index !== false, 'Unassigned agent');
-            $snapshot = app(QueueSnapshot::class)->read($queue);
-            if ($snapshot['active'] !== 1 || $snapshot['waiting'] !== 0) {
+            $snapshot = app(QueueSnapshot::class)->read($queue, true);
+            if ($snapshot['busy_agents'] !== 1 || $snapshot['active'] !== 1 || $snapshot['waiting'] !== 0) {
                 return false;
             }
 
@@ -209,6 +209,8 @@ foreach ($expected as $scenario => $order) {
         $number = 8001 + $index;
         check(api("callcenter_config agent set contact $id sofia/external/$number@127.0.0.1:5081") === '+OK', 'Synthetic SIP contact rejected');
     }
+    $before = app(QueueSnapshot::class)->read($queue, true);
+    check($before['available_agents'] === 2 && $before['busy_agents'] === 0, 'Unexpected initial agent counts');
     foreach ($order as $position => $wanted) {
         $actual = callQueue($name, $domain, $ids, $strategy, $queue);
         echo "$actual ";

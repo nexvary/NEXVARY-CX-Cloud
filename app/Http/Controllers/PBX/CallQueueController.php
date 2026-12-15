@@ -80,7 +80,7 @@ class CallQueueController extends Controller
     {
         $this->tenantId($request, $queue);
 
-        return response()->json($snapshot->read($queue))->header('Cache-Control', 'private, no-store');
+        return response()->json($snapshot->read($queue, $request->boolean('agents')))->header('Cache-Control', 'private, no-store');
     }
 
     public function create(Request $request): Response
