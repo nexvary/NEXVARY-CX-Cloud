@@ -416,11 +416,12 @@ it('projects tenant billing eligibility before matching outbound bridges and kee
         $this->artisan('nexvary:billing:refresh-outbound-limits')->assertSuccessful();
         $compiled = \Illuminate\Support\Facades\File::get($path);
         $xml = simplexml_load_string($compiled);
-        expect((string) $xml->extension[0]['name'])->toBe("nexvary-billing-{$route->id}-blocked");
+        expect((string) $xml->extension[0]['name'])->toBe('nexvary-private-outbound-requires-admission');
+        expect((string) $xml->extension[1]['name'])->toBe("nexvary-billing-{$route->id}-blocked");
         expect($compiled)->toContain('1010', '1011', '202612022359|202612030000|202612030001', '403 Billing limit reached',
             '503 Billing status unavailable', '${sip_auth_realm}', '${sip_auth_username}', 'nexvary_managed_outbound=true')
             ->not->toContain('1012');
-        $routeActions = iterator_to_array($xml->extension[2]->condition->action, false);
+        $routeActions = iterator_to_array($xml->extension[3]->condition->action, false);
         [$marker, $bridge] = array_slice($routeActions, -2);
         expect((string) $marker['application'])->toBe('set')
             ->and((string) $marker['data'])->toBe("nexvary_gateway_id={$trunk->id}")

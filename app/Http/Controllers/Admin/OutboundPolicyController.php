@@ -40,6 +40,8 @@ class OutboundPolicyController extends Controller
             $domain = $tenant->sipDomain();
             $routes->lock($domain);
             $settings = $tenant->settings ?? [];
+            abort_if(!$data['enabled'] && !empty($settings[\App\Services\PBX\CallerPrivacy::KEY]), 409,
+                'Remove gateway identity policies before disabling admission.');
             unset($settings[OutboundAdmission::POLICY]);
             if ($data['enabled']) {
                 unset($data['enabled']);

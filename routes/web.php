@@ -123,6 +123,13 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::get('/{module}', [\App\Http\Controllers\Admin\GuideController::class, 'show'])->name('show');
     });
 
+    Route::middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
+        Route::get('/pbx/sip-center', [\App\Http\Controllers\PBX\SipCenterController::class, 'index'])->name('pbx.sip-center');
+        Route::patch('/pbx/sip-center/{trunk}/policy', [\App\Http\Controllers\PBX\SipCenterController::class, 'policy'])->name('pbx.sip-policy');
+        Route::post('/pbx/sip-center/test-number', [\App\Http\Controllers\PBX\SipCenterController::class, 'testNumber'])
+            ->middleware('throttle:30,1')->name('pbx.sip-test');
+    });
+
     // ── PBX ───────────────────────────────────────────────────────────────
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', \App\Http\Middleware\RequireGatewayManagement::class])->group(function () {
