@@ -579,3 +579,23 @@ The [disposable managed web lab](../../scripts/managed-web-lab/README.md) repeat
 |X1–2, X5–10, X14|[Android 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|Unit tests and builds passed. The Android 15 emulator completed 28 tests. ExtensionsScreenTest retained registration on directory 404, displayed a preview 404 with a trace ID, blocked the changed route and handed approved digits to a synthetic SIP engine exactly once. No actual INVITE or audio claim.|
 |Preview and billing regression|[CX 01fce15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49486230451)|PHP 8.3 and 8.5 each passed 741 tests with 10,761 assertions. The default suite skipped the three managed tests.|
 |Managed web fixtures|[Dedicated step at 01fce15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49486230451)|All three passed inside the isolated Debian lab launched from the PHP 8.3 job. The lab itself runs PHP 8.4. Counts were 432 gateway, 31 inbound and 7 outbound assertions. Separate local reproduction at the same SHA also passed.|
+
+## Current functional review since 04d54bb
+
+The [register](MASTER-CLOSURE-REGISTER.md) supersedes historical counts above. Verification moved from 26/323 (8.05%) to 61/323 (18.89%). Implementation moved from 53/323 (16.41%) to 66/323 (20.43%). Newly verified IDs are Q1 Q2 Q3 Q5 Q7 Q8 Q21 Q25 Q26 Q28 R12 R15 R17 R18 R23 R28 V14 V16 V26 F13 F15 B14 B15 B30 B52 B58 B60 B64 B84 X1 X2 X5 X6 X8 X9.
+
+Of 323 clauses, 61 are verified, 5 implemented awaiting verification, 109 partial, 127 blocked, 16 awaiting field tests and five deferred. The remaining blocked rows comprise 21 evidence gaps, 47 possible missing implementations, 37 incomplete integrations, 21 lab gaps and 1 device/signing dependency. These are investigation categories. Preserve all subclauses and G43–G47. No release or field credit.
+
+### Review of the original 27
+
+The register links the newly proven clauses to their tests. Five of the original 27 still require evidence. Q38 and Q42 need native UI list and permission-change journeys, B43 needs version history across unreserved legacy edits and account changes, X4 needs the actual gateway correlated with the approval, and X7 needs attributable failure evidence. The original 404 remains unresolved. The two additional integrated paths are V16 and V26 through the native switch, application, web response and mobile API. MWI events were observed at the switch. Handset indication is a separate field check.
+
+The two-agent queue lab used 16 sequential calls and one winner per bridge. Repeat with `bash scripts/queue-lab/run.sh`. Use `bash scripts/voicemail-lab/run.sh` to check synthetic deposit, decoded playback, one matching SMTP attachment and MWI changes. See [Design usage](../design/FIELD-008-INTEGRATION.md) for the pinned production builds. No private packages are required for public CI.
+
+### Authorized handset checklist for X4 and X7–15
+
+1. On an approved Android device and test carrier, select one registered SIP identity. Use a synthetic authorized destination and note app revision, UTC time and network. Test gestures and three-button navigation.
+2. Deny the route once. Record the sanitized request ID and whether the response is HTTP or SIP. Confirm registration survives a directory 404. A changed quote or route must result in zero INVITEs.
+3. Restore the test route. Match digits, gateway, allowed caller privacy and first-minute quote across both previews. Confirm once. Match the single INVITE and selected gateway to admission by test UUID. Check privacy only with provider permission.
+4. Send different test tones in both directions. Verify received audio, visible hang-up control, BYE and cleared channels. Match one CDR and debit, no remaining reservation and no duplicate debit after replay.
+5. Change network, verify re-registration and repeat. Keep only sanitized evidence with no identifiers from customers, media, credentials or SIP dumps. Stop on any unexpected destination or charge.

@@ -4,20 +4,20 @@ Initial baseline 2a35da0. Recovery evidence includes [server CI](https://github.
 
 |Gate|All 323|Active 318|
 |---|---:|---:|
-|Implementation|53/323 (16.41%)|53/318 (16.67%)|
-|Integration|5/323 (1.55%)|5/318 (1.57%)|
-|Verification|26/323 (8.05%)|26/318 (8.18%)|
+|Implementation|66/323 (20.43%)|66/318 (20.75%)|
+|Integration|7/323 (2.17%)|7/318 (2.20%)|
+|Verification|61/323 (18.89%)|61/318 (19.18%)|
 |Field|0/323 (0.00%)|0/318 (0.00%)|
 |Production|0/323 (0.00%)|0/318 (0.00%)|
 
 |Module|Count|Implemented|Integrated|Verified|Field|Release|
 |---|---:|---:|---:|---:|---:|---:|
-|Q|42|10|0|0|0|0|
-|R|36|5|0|3|0|0|
-|V|35|4|0|2|0|0|
-|F|39|2|0|0|0|0|
-|B|86|19|5|16|0|0|
-|X|15|8|0|0|0|0|
+|Q|42|12|0|10|0|0|
+|R|36|9|0|9|0|0|
+|V|35|5|2|5|0|0|
+|F|39|2|0|2|0|0|
+|B|86|25|5|24|0|0|
+|X|15|8|0|6|0|0|
 |G|70|5|0|5|0|0|
 
 ## Recovery review
@@ -40,14 +40,14 @@ Each row uses the module key below as the starting point for investigation. A re
 
 |ID|Module|Original requirement|Implementation / cause of open status|Required action and test|Evidence|Decision|
 |---|---|---|---|---|---|---|
-|Q1|Q|إنشاء وتعديل وحذف وتعطيل الطوابير.|Code located, acceptance trace incomplete|Exercise full Q path above|See Q index|IMPLEMENTED NOT VERIFIED|
-|Q2|Q|تخصيص رقم داخلي لكل طابور.|Code located, acceptance trace incomplete|Exercise full Q path above|See Q index|IMPLEMENTED NOT VERIFIED|
-|Q3|Q|إضافة الموظفين والوكلاء وإزالتهم.|Code located, acceptance trace incomplete|Exercise full Q path above|See Q index|IMPLEMENTED NOT VERIFIED|
+|Q1|Q|إنشاء وتعديل وحذف وتعطيل الطوابير.|Created, renumbered, replaced member, changed tier, logged in/out, disabled, resumed and deleted. Duplicate extension denied|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
+|Q2|Q|تخصيص رقم داخلي لكل طابور.|Created, renumbered, replaced member, changed tier, logged in/out, disabled, resumed and deleted. Duplicate extension denied|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
+|Q3|Q|إضافة الموظفين والوكلاء وإزالتهم.|Created, renumbered, replaced member, changed tier, logged in/out, disabled, resumed and deleted. Duplicate extension denied|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
 |Q4|Q|دعم الوكلاء الثابتين والديناميكيين.|C - Integration incomplete|Locate or complete implementation and run Q check|Open|BLOCKED|
-|Q5|Q|تسجيل دخول وخروج الوكلاء.|A - Per-membership login and logout with isolated mobile grant. Live state pending|Locate or complete implementation and run Q check|[MobileExtensionPairingTest](../../tests/Feature/MobileExtensionPairingTest.php)|PARTIAL|
+|Q5|Q|تسجيل دخول وخروج الوكلاء.|Created, renumbered, replaced member, changed tier, logged in/out, disabled, resumed and deleted. Duplicate extension denied|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
 |Q6|Q|حالات الوكيل:|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
-|Q7|Q|دعم استراتيجيات توزيع المكالمات:|Endpoint evidence missing|Run Q device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
-|Q8|Q|تحديد أولوية الوكلاء ومستوياتهم.|Tier-only PATCH tested with retained membership and status at 5051a9d. Live routing open|Exercise full Q path above|See Q index|IMPLEMENTED NOT VERIFIED|
+|Q7|Q|دعم استراتيجيات توزيع المكالمات:|16 sequential calls, two local SIP agents, eight strategies with bridge UUID checks and 0 vs 6 s wrap-up. Random selection checked for eligibility only|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
+|Q8|Q|تحديد أولوية الوكلاء ومستوياتهم.|Created, renumbered, replaced member, changed tier, logged in/out, disabled, resumed and deleted. Duplicate extension denied|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
 |Q9|Q|تحديد الحد الأقصى للمتصلين المنتظرين.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q10|Q|تحديد الحد الأقصى لمدة الانتظار.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q11|Q|الموسيقى أثناء الانتظار.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
@@ -60,14 +60,14 @@ Each row uses the module key below as the starting point for investigation. A re
 |Q18|Q|التحويل عند عدم وجود وكلاء.|C - Integration incomplete|Locate or complete implementation and run Q check|Open|BLOCKED|
 |Q19|Q|التحويل إلى البريد الصوتي أو طابور آخر أو IVR.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q20|Q|جداول ساعات العمل والعطلات.|B - Implementation gap to investigate|Locate or complete implementation and run Q check|Open|BLOCKED|
-|Q21|Q|تحديد وقت الراحة بين المكالمات.|C - Managed queue form, persisted seconds and agent XML. Await switch timing|Locate or complete implementation and run Q check|[PBX/CallQueueAssignmentTest](../../tests/Feature/PBX/CallQueueAssignmentTest.php)|IMPLEMENTED NOT VERIFIED|
+|Q21|Q|تحديد وقت الراحة بين المكالمات.|16 sequential calls, two local SIP agents, eight strategies with bridge UUID checks and 0 vs 6 s wrap-up. Random selection checked for eligibility only|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, CallQueueAssignmentTest|VERIFIED|
 |Q22|Q|التعامل مع انقطاع اتصال الوكيل.|D - Lab coverage needed|Locate or complete implementation and run Q check|Open|BLOCKED|
 |Q23|Q|منع فقد المكالمات أو توزيع المكالمة نفسها مرتين.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
 |Q24|Q|دعم تسجيل مكالمات الطابور وفق السياسات.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
-|Q25|Q|عدد المكالمات المنتظرة.|Waiting, trying, answered, abandoned, duplicate and alien rows. Await live member traces|Exercise full Q path above|[PBX/CallQueueAssignmentTest](../../tests/Feature/PBX/CallQueueAssignmentTest.php)|IMPLEMENTED NOT VERIFIED|
-|Q26|Q|عدد المكالمات النشطة.|Waiting, trying, answered, abandoned, duplicate and alien rows. Await live member traces|Exercise full Q path above|[PBX/CallQueueAssignmentTest](../../tests/Feature/PBX/CallQueueAssignmentTest.php)|IMPLEMENTED NOT VERIFIED|
+|Q25|Q|عدد المكالمات المنتظرة.|Live waiting count and oldest vs join time, one active bridge then empty. Inconsistent snapshots rejected|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, QueueSnapshot|VERIFIED|
+|Q26|Q|عدد المكالمات النشطة.|Live waiting count and oldest vs join time, one active bridge then empty. Inconsistent snapshots rejected|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, QueueSnapshot|VERIFIED|
 |Q27|Q|الوكلاء المتاحون والمشغولون.|Only part of the journey has evidence|Complete remaining clauses and run Q test above|See Q index|PARTIAL|
-|Q28|Q|أطول مدة انتظار.|Waiting, trying, answered, abandoned, duplicate and alien rows. Await live member traces|Exercise full Q path above|[PBX/CallQueueAssignmentTest](../../tests/Feature/PBX/CallQueueAssignmentTest.php)|IMPLEMENTED NOT VERIFIED|
+|Q28|Q|أطول مدة انتظار.|Live waiting count and oldest vs join time, one active bridge then empty. Inconsistent snapshots rejected|Retain regression coverage for this clause|31fb4b3 scripts/queue-lab, QueueSnapshot|VERIFIED|
 |Q29|Q|متوسط زمن الرد.|B - Implementation gap to investigate|Locate or complete implementation and run Q check|Open|BLOCKED|
 |Q30|Q|متوسط مدة المكالمة.|B - Implementation gap to investigate|Locate or complete implementation and run Q check|Open|BLOCKED|
 |Q31|Q|المكالمات المتروكة.|B - Implementation gap to investigate|Locate or complete implementation and run Q check|Open|BLOCKED|
@@ -93,23 +93,23 @@ Each row uses the module key below as the starting point for investigation. A re
 |R9|R|إيقاف التسجيل مؤقتًا واستئنافه.|C - Integration incomplete|Locate or complete implementation and run R check|Open|BLOCKED|
 |R10|R|دعم التسجيل ثنائي القناة عند توفره.|C - Integration incomplete|Locate or complete implementation and run R check|Open|BLOCKED|
 |R11|R|دعم WAV وصيغ مضغوطة مناسبة.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
-|R12|R|ربط التسجيل بسجل المكالمة CDR وUUID.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
+|R12|R|ربط التسجيل بسجل المكالمة CDR وUUID.|Repeated synthetic tone CDR binds one playable file to the call UUID. Foreign lookup denied|Retain regression coverage for this clause|6597078 FreeSwitchCdrTest|VERIFIED|
 |R13|R|التعامل الصحيح مع المكالمات المحولة والمتعددة الأطراف.|D - Lab coverage needed|Locate or complete implementation and run R check|Open|BLOCKED|
 |R14|R|منع فقد الملف عند الانقطاع المفاجئ.|D - Lab coverage needed|Locate or complete implementation and run R check|Open|BLOCKED|
-|R15|R|التحقق من سلامة الملفات واكتشاف التسجيلات الفارغة.|G.711 layout, PCM, silence and late signal. No speech-quality claim|Exercise full R path above|[G711WaveTest](../../tests/Unit/G711WaveTest.php)|IMPLEMENTED NOT VERIFIED|
+|R15|R|التحقق من سلامة الملفات واكتشاف التسجيلات الفارغة.|PCM and G.711 audio validated. Silent, corrupt and ambiguous WAVs denied|Retain regression coverage for this clause|6597078 WaveAudioTest, G711WaveTest, FreeSwitchCdrTest|VERIFIED|
 |R16|R|فهرسة التسجيلات والبحث المتقدم.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
-|R17|R|مشغل صوت احترافي داخل لوحة التحكم.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
-|R18|R|التحكم في سرعة التشغيل والتقديم والتأخير.|C - Integration incomplete|Locate or complete implementation and run R check|Open|BLOCKED|
+|R17|R|مشغل صوت احترافي داخل لوحة التحكم.|Play, pause, rate, bounded seeks, missing media and decoded bytes on AR mobile and EN desktop|Retain regression coverage for this clause|c78eec7 qa-recording-player.mjs, 6597078 FreeSwitchCdrTest|VERIFIED|
+|R18|R|التحكم في سرعة التشغيل والتقديم والتأخير.|Play, pause, rate, bounded seeks, missing media and decoded bytes on AR mobile and EN desktop|Retain regression coverage for this clause|c78eec7 qa-recording-player.mjs, 6597078 FreeSwitchCdrTest|VERIFIED|
 |R19|R|تنزيل التسجيلات المصرح بها.|Authorized attachment and ZIP content, per-record audit, staff and other-tenant denial|Retain regression across both PHP versions|[RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|VERIFIED|
 |R20|R|تصدير التسجيلات المحددة.|Authorized attachment and ZIP content, per-record audit, staff and other-tenant denial|Retain regression across both PHP versions|[RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|VERIFIED|
 |R21|R|سياسات الاحتفاظ التلقائي.|30 day cutoff, immediate denial and idempotent purge preserve recent and foreign recordings|Retain regression across both PHP versions|[RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|VERIFIED|
-|R22|R|حصص التخزين لكل مؤسسة.|B - Implementation gap to investigate|Locate or complete implementation and run R check|Open|BLOCKED|
-|R23|R|تنبيهات اقتراب امتلاء مساحة التخزين.|B - Implementation gap to investigate|Locate or complete implementation and run R check|Open|BLOCKED|
+|R22|R|حصص التخزين لكل مؤسسة.|Native tenant soft quota pauses new recordings on reconciliation|Bound concurrent writes and test managed storage|cc58920 RecordingQuotaTest|PARTIAL|
+|R23|R|تنبيهات اقتراب امتلاء مساحة التخزين.|Native quota warnings at 90% and full. Below threshold, unavailable storage and foreign access tested|Retain regression coverage for this clause|cc58920 RecordingQuotaTest, c78eec7 qa-recording-player.mjs|VERIFIED|
 |R24|R|تشفير التسجيلات أثناء النقل والتخزين.|C - Integration incomplete|Locate or complete implementation and run R check|Open|BLOCKED|
 |R25|R|دعم التخزين المحلي وS3 Compatible Storage.|D - Lab coverage needed|Locate or complete implementation and run R check|Open|BLOCKED|
 |R26|R|سجل تدقيق لكل عملية استماع وتنزيل وحذف.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
 |R27|R|منع الوصول المباشر إلى روابط التسجيلات.|A - Scoped media route hides paths and rejects foreign IDs. Verify server direct URL denial|Locate or complete implementation and run R check|[RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|PARTIAL|
-|R28|R|دعم Legal Hold لمنع الحذف عند الحاجة.|Manual and scheduled deletion denied while held. Both lock orders passed on isolated PostgreSQL 17|Exercise full R path above|[ConcurrentRecordingHoldTest](../../tests/Feature/ConcurrentRecordingHoldTest.php), [RecordingRetentionTest](../../tests/Feature/RecordingRetentionTest.php)|IMPLEMENTED NOT VERIFIED|
+|R28|R|دعم Legal Hold لمنع الحذف عند الحاجة.|Held media protected against manual deletion and scheduled retention in both PostgreSQL lock orders|Retain regression coverage for this clause|ConcurrentRecordingHoldTest, RecordingRetentionTest|VERIFIED|
 |R29|R|دعم سياسات الإشعار والموافقة على التسجيل وفق المتطلبات القانونية.|C - Integration incomplete|Locate or complete implementation and run R check|Open|BLOCKED|
 |R30|R|حماية البيانات الحساسة أثناء المكالمات.|B - Implementation gap to investigate|Locate or complete implementation and run R check|Open|BLOCKED|
 |R31|R|عرض التسجيلات المصرح بها.|Only part of the journey has evidence|Complete remaining clauses and run R test above|See R index|PARTIAL|
@@ -131,9 +131,9 @@ Each row uses the module key below as the starting point for investigation. A re
 |V11|V|تحديد مدة الرنين قبل التحويل.|C - Integration incomplete|Locate or complete implementation and run V check|Open|BLOCKED|
 |V12|V|تحديد الحد الأقصى لطول الرسالة.|B - Implementation gap to investigate|Locate or complete implementation and run V check|Open|BLOCKED|
 |V13|V|تحديد الحد الأقصى لحجم الصندوق.|B - Implementation gap to investigate|Locate or complete implementation and run V check|Open|BLOCKED|
-|V14|V|مؤشر الرسائل الجديدة MWI.|Endpoint evidence missing|Run V device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
+|V14|V|مؤشر الرسائل الجديدة MWI.|Native SIP deposit, authenticated web and mobile API playback, decoded tone, foreign denial, one matching email and read/unread/delete MWI events|Retain regression coverage for this clause|dc19b52 scripts/voicemail-lab, 5ef876e VoicemailMailboxTest|VERIFIED|
 |V15|V|الاستماع من هاتف SIP.|Endpoint evidence missing|Run V device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
-|V16|V|الاستماع من لوحة التحكم.|Code located, acceptance trace incomplete|Exercise full V path above|See V index|IMPLEMENTED NOT VERIFIED|
+|V16|V|الاستماع من لوحة التحكم.|Native SIP deposit, authenticated web and mobile API playback, decoded tone, foreign denial, one matching email and read/unread/delete MWI events|Retain regression coverage for this clause|dc19b52 scripts/voicemail-lab, 5ef876e VoicemailMailboxTest|VERIFIED|
 |V17|V|إرسال البريد الصوتي إلى البريد الإلكتروني.|Verified recipient, opt-in and opt-out, loopback SMTP MIME attachment hash|Retain regression across both PHP versions|[VoicemailEmailTest](../../tests/Feature/VoicemailEmailTest.php)|VERIFIED|
 |V18|V|دعم إرفاق الملف الصوتي.|Verified recipient, opt-in and opt-out, loopback SMTP MIME attachment hash|Retain regression across both PHP versions|[VoicemailEmailTest](../../tests/Feature/VoicemailEmailTest.php)|VERIFIED|
 |V19|V|إعادة توجيه الرسائل لمستخدم آخر وفق الصلاحيات.|B - Implementation gap to investigate|Locate or complete implementation and run V check|Open|BLOCKED|
@@ -143,7 +143,7 @@ Each row uses the module key below as the starting point for investigation. A re
 |V23|V|إشعارات الرسائل الجديدة.|C - Integration incomplete|Locate or complete implementation and run V check|Open|BLOCKED|
 |V24|V|دعم اللغة العربية والإنجليزية للقوائم الصوتية.|B - Implementation gap to investigate|Locate or complete implementation and run V check|Open|BLOCKED|
 |V25|V|الحماية من محاولات تخمين PIN.|B - Implementation gap to investigate|Locate or complete implementation and run V check|Open|BLOCKED|
-|V26|V|حماية الملفات وعزل المؤسسات.|Reject ambiguous identity and foreign media. Switch identity chain remains open|Exercise full V path above|[VoicemailMailboxTest](../../tests/Feature/VoicemailMailboxTest.php)|IMPLEMENTED NOT VERIFIED|
+|V26|V|حماية الملفات وعزل المؤسسات.|Native SIP deposit, authenticated web and mobile API playback, decoded tone, foreign denial, one matching email and read/unread/delete MWI events|Retain regression coverage for this clause|dc19b52 scripts/voicemail-lab, 5ef876e VoicemailMailboxTest|VERIFIED|
 |V27|V|صندوق الوارد.|Only part of the journey has evidence|Complete remaining clauses and run V test above|See V index|PARTIAL|
 |V28|V|عدد الرسائل غير المقروءة.|Only part of the journey has evidence|Complete remaining clauses and run V test above|See V index|PARTIAL|
 |V29|V|اسم المتصل ورقمه.|Only part of the journey has evidence|Complete remaining clauses and run V test above|See V index|PARTIAL|
@@ -165,10 +165,10 @@ Each row uses the module key below as the starting point for investigation. A re
 |F10|F|إرسال مستندات متعددة الصفحات.|Endpoint evidence missing|Run F device or switch journey above|[SpanDSP only](PHASE-12-TEST-RESULTS.md#fax)|FIELD TEST REQUIRED|
 |F11|F|إنشاء صفحة غلاف احترافية.|B - Implementation gap to investigate|Locate or complete implementation and run F check|Open|BLOCKED|
 |F12|F|دفتر عناوين الفاكس.|B - Implementation gap to investigate|Locate or complete implementation and run F check|Open|BLOCKED|
-|F13|F|جدولة إرسال الفاكس.|Queued delay, duplicate rejection, conflicting page reports in both orders. End-to-end receiver pending|Exercise full F path above|[FaxOutboxTest](../../tests/Feature/FaxOutboxTest.php)|IMPLEMENTED NOT VERIFIED|
+|F13|F|جدولة إرسال الفاكس.|Early dispatch denied, exactly one dispatch at deadline, invalid schedules refused|Retain regression coverage for this clause|a8c249d FaxOutboxTest|VERIFIED|
 |F14|F|إعادة المحاولة تلقائيًا وفق سياسة محددة.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
-|F15|F|منع إرسال المستند نفسه مرتين دون قصد.|Queued delay, duplicate rejection, conflicting page reports in both orders. End-to-end receiver pending|Exercise full F path above|[FaxOutboxTest](../../tests/Feature/FaxOutboxTest.php)|IMPLEMENTED NOT VERIFIED|
-|F16|F|عرض حالة الإرسال لحظيًا.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
+|F15|F|منع إرسال المستند نفسه مرتين دون قصد.|New uploads deduplicate on source even after TIFF timestamps change. Ambiguous delivery blocks retry. Legacy TIFF-only history cannot recover source hashes|Retain regression coverage for this clause|a8c249d FaxOutboxTest|VERIFIED|
+|F16|F|عرض حالة الإرسال لحظيًا.|Android pending refresh, preview and retry guards tested in JVM|Trace UI actions through switch delivery on Android|ee95c76 FaxDeliveryTest|PARTIAL|
 |F17|F|عرض عدد الصفحات المرسلة والمستلمة.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
 |F18|F|عرض أسباب الفشل الفعلية.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
 |F19|F|تقارير تأكيد الإرسال.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
@@ -189,8 +189,8 @@ Each row uses the module key below as the starting point for investigation. A re
 |F34|F|تنزيل المستندات.|A - Existing path, proof outstanding|Locate or complete implementation and run F check|Open|BLOCKED|
 |F35|F|إرسال فاكس من ملفات الهاتف.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
 |F36|F|تصوير مستند بالكاميرا وتحويله إلى PDF.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
-|F37|F|معاينة الصفحات قبل الإرسال.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
-|F38|F|إعادة المحاولة.|Only part of the journey has evidence|Complete remaining clauses and run F test above|See F index|PARTIAL|
+|F37|F|معاينة الصفحات قبل الإرسال.|Android pending refresh, preview and retry guards tested in JVM|Trace UI actions through switch delivery on Android|ee95c76 FaxDeliveryTest|PARTIAL|
+|F38|F|إعادة المحاولة.|Android pending refresh, preview and retry guards tested in JVM|Trace UI actions through switch delivery on Android|ee95c76 FaxDeliveryTest|PARTIAL|
 |F39|F|إشعارات الاستقبال ونتائج الإرسال.|C - Integration incomplete|Locate or complete implementation and run F check|Open|BLOCKED|
 |B1|B|إنشاء خطط أسعار متعددة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B2|B|تعريف الأسعار حسب الدولة.|C - Integration incomplete|Locate or complete implementation and run B check|Open|BLOCKED|
@@ -205,10 +205,10 @@ Each row uses the module key below as the starting point for investigation. A re
 |B11|B|تكلفة الدقيقة والثانية.|Scoped rating logic exercised|Retain exact amount and prefix regressions|[PASS 63818ce](PHASE-12-TEST-RESULTS.md#rating)|VERIFIED|
 |B12|B|الحد الأدنى لمدة المحاسبة.|Scoped rating logic exercised|Retain exact amount and prefix regressions|[PASS 63818ce](PHASE-12-TEST-RESULTS.md#rating)|VERIFIED|
 |B13|B|فترات التقريب مثل 1/1 و30/6 و60/60.|Scoped rating logic exercised|Retain exact amount and prefix regressions|[PASS 63818ce](PHASE-12-TEST-RESULTS.md#rating)|VERIFIED|
-|B14|B|اختلاف الأسعار حسب الوقت والأيام.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
-|B15|B|تاريخ بداية ونهاية صلاحية التعريفة.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
+|B14|B|اختلاف الأسعار حسب الوقت والأيام.|Scheduled windows, ISO weekdays and minute bands in UTC. Boundaries and delayed CDR use call start. Reservation takes precedence|Retain regression coverage for this clause|dd4cc94 ScheduledRateTest|VERIFIED|
+|B15|B|تاريخ بداية ونهاية صلاحية التعريفة.|Scheduled windows, ISO weekdays and minute bands in UTC. Boundaries and delayed CDR use call start. Reservation takes precedence|Retain regression coverage for this clause|dd4cc94 ScheduledRateTest|VERIFIED|
 |B16|B|استيراد وتصدير جداول الأسعار CSV.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
-|B17|B|الاحتفاظ بتاريخ تعديل الأسعار.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
+|B17|B|الاحتفاظ بتاريخ تعديل الأسعار.|Scheduled versions preserved|Track all legacy edits and account reassignment|dd4cc94 ScheduledRateTest|PARTIAL|
 |B18|B|معاينة أثر التعريفة قبل تفعيلها.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
 |B19|B|Prepaid.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B20|B|Postpaid.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
@@ -221,7 +221,7 @@ Each row uses the module key below as the starting point for investigation. A re
 |B27|B|إيقاف المكالمات المدفوعة عند نفاد الرصيد حسب السياسة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B28|B|حساب الزمن المتبقي للمكالمة.|C - Integration incomplete|Locate or complete implementation and run B check|Open|BLOCKED|
 |B29|B|حجز الرصيد للمكالمات المتزامنة.|Two blocked PostgreSQL sessions compete for 0.25 USD. One admitted, one denied, one hold|Retain regression across both PHP versions|[ConcurrentAdmissionTest](../../tests/Feature/ConcurrentAdmissionTest.php)|VERIFIED|
-|B30|B|تحرير الرصيد المحجوز عند انتهاء المكالمة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
+|B30|B|تحرير الرصيد المحجوز عند انتهاء المكالمة.|Scoped reserved sum shown by account budget and released at settlement. Replay and policy denial tested|Retain regression coverage for this clause|OutboundAdmissionTest, Accounts/Show.tsx|VERIFIED|
 |B31|B|منع الخصم المكرر.|Failed settlement rolls back. Replay leaves one CDR and one debit, other tenant hold unchanged|Retain regression across both PHP versions|[OutboundAdmissionTest](../../tests/Feature/OutboundAdmissionTest.php)|VERIFIED|
 |B32|B|منع تجاوز الرصيد بسبب المكالمات المتزامنة.|Two blocked PostgreSQL sessions compete for 0.25 USD. One admitted, one denied, one hold|Retain regression across both PHP versions|[ConcurrentAdmissionTest](../../tests/Feature/ConcurrentAdmissionTest.php)|VERIFIED|
 |B33|B|دعم استثناءات أرقام الطوارئ وفق السياسات والقوانين المعمول بها.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
@@ -243,19 +243,19 @@ Each row uses the module key below as the starting point for investigation. A re
 |B49|B|إنشاء الفواتير الشهرية تلقائيًا.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B50|B|فواتير مفصلة ومختصرة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B51|B|ترقيم فريد للفواتير.|A - Existing path, proof outstanding|Locate or complete implementation and run B check|Open|BLOCKED|
-|B52|B|دعم الضرائب القابلة للتهيئة.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
+|B52|B|دعم الضرائب القابلة للتهيئة.|Scoped rates, boundary rejection, aggregate rounding and fixed draft tax|Retain regression coverage for this clause|beeb9bc InvoiceTaxTest, CallRatingTest|VERIFIED|
 |B53|B|الخصومات والرسوم الإضافية.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
 |B54|B|الاشتراكات الشهرية.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
 |B55|B|الحزم والدقائق المجانية.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
 |B56|B|الفواتير المدفوعة وغير المدفوعة والمتأخرة.|C - Integration incomplete|Locate or complete implementation and run B check|Open|BLOCKED|
 |B57|B|تسجيل المدفوعات والتسويات.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
-|B58|B|إنشاء PDF احترافي بالعربية والإنجليزية.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
+|B58|B|إنشاء PDF احترافي بالعربية والإنجليزية.|AR and EN A4 print-to-PDF via browser. Checked rendered totals and absence of application controls|Retain regression coverage for this clause|c3ac2e5 qa-invoice-print.mjs, CallRatingTest|VERIFIED|
 |B59|B|إرسال الفواتير بالبريد الإلكتروني.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
-|B60|B|تصدير CSV.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
+|B60|B|تصدير CSV.|Scoped invoice CSV reconciles line values and rejects foreign invoice|Retain regression coverage for this clause|CallRatingTest|VERIFIED|
 |B61|B|كشف حساب كامل لكل مؤسسة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B62|B|عدم إجراء معاملات مالية حقيقية أو ربط بوابة دفع خارجية مدفوعة دون إذن.|A - Existing path, proof outstanding|Locate or complete implementation and run B check|Open|BLOCKED|
 |B63|B|الرصيد الحالي.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
-|B64|B|الرصيد المحجوز.|A - Same scoped sum used for admission and account view, before and after settlement|Locate or complete implementation and run B check|[OutboundAdmissionTest](../../tests/Feature/OutboundAdmissionTest.php)|IMPLEMENTED NOT VERIFIED|
+|B64|B|الرصيد المحجوز.|Scoped reserved sum shown by account budget and released at settlement. Replay and policy denial tested|Retain regression coverage for this clause|OutboundAdmissionTest, Accounts/Show.tsx|VERIFIED|
 |B65|B|الاستهلاك اليومي والأسبوعي والشهري.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B66|B|إجمالي الدقائق.|A - Two posted calls aggregate to 0.400 min and GBP 0.004940 with gateway grouping, ACL and adjacent period checks|Retain regression across both PHP versions|[CallRatingTest](../../tests/Feature/CallRatingTest.php)|VERIFIED|
 |B67|B|تكلفة المكالمات.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
@@ -275,18 +275,18 @@ Each row uses the module key below as the starting point for investigation. A re
 |B81|B|عرض الفواتير وتنزيلها.|C - Integration incomplete|Locate or complete implementation and run B check|Open|BLOCKED|
 |B82|B|عرض الحدود المتبقية.|A - Android daily remaining subtracts holds. Check other limits and device display|Locate or complete implementation and run B check|[BillingUsageTest](../../android/app/src/test/java/com/nexvary/cx/BillingUsageTest.kt)|PARTIAL|
 |B83|B|إشعارات انخفاض الرصيد.|B - Implementation gap to investigate|Locate or complete implementation and run B check|Open|BLOCKED|
-|B84|B|تقدير تكلفة الدقيقة قبل الاتصال الخارجي.|Code located, acceptance trace incomplete|Exercise full B path above|See B index|IMPLEMENTED NOT VERIFIED|
+|B84|B|تقدير تكلفة الدقيقة قبل الاتصال الخارجي.|First-minute quote on confirmation with rate. Missing tariff cannot invent a quote|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest|VERIFIED|
 |B85|B|عرض البوابة المستخدمة.|Only part of the journey has evidence|Complete remaining clauses and run B test above|See B index|PARTIAL|
 |B86|B|عرض تكلفة المكالمة بعد انتهائها.|C - Integration incomplete|Locate or complete implementation and run B check|Open|BLOCKED|
-|X1|X|قبول الأرقام الدولية الصحيحة.|Arabic digits with a country code normalized in the Android 15 dial pad|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
-|X2|X|عدم تغيير الرقم المدخل دون علم المستخدم.|All five synthetic review requests retained the same international number|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X1|X|قبول الأرقام الدولية الصحيحة.|International input normalized and shown. Every single digit substitution rejected across 7–15 digits|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest|VERIFIED|
+|X2|X|عدم تغيير الرقم المدخل دون علم المستخدم.|International input normalized and shown. Every single digit substitution rejected across 7–15 digits|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest|VERIFIED|
 |X3|X|عدم الاحتفاظ برقم سابق عند فشل اللصق.|Only part of the journey has evidence|Complete remaining clauses and run X test above|See X index|PARTIAL|
 |X4|X|مطابقة بوابة الاتصال الصحيحة.|Code located, acceptance trace incomplete|Exercise full X path above|See X index|IMPLEMENTED NOT VERIFIED|
-|X5|X|عرض اسم البوابة قبل الاتصال.|Synthetic gateway label displayed before confirmation|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
-|X6|X|عرض التكلفة التقديرية عند توفر التعريفة.|Synthetic first-minute estimate displayed before confirmation|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X5|X|عرض اسم البوابة قبل الاتصال.|Gateway shown before dial. Changed route prevents dispatch|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest|VERIFIED|
+|X6|X|عرض التكلفة التقديرية عند توفر التعريفة.|First-minute quote on confirmation with rate. Missing tariff cannot invent a quote|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest|VERIFIED|
 |X7|X|عرض أسباب الفشل الحقيقية.|HTTP and SIP 404 separated in PhoneFailureTest at bd1f4d3. Historical cause unknown|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
-|X8|X|توفير Request ID للتشخيص.|Early refusals and protected setup diagnosis tested at 181da3d. Handset correlation pending|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
-|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Route change prevented dispatch. Matching second review dispatched once to the fake engine. Account and role guards at bd1f4d3 and f27e4ce|Exercise full X path above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|IMPLEMENTED NOT VERIFIED|
+|X8|X|توفير Request ID للتشخيص.|Request ID available for protected failure diagnostics including early denials. Unsafe identifiers rejected|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest, 181da3d|VERIFIED|
+|X9|X|نجاح إعادة التحقق قبل بدء الاتصال.|Repeat preview required. Changed price, route or identity rejected. Matching review dispatches once to simulated engine|Retain regression coverage for this clause|[Android 15](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426), PhonePreviewContractTest, PreviewDialTest|VERIFIED|
 |X10|X|إرسال SIP INVITE للوجهة المعتمدة.|Synthetic engine received approved digits. Real INVITE unobserved|Run X device or switch journey above|[ExtensionsScreenTest / 4e7bdb5](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49485893426)|FIELD TEST REQUIRED|
 |X11|X|الصوت في الاتجاهين.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|
 |X12|X|إنهاء المكالمة بصورة سليمة.|Endpoint evidence missing|Run X device or switch journey above|Lab only or pending|FIELD TEST REQUIRED|

@@ -19,3 +19,9 @@ No field pass from a mock or UI-only test. Historical V1 gates remain in ../ACCE
 The register retains initial cause codes. B is a provisional implementation backlog and does not prove that every related code path is absent. A through D are engineering work. G70 requires the original signing environment and an installed device check. The 18 field rows also include cases suitable for SIP labs. They are not a count of external blockers.
 
 Remaining risks include real distribution for all eight strategies, queue callback and SLA, recording hold races and storage quotas, SIP deposit and MWI, fax receiver page hashes through CX, multi-leg and time-based pricing, invoice taxation and PDF. The managed web fixtures require distinct PostgreSQL databases, FusionPBX mappings and live service sockets. Do not substitute the compatibility tests.
+
+## Current functional review since 04d54bb
+
+The [register](MASTER-CLOSURE-REGISTER.md) supersedes historical counts above. Verification moved from 26/323 (8.05%) to 61/323 (18.89%). Implementation moved from 53/323 (16.41%) to 66/323 (20.43%). Newly verified IDs are Q1 Q2 Q3 Q5 Q7 Q8 Q21 Q25 Q26 Q28 R12 R15 R17 R18 R23 R28 V14 V16 V26 F13 F15 B14 B15 B30 B52 B58 B60 B64 B84 X1 X2 X5 X6 X8 X9.
+
+Of 323 clauses, 61 are verified, 5 implemented awaiting verification, 109 partial, 127 blocked, 16 awaiting field tests and five deferred. The remaining blocked rows comprise 21 evidence gaps, 47 possible missing implementations, 37 incomplete integrations, 21 lab gaps and 1 device/signing dependency. These are investigation categories. Preserve all subclauses and G43–G47. No release or field credit.
