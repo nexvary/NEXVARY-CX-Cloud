@@ -400,3 +400,28 @@ it('keeps preview throttling in force and attaches a trace to its response', fun
         ->assertHeader('X-Preview-Error', 'rate_limited');
     expect($limited->headers->get('X-Request-ID'))->toMatch('/^[0-9a-f]{32}$/D');
 });
+
+it('binds privacy to the approved gateway, route and authenticated line without revealing its number', function () {
+    config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
+        'nexvary.freeswitch.admission_secret' => str_repeat('s', 32)]);
+    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test',
+        'sip_host' => 'test.invalid', 'enabled' => true, 'caller_id_number' => '+12025550100'])->refresh();
+    $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Synthetic mobile',
+        'dial_pattern' => '^2010[0-9]{8}$', 'enabled' => true, 'trunk_id' => $trunk->id]);
+    ($this->login)($this->a);
+    $preview = fn ($private) => $this->postJson("$this->url/preview", [
+        'number' => '+201000000000', 'flexible' => true, 'mode' => 'external', 'privacy' => $private,
+    ]);
+    $preview(false)->assertOk();
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_unsupported');
+    $policy = ['mode' => 'telnyx', 'binding' => \App\Services\PBX\CallerPrivacy::binding($trunk),
+        'lines' => [$this->a->id], 'routes' => [$route->id]];
+    $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
+        'outbound_identity_v1' => [$trunk->id => $policy]]]);
+    $preview(true)->assertOk()->assertJsonPath('privacy', true)->assertJsonMissingPath('number');
+    ($this->login)($this->b);
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_denied');
+    $preview(false)->assertOk();
+    $trunk->update(['caller_id_number' => '+12025550101']);
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'identity_conflict');
+});

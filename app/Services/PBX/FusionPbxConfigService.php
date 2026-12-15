@@ -788,6 +788,17 @@ XML;
             abort_unless(Str::isUuid($route['id']), 422, 'Invalid outbound route identity.');
             $extensions[] = $this->renderOutboundExtension($route, $hasFallback, $protected ? $script : null);
         }
+        if (!$protected && $extensions !== []) {
+            // A stale client must not place a private call via an unguarded route.
+            array_unshift($extensions, <<<'XML'
+  <extension name="nexvary-private-outbound-requires-admission">
+    <condition field="${sip_h_X-Nexvary-Privacy}:${sip_h_Privacy}:${sip_privacy}" expression="(?i)(^id:|:id(:|$))">
+      <action application="respond" data="403 Privacy unavailable"/>
+      <action application="hangup" data="CALL_REJECTED"/>
+    </condition>
+  </extension>
+XML);
+        }
         $files = [$script => $scriptContents, $path => $extensions === [] ? null : $this->wrapOutboundExtensions(implode("\n", $extensions))];
         foreach ($legacyIds as $id) {
             abort_unless(Str::isUuid($id), 422, 'Invalid outbound route identity.');
@@ -1082,6 +1093,7 @@ XML;
         if ($admissionScript !== null) {
             $script = htmlspecialchars($admissionScript, ENT_XML1 | ENT_QUOTES);
             $dialActions = <<<XML
+      <action application="set" data="nexvary_route_id={$id}"/>
       <action application="set" data="nexvary_outbound_destination={$prefix}{$dialTarget}"/>
       <action application="set" data="nexvary_outbound_target=sofia/gateway/{$gateway}/{$prefix}{$dialTarget}"/>
       <action application="lua" data="{$script}"/>

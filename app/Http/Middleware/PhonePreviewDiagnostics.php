@@ -31,7 +31,7 @@ final class PhonePreviewDiagnostics
         $status = $response->getStatusCode();
         $reason = match ($status) {
             401 => 'session_invalid',
-            403 => 'call_denied',
+            403 => $request->attributes->get('phone_preview_failure', 'call_denied'),
             404 => $request->attributes->get('phone_preview_failure', 'preview_unavailable'),
             409 => 'destination_conflict',
             422 => 'invalid_request',

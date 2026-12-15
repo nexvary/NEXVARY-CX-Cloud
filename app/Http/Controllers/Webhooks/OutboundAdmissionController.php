@@ -40,9 +40,29 @@ class OutboundAdmissionController
             return response($managed->plan($tenant, strtolower($uuid), $realm, $extension, $destination))
                 ->header('Content-Type', 'text/plain')->header('Cache-Control', 'no-store');
         }
+        $identity = [];
+        $gateway = $request->request->get('gateway');
+        $private = $request->request->get('privacy') === '1';
+        if ($gateway !== null || $private) {
+            $routeId = $request->request->get('route');
+            if (!is_string($gateway) || !Str::isUuid($gateway) || !is_string($routeId) || !Str::isUuid($routeId)) {
+                return response('NX-DENY:identity', 403);
+            }
+            $company = \App\Models\Tenant::where('status', 'active')->find($tenant);
+            $trunk = \App\Models\Trunk::forTenant($tenant)->whereNull('deleted_at')->find($gateway);
+            $route = \App\Models\OutboundRoute::forTenant($tenant)->find($routeId);
+            $line = \App\Models\Extension::forTenant($tenant)->whereNull('deleted_at')->where('number', $extension)->first();
+            if (!$company || !$trunk || !$route || !$line) {
+                return response('NX-DENY:identity', 403);
+            }
+            $identity = \App\Services\PBX\CallerPrivacy::decision($company, $trunk, $route, $line, $destination, $private);
+            if (isset($identity['error'])) {
+                return response('NX-DENY:identity', 403);
+            }
+        }
         $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination);
         if (is_int($result)) {
-            return response('NX-ADMIT:'.$result, 200)->header('Content-Type', 'text/plain');
+            return response('NX-ADMIT:'.$result.(isset($identity['number']) ? ':'.$identity['number'] : ''), 200)->header('Content-Type', 'text/plain');
         }
 
         if (in_array($result, ['destination', 'concurrency', 'spending'], true)) {

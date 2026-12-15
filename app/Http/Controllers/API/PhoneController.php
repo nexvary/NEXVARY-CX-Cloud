@@ -204,7 +204,7 @@ final class PhoneController
     public function preview(Request $request, OutboundBillingLimits $limits): JsonResponse
     {
         [$tenant, $me] = $this->identity($request);
-        $data = $request->validate(['number' => ['required', 'string', 'max:20'], 'mode' => 'required|in:internal,external']);
+        $data = $request->validate(['number' => ['required', 'string', 'max:20'], 'mode' => 'required|in:internal,external', 'privacy' => 'sometimes|boolean']);
         $number = $data['number'];
         if ($data['mode'] === 'internal') {
             abort_unless(preg_match('/^[0-9]{1,20}$/D', $number), 422);
@@ -255,8 +255,17 @@ final class PhoneController
                     abort(404);
                 }
 
+                $private = $request->boolean('privacy');
+                $identity = \App\Services\PBX\CallerPrivacy::decision($tenant, $trunk, $route, $me, $destination, $private);
+                if (isset($identity['error'])) {
+                    $request->attributes->set('phone_preview_failure', $identity['error']);
+                    abort(403);
+                }
                 $quote = ['target' => $number, 'label' => $trunk->name, 'id' => $trunk->id];
 
+                if ($private) {
+                    $quote['privacy'] = true;
+                }
                 if ($flexible) {
                     $estimate = app(\App\Services\Billing\RatingEngine::class)->firstMinute($me, $number);
                     if ($estimate !== null) {
