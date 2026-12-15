@@ -78,7 +78,7 @@ def main():
     require(Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes())
     panel = Path('/root/lab/panel')
     source = (panel / 'from').read_text().strip()
-    sequence = {'b6f95da2ff94b1042da7e6474b03ebd041be8b6b': 11, 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841': 12}[source]
+    sequence = {'b6f95da2ff94b1042da7e6474b03ebd041be8b6b': 11, 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841': 12, '027243f788ff4429e94caa660e43389b12158748': 13}[source]
     target = (panel / 'target').read_text().strip()
     require((panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} '))
     require(Path('/etc/nexvary/update-sequence').read_text().startswith(f'{sequence + 1} {target} '))

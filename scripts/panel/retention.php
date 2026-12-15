@@ -129,6 +129,14 @@ $rows = [];
 foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 'call_records', 'pbx_fax_inboxes',
     'billing_accounts', 'invoices', 'rate_tables', 'rates'] as $table) {
     $rows[$table] = DB::table($table)->orderBy('id')->get();
+    if ($table === 'call_records') {
+        foreach ($rows[$table] as $row) {
+            foreach (['phone_origin', 'phone_recipient', 'phone_private'] as $field) {
+                if (isset($row->$field)) throw new RuntimeException('Unexpected legacy CDR disclosure.');
+                unset($row->$field);
+            }
+        }
+    }
 }
 $rows['device'] = DB::table('personal_access_tokens')->where('name', 'device-lab-upgrade')->sole();
 $rows['queue'] = DB::table('call_queues')->where('extension', '7821')->sole(['id', 'tenant_id', 'name', 'extension', 'enabled']);

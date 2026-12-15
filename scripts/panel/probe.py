@@ -36,7 +36,7 @@ assert 'prepare-update' in props(request('/settings/operations')[2])['managedOpe
 
 if signed_source:
     previous = (panel / 'previous-sequence').read_text()
-    source_sequence = 12 if before.strip() == 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841' else 11
+    source_sequence = 13 if before.strip() == "027243f788ff4429e94caa660e43389b12158748" else 12 if before.strip() == 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841' else 11
     assert previous.startswith(str(source_sequence) + ' ' + before.strip() + ' ')
     with sequence_file.open('x') as stream:
         sequence_file.chmod(0o600)

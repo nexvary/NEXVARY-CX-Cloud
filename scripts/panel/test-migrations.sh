@@ -49,4 +49,4 @@ printf 'changed\n' >> "$history_file"
 reject history
 cp "$new/${history_file##*/}" "$history_file"
 check
-echo 'PASS Update 11 history and all four Update 12 additions'
+echo 'PASS Update 11 history and all reviewed additions through Update 14'
