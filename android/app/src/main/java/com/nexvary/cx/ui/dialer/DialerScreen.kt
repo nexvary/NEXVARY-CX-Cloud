@@ -21,7 +21,22 @@ import com.nexvary.cx.phone.*
 fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
     var tab by androidx.compose.runtime.saveable.rememberSaveable(me.grant.id) { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    val call = callControl(model, me)
+    var choice by remember(me) { mutableStateOf<String?>(null) }
+    var choices by remember(me) { mutableStateOf<IdentityOptions?>(null) }
+    var retry by remember(me) { mutableIntStateOf(0) }
+    var loading by remember(me) { mutableStateOf(false) }
+    var failed by remember(me) { mutableStateOf(false) }
+    var opened by remember(me) { mutableStateOf(false) }
+    LaunchedEffect(me, retry) {
+        loading = true
+        failed = false
+        try {
+            choices = model.api.identities(me.bearer())
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { choices = null; failed = true }
+        finally { loading = false }
+    }
+    val call = callControl(model, me, choice)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -42,6 +57,27 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
         TabRow(selectedTabIndex = tab) {
             listOf(tr("الأرقام","Keypad"), tr("السجل","History"), tr("جهات الاتصال","Contacts")).forEachIndexed { i, label ->
                 Tab(selected = i == tab, onClick = { tab = i }, text = { Text(label) })
+            }
+        }
+        if (tab != 2 && (failed || choices?.items?.isNotEmpty() == true || choices?.required == true || loading)) {
+            val options = listOf(null to tr("إعداد البوابة","Gateway setting"),
+                "default" to tr("الافتراضي المعتمد","Authorized default"), "company" to tr("الشركة","Company"),
+                "extension" to tr("الامتداد","Extension"), "route" to tr("حسب المسار","By route")) +
+                choices?.items.orEmpty().map { it.id to (it.label + " · " + it.number) }
+            Box {
+                TextButton(onClick={ if(failed) retry++ else opened=true },enabled=!loading) {
+                    Text(when {
+                        loading -> tr("جارٍ تحميل الهويات","Loading identities")
+                        failed -> tr("تعذر تحميل الهويات · إعادة المحاولة","Identities unavailable · Retry")
+                        else -> tr("هوية المتصل","Caller ID")+" · "+(options.find { it.first==choice }?.second ?: tr("أعد الاختيار","Reselect"))
+                    })
+                }
+                DropdownMenu(expanded=opened,onDismissRequest={opened=false}) {
+                    options.filter { it.first != null || choices?.required != true }.forEach { (key,label) ->
+                        DropdownMenuItem(text={Text(label)},onClick={choice=key; opened=false})
+                    }
+                    DropdownMenuItem(text={Text(tr("تحديث الصلاحيات","Refresh permissions"))},onClick={opened=false;retry++})
+                }
             }
         }
         when (tab) {

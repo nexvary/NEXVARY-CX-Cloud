@@ -161,6 +161,10 @@ class LinphoneSipEngine @Inject constructor(
         val address = checkNotNull(Factory.instance().createAddress("sip:$number@$realm"))
         val params = checkNotNull(c.createCallParams(null))
         params.mediaEncryption = MediaEncryption.SRTP
+        line?.selection?.let {
+            require(it.matches(Regex("[a-f0-9]{32}")))
+            params.addCustomHeader("X-Nexvary-Selection", it)
+        }
         if (privateId) {
             val route = requireNotNull(line?.privateRoute)
             require(route.matches(Regex("[a-f0-9-]{36}")))

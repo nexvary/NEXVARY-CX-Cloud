@@ -16,10 +16,20 @@ const val HOME = "https://cx.erthi.org"
 @Serializable class Account(val number: String, val password: String, val grant: Grant)
 @Serializable data class Line(val id: String, val number: String, val name: String, val online: Boolean? = null, val latest: Long? = null)
 @Serializable class Directory(val lines: List<Line>)
-@Serializable data class Target(val number: String, val mode: String, val flexible: Boolean? = null, val privacy: Boolean? = null)
-@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null, val estimate: String? = null, val privacy: Boolean = false)
+@Serializable data class Target(val number: String, val mode: String, val flexible: Boolean? = null, val privacy: Boolean? = null, val identity: String? = null)
+@Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null, val estimate: String? = null, val privacy: Boolean = false,
+    val identity: String? = null, val caller: String? = null, val provider: String? = null,
+    val ticket: String? = null, val revision: Int? = null, val rule: String? = null, val extension: String? = null)
+
+@Serializable data class IdentityOption(val id:String, val label:String, val number:String, val kind:String)
+@Serializable data class IdentityOptions(val items:List<IdentityOption>, val privacy:String, val required:Boolean)
 
 internal fun Preview.checkedDial(request: Target): String? {
+    if (request.identity != null) {
+        if (request.mode != "external" || ticket?.matches(Regex("[a-f0-9]{32}")) != true ||
+            caller?.matches(Regex("[+][1-9][0-9]{6,14}")) != true || provider != "Telnyx" || revision == null ||
+            identity == null || (request.identity !in setOf("default","company","extension","route") && request.identity != identity)) return null
+    } else if (ticket != null || identity != null) return null
     if (privacy != (request.privacy == true) || (privacy && route?.matches(Regex("[a-f0-9-]{36}")) != true)) return null
     if (target != request.number) return null
     val actual = dial ?: target
@@ -46,6 +56,7 @@ internal fun validNumber(value: String, external: Boolean) =
     (if (external) Regex("[+]?[1-9][0-9]{6,14}") else Regex("[0-9]{1,20}")).matches(value)
 
 interface PhoneApi {
+    @GET("identities") suspend fun identities(@Header("Authorization") auth: String): IdentityOptions
     @POST("login") suspend fun login(@Body login: Login): Grant
     @POST("logout") suspend fun logout(@Header("Authorization") auth: String)
     @GET("directory") suspend fun directory(@Header("Authorization") auth: String): Directory
