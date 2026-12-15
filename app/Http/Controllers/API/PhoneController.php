@@ -86,10 +86,22 @@ final class PhoneController
 
     private function tenant(Request $request): Tenant
     {
+        if (!$request->isSecure()) {
+            $request->attributes->set('phone_setup_failure', 'https_required');
+            abort(404);
+        }
         $id = self::organization();
-        abort_unless($request->isSecure() && is_string($id) && Str::isUuid($id), 404);
+        if (!is_string($id) || !Str::isUuid($id)) {
+            $request->attributes->set('phone_setup_failure', 'organization_unconfigured');
+            abort(404);
+        }
+        $tenant = Tenant::where('status', 'active')->find($id);
+        if (!$tenant) {
+            $request->attributes->set('phone_setup_failure', 'organization_unavailable');
+            abort(404);
+        }
 
-        return Tenant::where('status', 'active')->findOrFail($id);
+        return $tenant;
     }
 
     private function lines(Tenant $tenant)

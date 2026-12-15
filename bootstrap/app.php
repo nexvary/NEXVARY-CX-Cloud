@@ -45,6 +45,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:dispatch-fax-email')->everyMinute()->withoutOverlapping(10);
     })
     ->withMiddleware(function (Middleware $middleware) {
+        // Only phone preview uses this middleware. Include early refusals in its request trace.
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\ThrottleRequests::class,
+            \App\Http\Middleware\PhonePreviewDiagnostics::class,
+        );
         $middleware->encryptCookies(except: ['__Host-nexvary-rtc']);
         $middleware->trimStrings(except: ['*.password', '*.password_confirmation', 'sip_password', 'smtp_password', 'current_password']);
         $middleware->web(append: [

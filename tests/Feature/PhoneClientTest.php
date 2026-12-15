@@ -358,3 +358,37 @@ it('rechecks line roles between the Android quote and confirmation', function ()
     $user->removeRole('admin');
     $preview()->assertForbidden();
 });
+
+it('traces pre-controller refusals and conceals tenant configuration on preview 404', function () {
+    $request = fn () => $this->postJson("$this->url/preview", [
+        'mode' => 'external', 'number' => '+12025550123', 'flexible' => true,
+    ]);
+    $log = \Illuminate\Support\Facades\Log::spy();
+    config(['nexvary.freeswitch.fusionpbx' => true]);
+    $blocked = $request()->assertForbidden()->assertHeader('X-Preview-Error', 'call_denied');
+    $previous = $blocked->headers->get('X-Request-ID');
+    expect($previous)->toMatch('/^[0-9a-f]{32}$/D');
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    foreach (['invalid' => 'organization_unconfigured', (string) Str::uuid() => 'organization_unavailable'] as $tenant => $reason) {
+        config(['nexvary.phone_tenant' => $tenant]);
+        $response = $request()->assertNotFound()->assertHeader('X-Preview-Error', 'preview_unavailable')
+            ->assertDontSee($tenant)->assertDontSee($reason);
+        $id = $response->headers->get('X-Request-ID');
+        expect($id)->toMatch('/^[0-9a-f]{32}$/D')->not->toBe($previous);
+        $log->shouldHaveReceived('notice')->with('phone.preview.failed', [
+            'request_id' => $id, 'status' => 404, 'reason' => $reason,
+        ])->once();
+        $previous = $id;
+    }
+});
+
+it('keeps preview throttling in force and attaches a trace to its response', function () {
+    ($this->login)($this->b);
+    $preview = fn () => $this->postJson("$this->url/preview", ['mode' => 'internal', 'number' => '109']);
+    for ($i = 0; $i < 60; $i++) {
+        $preview()->assertOk();
+    }
+    $limited = $preview()->assertStatus(429)->assertHeader('Retry-After')
+        ->assertHeader('X-Preview-Error', 'rate_limited');
+    expect($limited->headers->get('X-Request-ID'))->toMatch('/^[0-9a-f]{32}$/D');
+});

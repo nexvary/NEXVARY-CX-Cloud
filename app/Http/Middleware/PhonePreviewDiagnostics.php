@@ -31,7 +31,9 @@ final class PhonePreviewDiagnostics
             default => 'preview_unavailable',
         };
         $response->headers->set('X-Preview-Error', $reason);
-        Log::notice('phone.preview.failed', ['request_id' => $id, 'status' => $status, 'reason' => $reason]);
+        // Before authentication, keep the installation details server-side.
+        $diagnosis = $status === 404 ? $request->attributes->get('phone_setup_failure', $reason) : $reason;
+        Log::notice('phone.preview.failed', ['request_id' => $id, 'status' => $status, 'reason' => $diagnosis]);
 
         return $response;
     }
