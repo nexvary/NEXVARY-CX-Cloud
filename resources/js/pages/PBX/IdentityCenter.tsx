@@ -15,7 +15,7 @@ interface Props {groups:Site[];linePrivacy:Record<string,string>;organization:st
 const url='/pbx/v1/identities';
 const names=['Overview','Caller ID pool','Verification','Rules','Assignments','Organization','Gateways','Privacy','Providers','Diagnostics','Audit','Settings'];
 const arabic=['نظرة عامة','أرقام الاتصال','التحقق','القواعد','تعيين الامتدادات','المؤسسة','البوابات','الخصوصية','المزودون','التشخيص','التدقيق','الإعدادات'];
-const words:Record<string,string>={company:'الشركة',extension:'الامتداد',alternate:'إضافي',default:'افتراضي',route:'المسار',optional:'اختيارية',required:'إلزامية',disabled:'معطّل',active:'نشط',pending:'قيد التحقق',verified:'موثّق',suspended:'موقوف',rejected:'رفض المزود',expired:'منتهي',verify:'تحقق',rule:'قاعدة',restore:'استعادة',policy:'سياسة',add:'إضافة',toggle:'تبديل'};
+const words:Record<string,string>={revoked:'ملغى نهائيًا',revoke:'إلغاء اعتماد الرقم نهائيًا',company:'الشركة',extension:'الامتداد',alternate:'إضافي',default:'افتراضي',route:'المسار',optional:'اختيارية',required:'إلزامية',disabled:'معطّل',active:'نشط',pending:'قيد التحقق',verified:'موثّق',suspended:'موقوف',rejected:'رفض المزود',expired:'منتهي',verify:'تحقق',rule:'قاعدة',restore:'استعادة',policy:'سياسة',add:'إضافة',toggle:'تبديل'};
 export default function IdentityCenter(p:Props){
     const ar=usePage().props.locale==='ar';
     const t=(a:string,b:string)=>ar?a:b;
@@ -93,8 +93,8 @@ export default function IdentityCenter(p:Props){
             <p>{t('الخطوط','Lines')} · {x.lines.map(id=>p.lines.find(l=>l.id===id)?.number??'—').join(', ')}</p>
             <p>{t('المسارات','Routes')} · {x.routes.map(id=>p.paths.find(r=>r.id===id)?.name??'—').join(', ')}</p>
             <div className="flex gap-2 flex-wrap">{['verified','disabled'].includes(x.state)&&change('active',x.id,t('تفعيل','Activate'))}
-                {x.state==='active'&&change('disabled',x.id,t('تعطيل','Disable'))}{change('suspended',x.id,t('إيقاف','Suspend'))}{change('rejected',x.id,t('رفض المزود','Provider rejected'))}</div>
-            {tab===2&&(p.owner||x.imported)&&x.state!=='active'&&<form onSubmit={e=>submit(e,'verify')} className="space-y-2"><input type="hidden" name="id" value={x.id}/>
+                {x.state==='active'&&change('disabled',x.id,t('تعطيل','Disable'))}{change('suspended',x.id,t('إيقاف','Suspend'))}{x.state!=='revoked'&&change('revoke',x.id,t('إلغاء اعتماد الرقم للمؤسسة نهائيًا','Permanently revoke number across organization'))}{change('rejected',x.id,t('رفض المزود','Provider rejected'))}</div>
+            {tab===2&&x.state!=='revoked'&&(p.owner||x.imported)&&x.state!=='active'&&<form onSubmit={e=>submit(e,'verify')} className="space-y-2"><input type="hidden" name="id" value={x.id}/>
                 <label>{t('مرجع إثبات المزود لكل البوابات، دون أسرار','Carrier evidence reference for all gateways, no secrets')}<input name="reference" className="nx-input w-full" required minLength={6}/></label>{until}
                 <button className={primary}>{t('تحققت مستقلاً من التفويض','I independently verified authorization')}</button></form>}
         </article>)}</div></>}
@@ -131,6 +131,7 @@ export default function IdentityCenter(p:Props){
         {tab===11&&<section className={card}><p>{t('يلزم تحقق متعدد العوامل لكل تغيير. صلاحية المراجعة 45 ثانية.','Changes require MFA. Reviews expire after 45 seconds.')}</p><Link href="/settings/mfa/enroll">{t('إعداد المصادقة','Set up MFA')}</Link></section>}
         {draft&&<dialog open aria-modal="true" className="nx-card fixed inset-0 z-50 m-auto max-w-md p-6 shadow-xl"><form className="space-y-4" onSubmit={e=>submit(e,'confirm')}>
             <h2>{t('تأكيد التغيير','Confirm change')} · {word(String(draft.action))} · {p.name}</h2>
+            {draft.action==='revoke'&&<p role="alert">{t('سيُحظر الرقم على مستوى المؤسسة وتتوقف المسارات دون هوية معتمدة. للتعليق المؤقت استخدم إيقاف.','Blocks this number across the organization and stops paths without an attested identity. Use Suspend for temporary withdrawal.')}</p>}
             <bdi>{String(draft.number??item(String(draft.id??'')))}</bdi>
             <label className="block">{t('كلمة المرور الحالية','Current password')}<input className="nx-input w-full" autoComplete="current-password" type="password" name="current_password" required/></label>
             <label className="block">{t('رمز المصادقة','Authenticator code')}<input className="nx-input w-full" autoComplete="one-time-code" name="code" inputMode="numeric" required maxLength={6}/></label>

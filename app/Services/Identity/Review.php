@@ -17,6 +17,23 @@ use Illuminate\Support\Facades\DB;
 
 final class Review
 {
+    public static function browserBinding(\App\Models\User $user, string $session): array
+    {
+        return ['web'=>$session,'user'=>$user->id,
+            'roles'=>$user->getRoleNames()->sort()->values()->all(),
+            'permissions'=>$user->getAllPermissions()->pluck('name')->sort()->values()->all()];
+    }
+
+    public static function checkBrowser(array $binding, Extension $line): void
+    {
+        abort_unless(config('nexvary.webrtc.browser_calling') && $line->user_id
+            && $line->user_id === ($binding['user'] ?? null), 403);
+        $user = \App\Models\User::where('tenant_id',$line->tenant_id)->where('active',true)
+            ->whereNull('deleted_at')->lockForUpdate()->findOrFail($line->user_id);
+        abort_unless(self::browserBinding($user, $binding['web']) === $binding, 403);
+        \App\Http\Controllers\PBX\BrowserRegistrationController::verifySession($binding['web'], $user);
+    }
+
     private static function linePrivacy(array $state, Extension $line): string
     {
         $policy = $state['linePrivacy'][$line->id] ?? null;
@@ -77,14 +94,16 @@ final class Review
         abort_unless(($grant['scopes'][$line->id] ?? null) === $line->phoneScope()
             || ($owner?->group_id && in_array($owner->group_id,$grant['groups'],true)), 403);
 
-        return $selected + ['revision'=>$state['revision'], 'binding'=>$context['binding']];
+        return $selected + ['revision'=>$state['revision'], 'binding'=>$context['binding'],
+            'policy'=>hash('sha256',serialize([$policy,$tenant->settings[OutboundAdmission::POLICY],
+                $route->only(['dial_pattern','priority','trunk_prefix','allowed_roles']),$gateway->preset_key]))];
     }
 
     public static function issue(Tenant $tenant, Extension $line, Trunk $gateway, OutboundRoute $route,
-        string $destination, string $choice, bool $private, array $quote, ?string $session): array
+        string $destination, string $choice, bool $private, array $quote, array|string $session): array
     {
         $selected = self::resolve($tenant, $line, $gateway, $route, $destination, $choice, $private);
-        abort_unless($session !== null || config('nexvary.webrtc.browser_calling'), 403);
+        abort_unless(is_string($session) || config('nexvary.webrtc.browser_calling'), 403);
         $token = bin2hex(random_bytes(16));
         $payload = [$tenant->id, $line->id, $gateway->id, $route->id, ltrim($destination, '+'), $private,
             $choice, $selected, $quote['target'], $quote['estimate'] ?? null, $session, $tenant->access_generation, $line->phoneScope()];
@@ -109,12 +128,13 @@ final class Review
                 && $realm === $org->sipDomain(), 403);
             $line = Extension::forTenant($tenant)->whereNull('deleted_at')->where('number', $extension)->lockForUpdate()->findOrFail($id);
             abort_unless($scope === $line->phoneScope(), 403);
-            if ($session !== null) {
+            if (is_string($session)) {
                 $auth = Cache::get($session);
                 abort_unless(($auth['line'] ?? null) === $id && ($auth['expires'] ?? 0) > now()->timestamp
                     && hash_equals($auth['binding'], \App\Http\Controllers\API\PhoneController::lineBinding($line)), 403);
             } else {
-                abort_unless($line->user_id && config('nexvary.webrtc.browser_calling'), 403);
+                abort_unless(is_array($session) && isset($session['web']), 403);
+                self::checkBrowser($session, $line);
             }
             abort_if(CallFreeze::active()->where('tenant_id', $tenant)->where(fn ($q) => $q->where('scope','tenant')
                 ->orWhere('trunk_id', $gateway))->exists(), 403);

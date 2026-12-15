@@ -586,7 +586,16 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
         ->assertJsonPath('decisions.data.0.identity',$id)
         ->assertJsonPath('decisions.data.0.actual',null)
         ->assertJsonCount(1,'decisions.data');
-    DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',4)
+    $change('revoke',4,compact('id'));
+    expect(fn () => $change('verify',5,compact('id')+['until'=>'+1 day','reference'=>'test-only']))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $trunk->caller_id_number = '+12025550123';
+    $settings = $org->settings;
+    $settings['outbound_identity_v1'][$trunk->id]['binding'] = \App\Services\PBX\CallerPrivacy::binding($trunk);
+    $org->settings = $settings;
+    expect(\App\Services\PBX\CallerPrivacy::decision($org,$trunk,$route,$this->a,'201000000000',false))
+        ->toBe(['error'=>'identity_conflict']);
+    DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',5)
         ->update(['action'=>'active']);
     expect(fn () => \App\Services\Identity\Registry::read($org->id))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
@@ -637,4 +646,21 @@ it('reads a single active carrier inventory record without following redirects o
         ->and($service->inventoryNumber('123'))->toBeNull()
         ->and($service->inventoryNumber("1\r\nFake:header"))->toBeNull();
     \Illuminate\Support\Facades\Http::assertSentCount(3);
+});
+
+it('binds CID browser authority to a persisted login, current roles and logout', function () {
+    config(['nexvary.webrtc.browser_calling'=>true]);
+    $user = User::factory()->create(['tenant_id'=>$this->tenant->id]);
+    $this->a->forceFill(['user_id'=>$user->id])->saveOrFail();
+    $this->post('/login',['email'=>$user->email,'password'=>'password'])->assertRedirect('/dashboard');
+    $this->get('/dashboard')->assertOk();
+    $proof = \App\Services\Identity\Review::browserBinding($user,session()->getId());
+    $check = fn () => \App\Services\Identity\Review::checkBrowser($proof,$this->a);
+    $check();
+    $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-cid','web'));
+    expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $user->removeRole('test-cid');
+    $check();
+    $this->post('/logout')->assertRedirect();
+    expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });

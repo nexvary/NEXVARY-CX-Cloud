@@ -52,6 +52,7 @@ final class IdentityController
         $id = $org->id;
         $request->validate(['page'=>'sometimes|integer|min:1|max:10000']);
         $state = Registry::read($id);
+        unset($state['operationDigest'],$state['revoked']);
         $state['pool'] = array_values(array_map(static function ($item) {
             $item['state'] = Selector::state($item, time());
             $item['gateways'] = array_keys($item['bindings']);
@@ -83,7 +84,7 @@ final class IdentityController
         abort_unless($request->isJson() && $request->input('organization') === $org->id, 409);
         $data = $request->validate([
             'operation'=>'required|uuid', 'revision'=>'required|integer|min:0', 'confirmed'=>'accepted',
-            'action'=>'required|in:add,verify,active,disabled,suspended,rejected,policy,rule,toggle,restore',
+            'action'=>'required|in:add,verify,active,disabled,suspended,revoke,rejected,policy,rule,toggle,restore',
             'id'=>'required_unless:action,add,policy,restore|uuid', 'number'=>['required_if:action,add','regex:/^\+[1-9][0-9]{6,14}$/D'],
             'label'=>['required_if:action,add','string','max:60','regex:/^[\pL\pM\pN ._-]+$/uD'],
             'inventory'=>['nullable','string','regex:/^[0-9]{1,24}$/D'],
@@ -107,8 +108,9 @@ final class IdentityController
         abort_unless($actor->mfa_enabled && AccountFactor::verify($actor, $data['code']), 403);
         $factor = hash_hmac('sha256', $actor->id.':'.$data['code'], app('encrypter')->getKey());
         $key = 'cid:mfa:'.$factor;
-        abort_unless(Cache::add($key, $data['operation'], 150) || Cache::get($key) === $data['operation'], 409);
         unset($data['code'], $data['current_password']);
+        $proof = hash('sha256',serialize([$request->route()->getName(),$data]));
+        abort_unless(Cache::add($key, $proof, 150) || Cache::get($key) === $proof, 409);
         if ($data['action'] === 'add' && isset($data['inventory'])) {
             abort_unless($actor->isSystemOwner(),403);
             abort_unless(\App\Services\Telnyx\TelnyxService::configured(),409);

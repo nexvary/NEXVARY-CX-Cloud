@@ -47,6 +47,8 @@ final class Registry
             if ($existing) {
                 abort_unless($existing->actor === $actor && $existing->action === $input['action'], 409);
 
+                $prior = self::read($tenant, $existing->revision);
+                abort_unless(hash_equals($prior['operationDigest'] ?? '',hash('sha256',serialize($input))),409);
                 return $existing->revision;
             }
             $state = self::read($tenant);
@@ -97,7 +99,14 @@ final class Registry
             } else {
                 abort_unless(isset($pool[$id]), 404);
                 $item = &$pool[$id];
-                if ($action === 'rule') {
+                if ($action === 'revoke') {
+                    abort_unless(isset(Tenant::findOrFail($tenant)->settings[\App\Services\PBX\OutboundAdmission::POLICY]),409);
+                    $state['revoked'][$id] = $item['number'];
+                    $item['state'] = 'revoked';
+                    unset($item['verifier'],$item['evidence']);
+                } elseif (isset($state['revoked'][$id])) {
+                    abort(409);
+                } elseif ($action === 'rule') {
                     abort_unless(count($state['rules']) < 250 && Selector::state($item, time()) === 'active', 409);
                     $key = (string) Str::uuid();
                     foreach ($state['rules'] as $old) {
@@ -129,6 +138,7 @@ final class Registry
                     $item['state'] = $action;
                 }
             }
+            $state['operationDigest'] = hash('sha256',serialize($input));
             $previous = self::revisions($tenant)->where('revision', $state['revision'])->value('seal') ?? '';
             $row = (object) ['tenant_id'=>$tenant, 'revision'=>++$state['revision'], 'operation'=>$input['operation'],
                 'actor'=>$actor, 'action'=>$action, 'created_at'=>now(),

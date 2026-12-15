@@ -57,6 +57,7 @@ class OutboundPolicyController extends Controller
                 'Remove gateway identity policies before disabling admission.');
             abort_if(!$data['enabled'] && \App\Models\OutboundRoute::forTenant($tenantId)->get(['allowed_roles'])
                 ->contains(fn ($route) => !empty($route->allowed_roles)), 409, 'Role-restricted routes require admission.');
+            abort_if(!$data['enabled'] && !empty(\App\Services\Identity\Registry::read($tenantId)['revoked']),409);
             unset($settings[OutboundAdmission::POLICY]);
             if ($data['enabled']) {
                 unset($data['enabled']);

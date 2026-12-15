@@ -274,10 +274,11 @@ final class PhoneController
         $tenant = Tenant::where('status', 'active')->findOrFail($request->user()->tenant_id);
         $line = $this->lines($tenant)->where('user_id', $request->user()->id)->findOrFail($request->input('line'));
 
-        return $this->reviewLine($request, $limits, $tenant, $line, null);
+        return $this->reviewLine($request, $limits, $tenant, $line,
+            \App\Services\Identity\Review::browserBinding($request->user(), $request->session()->getId()));
     }
 
-    private function reviewLine(Request $request, OutboundBillingLimits $limits, Tenant $tenant, Extension $me, ?string $session): JsonResponse
+    private function reviewLine(Request $request, OutboundBillingLimits $limits, Tenant $tenant, Extension $me, array|string $session): JsonResponse
     {
         $request->validate(['identity'=>'sometimes|required|string|max:36']);
         abort_if($request->has('identity') && ($request->input('mode') !== 'external' || $request->json('flexible') !== true), 422);
