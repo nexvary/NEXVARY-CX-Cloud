@@ -77,8 +77,8 @@ it('streams only a confirmed local mailbox WAV with byte ranges and guards the s
     $outside = "$base/other.wav";
     file_put_contents($outside, $wave);
     $switch = $this->mock(FreeSwitchService::class);
-    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(3)
-        ->andReturn($local, str_replace('/private/synthetic/media.wav', $outside, $entry), $local);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(4)
+        ->andReturn($local, str_replace('/private/synthetic/media.wav', $outside, $entry), $local, $local);
     $target = route('pbx.voicemail.audio', [$this->box->id, $this->message]);
 
     try {
@@ -89,6 +89,9 @@ it('streams only a confirmed local mailbox WAV with byte ranges and guards the s
         $this->get($target)->assertNotFound();
         unlink($path);
         symlink($outside, $path);
+        $this->get($target)->assertNotFound();
+        unlink($path);
+        link($outside, $path);
         $this->get($target)->assertNotFound();
     } finally {
         \Illuminate\Support\Facades\File::deleteDirectory($base);
@@ -118,3 +121,21 @@ it('refuses listing and deletion when the switch repeats a message identity', fu
     $this->deleteJson(route('pbx.voicemail.destroy', [$this->box->id, $this->message]))->assertServiceUnavailable();
     $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
 });
+
+it('excludes deleted mailboxes before querying the switch even with an old URL', function () {
+    $this->box->forceFill(['deleted_at' => now()])->save();
+    $this->mock(FreeSwitchService::class)->shouldNotReceive('api');
+    $this->actingAs($this->admin)->get(route('pbx.voicemail.index'))->assertInertia(fn ($page) => $page
+        ->has('mailboxes.data', 0));
+    $this->get(route('pbx.voicemail.show', $this->box->id))->assertNotFound();
+    $this->get(route('pbx.voicemail.audio', [$this->box->id, $this->message]))->assertNotFound();
+    $this->patchJson(route('pbx.voicemail.read', [$this->box->id, $this->message]), ['read' => true])->assertNotFound();
+    $this->deleteJson(route('pbx.voicemail.destroy', [$this->box->id, $this->message]))->assertNotFound();
+});
+
+it('refuses contradictory mailbox identity or media fields in a switch entry', function (string $field) {
+    $xml = str_replace('</message>', "<$field>conflict</$field></message>", ($this->xml)($this->tenant->sipDomain()));
+    $this->mock(FreeSwitchService::class)->shouldReceive('api')->with('vm_list '.$this->own.' xml')
+        ->once()->andReturn($xml);
+    $this->actingAs($this->admin)->getJson(route('pbx.voicemail.show', $this->box->id))->assertServiceUnavailable();
+})->with(['domain', 'username', 'folder', 'uuid', 'path']);

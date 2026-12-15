@@ -26,7 +26,7 @@ class VoicemailController extends Controller
     {
         $tenant = $this->tenant($request);
         $failed = false;
-        $boxes = Extension::forTenant($tenant->id)->where('voicemail_enabled', true)->orderBy('number')->orderBy('id')
+        $boxes = Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('voicemail_enabled', true)->orderBy('number')->orderBy('id')
             ->paginate(15, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled'])
             ->through(function (Extension $box) use ($tenant, &$failed): array {
                 $messages = null;
@@ -131,7 +131,7 @@ class VoicemailController extends Controller
 
     private function extension(Tenant $tenant, string $id): Extension
     {
-        return Extension::forTenant($tenant->id)->where('voicemail_enabled', true)
+        return Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('voicemail_enabled', true)
             ->findOrFail($id, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled', 'user_id', 'deleted_at']);
     }
 
