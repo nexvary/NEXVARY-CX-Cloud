@@ -94,7 +94,7 @@ final class SipCenterController
             'trunk_id' => 'required|uuid', 'extension' => 'required|string|max:20',
             'dial_pattern' => 'required|string|max:200', 'trunk_prefix' => 'nullable|string|max:20',
             'priority' => 'required|integer|min:1|max:999', 'id' => 'nullable|uuid', 'enabled' => 'required|boolean',
-            'privacy' => 'required|boolean']);
+            'scope' => 'nullable|in:admin,agent,supervisor', 'privacy' => 'required|boolean']);
         $id = $tenant->id;
         $line = Extension::forTenant($id)->whereNull('deleted_at')->where('enabled', true)->where('number', $data['extension'])->firstOrFail();
         $trunk = Trunk::forTenant($id)->whereNull('deleted_at')->findOrFail($data['trunk_id']);
@@ -107,13 +107,26 @@ final class SipCenterController
             return $deny('destination');
         }
         $draft = !empty($data['id']) ? OutboundRoute::forTenant($id)->findOrFail($data['id']) : new OutboundRoute(['tenant_id' => $id]);
+        if (!$draft->exists && $draft->getKey() === null) {
+            // Sort after existing routes of equal priority. A draft has no CLIR grant.
+            $draft->id = '~draft';
+            if (!empty($data['scope'])) $draft->allowed_roles = [$data['scope']];
+        }
         $draft->fill($request->only('trunk_id', 'dial_pattern', 'trunk_prefix', 'priority', 'enabled'));
         $routes = OutboundRoute::forTenant($id)->where('enabled', true)->get()->reject(fn ($r) => $r->id === $draft->id);
         if ($draft->enabled) {
             $routes->push($draft);
         }
         $routes = $routes->sortBy([['priority', 'asc'], ['id', 'asc']]);
-        foreach ([$number, $digits] as $dial) {
+        $rules = \App\Models\NumberTranslation::forTenant($id)->where('enabled', true)
+            ->whereIn('direction', ['outbound', 'both'])->orderBy('priority')->orderBy('id')->get();
+        foreach ([$number, $digits] as $input) {
+            $dial = \App\Services\PBX\OutboundDestination::translate($input, $rules);
+            if (!in_array($dial, [$number, $digits], true)) return $deny('translation');
+            $local = [$input, $dial];
+            if (Extension::forTenant($id)->whereIn('number', $local)->exists()
+                || \App\Models\RingGroup::forTenant($id)->whereIn('extension', $local)->exists()
+                || \App\Models\CallQueue::forTenant($id)->whereIn('extension', $local)->exists()) return $deny('local');
             foreach ($routes as $route) {
                 $match = @preg_match('/(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=100)\A(?:'.$route->dial_pattern.')\z/D', $dial, $parts, PREG_UNMATCHED_AS_NULL);
                 if ($match === false) return $deny('pattern');

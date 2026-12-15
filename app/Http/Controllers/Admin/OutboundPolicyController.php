@@ -42,6 +42,8 @@ class OutboundPolicyController extends Controller
             $settings = $tenant->settings ?? [];
             abort_if(!$data['enabled'] && !empty($settings[\App\Services\PBX\CallerPrivacy::KEY]), 409,
                 'Remove gateway identity policies before disabling admission.');
+            abort_if(!$data['enabled'] && \App\Models\OutboundRoute::forTenant($tenantId)->get(['allowed_roles'])
+                ->contains(fn ($route) => !empty($route->allowed_roles)), 409, 'Role-restricted routes require admission.');
             unset($settings[OutboundAdmission::POLICY]);
             if ($data['enabled']) {
                 unset($data['enabled']);

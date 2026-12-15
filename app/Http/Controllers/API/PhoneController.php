@@ -14,7 +14,7 @@ use App\Models\User;
 use App\Services\Billing\OutboundBillingLimits;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
-use App\Services\PBX\NumberTranslationService;
+use App\Services\PBX\OutboundDestination;
 use App\Services\PBX\OutboundAdmission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -234,7 +234,7 @@ final class PhoneController
         // never be retried on a less restrictive route. Older clients dial target.
         $representations = ['+'.$digits, $digits];
         foreach ($flexible ? $representations : [$number] as $dial) {
-            $destination = $this->outboundDestination($dial, $translations);
+            $destination = OutboundDestination::translate($dial, $translations);
             abort_unless(in_array($destination, $representations, true), 403);
             $local = array_unique([$dial, $destination]);
             abort_if(Extension::forTenant($tenant->id)->whereIn('number', $local)->exists()
@@ -284,30 +284,6 @@ final class PhoneController
 
     // The local dialplan applies the first outbound translation once, before
     // selecting a gateway. The SIP request must still use the pre-transfer dial.
-    private function outboundDestination(string $dial, iterable $translations): string
-    {
-        foreach ($translations as $rule) {
-            $pattern = NumberTranslationService::dialPattern($rule->pattern);
-            abort_if($pattern === null, 403);
-            $matched = @preg_match('~'.$pattern.'~', $dial, $groups);
-            if ($matched === 0) {
-                continue;
-            }
-            abort_unless($matched === 1 && preg_match(NumberTranslationService::REPLACEMENT_PATTERN, $rule->replace)
-                && preg_match(NumberTranslationService::PREFIX_PATTERN, $rule->strip_prefix ?? '')
-                && preg_match(NumberTranslationService::PREFIX_PATTERN, $rule->add_prefix ?? ''), 403);
-            $value = preg_replace_callback('/\$([0-9])/', static fn ($m) => $groups[$m[1]] ?? '', $rule->replace);
-            $strip = $rule->strip_prefix ?? '';
-            if ($strip !== '' && str_starts_with($value, $strip)) {
-                $value = substr($value, strlen($strip));
-            }
-
-            return ($rule->add_prefix ?? '').$value;
-        }
-
-        return $dial;
-    }
-
     private function participants(Request $request, string $peer): array
     {
         [$tenant, $me] = $this->identity($request);

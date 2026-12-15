@@ -85,6 +85,8 @@ class RouteController extends Controller
             'type'   => $type,
             'managedInbound' => $type === 'inbound' && PbxMode::fusionPbx(),
             'managedOutbound' => $type === 'outbound' && PbxMode::fusionPbx(),
+            'canScope' => $type === 'outbound' && !PbxMode::fusionPbx()
+                && isset(Tenant::findOrFail($tenantId)->settings[\App\Services\PBX\OutboundAdmission::POLICY]),
             'trunks' => $this->trunks($tenantId),
             ...($type === 'inbound' ? $this->inboundChoices($tenantId) : []),
         ]);
@@ -160,12 +162,18 @@ class RouteController extends Controller
             'trunk_prefix' => ['nullable', 'string', 'max:20',
                 ...(PbxMode::fusionPbx() ? ['regex:/\A\+?[0-9]+\z/D'] : []),
             ],
+            'scope' => ['nullable', 'in:admin,agent,supervisor'],
             'priority'     => ['integer', 'min:1', 'max:999'],
             'enabled'      => ['boolean'],
         ]);
 
         DB::transaction(function () use ($validated, $domain, $tenantId) {
             $this->outbound->lock($domain);
+            if (!empty($validated['scope'])) {
+                abort_if(PbxMode::fusionPbx() || !isset(Tenant::findOrFail($tenantId)->settings[\App\Services\PBX\OutboundAdmission::POLICY]), 409);
+                $validated['allowed_roles'] = [$validated['scope']];
+            }
+            unset($validated['scope']);
             $route = OutboundRoute::create(['tenant_id' => $tenantId] + $validated);
             $this->outbound->reconcile($route->tenant_id, $domain, [$route->id]);
         });
