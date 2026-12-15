@@ -107,7 +107,7 @@ def operation(action, tag=None, expected='completed'):
                             events.append(line)
                             print(line, flush=True)
                 if expected == 'failed' and upgrade_eleven:
-                    assert events == ['panel_conflict=phone_messages_duplicate_table',
+                    assert events == ['panel_conflict=billing_rate_versions_duplicate_relation',
                                       'panel_failure stage=migrate reason=migration_failed',
                                       'panel_rollback=verified'], 'Missing collision or verified rollback evidence'
             if record['state'] != expected:
