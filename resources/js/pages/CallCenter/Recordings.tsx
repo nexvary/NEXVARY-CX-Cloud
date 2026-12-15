@@ -23,6 +23,7 @@ interface Props {
   recording_retention_days: number | null;
   pending_deletions: number;
   recording_consent: ConsentOptions | null;
+  recording_quota?: QuotaSummary | null;
   records: {
     data: Recording[];
     next_page_url?: string | null;
@@ -31,6 +32,43 @@ interface Props {
     last_page: number;
     total: number;
   };
+}
+
+interface QuotaSummary {
+  limit_mib: number | null;
+  used_bytes: number | null;
+  status: 'unlimited' | 'ok' | 'warning' | 'full' | 'unavailable';
+}
+
+function RecordingQuota({ summary, ar }: { summary: QuotaSummary; ar: boolean }) {
+  const form = useForm({ limit_mib: summary.limit_mib?.toString() ?? '' });
+  const used = summary.used_bytes;
+  const format = new Intl.NumberFormat(ar ? 'ar' : 'en', { maximumFractionDigits: 2 });
+  return (
+    <form className="nx-card p-4 space-y-3" onSubmit={event => {
+      event.preventDefault();
+      form.patch('/call-center/recordings/quota', { preserveScroll: true });
+    }}>
+      <label className="nx-label">
+        {ar ? 'حصة تسجيلات المؤسسة المحلية (MiB)' : 'Organization recording quota (MiB)'}
+        <input className="nx-input" type="number" min="1" max="1048576" value={form.data.limit_mib}
+          onChange={event => form.setData('limit_mib', event.target.value)} />
+      </label>
+      <p className="text-sm text-nx-muted">{ar
+        ? 'اتركها فارغة لإلغاء الحد. يُفحص الاستخدام كل دقيقة. عند بلوغ الحد تتوقف التسجيلات الجديدة بعد تطبيق السياسة، وتستمر المكالمات والتسجيلات الجارية.'
+        : 'Leave blank for no limit. Usage is checked every minute. Once the limit is applied, new recordings pause. Active calls and recordings continue.'}</p>
+      {used !== null && summary.limit_mib !== null && <div>
+        <p>{ar ? 'المساحة المستخدمة' : 'Storage used'} <bdi>{format.format(used / 1048576)} / {format.format(summary.limit_mib)} MiB</bdi></p>
+        <progress aria-label={ar ? 'استخدام حصة التسجيلات' : 'Recording quota usage'} className="w-full"
+          max={summary.limit_mib * 1048576} value={Math.min(used, summary.limit_mib * 1048576)} />
+      </div>}
+      {summary.status === 'warning' && <p role="alert">{ar ? 'بلغ استهلاك حصة التسجيلات ٩٠٪ أو أكثر.' : 'Recording storage is at least 90% full.'}</p>}
+      {summary.status === 'full' && <p role="alert">{ar ? 'بلغت حصة التسجيلات حدها. حرّر مساحة أو ارفع الحد لاستئناف التسجيلات الجديدة.' : 'Quota reached. Free space or raise the limit to resume new recordings.'}</p>}
+      {summary.status === 'unavailable' && <p role="alert">{ar ? 'تعذّر حساب الاستخدام. تحقق من مجلد التسجيلات قبل استئناف التسجيل.' : 'Cannot measure usage. Check the recording directory before resuming recording.'}</p>}
+      {form.errors.limit_mib && <p role="alert" className="nx-error">{form.errors.limit_mib}</p>}
+      <button className="nx-btn-secondary" type="submit" disabled={form.processing}>{ar ? 'حفظ الحصة' : 'Save quota'}</button>
+    </form>
+  );
 }
 
 interface ConsentOptions {
@@ -81,7 +119,7 @@ const fmtDuration = (s: number) => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent }) => {
+const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, holds, can_access_media, recording_retention_days, pending_deletions, recording_consent, recording_quota }) => {
   const { t } = useTranslation();
   const { i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
@@ -157,6 +195,7 @@ const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, hol
           {holds.prev_page_url && <a href={holds.prev_page_url}>{ar ? 'السابق' : 'Previous'}</a>}
           {holds.next_page_url && <a href={holds.next_page_url}>{ar ? 'التالي' : 'Next'}</a>}
         </section>}
+        {recording_quota && <RecordingQuota summary={recording_quota} ar={ar} />}
         {recording_consent && <RecordingConsent options={recording_consent} />}
         {can_access_media && (
           <form className="nx-card p-4 flex flex-wrap items-end gap-4" onSubmit={event => {

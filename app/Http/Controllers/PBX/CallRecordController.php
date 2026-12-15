@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\RecordingConsentService;
+use App\Services\PBX\RecordingQuota;
 use App\Services\PBX\RecordingService;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +30,7 @@ class CallRecordController extends Controller
         private readonly ActiveCallService $calls,
         private readonly RecordingService $recordings,
         private readonly RecordingConsentService $consent,
+        private readonly RecordingQuota $quota,
     ) {}
 
     public function live(Request $request): Response
@@ -152,6 +154,7 @@ class CallRecordController extends Controller
             'holds' => $canManage ? \Illuminate\Support\Facades\DB::table('recording_holds')
                 ->where('tenant_id', $tenant->id)->orderBy('record_id')->paginate(25, ['record_id', 'held_at'], 'holds_page')->withQueryString() : null,
             'pending_deletions' => $canManage ? RecordingDeletion::where('tenant_id', $tenant->id)->whereNull('completed_at')->count() : 0,
+            'recording_quota' => $canSetConsent ? $this->quota->summary($tenant) : null,
             'recording_consent' => $canSetConsent ? [
                 'extension_id' => $consent['extension_id'] ?? null,
                 'active' => $consent['active'] ?? false,
@@ -249,6 +252,14 @@ class CallRecordController extends Controller
     {
         $days = $request->validate(['days' => ['present', 'nullable', 'integer', 'between:1,3650']])['days'];
         $this->recordings->saveRetention($this->recordingTenant($request), $days === null ? null : (int) $days);
+
+        return back();
+    }
+
+    public function updateRecordingQuota(Request $request): RedirectResponse
+    {
+        $limit = $request->validate(['limit_mib' => ['present', 'nullable', 'integer', 'between:1,1048576']])['limit_mib'];
+        $this->quota->save($this->recordingTenant($request), $limit === null ? null : (int) $limit);
 
         return back();
     }

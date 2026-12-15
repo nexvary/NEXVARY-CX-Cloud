@@ -15,6 +15,7 @@ class RecordingConsentService
     public function __construct(
         private readonly FusionPbxConfigService $config,
         private readonly FreeSwitchService $fs,
+        private readonly RecordingQuota $quota,
     ) {}
 
     public function configure(Tenant $tenant, ?string $extensionId, ?string $notice): void
@@ -79,6 +80,15 @@ class RecordingConsentService
                 $this->saveActive($current, $settings, false);
 
                 return false;
+            }
+
+            // Pause only new recording attempts. Never interrupt a bridge or purge held media.
+            $capacity = $this->quota->summary($current)['status'];
+            if (in_array($capacity, ['full', 'unavailable'], true)) {
+                $this->config->reconcileRecordingConsent($domain, null, $wave, $this->reload(...));
+                $this->saveActive($current, $settings, false);
+
+                return $capacity === 'full';
             }
 
             $this->config->assertTenantManifestsManaged($domain);
