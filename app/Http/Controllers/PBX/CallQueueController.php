@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -136,8 +137,8 @@ class CallQueueController extends Controller
             $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             $wasManaged = $queue->usesManagedAgents();
             $queue->update(Arr::except($validated, ['agent_ids', 'tiers']));
-            if (array_key_exists('agent_ids', $validated)) {
-                $this->syncAgentAssignments($queue, $validated['agent_ids'], $validated['tiers'] ?? []);
+            if (isset($validated['agent_ids']) || isset($validated['tiers'])) {
+                $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? null, $validated['tiers'] ?? []);
             }
             $this->provisioning->provision($queue, $wasManaged);
         });
@@ -185,11 +186,13 @@ class CallQueueController extends Controller
         return $request->expectsJson() ? response()->json(['available' => $available]) : back();
     }
 
-    private function syncAgentAssignments(CallQueue $queue, array $agentIds, array $tiers): void
+    private function syncAgentAssignments(CallQueue $queue, ?array $agentIds, array $tiers): void
     {
-        $agentIds = array_map(strtolower(...), $agentIds);
-        $agents = $queue->agents();
+        $agents = $queue->agents()->where('call_agents.tenant_id', $queue->tenant_id)
+            ->wherePivot('tenant_id', $queue->tenant_id);
         $assigned = $agents->pluck('call_agents.id')->all();
+        // Omitting agent_ids edits existing tiers. An explicit empty list removes all members.
+        $agentIds = $agentIds === null ? $assigned : array_map(strtolower(...), $agentIds);
         $removed = array_diff($assigned, $agentIds);
         if ($removed !== []) {
             $agents->detach($removed);
@@ -199,7 +202,11 @@ class CallQueueController extends Controller
             $agents->attach($added, ['tenant_id' => $queue->tenant_id]);
         }
         if ($queue->strategy === 'managed-priority') {
-            foreach (array_intersect_key($tiers, array_flip($agentIds)) as $agent => $level) {
+            $levels = array_change_key_case($tiers, CASE_LOWER);
+            if (count($levels) !== count($tiers)) {
+                throw ValidationException::withMessages(['tiers' => __('validation.distinct', ['attribute' => 'tiers'])]);
+            }
+            foreach (array_intersect_key($levels, array_flip($agentIds)) as $agent => $level) {
                 $queue->agents()->wherePivot('tenant_id', $queue->tenant_id)
                     ->updateExistingPivot($agent, ['priority' => (int) $level]);
             }

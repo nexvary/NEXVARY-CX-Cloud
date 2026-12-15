@@ -210,3 +210,31 @@ it('renders only assigned priority tiers and rejects out-of-range levels', funct
         ->and($xml['tiers'])->toContain('level="3"')
         ->and($xml['queues'])->toContain('name="tier-rules-apply" value="true"');
 });
+
+it('patches priority tiers by UUID without replacing or signing out existing members', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $member = CallAgent::factory()->create([
+        'id' => 'abcdef12-3456-4789-8abc-123456789abc', 'tenant_id' => $tenant->id,
+    ]);
+    $other = CallAgent::factory()->create(['tenant_id' => $tenant->id]);
+    $fields = ['name' => 'Priority', 'strategy' => 'managed-priority'];
+    $queue = CallQueue::create(['tenant_id' => $tenant->id] + $fields);
+    $queue->agents()->attach($member->id, ['tenant_id' => $tenant->id, 'priority' => 2, 'status' => 'available']);
+    $url = route('pbx.queues.update', $queue);
+    $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->once();
+
+    $this->actingAs($admin)->patchJson($url, $fields + ['tiers' => [
+        $member->id => 1, strtoupper($member->id) => 7,
+    ]])->assertUnprocessable()->assertJsonValidationErrors('tiers');
+    expect((int) $queue->agents()->sole()->pivot->priority)->toBe(2);
+
+    $this->patchJson($url, $fields + ['tiers' => [
+        strtoupper($member->id) => 4, $other->id => 8,
+    ]])->assertRedirect();
+    $retained = $queue->agents()->sole();
+    expect($retained->id)->toBe($member->id)
+        ->and($retained->pivot->status)->toBe('available')
+        ->and((int) $retained->pivot->priority)->toBe(4);
+});
