@@ -86,9 +86,17 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
         const lab=page.frames().find(f=>f!==page.mainFrame() && f.url().endsWith('/pbx/sip-center'));
         await lab.evaluate(async ()=>{
             const ctx=new AudioContext();
+            await ctx.resume();
+            if(ctx.state!=='running')throw new Error('Audio context inactive');
             const peers=[new RTCPeerConnection({iceServers:[]}),new RTCPeerConnection({iceServers:[]})];
             const [a,b]=peers;
             for (const [i,p] of peers.entries()) {
+                p.ontrack=e=>{
+                    const audio=document.createElement('audio');
+                    audio.autoplay=true;
+                    audio.srcObject=e.streams[0];
+                    document.body.appendChild(audio);
+                };
                 const tone=ctx.createOscillator();
                 tone.frequency.value=440+110*i;
                 const stream=ctx.createMediaStreamDestination();
@@ -112,12 +120,19 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
             }));
             window.finishAudio=()=>{peers.forEach(p=>p.close());return ctx.close()};
         });
-        await lab.waitForFunction(async ()=>(await window.readAudio()).every(n=>n>5));
-        const before=await lab.evaluate(()=>window.readAudio());
+        async function samples(old){
+            for(let i=0;i<50;i++){
+                const next=await lab.evaluate(()=>window.readAudio());
+                if(next.length===2 && next.every((n,k)=>n>old[k]+10))return next;
+                await page.waitForTimeout(150);
+            }
+            throw new Error('Missing bidirectional audio');
+        }
+        const before=await samples([0,0]);
         await page.locator('header.nx-app-header a[href="/dashboard"]').click();
         await centers.waitFor();
-        await lab.waitForFunction(async old=>(await window.readAudio()).every((n,i)=>n>old[i]+10),before);
-        console.log('PASS WebRTC packets across navigation',before,await lab.evaluate(()=>window.readAudio()));
+        const after=await samples(before);
+        console.log('PASS WebRTC packets across navigation',before,after);
         await lab.evaluate(()=>window.finishAudio());
         assert.equal(await frame.locator('#route-name').inputValue(),'Egypt mobile');
     }
