@@ -63,15 +63,30 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     });
     const shot=async name=>{
         await page.evaluate(()=>document.fonts.ready);
-        if(evidence)await page.screenshot({path:evidence+'/'+name+'-'+locale+'-'+theme+'.jpg',quality:84});
+        if(evidence){
+            await page.evaluate(()=>{
+                if(document.querySelector('#fixture-label'))return;
+                const badge=document.createElement('span');
+                badge.id='fixture-label';
+                badge.textContent='QA · SYNTHETIC / بيانات اصطناعية';
+                badge.style.cssText='position:fixed;bottom:4px;right:4px;z-index:9999;background:#173454;color:white;padding:4px';
+                document.body.append(badge);
+            });
+            await page.screenshot({path:evidence+'/'+name+'-'+locale+'-'+theme+'.jpg',quality:84,fullPage:true});
+        }
     };
     await page.goto('https://qa.test/pbx/v1/identities');
     const tab=i=>page.locator('[data-cid-tab="'+i+'"]').click();
     await page.locator('[data-cid]').waitFor();
-    assert.equal(await page.locator('[data-cid-tab]').count(),12);
+    assert.equal(await page.locator('[data-cid-tab]').count(),16);
     await shot('overview');
     await tab(9);
+    await page.locator('article details summary').first().click();
     await shot('diagnostics');
+    for(const [i,name] of [[12,'identity-diagnostics'],[13,'records-unavailable'],[14,'field-plan'],[15,'support']]){
+        await tab(i);
+        await shot(name);
+    }
     await tab(8);
     await shot('providers');
     await tab(3);
