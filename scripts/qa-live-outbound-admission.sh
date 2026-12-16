@@ -24,13 +24,17 @@ fixture approved
 
 peer() {
     local port=$1 media=$2 count=$3 scenario="$test_dir/endpoint-$1.xml"
+    local -a limit=(-m "$count")
+    # SIPp 3.7 server mode counts a new OPTIONS Call-ID towards -m.
+    # Keep this one UAS alive until all three INVITE dialogs complete.
+    if [[ $port == 5610 ]]; then limit=(); fi
     local -a endpoint_command=("${client[@]}" sipp)
     if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
         endpoint_command=("${client[@]}" sh -c 'echo "$$" > "$1"; shift; exec "$@"' sh "$test_dir/endpoint-$port.pid" sipp)
     fi
     sed "s|__TONE__|$test_dir/550.ulaw|" "$4" > "$scenario"
     "${endpoint_command[@]}" -aa -sf "$scenario" -i 127.0.0.1 -mi 127.0.0.1 -bind_local \
-        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 2*count + 1))" -trace_msg -message_file "$test_dir/peer-$port.messages" -m "$count" -t u1 -timeout 130 -nostdin \
+        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 2*count + 1))" -trace_msg -message_file "$test_dir/peer-$port.messages" "${limit[@]}" -t u1 -timeout 130 -nostdin \
         >"$test_dir/peer-$port.log" 2>&1 &
     pids+=("$!")
     for _ in {1..30}; do
@@ -106,31 +110,32 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-# Keep the FreeSWITCH gateway and policy unchanged. Give each SIPp dialog
-# a fresh UAS with its own RTP pair. Never reuse a listener before it exits.
-start_gateway_peer() {
-    local attempt listeners
-    for attempt in {1..30}; do
-        listeners=$("${client[@]}" ss -Hlun 'sport = :5610')
-        [[ -z "$listeners" ]] && break
-        sleep .1
-    done
-    [[ -z "$listeners" ]] || return 1
-    peer 5610 "$1" 1 scripts/qa-parking-endpoint.xml
-    gateway_peer=${pids[-1]}
-    kill -0 "$gateway_peer"
-}
+peer 5610 9780 3 scripts/qa-live-outbound-admission.xml
+final_peer=${pids[-1]}
+# Exercise a real OPTIONS transaction even on fast runners where Sofia's
+# periodic ping may arrive after the reset. Only the local synthetic UAS.
+if [[ -z ${QA_SIP_FS_CONTAINER:-} ]]; then
+    stage=health-probe
+    python3 - <<'PROBE'
+import socket
+import uuid
 
-finish_gateway_peer() {
-    wait "$gateway_peer"
-    local trace="$test_dir/peer-5610.messages"
-    # Refuse partial dialog logs and retransmitted INVITEs. No raw output.
-    awk '/^INVITE / {i++} /^ACK / {a++} /^BYE / {b++}
-        END {printf "Gateway dialog INVITE=%d ACK=%d BYE=%d\n",i,a,b; exit !(i==1 && a==1 && b==1)}' "$trace"
-    mv "$trace" "$test_dir/dialog-$1.messages"
-}
-
-start_gateway_peer 9780
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+    client.settimeout(3)
+    client.connect(('127.0.0.1', 5610))
+    port = client.getsockname()[1]
+    ref = uuid.uuid4().hex
+    headers = ['OPTIONS sip:lab@127.0.0.1:5610 SIP/2.0',
+               f'Via: SIP/2.0/UDP 127.0.0.1:{port};branch=z9hG4bK{ref}',
+               'From: <sip:health@localhost>;tag=lab', 'To: <sip:lab@localhost>',
+               'Call-ID: '+ref, 'CSeq: 1 OPTIONS', 'Max-Forwards: 1', 'Content-Length: 0', '', '']
+    client.send('\r\n'.join(headers).encode('ascii'))
+    reply = client.recv(4096).split(b'\r\n')
+    if not reply[0].startswith(b'SIP/2.0 200 ') or ('Call-ID: '+ref).encode('ascii') not in reply:
+        raise SystemExit('Unexpected lab OPTIONS response')
+    print('PASS isolated gateway answered OPTIONS before the three calls.')
+PROBE
+fi
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
 stage=destination
@@ -197,9 +202,6 @@ if [[ -n ${QA_CDR_INTERRUPTION_DIR:-} ]]; then
     wait_for test -f "$QA_CDR_INTERRUPTION_DIR/retry-and-replay-observed"
 fi
 wait_for fixture completed 1 "$selected"
-finish_gateway_peer normal
-stage=private-peer
-start_gateway_peer 9784
 [[ $(fs "uuid_getvar $foreign bridge_uuid") == "$foreign_gateway" ]]
 verify_media "$foreign" "$foreign_gateway" 'Other tenant after admitted-call CDR recovery'
 echo 'Spending was denied with a free slot. The admitted call settled once after CDR delivery resumed.'
@@ -236,10 +238,9 @@ verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$private_pid"
 wait_for fixture completed 2 "$caller"
-stage=private-peer-complete
-finish_gateway_peer private
-stage=reset-peer
-start_gateway_peer 9788
+# Retain the same listening peer, dialog log and isolated media range for
+# all three calls. No port handover, new registration or policy reset.
+kill -0 "$final_peer"
 stage=fresh-retry
 call a "$approved" 5782 9792 bridge
 retry_pid=$call_pid
@@ -252,7 +253,9 @@ for _ in {1..100}; do
 done
 if [[ ! -f "$test_dir/answered-5782" ]]; then
     if [[ -f "$test_dir/denied-5782" ]]; then echo 'Reset call denied with SIP 403.'; fi
-    printf 'Reset failed, reset peer INVITEs observed: %s\n' "$(grep -c '^INVITE ' "$test_dir/peer-5610.messages" || true)"
+    awk '/^OPTIONS / {o++} /^ACK / {a++} /^BYE / {b++}
+        END {printf "Reset diagnostic OPTIONS=%d ACK=%d BYE=%d\n",o,a,b}' "$test_dir/peer-5610.messages"
+    printf 'Reset failed, gateway INVITEs observed: %s\n' "$(grep -c '^INVITE ' "$test_dir/peer-5610.messages" || true)"
     grep -hEo 'SIP/2[.]0 [0-9]{3}' "$test_dir/caller-5782."{errors,log} 2>/dev/null | tail -1 || true
     exit 1
 fi
@@ -265,8 +268,21 @@ wait_for fixture completed 3 "$caller"
 stage=phone-history
 phone_fixture history
 stage=wire-identity
-finish_gateway_peer reset
-cat "$test_dir"/dialog-{normal,private,reset}.messages > "$test_dir/peer-5610.messages"
+# Graceful SIPp shutdown drains outstanding calls and returns its test result.
+if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
+    # shellcheck disable=SC2016
+    "${client[@]}" sh -ec '
+        pid=$(cat "$1.pid")
+        test "$(cat "/proc/$pid/comm")" = sipp
+        tr "\000" "\n" <"/proc/$pid/cmdline" | grep -Fxq "$1.xml"
+        kill -USR1 "$pid"
+    ' sh "$test_dir/endpoint-5610"
+else
+    kill -USR1 "$final_peer"
+fi
+wait "$final_peer"
+awk '/^OPTIONS / {o++} /^ACK / {a++} /^BYE / {b++}
+    END {printf "Gateway health OPTIONS=%d ACK=%d BYE=%d\n",o,a,b; exit !(a==3 && b==3)}' "$test_dir/peer-5610.messages"
 awk '
     /^INVITE / { active=1; n++; next }
     /^[[:space:]]*$/ { active=0 }
@@ -281,13 +297,19 @@ awk '
 # Publish only timestamp, endpoint direction, and observed start-line token.
 # Never print the raw request URI, headers, SDP, Call-ID or authentication.
 timeline=$(awk '
-    /^-+ [0-9]/ { stamp=$2 " " $3; dir="" }
+    /^-+ [0-9]/ { stamp=$2 " " $3; dir=""; token="" }
     /UDP message received/ { dir="FS>lab" }
     /UDP message sent/ { dir="lab>FS" }
     /^INVITE / { leg++ }
-    leg == 2 && count < 24 && dir && stamp ~ /^[0-9:. \/-]+$/ && length(stamp)<=36 &&
-      ($1 ~ /^(INVITE|ACK|BYE|CANCEL)$/ || ($1=="SIP/2.0" && $2 ~ /^[1-6][0-9][0-9]$/)) {
-        print "CID-LAB", stamp, dir, ($1=="SIP/2.0" ? $2 : $1); count++; dir=""
+    dir && ($1 ~ /^(INVITE|ACK|BYE|CANCEL)$/ || ($1=="SIP/2.0" && $2 ~ /^[1-6][0-9][0-9]$/)) {
+        token=($1=="SIP/2.0" ? $2 : $1)
+    }
+    leg==2 && token && tolower($1)=="call-id:" && NF==2 {
+        if (token=="INVITE" && dir=="FS>lab") dialog=$2
+        if (dialog && $2==dialog && count<24 && stamp ~ /^[0-9:. \/-]+$/ && length(stamp)<=36) {
+            print "CID-LAB", stamp, dir, token; count++
+        }
+        token=""; dir=""
     }
 ' "$test_dir/peer-5610.messages")
 if [[ $timeline == "CID-LAB "*" FS>lab INVITE"* ]]; then
@@ -295,6 +317,7 @@ if [[ $timeline == "CID-LAB "*" FS>lab INVITE"* ]]; then
     fixture ladder "$timeline" "$private_uuid"
 else
     echo "SIPp chronology unavailable on this capture format."
+    exit 1
 fi
 echo 'CLIR normal, private and reset identity verified on loopback.'
 [[ $(fs "uuid_kill $foreign NORMAL_CLEARING") == +OK* ]]
