@@ -82,7 +82,7 @@ final class Inspector
         return $query->orderByDesc('d.created_at')->orderByDesc('d.call_id')->simplePaginate(25,[
             'd.*','fee.amount as local_amount','fee.currency as local_currency','c.trunk_id as actual','c.ended_at','c.started_at','c.answered_at','c.duration_seconds','c.billable_seconds',
             'c.hangup_cause','c.caller_leg_media_packets','c.caller_leg_mos','c.rated','c.destination_number',
-            'g.provider','g.preset_key'])->appends($filter)->through(function ($row) use ($events,$lab) {
+            'g.provider','g.preset_key'])->appends($filter)->through(function ($row) use ($events,$lab,$tenant) {
                 $row->ladder = ($lab['uuid'] ?? null) === $row->call_id ? $lab['rows'] : [];
                 $at = strtotime($row->created_at);
                 $evidence = [];
@@ -93,6 +93,10 @@ final class Inspector
                 }
                 if ($row->ladder && isset($lab['verified'])) {
                     $evidence[] = ['call'=>$row->call_id,'source'=>'wire','state'=>'OUTBOUND_HEADER_VERIFIED','at'=>$lab['verified']];
+                }
+                $row->carrier = CarrierEvidence::projection($tenant,$row->call_id);
+                foreach ($row->carrier['events'] ?? [] as $external) {
+                    $evidence[] = ['call'=>$row->call_id]+$external;
                 }
                 $row->verification = CarrierDiagnostics::assess($row->call_id,$evidence);
                 $row->admitted_at = $at;

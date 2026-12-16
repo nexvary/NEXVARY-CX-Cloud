@@ -1,6 +1,7 @@
 export type Evidence = {
     call_id:string; gateway:string; destination?:string; privacy:boolean; admitted_at?:number;
     sip?:{code:number}; actual?:string; local_amount?:string; local_currency?:string;
+    carrier?:{status:string;differences:string[];cost?:string;currency?:string}|null;
     verification?:{events:{state:string;source:string;at:number}[];display:string};
 };
 
@@ -25,7 +26,7 @@ export function report(d:Evidence) {
 export function exportText(d:Evidence, format:'csv'|'json') {
     const data=report(d);
     if(format==='json') return JSON.stringify(data,null,2);
-    const quote=(s:string)=>'"'+(/^[\s\u0000-\u001f]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';
+    const quote=(s:string)=>'"'+(/^[\s\p{Cc}]*[=+@-]/u.test(s)?"'":'')+s.replaceAll('"','""')+'"';
     return [Object.keys(data),Object.values(data)].map(row=>row.map(quote).join(',')).join('\r\n');
 }
 

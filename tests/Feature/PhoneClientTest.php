@@ -536,6 +536,43 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     $this->getJson($endpoint)->assertJsonCount(0, 'calls');
 });
 
+it('returns the admission choice only to its current originating phone scope', function () {
+    $call = (string) Str::uuid();
+    $tenant = $this->tenant->id;
+    DB::table('call_records')->insert(['id'=>Str::uuid(),'uuid'=>$call,'tenant_id'=>$tenant,
+        'direction'=>'outbound','caller_id_number'=>'109','destination_number'=>'+12025550100',
+        'phone_origin'=>$this->a->phoneScope(),'phone_private'=>true,'started_at'=>now(),'ended_at'=>now()]);
+    DB::table('caller_identity_decisions')->insert(['tenant_id'=>$tenant,'call_id'=>$call,'line'=>$this->a->id,
+        'gateway'=>Str::uuid(),'route'=>Str::uuid(),'identity'=>Str::uuid(),'revision'=>1,'requested'=>'company',
+        'correlation'=>Str::random(32),'privacy'=>true,'created_at'=>now()]);
+    ($this->login)($this->a);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonPath('calls.0.privateRequested',true)
+        ->assertJsonPath('calls.0.choice','company')->assertJsonMissingPath('calls.0.gateway')
+        ->assertJsonMissingPath('calls.0.correlation');
+    $gateway = Trunk::create(['tenant_id'=>$tenant,'name'=>'Lab','provider'=>'telnyx','sip_host'=>'test.invalid',
+        'enabled'=>true,'caller_id_number'=>'+12025550100']);
+    DB::table('caller_identity_decisions')->where('call_id',$call)->update(['gateway'=>$gateway->id]);
+    DB::table('call_records')->where('uuid',$call)->update(['trunk_id'=>$gateway->id]);
+    $binding = ['ref'=>'first','line'=>$this->a->id,'connection'=>'lab','gateway'=>$gateway->id];
+    $record = $binding+['tenant'=>$tenant,'at'=>time(),'seconds'=>12,'currency'=>'USD','cost'=>'0.01',
+        'destinationHash'=>hash_hmac('sha256','12025550100',app('encrypter')->getKey())];
+    $display = ['ref'=>'first','tenant'=>$tenant,'call'=>$call,'source'=>'recipient','at'=>time(),'state'=>'DIFFERENT_NUMBER_DISPLAYED'];
+    $project = fn ($rows)=>\App\Services\Identity\CarrierEvidence::lab($tenant,$call,$binding,$rows,[$display]);
+    expect($project([])['status'])->toBe('PROVIDER_RECORD_PENDING')
+        ->and($project([$record,$record])['status'])->toBe('EXACT_MATCH');
+    $project([$record]);
+    $decision = \App\Services\Identity\Inspector::decisions($tenant,[])->first();
+    expect($decision->carrier['differences'])->toBe(['seconds'])
+        ->and($decision->verification['display'])->toBe('DIFFERENT_NUMBER_DISPLAYED')
+        ->and($decision->verification['rewrite'])->toBeFalse()
+        ->and(\App\Services\Identity\CarrierEvidence::projection($this->other->tenant_id,$call))->toBeNull()
+        ->and(DB::table('call_charges')->count())->toBe(0);
+    DB::table('caller_identity_decisions')->where('call_id',$call)->update(['line'=>$this->b->id]);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonMissingPath('calls.0.choice');
+    ($this->login)($this->b);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(0,'calls');
+});
+
 it('refuses pending, substituted, replayed and revoked identity choices before billing', function () {
     config(['nexvary.freeswitch.admission_url'=>'http://127.0.0.1',
         'nexvary.freeswitch.cdr_secret'=>Str::random(32), 'nexvary.freeswitch.admission_secret'=>Str::random(32)]);

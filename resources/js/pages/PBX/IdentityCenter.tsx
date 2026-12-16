@@ -158,10 +158,14 @@ export default function IdentityCenter(p:Props){
                 {tab===15?<SupportReport d={d} t={t}/>:<>
                 <b>{t('المطلوب ← المصرح به','Requested → authorized')} · {item(d.requested)} → {item(d.identity)}</b>
                 <p>{p.lines.find(l=>l.id===d.line)?.number??unknown} · {d.destination??unknown} · {gate(d.gateway)} · {d.provider??unknown}</p>
-                <p>{d.privacy?t('طلب الخصوصية مسموح بالسياسة','Privacy requested and allowed by policy'):t('اتصال عادي','Normal call')} · {t('العرض غير متحقق','Display unverified')}</p>
+                <p>{d.privacy?t('طلب الخصوصية مسموح بالسياسة','Privacy requested and allowed by policy'):t('اتصال عادي','Normal call')} · {d.carrier?<bdi>{report(d).display}</bdi>:t('العرض غير متحقق','Display unverified')}</p>
                 <p dir="ltr">UUID · {d.call_id} · ID · {d.correlation}</p>
                 {d.admitted_at&&<p dir="ltr">{report(d).utc} · {new Date(d.admitted_at*1000).toLocaleString(ar?'ar':'en')}</p>}
-                {tab===12?<Diagnostics d={d} t={t}/>:tab===13?<p>{t('لا يوجد ربط موثوق بسجل المزود. غياب الربط لا يعني عدم وجود مكالمة.','No trusted provider record binding. This does not imply no call.')} · PROVIDER_RECORD_UNAVAILABLE</p>:<>
+                {tab===12?<Diagnostics d={d} t={t}/>:tab===13?d.carrier?<section className="space-y-2">
+                    <strong>{t('بيانات مختبرية اصطناعية فقط','Synthetic laboratory data only')}</strong>
+                    <p dir="ltr">{d.carrier.status} · {d.carrier.cost??'—'} {d.carrier.currency}</p>
+                    <p>{t('فروق السجل','Record differences')} · {d.carrier.differences.join(', ')||'—'}</p>
+                </section>:<p>{t('لا يوجد ربط موثوق بسجل المزود. غياب الربط لا يعني عدم وجود مكالمة.','No trusted provider record binding. This does not imply no call.')} · PROVIDER_RECORD_UNAVAILABLE</p>:<>
                 <p>{t('القاعدة','Rule')} · {d.rule??'—'} · CDR · {d.ended_at?gate(d.actual??''):t('معلق','Pending')}</p>
                 <p>{t('بدء / رد / انتهاء','Start / answer / end')} · {d.started_at??'—'} / {d.answered_at??'—'} / {d.ended_at??'—'}</p>
                 <p>SIP · {d.sip?.code??unknown} · {d.hangup_cause??unknown} · {t('التسعير','Rating')} · {d.rated?t('تم','Rated'):unknown}</p>

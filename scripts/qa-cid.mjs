@@ -24,7 +24,12 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
           lines:[{id:'l',number:'109'}],paths:[{id:'r',trunk_id:'lab',name:'Egypt mobile',enabled:true}],gateways:[{...gateways[0],preset_key:'telnyx'}],
           pool:[{id:'n',number:'+12025550123',kind:'company',state:'pending',label:locale==='ar'?'رقم الاختبار':'Lab number',expires:1800000000,lines:['l'],routes:['r'],gateways:['lab']}],
           profiles:{Telnyx:{enabled:true,identity:'PAI'},Twilio:{identity:'owned-or-verified'},'VoIP.ms':{},Vonage:{},DIDWW:{},Bandwidth:{},Flowroute:{},Wavix:{},QuestBlue:{},Sinch:{},'Generic SIP':{}},
-          rules:[],audit:{current_page:1,data:[]},decisions:{current_page:1,data:[{line:'l',gateway:'lab',identity:'n',requested:'company',correlation:'lab-only',call_id:'lab-only',privacy:true,provider:'SIPp',destination:'••••000'}]}}],
+          rules:[],audit:{current_page:1,data:[]},decisions:{current_page:1,data:[{line:'l',gateway:'lab',identity:'n',requested:'company',correlation:'lab-only',call_id:'lab-only',privacy:true,provider:'SIPp',destination:'••••000',
+            admitted_at:1797292800,verification:{display:'DIFFERENT_NUMBER_DISPLAYED',events:[
+                {at:1797292800,source:'admission',state:'PRIVACY_REQUESTED'},{at:1797292800,source:'admission',state:'POLICY_APPROVED'},
+                {at:1797292810,source:'recipient',state:'DIFFERENT_NUMBER_DISPLAYED'}]},
+            carrier:{status:'EXACT_MATCH',cost:'0.01',currency:'USD',differences:['seconds']}},
+            {line:'l',gateway:'lab',identity:'n',requested:'company',correlation:'no-trace',call_id:'missing',privacy:true,provider:'SIPp'}]}}],
         '/dashboard':['Dashboard/Index',{organization_selected:true,stats:{extensions:1,trunks:1,calls_today:0,open_tickets:0,active_calls:0,available_trunks:1,unread_sms:0,today_call_minutes:0},pbx_health:{connected:true},trunks:[],services:{database:true,redis:true,freeswitch:true}}],
         '/pbx/sip-center':['PBX/SipCenter',{organization:org.name,lines:[{id:'l',number:'1001'}],admission:false,organizationId:org.id,checks:{endpoint:true,credential:true,cdr:true,mod_lua:true,mod_curl:true,mod_xml_cdr:true,callback:false},gateways}],
         '/pbx/outbound-routes/create':['PBX/Routes/Form',{type:'outbound',canScope:true,trunks:[{...gateways[0],sip_host:'127.0.0.1'}]}],
@@ -83,7 +88,7 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     await tab(9);
     await page.locator('article details summary').first().click();
     await shot('diagnostics');
-    for(const [i,name] of [[12,'identity-diagnostics'],[13,'records-unavailable'],[14,'field-plan'],[15,'support']]){
+    for(const [i,name] of [[12,'identity-diagnostics'],[13,'carrier-records'],[14,'field-plan'],[15,'support']]){
         await tab(i);
         await shot(name);
     }
