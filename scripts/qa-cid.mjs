@@ -34,6 +34,12 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
         '/pbx/sip-center':['PBX/SipCenter',{organization:org.name,lines:[{id:'l',number:'1001'}],admission:false,organizationId:org.id,checks:{endpoint:true,credential:true,cdr:true,mod_lua:true,mod_curl:true,mod_xml_cdr:true,callback:false},gateways}],
         '/pbx/outbound-routes/create':['PBX/Routes/Form',{type:'outbound',canScope:true,trunks:[{...gateways[0],sip_host:'127.0.0.1'}]}],
     };
+    // Replay only the five sanitized CID-B messages from GitHub job 152970353031.
+    // Keep the capture separate from the synthetic recipient and carrier fixtures.
+    pages['/pbx/v1/identities'][1].decisions.data.push({
+        call_id:'CID-B replay',provider:'SIPp',gateway:'lab',line:'l',identity:'n',requested:'company',
+        correlation:'job-152970353031',privacy:true,ladder:[{"time":"2026-12-15 22:38:21.973376","out":true,"message":"INVITE"},{"time":"2026-12-15 22:38:21.973485","out":false,"message":"200"},{"time":"2026-12-15 22:38:21.973878","out":true,"message":"ACK"},{"time":"2026-12-15 22:38:24.634754","out":true,"message":"BYE"},{"time":"2026-12-15 22:38:24.634807","out":false,"message":"200"}]
+    });
     await page.route('**/*',async route=>{
         const url=new URL(route.request().url());
         if(url.origin!=='https://qa.test')return route.abort();
@@ -87,6 +93,8 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     await shot('overview');
     await tab(9);
     await page.locator('article details summary').first().click();
+    await page.locator('article').last().locator('details summary').last().click();
+    assert.equal(await page.locator('article table tbody tr').count(),5);
     await shot('diagnostics');
     for(const [i,name] of [[12,'identity-diagnostics'],[13,'carrier-records'],[14,'field-plan'],[15,'support']]){
         await tab(i);

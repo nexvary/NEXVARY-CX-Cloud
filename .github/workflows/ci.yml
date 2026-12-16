@@ -54,6 +54,19 @@ jobs:
           QA_CHROMIUM_PATH="$(command -v google-chrome)" node scripts/qa-invoice-print.mjs
           QA_CHROMIUM_PATH="$(command -v google-chrome)" node --experimental-strip-types scripts/qa-call-quality.mjs
 
+      - name: Check caller identity evidence and render isolated scenarios
+        run: |
+          node --experimental-strip-types scripts/qa-carrier-evidence.mjs
+          QA_CHROMIUM_PATH="$(command -v google-chrome)" QA_SCREENSHOTS="$RUNNER_TEMP/cid-ui" node scripts/qa-cid.mjs
+
+      - name: Retain synthetic identity diagnostics screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: cid-ui
+          path: ${{ runner.temp }}/cid-ui/*.jpg
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
