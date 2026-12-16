@@ -139,9 +139,17 @@ export default function IdentityCenter(p:Props){
                 <strong>{name}</strong><span>{profile.identity??profile.display??unknown}</span>
                 <span>{profile.enabled?t('اختيار مقيّد','Restricted selection'):t('الاختيار معطّل','Selection disabled')}</span>
                 <p className="w-full text-sm">{name==='Telnyx'?t('المخزون والملكية · تحقق برمجي محدود. اختيار الهوية وطلب الخصوصية · مختبر فقط. قراءة السجلات · فحص وصول. التكاليف وأثر SIP للحساب · غير متحقق.','Inventory and ownership · limited implementation. Selection and privacy request · lab only. CDR · read probe. Account cost and SIP trace · unknown.'):t('القدرات غير مؤهلة','Capabilities unqualified')}</p>
+                <details className="w-full"><summary>{t('حالة كل قدرة','Capability status')}</summary>
+                    <dl className="grid gap-2 sm:grid-cols-3">{[
+                        [t('قراءة الأرقام','Inventory'),'IMPLEMENTED'],[t('تأكيد الملكية','Ownership check'),'IMPLEMENTED'],
+                        [t('اختيار الهوية','Selection'),'LAB_VERIFIED'],[t('طلب الخصوصية','Privacy request'),'LAB_VERIFIED'],
+                        [t('فحص قراءة السجلات','CDR read probe'),'IMPLEMENTED'],[t('أثر SIP بالبوابة','Portal SIP trace'),'DOCUMENTED'],
+                        [t('التكلفة الفعلية','Account cost'),'UNKNOWN'],[t('الدول المؤهلة ميدانيًا','Field-qualified countries'),'UNKNOWN']
+                    ].map(([cap,status])=><div key={cap}><dt>{cap}</dt><dd><bdi>{name==='Telnyx'?status:'UNKNOWN'}</bdi></dd></div>)}</dl>
+                </details>
                 <p>{name==='Telnyx'?'Docs 2026-12-16 · SIPp 2026-12-15 · EG mobile · ':''}FIELD · UNKNOWN</p></div>)}
         </section>}
-        {tab===14&&<FieldPlan t={t}/>}
+        {tab===14&&<FieldPlan key={p.organization} t={t} identities={p.pool.filter(x=>x.private&&x.state==='active')}/>}
         {[9,12,13,15].includes(tab)&&<section className="space-y-3">
             <h3 className="font-bold">{t('مركز تحليل وتشخيص اتصالات SIP','NEXVARY SIP Inspector V2')}</h3>
             <p>{p.name} · {t('القرارات المقبولة. العرض لدى المستقبل غير متحقق.','Admitted decisions. Recipient presentation unverified.')}</p>

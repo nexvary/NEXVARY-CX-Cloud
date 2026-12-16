@@ -45,7 +45,8 @@ export function Diagnostics({d,t}:{d:Evidence;t:Translate}){
     </section>;
 }
 
-export function FieldPlan({t}:{t:Translate}){
+export function FieldPlan({t,identities}:{t:Translate;identities:{id:string;label:string}[]}){
+    const [unexpected,stop]=useState(false);
     const [values,edit]=useState<string[]>(Array(7).fill(''));
     const estimate=ceiling(values);
     const labels=[t('عدد المكالمات','Calls'),t('مدة الواحدة بالثواني','Seconds per call'),t('الحد الأدنى','Minimum seconds'),
@@ -55,6 +56,25 @@ export function FieldPlan({t}:{t:Translate}){
         <p>{t('تأكد من الشبكة من المستقبِل ومن موافقته على الوجهة. استخدم هوية معتمدة فقط وتوقف عند أي نتيجة غير متوقعة.','Confirm network and consent with the recipient. Use an approved identity and stop on any unexpected result.')}</p>
         <div className="grid gap-2 sm:grid-cols-2">{['Vodafone Egypt','Orange Egypt','e& Egypt','WE Egypt'].map(n=>
             <div className="border-b py-2" key={n}><bdi>{n}</bdi><p>{t('عادي، خاص، بديل اختياري، عادي مجددًا · بانتظار الموافقة','Normal, private, optional alternate, normal again · pending approval')}</p></div>)}</div>
+        <div className="grid gap-2 sm:grid-cols-2">
+            <label>{t('الشبكة بتأكيد المستقبِل','Network confirmed by recipient')}
+                <select className="nx-input w-full" defaultValue=""><option value="">—</option>
+                    {['Vodafone Egypt','Orange Egypt','e& Egypt','WE Egypt'].map(n=><option key={n}>{n}</option>)}</select></label>
+            <label>{t('هوية نشطة تسمح بطلب الخصوصية','Active identity allowing private requests')}
+                <select className="nx-input w-full" defaultValue=""><option value="">—</option>
+                    {identities.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</select></label>
+            <label>{t('مرجع موافقة الوجهة دون الرقم','Destination consent reference without number')}
+                <input className="nx-input w-full" autoComplete="off" maxLength={32}/></label>
+            <label>{t('نتيجة شاشة المستقبِل','Recipient display')}
+                <select className="nx-input w-full" defaultValue="" onChange={e=>{if(e.target.value==='unexpected')stop(true)}}>
+                    <option value="">—</option>
+                    <option>{t('خاص','Private')}</option><option>{t('مجهول','Anonymous')}</option>
+                    <option>{t('الرقم الأصلي في الاختبار العادي','Original on normal call')}</option>
+                    <option value="unexpected">{t('عرض غير متوقع أو رقم مختلف','Unexpected display or different number')}</option>
+                </select></label>
+        </div>
+        {unexpected&&<p role="alert" className="font-bold text-red-600">{t('توقف عن الاختبار وراجع الأدلة قبل أي محاولة أخرى.','Stop testing and review evidence before another attempt.')}</p>}
+        <p>{t('مسودة محلية مؤقتة. لا يتم حفظ البيانات أو اعتماد الاتصال.','Temporary local worksheet. No data saved or call authorized.')}</p>
         <p>{t('راجع تعرفة الحساب. أدخل المبالغ بأجزاء المليون من عملة واحدة. الحساب يفترض التقريب بعد الحد الأدنى.','Check the account tariff. Enter money in millionths of one currency. Rounding follows the minimum.')}</p>
         <div className="grid gap-2 sm:grid-cols-4">{labels.map((label,i)=><label key={label}>{label}
             <input className="nx-input w-full" dir="ltr" inputMode="numeric" maxLength={9} value={values[i]}
