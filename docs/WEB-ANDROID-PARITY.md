@@ -37,3 +37,7 @@ Both clients review a selected identity through PhoneController. Web supplies ad
 ## CX13-CID-B qualification follow-up
 
 Web administration includes permanent number withdrawal and the SIP Inspector. Android has scoped suspension and a [privacy selector](engineering/cid-evidence/privacy-selector.png). Debug only, package identity and signing unchanged.
+
+## CX13-CID-C · 2026-12-16
+
+Phone history can show originating policy and choice category. The UI does not expose administrator-only carrier records to extensions. Debug JVM and synthetic emulator checks passed. In-place upgrade remains pending. [Handover](engineering/CX13-CID-C-HANDOVER.md).

@@ -52,3 +52,7 @@ Keep Phase 12 gates open. Track queue and country context, field CLIR evidence, 
 ## CX13-CID-B qualification follow-up
 
 Track the remaining [B gates](CALLER-IDENTITY-CX13-CID-B.md), especially multi-session races, transfer and callback authority, provider CDRs, field consent and active-call deployment recovery.
+
+## CX13-CID-C · 2026-12-16
+
+[CID-C](CX13-CID-C-HANDOVER.md) leaves dedicated account validation, external custody, live leg mapping, active-call recovery and phone qualification open.

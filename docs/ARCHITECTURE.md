@@ -167,3 +167,7 @@ The identity registry binds encrypted tenant revisions to reviewed outbound choi
 ## CX13-CID-B qualification follow-up
 
 Web review now verifies the persisted login at admission. Caller identity remains inside the existing hold and settlement path. See [CID-B](engineering/CALLER-IDENTITY-CX13-CID-B.md).
+
+## CX13-CID-C · 2026-12-16
+
+[Carrier diagnostics](engineering/CARRIER-RECORD-CORRELATION.md) are read-only with respect to settlement. The provider permission probe is isolated from the tenant UI. External display and SIP status have independent provenance.

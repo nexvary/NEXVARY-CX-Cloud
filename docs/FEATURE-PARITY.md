@@ -137,3 +137,7 @@ CID-001 through CID-015 cover outbound identity selection, scoped approval, priv
 ## CX13-CID-B qualification follow-up
 
 CID-B01 through B13 extend the original CID rows. Restricted carrier coverage and lab diagnostics remain separate from field qualification. [Register](engineering/CALLER-IDENTITY-CX13-CID-B.md).
+
+## CX13-CID-C · 2026-12-16
+
+Admin SIP diagnostics and support exports | Web implemented | Android exposes only the authorized origin decision | [Qualification](engineering/CX13-CID-C-ACCEPTANCE.md) | Public network display unqualified.

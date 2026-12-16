@@ -1,0 +1,5 @@
+# Matching and accounting
+
+Inspector joins decision to CDR by tenant and UUID, then charge by call and same-tenant account. CarrierEvidence lab also binds line and actual gateway. Use a server-attested connection, normalized keyed destination digest, UTC time within five seconds and independently associated provider reference for EXACT_MATCH. A shared outbound SIP identifier without that reference gives STRONG_MATCH only. No time-only match or assumption of equal A and B Call-IDs. Collisions, inconsistent duplicates, late and missing records have distinct states.
+
+Only exact synthetic matches may project cost or external events. A repeat replaces a five-minute summary. No raw rows or account identifiers enter the response. Duration differences require review of minimums and increments. Compare decimals only in the same currency. Retail and wholesale can legitimately differ. No ledger mutation, FX conversion or adjustment. Real A/B attribution, trusted provider schema, account binding and durable reconciliation are open.
