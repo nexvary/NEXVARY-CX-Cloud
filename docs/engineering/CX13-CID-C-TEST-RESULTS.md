@@ -18,3 +18,9 @@ CI exercises TypeScript, ESLint, localization, build, PHP tests, security audit,
 [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49726077283/job/153180793615) completed testDebugUnitTest and debug assemblies, then ran two tests on an API 35 x86_64 emulator. HistoryList verifies normal internal and private external redial, missed filtering and the server decision label. ExtensionsScreenTest exercises a simulated paired line with synthetic services. No live registration, signed APK or in-place update. [Device artifact](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49726077283/artifacts/16965992513).
 
 [Web and server checks](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49726077082) passed with additional worksheet fields and per-provider details. [Rendering artifact](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49726077082/artifacts/16965314336). All artifacts are synthetic. Screenshots document rendered state, not international calling behavior.
+
+## SIPp reset investigation
+
+In [the e262a33 job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49725481939/job/153178853976) the private call had bidirectional RTP but the subsequent normal call did not signal answer. Seven INVITE start lines were counted across the listener. That count alone cannot distinguish new dialogs from retransmission. Two later jobs also failed the same admission step. Earlier successful jobs cannot certify the final tree.
+
+The revised fixture waits for each SIPp process to exit, validates one INVITE, ACK and BYE per dialog, checks UDP port release, uses independent RTP pairs on the same gateway and evaluates the concatenated sanitized assertions. No per-call retry, route edit, switch reset or policy relaxation. Local shell syntax, three synthetic complete dialogs and rejection of missing BYE were checked. Use PR #12 for the final Docker result.

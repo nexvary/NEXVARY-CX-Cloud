@@ -106,8 +106,31 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-peer 5610 9780 3 scripts/qa-parking-endpoint.xml
-final_peer=${pids[-1]}
+# Keep the FreeSWITCH gateway and policy unchanged. Give each SIPp dialog
+# a fresh UAS with its own RTP pair. Never reuse a listener before it exits.
+start_gateway_peer() {
+    local attempt listeners
+    for attempt in {1..30}; do
+        listeners=$("${client[@]}" ss -Hlun 'sport = :5610')
+        [[ -z "$listeners" ]] && break
+        sleep .1
+    done
+    [[ -z "$listeners" ]] || return 1
+    peer 5610 "$1" 1 scripts/qa-parking-endpoint.xml
+    gateway_peer=${pids[-1]}
+    kill -0 "$gateway_peer"
+}
+
+finish_gateway_peer() {
+    wait "$gateway_peer"
+    local trace="$test_dir/peer-5610.messages"
+    # Refuse partial dialog logs and retransmitted INVITEs. No raw output.
+    awk '/^INVITE / {i++} /^ACK / {a++} /^BYE / {b++}
+        END {printf "Gateway dialog INVITE=%d ACK=%d BYE=%d\n",i,a,b; exit !(i==1 && a==1 && b==1)}' "$trace"
+    mv "$trace" "$test_dir/dialog-$1.messages"
+}
+
+start_gateway_peer 9780
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
 stage=destination
@@ -174,6 +197,9 @@ if [[ -n ${QA_CDR_INTERRUPTION_DIR:-} ]]; then
     wait_for test -f "$QA_CDR_INTERRUPTION_DIR/retry-and-replay-observed"
 fi
 wait_for fixture completed 1 "$selected"
+finish_gateway_peer normal
+stage=private-peer
+start_gateway_peer 9784
 [[ $(fs "uuid_getvar $foreign bridge_uuid") == "$foreign_gateway" ]]
 verify_media "$foreign" "$foreign_gateway" 'Other tenant after admitted-call CDR recovery'
 echo 'Spending was denied with a free slot. The admitted call settled once after CDR delivery resumed.'
@@ -210,9 +236,10 @@ verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$private_pid"
 wait_for fixture completed 2 "$caller"
-# Retain the same listening peer, dialog log and isolated media range for
-# all three calls. No port handover, new registration or policy reset.
-kill -0 "$final_peer"
+stage=private-peer-complete
+finish_gateway_peer private
+stage=reset-peer
+start_gateway_peer 9788
 stage=fresh-retry
 call a "$approved" 5782 9792 bridge
 retry_pid=$call_pid
@@ -225,7 +252,7 @@ for _ in {1..100}; do
 done
 if [[ ! -f "$test_dir/answered-5782" ]]; then
     if [[ -f "$test_dir/denied-5782" ]]; then echo 'Reset call denied with SIP 403.'; fi
-    printf 'Reset failed, gateway INVITEs observed: %s\n' "$(grep -c '^INVITE ' "$test_dir/peer-5610.messages" || true)"
+    printf 'Reset failed, reset peer INVITEs observed: %s\n' "$(grep -c '^INVITE ' "$test_dir/peer-5610.messages" || true)"
     grep -hEo 'SIP/2[.]0 [0-9]{3}' "$test_dir/caller-5782."{errors,log} 2>/dev/null | tail -1 || true
     exit 1
 fi
@@ -238,7 +265,8 @@ wait_for fixture completed 3 "$caller"
 stage=phone-history
 phone_fixture history
 stage=wire-identity
-wait "$final_peer"
+finish_gateway_peer reset
+cat "$test_dir"/dialog-{normal,private,reset}.messages > "$test_dir/peer-5610.messages"
 awk '
     /^INVITE / { active=1; n++; next }
     /^[[:space:]]*$/ { active=0 }
