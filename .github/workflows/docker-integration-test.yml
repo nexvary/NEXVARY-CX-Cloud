@@ -841,7 +841,19 @@ jobs:
       - name: Test — Outbound call admission and spending reservations
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         timeout-minutes: 4
-        run: bash scripts/qa-run-outbound-admission-ci.sh
+        id: cid-admission
+        run: |
+          set -o pipefail
+          bash scripts/qa-run-outbound-admission-ci.sh 2>&1 | tee >(grep -E '^(PASS isolated gateway answered OPTIONS before the three calls\.|Gateway health OPTIONS=[0-9]+ ACK=[0-9]+ BYE=[0-9]+|INVITEs=[0-9]+ PAI=[0-9/]+ privacy=[0-9/]+ forbidden=[0-9]+|CID-LAB [0-9:./ -]+ (FS>lab|lab>FS) (INVITE|ACK|BYE|CANCEL|[1-6][0-9]{2})|Reset diagnostic OPTIONS=[0-9]+ ACK=[0-9]+ BYE=[0-9]+|Outbound admission failed during [a-z-]+ at line [0-9]+\.|SIP/2\.0 [1-6][0-9]{2}|CLIR normal, private and reset identity verified on loopback\.)$' > "$RUNNER_TEMP/cid-admission.txt")
+
+      - name: Preserve sanitized admission checks
+        if: ${{ !cancelled() && (steps.cid-admission.outcome == 'success' || steps.cid-admission.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cid-admission
+          path: ${{ runner.temp }}/cid-admission.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Test — Inbound DID to queue, consultation and CDR
         id: live-inbound-journey

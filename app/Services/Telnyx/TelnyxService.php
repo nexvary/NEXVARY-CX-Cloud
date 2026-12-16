@@ -76,6 +76,27 @@ class TelnyxService
         return $response->json('data', []);
     }
 
+    /** Exact inventory record only. Ownership does not confer a voice route permission. */
+    public function inventoryNumber(string $id): ?string
+    {
+        if (!preg_match('/^[0-9]{1,24}$/D', $id)) {
+            return null;
+        }
+        try {
+            $response = Http::withToken($this->apiKey)->withoutRedirecting()->acceptJson()
+                ->connectTimeout(3)->timeout(8)->get(self::API_BASE.'/phone_numbers/'.$id);
+            $record = $response->json('data');
+            if ($response->ok() && is_array($record) && ($record['id'] ?? null) === $id
+                && ($record['status'] ?? null) === 'active' && \App\Services\Identity\Selector::number($record['phone_number'] ?? null)) {
+                return $record['phone_number'];
+            }
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            return null;
+        }
+
+        return null;
+    }
+
     public function getPhoneNumbers(): array
     {
         $response = $this->get('/phone_numbers', [
@@ -192,5 +213,21 @@ class TelnyxService
             ->withHeaders($headers)
             ->timeout(15)
             ->post(self::API_BASE . $path, $data);
+    }
+
+    final protected function readOnly(string $path,array $query): array
+    {
+        if (!preg_match('~\A/(?:credential_connections/[0-9]{1,24}|detail_records)\z~',$path)) {
+            return ['status'=>'SCOPE_REQUIRED'];
+        }
+        $response = Http::withToken($this->apiKey)->withoutRedirecting()->acceptJson()
+            ->connectTimeout(2)->timeout(5)->get(self::API_BASE.$path,$query);
+        return match ($response->status()) {
+            200 => is_array($response->json()) ? array_intersect_key($response->json(),['data'=>1,'meta'=>1]) : ['status'=>'INVALID_RESPONSE'],
+            401 => ['status'=>'UNAUTHENTICATED'],
+            403 => ['status'=>'READ_DENIED'],
+            429 => ['status'=>'RATE_LIMITED'],
+            default => ['status'=>'PROVIDER_RECORD_UNAVAILABLE'],
+        };
     }
 }

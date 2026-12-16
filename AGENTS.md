@@ -87,3 +87,17 @@ for signed release admission, encrypted recovery exports and interrupted switche
 ## Product evolution
 
 Follow the [product vision](docs/PRODUCT-VISION.md) and [ordered delivery phases](docs/PRODUCT-ROADMAP.md). Extend existing services and the paired Android app. Preserve the release scope, requirement IDs, original verification criteria and security controls. Keep OTP Center deferred. Never import private repository contents, history, credentials or customer configuration into this public repository. Work from the current authorized release branch for the integrated release. Verify remote ancestry and CI after each normal push.
+
+
+## CX13-CID development record (2026-12-15)
+
+Handoff for the separate owner-approved development track from 6338784 on feature/cx13-caller-identity-center into feature/cx-update-14, Draft PR #12. See [the independent acceptance matrix](docs/engineering/CALLER-IDENTITY-ACCEPTANCE.md) and [test results](docs/engineering/CALLER-IDENTITY-TEST-RESULTS.md). Phase 12 and production gates remain open.
+
+
+## CX13-CID-B qualification follow-up
+
+Draft PR #12 continues on the owner-approved CID branch from b9a5999. [Scope and evidence](docs/engineering/CALLER-IDENTITY-CX13-CID-B.md). No release, merge, live work or external carrier calls. Check PR #12 and its head explicitly because the Phase 12 helper targets PR #11.
+
+## CX13-CID-C · 2026-12-16
+
+Draft PR #12 stays on feature/cx13-caller-identity-center. Check [CID-C](docs/engineering/CX13-CID-C-HANDOVER.md), exact GitHub head and both event types. No field work, deployment, official signing, version changes or merge. Keep production gates open.

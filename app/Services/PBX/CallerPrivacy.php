@@ -21,7 +21,15 @@ final class CallerPrivacy
             !$gateway->enabled || !$route->enabled || !$line->enabled || !$route->allowsLineRole($line)) {
             return ['error' => 'line_denied'];
         }
+        $revoked = \App\Services\Identity\Registry::read($tenant->id)['revoked'] ?? [];
+        // A legacy path without an attested CLI cannot prove which number will leave.
+        if ($revoked && (!$policy || in_array($gateway->caller_id_number, $revoked, true))) {
+            return ['error'=>'identity_conflict'];
+        }
         if (!$policy) {
+            if (!\App\Services\Identity\Review::permitsGatewayDefault($tenant->id,$line,$private)) {
+                return ['error'=>'privacy_denied'];
+            }
             return $private ? ['error' => 'privacy_unsupported'] : [];
         }
         if (PbxMode::fusionPbx() || !isset($tenant->settings[OutboundAdmission::POLICY])

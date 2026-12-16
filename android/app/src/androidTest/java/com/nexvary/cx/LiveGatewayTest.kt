@@ -36,6 +36,8 @@ class LiveGatewayTest {
 
         // Resume live Retrofit responses on the main looper before publishing Compose snapshots.
         val uiApi = object : GatewayApiService {
+            override suspend fun identityRegister() = error("unexpected identity read")
+            override suspend fun suspendIdentity(change:com.nexvary.cx.data.IdentitySuspension) = error("unexpected identity write")
             override suspend fun gateways(page: Int) =
                 withContext(Dispatchers.Main.immediate) { api.gateways(page) }
 

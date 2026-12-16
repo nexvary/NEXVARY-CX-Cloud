@@ -1,6 +1,6 @@
 package com.nexvary.cx.sip
 
-data class ReviewedLine(val extension: String, val realm: String, val previewId: String?, val privateRoute: String? = null) {
+data class ReviewedLine(val extension: String, val realm: String, val previewId: String?, val privateRoute: String? = null, val selection: String? = null) {
     fun matches(username: String?, domain: String?) =
         extension.isNotBlank() && extension == username && realm.isNotBlank() && realm.equals(domain, ignoreCase = true)
 

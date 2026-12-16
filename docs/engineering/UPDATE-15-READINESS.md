@@ -1,0 +1,5 @@
+# Update 15 candidate plan
+
+The internal build on the branch is 1.0.14 (16). Reserve 1.0.15 (17) only if all distribution records still show no higher code. Keep com.nexvary.cx.internal, original signing identities, current pairing store, SIP routes, locks and admission defaults. No version change, signing or release in CID-C.
+
+Changes under review include admin diagnostics, protected history fields, carrier read probe, synthetic matching, export and budget calculation. Require complete [acceptance](CX13-CID-C-ACCEPTANCE.md), independent account authorization, carrier evidence, reversal testing and owner approval. Build with locked dependencies in a clean approved runner. Verify publisher signature and hashes offline, then ensure Update 14 recognizes the intended Development manifest and rejects tampering. Verify APK certificate against the previous distribution and perform an in-place install on a preserved emulator snapshot. Compare pairing, contacts, sessions and configuration. Keep Development closed until approved.

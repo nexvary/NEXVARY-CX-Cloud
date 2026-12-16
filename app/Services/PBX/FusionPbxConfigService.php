@@ -793,7 +793,7 @@ XML;
             array_unshift($extensions, <<<'XML'
   <extension name="nexvary-private-outbound-requires-admission">
     <condition field="destination_number" expression="^\+?[1-9][0-9]{6,14}$"/>
-    <condition field="${sip_h_X-Nexvary-Privacy}:${sip_h_Privacy}:${sip_privacy}" expression="(?i)(^id:|:id(:|$))">
+    <condition field="${sip_h_X-Nexvary-Selection}:${sip_h_X-Nexvary-Privacy}:${sip_h_Privacy}:${sip_privacy}" expression="(?i)(^[^:]+:|:id(:|$))">
       <action application="respond" data="403 Privacy unavailable"/>
       <action application="hangup" data="CALL_REJECTED"/>
     </condition>

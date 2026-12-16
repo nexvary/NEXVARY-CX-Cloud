@@ -2,6 +2,9 @@ package com.nexvary.cx
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -46,6 +49,7 @@ class ExtensionsScreenTest {
         val previews = mutableListOf<com.nexvary.cx.phone.Target>()
         val invites = mutableListOf<Pair<String, ReviewedLine?>>()
         val api = object : PhoneApi {
+            override suspend fun identities(auth: String) = com.nexvary.cx.phone.IdentityOptions(listOf(IdentityOption("synthetic","Lab","+12025550123","company")), "optional", false)
             override suspend fun calls(auth: String, page: Int) = com.nexvary.cx.phone.CallPage(emptyList(), false)
             override suspend fun login(login: Login): Grant {
                 check(login.number in setOf("109", "110"))
@@ -106,6 +110,20 @@ class ExtensionsScreenTest {
             compose.runOnIdle { assertEquals(6091, configuredPort) }
             compose.onNodeWithText("Calls").performClick()
             compose.onNodeWithText("History").assertIsDisplayed()
+            compose.onNodeWithText("Caller ID · Gateway setting").performClick()
+            compose.onNodeWithText("Company").performClick()
+            compose.onNodeWithText("Caller ID · Company").assertIsDisplayed()
+            java.io.File(ctx.cacheDir,"identity-picker.png").outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+            compose.onNodeWithTag("privacy-choice").performScrollTo().performClick()
+            compose.onNodeWithTag("privacy-status").performScrollTo().assertIsDisplayed()
+            java.io.File(ctx.cacheDir,"privacy-selector.png").outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+            compose.onNodeWithTag("privacy-choice").performScrollTo().performClick()
+            compose.onNodeWithText("Caller ID · Company").performClick()
+            compose.onNodeWithText("Gateway setting").performClick()
             compose.onNodeWithText("Contacts").performClick()
             compose.onNodeWithText("Reception").assertIsDisplayed()
             compose.onNodeWithText("Keypad").performClick()

@@ -42,3 +42,17 @@ Work in order and use prior evidence before reopening a checkpoint. Each batch n
 | M21 | Release acceptance | The pinned installer archive built and passed verification on GitHub. The Android release dependency inventory passed a Gradle fixture. Verify the hosted Android runtime graph. Native library inventories, full system acceptance and approval remain open. |
 
 External provider, physical device and release acceptance require their applicable evidence and authorization. Keep [PR #10](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/10) open, draft and unmerged.
+
+
+## CX13-CID development record (2026-12-15)
+
+Keep Phase 12 gates open. Track queue and country context, field CLIR evidence, managed regression, browser session revocation, active-call rollback, wholesale reconciliation and trusted SIP events under [CID acceptance](CALLER-IDENTITY-ACCEPTANCE.md). No approval for external calls.
+
+
+## CX13-CID-B qualification follow-up
+
+Track the remaining [B gates](CALLER-IDENTITY-CX13-CID-B.md), especially multi-session races, transfer and callback authority, provider CDRs, field consent and active-call deployment recovery.
+
+## CX13-CID-C · 2026-12-16
+
+[CID-C](CX13-CID-C-HANDOVER.md) leaves dedicated account validation, external custody, live leg mapping, active-call recovery and phone qualification open.

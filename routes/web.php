@@ -75,6 +75,10 @@ Route::middleware(['installed'])->group(function () {
 // ── Authenticated application ─────────────────────────────────────────────
 Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
 
+    Route::get('/rtc/v1/identities', [\App\Http\Controllers\API\PhoneController::class, 'browserOptions'])
+        ->middleware([RequireLocalPbx::class, 'throttle:30,1,cid-options:']);
+    Route::post('/rtc/v1/identity-review', [\App\Http\Controllers\API\PhoneController::class, 'browserReview'])
+        ->middleware([RequireLocalPbx::class, 'throttle:30,1,cid-browser:']);
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
     Route::patch('/profile', [ProfileController::class, 'update'])->middleware('throttle:12,1,profile:')->name('profile.update');
     Route::patch('/profile/password', [ProfileController::class, 'changePassword'])
@@ -124,6 +128,13 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
     });
 
     Route::middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
+        Route::prefix('pbx/v1/identities')->controller(\App\Http\Controllers\PBX\IdentityController::class)
+            ->middleware('throttle:30,1,cid-admin:')->group(function () {
+                Route::get('/', 'index')->name('cid.index');
+                Route::post('/', 'change')->middleware('throttle:6,1,cid-change:')->name('cid.change');
+                Route::post('/simulate', 'simulate')->name('cid.simulate');
+                Route::post('/history', 'history')->middleware('throttle:10,1,cid-history:')->name('cid.history');
+            });
         Route::get('/pbx/sip-center', [\App\Http\Controllers\PBX\SipCenterController::class, 'index'])->name('pbx.sip-center');
         Route::patch('/pbx/sip-center/{trunk}/policy', [\App\Http\Controllers\PBX\SipCenterController::class, 'policy'])->name('pbx.sip-policy');
         Route::post('/pbx/sip-center/admission', [\App\Http\Controllers\Admin\OutboundPolicyController::class, 'activate'])

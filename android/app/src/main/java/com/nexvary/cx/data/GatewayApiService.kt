@@ -55,7 +55,18 @@ data class GatewaySettings(
 @Serializable
 data class GatewayStatus(val status: String, @SerialName("esl_killgw") val removed: Boolean? = null)
 
+@Serializable class IdentitySummary(val id:String,val label:String,val number:String,val state:String)
+@Serializable class IdentityRegister(val organization:String,val revision:Int,val items:List<IdentitySummary>)
+@Serializable class IdentitySuspension(val organization:String,val revision:Int,val id:String,val operation:String,
+    val code:String,@SerialName("current_password") val password:String,val action:String,val confirmed:Boolean)
+
 interface GatewayApiService {
+    @GET("api/mobile/v1/trunks/identity-center")
+    suspend fun identityRegister(): IdentityRegister
+
+    @POST("api/mobile/v1/trunks/identity-center/suspend")
+    suspend fun suspendIdentity(@Body change:IdentitySuspension): Response<Unit>
+
     @GET("api/mobile/v1/trunks")
     suspend fun gateways(@Query("page") page: Int): GatewayPage
 

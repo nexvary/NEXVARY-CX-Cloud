@@ -31,6 +31,15 @@ end
 local privacy = header("sip_h_X-Nexvary-Privacy") == "id"
     or header("sip_h_Privacy"):match("%f[%a]id%f[%A]") ~= nil
     or header("sip_privacy"):match("%f[%a]id%f[%A]") ~= nil
+local selection = header("sip_h_X-Nexvary-Selection")
+if selection ~= "" then
+    if #selection ~= 32 or not selection:match("^%x+$") or session:getVariable("nexvary_identity_attempt") then
+        reject(true)
+        return
+    end
+    session:setVariable("nexvary_identity_attempt", "true")
+    session:setVariable("sip_copy_custom_headers", "false")
+end
 local reviewed = header("sip_h_X-Nexvary-Route")
 if privacy then
     session:setVariable("continue_on_fail", "false")
@@ -51,6 +60,7 @@ do
     local payload = "tenant=" .. tenant .. "&token=" .. token .. "&call=" .. session:get_uuid()
         .. "&realm=" .. encode(realm) .. "&extension=" .. encode(extension) .. "&destination=" .. encode(destination)
         .. "&gateway=" .. encode(gateway) .. "&route=" .. encode(route) .. "&privacy=" .. (privacy and "1" or "0")
+    if selection ~= "" then payload = payload .. "&selection=" .. selection end
     -- mod_curl decodes the command argument before sending its form body.
     local body = freeswitch.API():execute("curl", url .. " secure connect-timeout 2 timeout 3 post " .. encode(payload)) or ""
     local seconds = tonumber(body:match("^NX%-ADMIT:(%d+)$"))
@@ -58,7 +68,7 @@ do
     if duration and #number >= 8 and #number <= 16 then
         seconds, cid = tonumber(duration), number
     end
-    if (privacy and not cid) or not seconds or seconds < 1 or seconds > 86400 then
+    if ((privacy or selection ~= "") and not cid) or not seconds or seconds < 1 or seconds > 86400 then
         reject(body:match("^NX%-DENY:[a-z]+$") ~= nil)
         return
     end
@@ -84,7 +94,7 @@ if session:ready() then
         target = "{" .. flags .. "}" .. target
     end
     session:execute("bridge", target)
-    if privacy then
+    if privacy or selection ~= "" then
         local cause = session:getVariable("last_bridge_hangup_cause") or "CALL_REJECTED"
         local code = header("last_bridge_proto_specific_hangup_cause"):match("^sip:(%d%d%d)$")
         local trace = header("sip_h_X-Nexvary-Review")

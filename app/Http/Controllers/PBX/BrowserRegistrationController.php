@@ -81,20 +81,8 @@ class BrowserRegistrationController extends Controller
         $sessionId = Cache::get($this->sessionCacheKey($claims['jti']));
         abort_unless(is_string($sessionId) && $sessionId !== '', 403);
         $user = User::query()->where('tenant_id', $claims['tenant'])->find($claims['sub']);
-        $tenantGeneration = $user?->tenantAccessGeneration();
-        abort_if($tenantGeneration === null, 403);
-
-        $session = clone Session::driver();
-        $session->flush();
-        $session->setId($sessionId);
-        $session->start();
-        $guard = Auth::guard('web');
-        $passwordBinding = $session->get('password_hash_web');
-        abort_unless($session->get($guard->getName()) === $user->getKey()
-            && !$session->get('mfa_pending')
-            && $session->get('tenant_access_generation') === $tenantGeneration
-            && $session->get('mfa_generation') === (int) $user->mfa_generation
-            && is_string($passwordBinding) && hash_equals($guard->hashPasswordForCookie($user->getAuthPassword()), $passwordBinding), 403);
+        abort_unless($user, 403);
+        self::verifySession($sessionId, $user);
 
         $tenant = Tenant::query()->find($claims['tenant']);
         abort_unless($tenant?->sipDomain() === $claims['realm'] && Extension::forTenant($claims['tenant'])
@@ -102,6 +90,31 @@ class BrowserRegistrationController extends Controller
             ->where('enabled', true)->whereKey($claims['extension'])->exists(), 403);
 
         return response()->noContent()->header('Cache-Control', 'private, no-store');
+    }
+
+    public static function verifySession(string $sessionId, User $user): void
+    {
+        abort_if(Cache::has('cid:ended:'.hash('sha256',$sessionId)),403);
+        $tenantGeneration = $user?->tenantAccessGeneration();
+        abort_if($tenantGeneration === null, 403);
+
+        $session = clone Session::driver();
+        $session->flush();
+        $session->setId($sessionId);
+        $session->start();
+        if ($session->has('platform_browser_session')) {
+            abort_unless(\Illuminate\Support\Facades\DB::table('platform_browser_sessions')
+                ->where('id',$session->get('platform_browser_session'))->where('user_id',$user->id)
+                ->where('generation',$user->mfa_generation)->whereNull('revoked_at')
+                ->where('last_seen_at','>',now()->subMinutes(\App\Services\PlatformBrowserSession::idleMinutes()))->exists(),403);
+        }
+        $guard = Auth::guard('web');
+        $passwordBinding = $session->get('password_hash_web');
+        abort_unless($session->get($guard->getName()) === $user->getKey()
+            && !$session->get('mfa_pending')
+            && $session->get('tenant_access_generation') === $tenantGeneration
+            && $session->get('mfa_generation') === (int) $user->mfa_generation
+            && is_string($passwordBinding) && hash_equals($guard->hashPasswordForCookie($user->getAuthPassword()), $passwordBinding), 403);
     }
 
     private function verifiedClaims(?string $token, string $key): array

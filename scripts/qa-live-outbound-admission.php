@@ -8,6 +8,9 @@ use App\Models\RateTable;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\PBX\CallerPrivacy;
+use App\Services\Identity\Registry;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\OutboundAdmission;
 use App\Services\PBX\OutboundRouteProvisioningService;
@@ -30,6 +33,7 @@ abort_unless(preg_match('/\A[0-9a-f]{12}\z/', $run), 422);
 $tenant = Tenant::where('slug', 'ci-tenant-a')->sole();
 $other = Tenant::where('slug', 'ci-tenant-b')->sole();
 $domain = $tenant->sipDomain();
+$reviewEmail = "synthetic-cid-review-{$run}@example.test";
 $actor = User::where('email', "synthetic-gateway-freeze-{$run}@example.test")->where('tenant_id', $tenant->id)->first();
 if ($stage !== 'cleanup') {
     abort_unless($actor, 409);
@@ -42,9 +46,30 @@ $routes = app(OutboundRouteProvisioningService::class);
 $switch = app(FreeSwitchService::class);
 $selected = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} selected");
 
+if ($stage === 'ladder') {
+    $decision = DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)->sole();
+    abort_unless($decision->privacy && $decision->requested === 'company' && $decision->call_id === ($argv[4] ?? null),409);
+    // The shell invokes this stage only after validating PAI and Privacy on the second INVITE.
+    \App\Services\Identity\Inspector::lab($tenant->id,$decision->call_id,$argv[3],true);
+    $observed = \App\Services\Identity\Inspector::decisions($tenant->id,[])->first();
+    abort_unless($observed->ladder !== [] && $observed->verification['display']==='INCONCLUSIVE'
+        && array_column($observed->verification['events'],'state')===['PRIVACY_REQUESTED','POLICY_APPROVED','OUTBOUND_HEADER_VERIFIED'],409);
+    echo "PASS CID-C observed lab header pair with recipient and provider unverified.\n";
+    echo "PASS SIPp timeline linked to selected call.\n";
+    exit;
+}
+
 if ($stage === 'cleanup') {
     if ($account === null || $actor === null) {
         exit;
+    }
+    User::where('tenant_id', $tenant->id)->where('email', $reviewEmail)
+        ->where('active', false)->where('name', 'Synthetic CID reviewer')->delete();
+    $fixture = Cache::pull('qa-cid:'.$run);
+    if ($fixture) {
+        Cache::forget($fixture['session']);
+        DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)->where('identity',$fixture['id'])->delete();
+        Registry::revisions($tenant->id)->whereIn('operation',$fixture['operations'])->delete();
     }
     $extension->forceFill(['billing_account_id' => null])->saveOrFail();
     DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)->delete();
@@ -108,7 +133,7 @@ if (in_array($stage, ['approved', 'unsupported', 'unauthorized', 'conflict'], tr
     exit;
 }
 
-if (in_array($stage, ['preview', 'history'], true)) {
+if (in_array($stage, ['preview', 'history', 'selection'], true)) {
     if ($stage === 'preview') {
         $checks = \App\Services\PBX\AdmissionReadiness::inspect($tenant->id, $switch);
         foreach ($checks as $name => $ready) {
@@ -136,7 +161,37 @@ if (in_array($stage, ['preview', 'history'], true)) {
     $token = $session['token'];
     try {
         abort_unless($session['realm'] === $domain && $session['id'] === $extension->id, 500);
+        if ($stage === 'selection') {
+            $path = $selected->sole();
+            $gateway = \App\Models\Trunk::forTenant($tenant->id)->findOrFail($path->trunk_id);
+            abort_unless($gateway->sip_host === '127.0.0.1' && !Registry::revisions($tenant->id)->exists(), 409);
+            $gateway->forceFill(['preset_key'=>'telnyx'])->saveOrFail();
+            // audit_logs.user_id references users. Never borrow an existing user.
+            $reviewer = User::create(['tenant_id'=>$tenant->id,'email'=>$reviewEmail,
+                'name'=>'Synthetic CID reviewer','active'=>false,
+                'password'=>\Illuminate\Support\Facades\Hash::make(Str::random(40))])->id;
+            $operations = array_map(fn () => (string) Str::uuid(),range(0,3));
+            $write = fn ($n,$action,$args) => Registry::change($tenant->id,$n===1?$reviewer:$actor->id,$n===1,
+                ['operation'=>$operations[$n],'revision'=>$n,'action'=>$action]+$args);
+            $write(0,'add',['number'=>'+12025550123','label'=>'Loopback','private'=>true,'until'=>'+1 day',
+                'kind'=>'company','gateways'=>[$gateway->id],'lines'=>[$extension->id],'routes'=>[$path->id]]);
+            $id = array_key_first(Registry::read($tenant->id)['pool']);
+            Cache::put('qa-cid:'.$run,['id'=>$id,'session'=>'cx-phone:'.hash('sha256',$token),'operations'=>$operations],600);
+            $write(1,'verify',compact('id')+['reference'=>'synthetic','until'=>'+1 day']);
+            $write(2,'active',compact('id'));
+            $write(3,'policy',['required'=>false,'privacy'=>'optional']);
+            $quote = $post('preview', ['mode'=>'external','flexible'=>true,'number'=>'+'.PHONE_DIGITS,
+                'identity'=>'company','privacy'=>true], $token)->getData(true);
+            abort_unless($quote['identity']===$id && $quote['caller']==='+12025550123',500);
+            echo $quote['ticket'].PHP_EOL;
+            exit;
+        }
         if ($stage === 'history') {
+            $decision = DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)->sole();
+            abort_unless($decision->privacy && $decision->requested === 'company' && $decision->line === $extension->id
+                && DB::table('call_records')->where('tenant_id',$tenant->id)->where('uuid',$decision->call_id)
+                    ->where('trunk_id',$decision->gateway)->where('rated',true)->exists(),500);
+            echo "PASS selected company identity reconciled to rated CDR.\n";
             $response = $kernel->handle(Request::create('https://localhost/api/mobile/v1/phone/calls', 'GET',
                 server: ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token]));
             abort_unless($response->getStatusCode() === 200, 500);

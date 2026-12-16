@@ -1769,3 +1769,17 @@ through a temporary config cache. Exercise HTTPS session revocation,
 internal versus external preview, a duplicate request and JPEG retrieval.
 Restore the original configuration and require the API to close again.
 No mobile app, phone line or configuration on the field server is touched.
+
+
+## CX13-CID development record (2026-12-15)
+
+The owner authorized an independent draft from Update 14 at 6338784 into feature/cx-update-14. PR #12 adds registry and admission, web and Android selection, restricted mobile suspension, migration verification and synthetic QA. No official release, live deployment or merge.
+
+
+## CX13-CID-B qualification follow-up
+
+From b9a5999, ca230bd introduced authorization hardening. 4165f61 added international metadata, logout and checkpoint checks and Android privacy controls. The inspector connects decisions and CDRs. See [record](engineering/CALLER-IDENTITY-CX13-CID-B.md) and PR #12 for current runs.
+
+## CX13-CID-C · 2026-12-16
+
+Draft #12 from 4d07413. Read scope, normalized correlation, admission evidence, phone history, diagnostics and field budget. Composer audit required a narrow phpdotenv correction. [Engineering handover](engineering/CX13-CID-C-HANDOVER.md). No live work.

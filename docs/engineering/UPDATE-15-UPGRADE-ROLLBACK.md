@@ -1,0 +1,5 @@
+# Recovery gate · unexecuted
+
+Rehearse on disposable Update 14 with synthetic tenant, lines, routes, trunks, rates, balance, identity policy and media. Snapshot database, application, settings, encryption keys, pairing, media and externally held registry checkpoint. Verify recovery first. Start a loopback recorded RTP call, apply the candidate, compare sequence continuity, recording hashes, CDR, billable seconds, ledger and single debit. Reject duplicate callbacks.
+
+Inject a migration conflict after reaching migration. Capture stage and sanitized reason. Restore and reconcile all snapshots, including credentials by comparison only. Validate old seals and every later revocation against independently held checkpoints before enabling outbound traffic. An older build unable to enforce later withdrawals must stay isolated. Reapply withdrawals safely or forward recover. Retry and recheck registration, media, balances, pairing and every tenant boundary. Installer interruption simulations cannot certify uninterrupted active calls. Existing panel rehearsal is branch-specific and does not qualify this branch.

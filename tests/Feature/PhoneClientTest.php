@@ -535,3 +535,240 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     ($this->login)($this->a);
     $this->getJson($endpoint)->assertJsonCount(0, 'calls');
 });
+
+it('returns the admission choice only to its current originating phone scope', function () {
+    $call = (string) Str::uuid();
+    $tenant = $this->tenant->id;
+    DB::table('call_records')->insert(['id'=>Str::uuid(),'uuid'=>$call,'tenant_id'=>$tenant,
+        'direction'=>'outbound','caller_id_number'=>'109','destination_number'=>'+12025550100',
+        'phone_origin'=>$this->a->phoneScope(),'phone_private'=>true,'started_at'=>now(),'ended_at'=>now()]);
+    DB::table('caller_identity_decisions')->insert(['tenant_id'=>$tenant,'call_id'=>$call,'line'=>$this->a->id,
+        'gateway'=>Str::uuid(),'route'=>Str::uuid(),'identity'=>Str::uuid(),'revision'=>1,'requested'=>'company',
+        'correlation'=>Str::random(32),'privacy'=>true,'created_at'=>now()]);
+    ($this->login)($this->a);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonPath('calls.0.privateRequested',true)
+        ->assertJsonPath('calls.0.choice','company')->assertJsonMissingPath('calls.0.gateway')
+        ->assertJsonMissingPath('calls.0.correlation');
+    $gateway = Trunk::create(['tenant_id'=>$tenant,'name'=>'Lab','provider'=>'telnyx','sip_host'=>'test.invalid',
+        'enabled'=>true,'caller_id_number'=>'+12025550100']);
+    DB::table('caller_identity_decisions')->where('call_id',$call)->update(['gateway'=>$gateway->id]);
+    DB::table('call_records')->where('uuid',$call)->update(['trunk_id'=>$gateway->id]);
+    $binding = ['ref'=>'first','line'=>$this->a->id,'connection'=>'lab','gateway'=>$gateway->id];
+    $record = $binding+['tenant'=>$tenant,'at'=>time(),'seconds'=>12,'currency'=>'USD','cost'=>'0.01',
+        'destinationHash'=>hash_hmac('sha256','12025550100',app('encrypter')->getKey())];
+    $display = ['ref'=>'first','tenant'=>$tenant,'call'=>$call,'source'=>'recipient','at'=>time(),'state'=>'DIFFERENT_NUMBER_DISPLAYED'];
+    $project = fn ($rows)=>\App\Services\Identity\CarrierEvidence::lab($tenant,$call,$binding,$rows,[$display]);
+    expect($project([])['status'])->toBe('PROVIDER_RECORD_PENDING')
+        ->and($project([$record,$record])['status'])->toBe('EXACT_MATCH');
+    $project([$record]);
+    $decision = \App\Services\Identity\Inspector::decisions($tenant,[])->first();
+    expect($decision->carrier['differences'])->toBe(['seconds'])
+        ->and($decision->verification['display'])->toBe('DIFFERENT_NUMBER_DISPLAYED')
+        ->and($decision->verification['rewrite'])->toBeFalse()
+        ->and(\App\Services\Identity\CarrierEvidence::projection($this->other->tenant_id,$call))->toBeNull()
+        ->and(DB::table('call_charges')->count())->toBe(0);
+    DB::table('caller_identity_decisions')->where('call_id',$call)->update(['line'=>$this->b->id]);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonMissingPath('calls.0.choice');
+    ($this->login)($this->b);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(0,'calls');
+});
+
+it('refuses pending, substituted, replayed and revoked identity choices before billing', function () {
+    config(['nexvary.freeswitch.admission_url'=>'http://127.0.0.1',
+        'nexvary.freeswitch.cdr_secret'=>Str::random(32), 'nexvary.freeswitch.admission_secret'=>Str::random(32)]);
+    $org = $this->tenant;
+    $excluded = Extension::factory()->create(['tenant_id'=>$org->id,'number'=>'111',
+        'sip_password'=>hash('sha256',$this->password)]);
+    $trunk = Trunk::create(['tenant_id'=>$org->id, 'provider'=>'telnyx', 'name'=>'Synthetic trunk',
+        'sip_host'=>'test.invalid', 'enabled'=>true, 'caller_id_number'=>'+12025550100'])->refresh();
+    $route = OutboundRoute::create(['tenant_id'=>$org->id, 'name'=>'Mobile', 'dial_pattern'=>'^2010[0-9]{8}$',
+        'enabled'=>true, 'trunk_id'=>$trunk->id]);
+    $org->update(['settings'=>['outbound_policy'=>['maximum_seconds'=>60,'reserve_spending'=>false],
+        'outbound_identity_v1'=>[$trunk->id=>['mode'=>'telnyx', 'binding'=>\App\Services\PBX\CallerPrivacy::binding($trunk),
+            'lines'=>[$this->a->id,$this->b->id], 'routes'=>[$route->id]]]]]);
+    $admin = User::factory()->create();
+    $owner = User::factory()->create();
+    $change = fn ($action,$revision,$args) => \App\Services\Identity\Registry::change($org->id,
+        $action === 'verify' ? $owner->id : $admin->id, $action === 'verify',
+        ['operation'=>(string) Str::uuid(), 'revision'=>$revision, 'action'=>$action]+$args);
+    $change('add',0,['number'=>'+12025550123', 'label'=>'Synthetic', 'until'=>'+1 day', 'private'=>true,
+        'kind'=>'company','gateways'=>[$trunk->id], 'lines'=>[$this->a->id,$this->b->id], 'routes'=>[$route->id]]);
+    $id = array_key_first(\App\Services\Identity\Registry::read($org->id)['pool']);
+    ($this->login)($this->a);
+    $request = ['mode'=>'external', 'flexible'=>true, 'number'=>'+201000000000','identity'=>$id];
+    $this->postJson("$this->url/preview", $request)->assertForbidden();
+    $change('verify',1,compact('id')+['reference'=>'test-only','until'=>'+1 day']);
+    $change('active',2,compact('id'));
+    $this->getJson("$this->url/identities")->assertOk()->assertJsonPath('items.0.id',$id);
+    $preview = fn () => $this->postJson("$this->url/preview", $request)->assertOk()->assertJsonPath('caller','+12025550123')->json('ticket');
+    $admit = fn ($token,$destination='201000000000') => \App\Services\Identity\Review::admit(
+        app(\App\Services\PBX\OutboundAdmission::class), $org->id,(string) Str::uuid(),$org->sipDomain(),'109',
+        $destination,$trunk->id,$route->id,false,$token);
+    $ticket = $preview();
+    // Two independent phone sessions. Logging out 110 invalidates its pending review only.
+    ($this->login)($excluded);
+    $this->postJson("$this->url/preview",$request)->assertForbidden();
+    ($this->login)($this->b);
+    $second = $preview();
+    $this->postJson("$this->url/logout")->assertOk();
+    expect(fn () => \App\Services\Identity\Review::admit(
+        app(\App\Services\PBX\OutboundAdmission::class),$org->id,(string)Str::uuid(),$org->sipDomain(),'110',
+        '201000000000',$trunk->id,$route->id,false,$second))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    ($this->login)($this->a);
+    expect(fn () => $admit($ticket,'201000000001'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($admit($ticket))->toBe([60,'+12025550123']);
+    expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $ticket = $preview();
+    $this->postJson("$this->url/logout")->assertOk();
+    expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    ($this->login)($this->a);
+    $ticket = $preview();
+    $change('suspended',3,compact('id'));
+    expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(DB::table('caller_identity_decisions')->count())->toBe(1)
+        ->and(DB::table('outbound_call_reservations')->count())->toBe(1);
+    ($this->login)($this->b);
+    $this->getJson("$this->url/identities")->assertOk()->assertJsonCount(0,'items');
+    $admin->forceFill(['tenant_id'=>$org->id])->saveOrFail();
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $this->actingAs($admin)->getJson(route('cid.index'))->assertOk()
+        ->assertJsonPath('decisions.data.0.identity',$id)
+        ->assertJsonPath('decisions.data.0.actual',null)
+        ->assertJsonCount(1,'decisions.data');
+    $call = DB::table('caller_identity_decisions')->where('tenant_id',$org->id)->value('call_id');
+    \App\Services\Identity\Inspector::observe($org->id,$call,"sip:403\r\nAuthorization: blocked");
+    $this->getJson(route('cid.index',['sip'=>403]))->assertOk()->assertJsonCount(0,'decisions.data');
+    \App\Services\Identity\Inspector::observe($org->id,$call,'sip%3A403');
+    $this->getJson(route('cid.index',['sip'=>403]))->assertOk()->assertJsonPath('decisions.data.0.sip.code',403);
+    expect(fn () => \App\Services\Identity\Inspector::lab($this->other->tenant_id,$call,'invalid'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => \App\Services\Identity\Inspector::lab($org->id,$call,'Authorization: blocked'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $prefix = \App\Services\Identity\Registry::checkpoint($org->id);
+    $old = app('encrypter');
+    $rotated = new \Illuminate\Encryption\Encrypter(random_bytes(32),'AES-256-CBC');
+    $rotated->previousKeys($old->getAllKeys());
+    \Illuminate\Support\Facades\Crypt::swap($rotated);
+    try {
+        $change('revoke',4,compact('id'));
+        expect(\App\Services\Identity\Registry::checkpoint($org->id,$prefix)['revision'])->toBe(5);
+    } finally {
+        $old->previousKeys(array_merge(array_slice($old->getAllKeys(),1),[$rotated->getKey()]));
+        \Illuminate\Support\Facades\Crypt::swap($old);
+    }
+    expect(fn () => $change('verify',5,['id'=>$id]+['until'=>'+1 day','reference'=>'test-only']))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $trunk->caller_id_number = '+12025550123';
+    $settings = $org->settings;
+    $settings['outbound_identity_v1'][$trunk->id]['binding'] = \App\Services\PBX\CallerPrivacy::binding($trunk);
+    $org->settings = $settings;
+    expect(\App\Services\PBX\CallerPrivacy::decision($org,$trunk,$route,$this->a,'201000000000',false))
+        ->toBe(['error'=>'identity_conflict']);
+    $anchor = \App\Services\Identity\Registry::checkpoint($org->id);
+    expect($anchor['revision'])->toBe(5);
+    $tail = DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',5);
+    $saved = $tail->first();
+    $tail->delete();
+    expect(fn () => \App\Services\Identity\Registry::checkpoint($org->id,$anchor))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    DB::table('caller_identity_revisions')->insert((array)$saved);
+    expect(\App\Services\Identity\Registry::checkpoint($org->id,$anchor))->toBe($anchor);
+    DB::table('caller_identity_revisions')->where('tenant_id',$org->id)->where('revision',5)
+        ->update(['action'=>'active']);
+    expect(fn () => \App\Services\Identity\Registry::read($org->id))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+it('restricts identity management to tenant admins and requires MFA before mutations', function () {
+    $admin = User::factory()->create(['tenant_id'=>$this->tenant->id,'mfa_enabled'=>false]);
+    $this->actingAs($admin)->getJson(route('cid.index'))->assertForbidden();
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $this->actingAs($admin)->getJson(route('cid.index'))->assertOk()
+        ->assertJsonPath('organization',$this->tenant->id)->assertJsonPath('revision',0);
+    $this->postJson(route('cid.change'),['organization'=>$this->other->tenant_id])->assertConflict();
+    $this->postJson(route('cid.change'),['organization'=>$this->tenant->id,'operation'=>(string) Str::uuid(),
+        'action'=>'policy','privacy'=>'disabled','required'=>false,'confirmed'=>true,'revision'=>0])->assertUnprocessable();
+    expect(DB::table('caller_identity_revisions')->count())->toBe(0);
+});
+
+it('commits an authenticated privacy policy once and rejects reuse of the second factor', function () {
+    $otp = new \PragmaRX\Google2FA\Google2FA();
+    $secret = $otp->generateSecretKey(32);
+    $password = Str::random(32);
+    $admin = User::factory()->create(['tenant_id'=>$this->tenant->id, 'mfa_enabled'=>true,
+        'password'=>\Illuminate\Support\Facades\Hash::make($password)]);
+    $admin->forceFill(['mfa_secret'=>\Illuminate\Support\Facades\Crypt::encryptString($secret)])->saveOrFail();
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $payload = ['organization'=>$this->tenant->id,'operation'=>(string) Str::uuid(),
+        'action'=>'policy','privacy'=>'optional','required'=>false,'confirmed'=>true,'revision'=>0,
+        'code'=>$otp->getCurrentOtp($secret),'current_password'=>$password];
+    $this->actingAs($admin)->postJson(route('cid.change'),$payload)->assertOk()->assertJsonPath('revision',1);
+    $this->postJson(route('cid.change'),$payload)->assertOk()->assertJsonPath('revision',1);
+    $payload['operation'] = (string) Str::uuid();
+    $payload['revision'] = 1;
+    $this->postJson(route('cid.change'),$payload)->assertConflict();
+    expect(\App\Services\Identity\Registry::read($this->tenant->id)['privacy'])->toBe('optional')
+        ->and(DB::table('caller_identity_revisions')->count())->toBe(1);
+});
+
+it('reads a single active carrier inventory record without following redirects or accepting raw headers',function () {
+    $endpoint='https://api.telnyx.com/v2/phone_numbers/123';
+    \Illuminate\Support\Facades\Http::preventStrayRequests();
+    \Illuminate\Support\Facades\Http::fake([$endpoint=>\Illuminate\Support\Facades\Http::sequence()
+        ->push(['data'=>['id'=>'123','status'=>'active','phone_number'=>'+12025550123']])
+        ->push(['data'=>['id'=>'999','status'=>'active','phone_number'=>'+12025550123']])
+        ->push('',302,['Location'=>'https://test.invalid/'])]);
+    $service = new \App\Services\Telnyx\TelnyxService(Str::random(32));
+    expect($service->inventoryNumber('123'))->toBe('+12025550123')
+        ->and($service->inventoryNumber('123'))->toBeNull()
+        ->and($service->inventoryNumber('123'))->toBeNull()
+        ->and($service->inventoryNumber("1\r\nFake:header"))->toBeNull();
+    \Illuminate\Support\Facades\Http::assertSentCount(3);
+});
+
+it('binds CID browser authority to a persisted login, current roles and logout', function () {
+    config(['nexvary.webrtc.browser_calling'=>true]);
+    $user = User::factory()->create(['tenant_id'=>$this->tenant->id]);
+    $this->a->forceFill(['user_id'=>$user->id])->saveOrFail();
+    $this->post('/login',['email'=>$user->email,'password'=>'password'])->assertRedirect('/dashboard');
+    $this->get('/dashboard')->assertOk();
+    $proof = \App\Services\Identity\Review::browserBinding($user,session()->getId());
+    $check = fn () => \App\Services\Identity\Review::checkBrowser($proof,$this->a);
+    $check();
+    $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-cid','web'));
+    expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $user->removeRole('test-cid');
+    $check();
+    $this->withCookie(config('session.cookie'),$proof['web'])->post('/logout')->assertRedirect('/login');
+    $this->assertGuest('web');
+    expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+it('finds a masked legacy outbound CDR without an admission or cross-tenant disclosure', function () {
+    $tenant = $this->tenant->id;
+    $admin = User::factory()->create(['tenant_id'=>$tenant]);
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $this->actingAs($admin);
+    $call = (string) Str::uuid();
+    $row = ['direction'=>'outbound','caller_id_number'=>'109','destination_number'=>'+12025550100',
+        'phone_private'=>true,'started_at'=>'2026-12-15 19:39:42','duration_seconds'=>26,
+        'billable_seconds'=>0,'hangup_cause'=>'NORMAL_CLEARING'];
+    DB::table('call_records')->insert(['id'=>Str::uuid(),'uuid'=>$call,'tenant_id'=>$tenant]+$row);
+    $foreign = (string) Str::uuid();
+    DB::table('call_records')->insert(['id'=>Str::uuid(),'uuid'=>$foreign,'tenant_id'=>$this->other->tenant_id]+$row);
+    $post = fn ($input) => $this->postJson(route('cid.history'),$input+['organization'=>$tenant]);
+    $post(['day'=>'2026-12-15'])->assertOk()->assertJsonCount(1,'items')->assertJsonPath('items.0.call_id',$call)
+        ->assertJsonPath('items.0.privacy',null)->assertJsonPath('items.0.masked',true)
+        ->assertJsonPath('items.0.duration',26)->assertJsonPath('items.0.billable',0)->assertDontSee('2025550100');
+    $gateway = Trunk::create(['tenant_id'=>$tenant,'name'=>'Lab','provider'=>'telnyx','sip_host'=>'test.invalid',
+        'enabled'=>true,'caller_id_number'=>'+12025550100']);
+    DB::table('call_records')->where('uuid',$call)->update(['trunk_id'=>$gateway->id]);
+    \App\Services\Identity\Inspector::observeOutbound($tenant,$call,$gateway->id,
+        ['Privacy'=>true,'From'=>false,'Authorization'=>true,'P-Asserted-Identity'=>'discard']);
+    $post(['call_id'=>$call])->assertJsonPath('items.0.headers',['Privacy'=>true,'From'=>false])
+        ->assertDontSee('discard')->assertDontSee('Authorization');
+    $post(['call_id'=>$foreign])->assertJsonCount(0,'items');
+    $post(['day'=>'2026-12-15','refresh'=>true])->assertStatus(422);
+    $post(['organization'=>$this->other->tenant_id,'call_id'=>$foreign])->assertConflict();
+    $post(['call_id'=>$call,'refresh'=>true])->assertJsonPath('items.0.carrier.status','SCOPE_REQUIRED');
+});

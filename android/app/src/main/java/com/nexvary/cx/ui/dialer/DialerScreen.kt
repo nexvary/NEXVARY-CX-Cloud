@@ -21,7 +21,22 @@ import com.nexvary.cx.phone.*
 fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
     var tab by androidx.compose.runtime.saveable.rememberSaveable(me.grant.id) { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    val call = callControl(model, me)
+    var choice by remember(me) { mutableStateOf<String?>(null) }
+    var choices by remember(me) { mutableStateOf<IdentityOptions?>(null) }
+    var retry by remember(me) { mutableIntStateOf(0) }
+    var loading by remember(me) { mutableStateOf(false) }
+    var failed by remember(me) { mutableStateOf(false) }
+    var opened by remember(me) { mutableStateOf(false) }
+    LaunchedEffect(me, retry) {
+        loading = true
+        failed = false
+        try {
+            choices = model.api.identities(me.bearer())
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { choices = null; failed = true }
+        finally { loading = false }
+    }
+    val call = callControl(model, me, choice)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -44,8 +59,29 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
                 Tab(selected = i == tab, onClick = { tab = i }, text = { Text(label) })
             }
         }
+        if (tab != 2 && (failed || choices?.items?.isNotEmpty() == true || choices?.required == true || loading)) {
+            val options = listOf(null to tr("إعداد البوابة","Gateway setting"),
+                "default" to tr("الافتراضي المعتمد","Authorized default"), "company" to tr("الشركة","Company"),
+                "extension" to tr("الامتداد","Extension"), "route" to tr("حسب المسار","By route")) +
+                choices?.items.orEmpty().map { it.id to (it.label + " · " + it.number) }
+            Box {
+                TextButton(onClick={ if(failed) retry++ else opened=true },enabled=!loading) {
+                    Text(when {
+                        loading -> tr("جارٍ تحميل الهويات","Loading identities")
+                        failed -> tr("تعذر تحميل الهويات · إعادة المحاولة","Identities unavailable · Retry")
+                        else -> tr("هوية المتصل","Caller ID")+" · "+(options.find { it.first==choice }?.second ?: tr("أعد الاختيار","Reselect"))
+                    })
+                }
+                DropdownMenu(expanded=opened,onDismissRequest={opened=false}) {
+                    options.filter { it.first != null || choices?.required != true }.forEach { (key,label) ->
+                        DropdownMenuItem(text={Text(label)},onClick={choice=key; opened=false})
+                    }
+                    DropdownMenuItem(text={Text(tr("تحديث الصلاحيات","Refresh permissions"))},onClick={opened=false;retry++})
+                }
+            }
+        }
         when (tab) {
-            0 -> ExternalDialPad(call)
+            0 -> key(me.grant.id) { ExternalDialPad(if (choice != null) choices?.privacy else null, call) }
             1 -> PhoneHistory(model, me, call)
             else -> LineList(model, me, chat, call)
         }
@@ -54,10 +90,13 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ExternalDialPad(call: StartCall) {
+internal fun ExternalDialPad(privacy: String? = null, call: StartCall) {
     var value by remember { mutableStateOf("") }
     var rejected by remember { mutableStateOf(false) }
-    var privateId by remember { mutableStateOf(false) }
+    var privateId by remember { mutableStateOf(privacy == "required") }
+    LaunchedEffect(privacy) { if (privacy == "required") privateId = true }
+    val requestPrivate = privateId || privacy == "required"
+    val conflict = requestPrivate && privacy == "disabled"
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("اكتب الرقم مع مفتاح الدولة لمراجعة البوابة قبل الاتصال","Enter a country code and number to review the gateway"))
@@ -106,10 +145,17 @@ internal fun ExternalDialPad(call: StartCall) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (privateId) tr("مفعّل · طلب إخفاء الرقم", "ON · Request caller ID privacy") else tr("متوقف · هوية الاتصال العادية", "OFF · Normal caller ID"), Modifier.weight(1f))
-                Switch(privateId, { privateId = it })
+                Text(if (requestPrivate) tr("مفعّل · طلب إخفاء الرقم", "ON · Request caller ID privacy") else tr("متوقف · هوية الاتصال العادية", "OFF · Normal caller ID"), Modifier.weight(1f))
+                Switch(requestPrivate, { privateId = it }, modifier = Modifier.testTag("privacy-choice"),
+                    enabled = privacy != "required" && (privacy != "disabled" || privateId))
             }
-            Button(onClick = { call(value, true, false, privateId) }, enabled = validNumber(value, true),
+            if (requestPrivate || privacy == "disabled") Text(when {
+                conflict -> tr("تغيّر التفويض. أوقف الطلب بنفسك أو اختر هوية أخرى.","Authorization changed. Clear the request or select another identity.")
+                privacy == "disabled" -> tr("الخصوصية معطلة لهذه السياسة","Privacy disabled by policy")
+                privacy == "required" -> tr("الخصوصية إلزامية. العرض غير مؤكد.","Privacy required. Display unconfirmed.")
+                else -> tr("تخضع الخصوصية للوجهة والبوابة. العرض غير مؤكد.","Subject to route and gateway. Display unconfirmed.")
+            }, Modifier.testTag("privacy-status"))
+            Button(onClick = { call(value, true, false, requestPrivate) }, enabled = validNumber(value, true) && !conflict,
                 modifier = Modifier.testTag("review-call").fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2167CA), contentColor = Color.White)) {
                 Icon(Icons.Default.Call, null)
                 Text(tr(" مراجعة الاتصال"," Review call"))

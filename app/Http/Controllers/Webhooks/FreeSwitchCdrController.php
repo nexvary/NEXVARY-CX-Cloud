@@ -239,6 +239,9 @@ class FreeSwitchCdrController extends Controller
         }
 
         if ($direction === 'outbound') {
+            if ($trunk && (string)$vars->nexvary_identity_attempt === 'true') {
+                \App\Services\Identity\Inspector::observe($tenant->id,strtolower($uuid),(string)$vars->last_bridge_proto_specific_hangup_cause);
+            }
             $outbox->finish($tenant, $uuid, $end, $vars);
         } else {
             $fax->receive($tenant, $uuid, $end, $vars);

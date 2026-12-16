@@ -27,3 +27,17 @@ Evidence refers to the revisions in the [requirement register](FEATURE-PARITY.md
 | Visual PBX Builder | Full web and native workflow remains open. | Shared schema, editor, simulation, revision, publishing and rollback acceptance. |
 | Localization, accessibility, themes and support | Resource-backed newer screens coexist with hardcoded Arabic in older screens; current theme is dark-only. | Implement missing translations and persisted Day/Night selection, then bilingual RTL/accessibility/device screenshots. |
 | Build and release | Current debug APK/unit task and four hosted emulator tests passed; live extension/gateway steps passed separately. | Owner-controlled signed release and supported physical-device/lifecycle acceptance. |
+
+
+## CX13-CID development record (2026-12-15)
+
+Both clients review a selected identity through PhoneController. Web supplies administration, rule simulation and audit. Android supports review and suspension under trunk management scope. Android debug evidence covers the picker and suspension with test services. WebRTC and device carrier parity are unqualified.
+
+
+## CX13-CID-B qualification follow-up
+
+Web administration includes permanent number withdrawal and the SIP Inspector. Android has scoped suspension and a [privacy selector](engineering/cid-evidence/privacy-selector.png). Debug only, package identity and signing unchanged.
+
+## CX13-CID-C · 2026-12-16
+
+Phone history can show originating policy and choice category. The UI does not expose administrator-only carrier records to extensions. Debug JVM and synthetic emulator checks passed. In-place upgrade remains pending. [Handover](engineering/CX13-CID-C-HANDOVER.md).

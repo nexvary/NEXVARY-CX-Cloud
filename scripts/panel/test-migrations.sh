@@ -13,6 +13,7 @@ cp "$new"/*.php "$old/"
 # Reconstruct b6f95da2ff94b1042da7e6474b03ebd041be8b6b, even in shallow CI.
 export LC_ALL=C
 additions=(
+  2026_12_16_000001_create_caller_identity_records.php
   2026_12_15_200000_scope_phone_cdr.php
   2026_12_14_160000_create_recording_controls.php
   2026_12_15_000001_queue_wrap_up.php

@@ -111,7 +111,7 @@ final class PhoneController
                 User::where('tenant_id', $tenant->id)->where('active', true)->whereNull('deleted_at')->select('id')));
     }
 
-    private function binding(Extension $line): string
+    public static function lineBinding(Extension $line): string
     {
         return hash_hmac('sha256', implode('|', [
             $line->tenant_id, $line->id, $line->number, $line->user_id, $line->sip_password,
@@ -140,10 +140,14 @@ final class PhoneController
                         ->where('extension_id', $me->id)->where('started_at', '>=', $me->updated_at));
                 }
             })->orderByDesc('started_at')->orderByDesc('id')->simplePaginate(50, [
-                'id', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
+                'id', 'uuid', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
                 'phone_origin', 'phone_recipient', 'phone_private', 'caller_id_number', 'caller_id_name',
                 'destination_number', 'hangup_cause',
             ]);
+        $outbound = collect($rows->items())->filter(fn ($row)=>$row->phone_origin===$scope
+            && !$row->phone_recipient && $row->direction==='outbound' && Str::isUuid($row->uuid))->pluck('uuid');
+        $decisions = DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)
+            ->where('line',$me->id)->whereIn('call_id',$outbound)->get(['call_id','privacy','requested'])->keyBy('call_id');
         $items = [];
         foreach ($rows as $row) {
             $out = $row->phone_origin === $scope || ($row->phone_private === null && $row->direction === 'outbound');
@@ -160,7 +164,11 @@ final class PhoneController
             $status = $row->answered_at ? 'answered' : (!$out && in_array($cause, [
                 'NO_ANSWER', 'NO_USER_RESPONSE', 'ORIGINATOR_CANCEL', 'NORMAL_CLEARING', 'USER_BUSY',
             ], true) ? 'missed' : 'failed');
-            $items[] = ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
+            $decision = $out && !$internal && $row->phone_origin===$scope ? $decisions->get($row->uuid) : null;
+            $review = $decision ? ['privateRequested'=>(bool)$decision->privacy,
+                'choice'=>in_array($decision->requested,['default','company','route','extension'],true)
+                    ? $decision->requested : 'selected'] : [];
+            $items[] = $review + ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
                 'number' => $number, 'name' => $number && !$out && !$internal ? $row->caller_id_name : null,
                 'status' => $status, 'cause' => $cause, 'time' => $row->started_at->timestamp,
                 'duration' => $row->duration_seconds, 'talk' => $row->billable_seconds];
@@ -178,7 +186,7 @@ final class PhoneController
             && ($session['generation'] ?? null) === (int) $tenant->access_generation
             && ($session['expires'] ?? 0) > now()->timestamp, 401);
         $line = $this->lines($tenant)->find($session['line']);
-        abort_unless($line && hash_equals($session['binding'], $this->binding($line))
+        abort_unless($line && hash_equals($session['binding'], self::lineBinding($line))
             && $tenant->sipDomain() === $session['realm'], 401);
 
         return [$tenant, $line, $key];
@@ -204,7 +212,7 @@ final class PhoneController
         $token = bin2hex(random_bytes(32));
         $until = now()->addDays(30);
         abort_unless(Cache::put('cx-phone:'.hash('sha256', $token), [
-            'tenant' => $tenant->id, 'line' => $line->id, 'realm' => $realm, 'binding' => $this->binding($line),
+            'tenant' => $tenant->id, 'line' => $line->id, 'realm' => $realm, 'binding' => self::lineBinding($line),
             'generation' => (int) $tenant->access_generation, 'expires' => $until->timestamp,
         ], $until), 503);
 
@@ -245,7 +253,43 @@ final class PhoneController
     // Advisory only. The switch retains its own admission, freeze and spending checks.
     public function preview(Request $request, OutboundBillingLimits $limits): JsonResponse
     {
+        [$tenant, $me, $session] = $this->identity($request);
+
+        return $this->reviewLine($request, $limits, $tenant, $me, $session);
+    }
+
+    public function identities(Request $request): JsonResponse
+    {
         [$tenant, $me] = $this->identity($request);
+
+        return $this->reply(\App\Services\Identity\Review::options($tenant, $me));
+    }
+
+    public function browserOptions(Request $request): JsonResponse
+    {
+        abort_unless(config('nexvary.webrtc.browser_calling'), 403);
+        $request->validate(['line'=>'required|uuid']);
+        $tenant = Tenant::where('status', 'active')->findOrFail($request->user()->tenant_id);
+        $line = $this->lines($tenant)->where('user_id', $request->user()->id)->findOrFail($request->input('line'));
+
+        return $this->reply(\App\Services\Identity\Review::options($tenant, $line));
+    }
+
+    public function browserReview(Request $request, OutboundBillingLimits $limits): JsonResponse
+    {
+        abort_unless(config('nexvary.webrtc.browser_calling'), 403);
+        $request->validate(['line'=>'required|uuid', 'identity'=>'required|string|max:36', 'mode'=>'required|in:external']);
+        $tenant = Tenant::where('status', 'active')->findOrFail($request->user()->tenant_id);
+        $line = $this->lines($tenant)->where('user_id', $request->user()->id)->findOrFail($request->input('line'));
+
+        return $this->reviewLine($request, $limits, $tenant, $line,
+            \App\Services\Identity\Review::browserBinding($request->user(), $request->session()->getId()));
+    }
+
+    private function reviewLine(Request $request, OutboundBillingLimits $limits, Tenant $tenant, Extension $me, array|string $session): JsonResponse
+    {
+        $request->validate(['identity'=>'sometimes|required|string|max:36']);
+        abort_if($request->has('identity') && ($request->input('mode') !== 'external' || $request->json('flexible') !== true), 422);
         $data = $request->validate(['number' => ['required', 'string', 'max:20'], 'mode' => 'required|in:internal,external', 'privacy' => 'sometimes|boolean']);
         $number = $data['number'];
         if ($data['mode'] === 'internal') {
@@ -313,6 +357,13 @@ final class PhoneController
                     if ($estimate !== null) {
                         $quote['estimate'] = $estimate;
                     }
+                }
+
+                if ($request->has('identity')) {
+                    $quote += \App\Services\Identity\Review::issue($tenant, $me, $trunk, $route, $destination,
+                        $request->input('identity'), $private, $quote, $session);
+                } elseif (isset($identity['number'])) {
+                    abort_unless(\App\Services\Identity\Review::permitsGatewayDefault($tenant->id,$me,$private), 403);
                 }
 
                 $request->attributes->set('phone_dial_format', str_starts_with($dial, '+') ? 'e164' : 'digits');

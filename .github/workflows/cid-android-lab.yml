@@ -1,0 +1,50 @@
+name: CID synthetic Android lab
+on:
+  push:
+    branches: [feature/cx13-caller-identity-center]
+permissions:
+  contents: read
+concurrency:
+  group: cid-android-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Debug JVM tests and synthetic instrumentation
+        working-directory: android
+        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2
+      - name: Enable hosted emulator acceleration
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Exercise isolated history and synthetic phone controls
+        working-directory: android
+        timeout-minutes: 14
+        run: |
+          source ../scripts/qa-android-emulator.sh
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          mkdir -p "$RUNNER_TEMP/cid-phone"
+          adb shell am instrument -w -e class 'com.nexvary.cx.PhoneHistoryScreenTest,com.nexvary.cx.ExtensionsScreenTest#extensionLoginSwitchesModesAndOpensFaxToolsWithoutNetwork' \
+            com.nexvary.cx.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/instrument.txt"
+          grep -Fx 'OK (2 tests)' "$RUNNER_TEMP/instrument.txt"
+          for image in identity-picker privacy-selector {history,detail}-{ar,en}-{1,2}; do
+            adb exec-out run-as com.nexvary.cx cat "cache/$image.png" > "$RUNNER_TEMP/cid-phone/$image.png"
+            test "$(file -b --mime-type "$RUNNER_TEMP/cid-phone/$image.png")" = image/png
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cid-phone
+          path: ${{ runner.temp }}/cid-phone/*.png
+          if-no-files-found: error
+          retention-days: 7

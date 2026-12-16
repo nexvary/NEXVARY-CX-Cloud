@@ -82,6 +82,9 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     ])->group(function () {
         $controller = \App\Http\Controllers\PBX\TrunkController::class;
         Route::get('/', [$controller, 'mobileIndex'])->name('index');
+        Route::get('/identity-center', [\App\Http\Controllers\PBX\IdentityController::class, 'mobile'])->name('identities');
+        Route::post('/identity-center/suspend', [\App\Http\Controllers\PBX\IdentityController::class, 'suspend'])
+            ->middleware('throttle:6,1,cid-suspend:')->name('suspend-identity');
         Route::post('/', [$controller, 'store'])->name('store');
         Route::patch('/{trunk}', [$controller, 'update'])->name('update');
         Route::delete('/{trunk}', [$controller, 'destroy'])->name('destroy');
@@ -266,6 +269,7 @@ Route::prefix('mobile/v1/phone')->middleware(['installed', RequireLocalPbx::clas
     ->controller(\App\Http\Controllers\API\PhoneController::class)->group(function () {
         Route::post('login', 'login')->middleware('throttle:10,1,phone-login:');
         Route::post('logout', 'logout')->middleware('throttle:30,1,phone-exit:');
+        Route::get('identities', 'identities')->middleware('throttle:30,1,phone-identities:');
         Route::get('calls', 'calls')->middleware('throttle:60,1,phone-calls:');
         Route::get('directory', 'phoneDirectory')->middleware('throttle:60,1,phone-list:');
         Route::post('preview', 'preview')->middleware(['throttle:60,1,phone-preview:', \App\Http\Middleware\PhonePreviewDiagnostics::class]);

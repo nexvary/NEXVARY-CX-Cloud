@@ -136,6 +136,7 @@ export default function SipCenter({organization,admission,gateways,lines,checks,
     return <AppLayout title={title}><div className="space-y-6 p-5 md:p-8">
         <div className="flex items-center justify-between flex-wrap gap-4">
             <div><h1 className="text-2xl font-bold">{title}</h1><p className="text-nx-secondary">{organization} · {gateways.length} {ar?'بوابات':'gateways'}</p></div>
+            <Link href="/pbx/v1/identities" className="nx-btn-secondary">{ar?"مركز إدارة هوية المتصل":"Caller Identity Center"}</Link>
             <Link href="/pbx/trunks/create" className="nx-btn-primary">+ {ar?'إضافة بوابة':'Add gateway'}</Link>
         </div>
         {window.top===window && <div className="flex flex-wrap gap-3">

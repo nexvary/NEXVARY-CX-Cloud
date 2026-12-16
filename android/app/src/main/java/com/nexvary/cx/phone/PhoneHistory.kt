@@ -31,7 +31,8 @@ import java.util.Locale
 @Serializable data class PhoneCall(
     val id: String, val number: String? = null, val name: String? = null,
     val outgoing: Boolean, val internal: Boolean, val status: String,
-    val cause: String? = null, val time: Long, val duration: Int, val talk: Int
+    val cause: String? = null, val time: Long, val duration: Int, val talk: Int,
+    val privateRequested: Boolean? = null, val choice: String? = null
 ) {
     fun target() = number?.takeIf { validNumber(it, !internal) }
     fun redial(privateId: Boolean, start: StartCall) {
@@ -146,6 +147,21 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
                 Text(date(c))
                 Text(label("المدة / التحدث بالثواني","Duration / talk in seconds")+"  "+c.duration+" / "+c.talk)
                 c.cause?.let { Text(label("سبب الإنهاء","End reason")+" · "+it) }
+                if (c.outgoing && !c.internal) {
+                    Text(label("مرجع السجل","Record reference")+" · \u2066"+c.id+"\u2069")
+                    c.privateRequested?.let { requested ->
+                        Text(if (requested) label("طلب خاص وافق عليه الخادم","Private request approved by server")
+                            else label("اتصال عادي وافق عليه الخادم","Normal call approved by server"))
+                        Text(label("اختيار الهوية","Identity choice")+" · "+when(c.choice) {
+                            "default" -> label("الافتراضية","Default")
+                            "company" -> label("الشركة","Company")
+                            "extension" -> label("الامتداد","Extension")
+                            "route" -> label("المسار","Route")
+                            else -> label("هوية محددة","Selected identity")
+                        })
+                    } ?: Text(label("قرار الهوية غير متاح","Identity decision unavailable"))
+                    Text(label("معالجة المزود والعرض لدى المستقبِل غير مؤكدين.","Provider processing and recipient display unverified."))
+                }
                 c.target()?.let { n ->
                     Text(n)
                     Button({selected=null;c.redial(false,start)}){Text(label("اتصال عادي","Call"))}
