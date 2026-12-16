@@ -133,6 +133,7 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
                 Route::get('/', 'index')->name('cid.index');
                 Route::post('/', 'change')->middleware('throttle:6,1,cid-change:')->name('cid.change');
                 Route::post('/simulate', 'simulate')->name('cid.simulate');
+                Route::post('/history', 'history')->middleware('throttle:10,1,cid-history:')->name('cid.history');
             });
         Route::get('/pbx/sip-center', [\App\Http\Controllers\PBX\SipCenterController::class, 'index'])->name('pbx.sip-center');
         Route::patch('/pbx/sip-center/{trunk}/policy', [\App\Http\Controllers\PBX\SipCenterController::class, 'policy'])->name('pbx.sip-policy');

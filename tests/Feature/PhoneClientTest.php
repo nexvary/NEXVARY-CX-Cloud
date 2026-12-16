@@ -743,3 +743,32 @@ it('binds CID browser authority to a persisted login, current roles and logout',
     $this->assertGuest('web');
     expect($check)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
+
+it('finds a masked legacy outbound CDR without an admission or cross-tenant disclosure', function () {
+    $tenant = $this->tenant->id;
+    $admin = User::factory()->create(['tenant_id'=>$tenant]);
+    $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin','web'));
+    $this->actingAs($admin);
+    $call = (string) Str::uuid();
+    $row = ['direction'=>'outbound','caller_id_number'=>'109','destination_number'=>'+12025550100',
+        'phone_private'=>true,'started_at'=>'2026-12-15 19:39:42','duration_seconds'=>26,
+        'billable_seconds'=>0,'hangup_cause'=>'NORMAL_CLEARING'];
+    DB::table('call_records')->insert(['id'=>Str::uuid(),'uuid'=>$call,'tenant_id'=>$tenant]+$row);
+    $foreign = (string) Str::uuid();
+    DB::table('call_records')->insert(['id'=>Str::uuid(),'uuid'=>$foreign,'tenant_id'=>$this->other->tenant_id]+$row);
+    $post = fn ($input) => $this->postJson(route('cid.history'),$input+['organization'=>$tenant]);
+    $post(['day'=>'2026-12-15'])->assertOk()->assertJsonCount(1,'items')->assertJsonPath('items.0.call_id',$call)
+        ->assertJsonPath('items.0.privacy',null)->assertJsonPath('items.0.masked',true)
+        ->assertJsonPath('items.0.duration',26)->assertJsonPath('items.0.billable',0)->assertDontSee('2025550100');
+    $gateway = Trunk::create(['tenant_id'=>$tenant,'name'=>'Lab','provider'=>'telnyx','sip_host'=>'test.invalid',
+        'enabled'=>true,'caller_id_number'=>'+12025550100']);
+    DB::table('call_records')->where('uuid',$call)->update(['trunk_id'=>$gateway->id]);
+    \App\Services\Identity\Inspector::observeOutbound($tenant,$call,$gateway->id,
+        ['Privacy'=>true,'From'=>false,'Authorization'=>true,'P-Asserted-Identity'=>'discard']);
+    $post(['call_id'=>$call])->assertJsonPath('items.0.headers',['Privacy'=>true,'From'=>false])
+        ->assertDontSee('discard')->assertDontSee('Authorization');
+    $post(['call_id'=>$foreign])->assertJsonCount(0,'items');
+    $post(['day'=>'2026-12-15','refresh'=>true])->assertStatus(422);
+    $post(['organization'=>$this->other->tenant_id,'call_id'=>$foreign])->assertConflict();
+    $post(['call_id'=>$call,'refresh'=>true])->assertJsonPath('items.0.carrier.status','SCOPE_REQUIRED');
+});

@@ -71,6 +71,7 @@ return [
 
     // ── Telnyx ────────────────────────────────────────────────────────────
     'telnyx' => [
+        'diagnostic_bindings' => env('TELNYX_DIAGNOSTIC_BINDINGS'),
         'api_key'              => env('TELNYX_API_KEY'),
         'public_key'           => env('TELNYX_PUBLIC_KEY'),
         'webhook_public_key'   => env('TELNYX_WEBHOOK_PUBLIC_KEY'),

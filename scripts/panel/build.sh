@@ -40,6 +40,6 @@ find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf "$out/release.tar.gz" -C "$work" nexvary-panel
 if [[ $profile == native ]]; then cp installer/RELEASE "$out/native-app-v1"; fi
 sha256sum "$out/release.tar.gz"
-if [[ $profile == native && ( ${GITHUB_REF_NAME:-} == feature/pbx-core-production-12 || ${GITHUB_REF_NAME:-} == feature/cx-update-13 || ${GITHUB_REF_NAME:-} == feature/cx-update-14 ) ]]; then
+if [[ $profile == native && ( ${GITHUB_REF_NAME:-} == feature/pbx-core-production-12 || ${GITHUB_REF_NAME:-} == feature/cx-update-13 || ${GITHUB_REF_NAME:-} == feature/cx-update-14 || ${GITHUB_REF_NAME:-} == feature/cx13-caller-identity-center ) ]]; then
   bash "$GITHUB_WORKSPACE/scripts/panel/native-manifest.sh" "$out" "$1"
 fi

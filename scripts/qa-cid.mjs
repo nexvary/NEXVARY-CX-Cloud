@@ -44,6 +44,16 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
         const url=new URL(route.request().url());
         if(url.origin!=='https://qa.test')return route.abort();
         const path=url.pathname;
+        if(path==='/pbx/v1/identities/history'){
+            const data=route.request().postDataJSON();
+            assert.equal(data.refresh,false);
+            assert.equal(data.day,'2026-12-15');
+            return route.fulfill({json:{more:false,items:[{
+                call_id:'00000000-0000-4000-8000-000000000001',started:Date.parse('2026-12-15T19:39:42Z')/1000,
+                duration:26,billable:0,cause:'NORMAL_CLEARING',destination:'••••100',masked:true,
+                gateway:null,privacy:null,carrier:{status:'SCOPE_REQUIRED'}
+            }]}});
+        }
         const center=pages['/pbx/sip-center'][1];
         if(path==='/pbx/sip-center/admission'){
             const data=route.request().postDataJSON();
@@ -92,6 +102,13 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     assert.equal(await page.locator('[data-cid-tab]').count(),16);
     await shot('overview');
     await tab(9);
+    const history=page.locator('details[data-history]');
+    await history.locator('summary').click();
+    await history.locator('[name=day]').fill('2026-12-15');
+    await history.locator('form button').click();
+    await history.getByText('NO_PRIVATE_ADMISSION_EVIDENCE').waitFor();
+    if(process.env.QA_HISTORY) await history.screenshot({path:process.env.QA_HISTORY+'/'+locale+'-'+theme+'.png'});
+    await history.locator('summary').click();
     await page.locator('article details summary').first().click();
     await page.locator('article').last().locator('details summary').last().click();
     assert.equal(await page.locator('article table tbody tr').count(),5);

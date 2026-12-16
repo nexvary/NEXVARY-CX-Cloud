@@ -1,7 +1,7 @@
 export type Evidence = {
-    call_id:string; gateway:string; destination?:string; privacy:boolean; admitted_at?:number;
+    historical?:boolean; started?:number; call_id:string; gateway:string; destination?:string; privacy:boolean; admitted_at?:number;
     sip?:{code:number}; actual?:string; local_amount?:string; local_currency?:string;
-    carrier?:{status:string;differences:string[];cost?:string;currency?:string}|null;
+    carrier?:{status:string;differences:string[];reference?:string;cost?:string;currency?:string}|null;
     verification?:{events:{state:string;source:string;at:number}[];display:string};
 };
 
@@ -9,12 +9,13 @@ const uuid = (s:string)=>/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(s)?s
 export function report(d:Evidence) {
     const wire = d.verification?.events.some(e=>e.source==='wire' && e.state==='OUTBOUND_HEADER_VERIFIED');
     const code = d.sip?.code;
+    const timestamp=d.historical?d.started:d.admitted_at;
     return {
-        utc:d.admitted_at && Number.isInteger(d.admitted_at) && d.admitted_at>0 && d.admitted_at<4102444800
-            ? new Date(d.admitted_at*1000).toISOString() : 'NOT_OBSERVED',
+        utc:timestamp && Number.isInteger(timestamp) && timestamp>0 && timestamp<4102444800
+            ? new Date(timestamp*1000).toISOString() : 'NOT_OBSERVED',
         reference:uuid(d.call_id), gateway:uuid(d.gateway), origin:'REDACTED',
         destination:d.destination && /^••••[0-9]{3}$/.test(d.destination)?d.destination:'REDACTED',
-        privacy:d.privacy?'REQUEST_APPROVED':'NORMAL', providerReference:'NOT_OBSERVED',
+        privacy:d.historical&&!d.privacy?'NO_PRIVATE_ADMISSION_EVIDENCE':d.privacy?'REQUEST_APPROVED':'NORMAL', providerReference:d.carrier?.status==='EXACT_MATCH'&&/^[a-f0-9]{16}$/.test(d.carrier.reference??'')?'digest-'+d.carrier.reference:'NOT_OBSERVED',
         headers:wire?'SIPp lab only - PAI and Privacy id':'NOT_OBSERVED',
         lastBridgeStatus:code && Number.isInteger(code) && code>=100 && code<700?String(code):'NOT_OBSERVED',
         display:['RECIPIENT_PRIVATE','RECIPIENT_ANONYMOUS','ORIGINAL_NUMBER_DISPLAYED','DIFFERENT_NUMBER_DISPLAYED'].find(x=>d.verification?.display===x)??'INCONCLUSIVE',

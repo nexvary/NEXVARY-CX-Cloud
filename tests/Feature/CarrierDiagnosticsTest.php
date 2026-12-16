@@ -65,3 +65,43 @@ it('separates recipient reports from attribution, policy and SIP success', funct
         ->and(Engine::assess('a',[$different])['rewrite'])->toBeFalse()
         ->and(Engine::assess('a',[$original,$different])['display'])->toBe('CONFLICTING_EVIDENCE');
 });
+
+it('rejects shared keys and requires a verified SIP dictionary after the connection check', function () {
+    $binding = ['tenant'=>'a','gateway'=>'g','connection'=>'123','dedicated'=>true,'account'=>'one','key'=>'fixture'];
+    $seal = fn ($list)=>config(['nexvary.telnyx.diagnostic_bindings'=>encrypt(json_encode($list),false)]);
+    $lookup = fn ()=>\App\Services\Identity\TelnyxRecords::lookup(['tenant'=>'a','gateway'=>'g'],true);
+    $seal([$binding,['tenant'=>'b','account'=>'two','connection'=>'456']+$binding]);
+    expect($lookup()['status'])->toBe('SCOPE_REQUIRED');
+    $seal([$binding]);
+    config(['nexvary.telnyx.api_key'=>encrypt('fixture',false)]);
+    expect($lookup()['status'])->toBe('SCOPE_REQUIRED');
+    Http::assertNothingSent();
+    config(['nexvary.telnyx.api_key'=>null]);
+    Http::fakeSequence()->push(['data'=>['id'=>'123','outbound'=>['ani_override'=>'+12025550100','ani_override_type'=>'emergency']]]);
+    expect($lookup())->toBe(['override'=>'SET','mode'=>'emergency','status'=>'SCHEMA_REQUIRED']);
+    Http::assertSentCount(1);
+});
+
+it('limits the UTC window and deduplicates independently anchored records using an injected test dictionary', function () {
+    // Opaque columns exercise the adapter only. No claim that these names exist on Telnyx.
+    $binding = ['tenant'=>'a','gateway'=>'g','connection'=>'123','dedicated'=>true,'account'=>'one','key'=>'fixture',
+        'fields'=>['connection'=>'col_a','destination'=>'col_b','ref'=>'col_c','cost'=>'col_d','currency'=>'col_e','seconds'=>'col_f'],
+        'calls'=>['local'=>['ref'=>'external']]];
+    config(['nexvary.telnyx.diagnostic_bindings'=>encrypt(json_encode([$binding]),false)]);
+    $local = ['tenant'=>'a','gateway'=>'g','uuid'=>'local','destination'=>'+12025550100','at'=>strtotime('2026-12-15T19:39:42Z'),
+        'cost'=>'0.00','currency'=>'USD','seconds'=>26];
+    $connection = ['data'=>['id'=>'123','outbound'=>['ani_override'=>'']]];
+    $row = ['record_type'=>'sip-trunking','started_at'=>'2026-12-15T19:39:42Z','col_a'=>'123','col_b'=>'12025550100',
+        'col_c'=>'external','col_d'=>'0.03','col_e'=>'USD','col_f'=>26];
+    Http::fakeSequence()->push($connection)->push(['data'=>[$row,$row],'meta'=>['page_number'=>1,'total_pages'=>1]])
+        ->push($connection)->push(['data'=>[['col_a'=>'456']+$row],'meta'=>['page_number'=>1,'total_pages'=>1]])
+        ->push([],429);
+    $lookup = fn ()=>\App\Services\Identity\TelnyxRecords::lookup($local,true);
+    $result = $lookup();
+    expect($result['status'])->toBe('EXACT_MATCH')->and($result['differences'])->toBe(['cost'])
+        ->and(json_encode($result))->not->toContain('external','12025550100')
+        ->and($lookup()['status'])->toBe('INVALID_RESPONSE')
+        ->and($lookup()['status'])->toBe('RATE_LIMITED')->and($lookup()['status'])->toBe('RATE_LIMITED');
+    Http::assertSentCount(5);
+    Http::assertSent(fn ($r)=>$r->method()==='GET' && str_contains(urldecode($r->url()),'filter[started_at][gte]=2026-12-15T19:39:37Z'));
+});

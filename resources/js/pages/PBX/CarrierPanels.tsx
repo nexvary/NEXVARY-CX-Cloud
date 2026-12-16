@@ -1,3 +1,4 @@
+import axios from 'axios';
 import {useState} from 'react';
 import {ceiling,exportText,report,type Evidence} from './carrierEvidence';
 
@@ -83,4 +84,60 @@ export function FieldPlan({t,identities}:{t:Translate;identities:{id:string;labe
             [estimate.over?t('تجاوز الميزانية','Over budget'):t('تقدير فقط','Estimate only'),estimate.total,t('ثوانٍ مفوترة للمكالمة','billed seconds per call'),estimate.billed].join(' · '):
             t('أكمل القيم الصحيحة لحساب التكلفة','Enter valid whole numbers to estimate cost')}</output>
     </section>;
+}
+
+type HistoryRow=Omit<Evidence,'privacy'|'carrier'> & {
+    headers?:Record<string,boolean>; started:number; duration:number; billable:number; cause:string; masked:boolean|null; privacy:boolean|null;
+    carrier:NonNullable<Evidence['carrier']>&{mode?:string;override?:string;reference?:string;seconds?:number;disposition?:string};
+};
+
+export function HistoryPanel({organization,t}:{organization:string;t:Translate}){
+    const [rows,setRows]=useState<HistoryRow[]>([]);
+    const [busy,setBusy]=useState(false);
+    const [error,setError]=useState(false);
+    const [query,setQuery]=useState<{day:string;call_id:string;page:number;more:boolean}>();
+    async function load(day:string,call_id:string,page=1,refresh=false){
+        setBusy(true);
+        setError(false);
+        if(!refresh){setRows([]);setQuery(undefined);}
+        try{
+            const {data}=await axios.post('/pbx/v1/identities/history',{organization,day,call_id,page,refresh});
+            if(refresh) setRows(previous=>previous.map(r=>r.call_id===call_id?data.items[0]:r));
+            else {setRows(data.items);setQuery({day,call_id,page,more:data.more});}
+        }catch{setError(true);}
+        finally{setBusy(false);}
+    }
+    return <details data-history className="rounded border p-3">
+        <summary className="cursor-pointer font-bold">{t('سجل المكالمات الصادرة والتشخيص','Outbound CDR history and diagnostics')}</summary>
+        <form className="my-3 flex flex-wrap items-end gap-3" onSubmit={e=>{
+            e.preventDefault();
+            const form=new FormData(e.currentTarget);
+            void load(String(form.get('day')),String(form.get('call_id')).trim());
+        }}>
+            <label>{t('اليوم بالتوقيت العالمي','UTC day')}<input name="day" type="date" className="nx-input"/></label>
+            <label>{t('أو معرّف المكالمة','Or call UUID')}<input name="call_id" className="nx-input" dir="ltr"/></label>
+            <button className="nx-btn-secondary" disabled={busy}>{t('بحث محلي','Local search')}</button>
+        </form>
+        {busy&&<p role="status">{t('جارٍ البحث','Searching')}</p>}
+        {error&&<p role="alert">{t('تعذر البحث. تحقق من التاريخ أو المعرّف ثم حاول مجددًا.','Lookup failed. Check the date or UUID and retry.')}</p>}
+        {query&&!rows.length&&<p>{t('لا توجد سجلات','No records')}</p>}
+        {rows.map(r=>{
+            const c=r.carrier;
+            return <article key={r.call_id} className="space-y-2 border-t py-3 text-sm">
+                <p dir="ltr">{new Date(r.started*1000).toISOString()} · {r.destination??'—'} · {r.call_id}</p>
+                <p>{t('المدة / الثواني المفوترة','Duration / billable seconds')} {r.duration} / {r.billable} · {r.cause}</p>
+                <p>{t('تصنيف الخصوصية المحلي','Local privacy flag')} {String(r.masked??'UNKNOWN')} · {r.privacy===null?t('لا قرار هوية','No admission decision'):r.privacy?'PRIVACY_REQUESTED · POLICY_APPROVED':t('عادي','Normal')}</p>
+                {r.headers&&<p>{t('وجود الترويسات فقط','Header presence only')} · <bdi>{Object.entries(r.headers).map(([name,seen])=>name+' '+(seen?'✓':'×')).join(' · ')}</bdi></p>}
+                <p>Telnyx · {c.status} · ANI Override {c.override??'UNKNOWN'} {c.mode} · {c.disposition??'UNKNOWN'} {c.seconds!=null&&(' · '+c.seconds+' s')}</p>
+                {c.cost&&<p>{t('تكلفة المزود','Provider cost')} {c.cost} {c.currency??'UNKNOWN'}
+                    {c.currency&&c.currency===r.local_currency&&r.local_amount!=null&&<> · {t('محلي','Local')} {r.local_amount} {c.currency} · {c.differences.includes('cost')?'≠':'='}</>}</p>}
+                <p>{t('لا يمكن إسناد تغيير الرقم دون دليل على الترويسات ومسار الناقل وملاحظة المستلم.','Attribution requires outbound headers, a carrier trace and recipient evidence.')}</p>
+                {['CONFIGURED','READ_DENIED','UNAUTHENTICATED','RATE_LIMITED'].includes(c.status)||c.override||c.status==='PROVIDER_RECORD_UNAVAILABLE'
+                    ? <button className="nx-btn-secondary" disabled={busy} onClick={()=>void load('',r.call_id,1,true)}>{t('تحديث للقراءة فقط','Read-only refresh')}</button>:null}
+                <SupportReport d={{...r,privacy:r.privacy===true,historical:true}} t={t}/>
+            </article>;
+        })}
+        {query&&[query.page-1,query.page+1].map(page=>page>0&&(page<query.page||query.more)&&
+            <button key={page} className="nx-btn-secondary" disabled={busy} onClick={()=>void load(query.day,query.call_id,page)}>{t('صفحة','Page')} {page}</button>)}
+    </details>;
 }

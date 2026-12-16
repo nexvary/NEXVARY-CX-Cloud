@@ -54,6 +54,62 @@ final class Inspector
         return array_filter(Cache::get($key,[]),fn ($item)=>$item['observed'] > time()-86400);
     }
 
+    /** Trusted console adapter for an independently mapped outbound leg. No SIP values. */
+    public static function observeOutbound(string $tenant, string $call, string $gateway, array $presence): void
+    {
+        abort_unless(app()->runningInConsole() && Str::isUuid($call) && Str::isUuid($gateway)
+            && DB::table('call_records')->where('tenant_id',$tenant)->where('uuid',$call)
+                ->where('direction','outbound')->where('trunk_id',$gateway)->exists(),403);
+        $flags = [];
+        foreach (['Privacy','P-Asserted-Identity','From','P-Preferred-Identity','Remote-Party-ID'] as $name) {
+            if (is_bool($presence[$name] ?? null)) $flags[$name] = $presence[$name];
+        }
+        if ($flags) Cache::put("cid:headers:$tenant:$gateway:$call",$flags,300);
+    }
+
+    public static function history(string $tenant, array $filter): array
+    {
+        $query = DB::table('call_records as c')->where('c.tenant_id',$tenant)->where('c.direction','outbound')
+            ->leftJoin('caller_identity_decisions as d', fn ($j)=>$j->on('d.tenant_id','=','c.tenant_id')
+                ->on(DB::raw('CAST(d.call_id AS TEXT)'),'=','c.uuid'))
+            ->leftJoin('trunks as g',fn ($j)=>$j->on('g.tenant_id','=','c.tenant_id')->on('g.id','=','c.trunk_id')->whereNull('g.deleted_at'))
+            ->leftJoin('billing_accounts as a',fn ($j)=>$j->on('a.id','=','c.billing_account_id')->on('a.tenant_id','=','c.tenant_id'))
+            ->leftJoin('call_charges as fee',fn ($j)=>$j->on('fee.call_record_id','=','c.id')->on('fee.billing_account_id','=','a.id'));
+        if (isset($filter['call_id'])) $query->where('c.uuid',strtolower($filter['call_id']));
+        if (isset($filter['day'])) {
+            $day = new \DateTimeImmutable($filter['day'], new \DateTimeZone('UTC'));
+            $query->where('c.started_at','>=',$day->format('c'))->where('c.started_at','<',$day->modify('+1 day')->format('c'));
+        }
+        $events = self::recent('cid:observed:'.$tenant);
+        $rows = $query->orderByDesc('c.started_at')->orderBy('c.id')->offset(25*(($filter['page'] ?? 1)-1))->limit(26)
+            ->get(['c.uuid','c.started_at','c.duration_seconds','c.billable_seconds','c.hangup_cause','c.destination_number',
+                'c.phone_private','d.privacy','d.gateway as admitted','g.id as gateway','g.provider','g.preset_key',
+                'fee.amount','fee.currency']);
+        $refresh = $filter['refresh'] ?? false;
+        if ($refresh) abort_unless($rows->count()===1,409);
+        $items = [];
+        foreach ($rows->take(25) as $r) {
+            if (!Str::isUuid($r->uuid)) continue;
+            $at = strtotime($r->started_at);
+            $provider = ['status'=>'PROVIDER_RECORD_UNAVAILABLE'];
+            if ($r->admitted && $r->admitted !== $r->gateway) {
+                $provider = ['status'=>'CONFLICTING_EVIDENCE'];
+            } elseif ($at && $r->gateway && strtolower($r->preset_key ?: $r->provider ?: '') === 'telnyx') {
+                $provider = TelnyxRecords::lookup(['tenant'=>$tenant,'uuid'=>$r->uuid,'gateway'=>$r->gateway,
+                    'at'=>$at,'destination'=>$r->destination_number,'seconds'=>$r->duration_seconds,
+                    'cost'=>$r->amount,'currency'=>$r->currency], (bool)$refresh);
+            }
+            $items[] = ['call_id'=>$r->uuid,'gateway'=>$r->gateway,'started'=>$at,'duration'=>$r->duration_seconds,
+                'billable'=>$r->billable_seconds,'local_amount'=>$r->amount,'local_currency'=>$r->currency,
+                'cause'=>in_array($r->hangup_cause,['NORMAL_CLEARING','NO_ANSWER','USER_BUSY','CALL_REJECTED'],true) ? $r->hangup_cause : 'UNKNOWN',
+                'destination'=>preg_match('/\A\+?[0-9]{7,15}\z/',(string)$r->destination_number) ? '••••'.substr($r->destination_number,-3) : null,
+                'masked'=>$r->phone_private,'privacy'=>$r->admitted ? (bool)$r->privacy : null,
+                'headers'=>$r->gateway ? Cache::get("cid:headers:$tenant:$r->gateway:$r->uuid") : null,
+                'sip'=>$events[$r->uuid] ?? null,'carrier'=>$provider];
+        }
+        return ['items'=>$items,'more'=>$rows->count()>25];
+    }
+
     public static function decisions(string $tenant, array $filter)
     {
         $events = self::recent('cid:observed:'.$tenant);

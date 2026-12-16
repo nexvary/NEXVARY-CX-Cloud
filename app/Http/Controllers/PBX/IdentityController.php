@@ -83,6 +83,20 @@ final class IdentityController
         return Inertia::render('PBX/IdentityCenter', $data);
     }
 
+    public function history(Request $request)
+    {
+        $tenant = $this->organization($request)->id;
+        abort_unless($request->isJson() && $request->input('organization') === $tenant,409);
+        $data = $request->validate(['day'=>'nullable|required_without:call_id|date_format:Y-m-d',
+            'call_id'=>'nullable|required_without:day|uuid','refresh'=>'sometimes|boolean',
+            'page'=>'sometimes|integer|min:1|max:10000']);
+        if ($request->boolean('refresh')) {
+            abort_unless(isset($data['call_id']) && (int)($data['page'] ?? 1) === 1,422);
+        }
+        return response()->json(\App\Services\Identity\Inspector::history($tenant,$data))
+            ->header('Cache-Control','private, no-store');
+    }
+
     public function change(Request $request, OutboundRouteProvisioningService $routes)
     {
         $org = $this->organization($request);

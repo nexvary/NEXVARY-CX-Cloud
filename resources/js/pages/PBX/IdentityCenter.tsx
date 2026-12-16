@@ -1,6 +1,6 @@
 import {useState, type FormEvent} from 'react';
 import {Link, router, usePage} from '@inertiajs/react';
-import {Diagnostics,FieldPlan,SupportReport} from './CarrierPanels';
+import {Diagnostics,FieldPlan,SupportReport,HistoryPanel} from './CarrierPanels';
 import {report,type Evidence} from './carrierEvidence';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
@@ -152,6 +152,7 @@ export default function IdentityCenter(p:Props){
         {tab===14&&<FieldPlan key={p.organization} t={t} identities={p.pool.filter(x=>x.private&&x.state==='active')}/>}
         {[9,12,13,15].includes(tab)&&<section className="space-y-3">
             <h3 className="font-bold">{t('مركز تحليل وتشخيص اتصالات SIP','NEXVARY SIP Inspector V2')}</h3>
+            {tab===9&&<HistoryPanel key={p.organization} organization={p.organization} t={t}/>}
             <p>{p.name} · {t('القرارات المقبولة. العرض لدى المستقبل غير متحقق.','Admitted decisions. Recipient presentation unverified.')}</p>
             <form className="grid gap-2 sm:grid-cols-3" onSubmit={filter}>
                 {Object.entries({day:t('التاريخ','Date'),call_id:'UUID',provider:t('المزود','Provider'),sip:t('رمز SIP','SIP code')}).map(([key,label])=>

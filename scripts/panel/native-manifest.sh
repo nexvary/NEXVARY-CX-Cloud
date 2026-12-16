@@ -8,7 +8,10 @@ target=$(<native-app-v1)
 [[ $target =~ ^[a-f0-9]{40}$ && $target == "$2" ]]
 source_revision=b6f95da2ff94b1042da7e6474b03ebd041be8b6b
 sequence=12
-if [[ ${GITHUB_REF_NAME:-} == feature/cx-update-14 ]]; then
+if [[ ${GITHUB_REF_NAME:-} == feature/cx13-caller-identity-center ]]; then
+  source_revision=3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7
+  sequence=15
+elif [[ ${GITHUB_REF_NAME:-} == feature/cx-update-14 ]]; then
   source_revision=027243f788ff4429e94caa660e43389b12158748
   sequence=14
 elif [[ ${GITHUB_REF_NAME:-} == feature/cx-update-13 ]]; then
