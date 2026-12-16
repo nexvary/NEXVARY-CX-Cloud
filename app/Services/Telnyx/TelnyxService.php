@@ -214,4 +214,20 @@ class TelnyxService
             ->timeout(15)
             ->post(self::API_BASE . $path, $data);
     }
+
+    final protected function readOnly(string $path,array $query): array
+    {
+        if (!preg_match('~\A/(?:credential_connections/[0-9]{1,24}|detail_records)\z~',$path)) {
+            return ['status'=>'SCOPE_REQUIRED'];
+        }
+        $response = Http::withToken($this->apiKey)->withoutRedirecting()->acceptJson()
+            ->connectTimeout(2)->timeout(5)->get(self::API_BASE.$path,$query);
+        return match ($response->status()) {
+            200 => is_array($response->json()) ? array_intersect_key($response->json(),['data'=>1,'meta'=>1]) : ['status'=>'INVALID_RESPONSE'],
+            401 => ['status'=>'UNAUTHENTICATED'],
+            403 => ['status'=>'READ_DENIED'],
+            429 => ['status'=>'RATE_LIMITED'],
+            default => ['status'=>'PROVIDER_RECORD_UNAVAILABLE'],
+        };
+    }
 }
