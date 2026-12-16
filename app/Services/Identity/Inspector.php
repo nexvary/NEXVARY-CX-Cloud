@@ -35,7 +35,7 @@ final class Inspector
     }
 
     // Only the isolated SIPp fixture can attach a trace. No HTTP upload path.
-    public static function lab(string $tenant, string $uuid, string $input): void
+    public static function lab(string $tenant, string $uuid, string $input, bool $verifiedPair = false): void
     {
         abort_unless(app()->runningInConsole() && app()->environment('ci','testing')
             && DB::table('caller_identity_decisions')->where('tenant_id',$tenant)->where('call_id',$uuid)->exists()
@@ -46,7 +46,7 @@ final class Inspector
             $rows[] = ['time'=>$m[1],'out'=>$m[2]==='FS>lab','message'=>$m[3]];
         }
         abort_unless(count($rows)<=24 && $rows[0]['message']==='INVITE' && $rows[0]['out'],422);
-        Cache::put('cid:lab:'.$tenant,['uuid'=>$uuid,'rows'=>$rows],300);
+        Cache::put('cid:lab:'.$tenant,['uuid'=>$uuid,'rows'=>$rows,'verified'=>$verifiedPair ? time() : null],300);
     }
 
     private static function recent(string $key): array
@@ -60,6 +60,8 @@ final class Inspector
         $lab = app()->environment('ci','testing') ? Cache::get('cid:lab:'.$tenant) : null;
         $query = DB::table('caller_identity_decisions as d')->where('d.tenant_id',$tenant)
             ->leftJoin('call_records as c', fn ($j)=>$j->on('c.tenant_id','=','d.tenant_id')->on('c.uuid','=',DB::raw('CAST(d.call_id AS TEXT)')))
+            ->leftJoin('billing_accounts as a',fn ($j)=>$j->on('a.id','=','c.billing_account_id')->on('a.tenant_id','=','d.tenant_id'))
+            ->leftJoin('call_charges as fee',fn ($j)=>$j->on('fee.call_record_id','=','c.id')->on('fee.billing_account_id','=','a.id'))
             ->leftJoin('trunks as g',fn ($j)=>$j->on('g.tenant_id','=','d.tenant_id')->on('g.id','=','d.gateway'));
         foreach (['call_id','gateway','line','identity','privacy'] as $field) {
             if (isset($filter[$field])) {
@@ -78,10 +80,22 @@ final class Inspector
             default=>null,
         };
         return $query->orderByDesc('d.created_at')->orderByDesc('d.call_id')->simplePaginate(25,[
-            'd.*','c.trunk_id as actual','c.ended_at','c.started_at','c.answered_at','c.duration_seconds','c.billable_seconds',
+            'd.*','fee.amount as local_amount','fee.currency as local_currency','c.trunk_id as actual','c.ended_at','c.started_at','c.answered_at','c.duration_seconds','c.billable_seconds',
             'c.hangup_cause','c.caller_leg_media_packets','c.caller_leg_mos','c.rated','c.destination_number',
             'g.provider','g.preset_key'])->appends($filter)->through(function ($row) use ($events,$lab) {
                 $row->ladder = ($lab['uuid'] ?? null) === $row->call_id ? $lab['rows'] : [];
+                $at = strtotime($row->created_at);
+                $evidence = [];
+                if ($row->privacy) {
+                    foreach (['PRIVACY_REQUESTED','POLICY_APPROVED'] as $state) {
+                        $evidence[] = ['call'=>$row->call_id,'source'=>'admission','state'=>$state,'at'=>$at];
+                    }
+                }
+                if ($row->ladder && isset($lab['verified'])) {
+                    $evidence[] = ['call'=>$row->call_id,'source'=>'wire','state'=>'OUTBOUND_HEADER_VERIFIED','at'=>$lab['verified']];
+                }
+                $row->verification = CarrierDiagnostics::assess($row->call_id,$evidence);
+                $row->admitted_at = $at;
                 $row->provider = $row->preset_key ?: $row->provider;
                 $row->sip = $events[$row->call_id] ?? null;
                 $row->destination = preg_match('/^\+?[0-9]{7,15}$/D',(string)$row->destination_number)

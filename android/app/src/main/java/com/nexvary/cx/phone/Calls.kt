@@ -89,6 +89,7 @@ fun callControl(model: PhoneModel, me: Account, choice: String? = null): StartCa
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
             text = { Text(tr("من الخط ","From ") + me.number + "\n" + tr("البوابة المتوقعة ","Expected gateway ") +
                 (if (req.privateId) tr("طلب إخفاء الرقم · ", "Privacy requested · ") else "") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
+                (if (req.privateId) tr("اجتاز الطلب مراجعة الوجهة. لا ضمان للإخفاء لدى الناقل.","Destination review passed. Carrier privacy is not guaranteed.") + "\n" else "") +
                 (req.quote?.caller?.let { tr("هوية معتمدة","Authorized identity") + " · Telnyx\n\u2066$it\u2069\n" +
                     tr("العرض لدى المستقبل غير مؤكد.","Recipient display unconfirmed.") + "\n" } ?: "") +
                 (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: "") +

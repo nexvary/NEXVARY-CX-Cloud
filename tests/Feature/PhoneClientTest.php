@@ -540,20 +540,22 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
     config(['nexvary.freeswitch.admission_url'=>'http://127.0.0.1',
         'nexvary.freeswitch.cdr_secret'=>Str::random(32), 'nexvary.freeswitch.admission_secret'=>Str::random(32)]);
     $org = $this->tenant;
+    $excluded = Extension::factory()->create(['tenant_id'=>$org->id,'number'=>'111',
+        'sip_password'=>hash('sha256',$this->password)]);
     $trunk = Trunk::create(['tenant_id'=>$org->id, 'provider'=>'telnyx', 'name'=>'Synthetic trunk',
         'sip_host'=>'test.invalid', 'enabled'=>true, 'caller_id_number'=>'+12025550100'])->refresh();
     $route = OutboundRoute::create(['tenant_id'=>$org->id, 'name'=>'Mobile', 'dial_pattern'=>'^2010[0-9]{8}$',
         'enabled'=>true, 'trunk_id'=>$trunk->id]);
     $org->update(['settings'=>['outbound_policy'=>['maximum_seconds'=>60,'reserve_spending'=>false],
         'outbound_identity_v1'=>[$trunk->id=>['mode'=>'telnyx', 'binding'=>\App\Services\PBX\CallerPrivacy::binding($trunk),
-            'lines'=>[$this->a->id], 'routes'=>[$route->id]]]]]);
+            'lines'=>[$this->a->id,$this->b->id], 'routes'=>[$route->id]]]]]);
     $admin = User::factory()->create();
     $owner = User::factory()->create();
     $change = fn ($action,$revision,$args) => \App\Services\Identity\Registry::change($org->id,
         $action === 'verify' ? $owner->id : $admin->id, $action === 'verify',
         ['operation'=>(string) Str::uuid(), 'revision'=>$revision, 'action'=>$action]+$args);
     $change('add',0,['number'=>'+12025550123', 'label'=>'Synthetic', 'until'=>'+1 day', 'private'=>true,
-        'kind'=>'company','gateways'=>[$trunk->id], 'lines'=>[$this->a->id], 'routes'=>[$route->id]]);
+        'kind'=>'company','gateways'=>[$trunk->id], 'lines'=>[$this->a->id,$this->b->id], 'routes'=>[$route->id]]);
     $id = array_key_first(\App\Services\Identity\Registry::read($org->id)['pool']);
     ($this->login)($this->a);
     $request = ['mode'=>'external', 'flexible'=>true, 'number'=>'+201000000000','identity'=>$id];
@@ -566,6 +568,16 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
         app(\App\Services\PBX\OutboundAdmission::class), $org->id,(string) Str::uuid(),$org->sipDomain(),'109',
         $destination,$trunk->id,$route->id,false,$token);
     $ticket = $preview();
+    // Two independent phone sessions. Logging out 110 invalidates its pending review only.
+    ($this->login)($excluded);
+    $this->postJson("$this->url/preview",$request)->assertForbidden();
+    ($this->login)($this->b);
+    $second = $preview();
+    $this->postJson("$this->url/logout")->assertOk();
+    expect(fn () => \App\Services\Identity\Review::admit(
+        app(\App\Services\PBX\OutboundAdmission::class),$org->id,(string)Str::uuid(),$org->sipDomain(),'110',
+        '201000000000',$trunk->id,$route->id,false,$second))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    ($this->login)($this->a);
     expect(fn () => $admit($ticket,'201000000001'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect($admit($ticket))->toBe([60,'+12025550123']);
     expect(fn () => $admit($ticket))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
@@ -595,7 +607,18 @@ it('refuses pending, substituted, replayed and revoked identity choices before b
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect(fn () => \App\Services\Identity\Inspector::lab($org->id,$call,'Authorization: blocked'))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
-    $change('revoke',4,compact('id'));
+    $prefix = \App\Services\Identity\Registry::checkpoint($org->id);
+    $old = app('encrypter');
+    $rotated = new \Illuminate\Encryption\Encrypter(random_bytes(32),'AES-256-CBC');
+    $rotated->previousKeys($old->getAllKeys());
+    \Illuminate\Support\Facades\Crypt::swap($rotated);
+    try {
+        $change('revoke',4,compact('id'));
+        expect(\App\Services\Identity\Registry::checkpoint($org->id,$prefix)['revision'])->toBe(5);
+    } finally {
+        $old->previousKeys(array_merge(array_slice($old->getAllKeys(),1),[$rotated->getKey()]));
+        \Illuminate\Support\Facades\Crypt::swap($old);
+    }
     expect(fn () => $change('verify',5,['id'=>$id]+['until'=>'+1 day','reference'=>'test-only']))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $trunk->caller_id_number = '+12025550123';

@@ -140,10 +140,14 @@ final class PhoneController
                         ->where('extension_id', $me->id)->where('started_at', '>=', $me->updated_at));
                 }
             })->orderByDesc('started_at')->orderByDesc('id')->simplePaginate(50, [
-                'id', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
+                'id', 'uuid', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
                 'phone_origin', 'phone_recipient', 'phone_private', 'caller_id_number', 'caller_id_name',
                 'destination_number', 'hangup_cause',
             ]);
+        $outbound = collect($rows->items())->filter(fn ($row)=>$row->phone_origin===$scope
+            && !$row->phone_recipient && $row->direction==='outbound' && Str::isUuid($row->uuid))->pluck('uuid');
+        $decisions = DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)
+            ->where('line',$me->id)->whereIn('call_id',$outbound)->get(['call_id','privacy','requested'])->keyBy('call_id');
         $items = [];
         foreach ($rows as $row) {
             $out = $row->phone_origin === $scope || ($row->phone_private === null && $row->direction === 'outbound');
@@ -160,7 +164,11 @@ final class PhoneController
             $status = $row->answered_at ? 'answered' : (!$out && in_array($cause, [
                 'NO_ANSWER', 'NO_USER_RESPONSE', 'ORIGINATOR_CANCEL', 'NORMAL_CLEARING', 'USER_BUSY',
             ], true) ? 'missed' : 'failed');
-            $items[] = ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
+            $decision = $out && !$internal && $row->phone_origin===$scope ? $decisions->get($row->uuid) : null;
+            $review = $decision ? ['privateRequested'=>(bool)$decision->privacy,
+                'choice'=>in_array($decision->requested,['default','company','route','extension'],true)
+                    ? $decision->requested : 'selected'] : [];
+            $items[] = $review + ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
                 'number' => $number, 'name' => $number && !$out && !$internal ? $row->caller_id_name : null,
                 'status' => $status, 'cause' => $cause, 'time' => $row->started_at->timestamp,
                 'duration' => $row->duration_seconds, 'talk' => $row->billable_seconds];

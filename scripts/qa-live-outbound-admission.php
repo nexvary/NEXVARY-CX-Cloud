@@ -49,8 +49,12 @@ $selected = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gate
 if ($stage === 'ladder') {
     $decision = DB::table('caller_identity_decisions')->where('tenant_id',$tenant->id)->sole();
     abort_unless($decision->privacy && $decision->requested === 'company' && $decision->call_id === ($argv[4] ?? null),409);
-    \App\Services\Identity\Inspector::lab($tenant->id,$decision->call_id,$argv[3]);
-    abort_unless(\App\Services\Identity\Inspector::decisions($tenant->id,[])->first()->ladder !== [],409);
+    // The shell invokes this stage only after validating PAI and Privacy on the second INVITE.
+    \App\Services\Identity\Inspector::lab($tenant->id,$decision->call_id,$argv[3],true);
+    $observed = \App\Services\Identity\Inspector::decisions($tenant->id,[])->first();
+    abort_unless($observed->ladder !== [] && $observed->verification['display']==='INCONCLUSIVE'
+        && array_column($observed->verification['events'],'state')===['PRIVACY_REQUESTED','POLICY_APPROVED','OUTBOUND_HEADER_VERIFIED'],409);
+    echo "PASS CID-C observed lab header pair with recipient and provider unverified.\n";
     echo "PASS SIPp timeline linked to selected call.\n";
     exit;
 }
