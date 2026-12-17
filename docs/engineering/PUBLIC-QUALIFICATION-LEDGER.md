@@ -2,6 +2,16 @@
 
 **Release decision:** Phase 0 OPEN · G0.0 APP_KEY closed for the known demo deployment · Production NO-GO.
 
+## Update 15 candidate
+
+Immutable application source [4305eace44272e1d033269950646edaa72a7fd45](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4305eace44272e1d033269950646edaa72a7fd45). The first attempt at `0ecba2a7` exposed a render-time clock read, the need to unwind the dependent callback FK in the historical membership test and an outdated 14.1 lock digest in the guest fixture. Only the corrected source is a candidate.
+
+- [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50003200854) passed on PHP 8.3 and 8.5 with 765 passed and three skipped per version. [Secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50003200883) passed.
+- [Server](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50003200963) passed the Debian 13.8 VM rehearsal from signed source 64ac074, sequence 15 to 16. The test publisher verified tamper rejection, retained data and device token, SIP media, reboot and isolated PostgreSQL restore of 76 tables. Unsigned artifact 17092630666 has ZIP SHA-256 `24d108892beb352f67fc8d81fe9a9e89a7659066f0a462b931de90feb5634f32` and native archive SHA-256 `3b4a4d053f5cb10adb2b139749016a84406ebe659ee13adc4070eeccabf7e5da`.
+- [Android CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50003200861) passed unit tests, internal release assembly and 30 Android 15 emulator tests. Unsigned artifact 17091459942 has ZIP SHA-256 `4ff47f1e07f794ff5363ad94aa72531a62ab8ca460e9f34ead757b5fa1e48050`.
+
+The unsigned archives expire on 2026-12-31 UTC. Central signing awaits protected-ref review and custodian approval. Both releases remain unpublished. No physical-device upgrade, Debian 12 end-to-end upgrade or carrier verification is claimed. See the [Q matrix](CURRENT-ACCEPTANCE.md#stage-2--update-15).
+
 ## Evidence rules
 
 | Classification | What the record can establish |

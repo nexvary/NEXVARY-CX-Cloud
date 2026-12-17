@@ -14,6 +14,12 @@ For every stage: inspect exact remote HEAD, existing implementation and evidence
 Owner authorizes signing and publication of qualified engineering updates on Development, using existing trusted publisher and Android signing identities only. Publish non-draft server and Android releases as applicable, verify downloaded signatures/digests and predecessor update discovery; provide direct APK links. Increment Android version/code monotonically and test in-place upgrade. Do not bypass missing signing access or failed gates. This authorization does not permit live installation, default-branch merge, spending or new credentials. Preserve existing data, pairing, routes, balances and rollback. Keep later UCaaS, AI and HA/capacity expansion outside these four stages.
 
 
+## Stage 2 handoff — Update 15
+
+The [contact center matrix](docs/engineering/CURRENT-ACCEPTANCE.md#stage-2--update-15) tracks Q evidence and limits. Keep the exact [implementation source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4305eace44272e1d033269950646edaa72a7fd45) pinned for release review as documentation advances. Server sequence 16 upgrades signed 14.1 sequence 15. Android 1.0.15 uses code 18 and the unchanged internal application ID. See the [CI and artifact handoff](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate).
+
+The protected Environment allowed only `feature/cx-update-14` at inspection. The central custodian must review the exact Update 15 ref and candidate before permitting it and approving a single signing run. No Environment changes, original-key signing, field calls or publication occurred. Keep physical handset retention, Telnyx CLIR and the live upgrade open.
+
 ### Stage 1 handoff
 
 The [Update 14 acceptance matrix](docs/engineering/CURRENT-ACCEPTANCE.md#stage-1--update-14) identifies the published source revisions, lab receipts and remaining checks. Development carries server sequence 14 at `3aa0c324` and Android 1.0.14 (16) at `7325d41a`. Preserve both release tags, signed artifacts and exact source identities. The branch contains subsequent PHP dependency, SIP privacy and Android history work.

@@ -2,6 +2,32 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Stage 2 — Update 15
+
+[Candidate 4305eace](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4305eace44272e1d033269950646edaa72a7fd45) follows branch head `316d1b457f0dfd54acafa6ee55a464b18c8c3663`. The signed upgrade source remains `64ac074c291dcb09fb4428586deef76777258f90`. Server sequence 16 and Android 1.0.15 (18) are reserved for this candidate.
+
+| Scope | Evidence | Remaining work |
+| --- | --- | --- |
+| Q1–8, Q21, Q25–28 | Existing managed lifecycle and eight strategies passed the two-agent loopback probe. The 2/5/10-agent probe verified paused agents, two simultaneous SIP calls on distinct bridges and recovery. Membership stores explicit busy and break separately. FreeSWITCH receives Logged Out for both so paused staff cannot suppress the no-agent timer. | Static versus dynamic policy and disconnect/fairness coverage remain partial. |
+| Q9–13, Q16–18, Q20, Q23 | At each size, one waiting slot rejected the next call. Cancellation cleared the slot. The no-agent timeout ended the waiting call. After a switch restart each queue retained membership and handled a new call with welcome and position clips. Two-agent SIP calls bridged to the configured local overflow on FULL, NO_AGENT_TIMEOUT and TIMEOUT. Open hours entered the queue and a holiday selected the closed extension. | Admission and position use the entry snapshot. A simultaneous burst can race the count. Confirm periodic announcement audibility and customer recordings on the target configuration. Q14, Q19 and Q24 remain open. |
+| Q15 | Admins can schedule and complete manual callbacks in local time. Duplicate schedules and cross-tenant access were rejected. | No automatic outbound dial or caller self-service. |
+| Q29–35 | The supervisor view adds 24-hour completed member CDRs. Missed includes abandonment, full and timeout. Mean wait covers all measured offers. SLA is the percentage of offers bridged within 20 seconds. Empty windows show no rate. | Existing CDRs remain unchanged. Per-agent trends, talk time and custom thresholds remain open. |
+| Android and operations | Existing MFA-scoped queue controls gained busy and break states. Both languages use existing theme and layout. The form handler returned distinct fixed messages for 419, 422, 409 and 503 in eight language/status cases with one POST each. | Confirm in-place physical upgrade and retained pairing. Telnyx privacy field work stays open. |
+
+Use `bash scripts/queue-lab/run.sh contact-center` for the scoped SIP checks. For Arabic position digits, select the uploaded position prompt and add ten recordings with its name followed by a space and a digit from 0 to 9. The default number voice is English.
+
+The [2/5/10 probe](../../scripts/queue-lab/probe.php) used isolated FreeSWITCH 1.10.11 and PostgreSQL. Per size the five-call admission case recorded two answers, one abandonment, one full rejection and one no-agent timeout. A separate post-restart SIP check used a local tone on each peer. Replaying each authenticated member XML twice yielded one report entry per call.
+
+| Agents | Caller RTP in/out | Agent RTP in/out | Queue wait | SLA within 20s |
+| --- | --- | --- | --- | --- |
+| 2 | 1948/1938 | 159/156 | 34s | No |
+| 5 | 289/288 | 158/149 | 0s | Yes |
+| 10 | 296/287 | 158/151 | 1s | Yes |
+
+These samples establish media flow and CDR attribution. They do not establish capacity or statistical fairness. The hold on the two-agent call was deliberate.
+
+[Paired CI evidence and unsigned artifacts](PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate) cover the Debian 13.8 rehearsal, backup/restore, Android emulator and application checks. Debian 12 full upgrade, physical pairing retention, central signing and publication remain open.
+
 ## Stage 1 — Update 14
 
 Reviewed from branch baseline `e4c0593280436839430556d6e7d1b3fe23406328`. Published Development revisions are server `3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7` and Android `7325d41abfd5befddf61fa8771fd0732ac290267`. The numeric IDs below follow the Stage 1 request.
