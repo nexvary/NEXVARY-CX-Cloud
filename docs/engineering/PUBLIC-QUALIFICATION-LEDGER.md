@@ -66,6 +66,17 @@ GitHub denied protected environment creation to the integration (HTTP 403). A su
 
 Before dispatch on `feature/cx-update-14`, verify required custodian review, trusted branch restriction and original identities in the protected environment. Use the paired run IDs above. No signed 14.1 outputs or final APK hash were available. The field endpoint returned HTTP 302 only. No authenticated inventory, device access, live change or carrier call occurred.
 
+## Update 14.1 signed Development publication
+
+2026-12-17 UTC · **SIGNED AND PUBLISHED · FIELD NOT RUN**. Supersedes the earlier blocked checkpoint above. The approved original signing identities were recovered on the authorized owner's device and matched the native SPKI and Android certificate pins in AGENTS.md. The protected `release-signing` Environment now has the designated owner reviewer, administrator bypass disabled, exact permitted branch `feature/cx-update-14`, and all five required secrets bound. Self-review prevention was not enabled because the owner is the sole designated reviewer. No secret values or private key locations are part of this record.
+
+- Immutable source: `64ac074c291dcb09fb4428586deef76777258f90`.
+- [Successful authorized signing run 49993400363](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49993400363), downloaded artifact ID 17088670663, ZIP SHA-256 `6049c8170b450f1b370e1a30714363850b144ee54ab8d04c195e0767e5b765ba`.
+- [Native Development sequence 15 (Update 14.1)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-64ac074), predecessor revision `3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7`, published 06:48:41 UTC. Archive SHA-256 `9622cbb5b6ebf2ef04bd44f8432f922d3f0f72644d6dd1a7fa066fbe2488ae29`; manifest SHA-256 `e72bf9cfcad50163b3c1db4bb12aa7900f791a1839ec8fd2225e743efd38eacf`; signature SHA-256 `43f7f70f957e62854f71c7ca273d3d4b57504cf8286f09ebe10f57112acb855b`; native signature independently verified with original pinned public key.
+- [Android 1.0.14.1 (17)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-17-64ac074), published 06:48:38 UTC; [direct APK](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-android-engineering-17-64ac074/NEXVARY-CX-Internal-17.apk), SHA-256 `2f391a8837cbb35e9d8bd7cafbb05a9eeb2eeeda12cfdcdd6210185e89d139db`. Verified APK v2/v3 signature, original certificate pin, package `com.nexvary.cx.internal`, versionName and increasing versionCode.
+- All seven release assets matched the local verified files' SHA-256 digests in GitHub release metadata before and after non-draft prerelease publication. Public release-index selection, filtering for eligible native engineering assets and sorting by publication date, selects the new sequence-15 server release above its sequence-14 predecessor. This is an index-based verification, not a request from the installed live CX server.
+- Exact signed predecessor-to-successor installation on a physical paired device, production installation and authorized Telnyx field test have not been performed. The signing and publication blocker is closed; Stage 1 field acceptance remains open. Independent public URL re-download check is being completed separately.
+
 ## Reproduce scoped results
 
 Run source checks from the pinned checkout. Use a disposable fixture or authorized lab for scripts that change state.
