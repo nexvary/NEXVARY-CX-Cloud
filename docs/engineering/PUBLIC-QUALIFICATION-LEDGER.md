@@ -60,7 +60,11 @@ The matching unsigned hosted APK has SHA-256 `978e2e8034254431eca5e63b500874437c
 
 [PR #13](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/13) adds only the exact candidate workflow to default base `37b587b9`. Both [push](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49989466091) and [PR](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49989510354) secret scans passed. At review, registration awaited owner approval. The workflow lookup returned HTTP 404 and the repository environment list returned zero entries. Repository secret metadata access returned HTTP 403. No restricted publisher channel was available to this session. This does not establish loss of either key.
 
-Before dispatch on `feature/cx-update-14`, verify registration, required custodian review, trusted branch restriction and original identities in the protected environment. Use the paired run IDs above. No signed 14.1 outputs or final APK hash were available. The field endpoint returned HTTP 302 only. No authenticated inventory, device access, live change or carrier call occurred.
+**Owner-approved registration completed.** [Merge c0436de3](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/c0436de31ae1cbed5c994b74dbd59e15fccd2e8e) added only the candidate workflow. GitHub returned active workflow ID 457524694. The [merge push scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49989959910) passed. The separate [PR #1 history scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49989967795) towards master failed and requires restricted review. Its [preceding run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/47366540301) also failed.
+
+GitHub denied protected environment creation to the integration (HTTP 403). A subsequent lookup returned 404 and no dispatch occurred. The Update 14 server and Android assets identify `nexvary` as uploader. Upload attribution cannot establish original key storage. The custodian must confirm custody privately and bind the original signing material directly in the protected environment. Keep locations and values out of public records.
+
+Before dispatch on `feature/cx-update-14`, verify required custodian review, trusted branch restriction and original identities in the protected environment. Use the paired run IDs above. No signed 14.1 outputs or final APK hash were available. The field endpoint returned HTTP 302 only. No authenticated inventory, device access, live change or carrier call occurred.
 
 ## Reproduce scoped results
 

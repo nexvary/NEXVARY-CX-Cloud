@@ -48,6 +48,7 @@ On the API 35 software emulator, the downloaded code 16 installed over code 15 w
 
 | Update 14.1 gate | Result for `64ac074c` |
 | --- | --- |
+| Signing channel | Workflow registered after owner-approved merge. Protected environment creation denied (HTTP 403). Original key custody remains unverified. |
 | Server sequence 14 → 15 | Isolated rehearsal passed. Original signature, signed upgrade and Development discovery remain open. |
 | Android 16 → 17 | Unsigned input verified. Original certificate match, replacement install and retained pairing remain open. The 15 → 16 emulator result covers only the predecessor. |
 | IDs 5–9, 10–22 | Field tests not run. Confirm authorized route, destination, test window and paired device privately before carrier and handset checks. |

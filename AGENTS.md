@@ -22,7 +22,7 @@ Qualify the branch follow-up independently. The installed updater binds each seq
 
 Use the [paired CI evidence](docs/engineering/CURRENT-ACCEPTANCE.md#corrective-build-verification) for the 14.1 handoff. Pin both CI runs to the same source, 64ac074c291dcb09fb4428586deef76777258f90. Keep signed sequence 14 and code 16 available until a verified successor is published. Stage 1 remains open for central signing and field qualification.
 
-[Update 14.1 signing checkpoint](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-141-signing-checkpoint) records the workflow-only [PR #13](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/13), the missing environment and hosted input expiry times. Obtain owner review before merging. Keep dispatch disabled until the custodian verifies environment protections and both original identities. Use the pinned CI source even as documentation advances.
+[Update 14.1 signing checkpoint](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-141-signing-checkpoint) records the owner-approved merge of [PR #13](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/13), active workflow registration, missing protected environment and hosted input expiry times. Keep dispatch disabled until the custodian verifies environment protections and both original identities. Use the pinned CI source even as documentation advances.
 
 ## Central release signing and field qualification (all development accounts)
 
