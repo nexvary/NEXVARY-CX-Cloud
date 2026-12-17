@@ -45,6 +45,12 @@ class ManagedQueueProvisioningService
                 'tier-rules-apply' => 'true', 'tier-rule-wait-second' => '5',
                 'tier-rule-wait-multiply-level' => 'true', 'tier-rule-no-agent-no-wait' => 'true',
             ] : []),
+            ...($queue->no_agent_seconds > 0 ? [
+                'max-wait-time-with-no-agent' => (string) $queue->no_agent_seconds,
+                'max-wait-time-with-no-agent-time-reached' => '0',
+            ] : []),
+            ...($queue->announcement_sound
+                ? ['announce-sound' => QueueProvisioningService::prompt($queue, $queue->announcement_sound), 'announce-frequency' => '30'] : []),
             'strategy' => CallQueue::MANAGED[$queue->strategy],
             'moh-sound' => $moh,
             'time-base-score' => 'queue',
@@ -78,7 +84,7 @@ class ManagedQueueProvisioningService
                 'name' => $agent,
                 'type' => 'callback',
                 'contact' => $contact,
-                'status' => $available ? 'Available' : 'Logged Out',
+                'status' => $available ? 'Available' : (in_array($member->pivot->status, ['break', 'busy'], true) ? 'On Break' : 'Logged Out'),
                 'max-no-answer' => '0',
                 'wrap-up-time' => (string) max(0, min(3600, (int) ($queue->wrap_up_seconds ?? 5))),
                 'busy-delay-time' => '5',

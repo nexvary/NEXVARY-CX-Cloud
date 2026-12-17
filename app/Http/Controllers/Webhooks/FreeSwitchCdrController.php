@@ -172,7 +172,7 @@ class FreeSwitchCdrController extends Controller
             || preg_match('/anonymous|private|withheld|restricted|unknown|unavailable|مخفي|مجهول/iu', $name.' '.$caller)
             || preg_match('/anonymous|restricted/i', rawurldecode((string) $vars->sip_from_user));
 
-        $record = [
+        $record = \App\Services\PBX\QueueReport::fields($tenant, $vars, $end) + [
             'phone_origin' => $origin?->phoneScope(),
             'phone_recipient' => $recipient?->phoneScope(),
             'phone_private' => (bool) $masked,

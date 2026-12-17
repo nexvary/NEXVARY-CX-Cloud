@@ -31,6 +31,12 @@ class QueueContractTest {
         assertEquals("""{"assigned":false}""", json.encodeToString(QueueAssignment(false)))
     }
 
+    @Test fun preservesPauseState() {
+        val member = json.decodeFromString<QueueMember>("""{"id":"a","available":false,"state":"break"}""")
+        assertEquals("break", member.state)
+        assertEquals("""{"available":false,"state":"busy"}""", json.encodeToString(QueueLogin(false, "busy")))
+    }
+
     @Test fun distinguishesMissingSnapshotFromEmptyQueue() {
         assertTrue(runCatching { json.decodeFromString<QueueStats>("{}") }.isFailure)
         assertEquals(QueueStats(0, 0, 0),

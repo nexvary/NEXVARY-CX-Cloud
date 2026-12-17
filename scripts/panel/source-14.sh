@@ -1,7 +1,7 @@
 #!/bin/bash
 # Materialize the published app only in the disposable runner. No production key enters the VM.
 set -euo pipefail
-[[ $GITHUB_ACTIONS == true && $PANEL_SOURCE == 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7 ]]
+[[ $GITHUB_ACTIONS == true && ( $PANEL_SOURCE == 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7 || $PANEL_SOURCE == 64ac074c291dcb09fb4428586deef76777258f90 ) ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
@@ -16,11 +16,19 @@ fetch cx-managed-3016b55 publisher.pem 16384
 openssl pkey -pubin -in publisher.pem -outform DER -out publisher.der
 echo "$pin  publisher.der" | sha256sum --check --strict
 tag=cx-native-engineering-3aa0c32
+previous=027243f788ff4429e94caa660e43389b12158748
+counter=14
+if [[ $PANEL_SOURCE == 64ac074c291dcb09fb4428586deef76777258f90 ]]; then
+  tag=cx-native-engineering-64ac074
+  previous=3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7
+  counter=15
+  digest=9622cbb5b6ebf2ef04bd44f8432f922d3f0f72644d6dd1a7fa066fbe2488ae29
+fi
 fetch "$tag" release.manifest 4096
 fetch "$tag" release.sig 16384
 openssl dgst -sha256 -verify publisher.pem -signature release.sig release.manifest
-printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=14\nfrom_revision=027243f788ff4429e94caa660e43389b12158748\ntarget_revision=%s\narchive_sha256=%s\n' \
-  "$pin" "$PANEL_SOURCE" "$digest" | cmp - release.manifest
+printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+  "$pin" "$counter" "$previous" "$PANEL_SOURCE" "$digest" | cmp - release.manifest
 fetch "$tag" release.tar.gz 268435456
 echo "$digest  release.tar.gz" | sha256sum --check --strict
 echo "$pin" > "$PANEL/source-pin"
@@ -30,5 +38,5 @@ sha256sum --check --strict --quiet SHA256SUMS
 [[ -f installer/NATIVE-APP && $(<app/.nexvary-version) == "$PANEL_SOURCE" && -s app/vendor/autoload.php ]]
 [[ ! -e app/.env && ! -e app/storage ]]
 tar -C app -czf "$PANEL/source.tar.gz" .
-echo "14 $PANEL_SOURCE $digest" > "$PANEL/previous-sequence"
+echo "$counter $PANEL_SOURCE $digest" > "$PANEL/previous-sequence"
 echo "PASS verified published source $PANEL_SOURCE"

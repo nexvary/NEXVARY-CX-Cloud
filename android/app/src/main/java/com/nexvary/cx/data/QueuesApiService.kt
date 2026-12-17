@@ -5,14 +5,14 @@ import kotlinx.serialization.Serializable
 import retrofit2.http.*
 
 @Serializable data class QueueAgent(val id: String, val name: String, val enabled: Boolean)
-@Serializable data class QueueMember(val id: String, val available: Boolean)
+@Serializable data class QueueMember(val id: String, val available: Boolean, val state: String? = null)
 @Serializable data class ManagedQueue(
     val id: String, val name: String, val extension: String?, val managed: Boolean, val members: List<QueueMember>,
 )
 @Serializable data class QueuePage<T>(val data: List<T>, @SerialName("last_page") val last: Int)
 @Serializable data class QueueDirectory(val queues: QueuePage<ManagedQueue>, val agents: QueuePage<QueueAgent>)
 @Serializable data class QueueStats(val active: Int, val waiting: Int, @SerialName("longest_seconds") val longest: Int)
-@Serializable data class QueueLogin(val available: Boolean)
+@Serializable data class QueueLogin(val available: Boolean, val state: String? = null)
 @Serializable data class QueueAssignment(val assigned: Boolean)
 
 interface QueuesApiService {

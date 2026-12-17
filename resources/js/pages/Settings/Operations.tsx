@@ -80,7 +80,18 @@ function ManagedOperations({ actions, arabic, candidates, native }: { native: bo
                 },
                 body: JSON.stringify({ action, ...(action === 'prepare-update' ? { tag: inputs.get('tag') } : native && action === 'update' ? { tag: selectedRelease } : {}), password: inputs.get('password'), code: inputs.get('code') }),
             });
-            if (!reply.ok) throw new Error('Operation rejected');
+            if (!reply.ok) {
+                const messages: Record<number, [string, string]> = {
+                    419: ['Session expired. Reload and sign in again.', 'انتهت الجلسة. أعد تحميل الصفحة وسجّل الدخول مجددًا.'],
+                    422: ['Validation failed. Check the release, password and verification code.', 'تعذر التحقق. راجع الإصدار وكلمة المرور ورمز التحقق.'],
+                    409: ['Runner rejected the request. Check the current operation.', 'رفض المشغّل الطلب. راجع العملية الحالية.'],
+                    503: ['Runner unavailable. Check service status before trying again.', 'المشغّل غير متاح. راجع حالة الخدمة قبل المحاولة مجددًا.'],
+                };
+                const message = messages[reply.status];
+                if (!message) throw new Error('Operation rejected');
+                setFeedback(reply.status + ' · ' + message[arabic ? 1 : 0]);
+                return;
+            }
             select('');
             setFeedback(arabic ? 'قُبل طلب العملية.' : 'Operation accepted.');
         } catch {

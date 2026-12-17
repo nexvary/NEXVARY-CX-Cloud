@@ -1436,6 +1436,8 @@ XML;
                 $active[$section] = $file;
             }
             $files[$route] = $dialplan;
+            $files["{$definitionsDirectory}/{$queueId}.lua"] = str_contains((string) $dialplan, 'application="lua"')
+                ? File::get(resource_path('pbx/queue-entry.lua')) : null;
             $this->reconcileLocalConfig($route, $files, static fn () => $reload($active), 'managed call queue');
         });
     }

@@ -8,7 +8,10 @@ target=$(<native-app-v1)
 [[ $target =~ ^[a-f0-9]{40}$ && $target == "$2" ]]
 source_revision=b6f95da2ff94b1042da7e6474b03ebd041be8b6b
 sequence=12
-if [[ ${GITHUB_REF_NAME:-} == feature/cx-update-14 ]]; then
+if [[ ${GITHUB_REF_NAME:-} == feature/cx-update-15 ]]; then
+  source_revision=64ac074c291dcb09fb4428586deef76777258f90
+  sequence=16
+elif [[ ${GITHUB_REF_NAME:-} == feature/cx-update-14 ]]; then
   source_revision=3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7
   # Update 14.1 corrects the published Update 14. This is a replay counter.
   sequence=15

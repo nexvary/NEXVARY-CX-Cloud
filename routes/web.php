@@ -228,6 +228,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Call Queues
         Route::get('queues/{queue}/snapshot', [CallQueueController::class, 'snapshot'])
             ->whereUuid('queue')->middleware('throttle:20,1')->name('queues.snapshot');
+        Route::get('queues/{queue}/report', [CallQueueController::class, 'report'])->whereUuid('queue')->name('queues.report');
+        Route::post('queues/{queue}/callbacks', [CallQueueController::class, 'schedule'])->whereUuid('queue')->name('queues.schedule');
+        Route::patch('queues/{queue}/callbacks/{callback}', [CallQueueController::class, 'complete'])
+            ->whereUuid('queue')->whereUuid('callback')->name('queues.complete');
         Route::resource('queues', CallQueueController::class);
         Route::patch('queues/{queue}/agents/{agent}/availability', [CallQueueController::class, 'setAgentAvailability'])
             ->whereUuid('queue')->whereUuid('agent')->name('queues.agent-availability');

@@ -53,7 +53,11 @@ class BusinessHoursController extends Controller
     {
         return Inertia::render('PBX/BusinessHours/Form', [
             'schedule' => $schedule,
-            'extensions' => $this->extensions($tenantId),
+            'extensions' => $this->extensions($tenantId)->toBase()->concat(
+                \App\Models\CallQueue::forTenant($tenantId)->where('enabled', true)->whereNotNull('extension')
+                    ->get()->filter(fn ($queue) => strlen($queue->extension) <= 18)
+                    ->map(fn ($queue) => ['number' => 'Q:'.$queue->extension, 'description' => $queue->name])
+            ),
         ]);
     }
 

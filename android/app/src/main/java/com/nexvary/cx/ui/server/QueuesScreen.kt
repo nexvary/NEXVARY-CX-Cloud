@@ -114,10 +114,24 @@ fun QueuesScreen(onBack: () -> Unit, viewModel: QueuesViewModel = hiltViewModel(
                         val member = queue.members.find { it.id == agent.id }
                         Text(agent.name, style = MaterialTheme.typography.titleMedium)
                         if (member != null) {
-                            Text(stringResource(if (member.available) R.string.queues_in else R.string.queues_out))
+                            Text(stringResource(when (member.state) {
+                                "break" -> R.string.queues_break
+                                "busy" -> R.string.queues_busy
+                                else -> if (member.available) R.string.queues_in else R.string.queues_out
+                            }))
                             OutlinedButton(enabled = !changing && (agent.enabled || member.available),
                                 onClick = { update { api.login(queue.id, agent.id, QueueLogin(!member.available)) } }) {
                                 Text(stringResource(if (member.available) R.string.queues_logout else R.string.queues_login))
+                            }
+                            Row {
+                                listOf("busy" to R.string.queues_busy, "break" to R.string.queues_break,
+                                    "logged_out" to R.string.queues_logout).forEach { (state, label) ->
+                                    if (state != member.state && (state != "logged_out" || (!member.available && member.state in listOf("busy", "break")))) {
+                                        TextButton(enabled = !changing, onClick = {
+                                            update { api.login(queue.id, agent.id, QueueLogin(false, state)) }
+                                        }) { Text(stringResource(label)) }
+                                    }
+                                }
                             }
                             TextButton(enabled = !changing, onClick = { remove = agent }) { Text(stringResource(R.string.queues_remove)) }
                         } else {

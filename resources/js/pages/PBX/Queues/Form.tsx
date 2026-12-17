@@ -3,12 +3,13 @@ import { Head, useForm, Link, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
 import { Save } from '@/components/icons/ProductIcon';
+import QueueReport from './QueueReport';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout';
 
 const strategies = ['ring-all', 'round-robin', 'least-calls', 'random', 'managed-longest-idle', 'managed-ring-all', 'managed-round-robin', 'managed-least-talk', 'managed-fewest-calls', 'managed-sequential', 'managed-random', 'managed-priority'];
 
-interface CallQueue { id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; wrap_up_seconds?: number; minimum_agent_skill?: number }
+interface CallQueue { max_waiters?: number; no_agent_seconds?: number; moh_sound?: string; welcome_sound?: string; position_sound?: string; announcement_sound?: string; id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; wrap_up_seconds?: number; minimum_agent_skill?: number }
 interface Props {
   queue?: CallQueue | null;
   readonly?: boolean;
@@ -16,7 +17,8 @@ interface Props {
   agents: { id: string; name: string; enabled: boolean; skill_level: number }[];
   tiers: Record<string, number>;
   assignedAgentIds: string[];
-  signedInAgentIds: string[];
+  states: Record<string, string>;
+  prompts: { id: string; name: string }[];
 }
 
 type Snapshot = { waiting: number; active: number; longest_seconds: number; available_agents: number; busy_agents: number };
@@ -61,8 +63,9 @@ function QueueMonitor({ id }: { id: string }) {
   );
 }
 
-const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, tiers, assignedAgentIds, signedInAgentIds }) => {
+const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, tiers, assignedAgentIds, states, prompts }) => {
   const { t, i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
   const isEdit = Boolean(queue?.id);
   const title = t(readonly ? 'queue_page.view' : isEdit ? 'queue_page.edit' : 'queue_page.create');
   const [presencePending, setPresencePending] = useState(false);
@@ -71,6 +74,12 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
     name: queue?.name ?? '',
     extension: queue?.extension ?? '',
     strategy: queue?.strategy ?? 'ring-all',
+    max_waiters: queue?.max_waiters ?? 0,
+    no_agent_seconds: queue?.no_agent_seconds ?? 0,
+    moh_sound: queue?.moh_sound ?? '',
+    welcome_sound: queue?.welcome_sound ?? '',
+    position_sound: queue?.position_sound ?? '',
+    announcement_sound: queue?.announcement_sound ?? '',
     timeout: queue?.timeout ?? 60,
     enabled: queue?.enabled ?? true,
     overflow_extension: queue?.overflow_extension ?? '',
@@ -87,15 +96,15 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
     else post('/pbx/queues');
   };
 
-  async function changeAvailability(agentId: string, available: boolean) {
+  async function changeAvailability(agentId: string, state: string) {
     if (!queue?.id || presencePending) return;
     setPresencePending(true);
     setPresenceFailed(false);
     try {
-      await axios.patch(`/pbx/queues/${queue.id}/agents/${agentId}/availability`, { available }, {
+      await axios.patch(`/pbx/queues/${queue.id}/agents/${agentId}/availability`, { available: state === 'available', state }, {
         headers: { Accept: 'application/json' },
       });
-      router.reload({ only: ['signedInAgentIds'], onFinish: () => setPresencePending(false) });
+      router.reload({ only: ['states'], onFinish: () => setPresencePending(false) });
     } catch {
       setPresenceFailed(true);
       setPresencePending(false);
@@ -116,6 +125,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
         </div>
 
         {queue?.id && queue.enabled && queue.strategy.startsWith('managed-') && <QueueMonitor key={queue.id} id={queue.id} />}
+        {queue?.id && queue.enabled && queue.strategy.startsWith('managed-') && <QueueReport key={queue.id} id={queue.id} readonly={readonly} />}
         <form onSubmit={handleSubmit} className="nx-card p-6 space-y-5">
           <fieldset disabled={readonly} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -218,6 +228,28 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             <label htmlFor="enabled" className="text-sm" style={{ color: 'var(--nx-silver)' }}>{t('queue_page.enabled')}</label>
           </div>
 
+          <label className="nx-label">{ar ? 'موسيقى الانتظار' : 'Hold music'}
+            <input className="nx-input" dir="ltr" placeholder="local_stream://default" value={data.moh_sound} onChange={e => setData('moh_sound', e.target.value)} />
+            {errors.moh_sound}
+          </label>
+          {data.strategy.startsWith('managed-') && <div className="grid gap-4 sm:grid-cols-2">
+            {(['max_waiters', 'no_agent_seconds'] as const).map(key => <label className="nx-label" key={key}>
+              {key === 'max_waiters' ? (ar ? 'حد الانتظار (٠ بلا حد)' : 'Waiting limit (0 unlimited)') :
+                (ar ? 'مهلة غياب الموظفين بالثواني (٠ تعطيل)' : 'No-agent timeout in seconds (0 off)')}
+              <input className="nx-input" type="number" min={0} max={key === 'max_waiters' ? 1000 : 3600}
+                value={data[key]} onChange={e => setData(key, Number(e.target.value))} />
+              {errors[key]}
+            </label>)}
+            {(['welcome_sound', 'announcement_sound', 'position_sound'] as const).map((key, index) => <label className="nx-label" key={key}>
+              {(ar ? ['الترحيب', 'رسالة كل ٣٠ ثانية', 'مقدمة ترتيب الدخول (العدد بالإنجليزية)'] :
+                ['Welcome', 'Message every 30s', 'Entry position prompt (English number)'])[index]}
+              <select className="nx-input" value={data[key]} onChange={e => setData(key, e.target.value)}>
+                <option value="">{ar ? 'معطل' : 'Off'}</option>
+                {prompts.map(prompt => <option key={prompt.id} value={prompt.id}>{prompt.name}</option>)}
+              </select>
+              {errors[key]}
+            </label>)}
+          </div>}
           </fieldset>
           <div className="flex gap-3 pt-2">
             {!readonly && <button type="submit" disabled={processing} className="nx-btn-primary gap-2">
@@ -231,13 +263,16 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
             <h2 className="nx-label">{t('management.queue_presence')}</h2>
             {presenceFailed && <p role="alert" className="nx-error">{t('queue_page.presence_failed')}</p>}
             {agents.filter(agent => assignedAgentIds.includes(agent.id)).map(agent => {
-              const available = signedInAgentIds.includes(agent.id);
               const meetsSkill = agent.skill_level >= (queue.minimum_agent_skill ?? 1);
               return (
                 <label className="flex items-center gap-2 text-sm" key={agent.id}>
-                  <input type="checkbox" checked={available}
-                    disabled={presencePending || ((!agent.enabled || !meetsSkill) && !available)}
-                    onChange={event => void changeAvailability(agent.id, event.target.checked)} />
+                  <select className="nx-input" disabled={presencePending} value={states[agent.id] ?? 'logged_out'}
+                    onChange={event => void changeAvailability(agent.id, event.target.value)}>
+                    <option value="available" disabled={!agent.enabled || !meetsSkill}>{ar ? 'متاح' : 'Available'}</option>
+                    <option value="busy">{ar ? 'مشغول' : 'Busy'}</option>
+                    <option value="break">{ar ? 'استراحة' : 'On break'}</option>
+                    <option value="logged_out">{ar ? 'غير متصل' : 'Offline'}</option>
+                  </select>
                   {agent.name}{!meetsSkill && ` · ${t('management.queue_skill_unmet')}`}
                 </label>
               );

@@ -15,4 +15,6 @@
     <string name="queues_add">إضافة إلى الطابور</string>
     <string name="queues_prev">السابق</string>
     <string name="queues_next">التالي</string>
+    <string name="queues_busy">مشغول</string>
+    <string name="queues_break">استراحة</string>
 </resources>

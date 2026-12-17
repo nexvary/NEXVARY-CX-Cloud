@@ -19,6 +19,16 @@ class QueueProvisioningService
         private ManagedQueueProvisioningService $managed,
     ) {}
 
+    public static function prompt(CallQueue $queue, ?string $id): ?string
+    {
+        if (!$id) {
+            return null;
+        }
+        $media = \App\Models\PbxAnnouncement::forTenant($queue->tenant_id)->where('enabled', true)->findOrFail($id);
+
+        return app(AnnouncementMedia::class)->playback($media);
+    }
+
     public function provision(CallQueue $queue, bool $wasManaged = false): void
     {
         PbxMode::requireLocalManagement();
@@ -64,7 +74,7 @@ class QueueProvisioningService
         if (preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, (string) $overflowNumber)) {
             $orbit = "nexvary-q-overflow-{$id}";
             $timeoutGuard = $managed
-                ? '    <condition field="${cc_cancel_reason}" expression="^TIMEOUT$" break="on-false"/>'."\n" : '';
+                ? '    <condition field="${cc_cancel_reason}" expression="^(?:TIMEOUT|NO_AGENT_TIMEOUT|FULL)$" break="on-false"/>'."\n" : '';
             $overflow = <<<XML
   <extension name="{$orbit}">
     <condition field="\${domain_name}" expression="^{$domainMatch}$" break="on-false"/>
@@ -80,10 +90,21 @@ XML;
         }
 
         if ($managed) {
+            $entry = '';
+            if ($welcome = self::prompt($queue, $queue->welcome_sound)) {
+                $entry .= '<action application="answer"/><action application="playback" data="'.$welcome.'"/>';
+            }
+            $position = self::prompt($queue, $queue->position_sound);
+            $limit = max(0, (int) $queue->max_waiters);
+            if ($position || $limit) {
+                $position ??= '-';
+                $entry .= '<action application="lua" data="$${conf_dir}/autoload_configs/nexvary-callcenter/'
+                    .$id.'.lua nexvary-q-'.$id.'@'.$domain.' '.$limit.' '.$position.' '.$orbit.' '.$domain.'"/>';
+            }
             $transfer = $overflow === '' ? '' : "\n      <action application=\"transfer\" data=\"{$orbit} XML {$domain}\"/>";
             $dispatch = <<<XML
       <action application="unset" data="cc_cancel_reason"/>
-      <action application="callcenter" data="nexvary-q-{$id}@{$domain}"/>{$transfer}
+      {$entry}<action application="callcenter" data="nexvary-q-{$id}@{$domain}"/>{$transfer}
 XML;
         } else {
             $dispatch = <<<XML

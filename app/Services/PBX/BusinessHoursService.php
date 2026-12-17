@@ -180,6 +180,19 @@ class BusinessHoursService
         if ($data['enabled'] ?? true) {
             $extension[] = Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed();
         }
+        $destination = function (string $field) use ($data, $tenantId, $extension) {
+            if (!is_string($data[$field] ?? null) || !str_starts_with($data[$field], 'Q:')) {
+                return $extension;
+            }
+
+            return ['bail', 'string', 'max:20', function ($key, $value, $fail) use ($tenantId) {
+                $number = substr($value, 2);
+                if (!preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
+                    || !\App\Models\CallQueue::forTenant($tenantId)->where('enabled', true)->where('extension', $number)->exists()) {
+                    $fail(__('validation.exists', ['attribute' => $key]));
+                }
+            }];
+        };
         $validator = Validator::make($data, [
             'name' => ['required', 'string', 'max:128'],
             'schedule' => ['present', 'array', 'list', 'max:128'],
@@ -191,8 +204,8 @@ class BusinessHoursService
             'holidays.*' => ['required', 'date_format:Y-m-d', 'distinct'],
             'timezone' => ['required', 'string', 'max:64', 'timezone:all'],
             'enabled' => ['boolean'],
-            'open_destination' => ['required_with:closed_destination', ...$extension],
-            'closed_destination' => ['required_with:open_destination', ...$extension],
+            'open_destination' => ['required_with:closed_destination', ...$destination('open_destination')],
+            'closed_destination' => ['required_with:open_destination', ...$destination('closed_destination')],
         ]);
 
         $validator->after(function ($validator) use ($data) {

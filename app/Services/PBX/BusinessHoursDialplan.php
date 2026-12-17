@@ -69,6 +69,13 @@ class BusinessHoursDialplan
         $this->set($match, 'tod_tz_offset=${nexvary_schedule_original_offset}');
         $this->set($match, 'business_hours_active='.($open ? 'true' : 'false'));
         $number = $open ? $hours->open_destination : $hours->closed_destination;
+        if (str_starts_with($number, 'Q:')) {
+            $id = \App\Models\CallQueue::forTenant($hours->tenant_id)->where('enabled', true)
+                ->where('extension', substr($number, 2))->value('id');
+            abort_unless($id, 422);
+            $this->node($match, 'action', ['application' => 'transfer', 'data' => "{$id} XML {$domain}"]);
+            return;
+        }
         $this->bridgeToExtension($match, $number, $domain);
     }
 

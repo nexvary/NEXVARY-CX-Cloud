@@ -19,8 +19,8 @@ android {
         applicationId = if (internalPhone) "com.nexvary.cx.internal" else "com.nexvary.cx"
         minSdk = 26
         targetSdk = 35
-        versionCode = if (internalPhone) 17 else 1
-        versionName = if (internalPhone) "1.0.14.1" else "1.0.0"
+        versionCode = if (internalPhone) 18 else 1
+        versionName = if (internalPhone) "1.0.15" else "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

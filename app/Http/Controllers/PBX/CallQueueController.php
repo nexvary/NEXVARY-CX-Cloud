@@ -41,7 +41,7 @@ class CallQueueController extends Controller
                 'id' => $queue->id, 'name' => $queue->name, 'extension' => $queue->extension,
                 'managed' => $queue->enabled && $queue->usesManagedAgents(),
                 'members' => $queue->agents->map(fn ($agent) => [
-                    'id' => $agent->id, 'available' => $agent->pivot->status === 'available',
+                    'id' => $agent->id, 'state' => $agent->pivot->status, 'available' => $agent->pivot->status === 'available',
                 ])->values(),
             ]);
         $agents = CallAgent::forTenant($tenant)->orderBy('name')->orderBy('id')
@@ -81,6 +81,54 @@ class CallQueueController extends Controller
         $this->tenantId($request, $queue);
 
         return response()->json($snapshot->read($queue, $request->boolean('agents')))->header('Cache-Control', 'private, no-store');
+    }
+
+    private function pending(CallQueue $queue): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('queue_callbacks')->where('tenant_id', $queue->tenant_id)
+            ->where('queue_id', $queue->id)->whereNull('completed_at');
+    }
+
+    public function report(Request $request, CallQueue $queue): JsonResponse
+    {
+        $this->tenantId($request, $queue);
+
+        return response()->json([
+            'summary' => \App\Services\PBX\QueueReport::summary($queue),
+            'callbacks' => $this->pending($queue)->orderBy('due_at')->limit(50)->get(['id', 'destination', 'due_at'])
+                ->map(fn ($row) => ['id' => $row->id, 'destination' => $row->destination,
+                    'due' => \Illuminate\Support\Carbon::parse($row->due_at)->toIso8601String()]),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function schedule(Request $request, CallQueue $queue): JsonResponse
+    {
+        $tenant = $this->tenantId($request, $queue);
+        $data = $request->validate([
+            'destination' => ['required', 'string', 'regex:/\A\+?[0-9]{3,15}\z/'],
+            'due' => ['required', 'date', 'after:now', 'before:+90 days'],
+        ]);
+        DB::transaction(function () use ($queue, $tenant, $data) {
+            $current = CallQueue::forTenant($tenant)->lockForUpdate()->findOrFail($queue->id);
+            abort_unless($current->enabled && $current->usesManagedAgents(), 409);
+            $due = \Illuminate\Support\Carbon::parse($data['due'])->setTimezone(config('app.timezone'));
+            abort_if(DB::table('queue_callbacks')->where('queue_id', $current->id)
+                ->where('destination', $data['destination'])->where('due_at', $due)->exists(), 409);
+            DB::table('queue_callbacks')->insert([
+                'id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant,
+                'queue_id' => $current->id, 'due_at' => $due, 'destination' => $data['destination'],
+            ]);
+        });
+
+        return response()->json(['scheduled' => true], 201);
+    }
+
+    public function complete(Request $request, CallQueue $queue, string $callback): JsonResponse
+    {
+        $this->tenantId($request, $queue);
+        abort_unless($this->pending($queue)->where('id', $callback)->update(['completed_at' => now()]), 404);
+
+        return response()->json(['completed' => true]);
     }
 
     public function create(Request $request): Response
@@ -123,6 +171,9 @@ class CallQueueController extends Controller
             'tiers' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
                 ->mapWithKeys(fn ($agent) => [$agent->id => max(1, min(10, (int) $agent->pivot->priority))]) ?? [],
             'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
+            'prompts' => \App\Models\PbxAnnouncement::forTenant($tenantId)->where('enabled', true)->orderBy('name')->get(['id', 'name']),
+            'states' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
+                ->mapWithKeys(fn ($agent) => [$agent->id => $agent->pivot->status]) ?? [],
             'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('number')->get(['number', 'description']),
@@ -136,6 +187,10 @@ class CallQueueController extends Controller
         DB::transaction(function () use ($queue, $validated) {
             $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             $wasManaged = $queue->usesManagedAgents();
+            if ((array_key_exists('extension', $validated) && $validated['extension'] !== $queue->extension)
+                || !($validated['enabled'] ?? true)) {
+                $this->protectRoutes($queue);
+            }
             $queue->update(Arr::except($validated, ['agent_ids', 'tiers']));
             if (isset($validated['agent_ids']) || isset($validated['tiers'])) {
                 $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? null, $validated['tiers'] ?? []);
@@ -147,11 +202,23 @@ class CallQueueController extends Controller
                          ->with('success', __('messages.queue_updated'));
     }
 
+    private function protectRoutes(CallQueue $queue): void
+    {
+        if ($queue->extension !== null) {
+            $key = 'Q:'.$queue->extension;
+            abort_if(\App\Models\BusinessHours::forTenant($queue->tenant_id)->where('enabled', true)
+                ->where(fn ($query) => $query->where('open_destination', $key)->orWhere('closed_destination', $key))
+                ->exists(), 409, __('business_hours.schedule_referenced'));
+        }
+    }
+
     public function destroy(Request $request, CallQueue $queue): JsonResponse|\Illuminate\Http\RedirectResponse
     {
         $this->tenantId($request, $queue);
         DB::transaction(function () use ($queue) {
             $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
+            $this->protectRoutes($queue);
+            abort_if($this->pending($queue)->exists(), 409, 'Pending callbacks');
             $this->provisioning->deprovision($queue);
             $queue->delete();
         });
@@ -168,8 +235,14 @@ class CallQueueController extends Controller
     {
         $tenantId = $this->tenantId($request, $queue);
         abort_unless($agent->tenant_id === $tenantId, 404);
-        $available = (bool) $request->validate(['available' => ['required', 'boolean']])['available'];
-        DB::transaction(function () use ($queue, $agent, $available) {
+        $input = $request->validate([
+            'available' => ['required', 'boolean'],
+            'state' => ['sometimes', Rule::in(['available', 'break', 'busy', 'logged_out'])],
+        ]);
+        $available = (bool) $input['available'];
+        $state = $input['state'] ?? ($available ? 'available' : 'logged_out');
+        abort_if(($state === 'available') !== $available, 422);
+        DB::transaction(function () use ($queue, $agent, $available, $state) {
             $current = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             abort_unless($current->enabled && $current->usesManagedAgents(), 409);
             $member = $current->agents()->where('call_agents.tenant_id', $current->tenant_id)
@@ -179,7 +252,7 @@ class CallQueueController extends Controller
                     && $member->skill_level >= ($current->minimum_agent_skill ?? 1)
                     && Extension::forTenant($current->tenant_id)->whereKey($member->extension_id)->where('enabled', true)->exists(), 409);
             }
-            $current->agents()->updateExistingPivot($member->id, ['status' => $available ? 'available' : 'logged_out']);
+            $current->agents()->updateExistingPivot($member->id, ['status' => $state]);
             $this->provisioning->provision($current);
         });
 
@@ -223,6 +296,9 @@ class CallQueueController extends Controller
 
     private function validateQueue(Request $request, string $tenantId, ?CallQueue $queue = null): array
     {
+        if (is_array($request->input('agent_ids'))) {
+            $request->merge(['agent_ids' => array_map(fn ($id) => is_string($id) ? strtolower($id) : $id, $request->input('agent_ids'))]);
+        }
         $uniqueInTenant = function (string $column) use ($tenantId, $queue) {
             $rule = Rule::unique('call_queues', $column)->where('tenant_id', $tenantId);
 
@@ -236,6 +312,11 @@ class CallQueueController extends Controller
                 'ring-all', 'round-robin', 'least-calls', 'random', 'sequential', ...array_keys(CallQueue::MANAGED),
                 ...($queue ? [$queue->strategy] : []),
             ])],
+            'no_agent_seconds' => ['integer', 'between:0,3600'],
+            'max_waiters' => ['integer', 'between:0,1000'],
+            'welcome_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
+            'announcement_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
+            'position_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
             'timeout' => ['integer', 'between:30,3600'],
             'wrap_up_seconds' => ['sometimes', 'integer', 'between:0,3600'],
             'minimum_agent_skill' => ['sometimes', 'integer', 'between:1,10'],

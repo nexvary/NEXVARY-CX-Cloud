@@ -15,4 +15,6 @@
     <string name="queues_add">Add to queue</string>
     <string name="queues_prev">Previous</string>
     <string name="queues_next">Next</string>
+    <string name="queues_busy">Busy</string>
+    <string name="queues_break">On break</string>
 </resources>
