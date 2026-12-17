@@ -1,5 +1,9 @@
 # Phase 12 acceptance | b6f95da
 
+## Update 14 follow-up for X1–15
+
+See [Stage 1 qualification](CURRENT-ACCEPTANCE.md#stage-1--update-14). The corrective branch adds scoped date filtering, gateway review checks and fail-closed SIP behavior. The isolated normal, private and normal sequence and 403 rejection tests provide signaling evidence for X10 and X15. Physical handset and carrier qualification remain open. Historical counts below are unchanged.
+
 Each ID requires all clauses, including choices listed beneath it. Partial work earns no full credit. Common UX, safety, load, recovery and compatibility gates apply across modules. Count Android features in their parent module. Track outbound separately. Require code path and permissions for implementation, backend-to-client and switch traces for integration, isolated positive and negative tests for verification, authorized device/carrier evidence for field acceptance, and all gates before release.
 
 |Module|Baseline code / tests|Reference capabilities and gaps|Evidence required|

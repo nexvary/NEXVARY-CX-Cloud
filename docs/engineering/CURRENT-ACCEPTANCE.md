@@ -30,6 +30,22 @@ The owner designated the current Telnyx gateway and candidate extension 110. The
 
 The Development releases are published as non-draft prereleases. The [qualification ledger](PUBLIC-QUALIFICATION-LEDGER.md#update-14-development-releases) records digests and release boundaries.
 
+### Corrective build verification
+
+The 64ac074 CI jobs passed 759 tests each on PHP 8.3 and 8.5 with 11,204 assertions and three skips per runtime. [Secret scanning](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876611) passed. The paired build is separate from the earlier local artifacts. Use the workflow run IDs and the source together.
+
+The second FreeSWITCH 1.10.11 loopback check used a mock admission callback and the updated Lua. Three answered calls returned 200 with Privacy counts 0/1/0. One private peer 403 produced one INVITE, then a contradictory privacy request produced zero outbound INVITEs. The test injected an untrusted preferred identity. Only one approved asserted identity reached the peer per INVITE. This covers signaling, with no claim about carrier display.
+
+The application migration chain used PostgreSQL 17 with downloaded releases 13 and 14, then the extracted local da910ba correction. The retention digest matched after each transition and the separately restored backup retained the synthetic prepaid balance. Modified copies of the publisher manifest and APK failed verification. The published code 16 source passed 89 unit tests. The correction passed 91, including 23-hour and 25-hour days and local enforcement when a server ignores the date range.
+
+On the API 35 software emulator, the downloaded code 16 installed over code 15 with adb install -r. Package UID, first-install time and the seeded language preference matched. Software emulation required a longer guest watchdog timeout during startup. There was no paired account.
+
+[Debian 13.8 rehearsal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876589/job/154081253567) passed with isolated test trust. It rejected a bad signature and modified archive, accepted exactly sequence 14 to 15, retained the device token, settings, CDRs, rates and balance, exercised history under both upgraded line sessions, restored 75 PostgreSQL tables and checked the upgraded application after reboot. The [build job](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876589/job/154080932556) reports native archive SHA-256 `9622cbb5b6ebf2ef04bd44f8432f922d3f0f72644d6dd1a7fa066fbe2488ae29` and unsigned manifest SHA-256 `e72bf9cfcad50163b3c1db4bb12aa7900f791a1839ec8fd2225e743efd38eacf`. Native artifact ID 17085361820.
+
+[Android CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876564) passed at the same revision, including history and extension device tests. The unsigned Android artifact ID is 17085743455. GitHub reports SHA-256 `59c436706d33e46cb8ce51c1050c5983012e33a8713bd32ae8a2d27b11df03b7` for the Android ZIP and `885fc054f7953b7d853374ef0b9847e0c33111b64efda9e31122b1d330a876de` for the native ZIP. Both digests identify CI containers only. Verify the enclosed files independently before signing.
+
+**SIGNING BLOCKED · FIELD BLOCKED.** The signing workflow is present on the feature branch. Protected environment access and the restricted custodian channel could not be verified in this session. The release coordinator must verify provenance and use the original keys, then recheck signed downloads, in-place installation, discovery and the owner-approved field criteria. No publication of these corrective inputs is implied.
+
 ## G0.1 Emergency freeze authorization
 
 Web freeze and lift passed bilingual tenant-isolation checks. PHP passed 351 tests and 2,704 assertions.
