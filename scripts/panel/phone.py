@@ -22,7 +22,12 @@ assert socket.gethostname() == 'cx-isolated' and os.geteuid() == 0
 assert Path('/root/lab/panel/target').read_bytes() == Path('/etc/nexvary/installed_revision').read_bytes()
 panel = Path('/root/lab/panel')
 source = (panel / 'from').read_text().strip()
-sequence = {'b6f95da2ff94b1042da7e6474b03ebd041be8b6b': 11, 'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841': 12, '027243f788ff4429e94caa660e43389b12158748': 13}[source]
+sequence = {
+    'b6f95da2ff94b1042da7e6474b03ebd041be8b6b': 11,
+    'e9dc6c34a20df6ac1247d5a707e31ff0e6c10841': 12,
+    '027243f788ff4429e94caa660e43389b12158748': 13,
+    '3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7': 14,
+}[source]
 target = (panel / 'target').read_text().strip()
 assert (panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} ')
 assert Path('/etc/nexvary/update-sequence').read_text().startswith(f'{sequence + 1} {target} ')
@@ -67,7 +72,7 @@ try:
     refresh(fixture['tenant'])
     api('directory', expected=401)
     a, b = [api('login', body={'number': n, 'password': fixture[n]}) for n in ('109', '110')]
-    if sequence == 13:
+    if sequence in (13, 14):
         for session in (a, b):
             log = api('calls', session['token'])
             assert isinstance(log['calls'], list) and not log['more']
