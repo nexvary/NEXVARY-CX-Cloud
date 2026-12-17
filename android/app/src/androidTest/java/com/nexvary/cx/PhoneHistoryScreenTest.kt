@@ -29,6 +29,7 @@ class PhoneHistoryScreenTest {
             PhoneCall("3",null,null,false,false,"failed","CALL_REJECTED",1797353000,3,0))
         var ar by mutableStateOf(false)
         var mode by mutableIntStateOf(1)
+        var days by mutableIntStateOf(0)
         val dial = mutableListOf<String>()
         ui.setContent {
             CompositionLocalProvider(Arabic provides ar,LocalLayoutDirection provides if(ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -36,7 +37,7 @@ class PhoneHistoryScreenTest {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.padding(16.dp)) {
                             HistoryList(rows,listOf(Line("peer","110",if(ar)"مكتب القاهرة" else "Cairo desk")),
-                                false,false,false,{},{}) { n,external,_,privacy -> dial.add(n+":"+external+":"+privacy) }
+                                false,false,false,{},{},days,{days=it}) { n,external,_,privacy -> dial.add(n+":"+external+":"+privacy) }
                         }
                     }
                 }
@@ -56,5 +57,7 @@ class PhoneHistoryScreenTest {
         assertEquals(listOf("110:false:false","+12025550100:true:true"),dial)
         ui.onNodeWithText("Missed",useUnmergedTree=true).performClick()
         ui.onNodeWithText("Cairo Lab").assertDoesNotExist()
+        ui.onNodeWithText("Today").performClick()
+        ui.runOnIdle { assertEquals(1, days) }
     }
 }

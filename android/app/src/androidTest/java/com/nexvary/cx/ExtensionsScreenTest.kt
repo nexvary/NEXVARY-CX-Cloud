@@ -46,7 +46,8 @@ class ExtensionsScreenTest {
         val previews = mutableListOf<com.nexvary.cx.phone.Target>()
         val invites = mutableListOf<Pair<String, ReviewedLine?>>()
         val api = object : PhoneApi {
-            override suspend fun calls(auth: String, page: Int) = com.nexvary.cx.phone.CallPage(emptyList(), false)
+            override suspend fun calls(auth: String, page: Int, from: Long?, until: Long?) =
+                com.nexvary.cx.phone.CallPage(emptyList(), false)
             override suspend fun login(login: Login): Grant {
                 check(login.number in setOf("109", "110"))
                 return Grant("line" + login.number, "a".repeat(64), "synthetic.pbx",

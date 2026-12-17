@@ -3,6 +3,8 @@ package com.nexvary.cx
 import com.nexvary.cx.phone.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.Instant
+import java.time.ZonedDateTime
 
 class PhoneHistoryTest {
     private val item = PhoneCall("one", "+12025550100", null, false, false, "missed", "NO_ANSWER", 1, 10, 0)
@@ -29,5 +31,13 @@ class PhoneHistoryTest {
     @Test fun filtersByDirectionOutcomeAndScope() {
         assertEquals(listOf(0,1,3,6), (0..6).filter(item::matches))
         assertEquals(listOf(0,2,4,5), (0..6).filter(item.copy(outgoing=true,internal=true,status="failed")::matches))
+    }
+
+    @Test fun dateFilterUsesLocalMidnightAcrossDaylightSavingChanges() {
+        val now = ZonedDateTime.parse("2025-03-10T13:00:00-04:00[America/New_York]")
+        val tomorrow = Instant.parse("2025-03-11T04:00:00Z").epochSecond
+        assertNull(historyWindow(0, now))
+        assertEquals(HistoryWindow(Instant.parse("2025-03-10T04:00:00Z").epochSecond, tomorrow), historyWindow(1, now))
+        assertEquals(HistoryWindow(Instant.parse("2025-03-04T05:00:00Z").epochSecond, tomorrow), historyWindow(7, now))
     }
 }

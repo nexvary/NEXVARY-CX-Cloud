@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import java.text.DateFormat
+import java.time.ZonedDateTime
 import java.util.Date
 import java.util.Locale
 
@@ -51,21 +52,23 @@ import java.util.Locale
 
 @Composable
 fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
-    var calls by remember(me) { mutableStateOf(emptyList<PhoneCall>()) }
-    var page by remember(me) { mutableIntStateOf(1) }
-    var more by remember(me) { mutableStateOf(false) }
-    var loading by remember(me) { mutableStateOf(true) }
-    var error by remember(me) { mutableStateOf(false) }
-    var reload by remember(me) { mutableIntStateOf(0) }
+    var days by remember(me) { mutableIntStateOf(0) }
+    var calls by remember(me, days) { mutableStateOf(emptyList<PhoneCall>()) }
+    var page by remember(me, days) { mutableIntStateOf(1) }
+    var more by remember(me, days) { mutableStateOf(false) }
+    var loading by remember(me, days) { mutableStateOf(true) }
+    var error by remember(me, days) { mutableStateOf(false) }
+    var reload by remember(me, days) { mutableIntStateOf(0) }
+    val window = remember(me, days, reload) { historyWindow(days) }
     // The active call replaces the navigation tree. Remount fetches the CDR
     // immediately, then checks for delayed settlement without caching on disk.
-    LaunchedEffect(me, page, reload) {
+    LaunchedEffect(me, days, page, reload) {
         loading = true
         error = false
         try {
             repeat(if (page == 1) 2 else 1) { pass ->
                 if (pass > 0) delay(3500)
-                val result = model.api.calls(me.bearer(), page)
+                val result = model.api.calls(me.bearer(), page, window?.from, window?.until)
                 if (model.active !== me) return@LaunchedEffect
                 calls = ((if (page == 1) emptyList() else calls) + result.calls).distinctBy { it.id }
                 more = result.more
@@ -75,12 +78,25 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
         catch (_: Exception) { error = true; calls = emptyList(); more = false }
         finally { loading = false }
     }
-    HistoryList(calls, model.lines, loading, error, more, { page = 1; reload++ }, { page++ }, start)
+    HistoryList(calls, model.lines, loading, error, more, { page = 1; reload++ }, { page++ },
+        days, { days = it }, start)
+}
+
+internal data class HistoryWindow(val from: Long, val until: Long)
+
+internal fun historyWindow(days: Int, now: ZonedDateTime = ZonedDateTime.now()): HistoryWindow? {
+    if (days == 0) return null
+    val today = now.toLocalDate()
+    return HistoryWindow(
+        today.minusDays(days.toLong() - 1).atStartOfDay(now.zone).toEpochSecond(),
+        today.plusDays(1).atStartOfDay(now.zone).toEpochSecond()
+    )
 }
 
 @Composable
 internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boolean, error: Boolean,
-                         more: Boolean, refresh: () -> Unit, next: () -> Unit, start: StartCall) {
+                         more: Boolean, refresh: () -> Unit, next: () -> Unit, days: Int,
+                         onDaysChange: (Int) -> Unit, start: StartCall) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -116,6 +132,13 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
             label("فاشلة","Failed"),label("داخلية","Internal"),label("خارجية","External")).forEachIndexed { i, name ->
             FilterChip(filter==i,{filter=i},{Text(name)})
         }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(0 to label("كل التواريخ", "All dates"), 1 to label("اليوم", "Today"),
+            7 to label("آخر 7 أيام", "Last 7 days"), 30 to label("آخر 30 يومًا", "Last 30 days"))
+            .forEach { (period, name) ->
+                FilterChip(days == period, { onDaysChange(period) }, { Text(name) })
+            }
     }
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (error) Text(label("تعذر تحميل السجل. تحقق من الجلسة وأعد المحاولة.","History unavailable. Check the session and retry."))
