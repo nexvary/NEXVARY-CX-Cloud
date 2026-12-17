@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!docker-entrypoint.sh
+!modules.conf
+!conf/
+conf/**
+!conf/**/*.xml
