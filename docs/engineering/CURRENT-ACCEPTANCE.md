@@ -26,7 +26,16 @@ The [2/5/10 probe](../../scripts/queue-lab/probe.php) used isolated FreeSWITCH 1
 
 These samples establish media flow and CDR attribution. They do not establish capacity or statistical fairness. The hold on the two-agent call was deliberate.
 
-[Paired CI evidence and unsigned artifacts](PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate) cover the Debian 13.8 rehearsal, backup/restore, Android emulator and application checks. Debian 12 full upgrade and physical pairing retention remain open. Central signing passed in [run 50131796572](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50131796572); independent local native signature, altered-manifest rejection and Android v2/v3 certificate/identity checks passed. Development publication is in progress; await the release receipt. The [release checkpoint](PUBLIC-QUALIFICATION-LEDGER.md#update-15-release-checkpoint) records the independent inspection of the exact unsigned artifacts. The lab results leave the Q gaps above and Telnyx field qualification open.
+[Paired CI evidence and unsigned artifacts](PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate) cover the Debian 13.8 rehearsal, backup/restore, Android emulator and application checks. Debian 12 full upgrade and physical pairing retention remain open. Central signing passed in [run 50131796572](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50131796572); independent local native signature, altered-manifest rejection and Android v2/v3 certificate/identity checks passed. Both signed Development releases are now published and all seven public downloads verified. See release receipt. The [release checkpoint](PUBLIC-QUALIFICATION-LEDGER.md#update-15-release-checkpoint) records the independent inspection of the exact unsigned artifacts. The lab results leave the Q gaps above and Telnyx field qualification open.
+
+
+| Update 15 release gate | Result and scope |
+| --- | --- |
+| Original publisher and Android signing identities | VERIFIED — [protected run 50131796572](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50131796572); independently verified native pinned signature, tamper refusal, APK v2/v3, package and forward versionCode. |
+| Development publication | VERIFIED — [server sequence 16](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-4305eac), [Android 1.0.15 (18)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-18-4305eac). Seven assets matched GitHub metadata and independent public re-downloads. |
+| Update 14.1 discovers Update 15 | VERIFIED (ISOLATED) — [run 50134934192](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50134934192) used the actual published predecessor OperationsController with the public release index and native-path request/framework harness; correct new tag and archive URL. Does not verify a click or installation on the live host. |
+| Signed Android in-place upgrade 17 → 18 | VERIFIED (EMULATOR) — [run 50134257642](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50134257642) verified exact original-certificate APKs, adb install followed by adb install -r, preserved UID and firstInstallTime. No physical pairing or carrier evidence. |
+| Live server sequence 15 → 16 and physical paired device / Telnyx | NOT RUN — owner must separately authorize live change and field call. Do not uninstall, reset pairing or change routes. |
 
 ## Stage 1 — Update 14
 
