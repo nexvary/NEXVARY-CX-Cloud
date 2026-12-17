@@ -26,7 +26,7 @@ The [2/5/10 probe](../../scripts/queue-lab/probe.php) used isolated FreeSWITCH 1
 
 These samples establish media flow and CDR attribution. They do not establish capacity or statistical fairness. The hold on the two-agent call was deliberate.
 
-[Paired CI evidence and unsigned artifacts](PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate) cover the Debian 13.8 rehearsal, backup/restore, Android emulator and application checks. Debian 12 full upgrade, physical pairing retention, central signing and publication remain open. The [release checkpoint](PUBLIC-QUALIFICATION-LEDGER.md#update-15-release-checkpoint) records the independent inspection of the exact unsigned artifacts. The lab results leave the Q gaps above and Telnyx field qualification open.
+[Paired CI evidence and unsigned artifacts](PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate) cover the Debian 13.8 rehearsal, backup/restore, Android emulator and application checks. Debian 12 full upgrade and physical pairing retention remain open. Central signing passed in [run 50131796572](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50131796572); independent local native signature, altered-manifest rejection and Android v2/v3 certificate/identity checks passed. Development publication is in progress; await the release receipt. The [release checkpoint](PUBLIC-QUALIFICATION-LEDGER.md#update-15-release-checkpoint) records the independent inspection of the exact unsigned artifacts. The lab results leave the Q gaps above and Telnyx field qualification open.
 
 ## Stage 1 — Update 14
 

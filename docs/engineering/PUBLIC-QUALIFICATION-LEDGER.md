@@ -24,7 +24,22 @@ The four paired runs completed successfully on `4305eace44272e1d033269950646edaa
 
 The published Update 14.1 manifest verified against the original publisher SPKI pin and its archive matched the signed digest. Published Android Build 17 verified under APK Signature Schemes v2 and v3 against the original certificate pin.
 
-**Signing and publication pending.** The registered manual workflow accepts the Update 15 ref with sequence 16 and Android code 18. The protected environment currently allows only `feature/cx-update-14`, requires the owner review and disallows administrative bypass. Administrative access through the available session returned HTTP 403. The release engineer requested the authorized local browser session. The environment policy was left intact. Signing, public discovery and signed APK installation over Build 17 await that authorized session and owner approval.
+**Historical pre-signing checkpoint (superseded by the signed-candidate receipt below).** The registered manual workflow accepts the Update 15 ref with sequence 16 and Android code 18. The protected environment currently allows only `feature/cx-update-14`, requires the owner review and disallows administrative bypass. Administrative access through the available session returned HTTP 403. The release engineer requested the authorized local browser session. The environment policy was left intact. Signing, public discovery and signed APK installation over Build 17 await that authorized session and owner approval.
+
+### Update 15 signed-candidate receipt
+
+2026-12-17 UTC. Owner authorized addition of exact `feature/cx-update-15` to the existing protected environment. The owner-authenticated local CLI checked the environment ID 31107147682, sole required reviewer `nexvary`, disabled admin bypass, explicit sole-owner self-review exception, original secret names and enabled flag. Only that exact branch was added; Update 14 remains allowed and no reviewer or secret was changed. All four original successful runs were rechecked; source 4305eace44272e1d033269950646edaa72a7fd45 and later docs-only head f4fe1a9d, native run 50003200963 and Android run 50003200861. [Authorized signing run 50131796572](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50131796572) passed. [Signed artifact 17152690634](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50131796572/artifacts/17152690634), ZIP SHA-256 `0ce20306fbe7a95faaa348e7cc3bcd0dc6ab6f415e892ee7a5b76117cc42890f`. Both original signer pins independently verified on the owner's authorized device; the native signature rejected a modified manifest, archive/inventory and source revision matched, and Android package/version and APK v2/v3 signatures matched.
+
+| Signed candidate file | SHA-256 |
+| --- | --- |
+| release.tar.gz | `3b4a4d053f5cb10adb2b139749016a84406ebe659ee13adc4070eeccabf7e5da` |
+| release.manifest | `bcdc6d8a37ae01c660c46928712c54ccdaba3a3320c0252d59920131221e00de` |
+| release.sig | `bccbb4ae418961d973d5a4951d61520e7333f86349da547ade6f74e0794b8f8e` |
+| native-app-v1 | `0c484d8dab52316b095c673afd3a80c1bf08b50fdced300399e8720b484b801a` |
+| NEXVARY-CX-Internal.apk | `14242ca00170d40c4379d9a62c5cfd295e7d818dbe8010cad168afe5d94cdcc6` |
+
+**Signed and independently verified; Development publication in progress.** Do not claim published assets or installation until the release receipts below are updated. Physical in-place upgrade/pairing, external Telnyx CLIR, native live upgrade and incomplete Q criteria remain open. No live changes.
+
 
 ## Evidence rules
 
