@@ -8,6 +8,8 @@ on:
       - "app/Http/Controllers/API/MobileController.php"
       - "routes/api.php"
       - ".github/workflows/android.yml"
+      - ".github/workflows/panel-candidate.yml"
+      - "scripts/panel/**"
   pull_request:
     branches: ["master", "feature/stage-1-foundation", "docs/engineering-charter", "fix/tel-002-extension-enable-guard"]
     paths:
