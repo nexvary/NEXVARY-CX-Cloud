@@ -44,15 +44,15 @@ On the API 35 software emulator, the downloaded code 16 installed over code 15 w
 
 [Android CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876564) passed at the same revision, including history and extension device tests. The unsigned Android artifact ID is 17085743455. GitHub reports SHA-256 `59c436706d33e46cb8ce51c1050c5983012e33a8713bd32ae8a2d27b11df03b7` for the Android ZIP and `885fc054f7953b7d853374ef0b9847e0c33111b64efda9e31122b1d330a876de` for the native ZIP. Both digests identify CI containers only. Verify the enclosed files independently before signing.
 
-**SIGNING BLOCKED · FIELD BLOCKED.** See the [14.1 checkpoint](PUBLIC-QUALIFICATION-LEDGER.md#update-141-signing-checkpoint).
+**SIGNING VERIFIED · DEVELOPMENT PUBLISHED · FIELD BLOCKED.** See the [14.1 signed Development publication](PUBLIC-QUALIFICATION-LEDGER.md#update-141-signed-development-publication).
 
 | Update 14.1 gate | Result for `64ac074c` |
 | --- | --- |
-| Signing channel | Workflow registered after owner-approved merge. Protected environment creation denied (HTTP 403). Original key custody remains unverified. |
-| Server sequence 14 → 15 | Isolated rehearsal passed. Original signature, signed upgrade and Development discovery remain open. |
-| Android 16 → 17 | Unsigned input verified. Original certificate match, replacement install and retained pairing remain open. The 15 → 16 emulator result covers only the predecessor. |
+| Signing channel | Original publisher and Android key identities matched both existing pins. Protected environment configured with owner reviewer, administrator bypass disabled, exact permitted branch and five bound secrets. [Authorized sign run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49993400363) succeeded. |
+| Server sequence 14 → 15 | Isolated rehearsal passed. Exact signed manifest independently verified with the original publisher pin, and public release-index eligibility selection identifies sequence 15. Actual signed predecessor upgrade on the live server remains unperformed. |
+| Android 16 → 17 | Exact signed APK verified with the original certificate, preserved package identifier and increased version code. Exact replacement installation and retained pairing remain open. The 15 → 16 emulator result covers only the predecessor. |
 | IDs 5–9, 10–22 | Field tests not run. Confirm authorized route, destination, test window and paired device privately before carrier and handset checks. |
-| Development publication | Neither corrective release published. Verify both signed downloads and record final digests after publication. |
+| Development publication | Both signed non-draft Development prereleases published at the exact source: [server](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-64ac074) and [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-17-64ac074). All seven GitHub asset digests matched the verified signed artifact files. See ledger for exact SHA-256 values. |
 
 ## G0.1 Emergency freeze authorization
 
