@@ -1,0 +1,66 @@
+name: Verify Update 15 signed in-place Android upgrade
+on:
+  push:
+    branches: ["feature/cx-update-15"]
+    paths: [".github/workflows/verify-update15-signed-upgrade.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  signed-upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 4305eace44272e1d033269950646edaa72a7fd45
+          persist-credentials: false
+          sparse-checkout: scripts/qa-android-emulator.sh
+          sparse-checkout-cone-mode: false
+      - name: Acquire exact original-signature APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: nexvary/NEXVARY-CX-Cloud
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cx-signed-old" "$RUNNER_TEMP/cx-signed-new"
+          gh release download cx-android-engineering-17-64ac074 --repo "$GH_REPO" --pattern NEXVARY-CX-Internal-17.apk --dir "$RUNNER_TEMP/cx-signed-old"
+          gh run download 50131796572 --repo "$GH_REPO" --name signed-development-4305eace44272e1d033269950646edaa72a7fd45 --dir "$RUNNER_TEMP/cx-signed-new"
+          echo "2f391a8837cbb35e9d8bd7cafbb05a9eeb2eeeda12cfdcdd6210185e89d139db  $RUNNER_TEMP/cx-signed-old/NEXVARY-CX-Internal-17.apk" | sha256sum -c -
+          echo "14242ca00170d40c4379d9a62c5cfd295e7d818dbe8010cad168afe5d94cdcc6  $RUNNER_TEMP/cx-signed-new/NEXVARY-CX-Internal.apk" | sha256sum -c -
+          for apk in "$RUNNER_TEMP/cx-signed-old/NEXVARY-CX-Internal-17.apk" "$RUNNER_TEMP/cx-signed-new/NEXVARY-CX-Internal.apk"; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/cx-cert.txt"
+            grep -Fx 'Number of signers: 1' "$RUNNER_TEMP/cx-cert.txt"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 151e03ebaad859097e0eb275f0a6956bb03fd2972a23f2edd0cfde7291e8c5dd' "$RUNNER_TEMP/cx-cert.txt"
+            grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/cx-cert.txt"
+            grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' "$RUNNER_TEMP/cx-cert.txt"
+          done
+      - name: Enable emulator acceleration
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and upgrade without uninstall
+        run: |
+          set -euo pipefail
+          source scripts/qa-android-emulator.sh
+          package=com.nexvary.cx.internal
+          adb install "$RUNNER_TEMP/cx-signed-old/NEXVARY-CX-Internal-17.apk"
+          adb shell dumpsys package "$package" | tr -d '\r' > "$RUNNER_TEMP/cx-before.txt"
+          grep -E 'versionCode=17( |$)' "$RUNNER_TEMP/cx-before.txt"
+          grep -F 'versionName=1.0.14.1' "$RUNNER_TEMP/cx-before.txt"
+          adb shell cmd package list packages -U "$package" | tr -d '\r' > "$RUNNER_TEMP/cx-before-uid.txt"
+          sleep 2
+          adb install -r "$RUNNER_TEMP/cx-signed-new/NEXVARY-CX-Internal.apk"
+          adb shell dumpsys package "$package" | tr -d '\r' > "$RUNNER_TEMP/cx-after.txt"
+          grep -E 'versionCode=18( |$)' "$RUNNER_TEMP/cx-after.txt"
+          grep -F 'versionName=1.0.15' "$RUNNER_TEMP/cx-after.txt"
+          adb shell cmd package list packages -U "$package" | tr -d '\r' > "$RUNNER_TEMP/cx-after-uid.txt"
+          test -s "$RUNNER_TEMP/cx-before-uid.txt"
+          cmp "$RUNNER_TEMP/cx-before-uid.txt" "$RUNNER_TEMP/cx-after-uid.txt"
+          grep -m1 'firstInstallTime=' "$RUNNER_TEMP/cx-before.txt" > "$RUNNER_TEMP/cx-first-install-before.txt"
+          grep -m1 'firstInstallTime=' "$RUNNER_TEMP/cx-after.txt" > "$RUNNER_TEMP/cx-first-install-after.txt"
+          cmp "$RUNNER_TEMP/cx-first-install-before.txt" "$RUNNER_TEMP/cx-first-install-after.txt"
+          echo 'PASS: original-signature Build 17 -> Build 18 accepted without uninstall, same application UID and first installation timestamp.'
+          echo 'Scope: fresh isolated emulator, no paired account or live carrier calls; does not establish physical pairing retention.'
