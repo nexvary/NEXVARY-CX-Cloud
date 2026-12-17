@@ -1,0 +1,76 @@
+name: Verify Update 14.1 discovers published Update 15
+on:
+  push:
+    branches: ["feature/cx-update-15"]
+    paths: [".github/workflows/verify-update15-discovery.yml"]
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Obtain exact published predecessor and public index
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 -o predecessor.tgz 'https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-64ac074/release.tar.gz'
+          echo '9622cbb5b6ebf2ef04bd44f8432f922d3f0f72644d6dd1a7fa066fbe2488ae29  predecessor.tgz' | sha256sum -c -
+          tar -xOzf predecessor.tgz nexvary-panel/app/.nexvary-version > .nexvary-version
+          grep -Fx '64ac074c291dcb09fb4428586deef76777258f90' .nexvary-version
+          tar -xOzf predecessor.tgz nexvary-panel/app/app/Http/Controllers/Server/OperationsController.php > OperationsController.php
+          curl --fail --silent --show-error --retry 2 'https://api.github.com/repos/nexvary/NEXVARY-CX-Cloud/releases?per_page=25' > releases.json
+      - name: Exercise the shipped controller's Development discovery in an isolated harness
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > verify-discovery.php <<'PHP'
+          <?php
+          namespace App\Http\Controllers { class Controller {} }
+          namespace Illuminate\Http {
+            class Request {
+              function user() { return new class { function isSystemOwner() { return true; } }; }
+              function validate($rules) { return ['channel'=>'development']; }
+            }
+            class JsonResponse {
+              function __construct(public array $data) {}
+              function header($key,$value) { return $this; }
+            }
+          }
+          namespace Illuminate\Support\Facades {
+            class Cache { static function remember($key,$ttl,$callback) { return $callback(); } }
+            class Http {
+              static function acceptJson() { return new self; }
+              function connectTimeout($seconds) { return $this; }
+              function timeout($seconds) { return $this; }
+              function withoutRedirecting() { return $this; }
+              function get($url,$query) {
+                if ($url !== 'https://api.github.com/repos/nexvary/NEXVARY-CX-Cloud/releases' || $query !== ['per_page'=>25]) { throw new \RuntimeException('Unexpected index request'); }
+                return $this;
+              }
+              function throw() { return $this; }
+              function json() { return json_decode(file_get_contents(__DIR__.'/releases.json'),true,512,JSON_THROW_ON_ERROR); }
+            }
+          }
+          namespace {
+            function base_path($path=null) { return $path===null ? '/var/www/nexvary-cx' : __DIR__.'/'.$path; }
+            function app() { return new class { function isDownForMaintenance() { return false; } }; }
+            function abort($status,$message='') { throw new RuntimeException('HTTP '.$status.' '.$message); }
+            function abort_unless($ok,$status) { if (!$ok) abort($status); }
+            class TestCollection {
+              function __construct(public array $entries) {}
+              function filter($fn) { $this->entries=array_filter($this->entries,$fn); return $this; }
+              function sortByDesc($key,$flags) { usort($this->entries,fn($a,$b)=>strcmp($b[$key],$a[$key])); return $this->entries; }
+            }
+            function collect($entries) { return new TestCollection($entries); }
+            function response() { return new class { function json($data) { return new \Illuminate\Http\JsonResponse($data); } }; }
+            require __DIR__.'/OperationsController.php';
+            $controller=new \App\Http\Controllers\Server\OperationsController;
+            $report=$controller->releases(new \Illuminate\Http\Request())->data;
+            $expected='cx-native-engineering-4305eac';
+            if ($report['installed']!=='64ac074c291dcb09fb4428586deef76777258f90' || $report['channel']!=='development' || ($report['available']??null)!==$expected || ($report['downloadUrl']??null)!=='https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/'.$expected.'/release.tar.gz' || !in_array($expected,$report['managedReleases'],true)) throw new RuntimeException('Discovery mismatch');
+            echo 'PASS: exact published Update 14.1 controller chose Update 15 on Development (isolated request/framework harness; no live host).'.PHP_EOL;
+            echo 'Installed: '.$report['installed'].PHP_EOL.'Available: '.$report['available'].PHP_EOL.'Download: '.$report['downloadUrl'].PHP_EOL;
+          }
+          PHP
+          php verify-discovery.php
