@@ -483,15 +483,25 @@ it('requires switch readiness and activates admission once before authorizing pr
             'dial_pattern' => '2010[0-9]{8}', 'trunk_id' => $trunk->id]);
         $this->postJson($url, $body)->assertOk();
         $this->postJson($url, ['maximum_seconds' => 3600] + $body)->assertConflict();
-        $policy = ['confirmed' => true, 'mode' => 'telnyx', 'number' => $trunk->caller_id_number,
+        $review = $this->get(route('pbx.sip-center'))->assertOk()->viewData('page')['props']['gateways'][0]['review'];
+        $policy = ['review' => $review, 'confirmed' => true, 'mode' => 'telnyx', 'number' => $trunk->caller_id_number,
             'lines' => [$this->a->id], 'routes' => [$route->id]];
         $path = route('pbx.sip-policy', $trunk);
+        $this->patchJson($path, ['review' => str_repeat('0', 64)] + $policy)->assertConflict();
         $this->patchJson($path, ['lines' => [$this->other->id]] + $policy)->assertUnprocessable();
         $this->patchJson($path, $policy)->assertOk()->assertJsonPath('saved', true);
         $settings = $this->tenant->refresh()->settings;
         expect($settings['outbound_policy']['maximum_seconds'])->toBe(90)
             ->and($settings['outbound_policy']['reserve_spending'])->toBeTrue()
             ->and($settings['outbound_identity_v1'][$trunk->id]['lines'])->toBe([$this->a->id]);
+        ($this->login)($this->a);
+        foreach ([false, true, false] as $private) {
+            $quote = $this->postJson("$this->url/preview", ['mode' => 'external', 'number' => '+201000000000',
+                'flexible' => true, 'privacy' => $private])->assertOk()->assertJsonPath('route', $route->id);
+            expect($quote->json('privacy') ?? false)->toBe($private);
+        }
+        $trunk->update(['sip_host' => 'changed.invalid']);
+        $this->patchJson($path, $policy)->assertConflict();
     } finally {
         \Illuminate\Support\Facades\File::deleteDirectory($dir);
     }

@@ -26,6 +26,13 @@ final class SipCenterController
         return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, 'Select an active organization.'));
     }
 
+    // Tie the operator's review to the gateway they actually saw, including
+    // transport and authentication changes that leave the E.164 number intact.
+    private function reviewToken(Trunk $gateway): string
+    {
+        return hash_hmac('sha256', CallerPrivacy::binding($gateway), config('app.key'));
+    }
+
     public function index(Request $request, FreeSwitchService $switch): \Inertia\Response
     {
         $tenant = $this->tenant($request);
@@ -37,6 +44,7 @@ final class SipCenterController
                     ->whereNull('answered_at')->whereNotNull('ended_at')->latest('ended_at')->value('hangup_cause');
 
                 return $gateway->only('id', 'name', 'provider', 'enabled', 'caller_id_number', 'register') + [
+                    'review' => $this->reviewToken($gateway),
                     'routes' => $routes->where('trunk_id', $gateway->id)->values(),
                     'policy' => array_intersect_key($policy, array_flip(['mode', 'lines', 'routes'])),
                     'changed' => $policy && ($policy['binding'] ?? '') !== CallerPrivacy::binding($gateway),
@@ -64,6 +72,7 @@ final class SipCenterController
         $tenant = $this->tenant($request);
         abort_unless($tenant->id === $trunk->tenant_id, 404);
         $data = $request->validate([
+            'review' => 'required|string|size:64',
             'mode' => 'required|in:legacy,public,telnyx', 'confirmed' => 'accepted',
             'number' => 'nullable|string|max:16', 'lines' => 'present|array|list|max:500',
             'lines.*' => 'uuid|distinct', 'routes' => 'present|array|list|max:500', 'routes.*' => 'uuid|distinct',
@@ -75,6 +84,7 @@ final class SipCenterController
             $tenant = Tenant::where('status', 'active')->lockForUpdate()->findOrFail($tenant->id);
             $projection->lock($tenant->sipDomain());
             $gateway = Trunk::forTenant($tenant->id)->whereNull('deleted_at')->lockForUpdate()->findOrFail($trunk->id);
+            abort_unless(hash_equals($this->reviewToken($gateway), $data['review']), 409);
             $settings = $tenant->settings ?? [];
             unset($settings[CallerPrivacy::KEY][$gateway->id]);
             if ($data['mode'] !== 'legacy') {

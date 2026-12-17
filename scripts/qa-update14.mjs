@@ -17,7 +17,7 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
     const org = {id:'lab',name:locale==='ar'?'مختبر القاهرة':'Cairo Lab'};
     const props = {locale,auth:{user:{id:'demo',name:'QA'},systemOwner:true,roles:['superadmin'],tenantAssigned:false,
         tenantContext:true,organization:{id:org.id,switchable:true,choices:[org]}},pbxStatus:{connected:true,active_calls:0}};
-    const gateways=[{id:'lab',name:'Cairo • Loopback',provider:'SIPp',enabled:true,caller_id_number:'+12025550100',
+    const gateways=[{id:'lab',review:'a'.repeat(64),name:'Cairo • Loopback',provider:'SIPp',enabled:true,caller_id_number:'+12025550100',
         routes:[{id:'r',name:'Egypt mobile',enabled:true}],policy:{}}];
     const pages={
         '/dashboard':['Dashboard/Index',{organization_selected:true,stats:{extensions:1,trunks:1,calls_today:0,open_tickets:0,active_calls:0,available_trunks:1,unread_sms:0,today_call_minutes:0},pbx_health:{connected:true},trunks:[],services:{database:true,redis:true,freeswitch:true}}],
@@ -40,6 +40,7 @@ for (const [locale, theme] of [['ar','day'],['en','night'],['en','day'],['ar','n
         }
         if(path==='/pbx/sip-center/lab/policy'){
             const data=route.request().postDataJSON();
+            assert.equal(data.review,gateways[0].review);
             assert.deepEqual(data.lines,['l']);
             assert.deepEqual(data.routes,['r']);
             assert(data.confirmed && data.mode==='telnyx' && center.admission);

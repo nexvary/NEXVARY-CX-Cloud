@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { ProductIcon } from '@/components/icons/ProductIcon';
 
 type Line = { id:string; number:string };
-type Gateway = { id:string; name:string; provider:string; enabled:boolean; register:boolean; caller_id_number?:string;
+type Gateway = { id:string; review:string; name:string; provider:string; enabled:boolean; register:boolean; caller_id_number?:string;
     failure?:string; changed:boolean; routes:{id:string; name:string; enabled:boolean}[];
     policy:{mode?:string; routes?:string[]; lines?:string[]} };
 type Props = { organizationId:string;checks:Record<string,boolean>;limits?:Limits|null; organization:string; admission:boolean; gateways:Gateway[]; lines:Line[] };
@@ -84,15 +84,23 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
                 const {data}=await axios.get(path+'/health');
                 setHealth([data.status,data.reachability].filter(Boolean).join(' · '));
             } else {
-                if(action==='policy') await axios.patch('/pbx/sip-center/'+g.id+'/policy',
-                    {mode,number:g.caller_id_number,confirmed,lines:mode==='telnyx'?allowed:[],routes:mode==='telnyx'?routes:[]},
+                if(action==='policy') {
+                    const {data}=await axios.patch('/pbx/sip-center/'+g.id+'/policy',
+                    {mode,review:g.review,number:g.caller_id_number,confirmed,lines:mode==='telnyx'?allowed:[],routes:mode==='telnyx'?routes:[]},
                     {headers:{Accept:'application/json'}});
-                else await axios.post(path+'/'+action);
+                    if(data.saved!==true) throw new Error();
+                } else await axios.post(path+'/'+action);
                 setConfirmed(false);
                 setHealth(t('تم الحفظ','Saved'));
-                router.reload({only:['gateways','admission']});
+                router.reload({only:['gateways','admission','checks','limits','lines']});
             }
-        } catch { setHealth(t('تعذر تنفيذ الطلب. راجع الصلاحيات والإعدادات.','Request failed. Check access and configuration.')); }
+        } catch (error) {
+            setConfirmed(false);
+            const status=axios.isAxiosError(error)?error.response?.status:0;
+            setHealth(status===409?t('تغيّرت البوابة أو سياسة القبول. أعد الفحص قبل التأكيد.','Gateway or admission changed. Recheck before confirming.'):
+                status===503?t('راجع متطلبات القبول وأعد الفحص.','Review admission requirements and recheck.'):
+                t('تعذر تنفيذ الطلب. راجع الصلاحيات والإعدادات.','Request failed. Check access and configuration.'));
+        }
         finally { setPending(false); }
     }
     const toggle=(ids:string[],id:string)=>ids.includes(id)?ids.filter(v=>v!==id):[...ids,id];
@@ -111,7 +119,7 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
             <button className="nx-btn-ghost" disabled={pending} onClick={()=>run(g.enabled?'deactivate':'activate')}>{g.enabled?t('تعطيل','Disable'):t('تفعيل','Enable')}</button>
         </div>
         <details className="border-t border-nx pt-3">
-            <summary className="cursor-pointer font-semibold">{t('هوية المتصل والخصوصية','Caller ID & privacy')} · {g.changed?t('تعارض','Conflict'):g.policy.mode==='telnyx'&&admission?'Telnyx CLIR':t('غير مفعّلة','Off')}</summary>
+            <summary className="cursor-pointer font-semibold">{t('هوية المتصل والخصوصية','Caller ID & privacy')} · {g.changed?t('تعارض','Conflict'):g.policy.mode==='telnyx'&&admission?'Telnyx CLIR':g.policy.mode==='public'&&admission?t('رقم البوابة المعتمد','Verified gateway number'):t('غير مفعّلة','Off')}</summary>
             <div className="space-y-3 pt-3">
                 <select className="nx-input w-full" aria-label="Caller ID" value={mode} onChange={e=>{setMode(e.target.value);setConfirmed(false)}}>
                     <option value="legacy">{t('السلوك الحالي دون إخفاء','Existing routing, no CLIR')}</option>
@@ -120,8 +128,8 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
                 </select>
                 {!admission && <p>{t('راجع حالة القبول والمتطلبات أعلاه.','Check admission readiness above.')}</p>}
                 {mode==='telnyx' && <>
-                    <fieldset><legend>{t('مسارات الإخفاء','CLIR routes')}</legend>{g.routes.map(r=><label key={r.id} className="block"><input type="checkbox" checked={routes.includes(r.id)} onChange={()=>setRoutes(toggle(routes,r.id))}/> {r.name}</label>)}</fieldset>
-                    <fieldset><legend>{t('الخطوط المصرّح لها','Authorized lines')}</legend>{lines.map(l=><label key={l.id} className="me-3"><input type="checkbox" checked={allowed.includes(l.id)} onChange={()=>setAllowed(toggle(allowed,l.id))}/> {l.number}</label>)}</fieldset>
+                    <fieldset><legend>{t('مسارات الإخفاء','CLIR routes')}</legend>{g.routes.map(r=><label key={r.id} className="block"><input type="checkbox" checked={routes.includes(r.id)} onChange={()=>{setRoutes(toggle(routes,r.id));setConfirmed(false)}}/> {r.name}</label>)}</fieldset>
+                    <fieldset><legend>{t('الخطوط المصرّح لها','Authorized lines')}</legend>{lines.map(l=><label key={l.id} className="me-3"><input type="checkbox" checked={allowed.includes(l.id)} onChange={()=>{setAllowed(toggle(allowed,l.id));setConfirmed(false)}}/> {l.number}</label>)}</fieldset>
                 </>}
                 <label className="block"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {t('أقر بصلاحية استخدام الرقم لدى المزود ومراجعة سياسة الإخفاء وعدم تعارض التجاوزات.','I verified number authorization, provider privacy support and absence of conflicting overrides.')}</label>
                 <button className="nx-btn-primary" disabled={!confirmed||pending||(mode!=='legacy'&&(!admission||!/^\+[1-9]\d{6,14}$/.test(g.caller_id_number??'')))||(mode==='telnyx'&&(!allowed.length||!routes.length))} onClick={()=>run('policy')}>{t('حفظ السياسة','Save policy')}</button>
@@ -145,6 +153,6 @@ export default function SipCenter({organization,admission,gateways,lines,checks,
         <nav className="grid grid-cols-2 lg:grid-cols-3 gap-3">{tools.map(([path,a,b])=><Link className="nx-card flex gap-3 items-center p-4 hover:underline" href={'/pbx/'+path} key={path}><ProductIcon name={path==='trunks'?'gateway':'routing'} size={24}/>{ar?a:b}</Link>)}</nav>
         <Admission key={organizationId} {...{organizationId,checks:checks??{},limits,ar}}/>
         <h2 className="text-lg font-semibold">{ar?'تشخيص البوابات وسياسة الاتصال':'Gateway diagnostics and calling policy'}</h2>
-        <div className="grid xl:grid-cols-2 gap-4">{gateways.map(g=><GatewayCard key={g.id} g={g} lines={lines} ar={ar} admission={admission}/>)}</div>
+        <div className="grid xl:grid-cols-2 gap-4">{gateways.map(g=><GatewayCard key={g.id+g.review} g={g} lines={lines} ar={ar} admission={admission}/>)}</div>
     </div></AppLayout>
 }
