@@ -54,6 +54,14 @@ The downloaded unsigned hosted archive at shared source `64ac074c291dcb09fb44285
 
 The matching unsigned hosted APK has SHA-256 `978e2e8034254431eca5e63b500874437c9fbb4eead308062021cd40236a3d11`. Its artifact ZIP matched GitHub's digest `59c436706d33e46cb8ce51c1050c5983012e33a8713bd32ae8a2d27b11df03b7`. The APK, source SHA, package identity and code 17 passed checks. Both downloads passed the signing preflight against the shared release source. [Hosted Android candidate artifact](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876564/artifacts/17085743455)
 
+## Update 14.1 signing checkpoint
+
+2026-12-17 UTC · **SIGNING BLOCKED · FIELD NOT RUN**. The [four successful runs](CURRENT-ACCEPTANCE.md#corrective-build-verification) still reference `64ac074c291dcb09fb4428586deef76777258f90`. Through `9ea78cf7` only documentation changed. Both artifact names and ZIP digests matched the receipts above. GitHub listed native artifact 17085361820 until 2026-12-31 05:50:51 UTC and Android artifact 17085743455 until 05:59:44 UTC on the same date. Recheck availability before dispatch.
+
+[PR #13](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/13) adds only the exact candidate workflow to default base `37b587b9`. Both [push](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49989466091) and [PR](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49989510354) secret scans passed. At review, registration awaited owner approval. The workflow lookup returned HTTP 404 and the repository environment list returned zero entries. Repository secret metadata access returned HTTP 403. No restricted publisher channel was available to this session. This does not establish loss of either key.
+
+Before dispatch on `feature/cx-update-14`, verify registration, required custodian review, trusted branch restriction and original identities in the protected environment. Use the paired run IDs above. No signed 14.1 outputs or final APK hash were available. The field endpoint returned HTTP 302 only. No authenticated inventory, device access, live change or carrier call occurred.
+
 ## Reproduce scoped results
 
 Run source checks from the pinned checkout. Use a disposable fixture or authorized lab for scripts that change state.

@@ -28,7 +28,7 @@ The common hosted qualification source is `64ac074c291dcb09fb4428586deef76777258
 
 The owner designated the current Telnyx gateway and candidate extension 110. The live dashboard returned a redirect to authentication during the reachability check. Field execution awaits the privately confirmed recipient, device and authorized release window.
 
-The Development releases are published as non-draft prereleases. The [qualification ledger](PUBLIC-QUALIFICATION-LEDGER.md#update-14-development-releases) records digests and release boundaries.
+The Update 14 Development releases are published as non-draft prereleases. The [qualification ledger](PUBLIC-QUALIFICATION-LEDGER.md#update-14-development-releases) records digests and release boundaries.
 
 ### Corrective build verification
 
@@ -44,7 +44,14 @@ On the API 35 software emulator, the downloaded code 16 installed over code 15 w
 
 [Android CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49986876564) passed at the same revision, including history and extension device tests. The unsigned Android artifact ID is 17085743455. GitHub reports SHA-256 `59c436706d33e46cb8ce51c1050c5983012e33a8713bd32ae8a2d27b11df03b7` for the Android ZIP and `885fc054f7953b7d853374ef0b9847e0c33111b64efda9e31122b1d330a876de` for the native ZIP. Both digests identify CI containers only. Verify the enclosed files independently before signing.
 
-**SIGNING BLOCKED · FIELD BLOCKED.** The signing workflow is present on the feature branch. Protected environment access and the restricted custodian channel could not be verified in this session. The release coordinator must verify provenance and use the original keys, then recheck signed downloads, in-place installation, discovery and the owner-approved field criteria. No publication of these corrective inputs is implied.
+**SIGNING BLOCKED · FIELD BLOCKED.** See the [14.1 checkpoint](PUBLIC-QUALIFICATION-LEDGER.md#update-141-signing-checkpoint).
+
+| Update 14.1 gate | Result for `64ac074c` |
+| --- | --- |
+| Server sequence 14 → 15 | Isolated rehearsal passed. Original signature, signed upgrade and Development discovery remain open. |
+| Android 16 → 17 | Unsigned input verified. Original certificate match, replacement install and retained pairing remain open. The 15 → 16 emulator result covers only the predecessor. |
+| IDs 5–9, 10–22 | Field tests not run. Confirm authorized route, destination, test window and paired device privately before carrier and handset checks. |
+| Development publication | Neither corrective release published. Verify both signed downloads and record final digests after publication. |
 
 ## G0.1 Emergency freeze authorization
 
