@@ -52,7 +52,7 @@ On the API 35 software emulator, the downloaded code 16 installed over code 15 w
 | Server sequence 14 → 15 | Isolated rehearsal passed. Exact signed manifest independently verified with the original publisher pin, and public release-index eligibility selection identifies sequence 15. Actual signed predecessor upgrade on the live server remains unperformed. |
 | Android 16 → 17 | Exact signed APK verified with the original certificate, preserved package identifier and increased version code. Exact replacement installation and retained pairing remain open. The 15 → 16 emulator result covers only the predecessor. |
 | IDs 5–9, 10–22 | Field tests not run. Confirm authorized route, destination, test window and paired device privately before carrier and handset checks. |
-| Development publication | Both signed non-draft Development prereleases published at the exact source: [server](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-64ac074) and [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-17-64ac074). All seven GitHub asset digests matched the verified signed artifact files. See ledger for exact SHA-256 values. |
+| Development publication | Both signed non-draft Development prereleases published at the exact source: [server](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-64ac074) and [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-17-64ac074). All seven GitHub asset digests matched the verified signed artifact files, and independent downloads from all seven public URLs matched the same SHA-256 digests. See ledger for exact SHA-256 values. |
 
 ## G0.1 Emergency freeze authorization
 
