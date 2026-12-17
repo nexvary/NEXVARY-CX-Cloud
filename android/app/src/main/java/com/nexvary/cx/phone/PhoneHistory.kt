@@ -70,7 +70,9 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
                 if (pass > 0) delay(3500)
                 val result = model.api.calls(me.bearer(), page, window?.from, window?.until)
                 if (model.active !== me) return@LaunchedEffect
-                calls = ((if (page == 1) emptyList() else calls) + result.calls).distinctBy { it.id }
+                // Published Update 14 servers can ignore the new query parameters.
+                val rows = result.calls.filter { window == null || it.time in window }
+                calls = ((if (page == 1) emptyList() else calls) + rows).distinctBy { it.id }
                 more = result.more
                 loading = false
             }
@@ -78,11 +80,15 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
         catch (_: Exception) { error = true; calls = emptyList(); more = false }
         finally { loading = false }
     }
-    HistoryList(calls, model.lines, loading, error, more, { page = 1; reload++ }, { page++ },
-        days, { days = it }, start)
+    key(me) {
+        HistoryList(calls, model.lines, loading, error, more, { page = 1; reload++ }, { page++ },
+            days, { days = it }, start)
+    }
 }
 
-internal data class HistoryWindow(val from: Long, val until: Long)
+internal data class HistoryWindow(val from: Long, val until: Long) {
+    operator fun contains(epoch: Long) = epoch >= from && epoch < until
+}
 
 internal fun historyWindow(days: Int, now: ZonedDateTime = ZonedDateTime.now()): HistoryWindow? {
     if (days == 0) return null

@@ -33,6 +33,18 @@ class PhoneHistoryTest {
         assertEquals(listOf(0,2,4,5), (0..6).filter(item.copy(outgoing=true,internal=true,status="failed")::matches))
     }
 
+    @Test fun excludesAdjacentDaysWhenAnOlderServerReturnsUnfilteredRows() {
+        for ((day, hours) in listOf("2026-03-08" to 23, "2026-11-01" to 25)) {
+            val now = java.time.LocalDate.parse(day).atStartOfDay(java.time.ZoneId.of("America/New_York"))
+            val window = checkNotNull(historyWindow(1, now))
+            assertEquals(hours * 3600L, window.until - window.from)
+            assertFalse(window.from - 1 in window)
+            assertTrue(window.from in window)
+            assertTrue(window.until - 1 in window)
+            assertFalse(window.until in window)
+        }
+    }
+
     @Test fun dateFilterUsesLocalMidnightAcrossDaylightSavingChanges() {
         val now = ZonedDateTime.parse("2025-03-10T13:00:00-04:00[America/New_York]")
         val tomorrow = Instant.parse("2025-03-11T04:00:00Z").epochSecond
