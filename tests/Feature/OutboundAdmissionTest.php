@@ -37,6 +37,10 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
     $post = fn (array $change = []) => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), $change + $input,
         server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
     $post(['tenant' => $foreign->id])->assertUnauthorized();
+    foreach (['id', 'true', '1', '2'] as $privacy) {
+        $post(['privacy' => $privacy])->assertForbidden()->assertContent('NX-DENY:identity');
+    }
+    expect(DB::table('outbound_call_reservations')->count())->toBe(0);
     $post(['realm' => $foreign->sipDomain()])->assertForbidden()->assertContent('NX-UNAVAILABLE');
     $post(['destination' => '+9981'])->assertForbidden()->assertContent('NX-DENY:destination');
     $post(['destination' => '8811'])->assertForbidden()->assertContent('NX-DENY:destination');

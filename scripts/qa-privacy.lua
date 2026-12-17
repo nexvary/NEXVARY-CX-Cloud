@@ -1,9 +1,10 @@
 -- Exercise the exact bridge script with a synthetic admission and no network.
-local function call(private, reply, denied, rejected)
+local function call(private, reply, denied, rejected, headers)
     local v = {sip_auth_realm="synthetic.test", sip_auth_username="109",
         nexvary_route_id="123", nexvary_outbound_destination="201000000000",
         nexvary_outbound_target="sofia/gateway/nexvary-abc/201000000000",
         sip_h_Privacy=private and "id" or nil}
+    for k,value in pairs(headers or {}) do v[k]=value end
     local bridges, stops, holds = 0, 0, 0
     session = {
         getVariable=function(_,key) return v[key] end,
@@ -12,9 +13,13 @@ local function call(private, reply, denied, rejected)
         ready=function() return true end,
         hangup=function() stops=stops+1 end,
         execute=function(_,op,arg)
+            if op == "unset" then v[arg]=nil end
             if op == "sched_hangup" then holds=holds+1 end
             if op == "bridge" then
                 bridges=bridges+1
+                assert(not v["sip_h_P-Preferred-Identity"] and not v["sip_h_P-Asserted-Identity"])
+                assert(not v["sip_h_Remote-Party-ID"] and not v.sip_h_Privacy)
+                assert(not arg:find("spoof",1,true))
                 assert(arg:find("sip_h_P-Asserted-Identity=<sip:+12025550100@synthetic.test>", 1, true))
                 assert((arg:find("sip_h_Privacy=id", 1, true) ~= nil) == private)
                 if rejected then v.last_bridge_hangup_cause="CALL_REJECTED" end
@@ -30,7 +35,13 @@ local function call(private, reply, denied, rejected)
 end
 local ok="NX-ADMIT:60:+12025550100"
 call(false,ok)
-call(true,ok)
+call(true,ok,false,false,{["sip_h_P-Preferred-Identity"]="spoof",
+    ["sip_h_P-Asserted-Identity"]="spoof",["sip_h_Remote-Party-ID"]="spoof"})
+call(true,ok,true,false,{sip_privacy="none"})
+call(true,ok,true,false,{sip_h_Privacy="none;id"})
+call(true,ok,true,false,{sip_h_Privacy="",["sip_h_X-Nexvary-Route"]="123"})
+call(true,ok,true,false,{sip_h_Privacy="",nexvary_private_attempt="true"})
+call(true,ok,true,false,{["sip_h_X-Nexvary-Route"]="456"})
 call(true,ok,false,true)
 call(true,"NX-ADMIT:60",true)
 call(true,"NX-DENY:identity",true)

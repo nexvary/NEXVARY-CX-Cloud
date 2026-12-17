@@ -28,14 +28,21 @@ local route = session:getVariable("nexvary_route_id") or ""
 local function header(name)
     return (session:getVariable(name) or ""):lower()
 end
-local privacy = header("sip_h_X-Nexvary-Privacy") == "id"
-    or header("sip_h_Privacy"):match("%f[%a]id%f[%A]") ~= nil
-    or header("sip_privacy"):match("%f[%a]id%f[%A]") ~= nil
+local marker = header("sip_h_X-Nexvary-Privacy")
+local requested = header("sip_h_Privacy")
+local parsed = header("sip_privacy")
 local reviewed = header("sip_h_X-Nexvary-Route")
+-- A reviewed private call cannot become public if a proxy strips one header
+-- or a later dialplan action removes all of them after a rejected bridge.
+local privacy = marker ~= "" or reviewed ~= "" or session:getVariable("nexvary_private_attempt")
+    or (requested ~= "" and requested ~= "none") or (parsed ~= "" and parsed ~= "none")
 if privacy then
     session:setVariable("continue_on_fail", "false")
     session:setVariable("hangup_after_bridge", "true")
-    if session:getVariable("nexvary_private_attempt") or (reviewed ~= "" and reviewed ~= route) then
+    if session:getVariable("nexvary_private_attempt") or (reviewed ~= "" and reviewed ~= route)
+        or (marker ~= "" and marker ~= "id") or (requested ~= "" and requested ~= "id")
+        or (parsed ~= "" and parsed ~= "id")
+        or (marker ~= "id" and requested ~= "id" and parsed ~= "id") then
         reject(true)
         return
     end
@@ -75,6 +82,10 @@ if session:ready() then
     if cid then
         -- Never copy caller-provided identity headers or the private review marker.
         session:setVariable("sip_copy_custom_headers", "false")
+        for _, name in ipairs({"P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID",
+            "Privacy", "X-Nexvary-Privacy", "X-Nexvary-Route"}) do
+            session:execute("unset", "sip_h_" .. name)
+        end
         session:setVariable("effective_caller_id_number", cid)
         session:setVariable("effective_caller_id_name", cid)
         local flags = "sip_copy_custom_headers=false,sip_cid_type=none,origination_caller_id_number=" .. cid

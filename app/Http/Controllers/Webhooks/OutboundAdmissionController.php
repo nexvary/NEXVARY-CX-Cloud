@@ -40,13 +40,17 @@ class OutboundAdmissionController
             || !is_string($destination) || !preg_match('/\A\+?[0-9]{1,29}\z/', $destination)) {
             return response('NX-UNAVAILABLE', 422);
         }
+        $privacy = $request->request->get('privacy');
+        if (!in_array($privacy, [null, '0', '1'], true) || ($dispatch && $privacy === '1')) {
+            return response('NX-DENY:identity', 403);
+        }
         if ($dispatch) {
             return response($managed->plan($tenant, strtolower($uuid), $realm, $extension, $destination))
                 ->header('Content-Type', 'text/plain')->header('Cache-Control', 'no-store');
         }
         $identity = [];
         $gateway = $request->request->get('gateway');
-        $private = $request->request->get('privacy') === '1';
+        $private = $privacy === '1';
         if ($gateway !== null || $private) {
             $routeId = $request->request->get('route');
             if (!is_string($gateway) || !Str::isUuid($gateway) || !is_string($routeId) || !Str::isUuid($routeId)) {

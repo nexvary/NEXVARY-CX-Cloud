@@ -417,6 +417,13 @@ it('projects tenant billing eligibility before matching outbound bridges and kee
         $compiled = \Illuminate\Support\Facades\File::get($path);
         $xml = simplexml_load_string($compiled);
         expect((string) $xml->extension[0]['name'])->toBe('nexvary-private-outbound-requires-admission');
+        $guard = (string) $xml->extension[0]->condition[1]['expression'];
+        foreach ([':::', '::none:none'] as $public) {
+            expect(preg_match("~$guard~", $public))->toBe(0);
+        }
+        foreach (['id:::', ':route::', '::ID;critical:', ':::id', '::none:id'] as $private) {
+            expect(preg_match("~$guard~", $private))->toBe(1);
+        }
         expect((string) $xml->extension[1]['name'])->toBe("nexvary-billing-{$route->id}-blocked");
         expect($compiled)->toContain('1010', '1011', '202612022359|202612030000|202612030001', '403 Billing limit reached',
             '503 Billing status unavailable', '${sip_auth_realm}', '${sip_auth_username}', 'nexvary_managed_outbound=true')
