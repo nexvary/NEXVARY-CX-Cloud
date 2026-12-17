@@ -1,5 +1,18 @@
 # NEXVARY CX Cloud engineering
 
+## Active roadmap: four delivery stages (owner direction, 2026-12-17)
+
+This section supersedes historical branch and PR targets for new work. Preserve historical evidence and all security requirements below. Start from the latest authorized feature/cx-update-14 HEAD; reconcile local and remote work without force. For subsequent stages branch from the exact qualified predecessor, not an older phase. Do not reopen completed criteria without a regression or missing evidence.
+
+1. Update 14: resolve outbound admission configuration and CLIR policy activation in SIP Center, trace HTTP 403, preserve authorized Telnyx identity and fail closed on privacy denial; add extension-scoped Android CDR history, filters, contacts and safe redial through existing preview/admission. Verify upgrade from 13, physical pairing and authorized carrier tests separately.
+2. Update 15: complete call queues and contact center: agent states, strategies, overflow/no-agent/timeouts, callback, announcements, business hours, supervisor dashboard, SLA, reporting and Android workflows. Reuse Q requirements and existing FreeSWITCH integration.
+3. Update 16: complete recording, voicemail and fax against R/V/F criteria: scoped access, consent, retention, playback, MWI, greetings, notifications, multipage fax, T.38/G.711 and delivery evidence; web and Android parity.
+4. Updates 17–18: complete B billing criteria (rating, tariffs, reservations, multileg CDR reconciliation, wallets, invoices, fraud controls), then advanced PBX/device provisioning (BLF, hot desking, paging, receptionist, secure vendor templates). Qualify and publish 17 before 18 within this stage. No real payments or paid provider operations without specific authorization.
+
+For every stage: inspect exact remote HEAD, existing implementation and evidence; update AGENTS.md and acceptance registers with completed IDs, source SHA, test links, outstanding gaps and next action. Commit and push cohesive tested batches. Run focused regression and exact-candidate upgrade, security, backup/restore and release checks. Keep implementation, integration, lab, field and production status distinct. Do not claim carrier CLIR from simulated SIP. No capacity tests of 250 calls or deferred G43–47 now. No unrelated rewrite, duplicate subsystem or private data in public Git.
+
+Owner authorizes signing and publication of qualified engineering updates on Development, using existing trusted publisher and Android signing identities only. Publish non-draft server and Android releases as applicable, verify downloaded signatures/digests and predecessor update discovery; provide direct APK links. Increment Android version/code monotonically and test in-place upgrade. Do not bypass missing signing access or failed gates. This authorization does not permit live installation, default-branch merge, spending or new credentials. Preserve existing data, pairing, routes, balances and rollback. Keep later UCaaS, AI and HA/capacity expansion outside these four stages.
+
 ## Phase 12 delivery and handoff
 
 Work on `feature/pbx-core-production-12` in `nexvary/NEXVARY-CX-Cloud` and keep [PR #11](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/11) open for review. This supersedes the earlier PR #10 integration target for this phase. Use the [acceptance matrix](docs/engineering/PHASE-12-ACCEPTANCE.md) and [closure register](docs/engineering/MASTER-CLOSURE-REGISTER.md).
