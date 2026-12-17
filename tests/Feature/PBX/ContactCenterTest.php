@@ -43,7 +43,7 @@ it('publishes paused agents without losing membership or priority', function (in
     $service = app(ManagedQueueProvisioningService::class);
     $xml = (new ReflectionMethod($service, 'renderDefinitions'))->invoke($service, $this->queue, 'test.example', 'test');
     expect(substr_count($xml['agents'], '<agent '))->toBe($size)
-        ->and($xml['agents'])->toContain('status="On Break"')
+        ->and($xml['agents'])->toContain('status="Logged Out"')
         ->and($xml['tiers'])->toContain('position="'.$size.'"')
         ->and($xml['queues'])->toContain('name="max-wait-time-with-no-agent" value="12"');
 })->with([2, 5, 10]);

@@ -241,12 +241,16 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
               {errors[key]}
             </label>)}
             {(['welcome_sound', 'announcement_sound', 'position_sound'] as const).map((key, index) => <label className="nx-label" key={key}>
-              {(ar ? ['الترحيب', 'رسالة كل ٣٠ ثانية', 'مقدمة ترتيب الدخول (العدد بالإنجليزية)'] :
-                ['Welcome', 'Message every 30s', 'Entry position prompt (English number)'])[index]}
+              {(ar ? ['الترحيب', 'رسالة كل ٣٠ ثانية', 'مقدمة ترتيب الدخول'] :
+                ['Welcome', 'Message every 30s', 'Entry position prompt'])[index]}
               <select className="nx-input" value={data[key]} onChange={e => setData(key, e.target.value)}>
                 <option value="">{ar ? 'معطل' : 'Off'}</option>
                 {prompts.map(prompt => <option key={prompt.id} value={prompt.id}>{prompt.name}</option>)}
               </select>
+              {key === 'position_sound' && data[key] && <span className="block text-xs">
+                {ar ? 'لنطق الأرقام بالعربية، أضف عشرة تسجيلات باسم المقدمة متبوعًا بمسافة ورقم من 0 إلى 9. النطق الافتراضي بالإنجليزية.' :
+                  'For localized digits, add ten recordings named after this prompt followed by a space and 0 through 9. Default voice is English.'}
+              </span>}
               {errors[key]}
             </label>)}
           </div>}

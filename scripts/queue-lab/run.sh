@@ -26,4 +26,8 @@ docker exec "$web" bash /opt/lab/db.sh
 switch=$(docker run -d --network "container:$web" -v "$volume":/tmp/fs -e CX_MANAGED_WEB_LAB=ephemeral --entrypoint sh "$fs" -c 'while ! test -f /tmp/start; do sleep 1; done; exec sh /tmp/switch.sh')
 docker cp "$lab/switch.sh" "$switch":/tmp/switch.sh
 docker exec "$web" cat /tmp/esl | docker exec -i "$switch" sh -c 'umask 077; cat > /tmp/esl; touch /tmp/start'
-docker exec "$web" php /opt/lab/probe.php
+if [[ ${1:-} == contact-center ]]; then
+    for count in 2 5 10; do docker exec "$web" php /opt/lab/probe.php "$count"; done
+else
+    docker exec "$web" php /opt/lab/probe.php
+fi

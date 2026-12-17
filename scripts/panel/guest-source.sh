@@ -14,6 +14,9 @@ if [[ -f panel/previous-sequence ]]; then
   # The verified sequence 11 archive includes its own audited vendor tree (Predis 3.8.1).
   echo "b7ef805423a17300b64fa40592a705150be9399e96794ad6975221f1d7799fe5  $app/composer.lock" | sha256sum -c -
   lock=d9a0e6d84e3943688ebd4164be6cbb1e4269ea73d43bb14cd18c3828c9256cfd
+  if [[ $(<panel/from) == 64ac074c291dcb09fb4428586deef76777258f90 ]]; then
+    lock=634ba7276d708cbd7fa5cc5d1bfcb8f73a5bd0b86adf6c33f3d6c933555ce287
+  fi
   echo "$lock  $stage/composer.lock" | sha256sum -c -
   [[ $(head -n1 "$stage/.nexvary-php-audit") == "$lock" ]]
   [[ $(<"$stage/.nexvary-version") == "$(<panel/from)" && -s $stage/vendor/autoload.php ]]

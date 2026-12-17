@@ -10,3 +10,5 @@ The runner creates a fresh PostgreSQL cluster and shares a disposable configurat
 - With both agents signed out, the live snapshot must show one waiting caller. The oldest wait must match the switch join epoch. After the agents return, the snapshot must show one active call, then zero after hangup.
 
 The probe exercises real mod_callcenter and SIP signaling. It does not test registration, media quality, physical devices, capacity, or a carrier. The existing SIP registration and FIFO suites cover separate paths.
+
+Use `bash scripts/queue-lab/run.sh contact-center` for the Update 15 cases. For each of 2, 5 and 10 agents, the probe checks paused availability, one waiting slot, full rejection, no-agent timeout, recovery and two concurrent SIP bridges to distinct agent UUIDs. It does not place carrier calls.

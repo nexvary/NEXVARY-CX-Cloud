@@ -31,7 +31,13 @@ if cap > 0 and waiting >= cap then
 elseif prompt ~= "-" then
     session:answer()
     session:streamFile(prompt)
-    if session:ready() then
-        session:execute("say", "en NUMBER pronounced " .. tostring(waiting + 1))
+    local position = tostring(waiting + 1)
+    if argv[6] or freeswitch.API():execute("module_exists", "mod_say_en") ~= "true" then
+        for digit in position:gmatch("%d") do
+            if not session:ready() then return end
+            session:streamFile(argv[6 + tonumber(digit)] or ("digits/" .. digit .. ".wav"))
+        end
+    elseif session:ready() then
+        session:execute("say", "en NUMBER pronounced " .. position)
     end
 end

@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
+    // Roll back the newer composite callback FK before exercising its parent migration.
+    (require database_path('migrations/2026_12_18_000001_contact_center.php'))->down();
     $this->membershipMigration = require database_path('migrations/2024_01_05_000006_create_call_queue_memberships.php');
     $this->tenant = Tenant::factory()->create();
     $this->other = Tenant::factory()->create();

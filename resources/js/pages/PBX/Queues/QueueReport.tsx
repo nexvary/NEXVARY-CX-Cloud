@@ -12,6 +12,7 @@ export default function QueueReport({ id, readonly }: { id: string; readonly: bo
   const ar = i18n.language.startsWith('ar');
   const [report, setReport] = useState<Report>();
   const [revision, refresh] = useState(0);
+  const [checkedAt, setCheckedAt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const base = '/pbx/queues/' + id;
@@ -22,7 +23,7 @@ export default function QueueReport({ id, readonly }: { id: string; readonly: bo
       if (document.hidden) return;
       try {
         const { data } = await axios.get<Report>(base + '/report', { signal, timeout: 8000 });
-        if (!signal.aborted) setReport(data);
+        if (!signal.aborted) { setReport(data); setCheckedAt(Date.now()); }
       } catch {
         if (!signal.aborted) setReport(undefined);
       }
@@ -72,7 +73,7 @@ export default function QueueReport({ id, readonly }: { id: string; readonly: bo
     {failed && <p role="alert" className="nx-error">{ar ? 'تعذر الحفظ. تحقق من الرقم والموعد وحدّث القائمة.' : 'Could not save. Check the number and time and refresh.'}</p>}
     {report?.callbacks.map(item => <div key={item.id} className="flex flex-wrap items-center gap-3">
       <bdi dir="ltr">{item.destination}</bdi>
-      <time dateTime={item.due} className={Date.parse(item.due) <= Date.now() ? 'font-bold' : ''}>
+      <time dateTime={item.due} className={Date.parse(item.due) <= checkedAt ? 'font-bold' : ''}>
         {new Date(item.due).toLocaleString(i18n.language)}
       </time>
       {!readonly && <button className="nx-btn" disabled={busy} onClick={() => void change(undefined, item.id)}>{ar ? 'تم الاتصال' : 'Mark called'}</button>}

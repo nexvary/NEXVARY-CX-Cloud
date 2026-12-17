@@ -47,7 +47,7 @@ class ManagedQueueProvisioningService
             ] : []),
             ...($queue->no_agent_seconds > 0 ? [
                 'max-wait-time-with-no-agent' => (string) $queue->no_agent_seconds,
-                'max-wait-time-with-no-agent-time-reached' => '0',
+                'max-wait-time-with-no-agent-time-reached' => '1',
             ] : []),
             ...($queue->announcement_sound
                 ? ['announce-sound' => QueueProvisioningService::prompt($queue, $queue->announcement_sound), 'announce-frequency' => '30'] : []),
@@ -84,7 +84,8 @@ class ManagedQueueProvisioningService
                 'name' => $agent,
                 'type' => 'callback',
                 'contact' => $contact,
-                'status' => $available ? 'Available' : (in_array($member->pivot->status, ['break', 'busy'], true) ? 'On Break' : 'Logged Out'),
+                // FreeSWITCH counts On Break as present. Keep pause reasons on the membership.
+                'status' => $available ? 'Available' : 'Logged Out',
                 'max-no-answer' => '0',
                 'wrap-up-time' => (string) max(0, min(3600, (int) ($queue->wrap_up_seconds ?? 5))),
                 'busy-delay-time' => '5',

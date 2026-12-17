@@ -29,6 +29,29 @@ class QueueProvisioningService
         return app(AnnouncementMedia::class)->playback($media);
     }
 
+    /** Optional native-language digits from the same tenant's prompt library. */
+    private function positionDigits(CallQueue $queue): string
+    {
+        $library = \App\Models\PbxAnnouncement::forTenant($queue->tenant_id)->where('enabled', true);
+        $prefix = (clone $library)->findOrFail($queue->position_sound)->name;
+        $names = array_map(fn ($digit) => $prefix.' '.$digit, range(0, 9));
+        $clips = $library->whereIn('name', $names)->get()->groupBy('name');
+        if ($clips->isEmpty()) {
+            return '';
+        }
+        $paths = [];
+        foreach ($names as $name) {
+            if ($clips->get($name)?->count() !== 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'position_sound' => __('validation.size.array', ['attribute' => $prefix, 'size' => 10]),
+                ]);
+            }
+            $paths[] = app(AnnouncementMedia::class)->playback($clips[$name]->first());
+        }
+
+        return ' '.implode(' ', $paths);
+    }
+
     public function provision(CallQueue $queue, bool $wasManaged = false): void
     {
         PbxMode::requireLocalManagement();
@@ -97,9 +120,10 @@ XML;
             $position = self::prompt($queue, $queue->position_sound);
             $limit = max(0, (int) $queue->max_waiters);
             if ($position || $limit) {
+                $digits = $position ? $this->positionDigits($queue) : '';
                 $position ??= '-';
                 $entry .= '<action application="lua" data="$${conf_dir}/autoload_configs/nexvary-callcenter/'
-                    .$id.'.lua nexvary-q-'.$id.'@'.$domain.' '.$limit.' '.$position.' '.$orbit.' '.$domain.'"/>';
+                    .$id.'.lua nexvary-q-'.$id.'@'.$domain.' '.$limit.' '.$position.' '.$orbit.' '.$domain.$digits.'"/>';
             }
             $transfer = $overflow === '' ? '' : "\n      <action application=\"transfer\" data=\"{$orbit} XML {$domain}\"/>";
             $dispatch = <<<XML

@@ -41,7 +41,7 @@ class CallQueueController extends Controller
                 'id' => $queue->id, 'name' => $queue->name, 'extension' => $queue->extension,
                 'managed' => $queue->enabled && $queue->usesManagedAgents(),
                 'members' => $queue->agents->map(fn ($agent) => [
-                    'id' => $agent->id, 'state' => $agent->pivot->status, 'available' => $agent->pivot->status === 'available',
+                    'id' => $agent->id, 'state' => $agent->pivot->status === 'on_break' ? 'break' : $agent->pivot->status, 'available' => $agent->pivot->status === 'available',
                 ])->values(),
             ]);
         $agents = CallAgent::forTenant($tenant)->orderBy('name')->orderBy('id')
@@ -173,7 +173,7 @@ class CallQueueController extends Controller
             'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
             'prompts' => \App\Models\PbxAnnouncement::forTenant($tenantId)->where('enabled', true)->orderBy('name')->get(['id', 'name']),
             'states' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
-                ->mapWithKeys(fn ($agent) => [$agent->id => $agent->pivot->status]) ?? [],
+                ->mapWithKeys(fn ($agent) => [$agent->id => $agent->pivot->status === 'on_break' ? 'break' : $agent->pivot->status]) ?? [],
             'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('number')->get(['number', 'description']),

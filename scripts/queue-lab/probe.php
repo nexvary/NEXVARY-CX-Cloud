@@ -42,7 +42,10 @@ $tenant = Tenant::factory()->create(['slug' => 'queue-'.bin2hex(random_bytes(3))
 $domain = $tenant->sipDomain();
 $service = app(QueueProvisioningService::class);
 $agents = [];
-foreach ([8001, 8002] as $number) {
+$contactCenter = isset($argv[1]);
+$size = (int) ($argv[1] ?? 2);
+check(in_array($size, [2, 5, 10], true), 'Unsupported agent count');
+foreach (range(8001, 8000 + $size) as $number) {
     $ext = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => (string) $number, 'enabled' => true]);
     app(FusionPbxConfigService::class)->writeExtensionConfig($ext, bin2hex(random_bytes(16)), $domain);
     $agents[] = CallAgent::factory()->create(['tenant_id' => $tenant->id, 'extension_id' => $ext->id]);
@@ -142,6 +145,54 @@ function callQueue($name, $domain, $ids, $strategy, $queue)
 }
 $actor = new User(['tenant_id' => $tenant->id]);
 auth()->setUser($actor);
+if ($contactCenter) {
+    $queue = CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Admission', 'strategy' => 'managed-round-robin',
+        'extension' => '3291', 'enabled' => true, 'timeout' => 30, 'max_waiters' => 1, 'no_agent_seconds' => 5]);
+    $name = "nexvary-q-{$queue->id}@{$domain}";
+    foreach ($agents as $index => $agent) {
+        $queue->agents()->attach($agent->id, ['tenant_id' => $tenant->id, 'status' => 'break', 'priority' => $index + 1]);
+        $ids[$index] = "nx-q-{$queue->id}-{$agent->id}";
+    }
+    $service->provision($queue);
+    $snapshot = fn () => app(QueueSnapshot::class)->read($queue, true);
+    $originate = function () use ($domain) {
+        $uuid = api('create_uuid');
+        check(api("originate {origination_uuid=$uuid,cc_moh_override=silence_stream://-1,domain_name=$domain,loopback_bowout=false}loopback/8000/probe 3291 XML $domain") === "+OK $uuid", 'Originate failed');
+        return $uuid;
+    };
+    check($snapshot()['available_agents'] === 0, 'Paused agents offered');
+    $abandoned = $originate();
+    waitFor(fn () => $snapshot()['waiting'] === 1, 'Missing waiter');
+    api("uuid_kill $abandoned");
+    waitFor(fn () => $snapshot()['waiting'] === 0, 'Abandoned caller retained');
+    $first = $originate();
+    waitFor(fn () => $snapshot()['waiting'] === 1, 'Admission failed');
+    $second = $originate();
+    waitFor(fn () => api("uuid_exists $second") === 'false', 'Full caller still waiting');
+    check($snapshot()['waiting'] === 1 && api("uuid_exists $first") === 'true', 'Wrong caller rejected');
+    waitFor(fn () => api("uuid_exists $first") === 'false', 'No-agent timeout missed');
+    waitFor(fn () => $snapshot()['waiting'] === 0, 'Stale waiter');
+    foreach ($ids as $index => $id) {
+        $number = 8001 + $index;
+        check(api("callcenter_config agent set contact $id sofia/external/$number@127.0.0.1:5081") === '+OK', 'Contact failed');
+        check(api("callcenter_config agent set status $id Available") === '+OK', 'Login failed');
+    }
+    check($snapshot()['available_agents'] === $size, 'Incorrect recovered count');
+    $caller = $originate();
+    waitFor(fn () => $snapshot()['active'] === 1, 'First bridge failed');
+    $peer = $originate();
+    waitFor(fn () => $snapshot()['active'] === 2 && $snapshot()['busy_agents'] === 2, 'Concurrent allocation failed');
+    $bridges = [api("uuid_getvar $caller signal_bond"), api("uuid_getvar $peer signal_bond")];
+    check($bridges[0] !== $bridges[1] && count(array_intersect($bridges, array_column(rows("callcenter_config queue list agents $name"), 'uuid'))) === 2, 'Incorrect bridge identities');
+    api("uuid_kill $caller");
+    api("uuid_kill $peer");
+    waitFor(fn () => $snapshot()['active'] === 0, 'Stale active calls');
+    $service->deprovision($queue);
+    $queue->delete();
+    echo "PASS $size agents, break, abandonment, full, no-agent timeout, recovery and distinct concurrent bridges\n";
+    exit;
+}
+
 $request = function ($method, array $params) use ($actor) {
     $input = Request::create('/pbx/queues', $method, $params, [], [], ['HTTP_ACCEPT' => 'application/json']);
     $input->setUserResolver(fn () => $actor);
