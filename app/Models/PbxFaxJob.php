@@ -14,6 +14,11 @@ class PbxFaxJob extends Model
 
     protected $hidden = ['tenant_id', 'actor_id', 'sha256', 'source_sha256', 'call_uuid', 'report_fingerprint'];
 
+    public function attempts(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(FaxAttempt::class, 'job_id')->orderByDesc('started_at');
+    }
+
     protected function casts(): array
     {
         return ['available_at' => 'datetime', 'pages' => 'integer', 'finished_at' => 'datetime'];

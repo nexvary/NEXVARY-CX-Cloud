@@ -12,12 +12,58 @@ use App\Services\PBX\FaxRoute;
 use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 class FaxOutboxController extends Controller
 {
     public function __construct(private readonly FaxOutbox $outbox) {}
+
+    private function drafts(Request $request): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('fax_drafts')->where('tenant_id', $this->tenant($request)->id)
+            ->where('actor_id', $request->user()->id);
+    }
+
+    public function draft(Request $request): RedirectResponse
+    {
+        $tenant = $this->tenant($request);
+        $file = $request->validate(['document' => ['required', 'file', 'mimes:pdf', 'max:4096']])['document'];
+        $id = (string) Str::uuid();
+        $actor = $request->user()->id;
+        $encrypted = Crypt::encryptString("{$tenant->id}:{$actor}:{$id}:".$file->get());
+        DB::transaction(function () use ($tenant, $actor, $id, $encrypted, $request) {
+            Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            abort_if($this->drafts($request)->count() >= 10, 409);
+            DB::table('fax_drafts')->insert(['tenant_id' => $tenant->id, 'actor_id' => $actor,
+                'id' => $id, 'document' => $encrypted, 'created_at' => now()]);
+        });
+
+        return back();
+    }
+
+    public function retrieve(Request $request, string $draft): Response
+    {
+        $row = $this->drafts($request)->where('id', $draft)->firstOrFail();
+        $prefix = "{$row->tenant_id}:{$row->actor_id}:{$row->id}:";
+        $bytes = Crypt::decryptString($row->document);
+        abort_unless(str_starts_with($bytes, $prefix.'%PDF-'), 404);
+
+        return response(substr($bytes, strlen($prefix)), 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="draft.pdf"',
+            'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function discard(Request $request, string $draft): RedirectResponse
+    {
+        abort_unless($this->drafts($request)->where('id', $draft)->delete(), 404);
+
+        return back();
+    }
 
     public function mobile(Request $request): Response
     {
@@ -32,8 +78,9 @@ class FaxOutboxController extends Controller
         } elseif ($filter !== null) {
             $query->where('state', $filter);
         }
-        $jobs = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(30)
+        $jobs = $query->with(['attempts' => fn ($query) => $query->where('tenant_id', $tenant->id)])->orderByDesc('created_at')->orderByDesc('id')->paginate(30)
             ->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'available_at']) + [
+                'attempts' => $job->attempts->values(),
                 'retryable' => $job->state === 'failed' && $job->destination === null && $job->actor_id === $request->user()->id,
             ]);
         $available = $this->outbox->available();
@@ -91,13 +138,16 @@ class FaxOutboxController extends Controller
         $gateways = \App\Models\Trunk::forTenant($tenant->id)->whereIn('id', $jobs->pluck('fax_trunk_id'))->pluck('name', 'id');
         $records = \Illuminate\Support\Facades\DB::table('call_records')->where('tenant_id', $tenant->id)
             ->whereIn('uuid', $jobs->pluck('call_uuid'))->pluck('uuid')->flip();
+        $jobs->getCollection()->load(['attempts' => fn ($query) => $query->where('tenant_id', $tenant->id)]);
+        $drafts = $this->drafts($request)->latest()->get(['id', 'created_at']);
         $jobs->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at']) + [
             'actor' => $names[$job->actor_id] ?? ($request->user()->id === $job->actor_id ? $request->user()->name : null),
+            'attempts' => $job->attempts->values(),
             'gateway' => $gateways[$job->fax_trunk_id] ?? null,
             'call' => isset($records[$job->call_uuid]) ? $job->call_uuid : null,
         ]);
 
-        return Inertia::render('PBX/Fax/Outbox', compact('available', 'external', 'extensions', 'jobs', 'state', 'reference', 'canReport'))
+        return Inertia::render('PBX/Fax/Outbox', compact('drafts', 'available', 'external', 'extensions', 'jobs', 'state', 'reference', 'canReport'))
             ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 

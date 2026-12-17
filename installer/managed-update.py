@@ -98,6 +98,7 @@ def tree_hashes(path):
 
 # Only reviewed, backward-readable additions. Keep the schema on code rollback.
 ADDITIONS = {
+    Path('2026_12_18_000002_media_controls.php'): 'd691f061adf53e4fadc87ff8201d500eba3b7044bccbb3cbc4a72a34c69ac417',
     Path('2026_12_18_000001_contact_center.php'): '737f68c295a7d1abffecb2bbd40acdb523247575a50ecceff6b37fbd0d0fc4c7',
     Path('2026_12_15_000001_queue_wrap_up.php'): '17ec15ee23ac56785d44d57113333c7b859332970800a775b3b469cbee68ba0e',
     Path('2026_12_14_160000_create_recording_controls.php'): '79d31fe06421af6728c4bbbde972c4874f1a3032c58ea523ae2fde779e99cf67',

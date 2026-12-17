@@ -232,6 +232,10 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                         }) + " · " + stringResource(R.string.fax_pages, job.pages))
                         Text(job.destination ?: job.id)
                         Text(job.scheduled ?: job.created)
+                        job.attempts.forEach { attempt ->
+                            Text(attempt.started + (attempt.pages?.let { " · " + stringResource(R.string.fax_pages, it) } ?: "") +
+                                (attempt.code?.let { " · T.30 $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                        }
                         if (faxMayRetry(job.state, job.retryable, job.destination))
                             OutlinedButton(enabled = !busy, onClick = { retry = job }) { Text(stringResource(R.string.fax_retry)) }
                         HorizontalDivider()

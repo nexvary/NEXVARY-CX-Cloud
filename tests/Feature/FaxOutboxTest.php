@@ -408,3 +408,18 @@ it('dispatches a scheduled fax exactly once at its deadline', function () {
     expect($outbox->dispatch())->toBe(1)->and($outbox->dispatch())->toBe(0)
         ->and(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('submitted');
 });
+
+it('keeps encrypted drafts private even between administrators and never dispatches them', function () {
+    $this->actingAs($this->admin)->post('/pbx/fax/drafts', ['document' => ($this->pdf)()])->assertRedirect();
+    $row = DB::table('fax_drafts')->sole();
+    expect($row->document)->not->toContain('%PDF-');
+    $url = '/pbx/fax/drafts/'.$row->id;
+    $this->get($url)->assertOk()->assertDownload('draft.pdf');
+    foreach ([$this->other, User::factory()->create(['tenant_id' => $this->tenant->id])->assignRole('admin')] as $actor) {
+        $this->actingAs($actor)->get($url)->assertNotFound();
+        $this->delete($url)->assertNotFound();
+    }
+    $this->actingAs($this->admin)->delete($url)->assertRedirect();
+    expect(DB::table('fax_drafts')->count())->toBe(0)
+        ->and(DB::table('pbx_fax_jobs')->count())->toBe(0);
+});

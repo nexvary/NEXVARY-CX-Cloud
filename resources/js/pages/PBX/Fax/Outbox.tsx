@@ -10,6 +10,7 @@ type Job = {
   id: string;
   destination: string | null;
   pages: number;
+  attempts?: { state: string; pages: number | null; result_code: number | null; started_at: string }[];
   actor: string | null;
   gateway: string | null;
   call: string | null;
@@ -19,7 +20,8 @@ type Job = {
   finished_at: string | null;
 };
 
-export default function FaxOutbox({ jobs, extensions, available, external, state, reference, canReport }: {
+export default function FaxOutbox({ drafts = [], jobs, extensions, available, external, state, reference, canReport }: {
+  drafts?: {id: string; created_at: string}[];
   jobs: FaxPage<Job>;
   state: Job['state'] | null;
   canReport: boolean;
@@ -33,6 +35,8 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const search = useForm({ reference: reference ?? '', state: state ?? '' });
   const upload = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [draftError, setDraftError] = useState(false);
   const [retrying, setRetrying] = useState<string>();
   const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; external: boolean; report: boolean; delay: string; destination: string; document: File | null}>({
     extension_id: '', external: false, report: false, delay: '', destination: '', document: null,
@@ -123,6 +127,25 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
         <Link href="/pbx/fax" className="nx-btn-secondary">{t('fax.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <section className="nx-card space-y-3 p-4">
+          <h2 className="font-semibold">{ar ? 'مسوداتي المشفّرة' : 'My encrypted drafts'} · {drafts.length}/10</h2>
+          {drafts.map(item => <div className="flex flex-wrap items-center gap-3" key={item.id}>
+            <a className="nx-btn-secondary" href={'/pbx/fax/drafts/' + item.id} download>{date.format(new Date(item.created_at))} · PDF</a>
+            <button type="button" disabled={processing || saving || !!data.document} className="nx-btn-secondary" onClick={async () => {
+              setSaving(true); setDraftError(false);
+              try {
+                const reply = await fetch('/pbx/fax/drafts/' + item.id, { cache: 'no-store', redirect: 'error' });
+                if (!reply.ok || !reply.headers.get('content-type')?.startsWith('application/pdf')) throw new Error();
+                setData('document', new File([await reply.blob()], 'draft.pdf', {type: 'application/pdf'}));
+              } catch { setDraftError(true); }
+              finally { setSaving(false); }
+            }}>{ar ? 'استخدام المستند' : 'Use document'}</button>
+            <button type="button" className="nx-btn-secondary" disabled={saving} onClick={() => {
+              if (window.confirm(ar ? 'حذف هذه المسودة؟' : 'Delete this draft?')) router.delete('/pbx/fax/drafts/' + item.id);
+            }}>{ar ? 'حذف' : 'Delete'}</button>
+          </div>)}
+          {draftError && <p role="alert">{ar ? 'تعذّر فتح المسودة' : 'Could not open draft'}</p>}
+        </section>
         {available ? <form className="nx-card space-y-3 p-4" onSubmit={submit}>
           {external && <label className="flex gap-2">
             <input type="checkbox" checked={data.external}
@@ -155,6 +178,15 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
                 if (pdf) { discardScans(); setData('document', pdf); }
               }} />
             <p id="fax-pdf-size" className="text-sm text-nx-secondary">{t('fax.pdf_limits')}</p>
+            {data.document && <div className="flex gap-2 items-center">
+              <bdi>{data.document.name}</bdi>
+              <button type="button" className="nx-btn-secondary" disabled={saving || processing || scanning || drafts.length >= 10}
+                onClick={() => {
+                  if (!data.document) return;
+                  setSaving(true);
+                  router.post('/pbx/fax/drafts', { document: data.document }, { preserveScroll: true, onFinish: () => setSaving(false) });
+                }}>{ar ? 'حفظ نسخة كمسودة' : 'Save a draft copy'}</button>
+            </div>}
             {errors.document && <p role="alert">{errors.document}</p>}
           </div>
           <fieldset className="space-y-2" disabled={processing || scanning}>
@@ -244,6 +276,13 @@ export default function FaxOutbox({ jobs, extensions, available, external, state
                 <span> · {t('fax.page_count', {count: job.pages})}</span>
               </p>
             </div>
+            {!!job.attempts?.length && <details className="text-sm">
+              <summary>{ar ? 'محاولات الإرسال' : 'Transmission attempts'} ({job.attempts.length})</summary>
+              {job.attempts.map((attempt, i) => <p key={i}>{date.format(new Date(attempt.started_at))} ·
+                {attempt.state === 'denied' ? (ar ? 'رفض المسار' : 'Route denied') : t('fax.status_' + attempt.state)}
+                {attempt.pages !== null && ' · ' + t('fax.page_count', {count: attempt.pages})}
+                {attempt.result_code !== null && ' · T.30 ' + attempt.result_code}</p>)}
+            </details>}
             {available && job.state === 'failed' && <button type="button" className="nx-btn-secondary" disabled={Boolean(retrying)}
               onClick={() => retry(job)}>{t('fax.retry')}</button>}
           </li>)}

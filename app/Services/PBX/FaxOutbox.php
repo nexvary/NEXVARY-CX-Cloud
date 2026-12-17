@@ -163,8 +163,17 @@ class FaxOutbox
 
             $channel = Str::uuid()->toString();
             $key = ['id' => $job->id, 'tenant_id' => $tenant->id];
-            if (!DB::table('pbx_fax_jobs')->where($key)->where('state', 'queued')
-                ->update(['state' => 'dispatching', 'call_uuid' => $channel, 'updated_at' => now()])) {
+            $claimed = DB::transaction(function () use ($key, $channel, $tenant, $job) {
+                if (!DB::table('pbx_fax_jobs')->where($key)->where('state', 'queued')
+                    ->update(['state' => 'dispatching', 'call_uuid' => $channel, 'updated_at' => now()])) {
+                    return false;
+                }
+                DB::table('fax_attempts')->insert(['tenant_id' => $tenant->id, 'job_id' => $job->id,
+                    'call_uuid' => $channel, 'state' => 'dispatching', 'started_at' => now()]);
+
+                return true;
+            });
+            if (!$claimed) {
                 continue;
             }
 
@@ -175,6 +184,7 @@ class FaxOutbox
                 $seconds = $route && $route['route'] === $job->fax_route_id && $route['trunk'] === $job->fax_trunk_id
                     ? $this->admission->admit($tenant->id, $channel, $domain, $target->number, $job->destination) : null;
                 if (!is_int($seconds) || $seconds < 1) {
+                    DB::table('fax_attempts')->where('call_uuid', $channel)->update(['state' => 'denied', 'finished_at' => now()]);
                     DB::table('pbx_fax_jobs')->where($key)->where('call_uuid', $channel)->where('state', 'dispatching')
                         ->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()]);
                     continue;
@@ -199,6 +209,8 @@ class FaxOutbox
             };
             DB::table('pbx_fax_jobs')->where($key)->where('call_uuid', $channel)->where('state', 'dispatching')
                 ->update(['state' => $state, 'finished_at' => $state === 'failed' ? now() : null, 'updated_at' => now()]);
+            DB::table('fax_attempts')->where('call_uuid', $channel)->where('state', 'dispatching')
+                ->update(['state' => $state, 'finished_at' => $state === 'failed' ? now() : null]);
             $processed++;
         }
 
@@ -228,9 +240,18 @@ class FaxOutbox
             $failure === 'failed' => ['dispatching', 'submitted'],
             default => ['dispatching', 'submitted', 'failed'],
         };
-        PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('call_uuid', $job->call_uuid)
-            ->whereIn('state', $states)
-            ->update(['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished), 'updated_at' => now()]);
+        DB::transaction(function () use ($tenant, $job, $states, $delivered, $failure, $finished, $variables, $pages) {
+            $result = ['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished)];
+            if (PbxFaxJob::forTenant($tenant->id)->whereKey($job->id)->where('call_uuid', $job->call_uuid)
+                ->whereIn('state', $states)->update($result + ['updated_at' => now()])) {
+                $code = (string) $variables->fax_result_code;
+                DB::table('fax_attempts')->where('tenant_id', $tenant->id)->where('job_id', $job->id)
+                    ->where('call_uuid', $job->call_uuid)->update($result + [
+                        'pages' => is_int($pages) && $pages >= 0 && $pages <= 10000 ? $pages : null,
+                        'result_code' => preg_match('/^[0-9]{1,6}$/D', $code) ? (int) $code : null,
+                    ]);
+            }
+        });
     }
 
     public function retry(Tenant $tenant, User $actor, string $id): void
