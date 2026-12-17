@@ -35,6 +35,21 @@ Record the full source SHA, checkout tree, environment, sanitized outcome, remai
 
 [Native Debian checkpoint](CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md) · [Run IDs, package digests and prior candidates](../V1_CANDIDATE_QUALIFICATION.md) · [External gates E01–E09](../ACCEPTANCE-BLOCKERS.md#external-gate-decisions)
 
+## Update 14 Development releases
+
+| Published asset | Source and version | Downloaded SHA-256 | Signing identity SHA-256 |
+| --- | --- | --- | --- |
+| [Server archive](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-3aa0c32/release.tar.gz) | `3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7`, sequence 14 from `027243f788ff4429e94caa660e43389b12158748` | `cd8786a5cea16647a92ad8ec6307d2e206fdd81898303e2d538b6f3d3e5177f9` | Publisher public key SPKI `f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299` |
+| [Android APK](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-android-engineering-16-7325d41/NEXVARY-CX-Internal-16.apk) | `7325d41abfd5befddf61fa8771fd0732ac290267`, `com.nexvary.cx.internal`, 1.0.14, code 16 | `b23568e3f60134b9d10daf7f0bbfd7bdc6bb094cf590e395eb246e68fe3cd57d` | APK certificate `151e03ebaad859097e0eb275f0a6956bb03fd2972a23f2edd0cfde7291e8c5dd` |
+
+Checked the server manifests and both signatures against the pinned publisher key. Android 15 and 16 passed `apksigner verify` and reported the same signer. The downloaded Update 13 server archive recognized the published Update 14 entry on Development. [Stage 1 acceptance and remaining field gates](CURRENT-ACCEPTANCE.md#stage-1--update-14)
+
+The subsequent Composer lock and SBOM changes at `fdfa8e2a33c99b3f6b462d6fb8519d7f084818fd` cleared the current audit. The signed development assets above still contain their original dependencies and feature set. Preserve the published digests. A successor requires qualification, the original signers and new release counters. [Composer and source CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49981022496)
+
+The Stage 1 correction uses product version 14.1 and server replay sequence 15, with the published sequence 14 revision as its exact predecessor. Android 1.0.14.1 advances to code 17. At `e23ea7b137e390b33b924a1295f64aff8914f2a0` the local unsigned native archive SHA-256 was `c5d2bc7598b8c63542664c00dcd13684b043978235d6d42bf29be31418108aab`. The local unsigned Android archive from the same Android source was `ec86876b1b2d0191c9c4b010d13e52bd265e9f0bd4c23a0b1d248efac0e50ebb`. The [manual signing workflow](../../.github/workflows/release-signing.yml) accepts the exact source SHA and completed native and Android run IDs. It checks core CI, artifact provenance, the approved predecessor, version counters and original signing identities before handing signed files to the release custodian.
+
+Activation requires the custodian's protected `release-signing` environment with owner review and the original signing material available only to that environment. After verifying those controls, the custodian sets `RELEASE_SIGNING_ENABLED` in the environment. GitHub dispatch requires the workflow entry point on the default branch. It is currently prepared on `feature/cx-update-14`. Signing access, the exact-candidate native rehearsal and the field receipts remain pending. [Central release policy](../../AGENTS.md#central-release-signing-and-field-qualification-all-development-accounts)
+
 ## Reproduce scoped results
 
 Run source checks from the pinned checkout. Use a disposable fixture or authorized lab for scripts that change state.
