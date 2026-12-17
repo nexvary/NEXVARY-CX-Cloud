@@ -128,9 +128,16 @@ final class PhoneController
     public function calls(Request $request): JsonResponse
     {
         [$tenant, $me] = $this->identity($request);
-        $request->validate(['page' => 'sometimes|integer|min:1|max:10000']);
+        $range = $request->validate([
+            'page' => 'sometimes|integer|min:1|max:10000',
+            'from' => 'required_with:until|integer|min:0|max:253402300798',
+            'until' => 'required_with:from|integer|gt:from|max:253402300799',
+        ]);
         $scope = $me->phoneScope();
         $rows = \App\Models\CallRecord::forTenant($tenant->id)->whereNotNull('ended_at')
+            ->when(isset($range['from']), fn ($query) => $query
+                ->where('started_at', '>=', now()->setTimestamp((int) $range['from']))
+                ->where('started_at', '<', now()->setTimestamp((int) $range['until'])))
             ->where(function ($q) use ($me, $scope) {
                 $q->where('phone_origin', $scope)->orWhere('phone_recipient', $scope);
                 // Legacy CDRs have no privacy or owner snapshot. Only use the

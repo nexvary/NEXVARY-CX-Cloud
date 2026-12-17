@@ -522,6 +522,13 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     ($this->login)($this->a);
     $this->getJson($endpoint)->assertOk()->assertJsonCount(2, 'calls')->assertJsonFragment(['number' => '110', 'outgoing' => true])
         ->assertJsonFragment(['number' => '+12025550101'])->assertJsonMissingPath('calls.0.tenant_id');
+    $start = \App\Models\CallRecord::forTenant($this->tenant->id)->min('started_at');
+    $epoch = strtotime($start);
+    $this->getJson("$endpoint?from=$epoch&until=".($epoch + 60))->assertOk()->assertJsonCount(2, 'calls')
+        ->assertDontSee('12025550100');
+    $this->getJson("$endpoint?from=0&until=$epoch")->assertOk()->assertJsonCount(0, 'calls');
+    $this->getJson("$endpoint?from=$epoch")->assertUnprocessable();
+    $this->getJson("$endpoint?from=$epoch&until=$epoch")->assertUnprocessable();
     ($this->login)($this->b);
     $this->getJson($endpoint)->assertOk()->assertJsonCount(2, 'calls')
         ->assertJsonFragment(['number' => '109', 'status' => 'missed'])
