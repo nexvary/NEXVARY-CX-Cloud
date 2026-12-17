@@ -18,7 +18,7 @@ Owner authorizes signing and publication of qualified engineering updates on Dev
 
 The [contact center matrix](docs/engineering/CURRENT-ACCEPTANCE.md#stage-2--update-15) tracks Q evidence and limits. Keep the exact [implementation source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4305eace44272e1d033269950646edaa72a7fd45) pinned for release review as documentation advances. Server sequence 16 upgrades signed 14.1 sequence 15. Android 1.0.15 uses code 18 and the unchanged internal application ID. See the [CI and artifact handoff](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-15-candidate).
 
-The protected Environment allowed only `feature/cx-update-14` at inspection. The central custodian must review the exact Update 15 ref and candidate before permitting it and approving a single signing run. No Environment changes, original-key signing, field calls or publication occurred. Keep physical handset retention, Telnyx CLIR and the live upgrade open.
+The exact Update 15 artifacts passed independent checksum, metadata and signing preflight checks. See the [release checkpoint](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-15-release-checkpoint) for the verified candidate and the central signing access blocker. Keep physical handset retention, Telnyx CLIR and the live upgrade open.
 
 ### Stage 1 handoff
 

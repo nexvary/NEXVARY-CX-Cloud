@@ -12,6 +12,20 @@ Immutable application source [4305eace44272e1d033269950646edaa72a7fd45](https://
 
 The unsigned archives expire on 2026-12-31 UTC. Central signing awaits protected-ref review and custodian approval. Both releases remain unpublished. No physical-device upgrade, Debian 12 end-to-end upgrade or carrier verification is claimed. See the [Q matrix](CURRENT-ACCEPTANCE.md#stage-2--update-15).
 
+### Update 15 release checkpoint
+
+The four paired runs completed successfully on `4305eace44272e1d033269950646edaa72a7fd45`. The later branch head `17130d5a058884caf6a9175f04403fbf9a92885c` changed documentation only. Both downloaded artifact ZIPs matched the published Actions digests. The native archive passed its internal checksum inventory and retained the qualified revision. The manifest pins sequence 16, predecessor `64ac074c291dcb09fb4428586deef76777258f90` and the candidate archive digest. The APK inventory passed, and its metadata identified unsigned `com.nexvary.cx.internal` version 1.0.15 (18). The exact workflow preflight passed using both downloaded builds.
+
+| Unsigned file | SHA-256 |
+| --- | --- |
+| Native archive | `3b4a4d053f5cb10adb2b139749016a84406ebe659ee13adc4070eeccabf7e5da` |
+| Native manifest | `bcdc6d8a37ae01c660c46928712c54ccdaba3a3320c0252d59920131221e00de` |
+| Android APK | `79877383b361753cb7a2cb88d1738653856a025f49cbc1287a410b1af8b24c5e` |
+
+The published Update 14.1 manifest verified against the original publisher SPKI pin and its archive matched the signed digest. Published Android Build 17 verified under APK Signature Schemes v2 and v3 against the original certificate pin.
+
+**Signing and publication pending.** The registered manual workflow accepts the Update 15 ref with sequence 16 and Android code 18. The protected environment currently allows only `feature/cx-update-14`, requires the owner review and disallows administrative bypass. Administrative access through the available session returned HTTP 403. The release engineer requested the authorized local browser session. The environment policy was left intact. Signing, public discovery and signed APK installation over Build 17 await that authorized session and owner approval.
+
 ## Evidence rules
 
 | Classification | What the record can establish |
