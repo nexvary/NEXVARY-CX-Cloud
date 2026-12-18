@@ -61,16 +61,23 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(page, reload) {
+    LaunchedEffect(search, page, reload) {
         loading = true
         listFailed = false
         try {
-            val result = viewModel.api.list(page)
+            val term = com.nexvary.cx.phone.normalizeNumber(search.trim())
+            val result = if (term.isEmpty()) viewModel.api.list(page) else {
+                kotlinx.coroutines.delay(450)
+                viewModel.api.search(com.nexvary.cx.data.RecordingSearch(term, page))
+            }
             records = if (page == 1) result.data else (records + result.data).distinctBy { it.id }
             hasMore = result.hasMore
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            selected = null
+            records = emptyList()
+            hasMore = false
             listFailed = true
         } finally {
             loading = false
@@ -124,11 +131,15 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
         }
         if (selected != null) Text(stringResource(if (playing) R.string.recordings_playing else R.string.recordings_preparing))
         OutlinedTextField(value = search, onValueChange = {
-            search = it.take(64)
+            if (search == it || it.length > 33) return@OutlinedTextField
+            search = it
+            page = 1
+            records = emptyList()
+            hasMore = false
+            loading = true
             selected = null
         }, singleLine = true, label = { Text(stringResource(R.string.recording_filter_loaded)) })
-        val term = com.nexvary.cx.phone.normalizeNumber(search.trim())
-        val matches = records.filter { term in it.caller || term in it.destination || term in it.startedAt }
+        val matches = records
         if (!loading && !listFailed && matches.isEmpty()) Text(stringResource(R.string.recordings_empty))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(matches, key = { it.id }) { record ->

@@ -23,7 +23,13 @@ data class PrivateRecordingPage(
     @SerialName("has_more") val hasMore: Boolean,
 )
 
+@Serializable
+data class RecordingSearch(val term: String, val page: Int)
+
 interface RecordingsApiService {
+    @retrofit2.http.POST("api/mobile/v1/recordings/search")
+    suspend fun search(@retrofit2.http.Body filter: RecordingSearch): PrivateRecordingPage
+
     @GET("api/mobile/v1/recordings")
     suspend fun list(@Query("page") page: Int): PrivateRecordingPage
 

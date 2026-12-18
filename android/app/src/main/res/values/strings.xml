@@ -546,7 +546,7 @@
     <string name="select_management_organization">Choose an organization to manage extensions and gateways</string>
     <string name="platform_only">Platform only</string>
     <string name="owner_lock_required">Enable a screen lock to use owner tools.</string>
-    <string name="recording_filter_loaded">Filter loaded calls by number or date</string>
+    <string name="recording_filter_loaded">Search all calls by number or YYYY-MM-DD (UTC)</string>
     <string name="voicemail_filter_caller">Search by caller name or number</string>
     <string name="billing_daily_remaining">Remaining daily limit before holds %1$s %2$s</string>
     <string name="billing_recent_calls">Recent rated calls (up to 20)</string>

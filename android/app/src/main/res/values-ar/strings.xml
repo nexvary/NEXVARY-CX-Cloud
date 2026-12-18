@@ -545,7 +545,7 @@
     <string name="select_management_organization">اختر مؤسسة لإدارة الخطوط والبوابات</string>
     <string name="platform_only">إدارة المنصة فقط</string>
     <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
-    <string name="recording_filter_loaded">تصفية المكالمات المحمّلة بالرقم أو التاريخ</string>
+    <string name="recording_filter_loaded">البحث في جميع المكالمات بالرقم أو بتاريخ YYYY-MM-DD (UTC)</string>
     <string name="voicemail_filter_caller">البحث باسم المتصل أو رقمه</string>
     <string name="billing_daily_remaining">المتبقي من الحد اليومي قبل الحجوزات %1$s %2$s</string>
     <string name="billing_recent_calls">آخر المكالمات المفوترة (حتى ٢٠)</string>

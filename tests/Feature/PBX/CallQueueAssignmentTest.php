@@ -290,6 +290,7 @@ it('counts live assigned agents without exposing contacts or reporting wrap-up a
 });
 
 it('isolates agent wait, talk and inclusive SLA from other tenants and older shifts', function () {
+    config(['nexvary.installed' => true]);
     $this->freezeTime();
     $tenant = Tenant::factory()->create();
     $queue = CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Stats', 'enabled' => true,
@@ -310,6 +311,16 @@ it('isolates agent wait, talk and inclusive SLA from other tenants and older shi
     expect($rows)->toHaveCount(2);
     expect((float) $first->wait)->toBe(20.5)->and((float) $first->talk)->toBe(41.0)
         ->and((float) $first->sla)->toBe(50.0)->and((float) $rows[$agents[1]->name]->sla)->toBe(100.0);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $url = route('pbx.queues.history', $queue);
+    $this->actingAs($admin)->getJson($url.'?interval=week')->assertUnprocessable();
+    $daily = $this->getJson($url.'?interval=day')->assertOk()->assertJsonCount(31)->json();
+    $monthly = $this->getJson($url.'?interval=month')->assertOk()->assertJsonCount(12)->json();
+    expect(array_sum(array_column($daily, 'answered')))->toBe(4)
+        ->and(array_sum(array_column($monthly, 'answered')))->toBe(4)
+        ->and($daily[0]['asa'])->toBeNull()->and($daily[0]['sla'])->toBeNull();
+    $outsider = User::factory()->create(['tenant_id' => $foreign->id])->assignRole('admin');
+    $this->actingAs($outsider)->getJson($url.'?interval=day')->assertNotFound();
     $queue->tenant_id = $foreign->id;
     expect(\App\Services\PBX\QueueReport::talk($queue)['agents'])->toBeEmpty();
 });

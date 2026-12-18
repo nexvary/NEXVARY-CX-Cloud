@@ -1,5 +1,18 @@
 package com.nexvary.cx
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import com.nexvary.cx.ui.server.FaxPreview
+import com.nexvary.cx.ui.server.faxReviewed
+import org.junit.Rule
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
@@ -13,6 +26,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FaxDocumentTest {
+    @get:Rule val compose = createComposeRule()
+
     @Test fun cameraAndMultipageImport() {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val source = File.createTempFile("photo", ".jpg", cache)
@@ -42,7 +57,24 @@ class FaxDocumentTest {
         val (second, count) = renderFax(cache, imported, 1)
         assertEquals(2, count)
         assertEquals(Color.BLACK, second.getPixel(100, 100))
-        second.recycle()
+        val first = renderFax(cache, imported, 0).first
+        val pageIndex = mutableStateOf(0)
+        val viewed = mutableStateOf(emptySet<Int>())
+        compose.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FaxPreview(if (pageIndex.value == 0) first else second, pageIndex.value, count,
+                    true, false, viewed.value, { pageIndex.value = it },
+                    { viewed.value = viewed.value + pageIndex.value })
+            }
+        }
+        val review = compose.onNodeWithText("Confirm this page")
+        review.performScrollTo().performClick()
+        review.assertIsNotEnabled()
+        compose.runOnIdle { assertFalse(faxReviewed(count, viewed.value)) }
+        compose.onNodeWithText("Next").performScrollTo().performClick()
+        compose.onNodeWithText("2 / 2").assertExists()
+        review.performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(faxReviewed(count, viewed.value)) }
         assertTrue(runCatching { boundedPdf(imported.inputStream(), imported.size - 1) }.isFailure)
     }
 }

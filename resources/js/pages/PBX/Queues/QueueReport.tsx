@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 
+import QueueHistory from './QueueHistory';
+
 type Report = {
   summary: { answered: number; missed: number; abandoned: number; wait: number | null; sla: number | null };
-  talk: { seconds: number; mean: number | null; agents: { name: string; answered: number; talk: number | null; wait: number | null; sla: number }[] };
+  talk: { seconds: number; asa: number | null; mean: number | null; agents: { name: string; answered: number; talk: number | null; wait: number | null; sla: number }[] };
   callbacks: { claim: 'open' | 'mine' | 'taken'; id: string; destination: string; due: string }[];
 };
 
@@ -60,9 +62,11 @@ export default function QueueReport({ id, readonly }: { id: string; readonly: bo
       <div><dt>{ar ? 'منها متروكة' : 'Of which abandoned'}</dt><dd>{stats.abandoned}</dd></div>
       <div><dt>{ar ? 'متوسط الانتظار بالثواني' : 'Mean wait (s)'}</dt><dd>{stats.wait ?? '—'}</dd></div>
       <div><dt>{ar ? 'مستوى الخدمة بالثواني' : 'SLA (s)'} · {report?.talk.seconds}</dt><dd>{stats.sla == null ? '—' : stats.sla + '%'}</dd></div>
+      <div><dt>{ar ? 'متوسط زمن الرد بالثواني' : 'Mean answer time (s)'}</dt><dd>{report?.talk.asa ?? '—'}</dd></div>
       <div><dt>{ar ? 'متوسط التحدث بالثواني' : 'Mean talk (s)'}</dt><dd>{report?.talk.mean ?? '—'}</dd></div>
       {report?.talk.agents.map((row, i) => <div key={i}><dt>{row.name} · {row.answered}</dt><dd>{ar ? 'متوسط الانتظار' : 'Mean wait'} {row.wait ?? '—'} s · SLA {row.sla}% · {ar ? 'متوسط التحدث' : 'Mean talk'} {row.talk ?? '—'} {ar ? 'ثانية' : 's'}</dd></div>)}
     </dl> : <p role="status">{ar ? 'بانتظار بيانات التقرير' : 'Waiting for report data'}</p>}
+    <QueueHistory key={id} base={base} ar={ar} />
     <h3 className="font-semibold">{ar ? 'إعادة الاتصال يدويًا' : 'Manual callbacks'}</h3>
     {!readonly && <form className="space-y-2" onSubmit={e => { e.preventDefault(); void change(e.currentTarget); }}>
       <label className="nx-label">{ar ? 'رقم الهاتف' : 'Phone number'}

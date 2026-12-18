@@ -245,8 +245,23 @@ class CallRecordController extends Controller
 
     public function mobileRecordings(Request $request): JsonResponse
     {
-        $recordings = $this->recordings->availableFor($this->recordingTenant($request))
-            ->latest('started_at')->orderBy('id')->simplePaginate(25, [
+        $query = $this->recordings->availableFor($this->recordingTenant($request));
+        if ($request->isMethod('post')) {
+            $input = $request->validate([
+                'term' => ['required', 'string', 'regex:/\A(?:\+?[0-9]{1,32}|[0-9]{4}-[0-9]{2}-[0-9]{2})\z/D'],
+                'page' => ['required', 'integer', 'min:1', 'max:10000'],
+            ]);
+            $term = $input['term'];
+            if (str_contains($term, '-')) {
+                $request->validate(['term' => 'date_format:Y-m-d']);
+                $date = \Illuminate\Support\Carbon::parse($term, 'UTC')->startOfDay();
+                $query->where('started_at', '>=', $date)->where('started_at', '<', $date->copy()->addDay());
+            } else {
+                $query->where(fn ($q) => $q->where('caller_id_number', 'like', "%{$term}%")
+                    ->orWhere('destination_number', 'like', "%{$term}%"));
+            }
+        }
+        $recordings = $query->latest('started_at')->orderBy('id')->simplePaginate(25, [
                 'id', 'caller_id_number', 'destination_number', 'duration_seconds', 'started_at',
             ]);
 

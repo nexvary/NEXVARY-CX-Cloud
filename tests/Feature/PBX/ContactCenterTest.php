@@ -90,6 +90,7 @@ it('measures SLA from member bridge epochs and excludes foreign and agent legs',
     expect(QueueReport::summary($this->queue))->toEqual(['answered' => 2, 'missed' => 2,
         'abandoned' => 1, 'wait' => 26, 'sla' => 25]);
     expect(QueueReport::talk($this->queue)['mean'])->toEqual(79.5);
+    expect(QueueReport::talk($this->queue)['asa'])->toEqual(20.5);
     $this->queue->sla_seconds = 21;
     expect(QueueReport::summary($this->queue)['sla'])->toEqual(50);
     expect(QueueReport::fields(Tenant::factory()->create(), $vars, 200))->toBe([]);

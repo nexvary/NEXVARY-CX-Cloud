@@ -60,15 +60,45 @@ final class QueueReport
     {
         $calls = DB::table('call_records')->where('call_records.tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)
             ->where('ended_at', '>=', now()->subDay())->where('queue_result', 'answered');
-        $mean = (clone $calls)->avg('queue_talk');
+        $means = (clone $calls)->selectRaw('AVG(queue_talk) AS talk, AVG(queue_wait) AS asa')->first();
 
-        return ['seconds' => $queue->sla_seconds ?? 20, 'mean' => $mean === null ? null : round($mean, 1),
+        return ['seconds' => $queue->sla_seconds ?? 20, 'mean' => $means->talk === null ? null : round($means->talk, 1),
+            'asa' => $means->asa === null ? null : round($means->asa, 1),
             'agents' => $calls->join('call_agents as a', 'a.id', '=', 'queue_agent_id')
                 ->where('a.tenant_id', $queue->tenant_id)->groupBy('a.id', 'a.name')
                 ->selectRaw('a.name, COUNT(*) AS answered, ROUND(AVG(queue_talk), 1) AS talk,
                     ROUND(AVG(queue_wait), 1) AS wait,
                     ROUND(100.0 * SUM(CASE WHEN queue_wait <= ? THEN 1 ELSE 0 END) / COUNT(*), 1) AS sla',
                     [$queue->sla_seconds ?? 20])->orderBy('a.name')->get()];
+    }
+
+    public static function history(CallQueue $queue, string $interval): array
+    {
+        $monthly = $interval === 'month';
+        $end = now('UTC');
+        $start = $monthly ? $end->copy()->startOfMonth()->subMonths(11) : $end->copy()->startOfDay()->subDays(30);
+        $length = $monthly ? 7 : 10;
+        $rows = DB::table('call_records')->where('tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)
+            ->whereBetween('ended_at', [$start, $end])
+            ->selectRaw("substr(CAST(ended_at AS TEXT), 1, {$length}) AS period, COUNT(*) AS offered,
+                COUNT(CASE WHEN queue_result = 'answered' THEN 1 END) AS answered,
+                AVG(CASE WHEN queue_result = 'answered' THEN queue_wait END) AS asa,
+                COUNT(CASE WHEN queue_result = 'answered' AND queue_wait <= ? THEN 1 END) AS within_sla",
+                [$queue->sla_seconds ?? 20])->groupBy('period')->get()->keyBy('period');
+
+        $history = [];
+        while ($start <= $end) {
+            $label = $start->format($monthly ? 'Y-m' : 'Y-m-d');
+            $row = $rows->get($label);
+            $offered = (int) ($row->offered ?? 0);
+            $answered = (int) ($row->answered ?? 0);
+            $history[] = ['period' => $label, 'answered' => $answered, 'missed' => $offered - $answered,
+                'asa' => isset($row->asa) ? round($row->asa, 1) : null,
+                'sla' => $offered ? round(100 * $row->within_sla / $offered, 1) : null];
+            $monthly ? $start->addMonth() : $start->addDay();
+        }
+
+        return $history;
     }
 
     public static function summary(CallQueue $queue): array

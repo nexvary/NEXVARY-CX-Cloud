@@ -234,6 +234,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Call Queues
         Route::get('queues/{queue}/snapshot', [CallQueueController::class, 'snapshot'])
             ->whereUuid('queue')->middleware('throttle:20,1')->name('queues.snapshot');
+        Route::get('queues/{queue}/history', [CallQueueController::class, 'history'])
+            ->whereUuid('queue')->middleware('throttle:12,1')->name('queues.history');
         Route::get('queues/{queue}/report', [CallQueueController::class, 'report'])->whereUuid('queue')->name('queues.report');
         Route::post('queues/{queue}/callbacks', [CallQueueController::class, 'schedule'])->whereUuid('queue')->name('queues.schedule');
         Route::patch('queues/{queue}/callbacks/{callback}/claim', [CallQueueController::class, 'claim'])

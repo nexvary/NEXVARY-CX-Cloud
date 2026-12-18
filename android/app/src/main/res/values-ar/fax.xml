@@ -21,4 +21,8 @@
     <string name="fax_send">إرسال فاكس داخلي</string>
     <string name="fax_confirm">الامتداد %1$s · التأخير %2$s دقيقة</string>
     <string name="fax_accepted">تمت الإضافة إلى القائمة. راجع الصادر للتحقق من التسليم.</string>
+    <string name="vm_unread_only">غير المقروءة فقط</string>
+    <string name="vm_all">كل الرسائل</string>
+    <string name="fax_reviewed">تمت مراجعة %1$d من %2$d صفحة</string>
+    <string name="fax_confirm_page">تأكيد مراجعة الصفحة</string>
 </resources>

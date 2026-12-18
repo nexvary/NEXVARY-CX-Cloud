@@ -60,6 +60,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val jobs = rememberCoroutineScope()
     var box by remember { mutableStateOf<String?>(null) }
+    var unreadOnly by remember(box) { mutableStateOf(false) }
     var filterText by remember(box) { mutableStateOf("") }
     var boxes by remember { mutableStateOf<MobileMailboxes?>(null) }
     var mailbox by remember { mutableStateOf<MobileMailboxDetail?>(null) }
@@ -236,10 +237,15 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
                             audio = null
                         }, singleLine = true, label = { Text(stringResource(R.string.voicemail_filter_caller)) })
                     }
+                    item {
+                        TextButton(onClick = { unreadOnly = !unreadOnly; audio = null }) {
+                            Text(stringResource(if (unreadOnly) R.string.vm_all else R.string.vm_unread_only))
+                        }
+                    }
                     val term = filterText.trim()
                     val digits = com.nexvary.cx.phone.normalizeNumber(term)
                     val matches = entry.messages.filter {
-                        it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber
+                        (!unreadOnly || !it.read) && (it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber)
                     }
                     if (matches.isEmpty()) item { Text(stringResource(R.string.voicemail_no_messages)) }
                     items(matches, key = { it.id }) { message ->

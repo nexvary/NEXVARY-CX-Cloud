@@ -21,4 +21,8 @@
     <string name="fax_send">Send internal fax</string>
     <string name="fax_confirm">Extension %1$s · Delay %2$s min</string>
     <string name="fax_accepted">Queued. Check the outbox for delivery status.</string>
+    <string name="vm_unread_only">Unread only</string>
+    <string name="vm_all">All messages</string>
+    <string name="fax_reviewed">Reviewed %1$d of %2$d pages</string>
+    <string name="fax_confirm_page">Confirm this page</string>
 </resources>

@@ -121,7 +121,6 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
         val number = index
         try {
             image = withContext(Dispatchers.IO) { renderFax(context.cacheDir, bytes, number) }
-            viewed = viewed + number
         }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { notice = R.string.fax_error }
@@ -188,8 +187,8 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                 if (data != null) {
                     item {
                         image?.let { (bitmap, total) ->
-                            Image(bitmap.asImageBitmap(), stringResource(R.string.fax_preview), Modifier.fillMaxWidth().height(390.dp))
-                            FaxPager(index + 1, total, !busy) { index = it - 1 }
+                            FaxPreview(bitmap, index, total, outgoing, busy, viewed,
+                                move = { index = it }, review = { viewed = viewed + index })
                             if (!outgoing) Button(onClick = { save.launch("fax.pdf") }, enabled = !busy) {
                                 Text(stringResource(R.string.fax_download))
                             } else {
@@ -281,6 +280,21 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                     document = null; filter = null; page = 1; revision++; notice = R.string.fax_accepted
                 }
             }) { Text(prompt) } })
+    }
+}
+
+@Composable
+internal fun FaxPreview(bitmap: Bitmap, index: Int, total: Int, outgoing: Boolean, busy: Boolean,
+                        viewed: Set<Int>, move: (Int) -> Unit, review: () -> Unit) {
+    Column {
+        Image(bitmap.asImageBitmap(), stringResource(R.string.fax_preview), Modifier.fillMaxWidth().height(390.dp))
+        FaxPager(index + 1, total, !busy) { move(it - 1) }
+        if (outgoing) {
+            Text(stringResource(R.string.fax_reviewed, viewed.size, total))
+            OutlinedButton(onClick = review, enabled = !busy && index !in viewed) {
+                Text(stringResource(R.string.fax_confirm_page))
+            }
+        }
     }
 }
 

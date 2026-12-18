@@ -35,7 +35,7 @@ jobs:
       ANDROID_RUN: ${{ inputs.android_run }}
       PUBLISHER_SHA256: f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299
       ANDROID_CERT_SHA256: 151e03ebaad859097e0eb275f0a6956bb03fd2972a23f2edd0cfde7291e8c5dd
-      PREDECESSOR_REVISION: 5b641bced8551da07bb76abcb4d1468a9de0adbc
+      PREDECESSOR_REVISION: 5ff84c8732b20c3f276549b11894d2800f8250b9
 
     steps:
       - name: Acquire successful exact-source builds
@@ -82,7 +82,7 @@ jobs:
           mapfile -t manifest < "$native/release.manifest"
           [[ ${#manifest[@]} == 6 && ${manifest[2]} =~ ^sequence=([1-9][0-9]{0,8})$ ]]
           sequence=${BASH_REMATCH[1]}
-          (( sequence == 18 ))
+          (( sequence == 19 ))
           printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
             "$PUBLISHER_SHA256" "$sequence" "$PREDECESSOR_REVISION" "$SOURCE_SHA" "$digest" |
             cmp - "$native/release.manifest"
@@ -92,9 +92,9 @@ jobs:
           )
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           version_code=$("$build_tools/aapt" dump badging "$android/app-release-unsigned.apk" |
-            sed -n "s/^package: name='com\.nexvary\.cx\.internal' versionCode='\([0-9][0-9]*\)' versionName='1\.0\.16\.1'.*/\1/p")
+            sed -n "s/^package: name='com\.nexvary\.cx\.internal' versionCode='\([0-9][0-9]*\)' versionName='1\.0\.16\.2'.*/\1/p")
           [[ "$version_code" =~ ^[1-9][0-9]{0,9}$ ]]
-          (( version_code == 20 ))
+          (( version_code == 21 ))
           if "$build_tools/apksigner" verify "$android/app-release-unsigned.apk" >/dev/null 2>&1; then
             echo 'Expected the unsigned release APK from Android CI.'
             exit 1

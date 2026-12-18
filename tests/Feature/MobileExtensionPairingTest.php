@@ -437,6 +437,16 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         $this->withToken($token)->getJson($endpoint)->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $local->id)->assertJsonMissingPath('data.0.recording_path');
         auth()->forgetGuards();
+        $search = $endpoint.'/search';
+        foreach (['1002', $local->started_at->format('Y-m-d')] as $term) {
+            $this->postJson($search, ['term' => $term, 'page' => 1])->assertOk()->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $local->id)->assertJsonMissingPath('data.0.recording_path');
+            auth()->forgetGuards();
+        }
+        $this->postJson($search, ['term' => '1002', 'page' => 2])->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson($search, ['term' => '%', 'page' => 1])->assertUnprocessable();
+        $this->postJson($search, ['term' => '2026-02-30', 'page' => 1])->assertUnprocessable();
+        auth()->forgetGuards();
         $this->get($endpoint.'/'.$local->id.'/media', ['Range' => 'bytes=0-3'])->assertStatus(206)
             ->assertHeader('Content-Range', 'bytes 0-3/48')->assertHeader('Cache-Control', 'no-store, private');
         auth()->forgetGuards();
@@ -448,6 +458,8 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         auth()->forgetGuards();
         $standard = $this->admin->createToken('synthetic-standard-mobile', ['mobile'])->plainTextToken;
         $this->withToken($standard)->getJson($endpoint)->assertForbidden();
+        auth()->forgetGuards();
+        $this->withToken($standard)->postJson($endpoint.'/search', ['term'=>'1002', 'page'=>1])->assertForbidden();
         auth()->forgetGuards();
         $unrelatedGrant = $this->admin->createToken('synthetic-extension-grant', ['mobile', 'mobile.extensions.manage'])->plainTextToken;
         $this->withToken($unrelatedGrant)->getJson($endpoint.'/'.$local->id.'/media')->assertForbidden();
@@ -860,7 +872,7 @@ it('restricts mobile queue membership and login to an explicit MFA grant and one
     $agent = \App\Models\CallAgent::factory()->create(['tenant_id' => $tenant->id,
         'extension_id' => $ext->id, 'enabled' => true, 'status' => 'available', 'skill_level' => 3]);
     $foreign = \App\Models\CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
-    $this->mock(\App\Services\PBX\QueueProvisioningService::class)->shouldReceive('provision')->times(4);
+    $this->mock(\App\Services\PBX\QueueProvisioningService::class)->shouldReceive('provision')->times(6);
     $url = $base.'/'.$queue->id;
     $this->getJson($base)->assertOk()->assertJsonCount(1, 'agents.data')->assertJsonPath('queues.data.0.managed', true);
     $this->putJson($url.'/members/'.$foreign->id, ['assigned' => true])->assertNotFound();
@@ -870,7 +882,13 @@ it('restricts mobile queue membership and login to an explicit MFA grant and one
     $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', false);
     $this->patchJson($url.'/agents/'.$agent->id, ['available' => true])->assertOk();
     $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', true);
+    foreach (['busy', 'break'] as $state) {
+        $this->patchJson($url.'/agents/'.$agent->id, ['available' => false, 'state' => $state])->assertOk();
+        $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.state', $state);
+    }
+    $this->patchJson($url.'/agents/'.$agent->id, ['available' => true, 'state' => 'break'])->assertUnprocessable();
     $this->patchJson($url.'/agents/'.$agent->id, ['available' => false])->assertOk();
+    $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.state', 'logged_out');
     $this->putJson($member, ['assigned' => false])->assertOk();
     $this->getJson($base)->assertOk()->assertJsonCount(0, 'queues.data.0.members');
 });

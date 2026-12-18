@@ -97,6 +97,15 @@ class CallQueueController extends Controller
             ->where('queue_id', $queue->id)->whereNull('completed_at');
     }
 
+    public function history(Request $request, CallQueue $queue): JsonResponse
+    {
+        $this->tenantId($request, $queue);
+        $interval = $request->validate(['interval' => 'required|string|in:day,month'])['interval'];
+
+        return response()->json(\App\Services\PBX\QueueReport::history($queue, $interval))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function report(Request $request, CallQueue $queue): JsonResponse
     {
         $this->tenantId($request, $queue);

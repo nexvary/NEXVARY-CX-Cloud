@@ -152,6 +152,7 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
     Route::prefix('recordings')->name('recordings.')->middleware([
         RequireLocalPbx::class, 'mobile.token:'.ManagementScope::Recordings->ability(), 'nexvary.admin', 'throttle:45,1',
     ])->group(function () {
+        Route::post('/search', [CallRecordController::class, 'mobileRecordings'])->name('search');
         Route::get('/', [CallRecordController::class, 'mobileRecordings'])->name('index');
         Route::get('/{record}/media', [CallRecordController::class, 'recordingMedia'])->whereUuid('record')->name('media');
     });

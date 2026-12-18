@@ -1,6 +1,8 @@
 package com.nexvary.cx
 
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,6 +33,9 @@ class RecordingsScreenTest {
         awaitLabel("Playing recording")
         compose.onNodeWithText("Stop").performClick()
         awaitLabel("Play recording")
+        awaitLabel("2026-01-01 · 5 seconds")
+        compose.onNode(hasSetTextAction()).performTextInput("٧٧")
+        awaitLabel("7711 to 1234")
     }
 
     private fun awaitLabel(label: String) {
@@ -39,6 +44,11 @@ class RecordingsScreenTest {
 
     private class AudioFixture : RecordingsApiService {
         private var requests = 0
+
+        override suspend fun search(filter: com.nexvary.cx.data.RecordingSearch): PrivateRecordingPage {
+            check(filter.term == "77" && filter.page == 1)
+            return PrivateRecordingPage(listOf(PrivateRecording("other", "7711", "1234", 7, "2026-01-02")), false)
+        }
 
         override suspend fun list(page: Int) = PrivateRecordingPage(
             listOf(PrivateRecording("synthetic-recording", "1001", "1002", 5, "2026-01-01")), false,
