@@ -2,6 +2,21 @@
 
 **Release decision:** Phase 0 OPEN · G0.0 APP_KEY closed for the known demo deployment · Production NO-GO.
 
+## Update 16
+
+2026-12-18 UTC · [5b641bced8551da07bb76abcb4d1468a9de0adbc](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5b641bced8551da07bb76abcb4d1468a9de0adbc) · [acceptance](CURRENT-ACCEPTANCE.md#update-16). Local PostgreSQL 68 passed, 1247 assertions. TypeScript, scoped ESLint, Vite and migration review passed. [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189120140) passed on PHP 8.3 and 8.5, each with 768 passed, 3 skipped, 11338 assertions. Security audit, localization, installer and [secret scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189120127) passed.
+
+[Debian 13.8](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189120119) and [Debian 12](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189857848) used the same unsigned native build under the existing disposable VM rehearsal. The second workflow checked out the pinned application source. Both rejected bad signatures and modified archives, upgraded 16→17 from published 4305eac, preserved tenant, extensions, route, credentials, device token, CDR, queue, synthetic WAVs, fax, tariff, invoice and balance. Both passed reboot, two-way PCMU, HTTPS phone checks and isolated PostgreSQL restore (78 tables). Full backup destination and incomplete archives failed safely. [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189120308) passed unit and release assembly, dependency inventory and 30 tests on an Android 15 emulator. This was a debug device suite.
+
+GitHub artifact ZIP digests for central custody, expiring 2027-01-01 UTC. Neither digest is a signed download checksum.
+
+| Input | Artifact | SHA-256 |
+| --- | --- | --- |
+| Server sequence 17 | [17179450359](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189120119/artifacts/17179450359) | `8a55fe184b61c36b411741e0d109f2aec7df718af8365376b09ce9657edfc2d6` |
+| Android Build 19 | [17178863309](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50189120308/artifacts/17178863309) | `2e642c9bbf5c9de581f080dd113e65688eb9392e2256c2c34af7bc96fafe4160` |
+
+The protected environment still allows only update-14 and update-15 branches. No signing dispatch, publisher approval, signed assets or release. The isolated Update 15 controller with the current releases index selected `cx-native-engineering-4305eac`. After centralized publication supply the signing receipt's APK SHA-256 in `SIGNED_APK_SHA256` to `bash scripts/verify-update16-published.sh` with Android SDK build-tools 35.0.0. For the upgrade check specify an empty emulator via `ANDROID_SERIAL` and add `--emulator`. The script checks the signed manifest, exact payload, prior controller discovery, original app certificate, version, UID and install time. Only syntax and the predecessor discovery harness have run so far. Physical paired upgrade and live carrier checks remain open.
+
 ## Update 15 candidate
 
 Immutable application source [4305eace44272e1d033269950646edaa72a7fd45](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4305eace44272e1d033269950646edaa72a7fd45). The first attempt at `0ecba2a7` exposed a render-time clock read, the need to unwind the dependent callback FK in the historical membership test and an outdated 14.1 lock digest in the guest fixture. Only the corrected source is a candidate.

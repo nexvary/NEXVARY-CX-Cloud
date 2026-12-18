@@ -1,5 +1,9 @@
 # Phase 12 acceptance | b6f95da
 
+## Update 16 checkpoint
+
+[Verified IDs and remaining clauses](CURRENT-ACCEPTANCE.md#update-16) supersede the historical Q/R/V/F status for the candidate. The engineering floors are Q 24/42, R 14/36, V 9/35 and F 10/39. Keep the original phase counts below for audit. [Debian, Android and release status](PUBLIC-QUALIFICATION-LEDGER.md#update-16).
+
 ## Update 14 follow-up for X1–15
 
 See [Stage 1 qualification](CURRENT-ACCEPTANCE.md#stage-1--update-14). The corrective branch adds scoped date filtering, gateway review checks and fail-closed SIP behavior. The isolated normal, private and normal sequence and 403 rejection tests provide signaling evidence for X10 and X15. Physical handset and carrier qualification remain open. Historical counts below are unchanged.

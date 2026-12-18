@@ -1,5 +1,7 @@
 # Outstanding acceptance dependencies
 
+[Update 16 Q/R/V/F acceptance](engineering/CURRENT-ACCEPTANCE.md#update-16) and [release handoff](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-16) track the new candidate separately from the historical IDs. Both Debian rehearsals passed. Central signing and signed Android upgrade remain open.
+
 See the [CX requirement register](FEATURE-PARITY.md) for all requirements and the [public qualification ledger](engineering/PUBLIC-QUALIFICATION-LEDGER.md) for current evidence. Each row records the artifact or access needed to run the next acceptance test. Current engineering blockers and ordering are in the [source review](engineering/SOURCE-AUDIT-2026-12-01.md) and [active queue](engineering/INTEGRATION-BACKLOG.md). The engineering rows can progress with isolated lab resources while external gates remain open.
 
 | Requirement | Dependency | Work already exercised | Evidence needed for acceptance | Owner action and next step |

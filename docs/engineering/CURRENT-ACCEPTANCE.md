@@ -2,6 +2,27 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Update 16
+
+[Source and CI receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-16) · [Screens](update16/README.md). Cumulative engineering verification counts only complete, demonstrated clauses from the original matrix. The historical Phase 12 baseline stays frozen. Every ID outside the verified sets below remains open in whole or in part. No carrier, production or broad-load acceptance is inferred.
+
+| Module | Verified IDs | Floor | Remaining examples |
+| --- | --- | --- | --- |
+| Queues | Q1–3, 5, 7–9, 12–14, 18, 20–21, 24–28, 30–34, 38 | 24/42 (57.14%) | Q6 pause semantics, Q15 caller self-service, Q19 live secondary queue and IVR, Q22 endpoint flapping, Q35–37 agent trends and export, Q39–42 device actions |
+| Recording | R1, 4, 8, 10, 12, 15, 17–21, 23, 28, 33 | 14/36 (38.89%) | Outbound, internal and route policies, pause, transfer, hard quota, encryption at rest, object storage and device export |
+| Voicemail | V10, 14, 16–18, 22, 26–27, 31 | 9/35 (25.71%) | Busy and no-answer live cases, phone greeting, PIN and shared mailboxes, hard quota, push and physical devices |
+| Fax | F3–4, 6–8, 10, 13, 15, 17, 20 | 10/39 (25.64%) | T.38 negotiation, provider delivery, end-to-end reports, Android PDF and camera journeys, background push and archive policy |
+
+**Queue evidence.** FreeSWITCH 1.10.11, network-isolated synthetic SIP. At 2, 5 and 10 agents a simultaneous pair took exactly one waiting slot. Separate concurrent bridges used distinct agents. A round-robin cycle reached 2/2, 5/5 and 10/10 unique endpoints. Re-entry used native agent status. This does not establish fairness under sustained traffic. The first caller heard position 1, estimated seconds prompt and digits 3 and 2 at 2.02 and 2.40 seconds. The repeated prompt matched at 32.30 seconds. The estimate multiplies configured seconds by position. NO_AGENT_TIMEOUT reached voicemail and deposited a five-second message. Q19 secondary queue and IVR XML passed scoped rendering tests. Callbacks require an exclusive ten-minute claim before number disclosure and completion. No automatic dialing. Member CDR tests covered wait, mean talk, abandonment, answered count and configurable SLA over 24 hours. SLA divides in-target answers by offers.
+
+**Recording evidence.** Opt-in managed queue, incoming DID and configured extension only. Consent needs successful notice playback and both affirmative votes. Automatic and manual *8 via RTP produced indexed WAVs of 153004 and 214444 bytes. A negative agent vote left no recording or CDR path. Both channels of the automatic file contained signal. A separate six-second stereo capture measured 440 Hz and 770 Hz on opposite channels. WAV access rejects hard links. The quota remains a reconciliation threshold. Media on local disk still needs encrypted storage.
+
+**Mailbox evidence.** Opt-in fallback verifies managed identity and excludes forwarding conflicts. USER_NOT_REGISTERED led to an eight-second message read through the tenant mailbox service. A separate nine-second deposit retained its SHA-256 across a FreeSWITCH container restart and replayed 73280 samples over 458 RTP packets. Expiry limits for read messages are opt-in and tested against unread preservation. The greeting selector uses tenant audio. Android adds explicit WAV save and foreground inbox checks. OS push and saved-file provider behavior remain open.
+
+**Fax evidence.** Ghostscript PDF → TIFF, mod_spandsp loopback and a local Sofia PCMU bridge between synthetic fax endpoints. Both CDRs reported two pages and success. Both received 1728×2156 pages matched the source content over rows 80–1849 with a 32-row fax header offset. Direct unclocked endpoints stalled. The successful test used loopback endpoint timing across SIP. T.38 did not qualify. Encrypted PDF drafts are private to their web author. Delivery attempts are bound to dispatch UUIDs, with replay and cross-tenant tests. Android shows attempt details and checks for new receipts in the foreground. No provider traffic.
+
+**Recovery and privacy.** PostgreSQL migration reversal before new writes preserved seeded rows and token hash and reapplied cleanly. Reversing a schema after new writes can drop data. Use verified backups. Full host rollback after new writes remains open. The shipped privacy Lua passed conflicting-header, refusal and no-visible-retry tests. No authorized live SIP trace was available to attribute the Vodafone issue.
+
 ## Stage 2 — Update 15
 
 [Candidate 4305eace](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/4305eace44272e1d033269950646edaa72a7fd45) follows branch head `316d1b457f0dfd54acafa6ee55a464b18c8c3663`. The signed upgrade source remains `64ac074c291dcb09fb4428586deef76777258f90`. Server sequence 16 and Android 1.0.15 (18) are reserved for this candidate.
