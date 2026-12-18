@@ -193,6 +193,8 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         Text(info.account.name, style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(R.string.billing_balance, info.account.balance, info.account.currency))
                         Text(stringResource(R.string.billing_daily_spend, info.budget.dailySpend, info.account.currency))
+                        info.budget.weeklySpend?.let { Text(stringResource(R.string.billing_weekly_spend, it, info.account.currency)) }
+                        info.budget.monthlySpend?.let { Text(stringResource(R.string.billing_monthly_spend, it, info.account.currency)) }
                         info.budget.reserved?.let { held ->
                             Text(stringResource(R.string.billing_reserved, held, info.account.currency))
                         }

@@ -60,7 +60,7 @@ class BillingAccountController extends Controller
             return [
                 'account' => $current,
                 'reconciliation' => $ledger->reconcile($current),
-                'budget' => $budget->assess($current) + ['reserved' => $budget->reserved($current)],
+                'budget' => $budget->assess($current, includePeriods: true) + ['reserved' => $budget->reserved($current)],
                 'extensions' => Extension::forTenant($current->tenant_id)->where('enabled', true)
                     ->orderBy('number')->get(['id', 'number']),
                 'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)

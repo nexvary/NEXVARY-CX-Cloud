@@ -304,6 +304,8 @@
     <string name="billing_no_invoices">No invoices.</string>
     <string name="billing_balance">Balance %1$s %2$s</string>
     <string name="billing_reserved">Reserved for calls %1$s %2$s</string>
+    <string name="billing_weekly_spend">Call debits since Monday %1$s %2$s</string>
+    <string name="billing_monthly_spend">Call debits this month %1$s %2$s</string>
     <string name="billing_daily_spend">Call debits posted today %1$s %2$s</string>
     <string name="billing_timezone">Billing time zone %1$s</string>
     <string name="billing_credit_limit">Credit limit</string>

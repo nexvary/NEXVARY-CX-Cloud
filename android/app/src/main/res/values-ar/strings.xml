@@ -303,6 +303,8 @@
     <string name="billing_no_invoices">لا توجد فواتير.</string>
     <string name="billing_balance">الرصيد %1$s %2$s</string>
     <string name="billing_reserved">الرصيد المحجوز للمكالمات %1$s %2$s</string>
+    <string name="billing_weekly_spend">خصوم المكالمات منذ يوم الاثنين %1$s %2$s</string>
+    <string name="billing_monthly_spend">خصوم المكالمات منذ بداية الشهر %1$s %2$s</string>
     <string name="billing_daily_spend">خصوم المكالمات المسجّلة اليوم %1$s %2$s</string>
     <string name="billing_timezone">منطقة توقيت الفوترة %1$s</string>
     <string name="billing_credit_limit">حد الائتمان</string>

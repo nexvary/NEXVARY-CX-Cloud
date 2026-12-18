@@ -1438,6 +1438,8 @@
     "daily_limit": "Daily spending limit",
     "budget": "Spending limits",
     "reserved": "Reserved for calls",
+    "weekly_spend": "Call debits since Monday",
+    "monthly_spend": "Call debits this month",
     "daily_spend": "Call debits posted today",
     "billing_timezone": "Billing time zone",
     "budget_within": "Posted usage is within the configured limits.",

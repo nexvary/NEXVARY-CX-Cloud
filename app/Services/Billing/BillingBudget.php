@@ -20,7 +20,7 @@ class BillingBudget
         return bcadd((string) $held, '0', 6);
     }
 
-    public function assess(BillingAccount $account): array
+    public function assess(BillingAccount $account, bool $includePeriods = false): array
     {
         $storage = config('app.timezone', 'UTC');
         $timezone = Tenant::query()->whereKey($account->tenant_id)->value('timezone');
@@ -28,12 +28,21 @@ class BillingBudget
             $timezone = $storage;
         }
         $start = CarbonImmutable::now($timezone)->startOfDay();
-        $total = $account->ledgerEntries()->where('tenant_id', $account->tenant_id)
+        $debits = $account->ledgerEntries()->where('tenant_id', $account->tenant_id)
             ->where('currency', $account->currency)->where('kind', 'call_debit')->where('amount', '<', 0)
-            ->where('created_at', '>=', $start->setTimezone($storage))
-            ->where('created_at', '<', $start->addDay()->setTimezone($storage))
-            ->selectRaw('CAST(COALESCE(SUM(ABS(amount)), 0) AS VARCHAR) AS spend')->first();
-        $spend = bcadd((string) $total->spend, '0', 6);
+            ->where('created_at', '<', $start->addDay()->setTimezone($storage));
+        $sum = static function (CarbonImmutable $from) use ($debits, $storage): string {
+            $total = (clone $debits)->where('created_at', '>=', $from->setTimezone($storage))
+                ->selectRaw('CAST(COALESCE(SUM(ABS(amount)), 0) AS VARCHAR) AS spend')->first();
+
+            return bcadd((string) $total->spend, '0', 6);
+        };
+        $spend = $sum($start);
+        // Keep the admission path on its daily query. Account views include calendar periods.
+        $periods = $includePeriods ? [
+            'weekly_spend' => $sum($start->startOfWeek(CarbonImmutable::MONDAY)),
+            'monthly_spend' => $sum($start->startOfMonth()),
+        ] : [];
         $balance = $account->balance ?? '0.000000';
 
         $status = match (true) {
@@ -45,6 +54,6 @@ class BillingBudget
             default => 'within',
         };
 
-        return ['status' => $status, 'daily_spend' => $spend, 'timezone' => $timezone];
+        return ['status' => $status, 'daily_spend' => $spend, 'timezone' => $timezone] + $periods;
     }
 }

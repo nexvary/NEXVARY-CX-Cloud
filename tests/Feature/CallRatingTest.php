@@ -302,6 +302,8 @@ it('assesses posted spending in the account tenant billing day with exact limits
         'tenant_id' => $foreign->id, 'name' => 'Synthetic foreign budget', 'currency' => 'EUR', 'enabled' => true,
     ]);
     foreach ([
+        [$account, 'call_debit', '-100', '2026-11-29 21:59:59'],
+        [$account, 'call_debit', '-2', '2026-11-29 22:00:00'],
         [$account, 'call_debit', '-9', '2026-12-02 21:59:59'],
         [$account, 'call_debit', '-0.999999', '2026-12-02 22:00:00'],
         [$account, 'adjustment', '-9', '2026-12-02 22:01:00'],
@@ -317,7 +319,8 @@ it('assesses posted spending in the account tenant billing day with exact limits
 
     $this->actingAs($admin)->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
         ->component('Billing/Accounts/Show')->where('budget.timezone', 'Africa/Cairo')
-        ->where('budget.status', 'daily')->where('budget.daily_spend', '1.500000'));
+        ->where('budget.status', 'daily')->where('budget.daily_spend', '1.500000')
+        ->where('budget.weekly_spend', '12.500000')->where('budget.monthly_spend', '10.500000'));
     $this->get(route('billing.accounts.show', $other))->assertNotFound();
     $this->patch(route('billing.accounts.update', $account), [
         'name' => $account->name, 'currency' => 'EUR', 'daily_limit' => '1.500001',
@@ -371,7 +374,8 @@ it('shares billing actions with a dedicated tenant mobile grant and preserves we
     $this->getJson($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('account.balance', '12.345678')->assertJsonPath('account.daily_limit', '3.210000')
         ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within')
-        ->assertJsonPath('budget.reserved', '0.000000');
+        ->assertJsonPath('budget.reserved', '0.000000')
+        ->assertJsonPath('budget.weekly_spend', '0.000000')->assertJsonPath('budget.monthly_spend', '0.000000');
     $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id]);
     $this->patchJson($detail.'/extensions', ['extension_id' => $extension->id, 'assigned' => true])->assertOk();
     expect($extension->fresh()->billing_account_id)->toBe($account->id);
