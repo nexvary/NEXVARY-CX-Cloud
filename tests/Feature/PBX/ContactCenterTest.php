@@ -155,3 +155,15 @@ it('binds the callback key to a tenant welcome clip without replacing other sett
     expect($this->queue->fresh()->acceptsCallbackKey($this->tenant->fresh()))->toBeFalse()
         ->and($this->tenant->fresh()->settings['keep'])->toBe('yes');
 });
+
+it('does not report a queue answer from contradictory bridge evidence', function (string $extra) {
+    $name = rawurlencode("nexvary-q-{$this->queue->id}@{$this->tenant->sipDomain()}");
+    $vars = new SimpleXMLElement("<variables><cc_side>member</cc_side><cc_queue>$name</cc_queue>
+        <cc_queue_joined_epoch>100</cc_queue_joined_epoch><cc_agent_bridged>true</cc_agent_bridged>
+        <cc_queue_answered_epoch>110</cc_queue_answered_epoch>$extra</variables>");
+    expect(QueueReport::fields($this->tenant, $vars, 200))->toBe([]);
+})->with([
+    '<cc_agent_bridged>false</cc_agent_bridged>',
+    '<cc_queue_answered_epoch>0</cc_queue_answered_epoch>',
+    '<cc_side>agent</cc_side>',
+]);

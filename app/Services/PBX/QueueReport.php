@@ -11,6 +11,14 @@ final class QueueReport
     // Only the member leg carries the caller's actual time in queue.
     public static function fields(Tenant $tenant, \SimpleXMLElement $vars, int $end): array
     {
+        // Retain the base CDR but never attribute an ambiguous leg to an agent or SLA.
+        foreach (['cc_side', 'cc_queue', 'nexvary_queue_full', 'cc_cancel_reason', 'cc_agent',
+            'cc_agent_bridged', 'cc_queue_joined_epoch', 'cc_queue_answered_epoch',
+            'cc_queue_canceled_epoch', 'cc_queue_terminated_epoch'] as $field) {
+            if (count($vars->{$field}) > 1) {
+                return [];
+            }
+        }
         $full = (string) $vars->nexvary_queue_full !== '' && (string) $vars->cc_cancel_reason === 'FULL';
         if ((!$full && (string) $vars->cc_side !== 'member')
             || !preg_match('/\Anexvary-q-([a-f0-9-]{36})@(.+)\z/', rawurldecode((string) ($full ? $vars->nexvary_queue_full : $vars->cc_queue)), $match)
