@@ -23,24 +23,6 @@ gateways setup
 fixture prepare
 fixture approved
 
-peer() {
-    local port=$1 media=$2 count=$3 scenario="$test_dir/endpoint-$1.xml"
-    local -a endpoint_command=("${client[@]}" sipp)
-    if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
-        endpoint_command=("${client[@]}" sh -c 'echo "$$" > "$1"; shift; exec "$@"' sh "$test_dir/endpoint-$port.pid" sipp)
-    fi
-    sed "s|__TONE__|$test_dir/550.ulaw|" "$4" > "$scenario"
-    "${endpoint_command[@]}" -aa -sf "$scenario" -i 127.0.0.1 -mi 127.0.0.1 -bind_local \
-        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" -trace_msg -message_file "$test_dir/peer-$port.messages" -m "$count" -t u1 -timeout 130 -nostdin \
-        >"$test_dir/peer-$port.log" 2>&1 &
-    pids+=("$!")
-    for _ in {1..30}; do
-        [[ -z $("${client[@]}" ss -Hlun "sport = :$port") ]] || return 0
-        sleep .1
-    done
-    return 1
-}
-
 call() {
     local site=$1 number=$2 port=$3 media=$4 result=$5 domain="ci-tenant-$1.pbx.test" password=$CI_SIP_PASS_A
     local scenario="$test_dir/caller-$port.xml"
@@ -104,7 +86,7 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-peer 5610 9700 2 scripts/qa-parking-endpoint.xml
+peer 5610 9700 2 scripts/qa-live-outbound-admission.xml
 initial_peer=${pids[-1]}
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
@@ -206,11 +188,11 @@ verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 wait "$private_pid"
 wait_for fixture completed 2 "$caller"
 stage=verify-initial-peer
-wait "$initial_peer"
+finish_gateway_peer "$initial_peer" 2
 mv "$test_dir/peer-5610.messages" "$test_dir/initial.messages"
 # Use a fresh SIPp media allocation on the same gateway for the third bridge.
 # Do not restart the switch or change the admission policy between B and G.
-peer 5610 9780 1 scripts/qa-parking-endpoint.xml
+peer 5610 9780 1 scripts/qa-live-outbound-admission.xml
 final_peer=${pids[-1]}
 stage=fresh-retry
 call a "$approved" 5680 9736 bridge
@@ -225,7 +207,7 @@ wait_for fixture completed 3 "$caller"
 stage=phone-history
 phone_fixture history
 stage=wire-identity
-wait "$final_peer"
+finish_gateway_peer "$final_peer" 1
 awk '
     /^INVITE / { active=1; n++; next }
     /^[[:space:]]*$/ { active=0 }

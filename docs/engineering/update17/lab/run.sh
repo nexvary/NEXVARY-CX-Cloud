@@ -66,15 +66,21 @@ g=$(docker exec "$web" cat /tmp/fs/gateway)
 r=$(docker exec "$web" cat /tmp/fs/route)
 peer() {
     docker exec -d "$web" sh -c '
-        if [ "$3" != 550 ] && [ "$3" != 660 ]; then
+        count=1
+        if [ "$1" = 5610 ] && [ "$4" != 0 ]; then
+            sed "s|__TONE__|/tmp/$3.ulaw|" scripts/qa-live-outbound-admission.xml >"/tmp/$1.xml"
+            count=2
+        elif [ "$3" != 550 ] && [ "$3" != 660 ]; then
             sed "s/486 Busy Here/$3/" scripts/qa-ring-reject-endpoint.xml >"/tmp/$1.xml"
         else
             sed "s|__TONE__|/tmp/$3.ulaw|" scripts/qa-parking-endpoint.xml >"/tmp/$1.xml"
         fi
         echo "$$" >"/tmp/$1.pid"
-        exec sipp -aa -sf "/tmp/$1.xml" -i 127.0.0.1 -mi 127.0.0.1 -bind_local -p "$1" \
+        auto=
+        if [ "$count" = 1 ]; then auto=-aa; fi
+        exec sipp -sf "/tmp/$1.xml" -i 127.0.0.1 -mi 127.0.0.1 -bind_local -p "$1" \
           -min_rtp_port "$2" -max_rtp_port "$(($2+3))" -trace_msg -message_file "/tmp/$1.msg" \
-          -m 1 -t u1 -timeout 30 -nostdin >"/tmp/$1.log" 2>&1' sh "$@"
+          -m "$count" -t u1 -timeout 30 -nostdin $auto >"/tmp/$1.log" 2>&1' sh "$@" "$cycles"
 }
 total=6
 if ((cycles)); then
@@ -102,6 +108,7 @@ for ((i=1; i<=total; i++)); do
     peer 5610 9710 "$mode"
     peer 5614 9720 660
     sleep 1
+    if ((cycles)); then docker exec "$web" python3 /lab/probe.py; fi
     uuid=$(cat /proc/sys/kernel/random/uuid)
     started=$(date +%s%3N)
     fs "bgapi originate {origination_uuid=$uuid,domain_name=lab.pbx,sip_auth_realm=lab.pbx,sip_auth_username=109,nexvary_route_id=$r,nexvary_outbound_destination=201000000000,nexvary_outbound_target=sofia/gateway/nexvary-$g/201000000000,$arg}sofia/external/109@127.0.0.1:5614 &lua(/tmp/fs/bridge.lua)" >/dev/null
