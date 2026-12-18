@@ -712,3 +712,13 @@ it('previews the entire required hold without reserving and rejects a competing 
     $this->assertDatabaseCount('outbound_call_reservations', 1);
     $this->assertDatabaseCount('call_charges', 0);
 });
+
+it('counts pending holds against a monthly limit even when prepaid funds remain', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $account->update(['balance' => '5.00', 'monthly_limit' => '0.60']);
+    $preview(false)->assertOk();
+    $admit($uuid, '0')->assertOk();
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'spending_unavailable');
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $this->assertDatabaseCount('outbound_call_reservations', 1);
+});

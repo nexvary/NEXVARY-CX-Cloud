@@ -8,6 +8,7 @@ return [
     'account_in_use' => 'An account with a balance or usage cannot be deleted.',
     'credit_precision' => 'Enter a credit limit with no more than two decimal places.',
     'daily_precision' => 'Enter a daily limit with no more than two decimal places.',
+    'monthly_precision' => 'Enter a monthly limit with no more than two decimal places.',
     'zero_adjustment' => 'Enter a nonzero adjustment.',
     'adjustment_conflict' => 'This operation was used for a different adjustment.',
     'balance_range' => 'The adjustment exceeds the supported balance precision.',

@@ -10,7 +10,7 @@ interface LedgerEntry { id: string; kind: string; amount: string; currency: stri
 interface Extension { id: string; number: string }
 interface Reconciliation { status: 'uninitialized' | 'balanced' | 'mismatch'; ledger_total: string; legacy_charges: number }
 
-interface Budget { status: 'within' | 'prepaid' | 'credit' | 'daily' | 'disabled'; daily_spend: string; weekly_spend: string; monthly_spend: string; reserved: string; timezone: string }
+interface Budget { status: 'within' | 'prepaid' | 'credit' | 'daily' | 'monthly' | 'disabled'; daily_spend: string; weekly_spend: string; monthly_spend: string; reserved: string; timezone: string }
 
 export default function AccountDetails({ account, charges, ledger, reconciliation, budget, extensions, assigned_extensions }: {
   account: Details; charges: Charge[]; ledger: LedgerEntry[]; reconciliation: Reconciliation; budget: Budget;
@@ -49,6 +49,7 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
           <p role="status">{t('billing_accounts.budget_' + budget.status)}</p>
           <dl className="grid gap-3 sm:grid-cols-2">
             <div><dt>{t('billing_accounts.daily_limit')}</dt><dd><bdi dir="ltr">{account.daily_limit === null ? '—' : `${account.daily_limit} ${account.currency}`}</bdi></dd></div>
+            <div><dt>{t('billing_accounts.monthly_limit')}</dt><dd><bdi dir="ltr">{account.monthly_limit === null ? '—' : `${account.monthly_limit} ${account.currency}`}</bdi></dd></div>
             <div><dt>{t('billing_accounts.daily_spend')}</dt><dd><bdi dir="ltr">{budget.daily_spend} {account.currency}</bdi></dd></div>
             <div><dt>{t('billing_accounts.weekly_spend')}</dt><dd><bdi dir="ltr">{budget.weekly_spend} {account.currency}</bdi></dd></div>
             <div><dt>{t('billing_accounts.monthly_spend')}</dt><dd><bdi dir="ltr">{budget.monthly_spend} {account.currency}</bdi></dd></div>

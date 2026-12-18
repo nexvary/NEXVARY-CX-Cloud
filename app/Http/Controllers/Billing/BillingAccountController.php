@@ -135,6 +135,7 @@ class BillingAccountController extends Controller
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             if ($data['currency'] !== $current->currency
                 && ($this->hasUsage($current) || bccomp($current->credit_limit ?? '0', '0', 6) !== 0
+                    || bccomp($current->monthly_limit ?? '0', '0', 6) !== 0
                     || bccomp($current->daily_limit ?? '0', '0', 6) !== 0)) {
                 throw ValidationException::withMessages(['currency' => __('billing_accounts.currency_in_use')]);
             }
@@ -206,19 +207,19 @@ class BillingAccountController extends Controller
     {
         $amount = ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'];
 
-        return ['credit_limit' => $amount, 'daily_limit' => $amount];
+        return ['credit_limit' => $amount, 'daily_limit' => $amount, 'monthly_limit' => $amount];
     }
 
     private function normalizeLimits(array $data): array
     {
-        foreach (['credit_limit', 'daily_limit'] as $limit) {
+        foreach (['credit_limit', 'daily_limit', 'monthly_limit'] as $limit) {
             if (!isset($data[$limit])) {
                 continue;
             }
             $amount = (string) $data[$limit];
             $stored = bcadd($amount, '0', 2);
             if (bccomp($amount, $stored, 6) !== 0) {
-                throw ValidationException::withMessages([$limit => __('billing_accounts.' . ($limit === 'credit_limit' ? 'credit_precision' : 'daily_precision'))]);
+                throw ValidationException::withMessages([$limit => __('billing_accounts.' . str_replace('_limit', '_precision', $limit))]);
             }
             $data[$limit] = $stored;
         }

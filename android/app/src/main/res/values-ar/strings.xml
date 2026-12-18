@@ -309,6 +309,7 @@
     <string name="billing_timezone">منطقة توقيت الفوترة %1$s</string>
     <string name="billing_credit_limit">حد الائتمان</string>
     <string name="billing_daily_limit">الحد اليومي للإنفاق</string>
+    <string name="billing_monthly_limit">الحد الشهري للإنفاق</string>
     <string name="billing_mismatch">الرصيد يختلف عن دفتر القيود.</string>
     <string name="billing_limits">تعديل حدود الإنفاق</string>
     <string name="billing_adjustment">تسوية الرصيد</string>
@@ -331,6 +332,7 @@
     <string name="billing_budget_prepaid">نفد الرصيد مسبق الدفع.</string>
     <string name="billing_budget_credit">بلغ الحساب الآجل حد الائتمان.</string>
     <string name="billing_budget_daily">بلغ الحساب الحد اليومي للإنفاق.</string>
+    <string name="billing_budget_monthly">بلغ الحساب الحد الشهري للإنفاق.</string>
     <string name="billing_budget_disabled">هذا الحساب معطّل.</string>
     <string name="billing_status_unknown">الحالة غير متاحة</string>
     <string name="billing_invoice_draft">مسودة</string>
@@ -549,7 +551,8 @@
     <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
     <string name="recording_filter_loaded">البحث في جميع المكالمات بالرقم أو بتاريخ YYYY-MM-DD (UTC)</string>
     <string name="voicemail_filter_caller">البحث باسم المتصل أو رقمه</string>
-    <string name="billing_daily_remaining">المتبقي من الحد اليومي قبل الحجوزات %1$s %2$s</string>
+    <string name="billing_daily_remaining">المتبقي من الحد اليومي بعد الحجوزات %1$s %2$s</string>
+    <string name="billing_monthly_remaining">المتبقي من الحد الشهري بعد الحجوزات %1$s %2$s</string>
     <string name="billing_recent_calls">آخر المكالمات المفوترة (حتى ٢٠)</string>
     <string name="billing_rated_call">%1$s · %2$d ثانية محسوبة · %3$s %4$s</string>
     <string name="billing_download_ok">تم حفظ الفاتورة</string>

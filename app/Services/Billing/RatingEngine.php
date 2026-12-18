@@ -335,16 +335,6 @@ class RatingEngine
 
     public function checkSpendingLimit(BillingAccount $account, string $estimatedCost): bool
     {
-        if (!$account->daily_limit) {
-            return true;
-        }
-
-        $todaySpend = DB::table('call_charges')
-            ->where('billing_account_id', $account->id)
-            ->whereDate('rated_at', today())
-            ->sum(DB::raw('CAST(amount AS DECIMAL(20,6))'));
-
-        $projected = bcadd((string) $todaySpend, $estimatedCost, 6);
-        return bccomp($projected, $account->daily_limit, 6) <= 0;
+        return app(BillingBudget::class)->funded($account, $estimatedCost);
     }
 }

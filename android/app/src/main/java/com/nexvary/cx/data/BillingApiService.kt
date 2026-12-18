@@ -25,6 +25,7 @@ data class MobileBillingAccount(
     val enabled: Boolean,
     @SerialName("credit_limit") val creditLimit: String? = null,
     @SerialName("daily_limit") val dailyLimit: String? = null,
+    @SerialName("monthly_limit") val monthlyLimit: String? = null,
 )
 
 @Serializable
@@ -92,6 +93,7 @@ data class MobileInvoicePage(val invoices: BillingPage<MobileInvoice>)
 data class MobileBillingLimits(
     @SerialName("credit_limit") val credit: String,
     @SerialName("daily_limit") val daily: String,
+    @SerialName("monthly_limit") val monthly: String? = null,
 )
 
 @Serializable

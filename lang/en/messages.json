@@ -1436,6 +1436,7 @@
   },
   "billing_accounts": {
     "daily_limit": "Daily spending limit",
+    "monthly_limit": "Monthly spending limit",
     "budget": "Spending limits",
     "reserved": "Reserved for calls",
     "weekly_spend": "Call debits since Monday",
@@ -1446,6 +1447,7 @@
     "budget_prepaid": "The prepaid balance is depleted.",
     "budget_credit": "The postpaid credit limit has been reached.",
     "budget_daily": "The daily spending limit has been reached.",
+    "budget_monthly": "The monthly spending limit has been reached.",
     "budget_disabled": "This account is disabled.",
     "title": "Billing accounts",
     "new": "New billing account",

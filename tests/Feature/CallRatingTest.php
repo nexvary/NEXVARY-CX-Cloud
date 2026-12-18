@@ -331,6 +331,12 @@ it('assesses posted spending in the account tenant billing day with exact limits
 
     $budget = app(\App\Services\Billing\BillingBudget::class);
     expect($budget->assess($account->refresh())['status'])->toBe('within');
+    $account->forceFill(['monthly_limit' => '10.50']);
+    expect($budget->assess($account)['status'])->toBe('monthly')
+        ->and($budget->funded($account, '0.000001'))->toBeFalse();
+    $account->forceFill(['monthly_limit' => '10.51']);
+    expect($budget->funded($account, '0.01'))->toBeTrue()
+        ->and($budget->funded($account, '0.010001'))->toBeFalse();
     $account->forceFill(['balance' => '-0.200000']);
     expect($budget->assess($account)['status'])->toBe('credit');
     $account->forceFill(['type' => 'prepaid', 'balance' => '0.000000']);
@@ -369,10 +375,13 @@ it('shares billing actions with a dedicated tenant mobile grant and preserves we
     $detail = $base.'/accounts/'.$account->id;
     $this->patchJson($base.'/accounts/'.$outside->id.'/limits', ['daily_limit' => '0'])->assertNotFound();
     $this->patchJson($detail.'/limits', ['daily_limit' => '0.001'])->assertUnprocessable()->assertJsonValidationErrors('daily_limit');
+    $this->patchJson($detail.'/limits', ['monthly_limit' => '30.001'])->assertUnprocessable()->assertJsonValidationErrors('monthly_limit');
+    $this->patchJson($detail.'/limits', ['monthly_limit' => '30.00'])->assertOk();
     $this->patchJson($detail.'/limits', ['daily_limit' => '3.21', 'credit_limit' => '1.2'])->assertOk();
     $this->patchJson($detail.'/limits', ['credit_limit' => null])->assertOk();
     $this->getJson($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('account.balance', '12.345678')->assertJsonPath('account.daily_limit', '3.210000')
+        ->assertJsonPath('account.monthly_limit', '30.000000')
         ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within')
         ->assertJsonPath('budget.reserved', '0.000000')
         ->assertJsonPath('budget.weekly_spend', '0.000000')->assertJsonPath('budget.monthly_spend', '0.000000');

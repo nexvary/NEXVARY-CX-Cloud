@@ -19,7 +19,7 @@ class OutboundBillingLimits
 
         $accounts = BillingAccount::forTenant($tenantId)
             ->where(fn (Builder $query) => $query->where('type', 'prepaid')->orWhere('enabled', false)
-                ->orWhereNotNull('daily_limit')->orWhereNotNull('credit_limit'))
+                ->orWhereNotNull('monthly_limit')->orWhereNotNull('daily_limit')->orWhereNotNull('credit_limit'))
             ->whereHas('extensions', fn (Builder $query) => $query->forTenant($tenantId)->where('enabled', true))
             ->with(['extensions' => fn ($query) => $query->forTenant($tenantId)->where('enabled', true)
                 ->select('extensions.id', 'extensions.billing_account_id', 'extensions.number')])

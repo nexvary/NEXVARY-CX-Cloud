@@ -38,11 +38,13 @@ class BillingBudget
             return bcadd((string) $total->spend, '0', 6);
         };
         $spend = $sum($start);
-        // Keep the admission path on its daily query. Account views include calendar periods.
-        $periods = $includePeriods ? [
-            'weekly_spend' => $sum($start->startOfWeek(CarbonImmutable::MONDAY)),
-            'monthly_spend' => $sum($start->startOfMonth()),
-        ] : [];
+        $periods = [];
+        if ($includePeriods || $account->monthly_limit !== null) {
+            $periods['monthly_spend'] = $sum($start->startOfMonth());
+        }
+        if ($includePeriods) {
+            $periods['weekly_spend'] = $sum($start->startOfWeek(CarbonImmutable::MONDAY));
+        }
         $balance = $account->balance ?? '0.000000';
 
         $status = match (true) {
@@ -51,6 +53,7 @@ class BillingBudget
             $account->type === 'postpaid' && $account->credit_limit !== null
                 && bccomp($balance, bcsub('0', $account->credit_limit, 6), 6) <= 0 => 'credit',
             $account->daily_limit !== null && bccomp($spend, $account->daily_limit, 6) >= 0 => 'daily',
+            $account->monthly_limit !== null && bccomp($periods['monthly_spend'], $account->monthly_limit, 6) >= 0 => 'monthly',
             default => 'within',
         };
 
@@ -66,9 +69,10 @@ class BillingBudget
             $account->credit_limit !== null => bcadd($account->balance, $account->credit_limit, 6),
             default => null,
         };
-        $spend = $this->assess($account)['daily_spend'];
+        $usage = $this->assess($account);
 
         return ($available === null || bccomp($available, $required, 6) >= 0)
-            && ($account->daily_limit === null || bccomp(bcadd($spend, $required, 6), $account->daily_limit, 6) <= 0);
+            && ($account->daily_limit === null || bccomp(bcadd($usage['daily_spend'], $required, 6), $account->daily_limit, 6) <= 0)
+            && ($account->monthly_limit === null || bccomp(bcadd($usage['monthly_spend'], $required, 6), $account->monthly_limit, 6) <= 0);
     }
 }
