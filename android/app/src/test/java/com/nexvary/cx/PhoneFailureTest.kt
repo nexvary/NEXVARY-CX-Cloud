@@ -11,6 +11,18 @@ class PhoneFailureTest {
     private val id = "ab01".repeat(8)
     private val line = ReviewedLine("109", "synthetic.pbx", id)
 
+    @Test fun missingTariffAndServiceErrorsAreActionable() {
+        assertTrue(previewFailure(403, "tariff_unavailable", id, true).contains("تعريفة"))
+        assertTrue(previewFailure(403, "tariff_unavailable", id, false).contains("tariff"))
+        for (ar in listOf(true, false)) {
+            for (status in listOf(419, 503)) {
+                val message = previewFailure(status, null, id, ar)
+                assertTrue(message.contains(id) && message.contains("HTTP $status"))
+                assertNotEquals(previewFailure(500, null, id, ar).substringBefore(" (HTTP"), message.substringBefore(" (HTTP"))
+            }
+        }
+    }
+
     @Test fun directoryOutageKeepsTheLineButAuthenticationFailureRevokesIt() {
         for (status in listOf(404, 429, 500, 503)) assertFalse(revokeAfterDirectoryFailure(status))
         for (status in listOf(401, 403)) assertTrue(revokeAfterDirectoryFailure(status))

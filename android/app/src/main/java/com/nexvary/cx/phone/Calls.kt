@@ -87,9 +87,9 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
         confirmButton = { TextButton({ error = null }) { Text(tr("إغلاق","Close")) } }) }
     review?.let { req ->
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
-            text = { Text(tr("من الخط ","From ") + me.number + "\n" + tr("البوابة المتوقعة ","Expected gateway ") +
-                (if (req.privateId) tr("طلب إخفاء الرقم · ", "Privacy requested · ") else "") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
-                (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: "") +
+            text = { Text(tr("نطاق المؤسسة ", "Organization domain ") + "\u2066" + me.grant.realm + "\u2069\n" + tr("من الخط ","From ") + me.number + "\n" +
+                (if (req.privateId) tr("قُبل طلب الإخفاء محليًا. لم يُتحقق من عرض الرقم لدى المستلم.", "Privacy approved locally. Recipient display unverified.") + "\n" else tr("دون طلب إخفاء\n", "No privacy request\n")) + tr("البوابة المتوقعة ","Expected gateway ") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
+                (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: tr("تقدير التكلفة غير متاح\n", "Cost estimate unavailable\n")) +
                 tr("قد تُحتسب رسوم.","Charges may apply."), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { Button({ review = null; run(req) }) { Text(tr("اتصال","Call")) } },
             dismissButton = { TextButton({ review = null }) { Text(tr("إلغاء","Cancel")) } })

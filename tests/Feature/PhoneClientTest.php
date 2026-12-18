@@ -443,6 +443,9 @@ it('isolates SIP diagnostics and verifies draft scope, storage and gateway selec
     $this->postJson($url, ['privacy' => true] + $draft)->assertOk()->assertJsonPath('error', 'privacy_unsupported');
     $this->postJson($url, ['number' => '+201100000000'] + $draft)->assertOk()->assertJsonPath('error', 'unmatched');
     $this->postJson($url, $draft)->assertOk()->assertJsonPath('gateway', $home->name)->assertJsonPath('route', null);
+    $this->tenant->update(['settings' => ['outbound_policy' => ['reserve_spending' => true]]]);
+    $this->postJson($url, $draft)->assertOk()->assertJsonPath('error', 'tariff_unavailable');
+    $this->tenant->update(['settings' => []]);
     expect(OutboundRoute::forTenant($this->tenant->id)->count())->toBe(0);
     $dir = sys_get_temp_dir().'/sip-center-'.Str::uuid();
     \Illuminate\Support\Facades\File::makeDirectory($dir);
@@ -495,6 +498,11 @@ it('requires switch readiness and activates admission once before authorizing pr
             ->and($settings['outbound_policy']['reserve_spending'])->toBeTrue()
             ->and($settings['outbound_identity_v1'][$trunk->id]['lines'])->toBe([$this->a->id]);
         ($this->login)($this->a);
+        $rates = \App\Models\RateTable::create(['name' => 'Review', 'currency' => 'USD', 'enabled' => true]);
+        $rates->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60']);
+        $wallet = \App\Models\BillingAccount::create(['tenant_id' => $this->tenant->id, 'name' => 'Review',
+            'type' => 'prepaid', 'currency' => 'USD', 'balance' => '2.00', 'rate_table_id' => $rates->id, 'enabled' => true]);
+        $this->a->forceFill(['billing_account_id' => $wallet->id])->save();
         foreach ([false, true, false] as $private) {
             $quote = $this->postJson("$this->url/preview", ['mode' => 'external', 'number' => '+201000000000',
                 'flexible' => true, 'privacy' => $private])->assertOk()->assertJsonPath('route', $route->id);
@@ -551,4 +559,74 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     $this->a->update(['sip_password' => hash('sha256', $this->password)]);
     ($this->login)($this->a);
     $this->getJson($endpoint)->assertJsonCount(0, 'calls');
+});
+
+it('reviews a private call through reservation, replayed CDR and one draft invoice', function () {
+    config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
+        'nexvary.freeswitch.admission_secret' => str_repeat('s', 32)]);
+    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test',
+        'sip_host' => 'test.invalid', 'enabled' => true, 'caller_id_number' => '+12025550100'])->refresh();
+    $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Synthetic mobile',
+        'dial_pattern' => '^2010[0-9]{8}$', 'enabled' => true, 'trunk_id' => $trunk->id]);
+    ($this->login)($this->a);
+    $preview = fn ($private) => $this->postJson("$this->url/preview", [
+        'number' => '+201000000000', 'flexible' => true, 'mode' => 'external', 'privacy' => $private,
+    ]);
+    $preview(false)->assertOk();
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_unsupported');
+    $policy = ['mode' => 'telnyx', 'binding' => \App\Services\PBX\CallerPrivacy::binding($trunk),
+        'lines' => [$this->a->id], 'routes' => [$route->id]];
+    $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60, 'reserve_spending' => true],
+        'outbound_identity_v1' => [$trunk->id => $policy]]]);
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'tariff_unavailable');
+    $rates = \App\Models\RateTable::create(['name' => 'Lab', 'currency' => 'USD', 'enabled' => true]);
+    $rates->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60']);
+    $account = \App\Models\BillingAccount::create(['tenant_id' => $this->tenant->id, 'name' => 'Lab',
+        'type' => 'prepaid', 'currency' => 'USD', 'balance' => '0.60', 'rate_table_id' => $rates->id, 'enabled' => true]);
+    $this->a->forceFill(['billing_account_id' => $account->id])->save();
+    ($this->login)($this->a);
+    $quote = $preview(true)->assertOk()->assertJsonPath('privacy', true)->assertJsonPath('estimate', '0.600000 USD');
+    $tenant = $this->tenant->id;
+    $uuid = (string) Str::uuid();
+    $realm = $this->tenant->sipDomain();
+    $dial = $quote->json('dial');
+    $admit = fn ($call) => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), [
+        'tenant' => $tenant, 'token' => \App\Services\PBX\OutboundAdmission::credential($tenant),
+        'realm' => $realm, 'extension' => $this->a->number, 'call' => $call, 'destination' => $dial,
+        'gateway' => $quote->json('id'), 'route' => $quote->json('route'), 'privacy' => '1',
+    ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $admit($uuid)->assertOk()->assertSee('NX-ADMIT:');
+    $admit($uuid)->assertOk();
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->reserved($account))->toBe('0.600000');
+    $rates->rates()->update(['rate_per_minute' => '1.00']);
+    $secret = Str::random(48);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    \App\Models\Domain::create(['tenant_id' => $tenant, 'name' => $realm, 'type' => 'sip', 'enabled' => true]);
+    $end = now()->timestamp;
+    $start = $end - 60;
+    $xml = <<<XML
+<cdr><variables>
+  <uuid>{$uuid}</uuid><domain_name>{$realm}</domain_name>
+  <nexvary_tenant_id>{$tenant}</nexvary_tenant_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+  <nexvary_admission_attempted>true</nexvary_admission_attempted><sip_auth_realm>{$realm}</sip_auth_realm>
+  <sip_auth_username>109</sip_auth_username><destination_number>{$dial}</destination_number>
+  <start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch>
+  <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+</variables></cdr>
+XML;
+    $draft = fn () => app(\App\Services\Billing\InvoiceDrafts::class)->create($tenant, [
+        'account_id' => $account->id, 'period_from' => today()->toDateString(), 'period_to' => today()->toDateString(),
+    ]);
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $xml)->assertOk();
+        expect((string) $draft()->total)->toBe('0.60');
+    }
+    expect($budget->reserved($account))->toBe('0.000000')
+        ->and(bccomp($account->fresh()->balance, '0', 6))->toBe(0)
+        ->and(DB::table('billing_invoice_entries')->count())->toBe(1)
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->sole()->amount)->toBe('-0.600000');
 });

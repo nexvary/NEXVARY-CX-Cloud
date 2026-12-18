@@ -315,9 +315,14 @@ final class PhoneController
                 if ($private) {
                     $quote['privacy'] = true;
                 }
-                if ($flexible) {
+                $requiresRate = $policy['reserve_spending'] ?? false;
+                if ($flexible || $requiresRate) {
                     $estimate = app(\App\Services\Billing\RatingEngine::class)->firstMinute($me, $number);
-                    if ($estimate !== null) {
+                    if ($requiresRate && $estimate === null) {
+                        $request->attributes->set('phone_preview_failure', 'tariff_unavailable');
+                        abort(403);
+                    }
+                    if ($flexible && $estimate !== null) {
                         $quote['estimate'] = $estimate;
                     }
                 }
