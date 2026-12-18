@@ -70,7 +70,10 @@ def refresh(tenant=None):
         args += ['env', 'NEXVARY_PHONE_TENANT_ID=' + str(uuid.UUID(tenant))]
     subprocess.run(args + ['php8.3', 'artisan', 'config:cache', '--no-interaction'],
                    check=True, cwd=app, stdout=subprocess.DEVNULL)
-    subprocess.run(['systemctl', 'reload', 'php8.3-fpm'], check=True)
+    # In this disposable guest, wait for the new FPM master to signal readiness.
+    # A reload only queues SIGUSR2 and can race the first HTTPS assertion.
+    subprocess.run(['systemctl', 'restart', 'php8.3-fpm'], check=True)
+    subprocess.run(['systemctl', 'is-active', '--quiet', 'php8.3-fpm'], check=True)
 
 
 api('directory', expected=404)
