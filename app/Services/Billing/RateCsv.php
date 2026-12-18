@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\RateTable;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+final class RateCsv
+{
+    public const HEADER = 'currency,prefix,description,rate_per_minute,connection_fee,billing_increment,minimum_duration,enabled';
+
+    // Flat UTF-8 records. Reject spreadsheet formulas, control characters and ambiguous quoting.
+    private function valid(array $fields, string $currency): bool
+    {
+        return count($fields) === 8 && preg_match('/^[A-Z]{3}$/D', $currency) && $fields[0] === $currency
+            && preg_match('/^[0-9]{0,20}$/D', $fields[1])
+            && preg_match('/^(?:[\p{L}\p{N}][\p{L}\p{M}\p{N} .()_\/-]{0,254})?$/uD', $fields[2])
+            && preg_match('/^[0-9]{1,6}(?:\.[0-9]{1,6})?$/D', $fields[3])
+            && preg_match('/^[0-9]{1,4}(?:\.[0-9]{1,6})?$/D', $fields[4])
+            && preg_match('/^[1-9][0-9]{0,4}$/D', $fields[5]) && (int) $fields[5] <= 86400
+            && preg_match('/^[0-9]{1,5}$/D', $fields[6]) && (int) $fields[6] <= 86400
+            && in_array($fields[7], ['0', '1'], true);
+    }
+
+    private function invalid(int $line): never
+    {
+        throw ValidationException::withMessages(['csv' => __('billing_accounts.invalid_csv', ['line' => $line])]);
+    }
+
+    public function import(RateTable $table, UploadedFile $file, string $actor): void
+    {
+        $data = $file->get();
+        $lines = explode("\n", rtrim(str_replace("\r\n", "\n", $data), "\n"));
+        if (array_shift($lines) !== self::HEADER || !$lines || count($lines) > 5000) {
+            $this->invalid(1);
+        }
+        $rows = [];
+        foreach ($lines as $index => $line) {
+            $fields = explode(',', $line);
+            if (!$this->valid($fields, $table->currency) || isset($rows[$fields[1]])) {
+                $this->invalid($index + 2);
+            }
+            [, $prefix, $label, $minute, $fee, $step, $minimum, $enabled] = $fields;
+            $rows[$prefix] = [
+                'id' => (string) Str::uuid(), 'rate_table_id' => $table->id, 'prefix' => $prefix,
+                'description' => $label, 'rate_per_minute' => $minute, 'connection_fee' => $fee,
+                'billing_increment' => (int) $step, 'minimum_duration' => (int) $minimum,
+                'enabled' => $enabled === '1', 'created_at' => now(), 'updated_at' => now(),
+            ];
+        }
+        DB::transaction(function () use ($table, $rows, $actor, $data) {
+            $current = RateTable::lockForUpdate()->findOrFail($table->id);
+            if ($current->enabled || $current->currency !== $table->currency || $current->rates()->exists()) {
+                throw ValidationException::withMessages(['csv' => __('billing_accounts.csv_draft')]);
+            }
+            foreach (array_chunk($rows, 250) as $chunk) {
+                DB::table('rates')->insert($chunk);
+            }
+            DB::table('audit_logs')->insert([
+                'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.rates.import',
+                'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),
+                    'sha256' => hash('sha256', $data)], JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+    }
+
+    public function export(RateTable $table): string
+    {
+        $csv = self::HEADER."\r\n";
+        $seen = [];
+        foreach ($table->rates()->orderBy('prefix')->limit(5001)->cursor() as $row) {
+            $fields = [$table->currency, $row->prefix, $row->description ?? '', $row->rate_per_minute,
+                $row->connection_fee, (string) $row->billing_increment, (string) $row->minimum_duration, $row->enabled ? '1' : '0'];
+            abort_if(count($seen) >= 5000 || isset($seen[$row->prefix]) || !$this->valid($fields, $table->currency), 422);
+            $seen[$row->prefix] = true;
+            $csv .= implode(',', $fields)."\r\n";
+        }
+
+        return $csv;
+    }
+}

@@ -377,6 +377,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
             ->whereUuid('account')->name('accounts.extensions');
         Route::resource('rates', RateTableController::class);
+        Route::post('/rates/{rate}/csv', [RateTableController::class, 'import'])
+            ->whereUuid('rate')->middleware('throttle:10,1')->name('rates.import');
+        Route::get('/rates/{rate}/csv', [RateTableController::class, 'export'])
+            ->whereUuid('rate')->middleware('throttle:20,1')->name('rates.export');
         Route::patch('/accounts/{account}/invoice-tax', [InvoiceController::class, 'tax'])
             ->whereUuid('account')->middleware('throttle:20,1')->name('invoices.tax');
         Route::patch('/accounts/{account}/monthly-drafts', [InvoiceController::class, 'schedule'])

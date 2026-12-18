@@ -74,3 +74,25 @@ it('keeps public health available and restricts detailed PBX diagnostics to the 
     $token = $this->owner->createToken('scoped diagnostics fixture', ['pbx.diagnostics.read'])->plainTextToken;
     $this->withToken($token)->getJson('/api/pbx/status')->assertOk()->assertJsonPath('active_calls', 7);
 });
+
+it('imports exact base rates only into an empty offline table and round trips safe UTF-8', function () {
+    $table = RateTable::create(['name' => 'Synthetic', 'currency' => 'GBP', 'enabled' => false]);
+    $endpoint = route('billing.rates.import', $table);
+    $header = \App\Services\Billing\RateCsv::HEADER."\r\n";
+    $line = 'GBP,44,تجربة,0.123456,0.001000,6,30,1';
+    $upload = fn ($body) => ['csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('rates.csv', $header.$body."\r\n")];
+    $this->actingAs($this->tenantAdmin)->post($endpoint, $upload($line))->assertForbidden();
+    $this->get($endpoint)->assertForbidden();
+    $this->actingAs($this->owner);
+    foreach ([$line, 'GBP,45,=1+1,1,0,1,1,1', 'USD,45,Other,1,0,1,1,1', 'GBP,45,Other,0.0000001,0,1,1,1'] as $bad) {
+        $this->post($endpoint, $upload($line."\n".$bad))->assertSessionHasErrors('csv');
+        expect($table->rates()->count())->toBe(0);
+    }
+    $this->post($endpoint, $upload($line))->assertRedirect(route('billing.rates.show', $table));
+    $this->get($endpoint)->assertOk()->assertContent($header.$line."\r\n");
+    $this->post($endpoint, $upload($line))->assertSessionHasErrors('csv');
+    expect($table->rates()->sole()->rate_per_minute)->toBe('0.123456');
+    $this->assertDatabaseHas('audit_logs', ['action' => 'billing.rates.import', 'user_id' => $this->owner->id]);
+    $table->rates()->update(['description' => '@unsafe']);
+    $this->get($endpoint)->assertUnprocessable();
+});

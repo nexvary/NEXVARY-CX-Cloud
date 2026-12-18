@@ -1202,6 +1202,11 @@
     "revoke_failed": "Device access could not be revoked."
   },
   "rate_tables": {
+    "export_base": "Export base rates CSV",
+    "import_base": "Import base rates",
+    "import_hint": "Use the exported header and up to 5,000 rows. Review prices before enabling the table.",
+    "fee": "Setup fee",
+    "units": "Minimum / increment (s)",
     "title": "Rate tables",
     "create": "New rate table",
     "edit": "Edit rate table",

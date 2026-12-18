@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'invalid_csv' => 'Check currency, prefix and fields on line :line.',
+    'csv_draft' => 'Select a disabled empty table in the same currency.',
     'scheduled_tariff' => 'A table with scheduled rates must retain its currency and history.',
     'tenant_required' => 'Select an active organization to manage billing accounts.',
     'rate_unavailable' => 'Choose an enabled rate table in the account currency.',

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\RateTable;
+use App\Services\Billing\RateCsv;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,21 +33,44 @@ class RateTableController extends Controller
         abort_unless($request->user()->isPlatformAdministrator(), 403);
         $validated = $request->validate([
             'name'        => ['required', 'string', 'max:255'],
-            'currency'    => ['required', 'string', 'size:3'],
+            'currency'    => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
             'description' => ['nullable', 'string'],
         ]);
 
+        $validated['enabled'] = $request->boolean('enabled', true);
         RateTable::create($validated);
 
         return redirect()->route('billing.rates.index')
                          ->with('success', __('messages.rate_table_created'));
     }
 
-    public function show(RateTable $rate): Response
+    public function show(Request $request, RateTable $rate): Response
     {
         $rate->load('rates');
 
-        return Inertia::render('Billing/Rates/Show', ['table' => $rate]);
+        return Inertia::render('Billing/Rates/Show', [
+            'table' => $rate, 'can_manage' => $request->user()->isPlatformAdministrator(),
+        ]);
+    }
+
+    public function import(Request $request, RateTable $rate, RateCsv $csv): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
+        $request->validate(['csv' => ['required', 'file', 'max:6144']]);
+        $csv->import($rate, $request->file('csv'), $request->user()->id);
+
+        return redirect()->route('billing.rates.show', $rate);
+    }
+
+    public function export(Request $request, RateTable $rate, RateCsv $csv): \Illuminate\Http\Response
+    {
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
+
+        return response($csv->export($rate), 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
+            'Content-Disposition' => 'attachment; filename="rates-'.$rate->id.'.csv"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function edit(Request $request, RateTable $rate): Response
@@ -61,7 +85,7 @@ class RateTableController extends Controller
         abort_unless($request->user()->isPlatformAdministrator(), 403);
         $data = $request->validate([
             'name'        => ['required', 'string', 'max:255'],
-            'currency'    => ['required', 'string', 'size:3'],
+            'currency'    => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
             'description' => ['nullable', 'string'],
             'enabled'     => ['boolean'],
         ]);
