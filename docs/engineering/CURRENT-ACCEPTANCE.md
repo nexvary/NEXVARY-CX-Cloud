@@ -2,6 +2,25 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Update 16.3
+
+[Signed Development receipts and upgrade checks](PUBLIC-QUALIFICATION-LEDGER.md#update-163). Cumulative engineering coverage adds only the scoped checks below to 16.2. Each ID counts once. These percentages do not measure field readiness.
+
+| Module | Verified floor | Added IDs | Scope |
+| --- | --- | --- | --- |
+| Queues | 38/42 (90.48%) | Q10–11, Q16–17, Q22 | Configured maximum wait, actual music at the caller, timeout and capacity routing, agent failure before answer and recovery. |
+| Recording | 20/36 (55.56%) | R26–27, R34 | Authenticated media, actor audit for streaming, download and deletion, revocation during purge, scoped Android attachment and WAV export. |
+| Voicemail | 17/35 (48.57%) | V23, V33 | CI verified opt-in localized new-message email once across two dispatches, including rejection after owner/address changes. Android saves WAV via a selected document provider. Confirmed deletion and foreign mailbox denial remain covered. |
+| Fax | 19/39 (48.72%) | F27–31, F34, F38 | Android inbox and receipt, outgoing jobs, processing, scheduled and failed views, PDF export and confirmed internal retry. Unknown results have no retry control. |
+
+**Queue lab.** Isolated FreeSWITCH 1.10.11 on loopback. The 2/5/10 agent renderer checks covered 73 s wait, a named stream and fallback on traversal. With five agents logged out and no music override, a PCMU member heard the default stream. Two 4,000-sample windows of the caller recording at 3 and 5 s matched the 8 kHz Leyenda source at offsets 248080 and 264080 with normalized correlations 0.999885 and 0.999896. With one waiting slot, the second caller bridged locally on FULL and the first on NO_AGENT_TIMEOUT. With the no-agent timer off, the 12 s limit bridged on TIMEOUT in 12.66 s including setup. The dialplan rejected unrelated causes and second hops.
+
+With two agents, drop the first ringing SIP leg with NORMAL_TEMPORARY_FAILURE and make the alternate available. The same member UUID bridged to the alternate. The recovered agent received the next call. Both trials matched the agent and stable peer, four loopback SIP channels during each bridge and zero after hangup. Lab contacts were restored from XML and checked. This covers pre-answer loss. Q23 remains open for mid-call loss and crash recovery. Q4, Q6 and Q15 remain open for mixed membership, complete pause states and caller-initiated callback.
+
+**Access and export.** Nine local Pest cases had 228 assertions. A supplemental 16-assertion PostgreSQL probe using the RecordingRetentionTest fixture rejected anonymous links (401), staff (403) and foreign owners (404), recorded exactly one stream and one download for the owner, then verified the deletion actor, immediate denial while pending and denial after purge. Deletion completes asynchronously. CI exercised the repository suites. The Android tests used synthetic services and a local content provider. They checked byte equality, MIME rejection, malformed or truncated WAV headers and the retry confirmation gate. Server time separates future jobs from due work at the same filter boundary. No system picker, carrier fax or physical device is implied.
+
+**Remaining work.** Retain the 16.1 recording recovery instructions. Active capture remains plaintext. Complete route and extension policies, consent, pause and transfer, hard quotas, shared mailbox PINs and greetings, background push after restart, fax archive retention, T.38 and provider receipts. Physical pairing and Telnyx/Vodafone privacy delivery require separate field authorization. Never retry a rejected private call with a visible number.
+
 ## Update 16.2
 
 [Qualification and release receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-162). These cumulative engineering floors count the prior checkpoint plus the scoped evidence below. They do not establish carrier, load or physical-device acceptance.
