@@ -27,13 +27,16 @@ class FaxDocumentTest {
             page.recycle()
         } finally { source.delete() }
         val bytes = ByteArrayOutputStream()
-        PdfDocument().use { pdf ->
+        val pdf = PdfDocument()
+        try {
             for (i in 1..2) {
                 val page = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, i).create())
                 page.canvas.drawColor(if (i == 1) Color.WHITE else Color.BLACK)
                 pdf.finishPage(page)
             }
             pdf.writeTo(bytes)
+        } finally {
+            pdf.close()
         }
         val imported = boundedPdf(bytes.toByteArray().inputStream(), bytes.size())
         val (second, count) = renderFax(cache, imported, 1)
