@@ -234,6 +234,12 @@ class FreeSwitchCdrController extends Controller
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
                 }
             });
+        } elseif (isset($record['queue_id']) && (string) $vars->cc_exit_key === '9') {
+            DB::transaction(function () use ($tenant, $vars, $record) {
+                if (DB::table('call_records')->insertOrIgnore($record) === 1) {
+                    \App\Services\PBX\QueueReport::requestCallback($tenant, $vars, $record);
+                }
+            });
         } else {
             DB::table('call_records')->insertOrIgnore($record);
         }

@@ -290,3 +290,39 @@ it('records authenticated delivery outcomes and attributes a plain gateway call 
         ->and((int) $record->caller_leg_media_packets)->toBe(351)
         ->and((float) $record->caller_leg_mos)->toBe(4.21);
 });
+
+it('accepts one visible key nine request on a signed inbound member CDR and never redials', function () {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $tenant = Tenant::factory()->create();
+    $domain = Domain::create(['tenant_id' => $tenant->id, 'name' => 'callback.pbx.test', 'type' => 'sip', 'enabled' => true]);
+    $prompt = (string) Str::uuid();
+    $queue = \App\Models\CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Callback', 'enabled' => true,
+        'strategy' => 'managed-round-robin', 'welcome_sound' => $prompt, 'extension' => '7801']);
+    $tenant->update(['settings' => ['queue_callback_prompts' => [$queue->id => $prompt]]]);
+    $post = function ($uuid, $extra = '', $key = '9') use ($queue, $domain, $prompt) {
+        $xml = <<<XML
+        <cdr><variables><uuid>{$uuid}</uuid><direction>inbound</direction><domain_name>{$domain->name}</domain_name>
+        <start_epoch>1795944952</start_epoch><end_epoch>1795944959</end_epoch><duration>7</duration><billsec>0</billsec>
+        <caller_id_number>12025550111</caller_id_number><destination_number>7801</destination_number>
+        <nexvary_inbound_did>7000</nexvary_inbound_did><cc_side>member</cc_side>
+        <cc_queue>nexvary-q-{$queue->id}@{$domain->name}</cc_queue><cc_queue_joined_epoch>1795944953</cc_queue_joined_epoch>
+        <cc_cancel_reason>EXIT_WITH_KEY</cc_cancel_reason><cc_exit_key>{$key}</cc_exit_key>
+        <nexvary_callback_prompt>{$prompt}</nexvary_callback_prompt>{$extra}</variables></cdr>
+        XML;
+        cdrPost($xml, 'Basic '.base64_encode('nexvary:local-test-cdr'))->assertOk();
+    };
+    $post(Str::uuid(), '<privacy_hide_number>true</privacy_hide_number>');
+    $post(Str::uuid(), '<cc_agent_bridged>true</cc_agent_bridged>');
+    $post(Str::uuid(), '', '8');
+    $this->assertDatabaseCount('queue_callbacks', 0);
+    $id = Str::uuid();
+    $post($id);
+    $post(Str::uuid());
+    $this->assertDatabaseCount('queue_callbacks', 1);
+    $this->assertDatabaseHas('queue_callbacks', ['tenant_id' => $tenant->id, 'queue_id' => $queue->id, 'destination' => '12025550111']);
+    \Illuminate\Support\Facades\DB::table('queue_callbacks')->update(['completed_at' => now()]);
+    $post($id);
+    $tenant->update(['settings' => []]);
+    $post(Str::uuid());
+    $this->assertDatabaseCount('queue_callbacks', 1);
+});

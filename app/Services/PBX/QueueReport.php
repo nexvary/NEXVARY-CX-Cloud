@@ -56,6 +56,34 @@ final class QueueReport
         ];
     }
 
+    /** Called only for a newly inserted authenticated CDR, in the same transaction. */
+    public static function requestCallback(Tenant $tenant, \SimpleXMLElement $vars, array $record): void
+    {
+        if (($record['queue_result'] ?? null) !== 'abandoned' || $record['phone_private']
+            || $record['direction'] !== 'inbound' || (string) $vars->cc_cancel_reason !== 'EXIT_WITH_KEY'
+            || (string) $vars->cc_exit_key !== '9' || (string) $vars->cc_agent_bridged === 'true'
+            || !preg_match('/^\+?[0-9]{1,20}$/D', rawurldecode((string) $vars->nexvary_inbound_did))
+            || !preg_match('/^\+?[0-9]{7,15}$/D', $record['caller_id_number'])
+            || $record['caller_id_number'] !== rawurldecode((string) $vars->caller_id_number)) {
+            return;
+        }
+
+        $queue = CallQueue::forTenant($tenant->id)->lockForUpdate()->find($record['queue_id']);
+        if (!$queue?->enabled || !$queue->acceptsCallbackKey($tenant->fresh())
+            || (string) $vars->nexvary_callback_prompt !== $queue->welcome_sound) {
+            return;
+        }
+        $destination = $record['caller_id_number'];
+        if (DB::table('queue_callbacks')->where('tenant_id', $tenant->id)->where('queue_id', $queue->id)
+            ->where('destination', $destination)->whereNull('completed_at')->exists()) {
+            return;
+        }
+        DB::table('queue_callbacks')->insertOrIgnore([
+            'id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
+            'queue_id' => $queue->id, 'destination' => $destination, 'due_at' => now()->addMinute(),
+        ]);
+    }
+
     public static function talk(CallQueue $queue): array
     {
         $calls = DB::table('call_records')->where('call_records.tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)

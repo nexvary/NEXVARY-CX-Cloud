@@ -25,4 +25,5 @@
     <string name="vm_all">كل الرسائل</string>
     <string name="fax_reviewed">تمت مراجعة %1$d من %2$d صفحة</string>
     <string name="fax_confirm_page">تأكيد مراجعة الصفحة</string>
+    <string name="fax_confirmed_at">أكد المقسم نقل %2$d صفحات · %1$s</string>
 </resources>

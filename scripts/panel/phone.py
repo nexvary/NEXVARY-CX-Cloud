@@ -33,6 +33,7 @@ sequence = {
     '5ff84c8732b20c3f276549b11894d2800f8250b9': 18,
     '45ae1028a0de9f0b416a55a5d7ec2e1030b03e93': 19,
     '1fe815c9d093be730f9ccfcd4ae8890967e5acca': 20,
+    'bcfccb4df5b82aed958a974a881816fd95054635': 21,
 }[source]
 target = (panel / 'target').read_text().strip()
 assert (panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} ')
@@ -78,7 +79,7 @@ try:
     refresh(fixture['tenant'])
     api('directory', expected=401)
     a, b = [api('login', body={'number': n, 'password': fixture[n]}) for n in ('109', '110')]
-    if sequence in (13, 14, 15, 16, 17, 18, 19, 20):
+    if sequence in (13, 14, 15, 16, 17, 18, 19, 20, 21):
         for session in (a, b):
             log = api('calls', session['token'])
             assert isinstance(log['calls'], list) and not log['more']

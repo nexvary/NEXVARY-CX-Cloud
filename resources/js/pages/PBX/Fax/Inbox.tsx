@@ -6,7 +6,8 @@ import { FaxPagination, type FaxInbox, type FaxPage } from './Index';
 
 type Receipt = { id: string; received: boolean; pages: number; finished_at: string };
 
-export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotices }: {
+export default function FaxInboxPage({ filters, inbox, receipts, pdfAvailable, emailNotices }: {
+  filters?: { reference?: string; result?: string; from?: string; to?: string };
   inbox: FaxInbox;
   receipts: FaxPage<Receipt>;
   pdfAvailable: boolean;
@@ -53,10 +54,29 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotic
             {t(emailNotices.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}
           </button>
         </section>}
+        <form method="get" action={`/pbx/fax/${inbox.id}`} className="nx-card grid gap-3 p-4 sm:grid-cols-2">
+          <label>{i18n.language.startsWith('ar') ? 'مرجع الاستلام' : 'Receipt reference'}
+            <input dir="ltr" name="reference" className="nx-input" defaultValue={filters?.reference ?? ''} />
+          </label>
+          <label>{i18n.language.startsWith('ar') ? 'النتيجة' : 'Result'}
+            <select name="result" defaultValue={filters?.result ?? ''} className="nx-input">
+              <option value="">{i18n.language.startsWith('ar') ? 'الكل' : 'All'}</option>
+              <option value="received">{t('fax.received')}</option>
+              <option value="failed">{t('fax.failed')}</option>
+            </select>
+          </label>
+          {(['from', 'to'] as const).map((field, i) => <label key={field}>
+            {(i18n.language.startsWith('ar') ? ['من', 'إلى'] : ['From', 'To'])[i]} (UTC)
+            <input className="nx-input" type="date" name={field} defaultValue={filters?.[field] ?? ''} />
+          </label>)}
+          <button className="nx-btn-secondary" type="submit">{i18n.language.startsWith('ar') ? 'بحث الأرشيف' : 'Search archive'}</button>
+          <Link href={`/pbx/fax/${inbox.id}`} className="nx-btn-secondary">{i18n.language.startsWith('ar') ? 'مسح' : 'Clear'}</Link>
+        </form>
         {receipts.data.length === 0 && <p className="nx-card p-4">{t('fax.no_receipts')}</p>}
         <ul className="space-y-3">
           {receipts.data.map(receipt => <li key={receipt.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
+              <p className="break-all text-xs"><bdi>{receipt.id}</bdi></p>
               <time dateTime={receipt.finished_at}>{date.format(new Date(receipt.finished_at))}</time>
               <p className="text-sm text-nx-secondary">
                 {t(receipt.received ? 'fax.received' : 'fax.failed')}{receipt.received && ` · ${t('fax.page_count', { count: receipt.pages })}`}

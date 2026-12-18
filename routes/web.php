@@ -252,6 +252,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::post('/voicemail/{box}/pin', [VoicemailController::class, 'rotatePin'])->whereUuid('box')
+            ->middleware('throttle:3,5,pbx-voicemail-pin:')->name('voicemail.pin');
         Route::patch('/voicemail/{box}/policy', [VoicemailController::class, 'policy'])->whereUuid('box')
             ->middleware('throttle:6,1,pbx-voicemail-policy:')->name('voicemail.policy');
         Route::patch('/voicemail/{box}/email', [VoicemailController::class, 'email'])->whereUuid('box')

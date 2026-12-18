@@ -108,7 +108,7 @@ function RecordingConsent({ options }: { options: ConsentOptions }) {
       )}
       {policy.data.extension_id && <label className="flex gap-2">
         <input type="checkbox" checked={policy.data.manual} onChange={e => policy.setData('manual', e.target.checked)} />
-        {i18n.language.startsWith('ar') ? 'بدء يدوي من الامتداد بعد موافقة الطرفين بالضغط على ‎*8 أثناء المكالمة' : 'Manual start after both parties agree. Press *8 on the extension during the call.'}
+        {i18n.language.startsWith('ar') ? 'بدء يدوي من الامتداد بعد موافقة الطرفين بالضغط على ‎*8 أثناء المكالمة. لإخفاء الصوت اضغط ‎*6 ولإعادته ‎*7. تبقى فترة الإخفاء صامتة في الملف.' : 'Manual start after both parties agree. On the extension press *8 to start, *6 to mask both sides with silence and *7 to resume.'}
       </label>}
       {(policy.errors.notice || policy.errors.extension_id) && <p role="alert" className="nx-error">{policy.errors.notice ?? policy.errors.extension_id}</p>}
       {options.extension_id && <p role="status" className="text-sm text-nx-muted">

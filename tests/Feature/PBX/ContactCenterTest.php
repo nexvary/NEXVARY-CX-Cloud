@@ -137,3 +137,18 @@ it('limits overflow to enabled tenant destinations and stops a second hop', func
     $this->queue->fill(['overflow_type' => 'ivr', 'overflow_id' => $menu->id]);
     expect($render())->toContain($menu->id.' XML '.$this->tenant->sipDomain());
 });
+
+it('binds the callback key to a tenant welcome clip without replacing other settings', function () {
+    $this->tenant->update(['settings' => ['keep' => 'yes']]);
+    $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->twice();
+    $url = route('pbx.queues.update', $this->queue);
+    $fields = $this->queue->only(['name', 'extension', 'strategy', 'timeout', 'enabled']);
+    $this->patchJson($url, $fields + ['callback_key' => true])->assertUnprocessable()->assertJsonValidationErrors('callback_key');
+    $prompt = \App\Models\PbxAnnouncement::create(['tenant_id' => $this->tenant->id, 'name' => 'Key nine',
+        'duration_ms' => 1000, 'sha256' => hash('sha256', 'synthetic'), 'enabled' => true]);
+    $this->patch($url, $fields + ['callback_key' => true, 'welcome_sound' => $prompt->id])->assertRedirect();
+    expect($this->queue->fresh()->acceptsCallbackKey($this->tenant->fresh()))->toBeTrue();
+    $this->patch($url, $fields + ['callback_key' => false])->assertRedirect();
+    expect($this->queue->fresh()->acceptsCallbackKey($this->tenant->fresh()))->toBeFalse()
+        ->and($this->tenant->fresh()->settings['keep'])->toBe('yes');
+});

@@ -25,4 +25,5 @@
     <string name="vm_all">All messages</string>
     <string name="fax_reviewed">Reviewed %1$d of %2$d pages</string>
     <string name="fax_confirm_page">Confirm this page</string>
+    <string name="fax_confirmed_at">Switch confirmed %2$d pages · %1$s</string>
 </resources>

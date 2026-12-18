@@ -17,6 +17,7 @@ type Job = {
   state: 'queued' | 'dispatching' | 'submitted' | 'delivered' | 'failed' | 'uncertain';
   created_at: string;
   available_at: string | null;
+  confirmed_at?: string | null;
   finished_at: string | null;
 };
 
@@ -277,6 +278,13 @@ export default function FaxOutbox({ drafts = [], jobs, extensions, available, ex
                 <span> · {t('fax.page_count', {count: job.pages})}</span>
               </p>
             </div>
+            {job.state === 'delivered' && job.confirmed_at && <details className="nx-card p-3">
+              <summary>{ar ? 'تأكيد تسليم الفاكس' : 'Fax delivery confirmation'}</summary>
+              <p className="break-all"><bdi>{job.id}</bdi></p>
+              {job.destination && <p dir="ltr">{job.destination}</p>}
+              <p>{t('fax.page_count', { count: job.pages })} · <time dateTime={job.confirmed_at}>{date.format(new Date(job.confirmed_at))}</time></p>
+              <p>{ar ? 'أكد المقسم اكتمال نقل الصفحات. لا يثبت ذلك قراءة المستند.' : 'The switch confirmed all pages. This does not prove the document was read.'}</p>
+            </details>}
             {!!job.attempts?.length && <details className="text-sm">
               <summary>{ar ? 'محاولات الإرسال' : 'Transmission attempts'} ({job.attempts.length})</summary>
               {job.attempts.map((attempt, i) => <p key={i}>{date.format(new Date(attempt.started_at))} ·

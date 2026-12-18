@@ -633,3 +633,35 @@ it('provisions an eight digit private mailbox PIN only on creation', function ()
     $xml = $this->configWriter->snapshotExtensionConfig($extension, $this->domain);
     expect(str_contains($xml, 'name="vm-password" value="'.$pin.'"'))->toBeTrue();
 });
+
+it('rotates only the owned native mailbox after step-up and restores XML on failure', function (bool $reload) {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true, 'nexvary.freeswitch.fusionpbx' => false]);
+    $otp = new \PragmaRX\Google2FA\Google2FA();
+    $secret = $otp->generateSecretKey();
+    $this->admin->forceFill(['password' => bcrypt('synthetic-password'), 'mfa_enabled' => true,
+        'mfa_secret' => \Illuminate\Support\Facades\Crypt::encryptString($secret)])->save();
+    $ext = $this->extension;
+    $ext->update(['voicemail_enabled' => true, 'voicemail_pin' => 1234]);
+    $this->configWriter->writeExtensionConfig($ext, 'synthetic-old-password', $this->domain);
+    $before = $this->configWriter->snapshotExtensionConfig($ext, $this->domain);
+    $url = route('pbx.voicemail.pin', $ext->id);
+    $auth = ['current_password' => 'synthetic-password', 'code' => $otp->getCurrentOtp($secret)];
+    $this->actingAs($this->admin)->postJson($url, $auth)->assertForbidden();
+    $ext->update(['user_id' => $this->admin->id]);
+    $this->postJson($url, ['code' => 'bad'] + $auth)->assertUnprocessable();
+    $this->fs->shouldReceive('reloadDialplan')->andReturn($reload, true);
+    $result = $this->postJson($url, $auth);
+    $after = $this->configWriter->snapshotExtensionConfig($ext, $this->domain);
+    if ($reload) {
+        $result->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $pin = $result->json('pin');
+        expect($pin)->toMatch('/^[1-9][0-9]{7}$/D')->toBe((string) $ext->fresh()->voicemail_pin);
+        expect(str_contains($after, 'name="vm-password" value="'.$pin.'"'))->toBeTrue();
+    } else {
+        $result->assertStatus(503)->assertJsonMissingPath('pin');
+        expect((int) $ext->fresh()->voicemail_pin)->toBe(1234);
+        expect($after === $before)->toBeTrue();
+    }
+    expect(str_contains($after, 'name="password" value="synthetic-old-password"'))->toBeTrue();
+    expect($ext->fresh()->sip_password === $ext->sip_password)->toBeTrue();
+})->with([true, false]);

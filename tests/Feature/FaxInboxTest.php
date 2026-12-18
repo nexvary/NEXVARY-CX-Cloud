@@ -75,6 +75,12 @@ it('stores one signed result, links only the scoped native artifact and audits d
     $this->actingAs($this->actor)->get($page)->assertInertia(fn ($view) => $view
         ->component('PBX/Fax/Inbox')->where('receipts.data.0.received', true)
         ->where('receipts.data.0.pages', 2)->missing('receipts.data.0.call_uuid'));
+    $day = $receipt->finished_at->utc()->toDateString();
+    $this->get($page."?reference={$receipt->id}&result=received&from=$day&to=$day")
+        ->assertInertia(fn ($view) => $view->has('receipts.data', 1)->where('receipts.data.0.id', $receipt->id));
+    $this->get($page.'?result=failed')->assertInertia(fn ($view) => $view->has('receipts.data', 0));
+    $this->getJson($page.'?from=2026-01-02&to=2026-01-01&reference=bad')->assertUnprocessable()
+        ->assertJsonValidationErrors(['reference', 'to']);
     $this->get($download)->assertNotFound();
     $this->get(route('pbx.fax.show', $second->id))->assertInertia(fn ($view) => $view->has('receipts.data', 0));
     $this->get(route('pbx.fax.download', [$second->id, $receipt->id]))->assertNotFound();

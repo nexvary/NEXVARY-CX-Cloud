@@ -254,6 +254,19 @@ class FusionPbxConfigService
         }
     }
 
+    public function replaceMailboxPin(Extension $extension, string $domain, int $pin): void
+    {
+        PbxMode::requireLocalManagement();
+        $xml = $this->snapshotExtensionConfig($extension, $domain);
+        abort_unless($xml !== null && $this->ownsExtensionConfig($extension, $domain, $xml), 409);
+        $document = new DOMDocument();
+        abort_unless($document->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING), 409);
+        $params = (new DOMXPath($document))->query('/include/user/params/param[@name="vm-password"]');
+        abort_unless($params->length === 1 && $params->item(0)->getAttribute('value') === (string) $extension->voicemail_pin, 409);
+        $params->item(0)->setAttribute('value', (string) $pin);
+        $this->replaceProtectedConfigFile($this->extensionPath($extension, $domain), $document->saveXML());
+    }
+
     public function updateExtensionVariables(Extension $extension, array $variables, string $domain): void
     {
         PbxMode::requireLocalManagement();

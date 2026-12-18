@@ -30,6 +30,12 @@ class CallQueue extends Model
         return isset(self::MANAGED[$this->strategy]);
     }
 
+    public function acceptsCallbackKey(Tenant $tenant): bool
+    {
+        return $this->tenant_id === $tenant->id && $this->usesManagedAgents() && $this->welcome_sound
+            && ($tenant->settings['queue_callback_prompts'][$this->id] ?? null) === $this->welcome_sound;
+    }
+
     protected $fillable = [
         'record_notice', 'sla_seconds', 'estimate_seconds', 'estimate_prompt', 'overflow_type', 'overflow_id',
         'no_agent_seconds', 'welcome_sound', 'announcement_sound', 'position_sound',

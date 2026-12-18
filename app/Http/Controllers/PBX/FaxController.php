@@ -62,13 +62,24 @@ class FaxController extends Controller
     {
         $tenant = $this->tenant($request);
         $selected = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox, ['id', 'name', 't38_enabled', 'tenant_id', 'enabled']);
+        $filters = $request->validate([
+            'reference' => ['nullable', 'uuid'],
+            'result' => ['nullable', 'in:received,failed'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
+        ]);
         $receipts = PbxFaxReceipt::forTenant($tenant->id)->where('inbox_id', $selected->id)
-            ->orderByDesc('finished_at')->orderByDesc('id')->paginate(30, ['id', 'received', 'pages', 'finished_at']);
+            ->when($filters['reference'] ?? null, fn ($q, $id) => $q->whereKey($id))
+            ->when($filters['result'] ?? null, fn ($q, $result) => $q->where('received', $result === 'received'))
+            ->when($filters['from'] ?? null, fn ($q, $day) => $q->where('finished_at', '>=', \Illuminate\Support\Carbon::parse($day, 'UTC')))
+            ->when($filters['to'] ?? null, fn ($q, $day) => $q->where('finished_at', '<', \Illuminate\Support\Carbon::parse($day, 'UTC')->addDay()))
+            ->orderByDesc('finished_at')->orderByDesc('id')->paginate(30, ['id', 'received', 'pages', 'finished_at'])->appends($filters);
 
         $eligible = $email->eligible($tenant, $selected, $request->user());
         $enabled = $eligible && $email->enabled($selected, $request->user());
 
         return Inertia::render('PBX/Fax/Inbox', [
+            'filters' => $filters,
             'inbox' => $selected->only(['id', 'name', 't38_enabled']), 'receipts' => $receipts, 'pdfAvailable' => $pdf->available(),
             'emailNotices' => $eligible && ($enabled || $email->available()) ? [
                 'enabled' => $enabled, 'attached' => $enabled && $email->attaches($selected, $request->user()),

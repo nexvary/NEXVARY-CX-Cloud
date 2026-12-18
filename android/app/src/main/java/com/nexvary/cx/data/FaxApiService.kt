@@ -20,6 +20,7 @@ import retrofit2.http.*
     val id: String, val destination: String?, val pages: Int, val state: String, val retryable: Boolean,
     @SerialName("created_at") val created: String, @SerialName("available_at") val scheduled: String?, val attempts: List<FaxAttempt> = emptyList(),
     val delayed: Boolean = false,
+    @SerialName("confirmed_at") val confirmedAt: String? = null,
 )
 @Serializable data class FaxPage<T>(val data: List<T>, @SerialName("last_page") val last: Int)
 @Serializable data class FaxOutbox(val jobs: FaxPage<FaxJob>, val lines: List<FaxLine>)

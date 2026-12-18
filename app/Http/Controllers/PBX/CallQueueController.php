@@ -91,6 +91,24 @@ class CallQueueController extends Controller
         return response()->json($data)->header('Cache-Control', 'private, no-store');
     }
 
+    private function callbackKey(CallQueue $queue, bool $enabled): void
+    {
+        if ($enabled && (!$queue->usesManagedAgents() || !$queue->welcome_sound)) {
+            throw ValidationException::withMessages(['callback_key' => __('validation.required', ['attribute' => 'welcome_sound'])]);
+        }
+        $tenant = \App\Models\Tenant::whereKey($queue->tenant_id)->lockForUpdate()->firstOrFail();
+        $settings = $tenant->settings ?? [];
+        if ($enabled) {
+            $settings['queue_callback_prompts'][$queue->id] = $queue->welcome_sound;
+        } elseif (isset($settings['queue_callback_prompts'][$queue->id])) {
+            unset($settings['queue_callback_prompts'][$queue->id]);
+        } else {
+            return;
+        }
+        $tenant->settings = $settings;
+        $tenant->saveOrFail();
+    }
+
     private function pending(CallQueue $queue): \Illuminate\Database\Query\Builder
     {
         return DB::table('queue_callbacks')->where('tenant_id', $queue->tenant_id)
@@ -173,8 +191,11 @@ class CallQueueController extends Controller
         $tenantId = $this->tenantId($request);
         $validated = $this->validateQueue($request, $tenantId);
         DB::transaction(function () use ($tenantId, $validated) {
-            $queue = CallQueue::create(['tenant_id' => $tenantId] + Arr::except($validated, ['agent_ids', 'tiers']))->refresh();
+            $queue = CallQueue::create(['tenant_id' => $tenantId] + Arr::except($validated, ['agent_ids', 'tiers', 'callback_key']))->refresh();
             $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? [], $validated['tiers'] ?? []);
+            if (isset($validated['callback_key']) || $queue->wasChanged(['welcome_sound', 'strategy'])) {
+                $this->callbackKey($queue, $validated['callback_key'] ?? false);
+            }
             $this->provisioning->provision($queue);
         });
 
@@ -198,6 +219,7 @@ class CallQueueController extends Controller
 
         return Inertia::render('PBX/Queues/Form', [
             'queue' => $queue,
+            'callbackKey' => $queue?->acceptsCallbackKey(\App\Models\Tenant::findOrFail($tenantId)) ?? false,
             'readonly' => $readonly,
             'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled', 'skill_level']),
             'tiers' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
@@ -228,9 +250,12 @@ class CallQueueController extends Controller
                 || !($validated['enabled'] ?? true)) {
                 $this->protectRoutes($queue);
             }
-            $queue->update(Arr::except($validated, ['agent_ids', 'tiers']));
+            $queue->update(Arr::except($validated, ['agent_ids', 'tiers', 'callback_key']));
             if (isset($validated['agent_ids']) || isset($validated['tiers'])) {
                 $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? null, $validated['tiers'] ?? []);
+            }
+            if (isset($validated['callback_key']) || $queue->wasChanged(['welcome_sound', 'strategy'])) {
+                $this->callbackKey($queue, $validated['callback_key'] ?? false);
             }
             $this->provisioning->provision($queue, $wasManaged);
         });
@@ -256,6 +281,7 @@ class CallQueueController extends Controller
             $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
             $this->protectRoutes($queue);
             abort_if($this->pending($queue)->exists(), 409, 'Pending callbacks');
+            $this->callbackKey($queue, false);
             $this->provisioning->deprovision($queue);
             $queue->delete();
         });
@@ -359,6 +385,7 @@ class CallQueueController extends Controller
                 Rule::exists($request->input('overflow_type') === 'ivr' ? 'ivr_menus' : 'call_queues', 'id')
                     ->where('tenant_id', $tenantId)->where('enabled', true)],
             'max_waiters' => ['integer', 'between:0,1000'],
+            'callback_key' => ['sometimes', 'boolean'],
             'welcome_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
             'announcement_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
             'position_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],

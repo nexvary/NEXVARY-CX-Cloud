@@ -1,7 +1,7 @@
 #!/bin/bash
 # Materialize the published app only in the disposable runner. No production key enters the VM.
 set -euo pipefail
-[[ $GITHUB_ACTIONS == true && ( $PANEL_SOURCE == 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7 || $PANEL_SOURCE == 64ac074c291dcb09fb4428586deef76777258f90 || $PANEL_SOURCE == 4305eace44272e1d033269950646edaa72a7fd45 || $PANEL_SOURCE == 5b641bced8551da07bb76abcb4d1468a9de0adbc || $PANEL_SOURCE == 5ff84c8732b20c3f276549b11894d2800f8250b9 || $PANEL_SOURCE == 45ae1028a0de9f0b416a55a5d7ec2e1030b03e93 || $PANEL_SOURCE == 1fe815c9d093be730f9ccfcd4ae8890967e5acca ) ]]
+[[ $GITHUB_ACTIONS == true && ( $PANEL_SOURCE == 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7 || $PANEL_SOURCE == 64ac074c291dcb09fb4428586deef76777258f90 || $PANEL_SOURCE == 4305eace44272e1d033269950646edaa72a7fd45 || $PANEL_SOURCE == 5b641bced8551da07bb76abcb4d1468a9de0adbc || $PANEL_SOURCE == 5ff84c8732b20c3f276549b11894d2800f8250b9 || $PANEL_SOURCE == 45ae1028a0de9f0b416a55a5d7ec2e1030b03e93 || $PANEL_SOURCE == 1fe815c9d093be730f9ccfcd4ae8890967e5acca || $PANEL_SOURCE == bcfccb4df5b82aed958a974a881816fd95054635 ) ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
@@ -18,7 +18,12 @@ echo "$pin  publisher.der" | sha256sum --check --strict
 tag=cx-native-engineering-3aa0c32
 previous=027243f788ff4429e94caa660e43389b12158748
 counter=14
-if [[ $PANEL_SOURCE == 1fe815c9d093be730f9ccfcd4ae8890967e5acca ]]; then
+if [[ $PANEL_SOURCE == bcfccb4df5b82aed958a974a881816fd95054635 ]]; then
+  tag=cx-native-engineering-bcfccb4
+  previous=1fe815c9d093be730f9ccfcd4ae8890967e5acca
+  counter=21
+  digest=1c9faca2ce66f0e2c85309c323cf489483789e0d7ecf427babc80037ceb72422
+elif [[ $PANEL_SOURCE == 1fe815c9d093be730f9ccfcd4ae8890967e5acca ]]; then
   tag=cx-native-engineering-1fe815c
   previous=45ae1028a0de9f0b416a55a5d7ec2e1030b03e93
   counter=20

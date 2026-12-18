@@ -59,12 +59,37 @@ class VoicemailController extends Controller
             $data['prompts'] = \App\Models\PbxAnnouncement::forTenant($tenant->id)->where('enabled', true)->get(['id', 'name']);
             $email = app(VoicemailEmail::class);
             $owner = $request->user();
+            $data['canRotatePin'] = $this->canRotatePin($request, $extension);
             $enabled = $email->enabled($tenant, $extension, $owner);
             $data['emailNotifications'] = $enabled || ($email->available() && $email->eligible($tenant, $extension, $owner))
                 ? ['enabled' => $enabled, 'attached' => $enabled && $email->attaches($tenant, $extension, $owner)] : null;
         }
 
         return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', $data);
+    }
+
+    private function canRotatePin(Request $request, Extension $box): bool
+    {
+        $user = $request->user();
+
+        return $user->tenant_id === $box->tenant_id && $box->user_id === $user->id
+            && $user->mfa_enabled && $box->enabled && !\App\Services\PBX\PbxMode::fusionPbx()
+            && config('nexvary.freeswitch.manage_tenant_xml');
+    }
+
+    public function rotatePin(Request $request, string $box, \App\Services\PBX\ExtensionService $extensions): JsonResponse
+    {
+        abort_unless($request->isJson() && $request->expectsJson(), 415);
+        $extension = $this->extension($this->tenant($request), $box);
+        abort_unless($this->canRotatePin($request, $extension), 403);
+        $data = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'code' => ['required', 'string', 'regex:/^[0-9]{6}$/D'],
+        ]);
+        abort_unless(\App\Services\AccountFactor::verify($request->user(), $data['code']), 403);
+        $pin = $extensions->rotateMailboxPin($extension, $request->user()->id);
+
+        return response()->json(['pin' => $pin])->header('Cache-Control', 'private, no-store');
     }
 
     public function policy(Request $request, string $box, \App\Services\PBX\FusionPbxConfigService $config): RedirectResponse

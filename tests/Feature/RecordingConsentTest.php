@@ -67,7 +67,8 @@ it('limits recording policy to the tenant and activates only after a successful 
         $this->artisan("nexvary:pbx:apply-recording-consent")->assertSuccessful();
         $manual = File::get($dialplan);
         expect(simplexml_load_string($manual))->not->toBeFalse();
-        expect($manual)->toContain("nexvary_manual_mode=true", "bind_digit_action", "nexvary-recording-queue", "RECORD_STEREO=true");
+        expect($manual)->toContain("nexvary_manual_mode=true", "bind_digit_action", "nexvary-recording-queue", "RECORD_STEREO=true",
+            'application="record_session_mask"', 'application="record_session_unmask"', 'nexvary-recording-mask XML', 'nexvary-recording-unmask XML');
         $this->post($url, ['extension_id' => null])->assertRedirect();
         expect(isset($tenant->fresh()->settings[RecordingConsentService::SETTING]))->toBeFalse()
             ->and(File::exists($dialplan))->toBeFalse()

@@ -89,6 +89,30 @@
     <condition field="${nexvary_manual_mode}" expression="^true$" break="on-false"/>
     <condition field="${nexvary_recording_peer}" expression="^1$">
       <action application="bind_digit_action" data="nexvary_record,~^\*8$,exec:execute_extension,nexvary-recording-manual XML __REALM__,self,self"/>
+      <action application="bind_digit_action" data="nexvary_record,~^\*7$,exec:execute_extension,nexvary-recording-unmask XML __REALM__,self,self"/>
+      <action application="bind_digit_action" data="nexvary_record,~^\*6$,exec:execute_extension,nexvary-recording-mask XML __REALM__,self,self"/>
+    </condition>
+  </extension>
+  <extension name="nexvary-recording-mask">
+    <condition field="destination_number" expression="^nexvary-recording-mask$" break="on-false"/>
+    <condition field="${nexvary_manual_mode}" expression="^true$" break="on-false"/>
+    <condition field="${nexvary_recording_peer}" expression="^1$" break="on-false"/>
+    <condition field="${nexvary_recording_origin}" expression="^[a-f0-9-]{36}$" break="on-false"/>
+    <condition field="${signal_bond}" expression="^${nexvary_recording_origin}$" break="on-false"/>
+    <condition field="${uuid_getvar(${nexvary_recording_origin} domain_name)}" expression="^__REALM_PATTERN__$" break="on-false"/>
+    <condition field="${uuid_getvar(${nexvary_recording_origin} nexvary_recording_started)}" expression="^true$">
+      <action application="record_session_mask" data="__RECORDINGS__/__TENANT__/${nexvary_recording_origin}.wav"/>
+    </condition>
+  </extension>
+  <extension name="nexvary-recording-unmask">
+    <condition field="destination_number" expression="^nexvary-recording-unmask$" break="on-false"/>
+    <condition field="${nexvary_manual_mode}" expression="^true$" break="on-false"/>
+    <condition field="${nexvary_recording_peer}" expression="^1$" break="on-false"/>
+    <condition field="${nexvary_recording_origin}" expression="^[a-f0-9-]{36}$" break="on-false"/>
+    <condition field="${signal_bond}" expression="^${nexvary_recording_origin}$" break="on-false"/>
+    <condition field="${uuid_getvar(${nexvary_recording_origin} domain_name)}" expression="^__REALM_PATTERN__$" break="on-false"/>
+    <condition field="${uuid_getvar(${nexvary_recording_origin} nexvary_recording_started)}" expression="^true$">
+      <action application="record_session_unmask" data="__RECORDINGS__/__TENANT__/${nexvary_recording_origin}.wav"/>
     </condition>
   </extension>
   <extension name="nexvary-recording-manual-bridge">

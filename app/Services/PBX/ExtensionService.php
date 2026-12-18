@@ -95,6 +95,24 @@ class ExtensionService
         }, creatingTenantId: $tenantId);
     }
 
+    public function rotateMailboxPin(Extension $extension, string $owner): string
+    {
+        return $this->mutate($extension, function (Extension $current, Closure $apply) use ($owner) {
+            abort_unless($current->user_id === $owner && $current->enabled && $current->voicemail_enabled
+                && $current->deleted_at === null, 403);
+            do {
+                $pin = random_int(10000000, 99999999);
+            } while ((string) $pin === (string) $current->voicemail_pin);
+            $apply($current, fn (string $domain) => $this->config->replaceMailboxPin($current, $domain, $pin));
+            $current->voicemail_pin = $pin;
+            if (!$current->save()) {
+                throw new RuntimeException('Unable to update mailbox.');
+            }
+
+            return (string) $pin;
+        });
+    }
+
     public function update(Extension $extension, array $data): Extension
     {
         return $this->mutate($extension, function (Extension $current, Closure $apply) use ($data) {

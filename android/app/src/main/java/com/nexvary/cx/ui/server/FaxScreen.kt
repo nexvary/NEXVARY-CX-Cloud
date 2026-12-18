@@ -259,6 +259,10 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                         }) + " · " + stringResource(R.string.fax_pages, job.pages))
                         Text(job.destination ?: job.id)
                         Text(job.scheduled ?: job.created)
+                        if (job.state == "delivered" && job.confirmedAt != null) {
+                            Text(stringResource(R.string.fax_confirmed_at, job.confirmedAt, job.pages))
+                            if (job.destination != null) Text(job.id)
+                        }
                         job.attempts.forEach { attempt ->
                             Text(attempt.started + (attempt.pages?.let { " · " + stringResource(R.string.fax_pages, it) } ?: "") +
                                 (attempt.code?.let { " · T.30 $it" } ?: "") +

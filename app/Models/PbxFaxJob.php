@@ -19,6 +19,19 @@ class PbxFaxJob extends Model
         return $this->hasMany(FaxAttempt::class, 'job_id')->orderByDesc('started_at');
     }
 
+    public function confirmedAt(): ?string
+    {
+        if ($this->state !== 'delivered' || !$this->call_uuid || !$this->finished_at || $this->pages < 1) {
+            return null;
+        }
+        $match = $this->attempts->first(fn ($attempt) => $attempt->tenant_id === $this->tenant_id
+            && $attempt->job_id === $this->id && $attempt->call_uuid === $this->call_uuid
+            && $attempt->state === 'delivered' && (int) $attempt->pages === $this->pages
+            && $attempt->finished_at && ($attempt->result_code === null || (int) $attempt->result_code === 0));
+
+        return $match ? $this->finished_at->toIso8601String() : null;
+    }
+
     protected function casts(): array
     {
         return ['available_at' => 'datetime', 'pages' => 'integer', 'finished_at' => 'datetime'];

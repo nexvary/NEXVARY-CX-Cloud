@@ -1,6 +1,7 @@
 import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import type { Mailbox } from './Index';
@@ -14,7 +15,57 @@ interface Message {
   caller_number: string;
 }
 
-export default function VoicemailMessages({ mailbox, messages, policy, prompts, emailNotifications }: {
+function MailboxPin({ id, ar }: { id: string; ar: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [pin, setPin] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!pin) return;
+    const clear = () => setPin('');
+    const timer = window.setTimeout(clear, 30000);
+    document.addEventListener('visibilitychange', clear);
+    window.addEventListener('pagehide', clear);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', clear);
+      window.removeEventListener('pagehide', clear);
+    };
+  }, [pin]);
+  return <details className="nx-card p-4" onToggle={e => { if (!e.currentTarget.open) setPin(''); }}>
+    <summary>{ar ? 'تغيير رمز البريد الصوتي' : 'Rotate mailbox PIN'}</summary>
+    {pin ? <div className="space-y-2">
+      <p>{ar ? 'احفظ الرمز الآن. سيختفي بعد 30 ثانية.' : 'Save this PIN now. It disappears after 30 seconds.'}</p>
+      <output dir="ltr" className="font-mono text-xl">{pin}</output>
+      <button type="button" className="nx-btn-secondary" onClick={() => setPin('')}>{ar ? 'إخفاء' : 'Hide'}</button>
+    </div> : <form className="space-y-2" autoComplete="off" onSubmit={async event => {
+      event.preventDefault();
+      if (busy || !window.confirm(ar ? 'سيُلغى الرمز القديم. هل تتابع؟' : 'Invalidate the previous mailbox PIN?')) return;
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      form.reset();
+      setBusy(true);
+      setFailed(false);
+      try {
+        const result = await axios.post('/pbx/voicemail/' + id + '/pin',
+          { current_password: data.get('current_password'), code: data.get('code') }, { headers: { Accept: 'application/json' } });
+        if (document.hidden || !form.closest('details')?.open || !/^[1-9][0-9]{7}$/.test(result.data.pin)) setFailed(true);
+        else setPin(result.data.pin);
+      } catch { setFailed(true); } finally { setBusy(false); }
+    }}>
+      <label className="block">{ar ? 'كلمة المرور الحالية' : 'Current password'}
+        <input className="nx-input" name="current_password" type="password" autoComplete="current-password" required disabled={busy} />
+      </label>
+      <label className="block">{ar ? 'رمز تطبيق المصادقة' : 'Authenticator code'}
+        <input className="nx-input" dir="ltr" name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required disabled={busy} />
+      </label>
+      {failed && <p role="alert">{ar ? 'تعذر تأكيد الرمز الجديد. تحقق من حالة الصندوق قبل المحاولة مجددًا.' : 'Could not confirm a new PIN. Check mailbox status before trying again.'}</p>}
+      <button className="nx-btn-secondary" disabled={busy}>{ar ? 'إنشاء رمز جديد' : 'Generate new PIN'}</button>
+    </form>}
+  </details>;
+}
+
+export default function VoicemailMessages({ canRotatePin, mailbox, messages, policy, prompts, emailNotifications }: {
+  canRotatePin?: boolean;
   mailbox: Mailbox;
   policy: { vm_fallback: boolean; vm_max_messages: number | null; vm_retention_days: number | null; vm_prompt_id: string | null };
   prompts: { id: string; name: string }[];
@@ -47,6 +98,7 @@ export default function VoicemailMessages({ mailbox, messages, policy, prompts, 
         <Link href="/pbx/voicemail" className="nx-btn-secondary">{t('voicemail.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        {canRotatePin && <MailboxPin key={mailbox.id} id={mailbox.id} ar={ar} />}
         <form className="nx-card space-y-3 p-4" onSubmit={e => {
           e.preventDefault();
           if ((limits.data.vm_retention_days || limits.data.vm_max_messages) && !window.confirm(ar

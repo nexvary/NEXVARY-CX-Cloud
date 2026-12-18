@@ -58,6 +58,7 @@ class FaxDocumentTest {
                 }
                 val job = FaxJob("lab-$filter", null, 2, state, state in listOf("failed", "uncertain"),
                     "created", "deadline", delayed = filter == "scheduled",
+                    confirmedAt = if (state == "delivered" || state == "uncertain") "receipt-time" else null,
                     attempts = if (state == "failed") listOf(FaxAttempt(code = 6, started = "start",
                         reason = mapOf("en" to "Modem training failed"))) else emptyList())
                 return FaxOutbox(FaxPage(listOf(job), 1), emptyList())
@@ -83,6 +84,8 @@ class FaxDocumentTest {
             compose.onNodeWithTag("faxFilter-$key").performClick()
             waitForText("lab-$key")
             waitForText("$label ·")
+            if (key in listOf("archive", "delivered")) waitForText("Switch confirmed 2 pages · receipt-time")
+            if (key == "uncertain") compose.onNodeWithText("Switch confirmed 2 pages · receipt-time").assertDoesNotExist()
             if (key != "failed") compose.onNodeWithText("Retry internal fax").assertDoesNotExist()
         }
         waitForText("T.30 6 · Modem training failed")

@@ -156,9 +156,16 @@ XML;
                     $cleanup .= '<action application="unset" data="'.$variable.'"/>';
                 }
             }
+            if ($welcome && $queue->acceptsCallbackKey(Tenant::findOrFail($queue->tenant_id))) {
+                $entry .= '<action application="set" data="cc_exit_keys=9"/>'
+                    .'<action application="set" data="nexvary_callback_prompt='.$queue->welcome_sound.'"/>';
+                $cleanup .= '<action application="unset" data="cc_exit_keys"/>';
+            }
             $transfer = $overflow === '' ? '' : "\n      <action application=\"transfer\" data=\"{$orbit} XML {$domain}\"/>";
             $dispatch = <<<XML
       <action application="unset" data="cc_cancel_reason"/>
+      <action application="unset" data="cc_exit_key"/>
+      <action application="unset" data="nexvary_callback_prompt"/>
       {$entry}<action application="callcenter" data="nexvary-q-{$id}@{$domain}"/>
       <action application="unset" data="nexvary_slot"/>{$cleanup}{$transfer}
 XML;

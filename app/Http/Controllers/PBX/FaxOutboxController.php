@@ -85,6 +85,7 @@ class FaxOutboxController extends Controller
             ->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'available_at']) + [
                 'delayed' => $job->state === 'queued' && $job->available_at?->gt($asOf) === true,
                 'attempts' => $job->attempts->values(),
+                'confirmed_at' => $job->confirmedAt(),
                 'retryable' => $job->state === 'failed' && $job->destination === null && $job->actor_id === $request->user()->id,
             ]);
         $available = $this->outbox->available();
@@ -140,7 +141,7 @@ class FaxOutboxController extends Controller
                 ? $query->whereIn('state', ['delivered', 'failed'])
                 : $query->where('state', $state))
             ->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate(30, ['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at', 'actor_id', 'fax_trunk_id', 'call_uuid'])->withQueryString();
+            ->paginate(30, ['id', 'tenant_id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at', 'actor_id', 'fax_trunk_id', 'call_uuid'])->withQueryString();
         $names = \App\Models\User::where('tenant_id', $tenant->id)->whereIn('id', $jobs->pluck('actor_id'))->pluck('name', 'id');
         $gateways = \App\Models\Trunk::forTenant($tenant->id)->whereIn('id', $jobs->pluck('fax_trunk_id'))->pluck('name', 'id');
         $records = \Illuminate\Support\Facades\DB::table('call_records')->where('tenant_id', $tenant->id)
@@ -150,6 +151,7 @@ class FaxOutboxController extends Controller
         $jobs->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at']) + [
             'actor' => $names[$job->actor_id] ?? ($request->user()->id === $job->actor_id ? $request->user()->name : null),
             'attempts' => $job->attempts->values(),
+            'confirmed_at' => $job->confirmedAt(),
             'gateway' => $gateways[$job->fax_trunk_id] ?? null,
             'call' => isset($records[$job->call_uuid]) ? $job->call_uuid : null,
         ]);

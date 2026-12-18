@@ -19,6 +19,7 @@ interface Props {
   agents: { id: string; name: string; enabled: boolean; skill_level: number }[];
   tiers: Record<string, number>;
   assignedAgentIds: string[];
+  callbackKey?: boolean;
   states: Record<string, string>;
   prompts: { id: string; name: string }[];
 }
@@ -66,7 +67,7 @@ function QueueMonitor({ id }: { id: string }) {
   );
 }
 
-const QueueForm: React.FC<Props> = ({ queue, readonly = false, recordingExtension, destinations, overflowExtensions, agents, tiers, assignedAgentIds, states, prompts }) => {
+const QueueForm: React.FC<Props> = ({ queue, callbackKey = false, readonly = false, recordingExtension, destinations, overflowExtensions, agents, tiers, assignedAgentIds, states, prompts }) => {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
   const isEdit = Boolean(queue?.id);
@@ -80,6 +81,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, recordingExtensio
     max_waiters: queue?.max_waiters ?? 0,
     no_agent_seconds: queue?.no_agent_seconds ?? 0,
     moh_sound: queue?.moh_sound ?? '',
+    callback_key: callbackKey,
     welcome_sound: queue?.welcome_sound ?? '',
     position_sound: queue?.position_sound ?? '',
     announcement_sound: queue?.announcement_sound ?? '',
@@ -153,7 +155,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, recordingExtensio
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="nx-label" htmlFor="queue-strategy">{t('management.queue_strategy_setting')}</label>
-              <select id="queue-strategy" className="nx-select" aria-describedby="queue-engine" value={data.strategy} onChange={e => setData('strategy', e.target.value)}>
+              <select id="queue-strategy" className="nx-select" aria-describedby="queue-engine" value={data.strategy} onChange={e => setData({ ...data, strategy: e.target.value, callback_key: e.target.value.startsWith('managed-') && data.callback_key })}>
                 {!strategies.includes(data.strategy) && <option value={data.strategy}>{data.strategy}</option>}
                 {strategies.map(strategy =>
                   <option key={strategy} value={strategy}>{t('queue_page.strategy.' + strategy)}</option>)}
@@ -271,6 +273,12 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, recordingExtensio
             <label className="nx-label">{ar ? 'تقدير الثواني لكل مرتبة (صفر للتعطيل)' : 'Estimated seconds per position (0 disables)'}
               <input className="nx-input" type="number" min="0" max="3600" value={data.estimate_seconds} onChange={e => setData('estimate_seconds', +e.target.value)} />
             </label>
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input type="checkbox" checked={data.callback_key} onChange={e => setData('callback_key', e.target.checked)} />
+              {ar ? 'السماح بطلب معاودة الاتصال بزر 9 أثناء الانتظار. يلزم ترحيب يوضح أن الطلب ينهي الانتظار ويحتاج رقمًا ظاهرًا. المتابعة يدوية.'
+                : 'Allow 9 while waiting to request a manual callback. Select a welcome clip explaining that this ends the wait and requires a visible phone number.'}
+            </label>
+            {errors.callback_key && <p role="alert">{errors.callback_key}</p>}
             {(['welcome_sound', 'announcement_sound', 'position_sound', 'estimate_prompt'] as const).map((key, index) => <label className="nx-label" key={key}>
               {(ar ? ['الترحيب', 'رسالة كل ٣٠ ثانية', 'مقدمة ترتيب الدخول', 'مقدمة تقدير الانتظار بالثواني'] :
                 ['Welcome', 'Message every 30s', 'Entry position prompt', 'Estimated seconds prompt'])[index]}
