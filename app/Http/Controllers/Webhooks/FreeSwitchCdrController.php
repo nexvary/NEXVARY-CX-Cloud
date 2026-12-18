@@ -103,7 +103,7 @@ class FreeSwitchCdrController extends Controller
         $direction = $nativeInbound ? 'inbound' : ($nativeOutbound || $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
         // Reject contradictory timing before insertion so a corrected CDR can
         // still settle the hold. Whole-second epochs may differ by one tick.
-        foreach (['start_epoch', 'end_epoch', 'answer_epoch', 'duration', 'billsec'] as $field) {
+        foreach (['start_epoch', 'end_epoch', 'answer_epoch', 'duration', 'billsec', 'bridge_epoch'] as $field) {
             if (isset($vars->{$field})) {
                 abort_unless(count($vars->{$field}) === 1 && preg_match('/\A[0-9]{1,12}\z/D', (string) $vars->{$field}),
                     422, 'Invalid CDR timing.');
@@ -143,6 +143,23 @@ class FreeSwitchCdrController extends Controller
             abort_unless($managedOutbound && (string) $vars->nexvary_admission_attempted === 'true'
                 && $gateway === $externalFax->fax_trunk_id, 422, 'Fax route mismatch.');
             $destination = $externalFax->destination;
+        }
+        // A caller can be answered before the gateway accepts the bridge.
+        // A zero bridge epoch is explicit negative evidence. Legacy reports
+        // without that field still use the validated answer unless setup failed.
+        if ($managedOutbound && !$nativeInbound && !$externalFax) {
+            $bridged = isset($vars->bridge_epoch) ? (int) $vars->bridge_epoch : null;
+            $failed = in_array((string) $vars->hangup_cause, [
+                'CALL_REJECTED', 'USER_BUSY', 'NO_ANSWER', 'NO_USER_RESPONSE',
+                'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'ORIGINATOR_CANCEL',
+            ], true);
+            if ($bridged === 0 || ($bridged === null && $failed)) {
+                $answer = $billsec = 0;
+            } elseif ($bridged !== null) {
+                abort_unless($bridged >= $start && $bridged <= $end && $answer > 0, 422, 'Invalid bridge timing.');
+                $answer = max($answer, $bridged);
+                $billsec = min($billsec, $end - $answer);
+            }
         }
         $extension = $externalFax
             ? Extension::forTenant($tenant->id)->find($externalFax->fax_source_id, ['id', 'billing_account_id'])

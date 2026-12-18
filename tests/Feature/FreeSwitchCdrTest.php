@@ -335,3 +335,22 @@ it('accepts one visible key nine request on a signed inbound member CDR and neve
     $post(Str::uuid());
     $this->assertDatabaseCount('queue_callbacks', 1);
 });
+
+it('rates only time after a managed voice bridge, preserving short answered calls', function () {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $tenant = Tenant::factory()->create();
+    $uuid = (string) Str::uuid();
+    $xml = <<<XML
+    <cdr><variables><uuid>{$uuid}</uuid><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
+    <nexvary_managed_outbound>true</nexvary_managed_outbound>
+    <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch>
+    <bridge_epoch>1795944958</bridge_epoch><end_epoch>1795944959</end_epoch>
+    <duration>7</duration><billsec>7</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+    </variables></cdr>
+    XML;
+    $credentials = 'Basic '.base64_encode('nexvary:local-test-cdr');
+    cdrPost(str_replace('1795944958', '1795944960', $xml), $credentials)->assertUnprocessable();
+    cdrPost($xml, $credentials)->assertOk();
+    $call = CallRecord::forTenant($tenant->id)->sole();
+    expect($call->billable_seconds)->toBe(1)->and($call->answered_at->timestamp)->toBe(1795944958);
+});

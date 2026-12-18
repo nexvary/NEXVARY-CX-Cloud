@@ -595,13 +595,6 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
         'realm' => $realm, 'extension' => $this->a->number, 'call' => $call, 'destination' => $dial,
         'gateway' => $quote->json('id'), 'route' => $quote->json('route'), 'privacy' => $privacy,
     ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
-    $admit($uuid)->assertOk()->assertSee('NX-ADMIT:');
-    $admit($uuid)->assertOk();
-    $admit($uuid, '0')->assertForbidden();
-    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
-    $budget = app(\App\Services\Billing\BillingBudget::class);
-    expect($budget->reserved($account))->toBe('0.600000');
-    $rates->rates()->update(['rate_per_minute' => '1.00']);
     $secret = Str::random(48);
     config(['nexvary.freeswitch.cdr_secret' => $secret]);
     \App\Models\Domain::create(['tenant_id' => $tenant, 'name' => $realm, 'type' => 'sip', 'enabled' => true]);
@@ -617,6 +610,26 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
   <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
 </variables></cdr>
 XML;
+    // An already answered caller leg rang for two seconds before the gateway refused.
+    $failed = (string) Str::uuid();
+    $admit($failed)->assertOk();
+    $refusal = str_replace([$uuid, 'NORMAL_CLEARING', '<billsec>60</billsec>'], [$failed, 'CALL_REJECTED',
+        '<billsec>2</billsec><bridge_epoch>0</bridge_epoch><originate_disposition>CALL_REJECTED</originate_disposition>'], $xml);
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $refusal)->assertOk();
+    }
+    $this->assertDatabaseHas('call_records', ['uuid' => $failed, 'billable_seconds' => 0, 'answered_at' => null]);
+    $this->assertDatabaseCount('call_charges', 0);
+    expect(app(\App\Services\Billing\BillingBudget::class)->reserved($account))->toBe('0.000000');
+    $admit($uuid)->assertOk()->assertSee('NX-ADMIT:');
+    $admit($uuid)->assertOk();
+    $admit($uuid, '0')->assertForbidden();
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->reserved($account))->toBe('0.600000');
+    $rates->rates()->update(['rate_per_minute' => '1.00']);
     $draft = fn () => app(\App\Services\Billing\InvoiceDrafts::class)->create($tenant, [
         'account_id' => $account->id, 'period_from' => today()->toDateString(), 'period_to' => today()->toDateString(),
     ]);
@@ -626,6 +639,12 @@ XML;
         ], content: $xml)->assertOk();
         expect((string) $draft()->total)->toBe('0.60');
     }
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(2, 'calls')
+        ->assertJsonFragment(['settlement' => 'posted', 'cost' => '0.600000 USD'])
+        ->assertJsonFragment(['settlement' => 'nonbillable', 'status' => 'failed'])
+        ->assertDontSee($account->id)->assertDontSee('rate_per_minute');
+    ($this->login)($this->b);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(0, 'calls');
     expect($budget->reserved($account))->toBe('0.000000')
         ->and(bccomp($account->fresh()->balance, '0', 6))->toBe(0)
         ->and(DB::table('billing_invoice_entries')->count())->toBe(1)

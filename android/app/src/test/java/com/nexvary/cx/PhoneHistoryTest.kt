@@ -9,6 +9,18 @@ import java.time.ZonedDateTime
 class PhoneHistoryTest {
     private val item = PhoneCall("one", "+12025550100", null, false, false, "missed", "NO_ANSWER", 1, 10, 0)
 
+    @Test fun keepsPostedDecimalAndDoesNotInventAnAmountOnOlderServers() {
+        val json = """{"id":"a","outgoing":true,"internal":false,"status":"answered","time":1,"duration":61,"talk":60}"""
+        val codec = kotlinx.serialization.json.Json
+        val legacy = codec.decodeFromString(PhoneCall.serializer(), json)
+        assertNull(legacy.cost)
+        assertNull(legacy.settlement)
+        val posted = codec.decodeFromString(PhoneCall.serializer(),
+            json.dropLast(1) + ""","settlement":"posted","cost":"0.600000 USD"}""")
+        assertEquals("0.600000 USD", posted.cost)
+        assertEquals("posted", posted.settlement)
+    }
+
     @Test fun redialUsesReviewedPathAndKeepsIntent() {
         val requests = mutableListOf<List<Any>>()
         val start: StartCall = { n, external, video, privacy -> requests.add(listOf(n, external, video, privacy)) }
