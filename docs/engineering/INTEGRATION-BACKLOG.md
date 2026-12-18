@@ -2,7 +2,7 @@
 
 ## Update 16 checkpoint
 
-[Verified IDs and remaining clauses](CURRENT-ACCEPTANCE.md#update-16) supersede the historical Q/R/V/F status for the candidate. The engineering floors are Q 24/42, R 14/36, V 9/35 and F 10/39. Keep the original phase counts below for audit. [Debian, Android and release status](PUBLIC-QUALIFICATION-LEDGER.md#update-16).
+[Verified IDs and remaining clauses](CURRENT-ACCEPTANCE.md#update-16) supersede the historical Q/R/V/F status for the candidate. The engineering floors are Q 25/42, R 14/36, V 12/35 and F 10/39. Keep the original phase counts below for audit. [Debian, Android and release status](PUBLIC-QUALIFICATION-LEDGER.md#update-16).
 
 Work in order and use prior evidence before reopening a checkpoint. Each batch needs scoped tests, a verified remote commit and a public acceptance summary. Earlier criteria remain in the [versioned queue](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/engineering/INTEGRATION-BACKLOG.md). See [current acceptance](CURRENT-ACCEPTANCE.md), the [feature matrix](../FEATURE-PARITY.md) and [release gates](../ACCEPTANCE-BLOCKERS.md).
 

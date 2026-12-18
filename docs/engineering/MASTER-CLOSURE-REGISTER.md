@@ -2,7 +2,7 @@
 
 ## Update 16 checkpoint
 
-[Verified IDs and remaining clauses](CURRENT-ACCEPTANCE.md#update-16) supersede the historical Q/R/V/F status for the candidate. The engineering floors are Q 24/42, R 14/36, V 9/35 and F 10/39. Keep the original phase counts below for audit. [Debian, Android and release status](PUBLIC-QUALIFICATION-LEDGER.md#update-16).
+[Verified IDs and remaining clauses](CURRENT-ACCEPTANCE.md#update-16) supersede the historical Q/R/V/F status for the candidate. The engineering floors are Q 25/42, R 14/36, V 12/35 and F 10/39. Keep the original phase counts below for audit. [Debian, Android and release status](PUBLIC-QUALIFICATION-LEDGER.md#update-16).
 
 Initial baseline 2a35da0. Recovery evidence includes [server CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49410415128) and [CX 11 to 12 update rehearsal](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/49408913830) on Debian 13. See the test results for revisions. The [original clauses](PHASE-12-ACCEPTANCE.md) control, including all sublists. Counts below are conservative evidence floors, not a code coverage measurement. BLOCKED means evidence or implementation mapping is missing. It does not establish absence of code. No historical V1 counts enter the 323. No field or release acceptance is inferred from component tests.
 
