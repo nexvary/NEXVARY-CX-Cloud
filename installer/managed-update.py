@@ -98,6 +98,8 @@ def tree_hashes(path):
 
 # Only reviewed, backward-readable additions. Keep the schema on code rollback.
 ADDITIONS = {
+    Path('2026_12_19_000001_add_monthly_billing_limit.php'): '61b8b9c19d54ca7c8e9a9aaf4e2b3f5abfd8310f1365b59eb15e1ffa98d7df43',
+    Path('2026_12_19_000002_link_billing_reversals.php'): '0b66fee75163cd03190b6d293f44559dd36b762d6258410ebc546079f3cf9b02',
     Path('2026_12_18_220000_bind_outbound_reservation_retries.php'): '74cdb31cf7c3a21ab87ac94d4d2ad3d085287e07a6528fa6560920242ace385d',
     Path('2026_12_18_050000_seal_recordings.php'): '43fa56979fc0dbce9da791551c0b4156a20b5610c0f7f6af3668568a9bcab16d',
     Path('2026_12_18_000002_media_controls.php'): 'd691f061adf53e4fadc87ff8201d500eba3b7044bccbb3cbc4a72a34c69ac417',
