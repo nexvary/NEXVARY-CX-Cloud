@@ -270,3 +270,53 @@ it('seals completed audio, restores it with the application key and rejects swap
     $restored = app(\App\Services\PBX\RecordingService::class)->pathForPlayback($call);
     expect(file_get_contents($restored))->toBe($original);
 });
+
+it('withholds decodable audio until the call ends and recovers a seal interrupted before commit', function () {
+    $call = ($this->makeRecording)($this->tenant, 1);
+    $call->forceFill(['ended_at' => null])->save();
+    $path = $call->recording_path;
+    $original = file_get_contents($path);
+    $media = route('call_center.recordings.media', $call);
+    $this->actingAs($this->owner)->get($media, ['Range' => 'bytes=0-3'])->assertNotFound();
+    $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
+    expect(file_get_contents($path))->toBe($original);
+    $call->forceFill(['ended_at' => now()->subDay()])->save();
+    // The atomic replacement succeeded, but the database transaction did not commit.
+    app(\App\Services\PBX\RecordingVault::class)->seal($call, $path);
+    $cipher = file_get_contents($path);
+    expect($call->refresh()->recording_sealed_at)->toBeNull();
+    $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
+    expect($call->refresh()->recording_sealed_at)->not->toBeNull()
+        ->and(file_get_contents($path))->toBe($cipher);
+    $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
+    $this->actingAs($this->owner)->get($media)->assertOk();
+    expect(file_get_contents(app(\App\Services\PBX\RecordingService::class)->pathForPlayback($call)))->toBe($original);
+});
+
+it('requires an authorized recovery key and preserves stereo G.711 samples after key rotation', function () {
+    $call = ($this->makeRecording)($this->tenant, 1);
+    $path = $call->recording_path;
+    $audio = str_repeat("\xff\x8e\x90\x7f", 4000);
+    $chunks = 'WAVEfmt '.pack('VvvVVvvv', 18, 7, 2, 8000, 16000, 2, 8, 0)
+        .'fact'.pack('VV', 4, 8000).'data'.pack('V', strlen($audio)).$audio;
+    $wave = 'RIFF'.pack('V', strlen($chunks)).$chunks;
+    file_put_contents($path, $wave);
+    $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
+    $media = route('call_center.recordings.media', $call);
+    $original = app('encrypter');
+    $rotated = new \Illuminate\Encryption\Encrypter(random_bytes(32), 'AES-256-CBC');
+    try {
+        \Illuminate\Support\Facades\Crypt::swap($rotated);
+        $vault = app(\App\Services\PBX\RecordingService::class);
+        expect(fn () => $vault->pathForPlayback($call->refresh()))
+            ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $rotated->previousKeys([$original->getKey()]);
+        $recovered = $vault->pathForPlayback($call);
+        expect(file_get_contents($recovered))->toBe($wave)
+            ->and(fileperms($recovered) & 0777)->toBe(0600);
+        $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
+        $this->actingAs($this->owner)->get($media)->assertOk();
+    } finally {
+        \Illuminate\Support\Facades\Crypt::swap($original);
+    }
+});

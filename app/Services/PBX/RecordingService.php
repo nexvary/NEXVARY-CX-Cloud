@@ -62,6 +62,7 @@ class RecordingService
 
     public function pathForPlayback(CallRecord $call): string
     {
+        abort_unless($call->ended_at && !$call->ended_at->isFuture(), 404);
         $path = app(RecordingVault::class)->playback($call, $this->safePath($call));
         abort_unless(WaveAudio::hasSamples($path, requireDecodedSignal: true), 404);
         return $path;
