@@ -1,5 +1,9 @@
 # NEXVARY CX Cloud feature parity
 
+## Update 16.5
+
+[Current engineering floors](engineering/CURRENT-ACCEPTANCE.md#update-165) · Q 40/42, R 24/36, V 21/35, F 24/39. [Evidence](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-165). Historical rows below retain their original scope.
+
 ## Update 16.4
 
 [Current engineering floors](engineering/CURRENT-ACCEPTANCE.md#update-164) · Q 39/42, R 21/36, V 18/35, F 22/39. [Evidence](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-164). Historical rows below retain their original scope.

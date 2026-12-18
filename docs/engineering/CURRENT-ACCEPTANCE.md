@@ -2,6 +2,21 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Update 16.5
+
+[Qualification and signed downloads](PUBLIC-QUALIFICATION-LEDGER.md#update-165). Nine additional scoped checks since 16.4. The percentages count tested engineering paths only.
+
+| Module | Verified floor | Added IDs | Evidence |
+| --- | --- | --- | --- |
+| Queues | 40/42 (95.24%) | Q15 | An administrator enables key 9 with a welcome clip explaining the option. In an isolated five-agent queue with all agents logged out, key 9 produced a member EXIT_WITH_KEY with queue, prompt, join and cancel values. Separate authenticated CDR tests covered eligibility and deduplication. A visible inbound number can generate a pending manual request. No automatic dialing. |
+| Recording | 24/36 (66.67%) | R9, R30, R36 | In manual mode after both votes, RTP *8 started recording. *6 silenced both channels and *7 restored audio in the same WAV. The isolated 8 kHz stereo file contained 25,600 consecutive silent frames (3.2 s) within 76,160 frames. A peer vote of 2 followed by *8 produced no file or index entry. Masking preserves elapsed time and requires operator action. |
+| Voicemail | 21/35 (60%) | V3, V4, V6 | Owner PIN rotation requires current password and authenticator. Regression checks covered a foreign owner, invalid code and restoration after failed reload. The existing private WAV upload and tenant checks passed. On extension 8001 the selected clip played before voicemail with vm_skip_greeting=true. Caller-side correlation was 0.9978 over 7,507 samples at 8 kHz. |
+| Fax | 24/39 (61.54%) | F19, F22 | Web and Android distinguish matched, completed transmission evidence from an uncertain result. The inbound archive supports receipt UUID, outcome and UTC date alongside existing outbound history. A transmission report does not prove a human read the fax. |
+
+Reproduce media checks only on an isolated switch with synthetic audio. Use a two-agent fixture for consent and mailbox tests. Record the caller leg, compare PCM against the private clip and inspect the application transition. For masking, inspect both channels before, during and after the keys. Restore test profiles after hangup.
+
+Keep Q4 and Q23 open. Prioritize active plaintext capture, renewed consent through transfers, quotas, phone-recorded greetings, shared mailboxes, SIP PIN guessing controls, background delivery, document retention and T.38 interoperability. Preserve 16.1 recovery keys. Physical pairing and carrier privacy tests remain field gates. Never retry a rejected private call with visible identity.
+
 ## Update 16.4
 
 [Signing, upgrade and public verification receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-164). These cumulative engineering checks add six scoped IDs to 16.3. They do not establish production readiness.
