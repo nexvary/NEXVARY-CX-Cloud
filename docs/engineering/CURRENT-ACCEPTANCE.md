@@ -2,6 +2,23 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Update 16.4
+
+[Signing, upgrade and public verification receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-164). These cumulative engineering checks add six scoped IDs to 16.3. They do not establish production readiness.
+
+| Module | Verified floor | Added IDs | Evidence |
+| --- | --- | --- | --- |
+| Queues | 39/42 (92.86%) | Q6 | Web and Android distinguish Paused from On break, Busy and Offline. FreeSWITCH sees unavailable members as logged out. The supervisor counts wrap-up separately from active and available agents. |
+| Recording | 21/36 (58.33%) | R16 | Existing indexed number, date and UUID lookup now combines direction and inclusive duration bounds before pagination. Tests cover exact 45 seconds, zero, contradictory bounds, invalid direction and a matching foreign record. |
+| Voicemail | 18/35 (51.43%) | V32 | After explicit confirmation Android prepares ACTION_DIAL for a numeric caller with 7–15 digits and optional leading plus. The device dialer uses the phone service outside CX and may expose the number. Tests intercepted the intent and rejected anonymous, short, control and post-dial input. No call was placed. |
+| Fax | 22/39 (56.41%) | F1, F18, F32 | Two inboxes in one tenant isolated receipts and rejected a mismatched download. Completed outbound history includes delivered and failed jobs, excludes uncertain and pending work, and supports web reference lookup. Web and Android explain 11 SpanDSP T.30 codes in Arabic and English, retaining the numeric result. Unknown results remain uninterpreted. |
+
+**Local checks.** Targeted PostgreSQL tests used only 2, 5 and 10 agent fixtures. A separate two-agent loopback SIP call on FreeSWITCH 1.10.11 showed one busy agent during the bridge, one in wrap-up and zero available just after hangup, then one available after the four-second interval. The fixture restored the original contacts, states and timing. TypeScript passed. Android UI fixtures use synthetic services.
+
+**Partial and open.** New auto-generated mailbox PINs use eight random digits. A lifecycle test verified hidden serialization and persistence in the private switch directory across an edit. Existing PINs are unchanged. V3 and V25 still need secure owner rotation and guessing controls. The fax archive is a job history. Document retention, inbound archive search and provider delivery remain open. An isolated SIP re-INVITE reached T.38 negotiation but timed out with result 2 and zero pages. F5 remains open. Keep prior G.711 evidence separate.
+
+Continue Q4, Q15 and Q23, capture protection, recording consent through transfer, quotas, shared voicemail and greetings, background delivery and fax interoperability. Retain the 16.1 recovery requirements. Active capture remains plaintext. Physical pairing and Telnyx/Vodafone privacy checks require separate field authorization. No visible retry after a rejected private call.
+
 ## Update 16.3
 
 [Signed Development receipts and upgrade checks](PUBLIC-QUALIFICATION-LEDGER.md#update-163). Cumulative engineering coverage adds only the scoped checks below to 16.2. Each ID counts once. These percentages do not measure field readiness.

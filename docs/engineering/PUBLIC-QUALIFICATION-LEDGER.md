@@ -2,6 +2,34 @@
 
 **Release decision:** Phase 0 OPEN · G0.0 APP_KEY closed for the known demo deployment · Production NO-GO.
 
+## Update 16.4
+
+2026-12-18 UTC · [source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/bcfccb4df5b82aed958a974a881816fd95054635) `bcfccb4df5b82aed958a974a881816fd95054635` on `feature/cx-update-16` · [acceptance](CURRENT-ACCEPTANCE.md#update-164). Upgrade signed Update 16.3 `1fe815c9d093be730f9ccfcd4ae8890967e5acca` to server sequence 21 and Android 1.0.16.4 Build 23.
+
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329540116) passed with PostgreSQL on PHP 8.3 and 8.5, each 772 passed, 3 skipped, 11,529 assertions. Frontend, localization, security audit, installer and [secret scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329539963) passed. Local PostgreSQL tests included queue, recording, mailbox and fax checks. See the acceptance matrix for separate FreeSWITCH loopback results.
+
+One native archive passed [Debian 12](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329540102/job/155253681708) and [Debian 13](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329540102/job/155253681938) rehearsals. The isolated sequence 20→21 upgrade preserved tenant, extensions, CDR, route, MFA, SMTP, device token, queue, fax, WAVs, balance, tariff and invoice. Both tested invalid signatures and modified archives, reboot, two-way FreeSWITCH PCMU, backup failures and isolated restore of 78 tables. [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329540140) passed unit tests, release assembly, inventory and 33 emulator tests.
+
+| Artifact | ZIP SHA-256 |
+| --- | --- |
+| [Server 17241129420](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329540102/artifacts/17241129420) | `75670b87e7bbbb3842e27877e93c7f42a58f25c0a23c8411c4a703ec79b979fe` |
+| [Android 17241577654](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50329540140/artifacts/17241577654) | `c2d6fe193e16ceb2cf1a8e7bf73ff874dce5be32efcc762c12ec92d77dc17e0e` |
+| [Signed 17242104149](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50332506577/artifacts/17242104149) | `27e3ae23ccffaa20befa0d4469ebf98296c8ac5eb6ad08060081b0d18e7d734b` |
+
+[Protected signing](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50332506577) by nexvary used `.github/workflows/release-signing.yml`, `source_sha=bcfccb4df5b82aed958a974a881816fd95054635`, `native_run=50329540102` and `android_run=50329540140`. Independent validation checked original publisher SPKI and Android certificate against the earlier release, native input equality, OpenSSL signature and tamper rejection, APK v2/v3 and unsigned entry comparison. Both Development tags resolve to the source above. The required reviewer approved the existing environment with admin bypass disabled.
+
+- Publisher SPKI SHA-256 `f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299`
+- Android certificate SHA-256 `151e03ebaad859097e0eb275f0a6956bb03fd2972a23f2edd0cfde7291e8c5dd`
+
+| Published download | SHA-256 |
+| --- | --- |
+| [Server 21](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-bcfccb4/release.tar.gz) | `1c9faca2ce66f0e2c85309c323cf489483789e0d7ecf427babc80037ceb72422` |
+| [Manifest](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-bcfccb4/release.manifest) | `7a28b3ce48a88510a7a6a4d1127290bb87b78f96b187bcefbdbe7c82f723dd66` |
+| [Signature](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-bcfccb4/release.sig) | `4984340e8a5cb55c6a229c882cd4f3c6d261872cb1a4c9812ad60f3a05af3fa4` |
+| [Android 23](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-android-engineering-23-bcfccb4/NEXVARY-CX-Internal-23.apk) | `8c0b641aa129eca38d4603440beb290320db043017004335be69b7846eecb17e` |
+
+[Public verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50334784795) used `scripts/verify-update164-published.sh --emulator` with the signed APK digest. All seven public assets passed re-download checks. The published 16.3 controller selected 16.4 from Development in isolation. Build 23 replaced 22 in place on Android 15 with the same UID, first install timestamp and notification grant. No customer pairing or carrier calls were involved.
+
 ## Update 16.3
 
 2026-12-18 UTC · [source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/1fe815c9d093be730f9ccfcd4ae8890967e5acca) `1fe815c9d093be730f9ccfcd4ae8890967e5acca` on `feature/cx-update-16` · [acceptance](CURRENT-ACCEPTANCE.md#update-163). Upgrade signed Update 16.2 `45ae1028a0de9f0b416a55a5d7ec2e1030b03e93` to server sequence 20 and Android 1.0.16.3 Build 22.
