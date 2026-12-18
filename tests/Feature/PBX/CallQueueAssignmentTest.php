@@ -274,7 +274,14 @@ it('counts live assigned agents without exposing contacts or reporting wrap-up a
         ->andReturn($tier.'+OK', str_replace($name, 'other', $tier).'+OK', $tier.'+OK');
     $switch->shouldReceive('api')->with("callcenter_config queue list agents $name")->times(4)
         ->andReturn($rows.'+OK', $rows.$last.'+OK', str_replace($last, '', $rows).'+OK', str_replace('|5|', '|bad|', $rows).'+OK');
-    $this->actingAs($admin)->getJson($url)->assertOk()->assertExactJson([
+    foreach ([-10, 10] as $minutes) {
+        \Illuminate\Support\Facades\DB::table('queue_callbacks')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
+            'queue_id' => $queue->id, 'destination' => '100', 'due_at' => now()->addMinutes($minutes),
+        ]);
+    }
+    $this->actingAs($admin)->getJson($url.'&daily=1')->assertOk()->assertExactJson([
+        'daily' => ['answered' => 0, 'missed' => 0, 'abandoned' => 0, 'wait' => null, 'sla' => null, 'due' => 1],
         'waiting' => 0, 'active' => 0, 'longest_seconds' => 0, 'available_agents' => 1, 'busy_agents' => 3,
     ]);
     for ($i = 0; $i < 4; $i++) {
