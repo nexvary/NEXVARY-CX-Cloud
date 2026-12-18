@@ -1,5 +1,9 @@
 # Outstanding acceptance dependencies
 
+## Update 16.2
+
+[Current engineering floors](engineering/CURRENT-ACCEPTANCE.md#update-162) · Q 33/42, R 17/36, V 15/35, F 12/39. [Evidence](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-162). Historical rows below retain their original scope.
+
 [Update 16.1 acceptance and limitations](engineering/CURRENT-ACCEPTANCE.md#update-161) · [Development receipts](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-161).
 
 [Update 16 Q/R/V/F acceptance](engineering/CURRENT-ACCEPTANCE.md#update-16) and [release handoff](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-16) track the new candidate separately from the historical IDs. Both Debian rehearsals passed. Development publication and signed Android emulator upgrade passed. Physical pairing retention remains open.

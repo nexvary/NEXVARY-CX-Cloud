@@ -1,5 +1,9 @@
 # NEXVARY CX Cloud engineering
 
+## Update 16.2
+
+Development · 2026-12-18 UTC · [source 45ae1028a0de9f0b416a55a5d7ec2e1030b03e93](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/45ae1028a0de9f0b416a55a5d7ec2e1030b03e93) on `feature/cx-update-16`. [Server 19](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-45ae102) upgrades signed Update 16.1 only. [Android 1.0.16.2 (21)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-21-45ae102) passed in-place emulator upgrade from 20. Read the [acceptance matrix](docs/engineering/CURRENT-ACCEPTANCE.md#update-162) and [signing receipts](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-162). Keep the previous recording recovery instructions. Preserve published tags and assets. Future changes require forward counters, qualification and protected release-signing. Physical pairing, recording coverage and live privacy delivery remain open. No authorization for production installation, paid calls or visible fallback. Update 17 has not started.
+
 ## Update 16.1
 
 Development release · 2026-12-18 UTC · `feature/cx-update-16` · [source 5ff84c8732b20c3f276549b11894d2800f8250b9](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5ff84c8732b20c3f276549b11894d2800f8250b9). Upgrade signed Update 16 only. [Server sequence 18](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-5ff84c8) and [Android 1.0.16.1 (20)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-20-5ff84c8) passed central signing, independent verification, Development discovery and emulator upgrade. [Ledger](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-161) · [acceptance and recovery](docs/engineering/CURRENT-ACCEPTANCE.md#update-161).

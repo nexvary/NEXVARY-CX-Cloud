@@ -1,5 +1,9 @@
 # Phase 12 closure register
 
+## Update 16.2
+
+[Current engineering floors](CURRENT-ACCEPTANCE.md#update-162) · Q 33/42, R 17/36, V 15/35, F 12/39. [Evidence](PUBLIC-QUALIFICATION-LEDGER.md#update-162). Historical rows below retain their original scope.
+
 ## Update 16 checkpoint
 
 [Verified IDs and remaining clauses](CURRENT-ACCEPTANCE.md#update-16) supersede the historical Q/R/V/F status for the candidate. The engineering floors are Q 25/42, R 14/36, V 12/35 and F 10/39. Keep the original phase counts below for audit. [Debian, Android and release status](PUBLIC-QUALIFICATION-LEDGER.md#update-16).

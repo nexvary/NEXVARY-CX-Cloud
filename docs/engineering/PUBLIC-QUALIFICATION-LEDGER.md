@@ -2,6 +2,31 @@
 
 **Release decision:** Phase 0 OPEN · G0.0 APP_KEY closed for the known demo deployment · Production NO-GO.
 
+## Update 16.2
+
+2026-12-18 UTC · [source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/45ae1028a0de9f0b416a55a5d7ec2e1030b03e93) `45ae1028a0de9f0b416a55a5d7ec2e1030b03e93` on `feature/cx-update-16` · [acceptance](CURRENT-ACCEPTANCE.md#update-162). Upgrade signed Update 16.1 `5ff84c8732b20c3f276549b11894d2800f8250b9` to server sequence 19 and Android 1.0.16.2 Build 21.
+
+[CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238554012) passed with PostgreSQL on PHP 8.3 and 8.5, each 770 passed, 3 skipped, 11,398 assertions. Frontend, localization, security audit, installer and [secret scan](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238554016) passed. Local focused tests covered queue reporting and mobile recording and queue grants. Chromium validated bilingual chart reports, CSV and printed PDF using synthetic responses.
+
+One native archive passed [Debian 12](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238553905/job/154945619774) and [Debian 13](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238553905/job/154945619813) rehearsals. The isolated sequence 18→19 upgrade preserved tenant, extensions, CDR, route, MFA, SMTP, device token, queue, fax, WAVs, balance, tariff and invoice. Both tested invalid signatures and modified archives, reboot, two-way FreeSWITCH PCMU, backup failures and isolated restore of 78 tables. [Android](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238553997) passed unit tests, release assembly, inventory and 31 emulator tests.
+
+| Artifact | ZIP SHA-256 |
+| --- | --- |
+| [Server 17199988686](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238553905/artifacts/17199988686) | `0bbffcfe122c00ca8374c2c19e5abd4091c48dc3b6fc7d695097015a4510f679` |
+| [Android 17201486279](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50238553997/artifacts/17201486279) | `ee0c8393181b6b2d8afc3696a5b056d91130afea053cbedcb45ef2fcde2a07c4` |
+| [Signed 17200679691](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50240506660/artifacts/17200679691) | `f777e29b724fd5d4d4a85030fd054a68352309721924aa182080c620d82c8686` |
+
+[Protected signing](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50240506660) by nexvary used `.github/workflows/release-signing.yml`, `source_sha=45ae1028a0de9f0b416a55a5d7ec2e1030b03e93`, `native_run=50238553905` and `android_run=50238553997`. Independent validation checked original publisher SPKI and Android certificate against the earlier release, native input equality, OpenSSL signature and tamper rejection, APK v2/v3 and unsigned entry comparison. Both Development tags resolve to the source above.
+
+| Published download | SHA-256 |
+| --- | --- |
+| [Server 19](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-45ae102/release.tar.gz) | `77cec2e6c9042cfe293a6136ad0da0ad56e8c84305645a7cd0d2f7942d0f9857` |
+| [Manifest](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-45ae102/release.manifest) | `7ad8f3b194066d8efd40eb2ffe486e1dffc2bea781bc076ca6fde412b6ff78a2` |
+| [Signature](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-native-engineering-45ae102/release.sig) | `3f476712339322bf4192dafd68808396e0bf3cd898278dec19933608627f11a4` |
+| [Android 21](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/download/cx-android-engineering-21-45ae102/NEXVARY-CX-Internal-21.apk) | `b21afe218f2126976f7efda50dc981c9356b293e3ba753c44c67b391a45b59d7` |
+
+[Public verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50241789455) used `scripts/verify-update162-published.sh --emulator` with the signed APK digest. All seven public assets passed re-download checks. The published 16.1 controller selected 16.2 from Development in isolation. Build 21 replaced 20 in place on Android 15 with the same UID, first install timestamp and notification grant. No customer pairing or carrier calls were involved.
+
 ## Update 16.1
 
 2026-12-18 UTC · [Qualified source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5ff84c8732b20c3f276549b11894d2800f8250b9) `5ff84c8732b20c3f276549b11894d2800f8250b9` on `feature/cx-update-16` · [Acceptance and recovery notes](CURRENT-ACCEPTANCE.md#update-161). Upgrade from signed Update 16 `5b641bced8551da07bb76abcb4d1468a9de0adbc` only. Server 17→18 and Android 1.0.16 (19) → 1.0.16.1 (20).

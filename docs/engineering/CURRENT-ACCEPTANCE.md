@@ -2,6 +2,21 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Update 16.2
+
+[Qualification and release receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-162). These cumulative engineering floors count the prior checkpoint plus the scoped evidence below. They do not establish carrier, load or physical-device acceptance.
+
+| Module | Verified floor | Added IDs | Evidence |
+| --- | --- | --- | --- |
+| Queues | 33/42 (78.57%) | Q29, Q36–37, Q40–42 | Answered-only mean answer time (20.5 s vs 26 s across all waits), 31 daily and 12 monthly UTC buckets, charts, CSV and browser print-to-PDF. Two-agent Android controls exercised membership, login, busy, break, logout, confirmed removal and revocation. API tests exercised an MFA grant, other-tenant denial and contradictory state rejection. |
+| Recording | 17/36 (47.22%) | R31–32, R35 | Authorized mobile listing and search before pagination, date or partial number with Arabic digit normalization, caller, destination, timestamp and duration. Filter requests use a POST body. Tests covered expired and foreign media, invalid dates, wildcard refusal and missing scope. |
+| Voicemail | 15/35 (42.86%) | V28–30 | Android checked unread counts, caller name and number, timestamp, duration, playback, read changes, unread-only view, return to all messages and confirmed deletion. |
+| Fax | 12/39 (30.77%) | F37 | The production preview renders each page with explicit confirmation. The emulator opened a two-page PDF, checked the rendered second page and verified the send gate remained closed until both pages were confirmed. |
+
+**Evidence boundary.** Android UI cases use synthetic services. Server tests independently cover authorization and state changes. The local Chromium test `node scripts/qa-queue-history.mjs` exercised Arabic and English exports, validated CSV and extracted PDF text, and checked exclusion of a synthetic callback destination. The history view is a point-in-time report. Re-select the period to refresh. The 24-hour summary uses foreground polling.
+
+**Open work.** Keep the 16.1 recovery requirements. Active recording capture is still plaintext. Per-route and extension consent, transfer, pause/resume and hard quotas need qualification. Remaining queue work includes hold music and timeout coverage, caller callback requests, overflow and disconnect handling. Shared mailbox PIN security, greetings, instant notification delivery after restart, T.38, fax archive retention and end-to-end provider receipts remain open. Verify pairing and real camera captures on authorized hardware. No live Telnyx or Vodafone conclusion and no visible retry after private rejection.
+
 ## Update 16.1
 
 [Qualification receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-161) · cumulative floors against the original Phase 12 IDs. The Update 16 table below is the prior checkpoint.
