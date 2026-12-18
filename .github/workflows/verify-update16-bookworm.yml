@@ -1,0 +1,63 @@
+name: Verify Update 15 to 16 on Debian 12
+on:
+  push:
+    branches: [feature/cx-update-16]
+    paths: [.github/workflows/verify-update16-bookworm.yml]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    env:
+      SOURCE_SHA: 5b641bced8551da07bb76abcb4d1468a9de0adbc
+      PANEL_SOURCE: 66fd30e303a682fe5d79cbc561743165aed9923e
+      CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
+      TEST_PUBLIC_KEY_SHA256: fc0cf1a571c7da6dd0f9280d368530b6f3e6a6a7cafc66f4c9af66aa76b534db
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50189120119
+          name: unsigned-panel-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/panel/
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PANEL_SOURCE }}
+          path: source-app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run build
+        working-directory: source-app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48987122699
+          name: test-signed-bookworm-${{ env.CANDIDATE }}
+          path: baseline/candidate
+      - name: Rehearse the downloaded native archive on Debian 12
+        run: |
+          (cd "$RUNNER_TEMP/panel/native" && sha256sum --check --strict SHA256SUMS.unsigned)
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl cloud-image-utils qemu-system-x86 qemu-utils
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          grep -Fx "target_revision=$SOURCE_SHA" "$RUNNER_TEMP/panel/native/release.manifest"
+          # Run the same pinned harness on the sibling VM with the Bookworm test artifact.
+          sed 's/host.sh trixie debian-base normal$/host.sh bookworm debian-base normal/;s/$GITHUB_SHA/$SOURCE_SHA/g' scripts/panel/rehearse.sh > "$RUNNER_TEMP/bookworm.sh"
+          grep -Fx 'bash scripts/qa-debian-vm/host.sh bookworm debian-base normal' "$RUNNER_TEMP/bookworm.sh"
+          bash "$RUNNER_TEMP/bookworm.sh"
