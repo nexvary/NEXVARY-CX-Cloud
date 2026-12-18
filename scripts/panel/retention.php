@@ -114,7 +114,7 @@ if (($argv[1] ?? '') === 'check') {
     $schema = DB::getSchemaBuilder();
     if (!$schema->hasColumn('pbx_fax_jobs', 'source_sha256')
         || !$schema->hasColumns('queue_callbacks', ['queue_id', 'tenant_id', 'due_at', 'completed_at'])
-        || !$schema->hasColumns('call_records', ['queue_id', 'queue_wait', 'queue_result'])
+        || !$schema->hasColumns('call_records', ['queue_id', 'queue_wait', 'queue_result', 'recording_sealed_at'])
         || (int) DB::table('call_queues')->where('extension', '7821')->sole()->max_waiters !== 0
         || !$schema->hasColumns('billing_rate_versions', ['rate_id', 'effective_from', 'billing_increment'])
         || !$schema->hasColumns('call_charges', ['rate_version_id', 'billing_increment', 'minimum_duration'])
@@ -140,7 +140,7 @@ foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 
     }
     if ($table === 'call_records') {
         foreach ($rows[$table] as $row) {
-            foreach (['phone_origin', 'phone_recipient', 'phone_private', 'queue_id', 'queue_wait', 'queue_result', 'queue_agent_id', 'queue_talk'] as $field) {
+            foreach (['phone_origin', 'phone_recipient', 'phone_private', 'queue_id', 'queue_wait', 'queue_result', 'queue_agent_id', 'queue_talk', 'recording_sealed_at'] as $field) {
                 if (isset($row->$field)) throw new RuntimeException('Unexpected legacy CDR disclosure.');
                 unset($row->$field);
             }
