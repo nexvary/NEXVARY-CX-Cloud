@@ -39,7 +39,8 @@ class FaxViewModel @Inject constructor(internal val api: FaxApiService) : ViewMo
 
 private val filters = linkedMapOf(null to R.string.fax_out, "sending" to R.string.fax_sending,
     "scheduled" to R.string.fax_scheduled, "failed" to R.string.fax_failed,
-    "uncertain" to R.string.fax_uncertain, "delivered" to R.string.fax_delivered)
+    "uncertain" to R.string.fax_uncertain, "delivered" to R.string.fax_delivered,
+    "archive" to R.string.fax_archive)
 
 @Composable
 fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
@@ -162,7 +163,16 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
                     delay(15000)
-                    try { outbox = api.outbox(page, filter) }
+                    try {
+                        val previous = outbox?.jobs?.data.orEmpty()
+                        val fresh = api.outbox(page, filter)
+                        if (previous.any { old ->
+                            faxInProgress(old.state) && fresh.jobs.data.any {
+                                it.id == old.id && (it.state != old.state || it.delayed != old.delayed)
+                            }
+                        }) notice = R.string.fax_changed
+                        outbox = fresh
+                    }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { notice = R.string.fax_error; break }
                 }
@@ -251,7 +261,9 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                         Text(job.scheduled ?: job.created)
                         job.attempts.forEach { attempt ->
                             Text(attempt.started + (attempt.pages?.let { " · " + stringResource(R.string.fax_pages, it) } ?: "") +
-                                (attempt.code?.let { " · T.30 $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                                (attempt.code?.let { " · T.30 $it" } ?: "") +
+                                (attempt.reason?.get(if (androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                                    androidx.compose.ui.unit.LayoutDirection.Rtl) "ar" else "en")?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
                         }
                         if (faxMayRetry(job.state, job.retryable, job.destination))
                             OutlinedButton(enabled = !busy, onClick = { retry = job }) { Text(stringResource(R.string.fax_retry)) }

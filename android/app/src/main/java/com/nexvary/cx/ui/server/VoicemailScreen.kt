@@ -54,12 +54,21 @@ class VoicemailViewModel @Inject constructor(internal val api: VoicemailApiServi
 @Composable
 fun VoicemailScreen(onBack: () -> Unit, viewModel: VoicemailViewModel = hiltViewModel()) = VoicemailContent(viewModel.api, onBack)
 
+internal fun voicemailDialIntent(number: String): android.content.Intent? {
+    if (!Regex("[+]?([0-9]{7,15})").matches(number)) return null
+    return android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null))
+}
+
 @Composable
-internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
+internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
+                              openDialer: ((android.content.Intent) -> Unit)? = null) {
+    val context = LocalContext.current
     val cache = LocalContext.current.cacheDir
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val jobs = rememberCoroutineScope()
     var box by remember { mutableStateOf<String?>(null) }
+    var callback by remember(box) { mutableStateOf<String?>(null) }
+    var dialFailed by remember(box) { mutableStateOf(false) }
     var unreadOnly by remember(box) { mutableStateOf(false) }
     var filterText by remember(box) { mutableStateOf("") }
     var boxes by remember { mutableStateOf<MobileMailboxes?>(null) }
@@ -265,6 +274,11 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
                             OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read)).saved } }, enabled = !changing) {
                                 Text(stringResource(if (message.read) R.string.voicemail_mark_unread else R.string.voicemail_mark_read))
                             }
+                            if (voicemailDialIntent(message.callerNumber) != null) {
+                                OutlinedButton(onClick = { callback = message.callerNumber; dialFailed = false }, enabled = !changing) {
+                                    Text(stringResource(R.string.vm_callback))
+                                }
+                            }
                             OutlinedButton(onClick = { confirm = message; actionFailed = false }, enabled = !changing) {
                                 Text(stringResource(R.string.voicemail_delete))
                             }
@@ -273,6 +287,23 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    callback?.let { number ->
+        AlertDialog(onDismissRequest = { callback = null }, title = { Text(stringResource(R.string.vm_callback)) },
+            text = { Text(stringResource(if (dialFailed) R.string.vm_no_dialer else R.string.vm_dial_warning, number)) },
+            confirmButton = {
+                TextButton(enabled = !dialFailed, onClick = {
+                    val intent = voicemailDialIntent(number) ?: return@TextButton
+                    try {
+                        audio = null
+                        if (openDialer == null) context.startActivity(intent) else openDialer(intent)
+                        callback = null
+                    } catch (_: android.content.ActivityNotFoundException) { dialFailed = true }
+                    catch (_: SecurityException) { dialFailed = true }
+                }) { Text(stringResource(R.string.vm_open_dialer)) }
+            }, dismissButton = {
+                TextButton(onClick = { callback = null }) { Text(stringResource(R.string.ring_groups_cancel)) }
+            })
     }
     confirm?.let { message ->
         AlertDialog(onDismissRequest = ::back, title = { Text(stringResource(R.string.voicemail_delete)) }, text = {

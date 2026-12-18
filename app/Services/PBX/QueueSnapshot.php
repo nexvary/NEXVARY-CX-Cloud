@@ -60,7 +60,7 @@ final class QueueSnapshot
             $tiers[$agent] = $row['state'];
         }
 
-        $stats = ['available_agents' => 0, 'busy_agents' => 0];
+        $stats = ['available_agents' => 0, 'busy_agents' => 0, 'wrap_up_agents' => 0];
         $numeric = ['last_bridge_end', 'wrap_up_time', 'ready_time', 'external_calls_count'];
         foreach ($this->rows('agents', $name, ['name', 'status', 'state', ...$numeric]) as $row) {
             $agent = $row['name'];
@@ -77,9 +77,12 @@ final class QueueSnapshot
                 $stats['busy_agents']++;
             } elseif ($row['state'] === 'Waiting' && in_array($row['status'], ['Available', 'Available (On Demand)'], true)
                 && in_array($tiers[$agent], ['Ready', 'No Answer'], true)
-                && (int) $row['ready_time'] <= $now
-                && (int) $row['last_bridge_end'] < $now - (int) $row['wrap_up_time']) {
-                $stats['available_agents']++;
+            ) {
+                if ((int) $row['last_bridge_end'] >= $now - (int) $row['wrap_up_time']) {
+                    $stats['wrap_up_agents']++;
+                } elseif ((int) $row['ready_time'] <= $now) {
+                    $stats['available_agents']++;
+                }
             }
             unset($tiers[$agent]);
         }

@@ -74,7 +74,7 @@ class ExtensionService
                 'number'          => $data['number'],
                 'description'     => $data['description'] ?? '',
                 'sip_password'    => $this->hashPassword($sipPassword),
-                'voicemail_pin'   => $data['voicemail_pin'] ?? random_int(1000, 9999),
+                'voicemail_pin'   => $data['voicemail_pin'] ?? random_int(10000000, 99999999),
                 'call_timeout'    => $data['call_timeout'] ?? 30,
                 'forward_enabled' => false,
                 'dnd_enabled'     => false,

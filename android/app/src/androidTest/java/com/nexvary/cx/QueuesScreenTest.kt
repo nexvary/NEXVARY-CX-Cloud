@@ -62,6 +62,8 @@ class QueuesScreenTest {
         label(R.string.queues_busy).assertExists()
         label(R.string.queues_break).performClick()
         label(R.string.queues_break).assertExists()
+        label(R.string.queues_paused).performScrollTo().performClick()
+        label(R.string.queues_paused).assertExists()
         label(R.string.queues_logout).performClick()
         label(R.string.queues_out).assertExists()
         label(R.string.queues_remove).performScrollTo().performClick()
@@ -72,6 +74,6 @@ class QueuesScreenTest {
         label(R.string.queues_error).assertExists()
         label(R.string.queues_remove).assertDoesNotExist()
         compose.onNodeWithText("Agent A").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf("q/a/true", "available", "busy", "break", "logged_out", "q/a/false", "q/a/true"), actions) }
+        compose.runOnIdle { assertEquals(listOf("q/a/true", "available", "busy", "break", "paused", "logged_out", "q/a/false", "q/a/true"), actions) }
     }
 }

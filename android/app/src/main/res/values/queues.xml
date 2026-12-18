@@ -17,4 +17,5 @@
     <string name="queues_next">Next</string>
     <string name="queues_busy">Busy</string>
     <string name="queues_break">On break</string>
+    <string name="queues_paused">Paused</string>
 </resources>

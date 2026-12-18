@@ -618,3 +618,18 @@ it('publishes owner-created extensions only in the selected organization', funct
     expect($this->configWriter->snapshotExtensionConfig($created, $this->domain))->not->toBeNull()
         ->and($this->configWriter->snapshotExtensionConfig($foreign, $other->sipDomain()))->toBeNull();
 });
+
+it('provisions an eight digit private mailbox PIN only on creation', function () {
+    config(['nexvary.freeswitch.manage_tenant_xml' => true]);
+    $this->actingAs($this->admin);
+    $this->fs->shouldReceive('reloadDialplan')->andReturn(true);
+    $service = app(\App\Services\PBX\ExtensionService::class);
+    $extension = $service->create(['number' => '6124'], $this->tenant->id);
+    $pin = (string) $extension->voicemail_pin;
+    expect($pin)->toMatch('/^[1-9][0-9]{7}$/D');
+    expect($extension->toArray())->not->toHaveKey('voicemail_pin');
+    $service->update($extension, ['description' => 'Mailbox']);
+    expect((string) $extension->fresh()->voicemail_pin)->toBe($pin);
+    $xml = $this->configWriter->snapshotExtensionConfig($extension, $this->domain);
+    expect(str_contains($xml, 'name="vm-password" value="'.$pin.'"'))->toBeTrue();
+});

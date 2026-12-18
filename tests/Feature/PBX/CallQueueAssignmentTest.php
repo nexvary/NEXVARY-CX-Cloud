@@ -252,6 +252,8 @@ it('counts live assigned agents without exposing contacts or reporting wrap-up a
     $rows = "name|contact|status|state|last_bridge_end|wrap_up_time|ready_time|external_calls_count\n";
     $now = now()->timestamp;
     foreach ([
+        ['Available', 'Waiting', $now - 2, 0, 0],
+        ['Logged Out', 'Waiting', $now - 2, 0, 0],
         ['Available', 'Waiting', $now - 6, 0, 0],
         ['Available', 'Waiting', $now - 5, 0, 0],
         ['Available', 'Waiting', 0, $now + 2, 0],
@@ -282,7 +284,7 @@ it('counts live assigned agents without exposing contacts or reporting wrap-up a
     }
     $this->actingAs($admin)->getJson($url.'&daily=1')->assertOk()->assertExactJson([
         'daily' => ['answered' => 0, 'missed' => 0, 'abandoned' => 0, 'wait' => null, 'sla' => null, 'due' => 1],
-        'waiting' => 0, 'active' => 0, 'longest_seconds' => 0, 'available_agents' => 1, 'busy_agents' => 3,
+        'waiting' => 0, 'active' => 0, 'longest_seconds' => 0, 'available_agents' => 1, 'busy_agents' => 3, 'wrap_up_agents' => 2,
     ]);
     for ($i = 0; $i < 4; $i++) {
         $this->getJson($url)->assertServiceUnavailable();

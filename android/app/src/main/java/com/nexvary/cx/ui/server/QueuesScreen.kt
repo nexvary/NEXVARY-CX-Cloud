@@ -120,6 +120,7 @@ fun QueuesScreen(onBack: () -> Unit, viewModel: QueuesViewModel = hiltViewModel(
                         Text(agent.name, style = MaterialTheme.typography.titleMedium)
                         if (member != null) {
                             Text(stringResource(when (member.state) {
+                                "paused" -> R.string.queues_paused
                                 "break" -> R.string.queues_break
                                 "busy" -> R.string.queues_busy
                                 else -> if (member.available) R.string.queues_in else R.string.queues_out
@@ -130,8 +131,8 @@ fun QueuesScreen(onBack: () -> Unit, viewModel: QueuesViewModel = hiltViewModel(
                             }
                             Row {
                                 listOf("busy" to R.string.queues_busy, "break" to R.string.queues_break,
-                                    "logged_out" to R.string.queues_logout).forEach { (state, label) ->
-                                    if (state != member.state && (state != "logged_out" || (!member.available && member.state in listOf("busy", "break")))) {
+                                    "paused" to R.string.queues_paused, "logged_out" to R.string.queues_logout).forEach { (state, label) ->
+                                    if (state != member.state && (state != "logged_out" || (!member.available && member.state in listOf("busy", "break", "paused")))) {
                                         TextButton(enabled = !changing, onClick = {
                                             update { api.login(queue.id, agent.id, QueueLogin(false, state)) }
                                         }) { Text(stringResource(label)) }

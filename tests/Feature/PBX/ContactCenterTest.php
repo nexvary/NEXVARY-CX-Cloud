@@ -33,10 +33,10 @@ it('publishes paused agents without losing membership or priority', function (in
             'enabled' => true, 'status' => 'available', 'skill_level' => 5]);
         $this->queue->agents()->attach($agent->id, ['tenant_id' => $tenant, 'priority' => $i + 1]);
     }
-    $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->times(4);
+    $this->mock(QueueProvisioningService::class)->shouldReceive('provision')->times(5);
     $url = route('pbx.queues.agent-availability', [$this->queue, $agent]);
     $this->patchJson($url, ['available' => true, 'state' => 'busy'])->assertUnprocessable();
-    foreach (['available', 'busy', 'logged_out', 'break'] as $state) {
+    foreach (['available', 'busy', 'logged_out', 'break', 'paused'] as $state) {
         $this->patchJson($url, ['available' => $state === 'available', 'state' => $state])->assertOk();
         expect($this->queue->agents()->find($agent->id)->pivot->status)->toBe($state);
     }

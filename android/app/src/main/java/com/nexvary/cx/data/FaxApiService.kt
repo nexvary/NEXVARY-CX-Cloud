@@ -14,7 +14,7 @@ import retrofit2.http.*
 )
 @Serializable data class FaxAttempt(
     val pages: Int? = null, @SerialName("result_code") val code: Int? = null,
-    @SerialName("started_at") val started: String,
+    @SerialName("started_at") val started: String, val reason: Map<String, String>? = null,
 )
 @Serializable data class FaxJob(
     val id: String, val destination: String?, val pages: Int, val state: String, val retryable: Boolean,

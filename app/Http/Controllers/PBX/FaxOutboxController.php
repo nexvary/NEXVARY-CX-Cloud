@@ -68,7 +68,7 @@ class FaxOutboxController extends Controller
     public function mobile(Request $request): Response
     {
         $tenant = $this->tenant($request);
-        $filter = $request->validate(['filter' => ['nullable', 'in:scheduled,sending,failed,delivered,uncertain']])['filter'] ?? null;
+        $filter = $request->validate(['filter' => ['nullable', 'in:scheduled,sending,failed,delivered,uncertain,archive']])['filter'] ?? null;
         $asOf = now()->startOfSecond();
         $query = PbxFaxJob::forTenant($tenant->id);
         if ($filter === 'scheduled') {
@@ -76,6 +76,8 @@ class FaxOutboxController extends Controller
         } elseif ($filter === 'sending') {
             $query->where(fn ($q) => $q->whereIn('state', ['dispatching', 'submitted'])->orWhere(fn ($q) => $q
                 ->where('state', 'queued')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', $asOf))));
+        } elseif ($filter === 'archive') {
+            $query->whereIn('state', ['delivered', 'failed']);
         } elseif ($filter !== null) {
             $query->where('state', $filter);
         }
@@ -127,14 +129,17 @@ class FaxOutboxController extends Controller
             ->map(fn (Extension $extension) => $extension->only(['id', 'number', 'description']))->values() : [];
         $canReport = app(FaxEmailNotice::class)->reportRecipient($tenant, $request->user()) !== null;
         $filters = $request->validate([
-            'state' => ['nullable', 'in:queued,failed,uncertain,submitted,dispatching,delivered'],
+            'state' => ['nullable', 'in:queued,failed,uncertain,submitted,dispatching,delivered,archive'],
             'reference' => ['nullable', 'uuid'],
         ]);
         $state = $filters['state'] ?? null;
         $reference = $filters['reference'] ?? null;
         $jobs = PbxFaxJob::forTenant($tenant->id)
             ->when($reference, fn ($query) => $query->where(fn ($match) => $match->where('id', $reference)->orWhere('call_uuid', $reference)))
-            ->when($state, fn ($query) => $query->where('state', $state))->orderByDesc('created_at')->orderByDesc('id')
+            ->when($state, fn ($query) => $state === 'archive'
+                ? $query->whereIn('state', ['delivered', 'failed'])
+                : $query->where('state', $state))
+            ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(30, ['id', 'destination', 'pages', 'state', 'created_at', 'finished_at', 'available_at', 'actor_id', 'fax_trunk_id', 'call_uuid'])->withQueryString();
         $names = \App\Models\User::where('tenant_id', $tenant->id)->whereIn('id', $jobs->pluck('actor_id'))->pluck('name', 'id');
         $gateways = \App\Models\Trunk::forTenant($tenant->id)->whereIn('id', $jobs->pluck('fax_trunk_id'))->pluck('name', 'id');

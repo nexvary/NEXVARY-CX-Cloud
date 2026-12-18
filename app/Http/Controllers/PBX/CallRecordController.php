@@ -128,11 +128,23 @@ class CallRecordController extends Controller
         $filters = $request->validate([
             'number' => ['nullable', 'string', 'regex:/\A\+?[0-9]{1,32}\z/D'],
             'uuid' => ['nullable', 'uuid'],
+            'direction' => ['nullable', 'in:inbound,outbound,internal'],
+            'min_seconds' => ['nullable', 'integer', 'between:0,2147483647'],
+            'max_seconds' => ['nullable', 'integer', 'between:0,2147483647', ...($request->filled('min_seconds') ? ['gte:min_seconds'] : [])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
         $query = $this->recordings->availableFor($tenant);
-        if ($number = $filters['number'] ?? null) {
+        if (isset($filters['direction'])) {
+            $query->where('direction', $filters['direction']);
+        }
+        foreach (['min_seconds' => '>=', 'max_seconds' => '<='] as $key => $op) {
+            if (isset($filters[$key])) {
+                $query->where('duration_seconds', $op, $filters[$key]);
+            }
+        }
+        if (isset($filters['number'])) {
+            $number = $filters['number'];
             $query->where(fn ($q) => $q->where('caller_id_number', $number)->orWhere('destination_number', $number));
         }
         if ($uuid = $filters['uuid'] ?? null) {

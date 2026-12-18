@@ -17,7 +17,7 @@ interface Recording {
 
 interface Props {
   archiveEnabled?: boolean;
-  filters?: { number?: string; uuid?: string; from?: string; to?: string };
+  filters?: { number?: string; uuid?: string; direction?: string; min_seconds?: string; max_seconds?: string; from?: string; to?: string };
   holds: { data: { record_id: string; held_at: string }[]; prev_page_url: string | null; next_page_url: string | null } | null;
   can_access_media: boolean;
   recording_retention_days: number | null;
@@ -176,7 +176,8 @@ const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, hol
   const [archive, choose] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [archiveError, setArchiveError] = useState(false);
-  const search = useForm({ number: filters?.number ?? '', uuid: filters?.uuid ?? '', from: filters?.from ?? '', to: filters?.to ?? '' });
+  const search = useForm({ number: filters?.number ?? '', uuid: filters?.uuid ?? '',
+    direction: filters?.direction ?? '', min_seconds: filters?.min_seconds ?? '', max_seconds: filters?.max_seconds ?? '', from: filters?.from ?? '', to: filters?.to ?? '' });
   async function downloadSelected() {
     if (saving || !archive.length) return;
     setSaving(true);
@@ -260,9 +261,22 @@ const RecordingsPage: React.FC<Props> = ({ records, archiveEnabled, filters, hol
             <input className="nx-input" type={i > 1 ? 'date' : 'text'} value={search.data[field]}
               onChange={event => search.setData(field, event.target.value)} />
           </label>)}
+          <label className="grid gap-1">{ar ? 'اتجاه المكالمة' : 'Direction'}
+            <select className="nx-input" value={search.data.direction} onChange={e => search.setData('direction', e.target.value)}>
+              <option value="">{ar ? 'الكل' : 'All'}</option>
+              <option value="inbound">{ar ? 'واردة' : 'Inbound'}</option>
+              <option value="outbound">{ar ? 'صادرة' : 'Outbound'}</option>
+              <option value="internal">{ar ? 'داخلية' : 'Internal'}</option>
+            </select>
+          </label>
+          {(['min_seconds', 'max_seconds'] as const).map((key, i) => <label className="grid gap-1" key={key}>
+            {(ar ? ['أقل مدة بالثواني', 'أقصى مدة بالثواني'] : ['Minimum seconds', 'Maximum seconds'])[i]}
+            <input type="number" min="0" max="2147483647" className="nx-input" value={search.data[key]}
+              onChange={e => search.setData(key, e.target.value)} />
+          </label>)}
           <button type="submit" className="nx-btn-secondary">{ar ? 'بحث' : 'Search'}</button>
           <a href="/call-center/recordings">{ar ? 'مسح الفلاتر' : 'Clear filters'}</a>
-          {Object.keys(search.errors).length > 0 && <p role="alert">{ar ? 'تحقق من الرقم والمعرف والتواريخ' : 'Check number, UUID and dates'}</p>}
+          {Object.keys(search.errors).length > 0 && <p role="alert">{ar ? 'تحقق من حقول البحث والمدد' : 'Check filters and duration range'}</p>}
         </form>
         {archiveEnabled && <div className="flex flex-wrap gap-3">
           <button type="button" className="nx-btn-secondary" disabled={!archive.length || saving} onClick={() => void downloadSelected()}>

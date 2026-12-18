@@ -10,7 +10,7 @@ type Job = {
   id: string;
   destination: string | null;
   pages: number;
-  attempts?: { state: string; pages: number | null; result_code: number | null; started_at: string }[];
+  attempts?: { state: string; pages: number | null; result_code: number | null; reason?: { ar: string; en: string } | null; started_at: string }[];
   actor: string | null;
   gateway: string | null;
   call: string | null;
@@ -23,7 +23,7 @@ type Job = {
 export default function FaxOutbox({ drafts = [], jobs, extensions, available, external, state, reference, canReport }: {
   drafts?: {id: string; created_at: string}[];
   jobs: FaxPage<Job>;
-  state: Job['state'] | null;
+  state: Job['state'] | 'archive' | null;
   canReport: boolean;
   reference: string | null;
   extensions: Extension[];
@@ -253,6 +253,7 @@ export default function FaxOutbox({ drafts = [], jobs, extensions, available, ex
         <label>{ar ? 'تصفية السجل' : 'Filter history'}
           <select className="nx-input" value={search.data.state} onChange={event => search.setData('state', event.target.value)}>
             <option value="">{ar ? 'جميع الحالات' : 'All statuses'}</option>
+            <option value="archive">{ar ? 'أرشيف المحاولات المنتهية' : 'Completed attempts archive'}</option>
             {['queued', 'dispatching', 'submitted', 'delivered', 'failed', 'uncertain'].map(value =>
               <option key={value} value={value}>{t(`fax.status_${value}`)}</option>)}
           </select>
@@ -281,7 +282,8 @@ export default function FaxOutbox({ drafts = [], jobs, extensions, available, ex
               {job.attempts.map((attempt, i) => <p key={i}>{date.format(new Date(attempt.started_at))} ·
                 {attempt.state === 'denied' ? (ar ? 'رفض المسار' : 'Route denied') : t('fax.status_' + attempt.state)}
                 {attempt.pages !== null && ' · ' + t('fax.page_count', {count: attempt.pages})}
-                {attempt.result_code !== null && ' · T.30 ' + attempt.result_code}</p>)}
+                {attempt.result_code !== null && ' · T.30 ' + attempt.result_code}
+                {attempt.reason && ' · ' + (ar ? attempt.reason.ar : attempt.reason.en)}</p>)}
             </details>}
             {available && job.state === 'failed' && <button type="button" className="nx-btn-secondary" disabled={Boolean(retrying)}
               onClick={() => retry(job)}>{t('fax.retry')}</button>}

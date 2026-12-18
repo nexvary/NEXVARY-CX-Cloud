@@ -53,10 +53,13 @@ class FaxDocumentTest {
                 val state = when (filter) {
                     null, "scheduled" -> "queued"
                     "sending" -> "submitted"
+                    "archive" -> "delivered"
                     else -> requireNotNull(filter)
                 }
                 val job = FaxJob("lab-$filter", null, 2, state, state in listOf("failed", "uncertain"),
-                    "created", "deadline", delayed = filter == "scheduled")
+                    "created", "deadline", delayed = filter == "scheduled",
+                    attempts = if (state == "failed") listOf(FaxAttempt(code = 6, started = "start",
+                        reason = mapOf("en" to "Modem training failed"))) else emptyList())
                 return FaxOutbox(FaxPage(listOf(job), 1), emptyList())
             }
         }
@@ -75,14 +78,15 @@ class FaxDocumentTest {
         waitForText("lab-null")
         waitForText("Queued ·")
         for ((key, label) in listOf("sending" to "In progress", "scheduled" to "Scheduled",
-            "delivered" to "Delivered", "uncertain" to "Result unknown", "failed" to "Failed")) {
+            "archive" to "Delivered", "delivered" to "Delivered", "uncertain" to "Result unknown", "failed" to "Failed")) {
             compose.onNodeWithTag("faxFilter").performClick()
             compose.onNodeWithTag("faxFilter-$key").performClick()
             waitForText("lab-$key")
             waitForText("$label ·")
             if (key != "failed") compose.onNodeWithText("Retry internal fax").assertDoesNotExist()
         }
-        compose.onNodeWithText("Retry internal fax").performClick()
+        waitForText("T.30 6 · Modem training failed")
+        compose.onNodeWithText("Retry internal fax").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(retried.isEmpty()) }
         compose.onNodeWithTag("faxConfirm").performClick()
         waitForText("lab-null")

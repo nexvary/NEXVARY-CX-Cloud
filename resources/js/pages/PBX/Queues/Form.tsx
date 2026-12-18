@@ -23,7 +23,7 @@ interface Props {
   prompts: { id: string; name: string }[];
 }
 
-type Snapshot = { waiting: number; active: number; longest_seconds: number; available_agents: number; busy_agents: number };
+type Snapshot = { waiting: number; active: number; longest_seconds: number; available_agents: number; busy_agents: number; wrap_up_agents: number };
 
 function QueueMonitor({ id }: { id: string }) {
   const { i18n } = useTranslation();
@@ -39,7 +39,7 @@ function QueueMonitor({ id }: { id: string }) {
             signal: controller.signal, timeout: 5000, headers: { Accept: 'application/json' },
           });
           const row = response.data;
-          if (!controller.signal.aborted) setSnapshot([row.waiting, row.active, row.longest_seconds, row.available_agents, row.busy_agents].every(n => Number.isInteger(n) && n >= 0) ? row : null);
+          if (!controller.signal.aborted) setSnapshot([row.waiting, row.active, row.longest_seconds, row.available_agents, row.busy_agents, row.wrap_up_agents].every(n => Number.isInteger(n) && n >= 0) ? row : null);
         } catch {
           if (!controller.signal.aborted) setSnapshot(null);
         }
@@ -58,6 +58,7 @@ function QueueMonitor({ id }: { id: string }) {
         <div><dt>{ar ? 'أطول انتظار بالثواني' : 'Longest wait (seconds)'}</dt><dd>{snapshot.longest_seconds}</dd></div>
         <div><dt>{ar ? 'وكلاء متاحون' : 'Available agents'}</dt><dd>{snapshot.available_agents}</dd></div>
         <div><dt>{ar ? 'وكلاء مشغولون' : 'Busy agents'}</dt><dd>{snapshot.busy_agents}</dd></div>
+        <div><dt>{ar ? 'بعد المكالمة' : 'Wrap-up'}</dt><dd>{snapshot.wrap_up_agents}</dd></div>
       </dl> : <p role="status">{snapshot === null
         ? (ar ? 'تعذّر تحديث الحالة، ستتم إعادة المحاولة.' : 'Status unavailable. Retrying.')
         : (ar ? 'جارٍ التحديث…' : 'Loading…')}</p>}
@@ -304,6 +305,7 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, recordingExtensio
                     onChange={event => void changeAvailability(agent.id, event.target.value)}>
                     <option value="available" disabled={!agent.enabled || !meetsSkill}>{ar ? 'متاح' : 'Available'}</option>
                     <option value="busy">{ar ? 'مشغول' : 'Busy'}</option>
+                    <option value="paused">{ar ? 'متوقف مؤقتًا' : 'Paused'}</option>
                     <option value="break">{ar ? 'استراحة' : 'On break'}</option>
                     <option value="logged_out">{ar ? 'غير متصل' : 'Offline'}</option>
                   </select>

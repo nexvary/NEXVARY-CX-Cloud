@@ -1,6 +1,17 @@
 <?php
 
 return [
+    't30_2' => 'Initial communication timed out',
+    't30_3' => 'First message timed out',
+    't30_6' => 'Modem training failed',
+    't30_8' => 'Incompatible remote fax',
+    't30_9' => 'Remote fax cannot receive',
+    't30_11' => 'Unsupported resolution',
+    't30_12' => 'Unsupported page size',
+    't30_15' => 'Remote disconnect after page',
+    't30_20' => 'No response to negotiation or training',
+    't30_21' => 'No response after page',
+    't30_26' => 'Carrier lost during reception',
     'duplicate' => 'This document is pending or was just submitted to this destination. Check the outbox before retrying.',
     'route_unavailable' => 'No permitted fax route for this number. Check the gateway, caller ID and outbound policy.',
     'tenant' => 'Select an active organization to manage fax inboxes.',

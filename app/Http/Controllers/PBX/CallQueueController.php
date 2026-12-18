@@ -274,7 +274,7 @@ class CallQueueController extends Controller
         abort_unless($agent->tenant_id === $tenantId, 404);
         $input = $request->validate([
             'available' => ['required', 'boolean'],
-            'state' => ['sometimes', Rule::in(['available', 'break', 'busy', 'logged_out'])],
+            'state' => ['sometimes', Rule::in(['available', 'break', 'busy', 'paused', 'logged_out'])],
         ]);
         $available = (bool) $input['available'];
         $state = $input['state'] ?? ($available ? 'available' : 'logged_out');

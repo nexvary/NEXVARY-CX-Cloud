@@ -880,7 +880,7 @@ it('restricts mobile queue membership and login to an explicit MFA grant and one
     $agent = \App\Models\CallAgent::factory()->create(['tenant_id' => $tenant->id,
         'extension_id' => $ext->id, 'enabled' => true, 'status' => 'available', 'skill_level' => 3]);
     $foreign = \App\Models\CallAgent::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
-    $this->mock(\App\Services\PBX\QueueProvisioningService::class)->shouldReceive('provision')->times(6);
+    $this->mock(\App\Services\PBX\QueueProvisioningService::class)->shouldReceive('provision')->times(7);
     $url = $base.'/'.$queue->id;
     $this->getJson($base)->assertOk()->assertJsonCount(1, 'agents.data')->assertJsonPath('queues.data.0.managed', true);
     $this->putJson($url.'/members/'.$foreign->id, ['assigned' => true])->assertNotFound();
@@ -890,7 +890,7 @@ it('restricts mobile queue membership and login to an explicit MFA grant and one
     $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', false);
     $this->patchJson($url.'/agents/'.$agent->id, ['available' => true])->assertOk();
     $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.available', true);
-    foreach (['busy', 'break'] as $state) {
+    foreach (['busy', 'break', 'paused'] as $state) {
         $this->patchJson($url.'/agents/'.$agent->id, ['available' => false, 'state' => $state])->assertOk();
         $this->getJson($base)->assertOk()->assertJsonPath('queues.data.0.members.0.state', $state);
     }

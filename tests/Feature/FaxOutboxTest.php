@@ -234,6 +234,8 @@ it('reports a final fax result once to the verified sender and filters only that
     $job->update(['state' => 'uncertain']);
     $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
     $job->update(['state' => $state]);
+    $archive = route('pbx.fax.outbox', ['state' => 'archive', 'reference' => $job->id]);
+    $this->get($archive)->assertInertia(fn ($page) => $page->has('jobs.data', 1)->where('jobs.data.0.id', $job->id));
     $url = route('pbx.fax.outbox', ['state' => $state, 'reference' => $job->id]);
     $this->get($url)->assertInertia(fn ($page) => $page->has('jobs.data', 1)
         ->where('jobs.data.0.actor', $this->admin->name)->missing('jobs.data.0.report_fingerprint'));
@@ -333,6 +335,8 @@ it('moves a scheduled mobile submission into the sending filter at its deadline 
         $job->update(['state' => $state]);
         $list($device, $filter)->assertJsonPath('jobs.data.0.id', $id)->assertJsonPath('jobs.data.0.retryable', $state === 'failed');
         $list($foreign, $filter)->assertJsonCount(0, 'jobs.data');
+        $list($device, 'archive')->assertJsonCount(in_array($state, ['delivered', 'failed'], true) ? 1 : 0, 'jobs.data');
+        $list($foreign, 'archive')->assertJsonCount(0, 'jobs.data');
     }
 });
 
@@ -423,4 +427,15 @@ it('keeps encrypted drafts private even between administrators and never dispatc
     $this->actingAs($this->admin)->delete($url)->assertRedirect();
     expect(DB::table('fax_drafts')->count())->toBe(0)
         ->and(DB::table('pbx_fax_jobs')->count())->toBe(0);
+});
+
+it('explains only known failed fax attempts in Arabic and English', function () {
+    $attempt = new \App\Models\FaxAttempt();
+    $attempt->forceFill(['state' => 'failed', 'result_code' => 6, 'tenant_id' => $this->tenant->id]);
+    expect($attempt->toArray()['reason'])->toBe(['en' => 'Modem training failed', 'ar' => 'تعذر ضبط المودم'])
+        ->and($attempt->toArray())->not->toHaveKey('tenant_id');
+    $attempt->state = 'delivered';
+    expect($attempt->reason)->toBeNull();
+    $attempt->forceFill(['state' => 'uncertain', 'result_code' => 98986]);
+    expect($attempt->reason)->toBeNull();
 });

@@ -562,4 +562,10 @@
     <string name="wav_failed">Could not save audio</string>
     <string name="vm_arrived">New voicemail</string>
     <string name="fax_arrived">New fax</string>
+    <string name="vm_callback">Return call</string>
+    <string name="vm_open_dialer">Open phone dialer</string>
+    <string name="vm_dial_warning">Open %1$s in the device dialer? This uses your phone service outside CX. Your number may be visible and charges may apply.</string>
+    <string name="vm_no_dialer">Could not open the dialer for %1$s.</string>
+    <string name="fax_archive">Fax history</string>
+    <string name="fax_changed">Fax status changed. Check the outbox.</string>
 </resources>

@@ -167,6 +167,15 @@ it('filters recordings and exports only a complete authorized selection with per
         ->has('records.data', 1)->where('records.data.0.id', $first->id)->missing('records.data.0.recording_path'));
     $this->get($url.'?from='.now()->subDays(5)->toDateString())->assertInertia(fn ($page) => $page->has('records.data', 1));
     $this->get($url.'?number=1003')->assertInertia(fn ($page) => $page->has('records.data', 0));
+    $first->update(['duration_seconds' => 45]);
+    $foreign->update(['duration_seconds' => 45]);
+    $second->update(['duration_seconds' => 0, 'direction' => 'outbound']);
+    $this->get($url.'?direction=inbound&min_seconds=45&max_seconds=45')->assertInertia(fn ($page) => $page
+        ->has('records.data', 1)->where('records.data.0.id', $first->id));
+    $this->get($url.'?direction=outbound&max_seconds=0')->assertInertia(fn ($page) => $page
+        ->has('records.data', 1)->where('records.data.0.id', $second->id));
+    $this->getJson($url.'?min_seconds=5&max_seconds=4&direction=other')->assertUnprocessable()
+        ->assertJsonValidationErrors(['direction', 'max_seconds']);
     $url .= '/archive';
     $ids = [$first->id, $second->id];
     $this->actingAs($this->staff)->postJson($url, compact('ids'))->assertForbidden();

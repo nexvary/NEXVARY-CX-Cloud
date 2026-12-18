@@ -54,6 +54,8 @@ it('stores one signed result, links only the scoped native artifact and audits d
     $this->actingAs($this->actor)->post(route('pbx.fax.store'), ['name' => 'Synthetic fax inbox', 'tenant_id' => $this->other->id])
         ->assertRedirect(route('pbx.fax.index'));
     $owned = PbxFaxInbox::forTenant($this->tenant->id)->sole();
+    $this->post(route('pbx.fax.store'), ['name' => 'Second department'])->assertRedirect();
+    $second = PbxFaxInbox::forTenant($this->tenant->id)->whereKeyNot($owned->id)->sole();
     $this->actingAs($this->otherActor)->post(route('pbx.fax.store'), ['name' => 'Foreign inbox'])->assertRedirect();
     $foreign = PbxFaxInbox::forTenant($this->other->id)->sole();
     auth()->forgetGuards();
@@ -74,6 +76,8 @@ it('stores one signed result, links only the scoped native artifact and audits d
         ->component('PBX/Fax/Inbox')->where('receipts.data.0.received', true)
         ->where('receipts.data.0.pages', 2)->missing('receipts.data.0.call_uuid'));
     $this->get($download)->assertNotFound();
+    $this->get(route('pbx.fax.show', $second->id))->assertInertia(fn ($view) => $view->has('receipts.data', 0));
+    $this->get(route('pbx.fax.download', [$second->id, $receipt->id]))->assertNotFound();
     $artifact = "$this->faxRoot/{$this->tenant->id}/{$owned->id}/$call.tiff";
     expect(fileperms(dirname($artifact)) & 07777)->toBe(02770);
     $tiff = "II*\0".pack('V', 8).str_repeat("\0", 14);

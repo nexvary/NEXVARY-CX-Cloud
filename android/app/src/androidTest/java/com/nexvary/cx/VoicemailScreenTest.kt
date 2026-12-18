@@ -23,7 +23,11 @@ class VoicemailScreenTest {
 
     @Test
     fun playsAndUpdatesASelectedMailboxMessage() {
-        compose.setContent { VoicemailContent(MailboxFixture(), onBack = {}) }
+        val intents = mutableListOf<android.content.Intent>()
+        compose.setContent { VoicemailContent(MailboxFixture(), onBack = {}, openDialer = { intents.add(it) }) }
+        for (blocked in listOf("anonymous", "*21*1234567#", "1234567,89", "110", "tel:12025550100")) {
+            check(com.nexvary.cx.ui.server.voicemailDialIntent(blocked) == null)
+        }
         awaitLabel("Mailbox 4101")
         awaitLabel("Enable periodic voicemail alerts")
         awaitLabel("Messages 1 · Unread 1")
@@ -34,6 +38,13 @@ class VoicemailScreenTest {
         click("Play message")
         awaitLabel("Playing voicemail")
         click("Stop")
+        click("Return call")
+        compose.runOnIdle { check(intents.isEmpty()) }
+        compose.onNodeWithText("Open phone dialer").performClick()
+        compose.runOnIdle {
+            check(intents.single().action == android.content.Intent.ACTION_DIAL)
+            check(intents.single().dataString == "tel:12025550100")
+        }
         click("Mark read")
         awaitLabel("Mark unread")
         click("Unread only")
