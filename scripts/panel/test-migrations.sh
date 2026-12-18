@@ -13,6 +13,7 @@ cp "$new"/*.php "$old/"
 # Reconstruct b6f95da2ff94b1042da7e6474b03ebd041be8b6b, even in shallow CI.
 export LC_ALL=C
 additions=(
+  2026_12_18_220000_bind_outbound_reservation_retries.php
   2026_12_18_050000_seal_recordings.php
   2026_12_18_000002_media_controls.php
   2026_12_18_000001_contact_center.php
@@ -52,4 +53,4 @@ printf 'changed\n' >> "$history_file"
 reject history
 cp "$new/${history_file##*/}" "$history_file"
 check
-echo 'PASS Update 11 history and all reviewed additions through Update 16.1'
+echo 'PASS Update 11 history and all reviewed additions through Update 17'
