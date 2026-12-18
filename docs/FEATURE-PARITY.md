@@ -1,5 +1,7 @@
 # NEXVARY CX Cloud feature parity
 
+[Update 16.1 acceptance and limitations](engineering/CURRENT-ACCEPTANCE.md#update-161) · [Development receipts](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-161).
+
 [Update 16 Q/R/V/F acceptance](engineering/CURRENT-ACCEPTANCE.md#update-16) and [release handoff](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-16) track the new candidate separately from the historical IDs. Both Debian rehearsals passed. Development publication and signed Android emulator upgrade passed. Physical pairing retention remains open.
 
 This public summary tracks the engineering status of the 226 stable requirement IDs. See the [versioned requirement register](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/4220b838be23b549c5ba1c0e6b13491f8af5e577/docs/FEATURE-PARITY.md), [current acceptance](engineering/CURRENT-ACCEPTANCE.md) and [release gates](ACCEPTANCE-BLOCKERS.md).

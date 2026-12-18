@@ -1,5 +1,11 @@
 # NEXVARY CX Cloud engineering
 
+## Update 16.1
+
+Development release · 2026-12-18 UTC · `feature/cx-update-16` · [source 5ff84c8732b20c3f276549b11894d2800f8250b9](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5ff84c8732b20c3f276549b11894d2800f8250b9). Upgrade signed Update 16 only. [Server sequence 18](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-5ff84c8) and [Android 1.0.16.1 (20)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-20-5ff84c8) passed central signing, independent verification, Development discovery and emulator upgrade. [Ledger](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-161) · [acceptance and recovery](docs/engineering/CURRENT-ACCEPTANCE.md#update-161).
+
+Preserve every published byte and both signing identities. Use only the existing protected release-signing workflow with reviewed forward counters and exact-source CI. For recording recovery retain APP_KEY and required previous keys in protected custody. Monitor scheduled sealing and memory-backed playback space. Active capture remains plaintext. Next priorities include recording coverage and consent through transfers, paired handset retention, notifications after restart and T.38. No live installation, paid traffic, visible fallback for rejected private calls or Update 17 under this scope.
+
 ## Update 16 handoff · 2026-12-18 UTC
 
 Continue on `feature/cx-update-16` from Update 15 branch head `ea5a9735999434239dca63325df343aa521866e0`. The installed predecessor for the package is signed Update 15 `4305eace44272e1d033269950646edaa72a7fd45` (sequence 16, Android 18). The [tested source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/5b641bced8551da07bb76abcb4d1468a9de0adbc) for both candidates is `5b641bced8551da07bb76abcb4d1468a9de0adbc`, sequence 17 and internal Android 1.0.16 (19). Later VM and documentation commits are outside the candidates. [Q/R/V/F evidence and gaps](docs/engineering/CURRENT-ACCEPTANCE.md#update-16) · [artifact IDs and checksums](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-16) · [UI captures](docs/engineering/update16/README.md).

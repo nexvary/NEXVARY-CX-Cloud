@@ -2,6 +2,23 @@
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
+## Update 16.1
+
+[Qualification receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-161) · cumulative floors against the original Phase 12 IDs. The Update 16 table below is the prior checkpoint.
+
+| Module | Verified floor | New evidence and limits |
+| --- | --- | --- |
+| Queues | 27/42 (64.29%) | Add Q35 and Q39. Two agents, inclusive 20 s threshold, separate wait and talk means, 24 h cutoff and wrong-tenant exclusion. Android shows waiting, active and oldest wait from foreground polling with a daily summary. Instrumentation uses synthetic responses. The snapshot endpoint counts only unclaimed due callbacks without disclosing numbers. |
+| Recording | 14/36 (38.89%) | R24 remains partial. The scheduler encrypts indexed, completed WAVs after a one-minute grace period. Capture, orphan files, failed jobs, old backups and external storage are outside this protection. No additional call direction is enabled. |
+| Voicemail | 12/35 (34.29%) | Optional Android polling requires a granted notification permission and scoped HTTPS credentials. The persisted job requests 15-minute intervals, scans up to 20 pages and omits caller data. Delivery timing, reboot and physical-device behavior remain open. No instant push claim. |
+| Fax | 11/39 (28.21%) | Add F33. Android instrumentation imports a bounded two-page PDF, reads page two and renders a PDF generated from a synthetic JPEG. Physical capture, provider delivery and full mobile send remain open. |
+
+**Recording operations.** The existing scheduler runs `nexvary:pbx:seal-recordings`. Check nonzero exits and pending failures. Require PHP sodium, tenant directory write access and adequate temporary memory in /dev/shm for playback and ZIP downloads. Retain the original APP_KEY and required APP_PREVIOUS_KEYS in protected recovery custody separate from media. The vault derives a per-tenant and call key, authenticates XChaCha20-Poly1305 records through the final tag, syncs and verifies before atomic replacement. Keep the database, media and keys consistent at restore. Prior binaries cannot play sealed audio. Do not roll back the schema or discard old keys after sealing. Test recovery before rotation.
+
+**Lab evidence.** Multi-block WAV, playback ranges, authorized ZIP, removed key, corrupted tail, foreign ciphertext, plaintext substitution and unauthorized access were exercised. A separate PHP process read restored ciphertext from a synthetic tar archive, reproduced the audio byte-for-byte and used mode 0600. No full-host recovery claim. Local FreeSWITCH 1.10.11 Sofia PCMU used loopback timing, with two pages and success on both fax legs. Rows 80–1849 matched on both 1728×2156 images after 32 header rows. The separate direct Sofia T.38 test stalled. It was manually cleared with status off, result 49 and zero pages. The isolated Lua test exercised normal → private → normal, conflicting headers and rejection without public retry.
+
+**Remaining priorities.** P0 covers the capture window, hard quotas, per-route and per-extension policies for internal, inbound and outbound calls, fresh consent on transfer, pause and resume, and a paired handset upgrade. Obtain separate field authorization, endpoint and destination before testing Telnyx 110 or Vodafone. P1 covers pause and overflow semantics, daily/monthly charts and export, agent changes on devices, incoming-call wakeup, shared mailbox PIN controls and greeting management, storage limits, notification delivery after restart, T.38 negotiation, provider receipts, retries and fax archive retention. Preserve tenant boundaries and fail closed on private calls.
+
 ## Update 16
 
 **Development release.** [central signing](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50199255758) and [public verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50200703131) passed. The isolated controller extracted from published Update 15 selected Update 16 from the public index. Signed Android Build 19 installed over 18 without uninstalling on Android 15. UID, first install time and a granted notification permission persisted. This clean emulator held no paired credentials or customer data.
