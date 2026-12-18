@@ -56,12 +56,15 @@ it('publishes paused agents without losing membership or priority', function (in
 
 it('schedules once, protects pending work and isolates organizations', function () {
     $base = '/pbx/queues/'.$this->queue->id;
+    DB::statement("SET LOCAL TIME ZONE 'Africa/Cairo'");
     $body = ['destination' => '3201', 'due' => now()->addHour()->toIso8601String()];
     $this->postJson($base.'/callbacks', ['due' => now()->subHour()->toIso8601String()] + $body)->assertUnprocessable();
     $this->postJson($base.'/callbacks', $body)->assertCreated();
     $this->postJson($base.'/callbacks', $body)->assertConflict();
     $this->deleteJson($base)->assertConflict();
     $id = $this->getJson($base.'/report')->assertOk()->assertJsonCount(1, 'callbacks')->json('callbacks.0.id');
+    $reported = $this->getJson($base.'/report')->json('callbacks.0.due');
+    expect(strtotime($reported))->toBe(strtotime($body['due']));
     $other = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id])->assignRole('admin');
     $this->actingAs($other)->getJson($base.'/report')->assertNotFound();
     $this->patchJson($base.'/callbacks/'.$id)->assertNotFound();

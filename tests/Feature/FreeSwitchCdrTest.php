@@ -317,6 +317,10 @@ it('accepts one visible key nine request on a signed inbound member CDR and neve
         cdrPost($xml, 'Basic '.base64_encode('nexvary:local-test-cdr'))->assertOk();
     };
     $post(Str::uuid(), '<privacy_hide_number>true</privacy_hide_number>');
+    $private = (string) Str::uuid();
+    $post($private, '<sip_privacy>none</sip_privacy><sip_privacy>id</sip_privacy>');
+    expect(CallRecord::forTenant($tenant->id)->where('uuid', $private)->firstOrFail()->phone_private)->toBeTrue();
+    $post(Str::uuid(), '<cc_exit_key>8</cc_exit_key>');
     $post(Str::uuid(), '<cc_agent_bridged>true</cc_agent_bridged>');
     $post(Str::uuid(), '', '8');
     $this->assertDatabaseCount('queue_callbacks', 0);

@@ -175,7 +175,7 @@ XML;
 
     private function message(SimpleXMLElement $item, Extension $box, string $domain): ?array
     {
-        foreach (['username', 'domain', 'folder', 'uuid', 'path'] as $field) {
+        foreach (['username', 'domain', 'folder', 'uuid', 'path', 'created_epoch', 'read_epoch', 'message-len'] as $field) {
             abort_unless(count($item->{$field}) === 1, 503, __('voicemail.unavailable'));
         }
         // The switch reply carries the mailbox identity. Check it before using any message fields.

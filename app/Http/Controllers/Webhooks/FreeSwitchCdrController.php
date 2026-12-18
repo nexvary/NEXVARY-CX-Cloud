@@ -172,7 +172,9 @@ class FreeSwitchCdrController extends Controller
                 $recipient = Extension::forTenant($tenant->id)->whereNull('deleted_at')->find($extension->id);
             }
         }
-        $flags = array_map(static fn ($v) => strtolower(trim(rawurldecode((string) $v))), [
+        // A second privacy flag must never be hidden by a leading "none".
+        $flags = array_map(static fn ($v) => $v !== null && count($v) > 1
+            ? 'ambiguous' : strtolower(trim(rawurldecode((string) $v))), [
             $vars->sip_privacy, $vars->sip_h_Privacy, $vars->{'sip_h_X-Nexvary-Privacy'},
             $vars->privacy_hide_number, $vars->privacy_hide_name, $vars->nexvary_private_attempt,
             $profile?->privacy_hide_number, $profile?->privacy_hide_name,

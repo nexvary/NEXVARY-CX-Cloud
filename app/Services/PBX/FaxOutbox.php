@@ -228,8 +228,10 @@ class FaxOutbox
             return;
         }
 
-        $result = (string) $variables->fax_success;
-        $pages = filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT);
+        // Conflicting switch fields cannot prove either delivery or zero pages.
+        $result = count($variables->fax_success) === 1 ? (string) $variables->fax_success : '';
+        $pages = count($variables->fax_document_transferred_pages) === 1
+            ? filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT) : false;
         $delivered = $result === '1' && $pages === $job->pages;
         // A partial transfer may already have printed pages, even on an internal endpoint.
         $failure = $result === '0' && $pages === 0 ? 'failed' : 'uncertain';

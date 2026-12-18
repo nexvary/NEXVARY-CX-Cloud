@@ -65,6 +65,11 @@ it('pauses new native recordings at the tenant quota and resumes without deletin
         file_put_contents($path, 'b', FILE_APPEND);
         $this->get($listing)->assertInertia(fn ($page) => $page
             ->where('recording_quota.used_bytes', 943719)->where('recording_quota.status', 'warning'));
+        $sealing = $path.'.'.str_repeat('a', 24).'.tmp';
+        file_put_contents($sealing, str_repeat('s', 1048576 - 943719));
+        $this->get($listing)->assertInertia(fn ($page) => $page
+            ->where('recording_quota.used_bytes', 1048576)->where('recording_quota.status', 'full'));
+        unlink($sealing);
         $this->artisan($apply)->assertSuccessful();
         expect(File::exists($dialplan))->toBeTrue();
 

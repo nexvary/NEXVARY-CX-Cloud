@@ -83,8 +83,8 @@ class CallQueueController extends Controller
         $data = $snapshot->read($queue, $request->boolean('agents'));
         if ($request->boolean('daily')) {
             $data['daily'] = \App\Services\PBX\QueueReport::summary($queue) + [
-                'due' => $this->pending($queue)->where('due_at', '<=', now())
-                    ->where(fn ($query) => $query->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()))->count(),
+                'due' => $this->pending($queue)->where('due_at', '<=', now()->toIso8601String())
+                    ->where(fn ($query) => $query->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()->toIso8601String()))->count(),
             ];
         }
 
@@ -150,7 +150,9 @@ class CallQueueController extends Controller
         DB::transaction(function () use ($queue, $tenant, $data) {
             $current = CallQueue::forTenant($tenant)->lockForUpdate()->findOrFail($queue->id);
             abort_unless($current->enabled && $current->usesManagedAgents(), 409);
-            $due = \Illuminate\Support\Carbon::parse($data['due'])->setTimezone(config('app.timezone'));
+            // Preserve the offset on timestampTz bindings even when PostgreSQL
+            // runs in a different zone from the web process.
+            $due = \Illuminate\Support\Carbon::parse($data['due'])->toIso8601String();
             abort_if(DB::table('queue_callbacks')->where('queue_id', $current->id)
                 ->where('destination', $data['destination'])->where('due_at', $due)->exists(), 409);
             DB::table('queue_callbacks')->insert([
@@ -166,8 +168,8 @@ class CallQueueController extends Controller
     {
         $this->tenantId($request, $queue);
         abort_unless($this->pending($queue)->where('id', $callback)
-            ->where(fn ($q) => $q->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()))
-            ->update(['claimed_by' => $request->user()->id, 'claimed_until' => now()->addMinutes(10)]), 409);
+            ->where(fn ($q) => $q->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()->toIso8601String()))
+            ->update(['claimed_by' => $request->user()->id, 'claimed_until' => now()->addMinutes(10)->toIso8601String()]), 409);
 
         return response()->json(['claimed' => true]);
     }
@@ -176,7 +178,7 @@ class CallQueueController extends Controller
     {
         $this->tenantId($request, $queue);
         abort_unless($this->pending($queue)->where('id', $callback)
-            ->where('claimed_by', $request->user()->id)->where('claimed_until', '>', now())->update(['completed_at' => now()]), 404);
+            ->where('claimed_by', $request->user()->id)->where('claimed_until', '>', now()->toIso8601String())->update(['completed_at' => now()->toIso8601String()]), 404);
 
         return response()->json(['completed' => true]);
     }

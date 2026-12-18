@@ -60,6 +60,9 @@ final class QueueReport
     public static function requestCallback(Tenant $tenant, \SimpleXMLElement $vars, array $record): void
     {
         if (($record['queue_result'] ?? null) !== 'abandoned' || $record['phone_private']
+            || count($vars->cc_exit_key) !== 1 || count($vars->cc_cancel_reason) !== 1
+            || count($vars->caller_id_number) !== 1 || count($vars->nexvary_callback_prompt) !== 1
+            || count($vars->cc_agent_bridged) > 1 || count($vars->cc_queue) !== 1
             || $record['direction'] !== 'inbound' || (string) $vars->cc_cancel_reason !== 'EXIT_WITH_KEY'
             || (string) $vars->cc_exit_key !== '9' || (string) $vars->cc_agent_bridged === 'true'
             || !preg_match('/^\+?[0-9]{1,20}$/D', rawurldecode((string) $vars->nexvary_inbound_did))
@@ -80,7 +83,7 @@ final class QueueReport
         }
         DB::table('queue_callbacks')->insertOrIgnore([
             'id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
-            'queue_id' => $queue->id, 'destination' => $destination, 'due_at' => now()->addMinute(),
+            'queue_id' => $queue->id, 'destination' => $destination, 'due_at' => now()->addMinute()->toIso8601String(),
         ]);
     }
 

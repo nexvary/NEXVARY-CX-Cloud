@@ -283,6 +283,21 @@ it('blocks a duplicate internal transmission after a partial or contradictory CD
     $this->actingAs($this->admin)->postJson(route('pbx.fax.outbox.retry', $job->id))->assertConflict();
 })->with([['1', 1], ['0', 1], ['1', 0]]);
 
+it('prevents retransmission on conflicting page counts in a single report', function () {
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    $uuid = (string) Str::uuid();
+    $job->update(['state' => 'submitted', 'call_uuid' => $uuid, 'pages' => 2]);
+    $xml = simplexml_load_string("<variables><nexvary_fax_job>{$job->id}</nexvary_fax_job><fax_success>0</fax_success>
+        <fax_document_transferred_pages>0</fax_document_transferred_pages>
+        <fax_document_transferred_pages>1</fax_document_transferred_pages></variables>");
+    app(\App\Services\PBX\FaxOutbox::class)->finish($this->tenant, $uuid, time(), $xml);
+    expect($job->fresh()->state)->toBe('uncertain');
+    $this->postJson(route('pbx.fax.outbox.retry', $job->id))->assertConflict();
+});
+
 it('holds conflicting fax reports in either order until complete delivery', function (int $first, int $second) {
     $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
         'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),

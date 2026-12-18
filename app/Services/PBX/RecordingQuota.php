@@ -71,7 +71,10 @@ final class RecordingQuota
         $bytes = 0;
         try {
             foreach (new FilesystemIterator($directory) as $entry) {
-                if (strtolower($entry->getExtension()) !== 'wav') {
+                // Sealing creates a second file until the authenticated rename.
+                // Count interrupted writes too, without following links.
+                if (strtolower($entry->getExtension()) !== 'wav'
+                    && !preg_match('/\.wav\.[a-f0-9]{24}\.tmp\z/i', $entry->getFilename())) {
                     continue;
                 }
                 $stat = @lstat($entry->getPathname());
