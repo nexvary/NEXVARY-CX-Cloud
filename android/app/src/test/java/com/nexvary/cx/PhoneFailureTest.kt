@@ -14,8 +14,9 @@ class PhoneFailureTest {
     @Test fun missingTariffAndServiceErrorsAreActionable() {
         assertTrue(previewFailure(403, "tariff_unavailable", id, true).contains("تعريفة"))
         assertTrue(previewFailure(403, "tariff_unavailable", id, false).contains("tariff"))
+        assertTrue(previewFailure(403, "spending_unavailable", id, false).contains("hold"))
         for (ar in listOf(true, false)) {
-            for (status in listOf(419, 503)) {
+            for (status in listOf(419, 502, 503)) {
                 val message = previewFailure(status, null, id, ar)
                 assertTrue(message.contains(id) && message.contains("HTTP $status"))
                 assertNotEquals(previewFailure(500, null, id, ar).substringBefore(" (HTTP"), message.substringBefore(" (HTTP"))

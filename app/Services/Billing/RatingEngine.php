@@ -73,8 +73,8 @@ class RatingEngine
         return $this->retailReview($line, $destination)['estimate'] ?? null;
     }
 
-    /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string}|null */
-    public function retailReview(\App\Models\Extension $line, string $destination): ?array
+    /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string,holdEstimate?:string}|array{error:string}|null */
+    public function retailReview(\App\Models\Extension $line, string $destination, ?int $holdSeconds = null): ?array
     {
         if (!$line->billing_account_id || !$line->tenant_id) {
             return null;
@@ -90,13 +90,25 @@ class RatingEngine
             return null;
         }
 
+        $hold = [];
+        if ($holdSeconds !== null) {
+            if ($holdSeconds < 1) {
+                return ['error' => 'tariff_unavailable'];
+            }
+            $amount = $this->price($rate, $holdSeconds)['amount'];
+            if (!app(BillingBudget::class)->funded($account, $amount)) {
+                return ['error' => 'spending_unavailable'];
+            }
+            $hold['holdEstimate'] = $amount.' '.$account->currency;
+        }
+
         // A different account or tariff can yield the same first-minute total.
         // Bind repeat reviews without sending account or rate identifiers to the handset.
-        $terms = [$line->tenant_id, $line->id, $account->id, $account->currency, $destination,
+        $terms = [$holdSeconds, $line->tenant_id, $line->id, $account->id, $account->currency, $destination,
             $rate['id'], $rate['rate_version_id'] ?? null, $rate['rate_per_minute'], $rate['connection_fee'],
             $rate['minimum_duration'], $rate['billing_increment']];
 
-        return [
+        return $hold + [
             'estimate' => $rate['amount'].' '.$account->currency,
             'minimumSeconds' => (int) $rate['minimum_duration'],
             'incrementSeconds' => (int) $rate['billing_increment'],

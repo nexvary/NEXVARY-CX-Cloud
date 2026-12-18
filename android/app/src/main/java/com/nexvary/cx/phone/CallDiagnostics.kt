@@ -7,6 +7,7 @@ internal fun previewFailure(status: Int, reason: String?, requestId: String?, ar
     val message = when (status) {
         401 -> text("انتهت جلسة الخط. سجّل دخول الخط مجددًا.", "Line session expired. Sign in again.")
         403 -> when (reason) {
+            "spending_unavailable" -> text("الرصيد أو حد الإنفاق لا يكفي للحجز. راجع مسؤول الفوترة.", "Balance or spending limit cannot cover the hold. Contact billing.")
             "tariff_unavailable" -> text("لا توجد تعريفة صالحة لحجز الرصيد. راجع مسؤول الفوترة.", "No valid tariff for the required hold. Contact billing.")
             "privacy_unsupported" -> text("إخفاء الرقم غير متاح لهذه البوابة أو الوجهة.", "Privacy unsupported for this gateway or destination.")
             "privacy_denied", "line_denied" -> text("لا يملك الخط صلاحية الطلب على هذا المسار.", "Line not authorized for this route.")
@@ -23,6 +24,7 @@ internal fun previewFailure(status: Int, reason: String?, requestId: String?, ar
         }
         409 -> text("الوجهة تتعارض مع خط داخلي أو تحويل.", "Destination conflicts with an internal line or forwarding.")
         419 -> text("انتهت صلاحية الطلب. حدّث الجلسة وراجع الاتصال مجددًا.", "Request expired. Refresh the session and review again.")
+        502 -> text("تعذّر على الوسيط الوصول إلى خدمة مراجعة الاتصال. أعد المراجعة لاحقًا.", "Bad gateway to call review. Review again later.")
         503 -> text("خدمة المراجعة غير متاحة مؤقتًا. أعد المراجعة لاحقًا.", "Call review temporarily unavailable. Review again later.")
         422 -> text("تحقّق من صيغة الرقم.", "Check the number format.")
         429 -> text("محاولات كثيرة. انتظر قليلًا.", "Too many attempts. Try again shortly.")

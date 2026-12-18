@@ -700,3 +700,15 @@ it('reconciles six reviewed calls against the ledger, phone and one 13-cent draf
         ->toBe(['0.040000 USD', '0.040000 USD', '0.050000 USD'])
         ->and($calls->where('settlement', 'nonbillable')->count())->toBe(3);
 });
+
+it('previews the entire required hold without reserving and rejects a competing review', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $preview(true)->assertOk()->assertJsonPath('holdEstimate', '0.600000 USD');
+    $this->assertDatabaseCount('outbound_call_reservations', 0);
+    $admit($uuid)->assertOk();
+    foreach ([false, true] as $private) {
+        $preview($private)->assertForbidden()->assertHeader('X-Preview-Error', 'spending_unavailable');
+    }
+    $this->assertDatabaseCount('outbound_call_reservations', 1);
+    $this->assertDatabaseCount('call_charges', 0);
+});

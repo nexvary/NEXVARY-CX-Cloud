@@ -56,4 +56,19 @@ class BillingBudget
 
         return ['status' => $status, 'daily_spend' => $spend, 'timezone' => $timezone] + $periods;
     }
+
+    public function funded(BillingAccount $account, string $amount): bool
+    {
+        $held = $this->reserved($account);
+        $required = bcadd((string) $held, $amount, 6);
+        $available = match (true) {
+            $account->type === 'prepaid' => $account->balance,
+            $account->credit_limit !== null => bcadd($account->balance, $account->credit_limit, 6),
+            default => null,
+        };
+        $spend = $this->assess($account)['daily_spend'];
+
+        return ($available === null || bccomp($available, $required, 6) >= 0)
+            && ($account->daily_limit === null || bccomp(bcadd($spend, $required, 6), $account->daily_limit, 6) <= 0);
+    }
 }

@@ -90,6 +90,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
             text = { Text(tr("نطاق المؤسسة ", "Organization domain ") + "\u2066" + me.grant.realm + "\u2069\n" + tr("من الخط ","From ") + me.number + "\n" +
                 (if (req.privateId) tr("قُبل طلب الإخفاء محليًا. لم يُتحقق من عرض الرقم لدى المستلم.", "Privacy approved locally. Recipient display unverified.") + "\n" else tr("دون طلب إخفاء\n", "No privacy request\n")) + tr("البوابة المتوقعة ","Expected gateway ") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
                 (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: tr("تقدير التكلفة غير متاح\n", "Cost estimate unavailable\n")) +
+                (req.quote?.holdEstimate?.let { tr("حجز مؤقت متوقع ", "Expected temporary hold ") + "\u2066$it\u2069\n" } ?: "") +
                 (req.quote?.let { quote ->
                     if (quote.minimumSeconds != null && quote.incrementSeconds != null) {
                         tr("الحد الأدنى بالثواني ", "Minimum seconds ") + quote.minimumSeconds +

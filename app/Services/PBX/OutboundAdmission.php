@@ -101,7 +101,7 @@ class OutboundAdmission
                 $table = $account?->rateTable;
                 $quote = $table?->enabled && $table->currency === $account->currency
                     ? $this->rating->quote($account, $destination, $seconds) : null;
-                if ($quote === null || !$this->funded($account, $quote['amount'])) {
+                if ($quote === null || !$this->budget->funded($account, $quote['amount'])) {
                     return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
             }
@@ -154,20 +154,5 @@ class OutboundAdmission
         }
 
         return false;
-    }
-
-    private function funded(BillingAccount $account, string $amount): bool
-    {
-        $held = $this->budget->reserved($account);
-        $required = bcadd((string) $held, $amount, 6);
-        $available = match (true) {
-            $account->type === 'prepaid' => $account->balance,
-            $account->credit_limit !== null => bcadd($account->balance, $account->credit_limit, 6),
-            default => null,
-        };
-        $spend = $this->budget->assess($account)['daily_spend'];
-
-        return ($available === null || bccomp($available, $required, 6) >= 0)
-            && ($account->daily_limit === null || bccomp(bcadd($spend, $required, 6), $account->daily_limit, 6) <= 0);
     }
 }
