@@ -101,7 +101,16 @@ class FreeSwitchCdrController extends Controller
         abort_if(($nativeInbound || $nativeOutbound) && $gateway !== '' && $trunk === null
             && (!Str::isUuid($gateway) || Trunk::withoutGlobalScope(\App\Models\Scopes\TenantScope::class)->whereKey($gateway)->exists()), 422, 'Unknown CDR gateway.');
         $direction = $nativeInbound ? 'inbound' : ($nativeOutbound || $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
-        abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
+        // Reject contradictory timing before insertion so a corrected CDR can
+        // still settle the hold. Whole-second epochs may differ by one tick.
+        foreach (['start_epoch', 'end_epoch', 'answer_epoch', 'duration', 'billsec'] as $field) {
+            if (isset($vars->{$field})) {
+                abort_unless(count($vars->{$field}) === 1 && preg_match('/\A[0-9]{1,12}\z/D', (string) $vars->{$field}),
+                    422, 'Invalid CDR timing.');
+            }
+        }
+        abort_unless(($billsec === 0 || ($answer > 0 && $billsec <= $end - $answer + 1))
+            && Str::isUuid($uuid) && $start > 0 && $end >= $start
             && ($answer === 0 || ($answer >= $start && $answer <= $end))
             && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
             && in_array($direction, ['inbound', 'outbound', 'internal'], true), 422, 'Invalid CDR fields.');

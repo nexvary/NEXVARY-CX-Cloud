@@ -449,3 +449,28 @@ it('projects tenant billing eligibility before matching outbound bridges and kee
         \Illuminate\Support\Facades\File::deleteDirectory($directory);
     }
 });
+
+it('matches an independent cent-per-second tariff with a seven-cent connection fee', function (int $minimum, int $step, array $expected) {
+    $tenant = Tenant::factory()->create();
+    $table = RateTable::create(['name' => 'Boundary lab', 'currency' => 'USD', 'enabled' => true]);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Lab', 'currency' => 'USD',
+        'balance' => '10.00', 'rate_table_id' => $table->id, 'enabled' => true]);
+    DB::table('rates')->insert(['id' => (string) Str::uuid(), 'rate_table_id' => $table->id, 'prefix' => '99',
+        'rate_per_minute' => '0.600000', 'connection_fee' => '0.070000', 'minimum_duration' => $minimum, 'billing_increment' => $step]);
+    $engine = app(RatingEngine::class);
+    foreach ([0, 1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121] as $i => $seconds) {
+        $quote = $engine->quote($account, '+9911', $seconds);
+        if ($seconds === 0) {
+            expect($quote)->toBeNull();
+            continue;
+        }
+        // Fixed reference vectors, no production rounding or decimal helpers.
+        $cents = $expected[$i] + 7;
+        expect($quote['billable_seconds'])->toBe($expected[$i])
+            ->and($quote['amount'])->toBe(sprintf('%d.%02d0000', intdiv($cents, 100), $cents % 100));
+    }
+})->with([
+    '1/1' => [1, 1, [0, 1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121]],
+    '30/6' => [30, 6, [0, 30, 30, 30, 36, 36, 36, 60, 60, 66, 120, 120, 126]],
+    '60/60' => [60, 60, [0, 60, 60, 60, 60, 60, 60, 60, 60, 120, 120, 120, 180]],
+]);

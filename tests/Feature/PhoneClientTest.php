@@ -590,13 +590,14 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
     $uuid = (string) Str::uuid();
     $realm = $this->tenant->sipDomain();
     $dial = $quote->json('dial');
-    $admit = fn ($call) => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), [
+    $admit = fn ($call, $privacy = '1') => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), [
         'tenant' => $tenant, 'token' => \App\Services\PBX\OutboundAdmission::credential($tenant),
         'realm' => $realm, 'extension' => $this->a->number, 'call' => $call, 'destination' => $dial,
-        'gateway' => $quote->json('id'), 'route' => $quote->json('route'), 'privacy' => '1',
+        'gateway' => $quote->json('id'), 'route' => $quote->json('route'), 'privacy' => $privacy,
     ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
     $admit($uuid)->assertOk()->assertSee('NX-ADMIT:');
     $admit($uuid)->assertOk();
+    $admit($uuid, '0')->assertForbidden();
     $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
     $budget = app(\App\Services\Billing\BillingBudget::class);
     expect($budget->reserved($account))->toBe('0.600000');

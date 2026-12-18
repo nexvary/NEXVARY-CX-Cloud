@@ -58,6 +58,11 @@ it('stores a scoped CDR once and accepts raw XML and encoded retries', function 
     cdrPost(str_replace('</variables>', "<nexvary_tenant_id>{$foreign->id}</nexvary_tenant_id></variables>", $xml), $credentials)
         ->assertUnprocessable();
     cdrPost(str_replace($domain->name, 'unknown.pbx.test', $xml), $credentials)->assertUnprocessable();
+    foreach (['', '<answer_epoch>0</answer_epoch>', '<answer_epoch>1795944958</answer_epoch>',
+        '<answer_epoch>1795944952</answer_epoch><answer_epoch>0</answer_epoch>'] as $invalid) {
+        cdrPost(str_replace('<answer_epoch>1795944952</answer_epoch>', $invalid, $xml), $credentials)->assertUnprocessable();
+    }
+    expect(CallRecord::forTenant($tenant->id)->exists())->toBeFalse();
     cdrPost($xml, $credentials)->assertOk();
     cdrPost($xml, $credentials, encoded: true)->assertOk();
     $record = CallRecord::forTenant($tenant->id)->sole();
