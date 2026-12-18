@@ -13,7 +13,31 @@ REQUIRED = set("id criterion original legacy baseline status legacy_code prior_r
                "layer result commit environment evidence remaining".split())
 
 
+ORIGINAL_OPEN = set("""
+Q4 Q23 R2 R3 R5 R6 R7 R11 R13 R14 R22 R24 R25 R29
+V1 V2 V5 V7 V12 V13 V15 V19 V20 V21 V24 V25 V34 V35
+F2 F5 F9 F11 F12 F14 F16 F21 F23 F24 F25 F26 F35 F36 F39
+""".split())
+
+
 class Acceptance(unittest.TestCase):
+    def test_original_cohort(self):
+        rows = [json.loads(line) for line in (HERE / "acceptance.jsonl").read_text().splitlines()]
+        media = {r["id"]: r for r in rows if r["id"][0] in "QRVF"}
+        self.assertEqual({k for k, r in media.items() if r["baseline"] != "VERIFIED"}, ORIGINAL_OPEN)
+        self.assertEqual(Counter(media[k]["baseline"] for k in ORIGINAL_OPEN),
+                         {"BLOCKED": 27, "PARTIAL": 12, "FIELD TEST REQUIRED": 4})
+        for name, ids in [("open-conditions", ORIGINAL_OPEN),
+                          ("billing-outbound", {k for k in EXPECTED if k[0] in "BX"})]:
+            contents = (HERE / f"{name}.md").read_text()
+            self.assertEqual(Counter(re.findall(r"^\| ([QRVFBX]\d+) \|", contents, re.M)), Counter(ids))
+        for row in rows:
+            self.assertNotIn("Locate or complete implementation", row["remaining"])
+        verified = {k for k, r in media.items() if r["status"] == "VERIFIED"}
+        print("Closed from 43:", sorted(verified & ORIGINAL_OPEN),
+              "remaining:", len(ORIGINAL_OPEN - verified),
+              "regressions from 109:", sorted(set(media) - ORIGINAL_OPEN - verified))
+
     def test_register(self):
         rows = [json.loads(line) for line in (HERE / "acceptance.jsonl").read_text().splitlines()]
         self.assertEqual(Counter(row["id"] for row in rows), EXPECTED)
