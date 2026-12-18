@@ -54,3 +54,11 @@ reject history
 cp "$new/${history_file##*/}" "$history_file"
 check
 echo 'PASS Update 11 history and all reviewed additions through Update 17'
+
+# Model an in-place 16.5 installation. Only the retry binding is new.
+for name in "${additions[@]:1}"; do cp "$new/$name" "$old/$name"; done
+check
+binding=2026_12_18_220000_bind_outbound_reservation_retries.php
+printf '\n' >> "$new/$binding"
+reject changed_binding
+echo 'PASS 16.5 migration history and exact Update 17 retry binding'

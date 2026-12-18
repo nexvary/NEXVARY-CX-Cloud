@@ -24,6 +24,12 @@ it('prices delayed calls at the winning UTC tariff version and preserves the cha
     $terms = ['rate' => $rate->id, 'currency' => 'GBP', 'start' => '2026-12-07T09:00',
         'minute' => '0.60', 'setup' => '0.01', 'increment' => '6', 'minimum' => '12',
         '--weekday' => '1', '--from' => '09:00', '--until' => '17:00', '--end' => '2026-12-21T12:00'];
+    $this->artisan($command, ['--preview' => true, 'start' => '2026-12-06T23:59'] + $terms)
+        ->expectsOutputToContain('2026-12-07T09:00:00+00:00')
+        ->expectsOutputToContain('-0.070000')->assertSuccessful();
+    $this->artisan($command, ['--preview' => true, 'start' => '2026-12-06T23:59',
+        '--end' => '2026-12-07T09:00'] + $terms)->assertFailed();
+    $this->assertDatabaseCount('billing_rate_versions', 0);
     $this->artisan($command, $terms)->assertSuccessful();
     $id = DB::table('billing_rate_versions')->sole()->id;
     $this->artisan($command, ['--from' => '16:59'] + $terms)->assertFailed();

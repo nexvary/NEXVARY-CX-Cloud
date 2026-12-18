@@ -197,6 +197,25 @@ class RatingEngine
         if (!$rate) {
             return null;
         }
+        return $this->effectiveTerms($rate, $table->currency, $at);
+    }
+
+    /** Compare one prefix at one instant, without publishing a version. */
+    public function previewChange(object $rate, string $currency, CarbonImmutable $at, array $terms): array
+    {
+        $before = $this->effectiveTerms($rate, $currency, $at->utc());
+        $rows = [];
+        foreach ([1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121] as $seconds) {
+            $old = $this->price($before, $seconds)['amount'];
+            $new = $this->price($terms, $seconds)['amount'];
+            $rows[] = [$seconds, $old, $new, bcsub($new, $old, 6)];
+        }
+
+        return $rows;
+    }
+
+    private function effectiveTerms(object $rate, string $currency, CarbonImmutable $at): array
+    {
         // Versions override only the winning prefix. Unreserved delayed CDRs use the call start.
         $minute = $at->hour * 60 + $at->minute;
         $version = DB::table('billing_rate_versions')->where('rate_id', $rate->id)
@@ -208,7 +227,7 @@ class RatingEngine
         if (!$version) {
             return (array) $rate;
         }
-        if ($version->currency !== $table->currency) {
+        if ($version->currency !== $currency) {
             throw new RuntimeException('The scheduled tariff has a different currency.');
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Billing;
 
+use App\Services\Billing\RatingEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -14,12 +15,13 @@ final class ScheduleRate extends Command
         {currency : Table currency} {start : Future UTC YYYY-MM-DDTHH:MM}
         {minute : Price per minute} {setup : Connection fee} {increment : Billing step in seconds}
         {minimum : Minimum billed seconds} {--end= : Exclusive UTC YYYY-MM-DDTHH:MM}
+        {--preview : Compare charges in the first applicable UTC window without saving}
         {--weekday= : ISO day 1 to 7, omitted for every day}
         {--from=00:00 : Inclusive UTC time} {--until=24:00 : Exclusive UTC time}';
 
     protected $description = 'Append a future tariff version. Latest applicable start wins. Split overnight windows at midnight.';
 
-    public function handle(): int
+    public function handle(RatingEngine $rating): int
     {
         $data = $this->arguments() + $this->options();
         $time = 'regex:/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D';
@@ -49,10 +51,10 @@ final class ScheduleRate extends Command
         $from = $toMinute($data['from']);
         $until = $toMinute($data['until']);
 
-        return DB::transaction(function () use ($data, $start, $from, $until) {
+        return DB::transaction(function () use ($data, $start, $from, $until, $rating) {
             $rate = DB::table('rates as r')->join('rate_tables as t', 't.id', '=', 'r.rate_table_id')
                 ->where('r.id', $data['rate'])->where('t.currency', $data['currency'])
-                ->where('r.enabled', true)->where('t.enabled', true)->lockForUpdate()->first(['r.id']);
+                ->where('r.enabled', true)->where('t.enabled', true)->lockForUpdate()->first(['r.*']);
             if (!$rate || !$start->isFuture()) {
                 $this->error('Expected an enabled rate in the requested currency and a future start.');
 
@@ -67,12 +69,35 @@ final class ScheduleRate extends Command
 
                 return self::FAILURE;
             }
-            DB::table('billing_rate_versions')->insert([
+            $terms = [
+                'rate_per_minute' => $data['minute'], 'connection_fee' => $data['setup'],
+                'billing_increment' => (int) $data['increment'], 'minimum_duration' => (int) $data['minimum'],
+            ];
+            if ($this->option('preview')) {
+                // Include the same weekday next week when today's window already ended.
+                for ($offset = 0; $offset <= 7; $offset++) {
+                    $day = $start->startOfDay()->addDays($offset);
+                    $at = $day->addMinutes($from)->max($start);
+                    if ($at >= $day->addMinutes($until)
+                        || ($data['weekday'] !== null && $day->dayOfWeekIso !== (int) $data['weekday'])
+                        || ($data['end'] !== null && $at >= CarbonImmutable::parse($data['end'], 'UTC'))) {
+                        continue;
+                    }
+                    $this->line('Preview only · '.$data['currency'].' · '.$at->toIso8601String());
+                    $this->table(['Answered seconds', 'Current', 'Proposed', 'Delta'],
+                        $rating->previewChange($rate, $data['currency'], $at, $terms));
+
+                    return self::SUCCESS;
+                }
+                $this->error('No applicable time in the proposed interval.');
+
+                return self::FAILURE;
+            }
+            DB::table('billing_rate_versions')->insert($terms + [
                 'id' => (string) Str::uuid(), 'rate_id' => $rate->id, 'currency' => $data['currency'],
                 'effective_from' => $start, 'effective_until' => $data['end'] ? CarbonImmutable::parse($data['end'], 'UTC') : null,
                 'iso_weekday' => $data['weekday'], 'from_minute' => $from, 'until_minute' => $until,
-                'rate_per_minute' => $data['minute'], 'connection_fee' => $data['setup'],
-                'billing_increment' => $data['increment'], 'minimum_duration' => $data['minimum'], 'created_at' => now('UTC'),
+                'created_at' => now('UTC'),
             ]);
 
             return self::SUCCESS;
