@@ -25,6 +25,11 @@ echo "$pin  key.der" | sha256sum -c --strict
 openssl dgst -sha256 -verify publisher.pem -signature release.sig release.manifest
 fetch "$server/release.tar.gz" release.tar.gz 268435456
 digest=$(sha256sum release.tar.gz | cut -d' ' -f1)
+[[ "$digest" == 9a25ba7286666f7825a167e673724b0fdebc79525d6d1a938df024b50a8c5dbe ]]
+fetch "$server/native-app-v1" native-app-v1 4096
+echo "$source_sha" | cmp - native-app-v1
+fetch "$server/SHA256SUMS.txt" SHA256SUMS.txt 4096
+sha256sum release.tar.gz release.manifest release.sig native-app-v1 | cmp - SHA256SUMS.txt
 printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=17\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
   "$pin" "$old" "$source_sha" "$digest" | cmp - release.manifest
 tar -xOzf release.tar.gz nexvary-panel/app/.nexvary-version | grep -Fx "$source_sha"
@@ -49,6 +54,8 @@ fetch "$phone/NEXVARY-CX-Internal-19.apk" 19.apk 268435456
 : "${SIGNED_APK_SHA256:?Use the Build 19 digest from the verified central signing receipt}"
 [[ "$SIGNED_APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
 echo "$SIGNED_APK_SHA256  19.apk" | sha256sum -c --strict
+fetch "$phone/Android-SHA256SUMS.txt" Android-SHA256SUMS.txt 4096
+echo "$SIGNED_APK_SHA256  NEXVARY-CX-Internal-19.apk" | cmp - Android-SHA256SUMS.txt
 tools="${ANDROID_HOME:?}/build-tools/35.0.0"
 package=com.nexvary.cx.internal
 for build in 18 19; do
@@ -63,14 +70,18 @@ done
 sha256sum release.tar.gz release.manifest release.sig 19.apk
 if [[ ${1:-} == --emulator ]]; then
   [[ ${ANDROID_SERIAL:-} =~ ^emulator-[0-9]+$ ]]
-  [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+  [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]] ||
+    [[ $(adb shell getprop ro.boot.qemu | tr -d '\r') == 1 ]]
   adb shell cmd package list packages "$package" > existing
   test ! -s existing
   identity() {
     adb shell cmd package list packages -U "$package" | grep -F "package:$package uid:"
     adb shell dumpsys package "$package" | grep 'firstInstallTime='
+    adb shell dumpsys package "$package" | grep -F "android.permission.POST_NOTIFICATIONS: granted=true" | cut -d, -f1
   }
   adb install 18.apk
+  adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+  sleep 2
   identity > before
   adb install -r 19.apk
   identity > after
