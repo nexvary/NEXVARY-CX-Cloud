@@ -116,6 +116,9 @@ if (($argv[1] ?? '') === 'check') {
         || !$schema->hasColumns('queue_callbacks', ['queue_id', 'tenant_id', 'due_at', 'completed_at'])
         || !$schema->hasColumns('call_records', ['queue_id', 'queue_wait', 'queue_result', 'recording_sealed_at'])
         || (int) DB::table('call_queues')->where('extension', '7821')->sole()->max_waiters !== 0
+        || !$schema->hasColumn('billing_accounts', 'monthly_limit')
+        || !$schema->hasColumn('billing_ledger_entries', 'reverses_id')
+        || DB::table('billing_ledger_entries')->whereNotNull('reverses_id')->exists()
         || !$schema->hasColumns('billing_rate_versions', ['rate_id', 'effective_from', 'billing_increment'])
         || !$schema->hasColumns('call_charges', ['rate_version_id', 'billing_increment', 'minimum_duration'])
         || !$schema->hasColumn('call_queues', 'wrap_up_seconds')
@@ -132,6 +135,14 @@ $rows = [];
 foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 'call_records', 'pbx_fax_inboxes',
     'billing_accounts', 'invoices', 'rate_tables', 'rates'] as $table) {
     $rows[$table] = DB::table($table)->orderBy('id')->get();
+    if ($table === 'billing_accounts') {
+        foreach ($rows[$table] as $row) {
+            // Legacy accounts had no monthly cap. Verify that invariant before
+            // comparing the complete pre-upgrade row including the balance.
+            if (isset($row->monthly_limit)) throw new RuntimeException('Unexpected monthly cap on a legacy account.');
+            unset($row->monthly_limit);
+        }
+    }
     if ($table === 'extensions') {
         foreach ($rows[$table] as $row) {
             if (!empty($row->vm_fallback) || isset($row->vm_prompt_id) || isset($row->vm_retention_days) || isset($row->vm_max_messages)) throw new RuntimeException('Unexpected voicemail change.');
