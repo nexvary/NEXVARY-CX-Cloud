@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 # shellcheck source=scripts/qa-sip-call-fixture.sh
 source scripts/qa-sip-call-fixture.sh
+source scripts/qa-live-outbound-admission.wait.sh
 if [[ -z ${QA_SIP_FS_CONTAINER:-} ]]; then
     app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e NEXVARY_CDR_SECRET app)
 fi
@@ -61,7 +62,7 @@ call() {
     "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
         -cid_str "nexvary-admission-$run-$port@fixture.test" -key caller 1001 -key domain "$domain" -s "$number" \
         -au 1001 -ap "$password" -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" \
-        -m 1 -t u1 -timeout 90 -nostdin -trace_err -error_file "$test_dir/caller-$port.errors" >"$test_dir/caller-$port.log" 2>&1 &
+        -m 1 -t u1 -timeout 90 -nostdin -trace_msg -message_file "$test_dir/caller-$port.messages" -trace_err -error_file "$test_dir/caller-$port.errors" >"$test_dir/caller-$port.log" 2>&1 &
     call_pid=$!
     pids+=("$call_pid")
     if [[ "$result" != bridge ]]; then
@@ -197,7 +198,7 @@ echo 'Provider refusal settled without a debit.'
 stage=private-call
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid
-wait_for test -f "$test_dir/answered-5686"
+await_bridge 5686 "$private_pid" "$initial_peer"
 wait_for find_caller 5686
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'CLIR bidirectional media'
@@ -214,11 +215,7 @@ final_peer=${pids[-1]}
 stage=fresh-retry
 call a "$approved" 5680 9736 bridge
 retry_pid=$call_pid
-if ! wait_for test -f "$test_dir/answered-5680"; then
-    if [[ -f "$test_dir/denied-5680" ]]; then echo 'Reset call denied with SIP 403.'; fi
-    grep -Eo 'SIP/2.0 [0-9]{3}' "$test_dir/caller-5680.errors" | tail -1 || true
-    exit 1
-fi
+await_bridge 5680 "$retry_pid" "$final_peer"
 wait_for find_caller 5680
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'

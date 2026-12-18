@@ -2,6 +2,8 @@
 
 ## Update 17
 
+Run `bash scripts/qa-live-outbound-admission.test.sh` before the isolated admission fixture. Keep SIP traces private. Only method names and status codes belong in CI.
+
 Work on feature/cx-update-17 from 47eb5c3c. Preserve 16.5 receipts and recovery keys. Server 23 and internal Android 25 are unsigned candidates. Keep release-signing central, with owner review and exact branch policy. No live installation, paid call, automatic visible retry or load campaign. [Evidence and handoff](docs/engineering/update17/README.md).
 
 ## Update 16.5
