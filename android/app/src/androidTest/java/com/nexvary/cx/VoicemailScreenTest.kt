@@ -65,7 +65,7 @@ class VoicemailScreenTest {
     private class MailboxFixture : VoicemailApiService {
         private val box = MobileMailbox("local-box", "4101", enabled = true)
         private var current: MobileMailboxMessage? = MobileMailboxMessage(
-            "synthetic-voicemail", "2026-12-02T10:30:00+00:00", false, 5, "Synthetic voicemail caller", "12025550100",
+            "synthetic-voicemail", "2026-12-02T10:30:00+00:00", false, 5, "Synthetic voicemail caller", "12025550100", "first",
         )
 
         override suspend fun mailboxes(page: Int): MobileMailboxes {
@@ -85,12 +85,14 @@ class VoicemailScreenTest {
 
         override suspend fun setRead(box: String, message: String, read: VoicemailRead): VoicemailSaved {
             check(box == this.box.id && message == current?.id)
-            current = requireNotNull(current).copy(read = read.read)
+            check(read.revision == current?.revision)
+            current = requireNotNull(current).copy(read = read.read, revision = "second")
             return VoicemailSaved(true)
         }
 
-        override suspend fun delete(box: String, message: String): VoicemailSaved {
+        override suspend fun delete(box: String, message: String, revision: String?): VoicemailSaved {
             check(box == this.box.id && message == current?.id)
+            check(revision == current?.revision)
             current = null
             return VoicemailSaved(true)
         }

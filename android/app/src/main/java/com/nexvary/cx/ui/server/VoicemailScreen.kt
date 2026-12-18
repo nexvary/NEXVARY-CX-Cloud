@@ -109,6 +109,12 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                 revision++
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: retrofit2.HttpException) {
+                if (error.code() == 409) {
+                    confirm = null
+                    revision++
+                }
+                actionFailed = true
             } catch (_: Exception) {
                 actionFailed = true
             } finally {
@@ -271,7 +277,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                                 audio = if (audio == message.id) null else message.id
                             }, enabled = !changing) { Text(stringResource(if (audio == message.id) R.string.recordings_stop else R.string.voicemail_play)) }
                             SaveAudio(message.id) { api.audio(entry.mailbox.id, message.id, download = true) }
-                            OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read)).saved } }, enabled = !changing) {
+                            OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read, message.revision)).saved } }, enabled = !changing) {
                                 Text(stringResource(if (message.read) R.string.voicemail_mark_unread else R.string.voicemail_mark_read))
                             }
                             if (voicemailDialIntent(message.callerNumber) != null) {
@@ -313,7 +319,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
             }
         }, confirmButton = {
             Button(onClick = { change {
-                val accepted = api.delete(it, message.id).saved
+                val accepted = api.delete(it, message.id, message.revision).saved
                 if (accepted && audio == message.id) audio = null
                 accepted
             } }, enabled = !changing) { Text(stringResource(R.string.voicemail_confirm_delete)) }

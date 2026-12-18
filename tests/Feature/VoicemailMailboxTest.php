@@ -168,3 +168,15 @@ it('guards fallback with managed identity and never expires unread messages', fu
     $this->artisan('nexvary:pbx:expire-voicemail')->assertSuccessful();
     $this->artisan('nexvary:pbx:expire-voicemail')->assertSuccessful();
 });
+
+it('rejects stale read and delete requests before issuing a switch command', function () {
+    $unread = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('<read_epoch>0</read_epoch>', '<read_epoch>1796169601</read_epoch>', $unread);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(3)->andReturn($unread, $read, $read);
+    $revision = app(\App\Services\PBX\VoicemailMailbox::class)->messages($this->tenant, $this->box)[0]['revision'];
+    $args = [$this->box->id, $this->message];
+    $this->actingAs($this->admin)->patchJson(route('pbx.voicemail.read', $args), ['read' => false, 'revision' => $revision])->assertConflict();
+    $this->deleteJson(route('pbx.voicemail.destroy', $args), ['revision' => $revision])->assertConflict();
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
+});

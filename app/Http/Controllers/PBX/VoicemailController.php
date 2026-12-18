@@ -144,9 +144,9 @@ class VoicemailController extends Controller
 
     public function read(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
     {
-        $data = $request->validate(['read' => ['required', 'boolean']]);
+        $data = $request->validate(['read' => ['required', 'boolean'], 'revision' => ['sometimes', 'string', 'size:64']]);
         $tenant = $this->tenant($request);
-        $this->mailboxes->setRead($tenant, $this->extension($tenant, $box), $msg, (bool) $data['read']);
+        $this->mailboxes->setRead($tenant, $this->extension($tenant, $box), $msg, (bool) $data['read'], $data['revision'] ?? null);
 
         return $request->routeIs('mobile.voicemail.*')
             ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
@@ -156,7 +156,8 @@ class VoicemailController extends Controller
     public function destroy(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
     {
         $tenant = $this->tenant($request);
-        $this->mailboxes->delete($tenant, $this->extension($tenant, $box), $msg, $request->user());
+        $data = $request->validate(['revision' => ['sometimes', 'string', 'size:64']]);
+        $this->mailboxes->delete($tenant, $this->extension($tenant, $box), $msg, $request->user(), $data['revision'] ?? null);
 
         return $request->routeIs('mobile.voicemail.*') || $request->expectsJson()
             ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')

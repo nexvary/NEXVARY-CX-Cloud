@@ -39,13 +39,14 @@ data class MobileMailboxMessage(
     @SerialName("duration_seconds") val durationSeconds: Int,
     @SerialName("caller_name") val callerName: String,
     @SerialName("caller_number") val callerNumber: String,
+    val revision: String? = null,
 )
 
 @Serializable
 data class MobileMailboxDetail(val mailbox: MobileMailbox, val messages: List<MobileMailboxMessage>)
 
 @Serializable
-data class VoicemailRead(val read: Boolean)
+data class VoicemailRead(val read: Boolean, val revision: String? = null)
 
 @Serializable
 data class VoicemailSaved(val saved: Boolean)
@@ -65,5 +66,5 @@ interface VoicemailApiService {
     suspend fun setRead(@Path("box") box: String, @Path("message") message: String, @Body read: VoicemailRead): VoicemailSaved
 
     @DELETE("api/mobile/v1/voicemail/{box}/{message}")
-    suspend fun delete(@Path("box") box: String, @Path("message") message: String): VoicemailSaved
+    suspend fun delete(@Path("box") box: String, @Path("message") message: String, @Query("revision") revision: String? = null): VoicemailSaved
 }

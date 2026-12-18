@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
@@ -40,17 +41,33 @@ class VoicemailMailbox
         return $path;
     }
 
-    public function setRead(Tenant $tenant, Extension $box, string $id, bool $read): void
+    private function mutate(Tenant $tenant, Extension $box, string $id, ?string $revision, callable $change): void
     {
-        $record = $this->findMessage($tenant, $box, $id);
-        if ($record['read'] === $read) {
-            return;
+        abort_unless(Str::isUuid($id), 404);
+        $key = 'pbx:voicemail:'.$tenant->id.':'.$box->id.':'.strtolower($id);
+        $lock = Cache::lock($key, 60);
+        abort_unless($lock->get(), 409, __('voicemail.unavailable'));
+        try {
+            $record = $this->findMessage($tenant, $box, $id);
+            abort_if($revision !== null && !hash_equals($record['revision'], $revision), 409, __('voicemail.unavailable'));
+            $change($record);
+        } finally {
+            $lock->release();
         }
-        $identity = $this->identity($tenant, $box, $tenant->sipDomain());
-        $state = $read ? 'read' : 'unread';
-        $this->switch->api("vm_read {$identity} {$state} {$id}");
-        $updated = $this->findMessage($tenant, $box, $id);
-        abort_unless($updated['read'] === $read, 503, __('voicemail.unavailable'));
+    }
+
+    public function setRead(Tenant $tenant, Extension $box, string $id, bool $read, ?string $revision = null): void
+    {
+        $this->mutate($tenant, $box, $id, $revision, function (array $record) use ($tenant, $box, $id, $read) {
+            if ($record['read'] === $read) {
+                return;
+            }
+            $identity = $this->identity($tenant, $box, $tenant->sipDomain());
+            $state = $read ? 'read' : 'unread';
+            $this->switch->api("vm_read {$identity} {$state} {$id}");
+            $updated = $this->findMessage($tenant, $box, $id);
+            abort_unless($updated['read'] === $read, 503, __('voicemail.unavailable'));
+        });
     }
 
     private function findMessage(Tenant $tenant, Extension $box, string $id): array
@@ -88,24 +105,25 @@ class VoicemailMailbox
         return array_values($messages);
     }
 
-    public function delete(Tenant $tenant, Extension $box, string $messageId, ?User $actor): void
+    public function delete(Tenant $tenant, Extension $box, string $messageId, ?User $actor, ?string $revision = null): void
     {
-        $message = $this->findMessage($tenant, $box, $messageId);
-        if ($actor === null && !$message['read']) {
-            return;
-        }
-        $audit = Str::uuid()->toString();
-        DB::table('audit_logs')->insert([
-            'tenant_id' => $tenant->id,
-            'id' => $audit, 'user_id' => $actor?->id, 'action' => 'voicemail.message.delete_requested',
-            'new_values' => json_encode(['tenant_id' => $tenant->id, 'mailbox_id' => $box->id, 'message_id' => $messageId], JSON_THROW_ON_ERROR),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $this->mutate($tenant, $box, $messageId, $revision, function (array $message) use ($tenant, $box, $messageId, $actor) {
+            if ($actor === null && !$message['read']) {
+                return;
+            }
+            $audit = Str::uuid()->toString();
+            DB::table('audit_logs')->insert([
+                'tenant_id' => $tenant->id,
+                'id' => $audit, 'user_id' => $actor?->id, 'action' => 'voicemail.message.delete_requested',
+                'new_values' => json_encode(['tenant_id' => $tenant->id, 'mailbox_id' => $box->id, 'message_id' => $messageId], JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
 
-        $identity = $this->identity($tenant, $box, $tenant->sipDomain());
-        $this->switch->api("vm_delete {$identity} {$messageId}");
-        abort_if(in_array($messageId, array_column($this->messages($tenant, $box), 'id'), true), 503, __('voicemail.unavailable'));
-        DB::table('audit_logs')->where('id', $audit)->update(['action' => 'voicemail.message.deleted', 'updated_at' => now()]);
+            $identity = $this->identity($tenant, $box, $tenant->sipDomain());
+            $this->switch->api("vm_delete {$identity} {$messageId}");
+            abort_if(in_array($messageId, array_column($this->messages($tenant, $box), 'id'), true), 503, __('voicemail.unavailable'));
+            DB::table('audit_logs')->where('id', $audit)->update(['action' => 'voicemail.message.deleted', 'updated_at' => now()]);
+        });
     }
 
     public function expire(Tenant $tenant, Extension $box): void
@@ -195,6 +213,9 @@ XML;
 
         return [
             'id' => $id,
+            'revision' => hash_hmac('sha256', json_encode([
+                $box->tenant_id, $box->id, $id, $created, $read, $duration, (string) $item->path,
+            ], JSON_THROW_ON_ERROR), app('encrypter')->getKey()),
             'path' => (string) $item->path,
             'created_at' => CarbonImmutable::createFromTimestampUTC($created)->toIso8601String(),
             'read' => $read > 0,

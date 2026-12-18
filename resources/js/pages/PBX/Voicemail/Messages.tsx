@@ -10,6 +10,7 @@ interface Message {
   id: string;
   created_at: string;
   read: boolean;
+  revision: string;
   duration_seconds: number;
   caller_name: string;
   caller_number: string;
@@ -85,7 +86,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
   function toggleRead(message: Message) {
     if (pending) return;
     setPending(true);
-    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/read`, { read: !message.read }, {
+    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/read`, { read: !message.read, revision: message.revision }, {
       preserveScroll: true, onFinish: () => setPending(false),
     });
   }
@@ -174,7 +175,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                 <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
                   {t(message.read ? 'voicemail.mark_unread' : 'voicemail.mark_read')}
                 </button>
-                <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}`} subject={message.caller_number || message.id} disabled={pending} />
+                <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}?revision=${message.revision}`} subject={message.caller_number || message.id} disabled={pending} />
               </div>
               {audio === message.id && <div className="w-full">
                 <audio controls preload="metadata" src={`/pbx/voicemail/${mailbox.id}/${message.id}/audio`}
