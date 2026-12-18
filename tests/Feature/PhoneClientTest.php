@@ -561,7 +561,7 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     $this->getJson($endpoint)->assertJsonCount(0, 'calls');
 });
 
-it('reviews a private call through reservation, replayed CDR and one draft invoice', function () {
+$phoneJourney = function () {
     config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
         'nexvary.freeswitch.admission_secret' => str_repeat('s', 32)]);
     $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test',
@@ -598,6 +598,7 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
     $secret = Str::random(48);
     config(['nexvary.freeswitch.cdr_secret' => $secret]);
     \App\Models\Domain::create(['tenant_id' => $tenant, 'name' => $realm, 'type' => 'sip', 'enabled' => true]);
+    $this->freezeTime();
     $end = now()->timestamp;
     $start = $end - 60;
     $xml = <<<XML
@@ -610,6 +611,11 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
   <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
 </variables></cdr>
 XML;
+    return [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview];
+};
+
+it('reviews a private call through reservation, replayed CDR and one draft invoice', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant] = $phoneJourney->call($this);
     // An already answered caller leg rang for two seconds before the gateway refused.
     $failed = (string) Str::uuid();
     $admit($failed)->assertOk();
@@ -649,4 +655,41 @@ XML;
         ->and(bccomp($account->fresh()->balance, '0', 6))->toBe(0)
         ->and(DB::table('billing_invoice_entries')->count())->toBe(1)
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->sole()->amount)->toBe('-0.600000');
+});
+
+it('reconciles six reviewed calls against the ledger, phone and one 13-cent draft', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $account->update(['balance' => '4.00']);
+    $rates->rates()->update(['minimum_duration' => 1, 'billing_increment' => 1]);
+    foreach ([4, 4, 5, 0, 0, 0] as $index => $seconds) {
+        $private = $index % 2 === 1;
+        expect($preview($private)->assertOk()->json('privacy') ?? false)->toBe($private);
+        $id = (string) Str::uuid();
+        $admit($id, (string) (int) $private)->assertOk();
+        $cause = [3 => 'CALL_REJECTED', 4 => 'USER_BUSY', 5 => 'RECOVERY_ON_TIMER_EXPIRE'][$index] ?? 'NORMAL_CLEARING';
+        $bridge = $seconds ? now()->timestamp - $seconds : 0;
+        $report = str_replace([$uuid, 'NORMAL_CLEARING', '</variables>'],
+            [$id, $cause, "<bridge_epoch>{$bridge}</bridge_epoch></variables>"], $xml);
+        foreach ([1, 2] as $attempt) {
+            $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+                'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+            ], content: $report)->assertOk();
+        }
+        $this->assertDatabaseHas('call_records', ['uuid' => $id, 'billable_seconds' => $seconds]);
+    }
+    expect(DB::table('outbound_call_reservations')->whereNotNull('hold_released_at')->count())->toBe(6)
+        ->and(DB::table('call_charges')->count())->toBe(3)
+        ->and(bccomp(DB::table('billing_ledger_entries')->whereNotNull('call_uuid')->sum('amount'), '-0.13', 6))->toBe(0)
+        ->and(bccomp($account->fresh()->balance, '3.87', 6))->toBe(0);
+    foreach ([1, 2] as $attempt) {
+        $draft = app(\App\Services\Billing\InvoiceDrafts::class)->create($tenant, [
+            'account_id' => $account->id, 'period_from' => today()->subDay()->toDateString(), 'period_to' => today()->toDateString(),
+        ]);
+        expect((string) $draft->total)->toBe('0.13');
+    }
+    $this->assertDatabaseCount('invoices', 1);
+    $calls = collect($this->getJson("$this->url/calls")->assertOk()->assertJsonCount(6, 'calls')->json('calls'));
+    expect($calls->where('settlement', 'posted')->pluck('cost')->sort()->values()->all())
+        ->toBe(['0.040000 USD', '0.040000 USD', '0.050000 USD'])
+        ->and($calls->where('settlement', 'nonbillable')->count())->toBe(3);
 });
