@@ -18,6 +18,12 @@ final class InvoiceDrafts
 
     public function __construct(private readonly CurrencyService $currency) {}
 
+    public static function timezone(Tenant $tenant): string
+    {
+        return in_array($tenant->timezone, \DateTimeZone::listIdentifiers(), true)
+            ? $tenant->timezone : config('app.timezone', 'UTC');
+    }
+
     public static function enabled(string $tenant, string $account): bool
     {
         return in_array($account, Tenant::findOrFail($tenant)->settings[self::SETTING] ?? [], true);
@@ -45,8 +51,11 @@ final class InvoiceDrafts
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.invoice_legacy_overlap')]);
             }
 
-            $from = CarbonImmutable::parse($data['period_from'])->startOfDay();
-            $before = CarbonImmutable::parse($data['period_to'])->startOfDay()->addDay();
+            $organization = Tenant::findOrFail($tenant);
+            $zone = self::timezone($organization);
+            $storage = config('app.timezone', 'UTC');
+            $from = CarbonImmutable::parse($data['period_from'], $zone)->startOfDay()->setTimezone($storage);
+            $before = CarbonImmutable::parse($data['period_to'], $zone)->addDay()->startOfDay()->setTimezone($storage);
             $entries = DB::table('billing_ledger_entries')->where('tenant_id', $tenant)
                 ->where('billing_account_id', $account->id)->where('currency', $account->currency)
                 ->where('kind', 'call_debit')->where('amount', '<', 0)
@@ -62,7 +71,7 @@ final class InvoiceDrafts
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.no_invoice_debits')]);
             }
             $subtotal = $this->currency->format((string) $summary->amount, $account->currency, 2);
-            $percent = Tenant::findOrFail($tenant)->settings[self::TAX_SETTING][$account->id] ?? '0.00';
+            $percent = $organization->settings[self::TAX_SETTING][$account->id] ?? '0.00';
             // Apply the account rate once to the rounded invoice subtotal, without altering the ledger.
             $tax = $this->currency->format(bcdiv(bcmul($subtotal, $percent, 4), '100', 6), $account->currency, 2);
             $total = bcadd($subtotal, $tax, 2);

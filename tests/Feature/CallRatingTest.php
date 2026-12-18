@@ -515,3 +515,23 @@ it('posts one exact compensating entry and refuses a foreign or conflicting reve
         ->and($account->refresh()->balance)->toBe('3.000000')
         ->and($ledger->reconcile($account)['status'])->toBe('balanced');
 });
+
+it('drafts only the previous local month at a UTC date boundary and tolerates reruns', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-31 22:30:00', 'UTC'));
+    $tenant = Tenant::factory()->create(['timezone' => 'Africa/Cairo', 'status' => 'active']);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Calendar',
+        'type' => 'postpaid', 'currency' => 'USD', 'enabled' => true]);
+    $tenant->update(['settings' => [\App\Services\Billing\InvoiceDrafts::SETTING => [$account->id]]]);
+    foreach (['2026-11-30 21:59:59', '2026-11-30 22:00:00', '2026-12-31 21:59:59', '2026-12-31 22:00:00'] as $n => $at) {
+        DB::table('billing_ledger_entries')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'billing_account_id' => $account->id,
+            'sequence' => $n + 1, 'kind' => 'call_debit', 'currency' => 'USD',
+            'amount' => '-'.(1 << $n), 'balance_after' => '0', 'created_at' => $at,
+        ]);
+    }
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->assertDatabaseCount('invoices', 1);
+    $this->assertDatabaseHas('invoices', ['period_from' => '2026-12-01', 'period_to' => '2026-12-31', 'total' => '6.00']);
+    $this->assertDatabaseCount('billing_invoice_entries', 2);
+});
