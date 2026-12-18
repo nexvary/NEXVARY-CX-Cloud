@@ -122,14 +122,14 @@ it('refuses listing and deletion when the switch repeats a message identity', fu
     $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
 });
 
-it('refuses conflicting message state before any mailbox mutation', function () {
-    $mail = str_replace('</message>', '<read_epoch>1796169601</read_epoch></message>', ($this->xml)($this->tenant->sipDomain()));
+it('refuses conflicting message state before any mailbox mutation', function (string $field) {
+    $mail = str_replace('</message>', $field.'</message>', ($this->xml)($this->tenant->sipDomain()));
     $switch = $this->mock(FreeSwitchService::class);
     $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->once()->andReturn($mail);
     $this->actingAs($this->admin)->deleteJson(route('pbx.voicemail.destroy', [$this->box->id, $this->message]))
         ->assertServiceUnavailable();
     $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
-});
+})->with(['<read_epoch>1796169601</read_epoch>', '<cid-number>other</cid-number>']);
 
 it('excludes deleted mailboxes before querying the switch even with an old URL', function () {
     $this->box->forceFill(['deleted_at' => now()])->save();

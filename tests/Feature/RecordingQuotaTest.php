@@ -86,6 +86,10 @@ it('pauses new native recordings at the tenant quota and resumes without deletin
         $this->artisan($apply)->assertSuccessful();
         expect(File::exists($dialplan))->toBeTrue();
         $link = $storage.'/'.$tenant->id.'/'.Str::uuid().'.wav';
+        link($foreign, $link);
+        $this->get($listing)->assertInertia(fn ($page) => $page
+            ->where('recording_quota.status', 'unavailable')->where('recording_quota.used_bytes', null));
+        unlink($link);
         symlink($foreign, $link);
         $this->get($listing)->assertInertia(fn ($page) => $page
             ->where('recording_quota.status', 'unavailable')->where('recording_quota.used_bytes', null));

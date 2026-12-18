@@ -152,6 +152,7 @@ class FreeSwitchCdrController extends Controller
             $failed = in_array((string) $vars->hangup_cause, [
                 'CALL_REJECTED', 'USER_BUSY', 'NO_ANSWER', 'NO_USER_RESPONSE',
                 'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'ORIGINATOR_CANCEL',
+                'RECOVERY_ON_TIMER_EXPIRE',
             ], true);
             if ($bridged === 0 || ($bridged === null && $failed)) {
                 $answer = $billsec = 0;

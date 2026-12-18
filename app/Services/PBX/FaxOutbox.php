@@ -229,7 +229,7 @@ class FaxOutbox
         }
 
         // Conflicting switch fields cannot prove either delivery or zero pages.
-        $result = count($variables->fax_success) === 1 ? (string) $variables->fax_success : '';
+        $result = count($variables->nexvary_fax_job) === 1 && count($variables->fax_success) === 1 ? (string) $variables->fax_success : '';
         $pages = count($variables->fax_document_transferred_pages) === 1
             ? filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT) : false;
         $delivered = $result === '1' && $pages === $job->pages;

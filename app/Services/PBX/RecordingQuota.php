@@ -78,7 +78,7 @@ final class RecordingQuota
                     continue;
                 }
                 $stat = @lstat($entry->getPathname());
-                if (!$stat || ($stat['mode'] & 0170000) !== 0100000) {
+                if (!$stat || $stat['nlink'] !== 1 || ($stat['mode'] & 0170000) !== 0100000) {
                     return null;
                 }
                 $bytes += $stat['size'];

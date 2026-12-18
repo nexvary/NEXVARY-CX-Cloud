@@ -354,3 +354,23 @@ it('rates only time after a managed voice bridge, preserving short answered call
     $call = CallRecord::forTenant($tenant->id)->sole();
     expect($call->billable_seconds)->toBe(1)->and($call->answered_at->timestamp)->toBe(1795944958);
 });
+
+it('does not charge an answered caller on legacy gateway setup failure', function (string $cause, int $seconds) {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $tenant = Tenant::factory()->create();
+    $uuid = (string) Str::uuid();
+    $xml = <<<XML
+    <cdr><variables><uuid>{$uuid}</uuid><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
+    <nexvary_managed_outbound>true</nexvary_managed_outbound>
+    <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch>
+    <end_epoch>1795944959</end_epoch><duration>7</duration><billsec>7</billsec>
+    <hangup_cause>{$cause}</hangup_cause></variables></cdr>
+    XML;
+    cdrPost($xml, 'Basic '.base64_encode('nexvary:local-test-cdr'))->assertOk();
+    $call = CallRecord::forTenant($tenant->id)->sole();
+    expect($call->billable_seconds)->toBe($seconds)
+        ->and($call->answered_at === null)->toBe($seconds === 0);
+})->with([
+    ['RECOVERY_ON_TIMER_EXPIRE', 0], ['USER_BUSY', 0], ['CALL_REJECTED', 0],
+    ['NORMAL_CLEARING', 7],
+]);

@@ -178,6 +178,9 @@ XML;
         foreach (['username', 'domain', 'folder', 'uuid', 'path', 'created_epoch', 'read_epoch', 'message-len'] as $field) {
             abort_unless(count($item->{$field}) === 1, 503, __('voicemail.unavailable'));
         }
+        foreach (['cid-name', 'cid-number'] as $field) {
+            abort_if(count($item->{$field}) > 1, 503, __('voicemail.unavailable'));
+        }
         // The switch reply carries the mailbox identity. Check it before using any message fields.
         abort_unless((string) $item->username === $box->number && (string) $item->domain === $domain,
             503, __('voicemail.unavailable'));
