@@ -557,4 +557,9 @@
     <string name="billing_summary">Invoice summary</string>
     <string name="billing_subtotal">Subtotal %1$s %2$s</string>
     <string name="billing_tax">Tax %1$s %2$s</string>
+    <string name="wav_export">Save a WAV copy</string>
+    <string name="wav_saved">Audio saved</string>
+    <string name="wav_failed">Could not save audio</string>
+    <string name="vm_arrived">New voicemail</string>
+    <string name="fax_arrived">New fax</string>
 </resources>

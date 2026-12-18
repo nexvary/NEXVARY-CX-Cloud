@@ -132,9 +132,15 @@ $rows = [];
 foreach (['tenants', 'extensions', 'trunks', 'sip_profiles', 'outbound_routes', 'call_records', 'pbx_fax_inboxes',
     'billing_accounts', 'invoices', 'rate_tables', 'rates'] as $table) {
     $rows[$table] = DB::table($table)->orderBy('id')->get();
+    if ($table === 'extensions') {
+        foreach ($rows[$table] as $row) {
+            if (!empty($row->vm_fallback) || isset($row->vm_prompt_id) || isset($row->vm_retention_days) || isset($row->vm_max_messages)) throw new RuntimeException('Unexpected voicemail change.');
+            unset($row->vm_fallback, $row->vm_prompt_id, $row->vm_retention_days, $row->vm_max_messages);
+        }
+    }
     if ($table === 'call_records') {
         foreach ($rows[$table] as $row) {
-            foreach (['phone_origin', 'phone_recipient', 'phone_private', 'queue_id', 'queue_wait', 'queue_result'] as $field) {
+            foreach (['phone_origin', 'phone_recipient', 'phone_private', 'queue_id', 'queue_wait', 'queue_result', 'queue_agent_id', 'queue_talk'] as $field) {
                 if (isset($row->$field)) throw new RuntimeException('Unexpected legacy CDR disclosure.');
                 unset($row->$field);
             }

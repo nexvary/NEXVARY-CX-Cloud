@@ -29,5 +29,5 @@ interface RecordingsApiService {
 
     @Streaming
     @GET("api/mobile/v1/recordings/{id}/media")
-    suspend fun audio(@Path("id") id: String): ResponseBody
+    suspend fun audio(@Path("id") id: String, @Query("download") download: Boolean = false): ResponseBody
 }

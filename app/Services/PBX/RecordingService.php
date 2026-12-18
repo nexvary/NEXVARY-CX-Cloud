@@ -51,7 +51,8 @@ class RecordingService
     public function pathForPlayback(CallRecord $call): string
     {
         $path = $this->expectedPath($call);
-        abort_unless($path !== null && realpath($path) === $path && is_file($path) && is_readable($path), 404);
+        abort_unless($path !== null && realpath($path) === $path && is_file($path) && is_readable($path)
+            && (@lstat($path)['nlink'] ?? 0) === 1, 404);
         abort_unless(WaveAudio::hasSamples($path, requireDecodedSignal: true), 404);
 
         return $path;
@@ -206,6 +207,6 @@ class RecordingService
             return true;
         }
 
-        return realpath($path) === $path && is_file($path) && @unlink($path);
+        return realpath($path) === $path && is_file($path) && (@lstat($path)['nlink'] ?? 0) === 1 && @unlink($path);
     }
 }

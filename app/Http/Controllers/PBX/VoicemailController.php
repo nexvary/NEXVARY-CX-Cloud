@@ -55,6 +55,8 @@ class VoicemailController extends Controller
 
         $data = ['mailbox' => $this->box($extension), 'messages' => $this->mailboxes->messages($tenant, $extension)];
         if (!$request->routeIs('mobile.voicemail.*')) {
+            $data['policy'] = $extension->only(['vm_fallback', 'vm_retention_days', 'vm_max_messages', 'vm_prompt_id']);
+            $data['prompts'] = \App\Models\PbxAnnouncement::forTenant($tenant->id)->where('enabled', true)->get(['id', 'name']);
             $email = app(VoicemailEmail::class);
             $owner = $request->user();
             $enabled = $email->enabled($tenant, $extension, $owner);
@@ -63,6 +65,29 @@ class VoicemailController extends Controller
         }
 
         return $this->mailboxResponse($request, 'PBX/Voicemail/Messages', $data);
+    }
+
+    public function policy(Request $request, string $box, \App\Services\PBX\FusionPbxConfigService $config): RedirectResponse
+    {
+        $tenant = $this->tenant($request);
+        $data = $request->validate([
+            'vm_fallback' => ['required', 'boolean'],
+            'vm_prompt_id' => ['present', 'nullable', 'uuid', \Illuminate\Validation\Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenant->id)->where('enabled', true)],
+            'vm_retention_days' => ['present', 'nullable', 'integer', 'between:1,3650'],
+            'vm_max_messages' => ['present', 'nullable', 'integer', 'between:1,10000'],
+        ]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($tenant, $box, $data, $config) {
+            $extension = Extension::forTenant($tenant->id)->where('voicemail_enabled', true)->lockForUpdate()->findOrFail($box);
+            $extension->forceFill($data);
+            if ($extension->vm_fallback || $extension->isDirty('vm_fallback')) {
+                $config->reconcileMailbox($extension, $tenant->sipDomain(),
+                    $extension->vm_fallback ? $this->mailboxes->fallback($tenant, $extension) : null,
+                    fn () => \App\Services\PBX\FreeSwitchService::make()->reloadDialplan());
+            }
+            $extension->save();
+        });
+
+        return back();
     }
 
     public function email(Request $request, string $box, VoicemailEmail $email): RedirectResponse
@@ -87,7 +112,7 @@ class VoicemailController extends Controller
             abort(404);
         }
         $response->setPrivate();
-        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $msg.'.wav');
+        $response->setContentDisposition($request->boolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE, $msg.'.wav');
 
         return $response;
     }
@@ -132,7 +157,7 @@ class VoicemailController extends Controller
     private function extension(Tenant $tenant, string $id): Extension
     {
         return Extension::forTenant($tenant->id)->whereNull('deleted_at')->where('voicemail_enabled', true)
-            ->findOrFail($id, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled', 'user_id', 'deleted_at']);
+            ->findOrFail($id, ['id', 'tenant_id', 'number', 'description', 'enabled', 'voicemail_enabled', 'user_id', 'deleted_at', 'vm_fallback', 'vm_retention_days', 'vm_max_messages', 'vm_prompt_id']);
     }
 
     private function box(Extension $extension): array

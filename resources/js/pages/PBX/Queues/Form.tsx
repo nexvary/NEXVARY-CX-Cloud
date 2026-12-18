@@ -9,10 +9,12 @@ import AppLayout from '@/layouts/AppLayout';
 
 const strategies = ['ring-all', 'round-robin', 'least-calls', 'random', 'managed-longest-idle', 'managed-ring-all', 'managed-round-robin', 'managed-least-talk', 'managed-fewest-calls', 'managed-sequential', 'managed-random', 'managed-priority'];
 
-interface CallQueue { max_waiters?: number; no_agent_seconds?: number; moh_sound?: string; welcome_sound?: string; position_sound?: string; announcement_sound?: string; id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; wrap_up_seconds?: number; minimum_agent_skill?: number }
+interface CallQueue { record_notice?: string; overflow_type?: string; overflow_id?: string; sla_seconds?: number; estimate_seconds?: number; estimate_prompt?: string; max_waiters?: number; no_agent_seconds?: number; moh_sound?: string; welcome_sound?: string; position_sound?: string; announcement_sound?: string; id?: string; name: string; extension: string; strategy: string; timeout: number; enabled: boolean; overflow_extension?: string | null; wrap_up_seconds?: number; minimum_agent_skill?: number }
 interface Props {
+  recordingExtension: string | null;
   queue?: CallQueue | null;
   readonly?: boolean;
+  destinations: Record<string, { id: string; name: string }[]>;
   overflowExtensions: { number: string; description: string | null }[];
   agents: { id: string; name: string; enabled: boolean; skill_level: number }[];
   tiers: Record<string, number>;
@@ -63,7 +65,7 @@ function QueueMonitor({ id }: { id: string }) {
   );
 }
 
-const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtensions, agents, tiers, assignedAgentIds, states, prompts }) => {
+const QueueForm: React.FC<Props> = ({ queue, readonly = false, recordingExtension, destinations, overflowExtensions, agents, tiers, assignedAgentIds, states, prompts }) => {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
   const isEdit = Boolean(queue?.id);
@@ -82,6 +84,12 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
     announcement_sound: queue?.announcement_sound ?? '',
     timeout: queue?.timeout ?? 60,
     enabled: queue?.enabled ?? true,
+    record_notice: recordingExtension && queue?.record_notice === recordingExtension ? recordingExtension : '',
+    overflow_type: queue?.overflow_type ?? 'extension',
+    overflow_id: queue?.overflow_id ?? '',
+    sla_seconds: queue?.sla_seconds ?? 20,
+    estimate_seconds: queue?.estimate_seconds ?? 0,
+    estimate_prompt: queue?.estimate_prompt ?? '',
     overflow_extension: queue?.overflow_extension ?? '',
     agent_ids: assignedAgentIds,
     tiers: { ...tiers },
@@ -181,7 +189,18 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
 
           <div>
             <label htmlFor="queue-overflow" className="nx-label">{t('management.queue_overflow')}</label>
-            <select id="queue-overflow" className="nx-input" value={data.overflow_extension}
+            <select className="nx-input" aria-label={t('management.queue_overflow')} value={data.overflow_type}
+              onChange={e => setData({ ...data, overflow_type: e.target.value, overflow_id: '', overflow_extension: '' })}>
+              <option value="extension">{ar ? 'امتداد' : 'Extension'}</option>
+              <option value="voicemail">{ar ? 'بريد صوتي' : 'Voicemail'}</option>
+              <option value="queue">{ar ? 'طابور' : 'Queue'}</option>
+              <option value="ivr">{ar ? 'رد آلي' : 'IVR'}</option>
+            </select>
+            {destinations[data.overflow_type] ? <select id="queue-overflow" required className="nx-input" value={data.overflow_id}
+              onChange={e => setData('overflow_id', e.target.value)}>
+              <option value="">—</option>
+              {destinations[data.overflow_type].map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select> : <select id="queue-overflow" className="nx-input" value={data.overflow_extension}
                     onChange={event => setData('overflow_extension', event.target.value)}>
               <option value="">{t('management.queue_overflow_none')}</option>
               {data.overflow_extension && !overflowExtensions.some(endpoint => endpoint.number === data.overflow_extension) &&
@@ -189,7 +208,8 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
               {overflowExtensions.map(endpoint => <option key={endpoint.number} value={endpoint.number}>
                 {endpoint.number}{endpoint.description ? ` — ${endpoint.description}` : ''}
               </option>)}
-            </select>
+            </select>}
+            {errors.overflow_id && <p role="alert">{errors.overflow_id}</p>}
             {errors.overflow_extension && <p role="alert" className="nx-error">{errors.overflow_extension}</p>}
           </div>
 
@@ -240,9 +260,19 @@ const QueueForm: React.FC<Props> = ({ queue, readonly = false, overflowExtension
                 value={data[key]} onChange={e => setData(key, Number(e.target.value))} />
               {errors[key]}
             </label>)}
-            {(['welcome_sound', 'announcement_sound', 'position_sound'] as const).map((key, index) => <label className="nx-label" key={key}>
-              {(ar ? ['الترحيب', 'رسالة كل ٣٠ ثانية', 'مقدمة ترتيب الدخول'] :
-                ['Welcome', 'Message every 30s', 'Entry position prompt'])[index]}
+            {recordingExtension && <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!data.record_notice} onChange={e => setData('record_notice', e.target.checked ? recordingExtension : '')} />
+              {ar ? 'طلب موافقة الطرفين لتسجيل الوارد للامتداد المحدد في سياسة التسجيل فقط' : 'Ask both parties to record inbound calls to the policy extension only'}
+            </label>}
+            <label className="nx-label">{ar ? 'مهلة الرد لمستوى الخدمة (ثانية)' : 'SLA answer target (s)'}
+              <input className="nx-input" type="number" min="1" max="3600" value={data.sla_seconds} onChange={e => setData('sla_seconds', +e.target.value)} />
+            </label>
+            <label className="nx-label">{ar ? 'تقدير الثواني لكل مرتبة (صفر للتعطيل)' : 'Estimated seconds per position (0 disables)'}
+              <input className="nx-input" type="number" min="0" max="3600" value={data.estimate_seconds} onChange={e => setData('estimate_seconds', +e.target.value)} />
+            </label>
+            {(['welcome_sound', 'announcement_sound', 'position_sound', 'estimate_prompt'] as const).map((key, index) => <label className="nx-label" key={key}>
+              {(ar ? ['الترحيب', 'رسالة كل ٣٠ ثانية', 'مقدمة ترتيب الدخول', 'مقدمة تقدير الانتظار بالثواني'] :
+                ['Welcome', 'Message every 30s', 'Entry position prompt', 'Estimated seconds prompt'])[index]}
               <select className="nx-input" value={data[key]} onChange={e => setData(key, e.target.value)}>
                 <option value="">{ar ? 'معطل' : 'Off'}</option>
                 {prompts.map(prompt => <option key={prompt.id} value={prompt.id}>{prompt.name}</option>)}

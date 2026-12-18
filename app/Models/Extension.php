@@ -25,6 +25,7 @@ class Extension extends Model
     protected function casts(): array
     {
         return [
+            'vm_fallback' => 'boolean',
             'dnd_enabled'      => 'boolean',
             'forward_enabled'  => 'boolean',
         'follow_me_destinations' => 'array',

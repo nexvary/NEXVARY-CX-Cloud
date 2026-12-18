@@ -157,6 +157,7 @@ class CallRecordController extends Controller
             'recording_quota' => $canSetConsent ? $this->quota->summary($tenant) : null,
             'recording_consent' => $canSetConsent ? [
                 'extension_id' => $consent['extension_id'] ?? null,
+                'manual' => $consent['manual'] ?? false,
                 'active' => $consent['active'] ?? false,
                 'extensions' => Extension::forTenant($tenant->id)->where('enabled', true)->orderBy('number')->get(['id', 'number'])
                     ->filter(fn (Extension $extension) => ctype_digit($extension->number))->values(),
@@ -266,8 +267,8 @@ class CallRecordController extends Controller
 
     public function updateRecordingConsent(Request $request): RedirectResponse
     {
-        $data = $request->validate(['extension_id' => ['present', 'nullable', 'uuid'], 'notice' => ['nullable', 'file', 'max:512']]);
-        $this->consent->configure($this->recordingTenant($request), $data['extension_id'], $request->file('notice')?->get());
+        $data = $request->validate(['extension_id' => ['present', 'nullable', 'uuid'], 'notice' => ['nullable', 'file', 'max:512'], 'manual' => ['sometimes', 'boolean']]);
+        $this->consent->configure($this->recordingTenant($request), $data['extension_id'], $request->file('notice')?->get(), $request->boolean('manual'));
 
         return back();
     }

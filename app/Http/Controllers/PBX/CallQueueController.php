@@ -94,9 +94,13 @@ class CallQueueController extends Controller
         $this->tenantId($request, $queue);
 
         return response()->json([
+            'talk' => \App\Services\PBX\QueueReport::talk($queue),
             'summary' => \App\Services\PBX\QueueReport::summary($queue),
-            'callbacks' => $this->pending($queue)->orderBy('due_at')->limit(50)->get(['id', 'destination', 'due_at'])
-                ->map(fn ($row) => ['id' => $row->id, 'destination' => $row->destination,
+            'callbacks' => $this->pending($queue)->orderBy('due_at')->limit(50)->get(['id', 'destination', 'due_at', 'claimed_until', 'claimed_by'])
+                ->map(fn ($row) => ['id' => $row->id, 'destination' => $row->claimed_by === $request->user()->id
+                        && now()->lt($row->claimed_until) ? $row->destination : '•••'.substr($row->destination, -2),
+                    'claim' => !$row->claimed_until || now()->gte($row->claimed_until) ? 'open'
+                        : ($row->claimed_by === $request->user()->id ? 'mine' : 'taken'),
                     'due' => \Illuminate\Support\Carbon::parse($row->due_at)->toIso8601String()]),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -123,10 +127,21 @@ class CallQueueController extends Controller
         return response()->json(['scheduled' => true], 201);
     }
 
+    public function claim(Request $request, CallQueue $queue, string $callback): JsonResponse
+    {
+        $this->tenantId($request, $queue);
+        abort_unless($this->pending($queue)->where('id', $callback)
+            ->where(fn ($q) => $q->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()))
+            ->update(['claimed_by' => $request->user()->id, 'claimed_until' => now()->addMinutes(10)]), 409);
+
+        return response()->json(['claimed' => true]);
+    }
+
     public function complete(Request $request, CallQueue $queue, string $callback): JsonResponse
     {
         $this->tenantId($request, $queue);
-        abort_unless($this->pending($queue)->where('id', $callback)->update(['completed_at' => now()]), 404);
+        abort_unless($this->pending($queue)->where('id', $callback)
+            ->where('claimed_by', $request->user()->id)->where('claimed_until', '>', now())->update(['completed_at' => now()]), 404);
 
         return response()->json(['completed' => true]);
     }
@@ -171,10 +186,15 @@ class CallQueueController extends Controller
             'tiers' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
                 ->mapWithKeys(fn ($agent) => [$agent->id => max(1, min(10, (int) $agent->pivot->priority))]) ?? [],
             'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
+            'recordingExtension' => \App\Models\Tenant::findOrFail($tenantId)->settings['recording_consent']['extension_id'] ?? null,
             'prompts' => \App\Models\PbxAnnouncement::forTenant($tenantId)->where('enabled', true)->orderBy('name')->get(['id', 'name']),
             'states' => $queue?->agents()->wherePivot('tenant_id', $tenantId)->get()
                 ->mapWithKeys(fn ($agent) => [$agent->id => $agent->pivot->status === 'on_break' ? 'break' : $agent->pivot->status]) ?? [],
             'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
+            'destinations' => [
+                'queue' => CallQueue::forTenant($tenantId)->where('enabled', true)->when($queue, fn ($q) => $q->whereKeyNot($queue->id))->get(['id', 'name']),
+                'ivr' => \App\Models\IvrMenu::forTenant($tenantId)->where('enabled', true)->get(['id', 'name']),
+            ],
             'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
                 ->orderBy('number')->get(['number', 'description']),
         ]);
@@ -313,6 +333,14 @@ class CallQueueController extends Controller
                 ...($queue ? [$queue->strategy] : []),
             ])],
             'no_agent_seconds' => ['integer', 'between:0,3600'],
+            'record_notice' => ['nullable', 'uuid', Rule::in([\App\Models\Tenant::findOrFail($tenantId)->settings['recording_consent']['extension_id'] ?? null])],
+            'sla_seconds' => ['integer', 'between:1,3600'],
+            'estimate_seconds' => ['integer', 'between:0,3600'],
+            'estimate_prompt' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
+            'overflow_type' => ['in:extension,voicemail,queue,ivr'],
+            'overflow_id' => ['bail', 'required_if:overflow_type,queue,ivr', 'nullable', 'uuid', Rule::notIn([$queue?->id]),
+                Rule::exists($request->input('overflow_type') === 'ivr' ? 'ivr_menus' : 'call_queues', 'id')
+                    ->where('tenant_id', $tenantId)->where('enabled', true)],
             'max_waiters' => ['integer', 'between:0,1000'],
             'welcome_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
             'announcement_sound' => ['nullable', 'uuid', Rule::exists('pbx_announcements', 'id')->where('tenant_id', $tenantId)->where('enabled', true)],
@@ -321,8 +349,9 @@ class CallQueueController extends Controller
             'wrap_up_seconds' => ['sometimes', 'integer', 'between:0,3600'],
             'minimum_agent_skill' => ['sometimes', 'integer', 'between:1,10'],
             'overflow_extension' => [
-                'bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
-                Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed(),
+                'bail', 'required_if:overflow_type,voicemail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
+                Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed()
+                    ->when($request->input('overflow_type') === 'voicemail', fn ($rule) => $rule->where('voicemail_enabled', true)),
             ],
             'moh_sound' => ['nullable', 'string', 'regex:'.QueueProvisioningService::MOH_PATTERN],
             'enabled' => ['boolean'],

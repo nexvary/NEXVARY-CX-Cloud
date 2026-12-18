@@ -16,6 +16,28 @@
       <action application="execute_extension" data="nexvary-recording-caller-vote XML __REALM__"/>
     </condition>
   </extension>
+  <extension name="nexvary-recording-queue-consent">
+    <condition field="destination_number" expression="^nexvary-recording-queue$" break="on-false"/>
+    <condition field="${domain_name}" expression="^__REALM_PATTERN__$" break="on-false"/>
+    <condition field="${nexvary_queue_policy}" expression="^__EXTENSION__$" break="on-false"/>
+    <condition field="${cc_export_vars}" expression="^$" break="on-false"/>
+    <condition field="${nexvary_inbound_did}" expression="^\+?[0-9]{1,20}$" break="on-false"/>
+    <condition field="${user_data(__NUMBER__@__REALM__ var nexvary_extension_id)}" expression="^__EXTENSION__$" break="on-false"/>
+    <condition field="${bridge_pre_execute_bleg_app}" expression="^$" break="on-false"/>
+    <condition field="${nexvary_recording_asked}" expression="^$">
+      <action application="answer"/>
+      <action application="set" data="nexvary_recording_origin=${uuid}"/>
+      <action application="set" data="cc_export_vars=nexvary_recording_origin"/>
+      <action application="set" data="nexvary_recording_asked=true"/>
+      <action application="set" data="nexvary_recording_previous_terminators=${playback_terminators}"/>
+      <action application="set" data="playback_terminators=none"/>
+      <action application="playback" data="__NOTICE__"/>
+      <action application="set" data="nexvary_recording_notice_result=${current_application_response}"/>
+      <action application="set" data="playback_terminators=${nexvary_recording_previous_terminators}"/>
+      <action application="unset" data="nexvary_recording_previous_terminators"/>
+      <action application="execute_extension" data="nexvary-recording-caller-vote XML __REALM__"/>
+    </condition>
+  </extension>
   <extension name="nexvary-recording-caller-vote">
     <condition field="destination_number" expression="^nexvary-recording-caller-vote$" break="on-false"/>
     <condition field="${nexvary_recording_notice_result}" expression="^FILE PLAYED$">
@@ -58,11 +80,32 @@
     <condition field="${nexvary_recording_notice_result}" expression="^FILE PLAYED$">
       <action application="flush_dtmf"/>
       <action application="play_and_get_digits" data="1 1 1 7000 # silence_stream://120 silence_stream://120 nexvary_recording_peer ^[12]$ 5000"/>
+      <action application="set" data="nexvary_manual_mode=__MANUAL__"/>
       <action application="execute_extension" data="nexvary-recording-peer-vote XML __REALM__"/>
     </condition>
   </extension>
-  <extension name="nexvary-recording-start-approved">
+  <extension name="nexvary-recording-arm-manual">
     <condition field="destination_number" expression="^nexvary-recording-peer-vote$" break="on-false"/>
+    <condition field="${nexvary_manual_mode}" expression="^true$" break="on-false"/>
+    <condition field="${nexvary_recording_peer}" expression="^1$">
+      <action application="bind_digit_action" data="nexvary_record,~^\*8$,exec:execute_extension,nexvary-recording-manual XML __REALM__,self,self"/>
+    </condition>
+  </extension>
+  <extension name="nexvary-recording-manual-bridge">
+    <condition field="destination_number" expression="^nexvary-recording-manual$" break="on-false"/>
+    <condition field="${nexvary_manual_mode}" expression="^true$" break="on-false"/>
+    <condition field="${signal_bond}" expression="^${nexvary_recording_origin}$">
+      <action application="execute_extension" data="nexvary-recording-approved XML __REALM__"/>
+    </condition>
+  </extension>
+  <extension name="nexvary-recording-automatic">
+    <condition field="destination_number" expression="^nexvary-recording-peer-vote$" break="on-false"/>
+    <condition field="${nexvary_manual_mode}" expression="^false$">
+      <action application="execute_extension" data="nexvary-recording-approved XML __REALM__"/>
+    </condition>
+  </extension>
+  <extension name="nexvary-recording-start-approved">
+    <condition field="destination_number" expression="^nexvary-recording-approved$" break="on-false"/>
     <condition field="${nexvary_recording_origin}" expression="^[a-f0-9-]{36}$" break="on-false"/>
     <condition field="${uuid_getvar(${nexvary_recording_origin} domain_name)}" expression="^__REALM_PATTERN__$" break="on-false"/>
     <condition field="${uuid_getvar(${nexvary_recording_origin} nexvary_recording_caller)}" expression="^1$" break="on-false"/>
@@ -70,6 +113,7 @@
     <condition field="${execute_on_post_bridge}" expression="^$" break="on-false"/>
     <condition field="${nexvary_recording_peer}" expression="^1$">
       <action application="set" data="nexvary_recording_path=__RECORDINGS__/__TENANT__/${nexvary_recording_origin}.wav"/>
+      <action application="set" data="RECORD_STEREO=true"/>
       <action application="set" data="RECORD_BRIDGE_REQ=true"/>
       <action application="set" data="recording_follow_transfer=false"/>
       <action application="set" data="recording_follow_attxfer=false"/>

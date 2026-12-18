@@ -135,6 +135,7 @@ fun RecordingsScreen(onBack: () -> Unit, viewModel: RecordingsViewModel = hiltVi
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.recordings_call, record.caller, record.destination))
                     Text(stringResource(R.string.recordings_details, record.startedAt, record.durationSeconds))
+                    SaveAudio(record.id) { viewModel.api.audio(record.id, download = true) }
                     Button(onClick = {
                         playbackFailed = false
                         selected = if (selected == record.id) null else record.id

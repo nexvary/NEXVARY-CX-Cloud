@@ -44,7 +44,7 @@ class RecordingsScreenTest {
             listOf(PrivateRecording("synthetic-recording", "1001", "1002", 5, "2026-01-01")), false,
         )
 
-        override suspend fun audio(id: String): ResponseBody {
+        override suspend fun audio(id: String, download: Boolean): ResponseBody {
             if (requests++ == 0) throw IOException("Synthetic unavailable recording")
             return syntheticPrivateWave()
         }

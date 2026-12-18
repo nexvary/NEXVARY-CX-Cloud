@@ -24,7 +24,7 @@ def inventory(db):
     selected = sorted(set(tables).intersection({
         'tenants', 'users', 'extensions', 'outbound_routes', 'sip_profiles', 'pbx_fax_inboxes',
         'billing_accounts', 'invoices', 'rate_tables', 'rates', 'personal_access_tokens',
-        'trunks', 'call_records', 'organization_settings', 'recording_holds', 'migrations', 'queue_callbacks', 'call_queue_memberships', 'call_queues', 'voicemail_mailboxes'
+        'trunks', 'call_records', 'organization_settings', 'recording_holds', 'migrations', 'queue_callbacks', 'call_queue_memberships', 'call_queues', 'voicemail_mailboxes', 'fax_attempts', 'fax_drafts'
     }))
     require({'users', 'migrations'}.issubset(selected) and len(selected) >= 4)
     queries = [f"""SELECT count(*), md5(string_agg(d, '' ORDER BY d))
@@ -84,6 +84,7 @@ def main():
         '027243f788ff4429e94caa660e43389b12158748': 13,
         '3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7': 14,
         '64ac074c291dcb09fb4428586deef76777258f90': 15,
+        '4305eace44272e1d033269950646edaa72a7fd45': 16,
     }[source]
     target = (panel / 'target').read_text().strip()
     require((panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} '))

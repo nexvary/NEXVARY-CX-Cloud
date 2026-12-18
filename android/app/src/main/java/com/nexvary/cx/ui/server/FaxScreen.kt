@@ -139,6 +139,23 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
         catch (_: Exception) { notice = R.string.fax_error }
     }
 
+    LaunchedEffect(lifecycle, box, outgoing, page, revision, document, busy) {
+        val selected = box ?: return@LaunchedEffect
+        if (!outgoing && page == 1 && document == null && !busy) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (isActive) {
+                    delay(30000)
+                    try {
+                        val previous = inbox?.data ?: break
+                        val fresh = api.receipts(selected.id, page)
+                        if (fresh.data.any { item -> previous.none { it.id == item.id } }) notice = R.string.fax_arrived
+                        inbox = fresh
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { notice = R.string.fax_error; break }
+                }
+            }
+        }
+    }
     val pending = outbox?.jobs?.data?.any { faxInProgress(it.state) } == true
     LaunchedEffect(lifecycle, pending, outgoing, page, filter, revision, document, busy, retry) {
         if (outgoing && pending && document == null && !busy && retry == null) {

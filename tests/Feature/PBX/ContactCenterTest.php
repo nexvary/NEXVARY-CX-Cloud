@@ -59,7 +59,14 @@ it('schedules once, protects pending work and isolates organizations', function 
     $other = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id])->assignRole('admin');
     $this->actingAs($other)->getJson($base.'/report')->assertNotFound();
     $this->patchJson($base.'/callbacks/'.$id)->assertNotFound();
-    $this->actingAs($this->admin)->patchJson($base.'/callbacks/'.$id)->assertOk();
+    $this->actingAs($this->admin)->patchJson($base.'/callbacks/'.$id)->assertNotFound();
+    $this->patchJson($base.'/callbacks/'.$id.'/claim')->assertOk();
+    $this->patchJson($base.'/callbacks/'.$id.'/claim')->assertConflict();
+    $this->getJson($base.'/report')->assertJsonPath('callbacks.0.claim', 'mine');
+    $this->travel(11)->minutes();
+    $this->patchJson($base.'/callbacks/'.$id)->assertNotFound();
+    $this->patchJson($base.'/callbacks/'.$id.'/claim')->assertOk();
+    $this->patchJson($base.'/callbacks/'.$id)->assertOk();
     $this->patchJson($base.'/callbacks/'.$id)->assertNotFound();
     $this->getJson($base.'/report')->assertJsonCount(0, 'callbacks');
 });
@@ -82,6 +89,9 @@ it('measures SLA from member bridge epochs and excludes foreign and agent legs',
     }
     expect(QueueReport::summary($this->queue))->toEqual(['answered' => 2, 'missed' => 2,
         'abandoned' => 1, 'wait' => 26, 'sla' => 25]);
+    expect(QueueReport::talk($this->queue)['mean'])->toEqual(79.5);
+    $this->queue->sla_seconds = 21;
+    expect(QueueReport::summary($this->queue)['sla'])->toEqual(50);
     expect(QueueReport::fields(Tenant::factory()->create(), $vars, 200))->toBe([]);
     $vars->cc_side = 'agent';
     expect(QueueReport::fields($this->tenant, $vars, 200))->toBe([]);
@@ -94,4 +104,23 @@ it('routes an open window to a stable tenant queue id and holidays to the extens
     $hours->id = (string) Str::uuid();
     $xml = (new App\Services\PBX\BusinessHoursDialplan())->render($hours, 'test.example');
     expect($xml)->toContain($this->queue->id.' XML test.example', 'user/3201@test.example', 'holiday-2027-01-01');
+});
+
+it('limits overflow to enabled tenant destinations and stops a second hop', function () {
+    $service = app(QueueProvisioningService::class);
+    $render = fn () => (new ReflectionMethod($service, 'renderDialplanXml'))->invoke($service, $this->queue, $this->tenant->sipDomain());
+    $box = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '3200', 'enabled' => true, 'voicemail_enabled' => true]);
+    $this->queue->fill(['overflow_type' => 'voicemail', 'overflow_extension' => '3200']);
+    expect($render())->toContain('application="voicemail"', 'nexvary_overflow_used');
+    $box->update(['voicemail_enabled' => false]);
+    expect($render())->not->toContain('application="voicemail"');
+    $this->queue->fill(['overflow_type' => 'queue', 'overflow_id' => $this->queue->id]);
+    expect($render())->not->toContain('nexvary_overflow_used');
+    $second = $this->queue->replicate();
+    $second->fill(['extension' => '7811', 'name' => 'Second'])->save();
+    $this->queue->overflow_id = $second->id;
+    expect($render())->toContain($second->id.' XML '.$this->tenant->sipDomain());
+    $menu = \App\Models\IvrMenu::create(['tenant_id' => $this->tenant->id, 'name' => 'Menu', 'enabled' => true]);
+    $this->queue->fill(['overflow_type' => 'ivr', 'overflow_id' => $menu->id]);
+    expect($render())->toContain($menu->id.' XML '.$this->tenant->sipDomain());
 });

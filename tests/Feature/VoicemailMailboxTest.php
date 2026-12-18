@@ -139,3 +139,23 @@ it('refuses contradictory mailbox identity or media fields in a switch entry', f
         ->once()->andReturn($xml);
     $this->actingAs($this->admin)->getJson(route('pbx.voicemail.show', $this->box->id))->assertServiceUnavailable();
 })->with(['domain', 'username', 'folder', 'uuid', 'path']);
+
+it('guards fallback with managed identity and never expires unread messages', function () {
+    $this->actingAs($this->admin);
+    $this->box->forceFill(['enabled' => true, 'dnd_enabled' => false, 'forward_enabled' => false, 'follow_me_destinations' => null])->save();
+    $mail = app(\App\Services\PBX\VoicemailMailbox::class);
+    $xml = $mail->fallback($this->tenant, $this->box);
+    expect(simplexml_load_string($xml))->not->toBeFalse();
+    expect($xml)->toContain($this->box->id, 'USER_BUSY,NO_ANSWER,NO_USER_RESPONSE,USER_NOT_REGISTERED', 'default '.$this->tenant->sipDomain().' 4101');
+    $policy = ['vm_fallback' => false, 'vm_prompt_id' => null, 'vm_retention_days' => 3, 'vm_max_messages' => 10];
+    $this->patchJson(route('pbx.voicemail.policy', $this->other->id), $policy)->assertNotFound();
+    $this->patch(route('pbx.voicemail.policy', $this->box->id), $policy)->assertRedirect();
+    $this->travelTo(now()->addYears(2));
+    $raw = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('<read_epoch>0', '<read_epoch>1796169700', $raw);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(4)->andReturn($raw, $read, $read, '<voicemail/>');
+    $switch->shouldReceive('api')->with('vm_delete '.$this->own.' '.$this->message)->once()->andReturn('+OK');
+    $this->artisan('nexvary:pbx:expire-voicemail')->assertSuccessful();
+    $this->artisan('nexvary:pbx:expire-voicemail')->assertSuccessful();
+});

@@ -40,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:billing:refresh-outbound-limits')->everyMinute()->withoutOverlapping(3);
         $schedule->command('nexvary:sms:dispatch')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:expire-voicemail')->hourly()->withoutOverlapping(60);
         $schedule->command('nexvary:pbx:dispatch-voicemail-email')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:dispatch-fax')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:dispatch-fax-email')->everyMinute()->withoutOverlapping(10);

@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
@@ -13,6 +13,7 @@ export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotic
   emailNotices: { enabled: boolean; attached: boolean; canAttach: boolean } | null;
 }) {
   const { t, i18n } = useTranslation();
+  usePoll(30000, { only: ["receipts"] });
   const [pending, setPending] = useState(false);
   function updateTransport() {
     if (pending) return;

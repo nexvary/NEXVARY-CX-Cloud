@@ -161,6 +161,16 @@ if ($contactCenter) {
         return $uuid;
     };
     check($snapshot()['available_agents'] === 0, 'Paused agents offered');
+    $race = [api("create_uuid"), api("create_uuid")];
+    foreach ($race as $leg) {
+        api("bgapi originate {origination_uuid=$leg,cc_moh_override=silence_stream://-1,domain_name=$domain,loopback_bowout=false}loopback/8000/probe 3291 XML $domain");
+    }
+    waitFor(fn () => $snapshot()["waiting"] === 1, "No simultaneous admission");
+    usleep(600000);
+    $live = array_filter($race, fn ($leg) => api("uuid_exists $leg") === "true");
+    check(count($live) === 1 && $snapshot()["waiting"] === 1, "Concurrent admission violated capacity");
+    api("uuid_kill ".reset($live));
+    waitFor(fn () => $snapshot()["waiting"] === 0, "Stale reservation");
     $abandoned = $originate();
     waitFor(fn () => $snapshot()['waiting'] === 1, 'Missing waiter');
     api("uuid_kill $abandoned");

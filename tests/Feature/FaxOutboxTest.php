@@ -105,6 +105,7 @@ it('queues only local eligible targets and settles delivery from the authenticat
     ($this->sendCdr)($job->id, $used, '1', 1)->assertOk();
     ($this->sendCdr)($job->id, $used, '0', 0)->assertOk();
     expect(PbxFaxJob::forTenant($this->tenant->id)->sole()->state)->toBe('delivered');
+    $this->assertDatabaseHas("fax_attempts", ["job_id" => $job->id, "call_uuid" => $used, "state" => "delivered", "pages" => 1]);
 
     $this->actingAs($this->other)->get(route('pbx.fax.outbox'))->assertInertia(fn ($page) => $page
         ->has('jobs.data', 0)->has('extensions', 1)->where('extensions.0.id', $foreignExtension->id));

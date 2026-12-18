@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -127,6 +128,34 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
             loading = false
         }
     }
+    var arrived by remember(box, revision, page) { mutableStateOf(false) }
+    LaunchedEffect(box, revision, page, loading, changing, audio, confirm) {
+        if (!loading && !changing && audio == null && confirm == null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    kotlinx.coroutines.delay(30000)
+                    try {
+                        val id = box
+                        if (id == null) {
+                            val previous = boxes?.mailboxes?.data ?: break
+                            val fresh = api.mailboxes(page)
+                            if (fresh.mailboxes.data.any { item ->
+                                (item.unreadCount ?: 0) > (previous.find { it.id == item.id }?.unreadCount ?: 0)
+                            }) arrived = true
+                            boxes = fresh
+                        } else {
+                            val previous = mailbox?.messages ?: break
+                            val fresh = api.mailbox(id)
+                            check(fresh.mailbox.id == id)
+                            if (fresh.messages.any { item -> !item.read && previous.none { it.id == item.id } }) arrived = true
+                            mailbox = fresh
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { break }
+                }
+            }
+        }
+    }
     LaunchedEffect(box, audio) {
         val id = box ?: return@LaunchedEffect
         val message = audio ?: return@LaunchedEffect
@@ -171,6 +200,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
         if (loading || changing) item { ManagementLoading() }
         if (loadFailed) item { VoicemailError(R.string.voicemail_load_error) }
         if (actionFailed && confirm == null) item { VoicemailError(R.string.voicemail_change_error) }
+        if (arrived) item { TextButton(onClick = { arrived = false }) { Text(stringResource(R.string.vm_arrived)) } }
         if (playbackFailed) item { VoicemailError(R.string.voicemail_audio_unavailable) }
         if (audio != null) item { Text(stringResource(if (playing) R.string.voicemail_playing else R.string.recordings_preparing)) }
         if (!loading && !loadFailed) {
@@ -224,6 +254,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
                                 playbackFailed = false
                                 audio = if (audio == message.id) null else message.id
                             }, enabled = !changing) { Text(stringResource(if (audio == message.id) R.string.recordings_stop else R.string.voicemail_play)) }
+                            SaveAudio(message.id) { api.audio(entry.mailbox.id, message.id, download = true) }
                             OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read)).saved } }, enabled = !changing) {
                                 Text(stringResource(if (message.read) R.string.voicemail_mark_unread else R.string.voicemail_mark_read))
                             }

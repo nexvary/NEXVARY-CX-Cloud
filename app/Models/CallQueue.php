@@ -31,6 +31,7 @@ class CallQueue extends Model
     }
 
     protected $fillable = [
+        'record_notice', 'sla_seconds', 'estimate_seconds', 'estimate_prompt', 'overflow_type', 'overflow_id',
         'no_agent_seconds', 'welcome_sound', 'announcement_sound', 'position_sound',
         'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
         'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill', 'wrap_up_seconds',

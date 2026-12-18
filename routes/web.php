@@ -236,6 +236,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('queue')->middleware('throttle:20,1')->name('queues.snapshot');
         Route::get('queues/{queue}/report', [CallQueueController::class, 'report'])->whereUuid('queue')->name('queues.report');
         Route::post('queues/{queue}/callbacks', [CallQueueController::class, 'schedule'])->whereUuid('queue')->name('queues.schedule');
+        Route::patch('queues/{queue}/callbacks/{callback}/claim', [CallQueueController::class, 'claim'])
+            ->whereUuid(['queue', 'callback'])->middleware('throttle:30,1')->name('queues.claim');
         Route::patch('queues/{queue}/callbacks/{callback}', [CallQueueController::class, 'complete'])
             ->whereUuid('queue')->whereUuid('callback')->name('queues.complete');
         Route::resource('queues', CallQueueController::class);
@@ -248,6 +250,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::patch('/voicemail/{box}/policy', [VoicemailController::class, 'policy'])->whereUuid('box')
+            ->middleware('throttle:6,1,pbx-voicemail-policy:')->name('voicemail.policy');
         Route::patch('/voicemail/{box}/email', [VoicemailController::class, 'email'])->whereUuid('box')
             ->middleware('throttle:6,1,pbx-voicemail-email:')->name('voicemail.email');
         Route::get('/voicemail/{box}/{msg}/audio', [VoicemailController::class, 'audio'])->whereUuid(['box', 'msg'])

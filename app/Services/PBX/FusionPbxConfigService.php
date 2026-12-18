@@ -1449,6 +1449,17 @@ XML;
         return "{$this->confDir}/dialplan/{$domain}/nexvary-recording-notice.wav";
     }
 
+    public function reconcileMailbox(Extension $box, string $domain, ?string $xml, Closure $reload): void
+    {
+        abort_unless(self::validExtensionIdentity($box->number, $domain) && \Illuminate\Support\Str::isUuid($box->id), 409);
+        $this->assertTenantManifestsManaged($domain);
+        if ($xml !== null) {
+            $this->ensureManagedExtensionIdentity($box, $domain);
+        }
+        $path = "{$this->confDir}/dialplan/{$domain}/30-nexvary-mailbox-{$box->id}.xml";
+        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'voicemail fallback', true);
+    }
+
     public function reconcileRecordingConsent(string $domain, ?string $dialplan, ?string $notice, Closure $reload): void
     {
         $noticePath = $this->recordingNoticePath($domain);

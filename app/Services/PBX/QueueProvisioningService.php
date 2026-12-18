@@ -91,10 +91,23 @@ class QueueProvisioningService
 
         $overflowNumber = $queue->overflow_extension === null ? null
             : Extension::forTenant($queue->tenant_id)->where('number', $queue->overflow_extension)
-                ->where('enabled', true)->value('number');
+                ->where('enabled', true)->when($queue->overflow_type === 'voicemail', fn ($q) => $q->where('voicemail_enabled', true))->value('number');
         $orbit = '_continue_';
         $overflow = '';
-        if (preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, (string) $overflowNumber)) {
+        $action = null;
+        if (in_array($queue->overflow_type, ['queue', 'ivr'], true)) {
+            $target = $queue->overflow_type === 'queue' ? CallQueue::class : \App\Models\IvrMenu::class;
+            $destination = $target::forTenant($queue->tenant_id)->where('enabled', true)->whereKeyNot($queue->id)
+                ->find($queue->overflow_id)?->id;
+            if ($destination && \Illuminate\Support\Str::isUuid($destination)) {
+                $action = '<action application="transfer" data="'.$destination.' XML '.$domain.'"/>';
+            }
+        } elseif (preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, (string) $overflowNumber)) {
+            $action = $queue->overflow_type === 'voicemail'
+                ? '<action application="answer"/><action application="voicemail" data="default '.$domain.' '.$overflowNumber.'"/>'
+                : '<action application="bridge" data="user/'.$overflowNumber.'@'.$domain.'"/>';
+        }
+        if ($action !== null) {
             $orbit = "nexvary-q-overflow-{$id}";
             $timeoutGuard = $managed
                 ? '    <condition field="${cc_cancel_reason}" expression="^(?:TIMEOUT|NO_AGENT_TIMEOUT|FULL)$" break="on-false"/>'."\n" : '';
@@ -102,10 +115,13 @@ class QueueProvisioningService
   <extension name="{$orbit}">
     <condition field="\${domain_name}" expression="^{$domainMatch}$" break="on-false"/>
     <condition field="destination_number" expression="^{$orbit}$" break="on-false"/>
+    <condition field="\${nexvary_overflow_used}" expression="^$" break="on-false"/>
 {$timeoutGuard}    <condition field="\${nexvary_fifo_overflow}" expression="^{$id}$">
       <action application="unset" data="nexvary_fifo_overflow"/>
       <action application="set" data="hangup_after_bridge=true"/>
-      <action application="bridge" data="user/{$overflowNumber}@{$domain}"/>
+      <action application="set" data="nexvary_overflow_used=true"/>
+      <action application="unset" data="nexvary_slot"/>
+      {$action}
       <action application="hangup" data="NORMAL_CLEARING"/>
     </condition>
   </extension>
@@ -119,16 +135,32 @@ XML;
             }
             $position = self::prompt($queue, $queue->position_sound);
             $limit = max(0, (int) $queue->max_waiters);
-            if ($position || $limit) {
+            $estimate = $queue->estimate_seconds > 0 ? self::prompt($queue, $queue->estimate_prompt) : null;
+            $entry .= '<action application="unset" data="nexvary_estimate_prompt"/>';
+            if ($estimate) {
+                $entry .= '<action application="set" data="nexvary_estimate_seconds='.(int) $queue->estimate_seconds.'"/>'
+                    .'<action application="set" data="nexvary_estimate_prompt='.$estimate.'"/>';
+            }
+            if ($position || $limit || $estimate) {
                 $digits = $position ? $this->positionDigits($queue) : '';
                 $position ??= '-';
                 $entry .= '<action application="lua" data="$${conf_dir}/autoload_configs/nexvary-callcenter/'
                     .$id.'.lua nexvary-q-'.$id.'@'.$domain.' '.$limit.' '.$position.' '.$orbit.' '.$domain.$digits.'"/>';
             }
+            $cleanup = '';
+            if (\Illuminate\Support\Str::isUuid($queue->record_notice ?? '')) {
+                $entry .= '<action application="set" data="nexvary_queue_policy='.$queue->record_notice.'"/>'
+                    .'<action application="execute_extension" data="nexvary-recording-queue XML '.$domain.'"/>';
+                foreach (['nexvary_queue_policy', 'nexvary_recording_caller', 'nexvary_recording_origin',
+                    'bridge_pre_execute_bleg_app', 'bridge_pre_execute_bleg_data', 'cc_export_vars'] as $variable) {
+                    $cleanup .= '<action application="unset" data="'.$variable.'"/>';
+                }
+            }
             $transfer = $overflow === '' ? '' : "\n      <action application=\"transfer\" data=\"{$orbit} XML {$domain}\"/>";
             $dispatch = <<<XML
       <action application="unset" data="cc_cancel_reason"/>
-      {$entry}<action application="callcenter" data="nexvary-q-{$id}@{$domain}"/>{$transfer}
+      {$entry}<action application="callcenter" data="nexvary-q-{$id}@{$domain}"/>
+      <action application="unset" data="nexvary_slot"/>{$cleanup}{$transfer}
 XML;
         } else {
             $dispatch = <<<XML

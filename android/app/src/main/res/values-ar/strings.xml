@@ -556,4 +556,9 @@
     <string name="billing_summary">ملخص الفاتورة</string>
     <string name="billing_subtotal">المجموع الفرعي %1$s %2$s</string>
     <string name="billing_tax">الضريبة %1$s %2$s</string>
+    <string name="wav_export">حفظ نسخة WAV</string>
+    <string name="wav_saved">حُفظ الصوت</string>
+    <string name="wav_failed">تعذر حفظ الصوت</string>
+    <string name="vm_arrived">رسالة صوتية جديدة</string>
+    <string name="fax_arrived">فاكس جديد</string>
 </resources>

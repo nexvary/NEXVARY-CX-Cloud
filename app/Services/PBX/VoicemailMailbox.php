@@ -88,13 +88,16 @@ class VoicemailMailbox
         return array_values($messages);
     }
 
-    public function delete(Tenant $tenant, Extension $box, string $messageId, User $actor): void
+    public function delete(Tenant $tenant, Extension $box, string $messageId, ?User $actor): void
     {
-        $this->findMessage($tenant, $box, $messageId);
+        $message = $this->findMessage($tenant, $box, $messageId);
+        if ($actor === null && !$message['read']) {
+            return;
+        }
         $audit = Str::uuid()->toString();
         DB::table('audit_logs')->insert([
             'tenant_id' => $tenant->id,
-            'id' => $audit, 'user_id' => $actor->id, 'action' => 'voicemail.message.delete_requested',
+            'id' => $audit, 'user_id' => $actor?->id, 'action' => 'voicemail.message.delete_requested',
             'new_values' => json_encode(['tenant_id' => $tenant->id, 'mailbox_id' => $box->id, 'message_id' => $messageId], JSON_THROW_ON_ERROR),
             'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -103,6 +106,62 @@ class VoicemailMailbox
         $this->switch->api("vm_delete {$identity} {$messageId}");
         abort_if(in_array($messageId, array_column($this->messages($tenant, $box), 'id'), true), 503, __('voicemail.unavailable'));
         DB::table('audit_logs')->where('id', $audit)->update(['action' => 'voicemail.message.deleted', 'updated_at' => now()]);
+    }
+
+    public function expire(Tenant $tenant, Extension $box): void
+    {
+        if (!$box->vm_retention_days && !$box->vm_max_messages) {
+            return;
+        }
+        $cutoff = now()->subDays((int) $box->vm_retention_days);
+        $removed = 0;
+        foreach ($this->messages($tenant, $box) as $index => $message) {
+            if (!$message['read'] || !(($box->vm_max_messages && $index >= $box->vm_max_messages)
+                || ($box->vm_retention_days && $cutoff->gt($message['created_at'])))) {
+                continue;
+            }
+            if ($removed >= 20) {
+                break;
+            }
+            $this->delete($tenant, $box, $message['id'], null);
+            $removed++;
+        }
+    }
+
+    public function fallback(Tenant $tenant, Extension $box): string
+    {
+        $domain = $tenant->sipDomain();
+        $address = $this->identity($tenant, $box, $domain);
+        abort_if(!$box->enabled || $box->forward_enabled || $box->follow_me_destinations || $box->dnd_enabled, 409);
+        $pattern = htmlspecialchars(preg_quote($domain, '~'), ENT_XML1);
+        $timeout = max(5, min(120, (int) ($box->call_timeout ?? 30)));
+        $welcome = '';
+        if ($box->vm_prompt_id) {
+            $clip = \App\Models\PbxAnnouncement::forTenant($tenant->id)->where('enabled', true)->findOrFail($box->vm_prompt_id);
+            $welcome = '<action application="playback" data="'.app(AnnouncementMedia::class)->playback($clip).'"/>'
+                .'<action application="set" data="vm_skip_greeting=true"/>';
+        }
+        return <<<XML
+<include>
+  <extension name="nexvary-mailbox-{$box->id}">
+    <condition field="\${domain_name}" expression="^{$pattern}$" break="on-false"/>
+    <condition field="destination_number" expression="^{$box->number}$" break="on-false"/>
+    <condition field="\${user_data({$address} var do_not_disturb)}" expression="^false$" break="on-false"/>
+    <condition field="\${user_data({$address} var call_forward_all_enabled)}" expression="^false$" break="on-false"/>
+    <condition field="\${user_data({$address} var nexvary_extension_id)}" expression="^{$box->id}$">
+      <action application="set" data="hangup_after_bridge=true"/>
+      <action application="set" data="continue_on_fail=USER_BUSY,NO_ANSWER,NO_USER_RESPONSE,USER_NOT_REGISTERED,SUBSCRIBER_ABSENT"/>
+      <action application="set" data="call_timeout={$timeout}"/>
+      <action application="bridge" data="user/{$address}"/>
+      <action application="answer"/>
+      <action application="set" data="sound_prefix=\$\${sounds_dir}/en/us/callie"/>
+      {$welcome}
+      <action application="voicemail" data="default {$domain} {$box->number}"/>
+      <action application="hangup" data="NORMAL_CLEARING"/>
+    </condition>
+  </extension>
+</include>
+XML;
     }
 
     private function identity(Tenant $tenant, Extension $box, string $domain): string

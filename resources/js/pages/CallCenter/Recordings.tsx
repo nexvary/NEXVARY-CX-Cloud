@@ -72,6 +72,7 @@ function RecordingQuota({ summary, ar }: { summary: QuotaSummary; ar: boolean })
 }
 
 interface ConsentOptions {
+  manual: boolean;
   extension_id: string | null;
   active: boolean;
   extensions: { id: string; number: string }[];
@@ -79,7 +80,8 @@ interface ConsentOptions {
 
 function RecordingConsent({ options }: { options: ConsentOptions }) {
   const { t } = useTranslation();
-  const policy = useForm<{ extension_id: string; notice: File | null }>({ extension_id: options.extension_id ?? '', notice: null });
+  const { i18n } = useTranslation();
+  const policy = useForm<{ manual: boolean; extension_id: string; notice: File | null }>({ manual: options.manual, extension_id: options.extension_id ?? '', notice: null });
 
   return (
     <form className="nx-card p-4 space-y-3" onSubmit={event => {
@@ -104,6 +106,10 @@ function RecordingConsent({ options }: { options: ConsentOptions }) {
           <span className="text-sm text-nx-muted">{t('recordings.consent_notice_hint')}</span>
         </label>
       )}
+      {policy.data.extension_id && <label className="flex gap-2">
+        <input type="checkbox" checked={policy.data.manual} onChange={e => policy.setData('manual', e.target.checked)} />
+        {i18n.language.startsWith('ar') ? 'بدء يدوي من الامتداد بعد موافقة الطرفين بالضغط على ‎*8 أثناء المكالمة' : 'Manual start after both parties agree. Press *8 on the extension during the call.'}
+      </label>}
       {(policy.errors.notice || policy.errors.extension_id) && <p role="alert" className="nx-error">{policy.errors.notice ?? policy.errors.extension_id}</p>}
       {options.extension_id && <p role="status" className="text-sm text-nx-muted">
         {t(options.active ? 'recordings.consent_active' : 'recordings.consent_pending')}

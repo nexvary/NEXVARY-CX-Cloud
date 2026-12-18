@@ -29,7 +29,23 @@ final class QueueReport
             return [];
         }
 
-        return [
+        $extra = [];
+        if ($answered) {
+            $stop = (int) $vars->cc_queue_terminated_epoch ?: $end;
+            if ($stop >= $answer && $stop <= $end) {
+                $extra['queue_talk'] = $stop - $answer;
+            }
+            $agent = rawurldecode((string) $vars->cc_agent);
+            $prefix = "nx-q-{$match[1]}-";
+            $id = substr($agent, strlen($prefix));
+            if (str_starts_with($agent, $prefix) && \Illuminate\Support\Str::isUuid($id)
+                && DB::table('call_queue_memberships')->where('tenant_id', $tenant->id)
+                    ->where('call_queue_id', $match[1])->where('call_agent_id', $id)->exists()) {
+                $extra['queue_agent_id'] = $id;
+            }
+        }
+
+        return $extra + [
             'queue_id' => $match[1],
             'queue_wait' => $left - $joined,
             'queue_result' => $answered ? 'answered' : match ((string) $vars->cc_cancel_reason) {
@@ -40,14 +56,26 @@ final class QueueReport
         ];
     }
 
+    public static function talk(CallQueue $queue): array
+    {
+        $calls = DB::table('call_records')->where('call_records.tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)
+            ->where('ended_at', '>=', now()->subDay())->whereNotNull('queue_talk');
+        $mean = (clone $calls)->avg('queue_talk');
+
+        return ['seconds' => $queue->sla_seconds ?? 20, 'mean' => $mean === null ? null : round($mean, 1),
+            'agents' => $calls->join('call_agents as a', 'a.id', '=', 'queue_agent_id')
+                ->where('a.tenant_id', $queue->tenant_id)->groupBy('a.id', 'a.name')
+                ->selectRaw('a.name, COUNT(*) AS answered, ROUND(AVG(queue_talk), 1) AS talk')->get()];
+    }
+
     public static function summary(CallQueue $queue): array
     {
-        $row = DB::table('call_records')->where('tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)
+        $row = DB::table('call_records')->where('call_records.tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)
             ->where('ended_at', '>=', now()->subDay())
             ->selectRaw("COUNT(*) AS offered, AVG(queue_wait) AS mean_wait,
                 COUNT(CASE WHEN queue_result = 'answered' THEN 1 END) AS answered,
                 COUNT(CASE WHEN queue_result = 'abandoned' THEN 1 END) AS abandoned,
-                COUNT(CASE WHEN queue_result = 'answered' AND queue_wait <= 20 THEN 1 END) AS within_sla")
+                COUNT(CASE WHEN queue_result = 'answered' AND queue_wait <= ? THEN 1 END) AS within_sla", [$queue->sla_seconds ?? 20])
             ->first();
 
         return [

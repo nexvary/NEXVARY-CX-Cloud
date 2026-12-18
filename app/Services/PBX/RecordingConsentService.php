@@ -18,7 +18,7 @@ class RecordingConsentService
         private readonly RecordingQuota $quota,
     ) {}
 
-    public function configure(Tenant $tenant, ?string $extensionId, ?string $notice): void
+    public function configure(Tenant $tenant, ?string $extensionId, ?string $notice, bool $manual = false): void
     {
         PbxMode::requireLocalManagement();
         if ($extensionId !== null) {
@@ -29,7 +29,7 @@ class RecordingConsentService
             }
             $this->config->ensureManagedExtensionIdentity($extension, $tenant->sipDomain());
         }
-        DB::transaction(function () use ($tenant, $extensionId, $notice) {
+        DB::transaction(function () use ($tenant, $extensionId, $notice, $manual) {
             $current = Tenant::query()->where('status', 'active')->lockForUpdate()->findOrFail($tenant->id);
             $domain = $current->sipDomain();
             $this->config->assertTenantManifestsManaged($domain);
@@ -46,7 +46,7 @@ class RecordingConsentService
                 }
                 $digest = hash('sha256', $wave);
                 $previous = $settings[self::SETTING] ?? [];
-                if (($previous['extension_id'] ?? null) === $extension->id && ($previous['sha256'] ?? null) === $digest
+                if (($previous['manual'] ?? false) === $manual && ($previous['extension_id'] ?? null) === $extension->id && ($previous['sha256'] ?? null) === $digest
                     && $this->readNotice($domain, $digest) !== null) {
                     return;
                 }
@@ -54,6 +54,7 @@ class RecordingConsentService
                 $settings[self::SETTING] = [
                     'extension_id' => $extension->id,
                     'sha256' => $digest,
+                    'manual' => $manual,
                     'active' => false,
                 ];
             }
@@ -95,6 +96,7 @@ class RecordingConsentService
             $dialplan = strtr(file_get_contents(resource_path('pbx/recording-consent.xml')), [
                 '__REALM_PATTERN__' => preg_quote($domain, '~'),
                 '__REALM__' => $domain,
+                '__MANUAL__' => ($policy['manual'] ?? false) ? 'true' : 'false',
                 '__TENANT__' => $current->id,
                 '__EXTENSION__' => $extension->id,
                 '__NUMBER__' => $extension->number,

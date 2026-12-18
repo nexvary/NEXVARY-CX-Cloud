@@ -59,7 +59,7 @@ class VoicemailScreenTest {
             return MobileMailboxDetail(this.box, listOfNotNull(current))
         }
 
-        override suspend fun audio(box: String, message: String): ResponseBody {
+        override suspend fun audio(box: String, message: String, download: Boolean): ResponseBody {
             check(box == this.box.id && message == current?.id)
             return syntheticPrivateWave()
         }

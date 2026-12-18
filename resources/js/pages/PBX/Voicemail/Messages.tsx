@@ -1,5 +1,5 @@
 import ResourceDeleteAction from '@/components/ResourceDeleteAction';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
@@ -14,12 +14,17 @@ interface Message {
   caller_number: string;
 }
 
-export default function VoicemailMessages({ mailbox, messages, emailNotifications }: {
+export default function VoicemailMessages({ mailbox, messages, policy, prompts, emailNotifications }: {
   mailbox: Mailbox;
+  policy: { vm_fallback: boolean; vm_max_messages: number | null; vm_retention_days: number | null; vm_prompt_id: string | null };
+  prompts: { id: string; name: string }[];
   messages: Message[];
   emailNotifications?: { enabled: boolean; attached?: boolean } | null;
 }) {
   const { t, i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  const limits = useForm({ ...policy });
+  usePoll(30000, { only: ['messages'] });
   const [pending, setPending] = useState(false);
   const [audio, setAudio] = useState<string>();
   const [audioError, setAudioError] = useState(false);
@@ -42,6 +47,34 @@ export default function VoicemailMessages({ mailbox, messages, emailNotification
         <Link href="/pbx/voicemail" className="nx-btn-secondary">{t('voicemail.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <form className="nx-card space-y-3 p-4" onSubmit={e => {
+          e.preventDefault();
+          if ((limits.data.vm_retention_days || limits.data.vm_max_messages) && !window.confirm(ar
+            ? 'ستُحذف الرسائل المقروءة التي تتجاوز أي حد، بما فيها الرسائل القديمة. هل تتابع؟'
+            : 'Read messages beyond either limit will be deleted, including existing messages. Continue?')) return;
+          limits.patch('/pbx/voicemail/' + mailbox.id + '/policy', { preserveScroll: true });
+        }}>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={limits.data.vm_fallback}
+            onChange={e => limits.setData('vm_fallback', e.target.checked)} />
+            {ar ? 'التحويل للبريد عند الانشغال أو الغياب أو عدم الرد' : 'Send busy, offline and unanswered calls to voicemail'}
+          </label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="nx-label">{ar ? 'ترحيب من مكتبة الصوت' : 'Greeting from audio library'}
+              <select className="nx-input" value={limits.data.vm_prompt_id ?? ''} onChange={e => limits.setData('vm_prompt_id', e.target.value || null)}>
+                <option value="">{ar ? 'الافتراضي' : 'Default'}</option>
+                {prompts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            {(['vm_retention_days', 'vm_max_messages'] as const).map((field, i) => <label className="nx-label" key={field}>
+              {(ar ? ['أيام الاحتفاظ', 'عدد الرسائل'] : ['Retention days', 'Message limit'])[i]}
+              <input type="number" min="1" max={i ? 10000 : 3650} className="nx-input" value={limits.data[field] ?? ''}
+                onChange={e => limits.setData(field, e.target.value ? Number(e.target.value) : null)} />
+            </label>)}
+          </div>
+          <p className="text-sm">{ar ? 'تُحذف المقروءة فقط. اترك الحقول فارغة لتعطيل الحذف.' : 'Only read messages expire. Leave both limits empty to disable expiry.'}</p>
+          {Object.values(limits.errors).map(error => <p key={error} role="alert">{error}</p>)}
+          <button className="nx-btn nx-btn-primary" disabled={limits.processing}>{ar ? 'حفظ الإعدادات' : 'Save settings'}</button>
+        </form>
         {emailNotifications && <section className="nx-card space-y-2 p-4">
           {!emailNotifications.attached && <p>{t('voicemail.email_help')}</p>}
           {emailNotifications.enabled && <div className="space-y-2">
@@ -81,6 +114,7 @@ export default function VoicemailMessages({ mailbox, messages, emailNotification
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
+                <a className="nx-btn-secondary" href={`/pbx/voicemail/${mailbox.id}/${message.id}/audio?download=1`} download>{ar ? 'تنزيل' : 'Download'}</a>
                 <button type="button" className="nx-btn-secondary" aria-expanded={audio === message.id} onClick={() => {
                   setAudio(audio === message.id ? undefined : message.id);
                   setAudioError(false);

@@ -30,7 +30,7 @@ it('limits recording policy to the tenant and activates only after a successful 
     app()->instance(FusionPbxConfigService::class, $writer);
     $writer->writeExtensionConfig($extension, 'synthetic-consent-fixture', $domain);
     $switch = $this->mock(FreeSwitchService::class);
-    $switch->shouldReceive('api')->with('reloadxml')->times(5)
+    $switch->shouldReceive('api')->with('reloadxml')->times(7)
         ->andReturn('+OK [Success]', '+OK [XML error]', '+OK [Success]', '+OK [Success]', '+OK [Success]');
     $url = route('call_center.recordings.consent');
     $dialplan = $root.'/pbx/dialplan/'.$domain.'/20-nexvary-recording-consent.xml';
@@ -63,6 +63,11 @@ it('limits recording policy to the tenant and activates only after a successful 
             ->and(File::get($dialplan))->toContain('FILE PLAYED', 'RECORD_BRIDGE_REQ=true', 'execute_on_post_bridge');
         $this->post($url, ['extension_id' => $extension->id, 'notice' => $notice()])->assertRedirect();
         expect($tenant->fresh()->settings[RecordingConsentService::SETTING]['active'])->toBeTrue();
+        $this->post($url, ["extension_id" => $extension->id, "manual" => true])->assertRedirect();
+        $this->artisan("nexvary:pbx:apply-recording-consent")->assertSuccessful();
+        $manual = File::get($dialplan);
+        expect(simplexml_load_string($manual))->not->toBeFalse();
+        expect($manual)->toContain("nexvary_manual_mode=true", "bind_digit_action", "nexvary-recording-queue", "RECORD_STEREO=true");
         $this->post($url, ['extension_id' => null])->assertRedirect();
         expect(isset($tenant->fresh()->settings[RecordingConsentService::SETTING]))->toBeFalse()
             ->and(File::exists($dialplan))->toBeFalse()

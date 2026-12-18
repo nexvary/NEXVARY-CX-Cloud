@@ -59,7 +59,7 @@ interface VoicemailApiService {
 
     @Streaming
     @GET("api/mobile/v1/voicemail/{box}/{message}/audio")
-    suspend fun audio(@Path("box") box: String, @Path("message") message: String): ResponseBody
+    suspend fun audio(@Path("box") box: String, @Path("message") message: String, @Query("download") download: Boolean = false): ResponseBody
 
     @PATCH("api/mobile/v1/voicemail/{box}/{message}/read")
     suspend fun setRead(@Path("box") box: String, @Path("message") message: String, @Body read: VoicemailRead): VoicemailSaved

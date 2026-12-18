@@ -42,6 +42,7 @@ if signed_source:
         '027243f788ff4429e94caa660e43389b12158748': 13,
         '3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7': 14,
         '64ac074c291dcb09fb4428586deef76777258f90': 15,
+        '4305eace44272e1d033269950646edaa72a7fd45': 16,
     }[before.strip()]
     assert previous.startswith(str(source_sequence) + ' ' + before.strip() + ' ')
     with sequence_file.open('x') as stream:
