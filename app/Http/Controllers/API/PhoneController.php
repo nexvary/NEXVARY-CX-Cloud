@@ -335,13 +335,13 @@ final class PhoneController
                 }
                 $requiresRate = $policy['reserve_spending'] ?? false;
                 if ($flexible || $requiresRate) {
-                    $estimate = app(\App\Services\Billing\RatingEngine::class)->firstMinute($me, $number);
+                    $estimate = app(\App\Services\Billing\RatingEngine::class)->retailReview($me, $number);
                     if ($requiresRate && $estimate === null) {
                         $request->attributes->set('phone_preview_failure', 'tariff_unavailable');
                         abort(403);
                     }
                     if ($flexible && $estimate !== null) {
-                        $quote['estimate'] = $estimate;
+                        $quote += $estimate;
                     }
                 }
 

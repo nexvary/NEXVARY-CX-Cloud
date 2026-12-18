@@ -70,6 +70,12 @@ class RatingEngine
     /** Retail estimate only. Admission still checks funding and reserves separately. */
     public function firstMinute(\App\Models\Extension $line, string $destination): ?string
     {
+        return $this->retailReview($line, $destination)['estimate'] ?? null;
+    }
+
+    /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string}|null */
+    public function retailReview(\App\Models\Extension $line, string $destination): ?array
+    {
         if (!$line->billing_account_id || !$line->tenant_id) {
             return null;
         }
@@ -80,7 +86,22 @@ class RatingEngine
         }
         $rate = $this->quote($account, $destination, 60);
 
-        return $rate === null ? null : $rate['amount'].' '.$account->currency;
+        if ($rate === null) {
+            return null;
+        }
+
+        // A different account or tariff can yield the same first-minute total.
+        // Bind repeat reviews without sending account or rate identifiers to the handset.
+        $terms = [$line->tenant_id, $line->id, $account->id, $account->currency, $destination,
+            $rate['id'], $rate['rate_version_id'] ?? null, $rate['rate_per_minute'], $rate['connection_fee'],
+            $rate['minimum_duration'], $rate['billing_increment']];
+
+        return [
+            'estimate' => $rate['amount'].' '.$account->currency,
+            'minimumSeconds' => (int) $rate['minimum_duration'],
+            'incrementSeconds' => (int) $rate['billing_increment'],
+            'tariffReview' => hash_hmac('sha256', json_encode($terms, JSON_THROW_ON_ERROR), app('encrypter')->getKey()),
+        ];
     }
 
     public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null): ?array

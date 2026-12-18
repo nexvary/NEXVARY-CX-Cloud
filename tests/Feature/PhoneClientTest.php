@@ -342,7 +342,14 @@ it('quotes the assigned retail tariff without posting a debit or exposing accoun
         'dial_pattern' => '\\+12025550123', 'priority' => 10, 'trunk_id' => $gateway->id]);
     ($this->login)($this->b);
     $preview = fn () => $this->postJson("$this->url/preview", ['number' => '+12025550123', 'mode' => 'external', 'flexible' => true]);
-    $preview()->assertOk()->assertJsonPath('estimate', '0.063000 GBP')->assertJsonMissingPath('balance');
+    $first = $preview()->assertOk()->assertJsonPath('estimate', '0.063000 GBP')
+        ->assertJsonPath('incrementSeconds', 6)->assertJsonMissingPath('balance')->assertDontSee($account->id);
+    $review = $first->json('tariffReview');
+    expect($review)->toMatch('/^[a-f0-9]{64}$/');
+    $preview()->assertJsonPath('tariffReview', $review);
+    DB::table('rates')->where('rate_table_id', $table->id)->update(['billing_increment' => 30]);
+    $changed = $preview()->assertJsonPath('estimate', '0.063000 GBP')->assertJsonPath('incrementSeconds', 30);
+    expect($changed->json('tariffReview'))->not->toBe($review);
     expect($account->fresh()->balance)->toBe('10.000000');
     $this->other->billing_account_id = $account->id;
     expect(app(\App\Services\Billing\RatingEngine::class)->firstMinute($this->other, '+12025550123'))->toBeNull();
