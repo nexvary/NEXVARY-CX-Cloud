@@ -312,6 +312,7 @@
     <string name="billing_monthly_limit">الحد الشهري للإنفاق</string>
     <string name="billing_mismatch">الرصيد يختلف عن دفتر القيود.</string>
     <string name="billing_limits">تعديل حدود الإنفاق</string>
+    <string name="billing_reversal">عكس تسوية الرصيد</string>
     <string name="billing_adjustment">تسوية الرصيد</string>
     <string name="billing_adjustment_amount">مبلغ التسوية</string>
     <string name="billing_adjustment_reason">السبب</string>

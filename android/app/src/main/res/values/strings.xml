@@ -313,6 +313,7 @@
     <string name="billing_monthly_limit">Monthly spending limit</string>
     <string name="billing_mismatch">The balance differs from the ledger.</string>
     <string name="billing_limits">Edit spending limits</string>
+    <string name="billing_reversal">Adjustment reversal</string>
     <string name="billing_adjustment">Balance adjustment</string>
     <string name="billing_adjustment_amount">Adjustment amount</string>
     <string name="billing_adjustment_reason">Reason</string>

@@ -208,6 +208,9 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         Text(stringResource(billingBudgetLabel(info.budget.status)))
                         Text(stringResource(R.string.billing_credit_limit) + " " + (info.account.creditLimit ?: "—"))
                         Text(stringResource(R.string.billing_daily_limit) + " " + (info.account.dailyLimit ?: "—"))
+                        if (info.budget.monthlySpend != null) {
+                            Text(stringResource(R.string.billing_monthly_limit) + " " + (info.account.monthlyLimit ?: "—"))
+                        }
                         if (info.reconciliation.status == "mismatch") BillingError(R.string.billing_mismatch)
                     }
                     item {
@@ -243,6 +246,7 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                             "opening" -> R.string.billing_opening
                             "call_debit" -> R.string.billing_call_debit
                             "adjustment" -> R.string.billing_adjustment
+                            "reversal" -> R.string.billing_reversal
                             else -> R.string.billing_ledger_entry
                         }
                         Text(stringResource(kind) + " " + entry.amount + " " + entry.currency)
