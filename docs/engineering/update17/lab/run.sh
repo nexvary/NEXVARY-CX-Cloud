@@ -6,6 +6,8 @@ cd "$(git rev-parse --show-toplevel)"
 test -f vendor/bin/pest
 lab=docs/engineering/update17/lab
 revision=$(git rev-parse --verify "${1:-HEAD}^{commit}")
+cycles=${2:-0}
+[[ $cycles =~ ^([0-9]|[1-9][0-9]|100)$ ]] || exit 2
 echo "Synthetic outbound lab on $revision"
 image=$({ cat scripts/managed-web-lab/Dockerfile; echo 'RUN apt-get update && apt-get install -y --no-install-recommends sip-tester lua5.4'; } | docker build -q -)
 switch_image=ghcr.io/nexvary/nexvary-cx-freeswitch@sha256:68ea332636d6c6f5131cc23fb3db4408ff16ea5a92bfcb64feb1a1ea92b7dac8
@@ -20,7 +22,7 @@ cleanup() {
 trap cleanup EXIT
 web=$(docker run -d --network none -w /work -v "$volume":/tmp/fs -e APP_ENV=testing -e DB_CONNECTION=pgsql \
     -e DB_HOST=/tmp -e DB_PORT=55791 -e DB_DATABASE=queue_lab -e DB_USERNAME=postgres -e CACHE_STORE=array \
-    -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync -e FREESWITCH_MANAGE_TENANT_XML=true -e FREESWITCH_CONF_DIR=/tmp/fs "$image" sleep 600)
+    -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync -e FREESWITCH_MANAGE_TENANT_XML=true -e FREESWITCH_CONF_DIR=/tmp/fs "$image" sleep 7200)
 git archive "$revision" | docker exec -i "$web" tar xf -
 docker cp vendor "$web":/work/vendor
 docker cp "$lab" "$web":/lab
@@ -69,29 +71,49 @@ peer() {
         else
             sed "s|__TONE__|/tmp/$3.ulaw|" scripts/qa-parking-endpoint.xml >"/tmp/$1.xml"
         fi
+        echo "$$" >"/tmp/$1.pid"
         exec sipp -aa -sf "/tmp/$1.xml" -i 127.0.0.1 -mi 127.0.0.1 -bind_local -p "$1" \
           -min_rtp_port "$2" -max_rtp_port "$(($2+3))" -trace_msg -message_file "/tmp/$1.msg" \
           -m 1 -t u1 -timeout 30 -nostdin >"/tmp/$1.log" 2>&1' sh "$@"
 }
-for i in 1 2 3 4 5 6; do
+total=6
+if ((cycles)); then
+    total=$((cycles * 3))
+    sql "update billing_accounts set balance=400" >/dev/null
+fi
+for ((i=1; i<=total; i++)); do
+    slot=$i
+    if ((cycles)); then slot=$((1+(i-1)%3)); fi
     mode=550
-    case "$i" in
+    case "$slot" in
         4) mode="403 Forbidden" ;;
         5) mode="486 Busy Here" ;;
         6) mode="408 Request Timeout" ;;
     esac
-    private=$((1 - i%2))
+    private=$((1 - slot%2))
     arg=test_call=yes
     if (( private )); then arg=sip_h_X-Nexvary-Privacy=id; fi
     echo "Reviewing attempt $i"
     docker exec "$web" php /lab/phone.php "$private"
+    docker exec "$web" sh -ec 'for port in 5610 5614; do
+        if [ -s "/tmp/$port.pid" ] && kill -0 "$(cat "/tmp/$port.pid")" 2>/dev/null; then exit 1; fi
+        : >"/tmp/$port.msg"
+    done'
     peer 5610 9710 "$mode"
     peer 5614 9720 660
     sleep 1
     uuid=$(cat /proc/sys/kernel/random/uuid)
+    started=$(date +%s%3N)
     fs "bgapi originate {origination_uuid=$uuid,domain_name=lab.pbx,sip_auth_realm=lab.pbx,sip_auth_username=109,nexvary_route_id=$r,nexvary_outbound_destination=201000000000,nexvary_outbound_target=sofia/gateway/nexvary-$g/201000000000,$arg}sofia/external/109@127.0.0.1:5614 &lua(/tmp/fs/bridge.lua)" >/dev/null
-    sleep 3
-    if (( i < 4 )); then
+    if (( slot >= 4 )); then sleep 3; fi
+    if (( slot < 4 )); then
+        for poll in {1..35}; do
+            if docker exec "$web" grep -q '^ACK ' /tmp/5610.msg; then break; fi
+            sleep .15
+        done
+        docker exec "$web" grep -q '^ACK ' /tmp/5610.msg
+        elapsed=$(($(date +%s%3N) - started))
+        printf 'ack attempt=%d uuid=%s private=%d ms=%d\n' "$i" "$uuid" "$private" "$elapsed"
         mapfile -t legs < <(fs 'show channels as csv' | grep -E '^[0-9a-f-]{36},' | cut -d, -f1)
         [[ ${#legs[@]} == 2 ]]
         verify_media "${legs[0]}" "${legs[1]}" "privacy=$private"
@@ -110,7 +132,7 @@ for i in 1 2 3 4 5 6; do
         and ((c.billable_seconds>0 and c.answered_at is not null and d.amount=c.billable_seconds*0.01)
         or (c.billable_seconds=0 and c.answered_at is null and d.id is null))")
     echo "Disposition, billable seconds, debit: $details"
-    case "$i" in
+    case "$slot" in
         1|2|3) [[ $details == NORMAL_CLEARING\|* && $details != *'|0|0' ]] ;;
         4) [[ $details == 'CALL_REJECTED|0|0' ]] ;;
         5) [[ $details == 'USER_BUSY|0|0' ]] ;;
@@ -124,7 +146,18 @@ for i in 1 2 3 4 5 6; do
         test "$(grep -ic "^Privacy: id" /tmp/5610.msg)" = "$1"
         ! grep -qiE "^(Remote-Party-ID|P-Preferred-Identity|X-Nexvary-Privacy):" /tmp/5610.msg' sh "$private"
     sleep 1
+    if ((cycles)); then
+        [[ $(sql 'select count(distinct call_record_id) from call_charges') == "$i" ]]
+        [[ $(sql 'select count(*) from call_charges') == "$i" ]]
+        [[ $(sql 'select count(*) from outbound_call_reservations') == "$i" ]]
+        echo "PASS attempt=$i channels=0 holds=0 duplicate=0 privacy_mismatch=0"
+    fi
 done
+if ((cycles)); then
+    [[ $(sql 'select balance=400-(select sum(amount) from call_charges) from billing_accounts') == t ]]
+    echo "PASS cycles=$cycles"
+    exit 0
+fi
 [[ $(sql "select count(*) from call_records where hangup_cause='CALL_REJECTED' and phone_private and answered_at is null and billable_seconds=0") == 1 ]]
 [[ $(sql 'select count(*) from outbound_call_reservations') == 6 ]]
 [[ $(sql 'select count(*) from call_charges') == 3 ]]
