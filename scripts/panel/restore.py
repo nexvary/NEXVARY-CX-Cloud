@@ -87,6 +87,7 @@ def main():
         '4305eace44272e1d033269950646edaa72a7fd45': 16,
         '5b641bced8551da07bb76abcb4d1468a9de0adbc': 17,
         '5ff84c8732b20c3f276549b11894d2800f8250b9': 18,
+        '45ae1028a0de9f0b416a55a5d7ec2e1030b03e93': 19,
     }[source]
     target = (panel / 'target').read_text().strip()
     require((panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} '))

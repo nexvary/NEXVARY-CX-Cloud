@@ -323,11 +323,11 @@ it('moves a scheduled mobile submission into the sending filter at its deadline 
         return $this->withToken($token)->getJson($base.'?filter='.$filter)->assertOk();
     };
     $list($foreign, 'scheduled')->assertJsonCount(0, 'jobs.data');
-    $list($device, 'scheduled')->assertJsonCount(1, 'jobs.data')->assertJsonPath('jobs.data.0.id', $id);
+    $list($device, 'scheduled')->assertJsonCount(1, 'jobs.data')->assertJsonPath('jobs.data.0.id', $id)->assertJsonPath('jobs.data.0.delayed', true);
     $list($device, 'sending')->assertJsonCount(0, 'jobs.data');
     $this->travel(60)->seconds();
     $list($device, 'scheduled')->assertJsonCount(0, 'jobs.data');
-    $list($device, 'sending')->assertJsonPath('jobs.data.0.id', $id);
+    $list($device, 'sending')->assertJsonPath('jobs.data.0.id', $id)->assertJsonPath('jobs.data.0.delayed', false);
     $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
     foreach (['submitted' => 'sending', 'failed' => 'failed', 'uncertain' => 'uncertain', 'delivered' => 'delivered'] as $state => $filter) {
         $job->update(['state' => $state]);

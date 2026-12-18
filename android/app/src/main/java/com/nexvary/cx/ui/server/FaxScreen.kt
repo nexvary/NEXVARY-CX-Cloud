@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -94,8 +95,8 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     }
     val save = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
         val data = document
-        if (uri != null && data != null) action {
-            withContext(Dispatchers.IO) { requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(data) } }
+        if (uri != null && data != null && !outgoing) action {
+            withContext(Dispatchers.IO) { saveFax(context.contentResolver, uri, data) }
             notice = R.string.fax_saved
         }
     }
@@ -211,10 +212,10 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                     if (outgoing) item {
                         var menu by remember { mutableStateOf(false) }
                         Box {
-                            OutlinedButton(onClick = { menu = true }, enabled = !busy) { Text(stringResource(filters.getValue(filter))) }
+                            OutlinedButton(modifier = Modifier.testTag("faxFilter"), onClick = { menu = true }, enabled = !busy) { Text(stringResource(filters.getValue(filter))) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 filters.forEach { (value, label) ->
-                                    DropdownMenuItem(text = { Text(stringResource(label)) },
+                                    DropdownMenuItem(modifier = Modifier.testTag("faxFilter-$value"), text = { Text(stringResource(label)) },
                                         onClick = { menu = false; filter = value; page = 1; notice = 0 })
                                 }
                             }
@@ -234,13 +235,13 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                         Text(receipt.finished.orEmpty() + " · " + stringResource(R.string.fax_pages, receipt.pages ?: 0))
                         if (!receipt.received) Text(stringResource(R.string.fax_failed))
                         else Button(enabled = !busy, onClick = { action {
-                            val body = api.pdf(requireNotNull(box).id, receipt.id)
-                            document = withContext(Dispatchers.IO) { body.use { boundedPdf(it.byteStream(), 16777216) } }
+                            val id = requireNotNull(box).id
+                            document = withContext(Dispatchers.IO) { receivedPdf(api.pdf(id, receipt.id)) }
                         } }) { Text(stringResource(R.string.fax_preview)) }
                     }
                     items(outbox?.jobs?.data.orEmpty(), key = { it.id }) { job ->
                         Text(stringResource(when (job.state) {
-                            "queued" -> R.string.fax_queued
+                            "queued" -> if (job.delayed) R.string.fax_scheduled else R.string.fax_queued
                             "submitted", "dispatching" -> R.string.fax_sending
                             "failed" -> R.string.fax_failed
                             "delivered" -> R.string.fax_delivered
@@ -267,7 +268,7 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
         AlertDialog(onDismissRequest = { line = null; retry = null }, title = { Text(prompt) },
             text = { Text(repeatJob?.id ?: stringResource(R.string.fax_confirm, target?.number.orEmpty(), minutes)) },
             dismissButton = { TextButton(onClick = { line = null; retry = null }) { Text(stringResource(R.string.queues_back)) } },
-            confirmButton = { Button(onClick = {
+            confirmButton = { Button(modifier = Modifier.testTag("faxConfirm"), onClick = {
                 line = null; retry = null
                 action {
                     if (repeatJob != null) api.retry(repeatJob.id)

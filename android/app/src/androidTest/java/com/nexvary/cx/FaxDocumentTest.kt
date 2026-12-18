@@ -12,6 +12,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import com.nexvary.cx.ui.server.FaxPreview
 import com.nexvary.cx.ui.server.faxReviewed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import com.nexvary.cx.ui.server.*
+import com.nexvary.cx.data.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Rule
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -27,6 +33,85 @@ import org.junit.Test
 
 class FaxDocumentTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun inboxDeliveryStatesAndExplicitRetry() {
+        val retried = mutableListOf<String>()
+        val api = object : FaxApiService {
+            override suspend fun boxes(page: Int) = FaxPage(listOf(FaxBox("a", "Lab inbox")), 1)
+            override suspend fun receipts(box: String, page: Int): FaxPage<FaxReceipt> {
+                check(box == "a")
+                return FaxPage(listOf(FaxReceipt("b", true, 2, "Lab receipt")), 1)
+            }
+            override suspend fun pdf(box: String, id: String): okhttp3.ResponseBody = error("unexpected download")
+            override suspend fun send(line: okhttp3.RequestBody, delay: okhttp3.RequestBody,
+                                      document: okhttp3.MultipartBody.Part): FaxAccepted = error("unexpected send")
+            override suspend fun retry(id: String): FaxAccepted {
+                retried.add(id)
+                return FaxAccepted(id)
+            }
+            override suspend fun outbox(page: Int, filter: String?): FaxOutbox {
+                val state = when (filter) {
+                    null, "scheduled" -> "queued"
+                    "sending" -> "submitted"
+                    else -> requireNotNull(filter)
+                }
+                val job = FaxJob("lab-$filter", null, 2, state, state in listOf("failed", "uncertain"),
+                    "created", "deadline", delayed = filter == "scheduled")
+                return FaxOutbox(FaxPage(listOf(job), 1), emptyList())
+            }
+        }
+        val vm = FaxViewModel(api)
+        compose.setContent { FaxScreen(onBack = {}, viewModel = vm) }
+        fun waitForText(text: String) {
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        waitForText("Lab inbox")
+        compose.onNodeWithText("Lab inbox").performClick()
+        waitForText("Lab receipt")
+        compose.onNodeWithText("Back").performClick()
+        compose.onNodeWithText("Outbox").performClick()
+        waitForText("lab-null")
+        waitForText("Queued ·")
+        for ((key, label) in listOf("sending" to "In progress", "scheduled" to "Scheduled",
+            "delivered" to "Delivered", "uncertain" to "Result unknown", "failed" to "Failed")) {
+            compose.onNodeWithTag("faxFilter").performClick()
+            compose.onNodeWithTag("faxFilter-$key").performClick()
+            waitForText("lab-$key")
+            waitForText("$label ·")
+            if (key != "failed") compose.onNodeWithText("Retry internal fax").assertDoesNotExist()
+        }
+        compose.onNodeWithText("Retry internal fax").performClick()
+        compose.runOnIdle { assertTrue(retried.isEmpty()) }
+        compose.onNodeWithTag("faxConfirm").performClick()
+        waitForText("lab-null")
+        compose.runOnIdle { assertEquals(listOf("lab-failed"), retried) }
+    }
+
+    @Test fun documentWritesRejectWrongTypeAndBrokenHeaders() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = context.contentResolver
+        val dir = File(context.cacheDir, "fax-camera").also { it.mkdirs() }
+        val file = File.createTempFile("export-", ".tmp", dir)
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".faxcamera", file)
+            val wave = android.util.Base64.decode("UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA", 0)
+            fun write(bytes: ByteArray, type: String) = kotlinx.coroutines.runBlocking {
+                saveWave(resolver, uri, bytes.toResponseBody(type.toMediaType()))
+            }
+            assertTrue(runCatching { write(wave, "text/html") }.isFailure)
+            assertTrue(runCatching { write(wave.copyOf(46), "audio/wav") }.isFailure)
+            assertTrue(runCatching { write(ByteArray(48), "audio/wav") }.isFailure)
+            assertEquals(0L, file.length())
+            write(wave, "audio/wav")
+            assertArrayEquals(wave, file.readBytes())
+            val pdf = "%PDF-1.4\n%%EOF".toByteArray()
+            assertTrue(runCatching { receivedPdf(pdf.toResponseBody("text/html".toMediaType())) }.isFailure)
+            saveFax(resolver, uri, receivedPdf(pdf.toResponseBody("application/pdf".toMediaType())))
+            assertArrayEquals(pdf, file.readBytes())
+        } finally { file.delete() }
+    }
 
     @Test fun cameraAndMultipageImport() {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir

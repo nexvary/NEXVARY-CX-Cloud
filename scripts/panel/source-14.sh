@@ -1,7 +1,7 @@
 #!/bin/bash
 # Materialize the published app only in the disposable runner. No production key enters the VM.
 set -euo pipefail
-[[ $GITHUB_ACTIONS == true && ( $PANEL_SOURCE == 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7 || $PANEL_SOURCE == 64ac074c291dcb09fb4428586deef76777258f90 || $PANEL_SOURCE == 4305eace44272e1d033269950646edaa72a7fd45 || $PANEL_SOURCE == 5b641bced8551da07bb76abcb4d1468a9de0adbc || $PANEL_SOURCE == 5ff84c8732b20c3f276549b11894d2800f8250b9 ) ]]
+[[ $GITHUB_ACTIONS == true && ( $PANEL_SOURCE == 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7 || $PANEL_SOURCE == 64ac074c291dcb09fb4428586deef76777258f90 || $PANEL_SOURCE == 4305eace44272e1d033269950646edaa72a7fd45 || $PANEL_SOURCE == 5b641bced8551da07bb76abcb4d1468a9de0adbc || $PANEL_SOURCE == 5ff84c8732b20c3f276549b11894d2800f8250b9 || $PANEL_SOURCE == 45ae1028a0de9f0b416a55a5d7ec2e1030b03e93 ) ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
@@ -18,7 +18,12 @@ echo "$pin  publisher.der" | sha256sum --check --strict
 tag=cx-native-engineering-3aa0c32
 previous=027243f788ff4429e94caa660e43389b12158748
 counter=14
-if [[ $PANEL_SOURCE == 5ff84c8732b20c3f276549b11894d2800f8250b9 ]]; then
+if [[ $PANEL_SOURCE == 45ae1028a0de9f0b416a55a5d7ec2e1030b03e93 ]]; then
+  tag=cx-native-engineering-45ae102
+  previous=5ff84c8732b20c3f276549b11894d2800f8250b9
+  counter=19
+  digest=77cec2e6c9042cfe293a6136ad0da0ad56e8c84305645a7cd0d2f7942d0f9857
+elif [[ $PANEL_SOURCE == 5ff84c8732b20c3f276549b11894d2800f8250b9 ]]; then
   tag=cx-native-engineering-5ff84c8
   previous=5b641bced8551da07bb76abcb4d1468a9de0adbc
   counter=18

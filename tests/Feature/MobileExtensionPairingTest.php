@@ -447,12 +447,16 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         $this->postJson($search, ['term' => '%', 'page' => 1])->assertUnprocessable();
         $this->postJson($search, ['term' => '2026-02-30', 'page' => 1])->assertUnprocessable();
         auth()->forgetGuards();
+        $response = $this->get($endpoint.'/'.$local->id.'/media?download=1')->assertOk()
+            ->assertHeader('Content-Type', 'audio/wav')->assertHeader('Cache-Control', 'no-store, private');
+        expect($response->headers->get('Content-Disposition'))->toStartWith('attachment;');
+        auth()->forgetGuards();
         $this->get($endpoint.'/'.$local->id.'/media', ['Range' => 'bytes=0-3'])->assertStatus(206)
             ->assertHeader('Content-Range', 'bytes 0-3/48')->assertHeader('Cache-Control', 'no-store, private');
         auth()->forgetGuards();
-        $this->get($endpoint.'/'.$expired->id.'/media')->assertNotFound();
+        $this->get($endpoint.'/'.$expired->id.'/media?download=1')->assertNotFound();
         auth()->forgetGuards();
-        $this->get($endpoint.'/'.$unrelated->id.'/media')->assertNotFound();
+        $this->get($endpoint.'/'.$unrelated->id.'/media?download=1')->assertNotFound();
         auth()->forgetGuards();
         $this->getJson('/api/mobile/v1/operator/calls')->assertForbidden();
         auth()->forgetGuards();
@@ -462,7 +466,7 @@ it('enrolls a read-only recording grant and limits playback to the owning tenant
         $this->withToken($standard)->postJson($endpoint.'/search', ['term'=>'1002', 'page'=>1])->assertForbidden();
         auth()->forgetGuards();
         $unrelatedGrant = $this->admin->createToken('synthetic-extension-grant', ['mobile', 'mobile.extensions.manage'])->plainTextToken;
-        $this->withToken($unrelatedGrant)->getJson($endpoint.'/'.$local->id.'/media')->assertForbidden();
+        $this->withToken($unrelatedGrant)->getJson($endpoint.'/'.$local->id.'/media?download=1')->assertForbidden();
         expect(is_file($local->recording_path))->toBeTrue()->and(is_file($unrelated->recording_path))->toBeTrue();
     } finally {
         \Illuminate\Support\Facades\File::deleteDirectory($root);
@@ -625,8 +629,12 @@ it('uses the same isolated mailbox, read, playback and deletion policy with a de
     try {
         $this->getJson($base)->assertOk()->assertJsonCount(1, 'mailboxes.data')->assertJsonPath('mailboxes.data.0.unread_count', 1);
         $this->getJson($base.'/'.$box->id)->assertOk()->assertJsonPath('messages.0.id', $message)->assertJsonMissingPath('messages.0.path');
-        $this->getJson($base.'/'.$outside->id.'/'.$message.'/audio')->assertNotFound();
+        $this->getJson($base.'/'.$outside->id.'/'.$message.'/audio?download=1')->assertNotFound();
         $target = $base.'/'.$box->id.'/'.$message;
+        $response = $this->get($target.'/audio?download=1')->assertOk()
+            ->assertHeader('Content-Type', 'audio/wav')->assertHeader('Cache-Control', 'no-store, private');
+        expect($response->headers->get('Content-Disposition'))->toStartWith('attachment;');
+        auth()->forgetGuards();
         $this->get($target.'/audio', ['Range' => 'bytes=0-7'])->assertStatus(206)->assertHeader('Cache-Control', 'no-store, private');
         $this->patchJson($target.'/read', ['read' => true])->assertOk()->assertJsonPath('saved', true);
         $this->getJson($base.'/'.$box->id)->assertOk()->assertJsonPath('messages.0.read', true);

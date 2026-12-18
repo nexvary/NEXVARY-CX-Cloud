@@ -69,3 +69,18 @@ internal fun renderFax(cache: File, bytes: ByteArray, index: Int): Pair<Bitmap, 
         }
     } finally { file.delete() }
 }
+
+internal fun receivedPdf(body: okhttp3.ResponseBody): ByteArray = body.use {
+    val type = it.contentType()
+    require(type?.type == "application" && type.subtype == "pdf")
+    val length = it.contentLength()
+    require(length <= 16777216)
+    boundedPdf(it.byteStream(), 16777216).also { bytes ->
+        require(length == -1L || bytes.size.toLong() == length)
+    }
+}
+
+internal fun saveFax(resolver: android.content.ContentResolver, uri: android.net.Uri, data: ByteArray) {
+    require(uri.scheme == "content")
+    requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
+}

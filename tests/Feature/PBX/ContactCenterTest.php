@@ -40,12 +40,18 @@ it('publishes paused agents without losing membership or priority', function (in
         $this->patchJson($url, ['available' => $state === 'available', 'state' => $state])->assertOk();
         expect($this->queue->agents()->find($agent->id)->pivot->status)->toBe($state);
     }
+    $this->queue->timeout = 73;
+    $this->queue->moh_sound = 'local_stream://support';
     $service = app(ManagedQueueProvisioningService::class);
     $xml = (new ReflectionMethod($service, 'renderDefinitions'))->invoke($service, $this->queue, 'test.example', 'test');
     expect(substr_count($xml['agents'], '<agent '))->toBe($size)
         ->and($xml['agents'])->toContain('status="Logged Out"')
         ->and($xml['tiers'])->toContain('position="'.$size.'"')
-        ->and($xml['queues'])->toContain('name="max-wait-time-with-no-agent" value="12"');
+        ->and($xml['queues'])->toContain('name="max-wait-time-with-no-agent" value="12"',
+            'name="max-wait-time" value="73"', 'name="moh-sound" value="local_stream://support"');
+    $this->queue->moh_sound = '../tenant/unauthorized.wav';
+    $safe = (new ReflectionMethod($service, 'renderDefinitions'))->invoke($service, $this->queue, 'test.example', 'test');
+    expect($safe['queues'])->toContain('name="moh-sound" value="local_stream://default"')->not->toContain('unauthorized.wav');
 })->with([2, 5, 10]);
 
 it('schedules once, protects pending work and isolates organizations', function () {
@@ -113,6 +119,12 @@ it('limits overflow to enabled tenant destinations and stops a second hop', func
     $box = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '3200', 'enabled' => true, 'voicemail_enabled' => true]);
     $this->queue->fill(['overflow_type' => 'voicemail', 'overflow_extension' => '3200']);
     expect($render())->toContain('application="voicemail"', 'nexvary_overflow_used');
+    $xml = $render();
+    preg_match('/field="\$\{cc_cancel_reason\}" expression="([^"]+)" break="on-false"/', $xml, $guard);
+    foreach (['TIMEOUT', 'NO_AGENT_TIMEOUT', 'FULL', 'BREAK_OUT', 'ORIGINATOR_CANCEL', '', 'TIMEOUT_OTHER'] as $cause) {
+        expect((bool) preg_match('~'.$guard[1].'~D', $cause))->toBe(in_array($cause, ['TIMEOUT', 'NO_AGENT_TIMEOUT', 'FULL'], true));
+    }
+    expect(substr_count($xml, 'application="voicemail"'))->toBe(1);
     $box->update(['voicemail_enabled' => false]);
     expect($render())->not->toContain('application="voicemail"');
     $this->queue->fill(['overflow_type' => 'queue', 'overflow_id' => $this->queue->id]);

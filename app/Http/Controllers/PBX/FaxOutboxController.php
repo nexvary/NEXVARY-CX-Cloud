@@ -69,17 +69,19 @@ class FaxOutboxController extends Controller
     {
         $tenant = $this->tenant($request);
         $filter = $request->validate(['filter' => ['nullable', 'in:scheduled,sending,failed,delivered,uncertain']])['filter'] ?? null;
+        $asOf = now()->startOfSecond();
         $query = PbxFaxJob::forTenant($tenant->id);
         if ($filter === 'scheduled') {
-            $query->where('state', 'queued')->where('available_at', '>', now());
+            $query->where('state', 'queued')->where('available_at', '>', $asOf);
         } elseif ($filter === 'sending') {
             $query->where(fn ($q) => $q->whereIn('state', ['dispatching', 'submitted'])->orWhere(fn ($q) => $q
-                ->where('state', 'queued')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))));
+                ->where('state', 'queued')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', $asOf))));
         } elseif ($filter !== null) {
             $query->where('state', $filter);
         }
         $jobs = $query->with(['attempts' => fn ($query) => $query->where('tenant_id', $tenant->id)])->orderByDesc('created_at')->orderByDesc('id')->paginate(30)
             ->through(fn ($job) => $job->only(['id', 'destination', 'pages', 'state', 'created_at', 'available_at']) + [
+                'delayed' => $job->state === 'queued' && $job->available_at?->gt($asOf) === true,
                 'attempts' => $job->attempts->values(),
                 'retryable' => $job->state === 'failed' && $job->destination === null && $job->actor_id === $request->user()->id,
             ]);
