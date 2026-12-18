@@ -1,5 +1,9 @@
 # NEXVARY CX Cloud feature parity
 
+## Update 17
+
+Scoped fixes for hold reuse, settlement, callback privacy, quota accounting and conflicting mailbox or fax reports. Competitor findings are documentary only. [Evidence and handoff](engineering/update17/README.md).
+
 ## Update 16.5
 
 [Current engineering floors](engineering/CURRENT-ACCEPTANCE.md#update-165) · Q 40/42, R 24/36, V 21/35, F 24/39. [Evidence](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-165). Historical rows below retain their original scope.

@@ -1,5 +1,9 @@
 # Mobile delivery delta
 
+## Update 17
+
+Internal 1.0.17 (25) adds domain and privacy review, differentiated HTTP diagnostics and originating-line retail history. Physical pairing, handover, receiving handset privacy, camera delivery and push latency remain open. [Evidence and handoff](update17/README.md).
+
 Keep [the historical parity matrix](../WEB-ANDROID-PARITY.md) and
 [the section inventory](NAVIGATION-ARCHITECTURE.md). The existing app
 owns pairing, dialer, active calls and the QR scanner. Camera and native

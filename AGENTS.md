@@ -1,5 +1,9 @@
 # NEXVARY CX Cloud engineering
 
+## Update 17
+
+Work on feature/cx-update-17 from 47eb5c3c. Preserve 16.5 receipts and recovery keys. Server 23 and internal Android 25 are unsigned candidates. Keep release-signing central, with owner review and exact branch policy. No live installation, paid call, automatic visible retry or load campaign. [Evidence and handoff](docs/engineering/update17/README.md).
+
 ## Update 16.5
 
 Development · 2026-12-18 UTC · [source dcb5968a79625ed8f7bdc2311749291ad8997fb6](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/dcb5968a79625ed8f7bdc2311749291ad8997fb6) on `feature/cx-update-16`. [Server 22](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-native-engineering-dcb5968) upgrades signed Update 16.4 only. [Android 1.0.16.5 (24)](https://github.com/nexvary/NEXVARY-CX-Cloud/releases/tag/cx-android-engineering-24-dcb5968) passed in-place emulator upgrade from 23. Read the [acceptance matrix](docs/engineering/CURRENT-ACCEPTANCE.md#update-165) and [signing receipts](docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-165). Scoped evidence adds Q15, R9, R30, R36, V3, V4, V6, F19 and F22. Next prioritize capture protection, transfer consent, SIP guessing controls and T.38 negotiation in isolation. Keep the previous recording recovery instructions. Preserve published tags and assets. Future changes require forward counters, qualification and protected release-signing. Physical pairing, recording coverage and live privacy delivery remain open. No authorization for production installation, paid calls or visible fallback. Update 17 has not started.

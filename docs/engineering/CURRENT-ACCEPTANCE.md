@@ -1,5 +1,9 @@
 # Current integration acceptance
 
+## Update 17
+
+No new full closures. Q 40/42, R 24/36, V 21/35 and F 24/39. Separate scoped baselines B 24/86 and X 6/15. The isolated phone API, FreeSWITCH and billing exercise found and fixed a charge on a refused bridge. [Evidence and handoff](update17/README.md).
+
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
 ## Update 16.5
