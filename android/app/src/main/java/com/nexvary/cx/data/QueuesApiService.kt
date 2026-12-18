@@ -11,7 +11,8 @@ import retrofit2.http.*
 )
 @Serializable data class QueuePage<T>(val data: List<T>, @SerialName("last_page") val last: Int)
 @Serializable data class QueueDirectory(val queues: QueuePage<ManagedQueue>, val agents: QueuePage<QueueAgent>)
-@Serializable data class QueueStats(val active: Int, val waiting: Int, @SerialName("longest_seconds") val longest: Int)
+@Serializable data class QueueDaily(val answered: Int, val missed: Int, val sla: Double?, val due: Int)
+@Serializable data class QueueStats(val active: Int, val waiting: Int, @SerialName("longest_seconds") val longest: Int, val daily: QueueDaily? = null)
 @Serializable data class QueueLogin(val available: Boolean, val state: String? = null)
 @Serializable data class QueueAssignment(val assigned: Boolean)
 
@@ -19,7 +20,7 @@ interface QueuesApiService {
     @GET("api/mobile/v1/queues")
     suspend fun index(@Query("page") page: Int, @Query("agents_page") agents: Int): QueueDirectory
 
-    @GET("api/mobile/v1/queues/{q}/snapshot")
+    @GET("api/mobile/v1/queues/{q}/snapshot?daily=1")
     suspend fun stats(@Path("q") queue: String): QueueStats
 
     @PUT("api/mobile/v1/queues/{q}/members/{id}")

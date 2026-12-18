@@ -161,6 +161,7 @@ it('filters recordings and exports only a complete authorized selection with per
     $first = ($this->makeRecording)($this->tenant, 1);
     $second = ($this->makeRecording)($this->tenant, 10);
     $foreign = ($this->makeRecording)($this->foreign, 1);
+    $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
     $url = '/call-center/recordings';
     $this->actingAs($this->owner)->get($url.'?number=1001&uuid='.$first->uuid)->assertInertia(fn ($page) => $page
         ->has('records.data', 1)->where('records.data.0.id', $first->id)->missing('records.data.0.recording_path'));
@@ -233,4 +234,30 @@ it('serves the synthetic CDR tone once and refuses empty, ambiguous or damaged a
     $received = ob_get_clean();
     expect(hash('sha256', $received))->toBe(hash('sha256', $audio));
     $this->assertDatabaseHas('recording_access_events', ['record_id' => $call->id, 'action' => 'stream', 'actor_id' => $this->owner->id]);
+});
+
+it('seals completed audio, restores it with the application key and rejects swaps, tampering and plaintext downgrade', function () {
+    $call = ($this->makeRecording)($this->tenant, 1);
+    $foreign = ($this->makeRecording)($this->foreign, 1);
+    $path = $call->recording_path;
+    $sound = str_repeat(pack('vv', 1, 2), 35000);
+    file_put_contents($path, 'RIFF'.pack('V', 36 + strlen($sound)).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16)
+        .'data'.pack('V', strlen($sound)).$sound);
+    $original = file_get_contents($path);
+    $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
+    $sealed = file_get_contents($path);
+    expect($sealed)->toStartWith("NXREC01\n")->not->toContain('RIFF');
+    expect($call->refresh()->recording_sealed_at)->not->toBeNull();
+    $media = route('call_center.recordings.media', $call);
+    $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
+    $this->actingAs($this->staff)->get($media)->assertForbidden();
+    $this->actingAs($this->owner)->get($media, ['Range' => 'bytes=0-3'])->assertStatus(206);
+    foreach ([$original, substr($sealed, 0, -1), file_get_contents($foreign->recording_path)] as $bad) {
+        file_put_contents($path, $bad);
+        $this->get($media)->assertNotFound();
+    }
+    file_put_contents($path, $sealed);
+    $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
+    $restored = app(\App\Services\PBX\RecordingService::class)->pathForPlayback($call);
+    expect(file_get_contents($restored))->toBe($original);
 });

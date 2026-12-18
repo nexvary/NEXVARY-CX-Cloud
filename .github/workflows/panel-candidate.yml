@@ -70,6 +70,14 @@ jobs:
           retention-days: 14
   upgrade:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: trixie
+            pin: c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058
+          - os: bookworm
+            pin: fc0cf1a571c7da6dd0f9280d368530b6f3e6a6a7cafc66f4c9af66aa76b534db
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -78,7 +86,8 @@ jobs:
     env:
       PANEL_SOURCE: 66fd30e303a682fe5d79cbc561743165aed9923e
       CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
-      TEST_PUBLIC_KEY_SHA256: c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058
+      TEST_PUBLIC_KEY_SHA256: ${{ matrix.pin }}
+      REHEARSAL_OS: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,9 +115,9 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: 48987122699
-          name: test-signed-trixie-${{ env.CANDIDATE }}
+          name: test-signed-${{ matrix.os }}-${{ env.CANDIDATE }}
           path: baseline/candidate
-      - name: Rehearse the downloaded native archive on Debian 13.8
+      - name: Rehearse the downloaded native archive on Debian ${{ matrix.os }}
         run: |
           (cd "$RUNNER_TEMP/panel/native" && sha256sum --check --strict SHA256SUMS.unsigned)
           sudo apt-get -q update

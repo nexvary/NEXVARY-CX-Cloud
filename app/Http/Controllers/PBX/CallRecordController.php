@@ -175,8 +175,9 @@ class CallRecordController extends Controller
         $records = $this->recordings->availableFor($tenant)->whereIn('id', $ids)->orderBy('id')->get();
         abort_unless($records->count() === count($ids), 404);
         abort_unless(class_exists(\ZipArchive::class), 503);
-        $path = tempnam(sys_get_temp_dir(), 'cx-audio-');
-        abort_if($path === false, 503);
+        abort_unless(is_writable('/dev/shm'), 503);
+        $path = tempnam('/dev/shm', 'cx-audio-');
+        abort_if($path === false || dirname($path) !== '/dev/shm', 503);
         register_shutdown_function(static function () use ($path) {
             if (is_file($path)) {
                 @unlink($path);
@@ -192,8 +193,12 @@ class CallRecordController extends Controller
                 abort_unless(is_int($size) && $size > 0 && $size <= $remaining, 413);
                 $audio = file_get_contents($source, false, null, 0, $size + 1);
                 abort_unless(is_string($audio) && strlen($audio) === $size
-                    && $this->recordings->pathForPlayback($record) === $source, 409);
+                    && realpath($source) === $source && (@lstat($source)['nlink'] ?? 0) === 1
+                    && ($record->recording_path !== $source || $this->recordings->pathForPlayback($record) === $source), 409);
                 abort_unless($zip->addFromString($record->id.'.wav', $audio), 503);
+                if ($source !== $record->recording_path) {
+                    unlink($source);
+                }
                 unset($audio);
                 $remaining -= $size;
             }

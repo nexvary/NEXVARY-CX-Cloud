@@ -9,8 +9,8 @@ target=$(<native-app-v1)
 source_revision=b6f95da2ff94b1042da7e6474b03ebd041be8b6b
 sequence=12
 if [[ ${GITHUB_REF_NAME:-} == feature/cx-update-16 ]]; then
-  source_revision=4305eace44272e1d033269950646edaa72a7fd45
-  sequence=17
+  source_revision=5b641bced8551da07bb76abcb4d1468a9de0adbc
+  sequence=18
 elif [[ ${GITHUB_REF_NAME:-} == feature/cx-update-15 ]]; then
   source_revision=64ac074c291dcb09fb4428586deef76777258f90
   sequence=16

@@ -281,3 +281,28 @@ it('counts live assigned agents without exposing contacts or reporting wrap-up a
         $this->getJson($url)->assertServiceUnavailable();
     }
 });
+
+it('isolates agent wait, talk and inclusive SLA from other tenants and older shifts', function () {
+    $this->freezeTime();
+    $tenant = Tenant::factory()->create();
+    $queue = CallQueue::create(['tenant_id' => $tenant->id, 'name' => 'Stats', 'enabled' => true,
+        'strategy' => 'managed-round-robin']);
+    $agents = CallAgent::factory()->count(2)->create(['tenant_id' => $tenant->id]);
+    $foreign = Tenant::factory()->create();
+    foreach ([[0, 20, 42, 1], [0, 21, 40, 2], [1, 8, 18, 1], [1, 32, 1, 25]] as [$index, $wait, $talk, $hours]) {
+        $end = now()->subHours($hours);
+        \App\Models\CallRecord::forceCreate([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id, 'queue_id' => $queue->id,
+            'direction' => 'inbound', 'caller_id_number' => '100', 'destination_number' => '200',
+            'started_at' => $end->copy()->subMinutes(2), 'ended_at' => $end, 'queue_result' => 'answered',
+            'queue_wait' => $wait, 'queue_talk' => $talk, 'queue_agent_id' => $agents[$index]->id,
+        ]);
+    }
+    $rows = \App\Services\PBX\QueueReport::talk($queue)['agents']->keyBy('name');
+    $first = $rows[$agents[0]->name];
+    expect($rows)->toHaveCount(2);
+    expect((float) $first->wait)->toBe(20.5)->and((float) $first->talk)->toBe(41.0)
+        ->and((float) $first->sla)->toBe(50.0)->and((float) $rows[$agents[1]->name]->sla)->toBe(100.0);
+    $queue->tenant_id = $foreign->id;
+    expect(\App\Services\PBX\QueueReport::talk($queue)['agents'])->toBeEmpty();
+});

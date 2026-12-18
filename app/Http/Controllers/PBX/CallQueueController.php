@@ -80,7 +80,15 @@ class CallQueueController extends Controller
     {
         $this->tenantId($request, $queue);
 
-        return response()->json($snapshot->read($queue, $request->boolean('agents')))->header('Cache-Control', 'private, no-store');
+        $data = $snapshot->read($queue, $request->boolean('agents'));
+        if ($request->boolean('daily')) {
+            $data['daily'] = \App\Services\PBX\QueueReport::summary($queue) + [
+                'due' => $this->pending($queue)->where('due_at', '<=', now())
+                    ->where(fn ($query) => $query->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()))->count(),
+            ];
+        }
+
+        return response()->json($data)->header('Cache-Control', 'private, no-store');
     }
 
     private function pending(CallQueue $queue): \Illuminate\Database\Query\Builder

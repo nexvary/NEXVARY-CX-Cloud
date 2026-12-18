@@ -17,8 +17,8 @@ sequence=3
 if [[ -n ${PANEL_SOURCE:-} ]]; then
   [[ $PANEL_SOURCE == "$(git -C source-app rev-parse HEAD)" ]]
   if [[ $GITHUB_REF_NAME == feature/cx-update-16 ]]; then
-    export PANEL_SOURCE=4305eace44272e1d033269950646edaa72a7fd45
-    sequence=17
+    export PANEL_SOURCE=5b641bced8551da07bb76abcb4d1468a9de0adbc
+    sequence=18
     bash scripts/panel/source-14.sh
     cp scripts/panel/{media,phone,restore}.py "$PANEL/"
     cp "$RUNNER_TEMP/panel/native/release.manifest" "$PANEL/unsigned.manifest"
@@ -65,7 +65,7 @@ openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1 > "$PAN
   cd "$PANEL/assets"
   printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
     "$(<../pin)" "$sequence" "${PANEL_SOURCE:-$CANDIDATE}" "$GITHUB_SHA" "$(sha256sum release.tar.gz | cut -d' ' -f1)" > release.manifest
-  if [[ $sequence == 12 || $sequence == 13 || $sequence == 14 || $sequence == 15 || $sequence == 16 || $sequence == 17 ]]; then
+  if [[ $sequence == 12 || $sequence == 13 || $sequence == 14 || $sequence == 15 || $sequence == 16 || $sequence == 17 || $sequence == 18 ]]; then
     # The rehearsal differs only in the disposable publisher fingerprint.
     sed "s/^publisher_key_sha256=.*/publisher_key_sha256=$(<../pin)/" ../unsigned.manifest | cmp - release.manifest
     grep -Fxq "publisher_key_sha256=$(<../source-pin)" ../unsigned.manifest
@@ -120,4 +120,4 @@ sed -i '/^# Additional isolated QA test/,$d' scripts/qa-debian-vm/probe.py
 echo 'exec(compile(Path("panel/probe.py").read_bytes(), "panel/probe.py", "exec"))' >> scripts/qa-debian-vm/probe.py
 # A failed baseline download must remain visible and must not be counted as panel acceptance.
 sed -i '/^    result = terminal(args)$/a\    if result.returncode and mode == "install" and b"Application staging failed at composer (exit 100)" in result.stdout:\n        print("Baseline Composer exit 100. Retrying the identical installer once from its checkpoint.")\n        time.sleep(10)\n        result = terminal(args)' scripts/qa-debian-vm/probe.py
-bash scripts/qa-debian-vm/host.sh trixie debian-base normal
+bash scripts/qa-debian-vm/host.sh "${REHEARSAL_OS:-trixie}" debian-base normal

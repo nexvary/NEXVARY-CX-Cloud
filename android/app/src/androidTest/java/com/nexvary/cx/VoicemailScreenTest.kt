@@ -25,6 +25,7 @@ class VoicemailScreenTest {
     fun playsAndUpdatesASelectedMailboxMessage() {
         compose.setContent { VoicemailContent(MailboxFixture(), onBack = {}) }
         awaitLabel("Mailbox 4101")
+        awaitLabel("Enable periodic voicemail alerts")
         click("Mailbox 4101")
         awaitLabel("Synthetic voicemail caller")
         click("Play message")

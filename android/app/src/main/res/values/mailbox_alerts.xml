@@ -1,0 +1,6 @@
+<resources>
+    <string name="vm_enable_alerts">Enable periodic voicemail alerts</string>
+    <string name="vm_disable_alerts">Disable voicemail alerts</string>
+    <string name="vm_unread_alert">Unread voicemail</string>
+    <string name="queue_daily">24 h · Answered %1$d · Missed %2$d · SLA %3$s · Callbacks due %4$d</string>
+</resources>

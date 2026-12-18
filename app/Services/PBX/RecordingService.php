@@ -48,13 +48,30 @@ class RecordingService
         return $query;
     }
 
+    public function seal(CallRecord $call): void
+    {
+        DB::transaction(function () use ($call) {
+            $current = CallRecord::forTenant($call->tenant_id)->lockForUpdate()->find($call->id);
+            if (!$current?->recording_path || !$current->ended_at || $current->recording_sealed_at) {
+                return;
+            }
+            app(RecordingVault::class)->seal($current, $this->safePath($current));
+            $current->forceFill(['recording_sealed_at' => now()])->save();
+        });
+    }
+
     public function pathForPlayback(CallRecord $call): string
+    {
+        $path = app(RecordingVault::class)->playback($call, $this->safePath($call));
+        abort_unless(WaveAudio::hasSamples($path, requireDecodedSignal: true), 404);
+        return $path;
+    }
+
+    private function safePath(CallRecord $call): string
     {
         $path = $this->expectedPath($call);
         abort_unless($path !== null && realpath($path) === $path && is_file($path) && is_readable($path)
             && (@lstat($path)['nlink'] ?? 0) === 1, 404);
-        abort_unless(WaveAudio::hasSamples($path, requireDecodedSignal: true), 404);
-
         return $path;
     }
 

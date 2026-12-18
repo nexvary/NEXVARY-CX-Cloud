@@ -107,7 +107,7 @@ jobs:
           source ../scripts/qa-android-emulator.sh
           ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace \
             -Pandroid.testInstrumentationRunnerArguments.captureSyntheticSms=true \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.CallFrameTest,com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.PhoneHistoryScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest,com.nexvary.cx.RecordingsScreenTest,com.nexvary.cx.SmsInboxScreenTest,com.nexvary.cx.CrmContactsScreenTest,com.nexvary.cx.BillingScreenTest,com.nexvary.cx.CallFlowsScreenTest,com.nexvary.cx.VoicemailScreenTest,com.nexvary.cx.QueuesScreenTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.nexvary.cx.CallFrameTest,com.nexvary.cx.ExtensionsScreenTest,com.nexvary.cx.PhoneHistoryScreenTest,com.nexvary.cx.GatewaysScreenTest,com.nexvary.cx.OrganizationsScreenTest,com.nexvary.cx.DeviceInventoryDialogTest,com.nexvary.cx.RingGroupsScreenTest,com.nexvary.cx.IvrScreenTest,com.nexvary.cx.PbxProvisioningScreenTest,com.nexvary.cx.OperatorScreenTest,com.nexvary.cx.RecordingsScreenTest,com.nexvary.cx.SmsInboxScreenTest,com.nexvary.cx.CrmContactsScreenTest,com.nexvary.cx.BillingScreenTest,com.nexvary.cx.CallFlowsScreenTest,com.nexvary.cx.VoicemailScreenTest,com.nexvary.cx.QueuesScreenTest,com.nexvary.cx.FaxDocumentTest
 
           adb pull /sdcard/Pictures/nexvary-qa-sms-search.png app/build/outputs/sms-search.png
           test "$(file -b --mime-type app/build/outputs/sms-search.png)" = image/png

@@ -59,13 +59,16 @@ final class QueueReport
     public static function talk(CallQueue $queue): array
     {
         $calls = DB::table('call_records')->where('call_records.tenant_id', $queue->tenant_id)->where('queue_id', $queue->id)
-            ->where('ended_at', '>=', now()->subDay())->whereNotNull('queue_talk');
+            ->where('ended_at', '>=', now()->subDay())->where('queue_result', 'answered');
         $mean = (clone $calls)->avg('queue_talk');
 
         return ['seconds' => $queue->sla_seconds ?? 20, 'mean' => $mean === null ? null : round($mean, 1),
             'agents' => $calls->join('call_agents as a', 'a.id', '=', 'queue_agent_id')
                 ->where('a.tenant_id', $queue->tenant_id)->groupBy('a.id', 'a.name')
-                ->selectRaw('a.name, COUNT(*) AS answered, ROUND(AVG(queue_talk), 1) AS talk')->get()];
+                ->selectRaw('a.name, COUNT(*) AS answered, ROUND(AVG(queue_talk), 1) AS talk,
+                    ROUND(AVG(queue_wait), 1) AS wait,
+                    ROUND(100.0 * SUM(CASE WHEN queue_wait <= ? THEN 1 ELSE 0 END) / COUNT(*), 1) AS sla',
+                    [$queue->sla_seconds ?? 20])->orderBy('a.name')->get()];
     }
 
     public static function summary(CallQueue $queue): array

@@ -33,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:recover-sip-profile')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-call-flows')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:recover-tenants')->everyMinute()->withoutOverlapping(5);
+        $schedule->command('nexvary:pbx:seal-recordings')->everyMinute()->withoutOverlapping(30);
         $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:voice-ai:purge-content')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:audit:prune-details')->hourly()->withoutOverlapping(30);

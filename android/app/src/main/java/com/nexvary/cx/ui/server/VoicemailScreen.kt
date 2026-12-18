@@ -197,6 +197,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit) {
             }
             ManagementHeading(R.string.voicemail_title)
         }
+        if (box == null && boxes != null) item { com.nexvary.cx.MailboxAlerts() }
         if (loading || changing) item { ManagementLoading() }
         if (loadFailed) item { VoicemailError(R.string.voicemail_load_error) }
         if (actionFailed && confirm == null) item { VoicemailError(R.string.voicemail_change_error) }

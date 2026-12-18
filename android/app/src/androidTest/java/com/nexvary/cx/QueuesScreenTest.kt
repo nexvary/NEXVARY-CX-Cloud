@@ -28,7 +28,7 @@ class QueuesScreenTest {
                 )
             }
 
-            override suspend fun stats(queue: String) = QueueStats(1, 2, 12)
+            override suspend fun stats(queue: String) = QueueStats(1, 2, 12, com.nexvary.cx.data.QueueDaily(5, 1, 80.0, 2))
 
             override suspend fun assign(queue: String, agent: String, body: QueueAssignment): QueueAssignment {
                 actions.add("$queue/$agent/${body.assigned}")
@@ -47,6 +47,7 @@ class QueuesScreenTest {
         fun label(id: Int) = compose.onNodeWithText(context.getString(id))
         compose.onNodeWithText("3291 · Support").assertIsDisplayed().performClick()
         compose.onNodeWithText(context.getString(R.string.queues_stats, 2, 1, 12)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.queue_daily, 5, 1, "80.0%", 2)).assertExists()
         label(R.string.queues_add).performClick()
         label(R.string.queues_out).assertExists()
         label(R.string.queues_login).performClick()

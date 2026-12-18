@@ -107,6 +107,10 @@ fun QueuesScreen(onBack: () -> Unit, viewModel: QueuesViewModel = hiltViewModel(
                 val current = stats
                 Text(if (current == null) stringResource(R.string.queues_unknown)
                     else stringResource(R.string.queues_stats, current.waiting, current.active, current.longest))
+                current?.daily?.let { daily ->
+                    Text(stringResource(R.string.queue_daily, daily.answered, daily.missed,
+                        daily.sla?.let { "$it%" } ?: "—", daily.due))
+                }
                 QueuePager(agents, data.agents.last, !changing) { agents = it }
                 if (data.agents.data.isEmpty()) Text(stringResource(R.string.queues_empty))
                 LazyColumn {
