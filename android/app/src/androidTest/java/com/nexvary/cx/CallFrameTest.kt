@@ -45,12 +45,13 @@ class CallFrameTest {
         val reviews = mutableListOf<String>()
         rule.setContent {
             MaterialTheme {
-                ExternalDialPad { number, _, _, _ -> reviews.add(number) }
+                ExternalDialPad { { number, _, _, _ -> reviews.add(number) } }
             }
         }
         val field = rule.onNode(hasSetTextAction())
         val review = rule.onNodeWithTag("review-call")
-        field.performTextReplacement("+12025550123")
+        field.performTextReplacement("+١ (٢٠٢) ٥٥٥-٠١٢٣")
+        rule.onNodeWithTag("normalized-number").assertExists()
         review.performScrollTo().assertIsEnabled().performClick()
         field.performTextReplacement("+12025550123x4")
         assertEquals("", field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)

@@ -21,7 +21,7 @@ import com.nexvary.cx.phone.*
 fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -> Unit) {
     var tab by androidx.compose.runtime.saveable.rememberSaveable(me.grant.id) { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
-    val call = callControl(model, me)
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -45,32 +45,37 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
             }
         }
         when (tab) {
-            0 -> ExternalDialPad(call)
-            1 -> PhoneHistory(model, me, call)
-            else -> LineList(model, me, chat, call)
+            0 -> key(me) { ExternalDialPad { callControl(model, me) } }
+            1 -> key(me) { PhoneHistory(model, me, callControl(model, me)) }
+            else -> key(me) { LineList(model, me, chat, callControl(model, me)) }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ExternalDialPad(call: StartCall) {
+internal fun ExternalDialPad(control: @Composable () -> StartCall) {
     var value by remember { mutableStateOf("") }
     var rejected by remember { mutableStateOf(false) }
     var privateId by remember { mutableStateOf(false) }
+    var normalized by remember { mutableStateOf(false) }
+    // Disposing the old control cancels pending preview work on edits or line changes.
+    val start = key(value, privateId, rejected) { control() }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr("اكتب الرقم مع مفتاح الدولة لمراجعة البوابة قبل الاتصال","Enter a country code and number to review the gateway"))
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 OutlinedTextField(value, { raw ->
                     val next = externalEntry(raw)
+                    normalized = next != null && raw != next
                     // A rejected paste must never leave an earlier, dialable destination selected.
                     rejected = next == null
                     value = next.orEmpty()
                 }, Modifier.fillMaxWidth(), singleLine = true, isError = rejected, placeholder = { Text("+ …") },
-                    trailingIcon = { IconButton({ rejected = false; value = value.dropLast(1) }) {
+                    trailingIcon = { IconButton({ normalized = false; rejected = false; value = value.dropLast(1) }) {
                         Icon(Icons.Default.Backspace, tr("حذف","Delete"))
                     } }, textStyle = MaterialTheme.typography.headlineSmall)
+                if (normalized && value.isNotEmpty()) Text(tr("تم تنسيق الرقم. راجع الوجهة أعلاه.", "Number reformatted. Check the destination above."), Modifier.testTag("normalized-number"))
                 if (rejected) Text(tr("تعذّر قراءة الرقم. أدخل وجهة دولية واحدة مع مفتاح الدولة.",
                     "Invalid input. Enter one destination including its country code."), color = MaterialTheme.colorScheme.error)
                 val digits = listOf("1","2","3","4","5","6","7","8","9","+","0","⌫")
@@ -80,10 +85,12 @@ internal fun ExternalDialPad(call: StartCall) {
                         keys.forEachIndexed { col, symbol ->
                             Box(Modifier.weight(1f).height(62.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
                                 .combinedClickable(onLongClick = {
+                                    normalized = false
                                     rejected = false
                                     if (symbol == "⌫") value = ""
                                     if (symbol == "0" && !value.startsWith('+')) value = "+$value"
                                 }, onClick = {
+                                    normalized = false
                                     rejected = false
                                     when (symbol) {
                                         "⌫" -> value = value.dropLast(1)
@@ -109,7 +116,7 @@ internal fun ExternalDialPad(call: StartCall) {
                 Text(if (privateId) tr("مفعّل · طلب إخفاء الرقم", "ON · Request caller ID privacy") else tr("متوقف · هوية الاتصال العادية", "OFF · Normal caller ID"), Modifier.weight(1f))
                 Switch(privateId, { privateId = it })
             }
-            Button(onClick = { call(value, true, false, privateId) }, enabled = validNumber(value, true),
+            Button(onClick = { start(value, true, false, privateId) }, enabled = validNumber(value, true),
                 modifier = Modifier.testTag("review-call").fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2167CA), contentColor = Color.White)) {
                 Icon(Icons.Default.Call, null)
                 Text(tr(" مراجعة الاتصال"," Review call"))
