@@ -487,3 +487,31 @@ it('matches an independent cent-per-second tariff with a seven-cent connection f
     '30/6' => [30, 6, [0, 30, 30, 30, 36, 36, 36, 60, 60, 66, 120, 120, 126]],
     '60/60' => [60, 60, [0, 60, 60, 60, 60, 60, 60, 60, 60, 120, 120, 120, 180]],
 ]);
+
+it('posts one exact compensating entry and refuses a foreign or conflicting reversal', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $actor = \App\Models\User::factory()->create(['tenant_id' => $tenant->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $make = fn ($owner) => BillingAccount::create(['tenant_id' => $owner, 'currency' => 'USD',
+        'balance' => '3', 'name' => 'Lab', 'type' => 'prepaid', 'enabled' => true]);
+    $account = $make($tenant->id);
+    $foreign = $make(Tenant::factory()->create()->id);
+    $ledger = app(\App\Services\Billing\BillingLedger::class);
+    $ledger->postAdjustment($account, (string) Str::uuid(), $actor->id, '0.012345', 'Synthetic adjustment');
+    $original = $account->ledgerEntries()->where('kind', 'adjustment')->sole();
+    $endpoint = route('billing.accounts.reverse', [$account, $original->id]);
+    $data = ['operation_id' => (string) Str::uuid(), 'reason' => 'Synthetic correction'];
+    $this->actingAs($actor)->postJson(route('billing.accounts.reverse', [$foreign, $original->id]), $data)->assertNotFound();
+    $this->post($endpoint, $data + ['amount' => '9'])->assertSessionHasErrors("amount");
+    $this->post($endpoint, $data)->assertRedirect(route('billing.accounts.show', $account));
+    $this->post($endpoint, $data)->assertRedirect(route('billing.accounts.show', $account));
+    $this->post($endpoint, ['reason' => 'Different intent'] + $data)->assertSessionHasErrors("reason");
+    $this->post($endpoint, ['operation_id' => (string) Str::uuid()] + $data)->assertSessionHasErrors("reason");
+    $reversal = $account->ledgerEntries()->where('kind', 'reversal')->sole();
+    $this->postJson(route('billing.accounts.reverse', [$account, $reversal->id]), $data)->assertNotFound();
+    expect($reversal->amount)->toBe('-0.012345')->and($reversal->reverses_id)->toBe($original->id)
+        ->and($reversal->recorded_by)->toBe($actor->id)->and($original->fresh()->amount)->toBe('0.012345')
+        ->and($account->refresh()->balance)->toBe('3.000000')
+        ->and($ledger->reconcile($account)['status'])->toBe('balanced');
+});

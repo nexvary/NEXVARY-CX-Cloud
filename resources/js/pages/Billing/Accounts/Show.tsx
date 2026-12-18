@@ -5,7 +5,7 @@ import type { Account } from './Form';
 
 interface Details extends Account { rate_table: { name: string } | null; contact: { name: string } | null }
 interface Charge { id: string; amount: string; currency: string; rated_at: string }
-interface LedgerEntry { id: string; kind: string; amount: string; currency: string; balance_after: string; created_at: string; reason: string | null }
+interface LedgerEntry { reverses_id: string | null; id: string; kind: string; amount: string; currency: string; balance_after: string; created_at: string; reason: string | null }
 
 interface Extension { id: string; number: string }
 interface Reconciliation { status: 'uninitialized' | 'balanced' | 'mismatch'; ledger_total: string; legacy_charges: number }
@@ -105,13 +105,17 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
           {ledger.length === 0 && <p>{t('billing_accounts.no_ledger')}</p>}
           <ul className="space-y-2">
             {ledger.map(entry => {
-              const kind = ['opening', 'call_debit', 'adjustment'].includes(entry.kind) ? entry.kind : 'other_entry';
+              const kind = ['opening', 'call_debit', 'adjustment', 'reversal'].includes(entry.kind) ? entry.kind : 'other_entry';
               const date = new Date(entry.created_at);
               return (
                 <li key={entry.id} className="flex flex-wrap gap-3">
                   <span>{t('billing_accounts.' + kind)}</span>
                   <span dir="ltr">{entry.amount} {entry.currency}</span>
                   <span dir="auto">{t('billing_accounts.balance_after', { balance: entry.balance_after })}</span>
+                  {entry.kind === 'adjustment' && reconciliation.status === 'balanced' &&
+                    !ledger.some(row => row.reverses_id === entry.id) &&
+                    <ReverseAdjustment account={account.id} entry={entry} />}
+                  {entry.reverses_id && <bdi dir="ltr">{entry.reverses_id}</bdi>}
                   {entry.reason && <span dir="auto">{entry.reason}</span>}
                   {Number.isFinite(date.getTime()) && <time dateTime={entry.created_at}>{time.format(date)}</time>}
                 </li>
@@ -161,5 +165,28 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
         </section>
       </div>
     </AppLayout>
+  );
+}
+
+function ReverseAdjustment({ account, entry }: { account: string; entry: LedgerEntry }) {
+  const { t } = useTranslation();
+  const form = useForm({ reason: '', operation_id: crypto.randomUUID() });
+  return (
+    <details>
+      <summary>{t('billing_accounts.reverse')}</summary>
+      <form className="space-y-2" onSubmit={event => {
+        event.preventDefault();
+        form.post(`/billing/accounts/${account}/adjustments/${entry.id}/reverse`);
+      }}>
+        <label>{t('billing_accounts.reversal_reason')}
+          <input className="nx-input" dir="auto" required minLength={3} maxLength={255}
+            value={form.data.reason} onChange={event => form.setData('reason', event.target.value)} />
+        </label>
+        {form.errors.reason && <p role="alert">{form.errors.reason}</p>}
+        <button className="nx-btn-primary" type="submit" disabled={form.processing}>
+          {t('billing_accounts.reverse')} <bdi dir="ltr">{entry.amount} {entry.currency}</bdi>
+        </button>
+      </form>
+    </details>
   );
 }

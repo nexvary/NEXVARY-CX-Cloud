@@ -66,7 +66,7 @@ class BillingAccountController extends Controller
                 'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)
                     ->orderBy('number')->get(['id', 'number']),
                 'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
-                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason']),
+                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason', 'reverses_id']),
                 'charges' => $current->charges()->latest('rated_at')->limit(20)
                     ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
             ];
@@ -75,6 +75,23 @@ class BillingAccountController extends Controller
         return $request->routeIs('mobile.billing.*')
             ? response()->json($details)->header('Cache-Control', 'private, no-store')
             : Inertia::render('Billing/Accounts/Show', $details);
+    }
+
+    public function reverse(Request $request, BillingAccount $account, string $entry, BillingLedger $ledger): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $request->validate([
+            'operation_id' => ['required', 'uuid'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+            'amount' => ['prohibited'],
+        ]);
+        try {
+            $ledger->reverseAdjustment($account, $entry, $data['operation_id'], $request->user()->id, $data['reason']);
+        } catch (DomainException $error) {
+            throw ValidationException::withMessages(['reason' => $error->getMessage()]);
+        }
+
+        return redirect()->route('billing.accounts.show', $account);
     }
 
     public function adjust(Request $request, BillingAccount $account, BillingLedger $ledger): RedirectResponse|JsonResponse

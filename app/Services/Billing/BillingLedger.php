@@ -44,7 +44,7 @@ class BillingLedger
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             $existing = $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->where('operation_id', $operation)->first();
             if ($existing) {
-                if ($existing->amount !== $delta || $existing->reason !== $reason || $existing->recorded_by !== $actor) {
+                if ($existing->kind !== 'adjustment' || $existing->amount !== $delta || $existing->reason !== $reason || $existing->recorded_by !== $actor) {
                     throw new DomainException(__('billing_accounts.adjustment_conflict'));
                 }
 
@@ -53,6 +53,31 @@ class BillingLedger
 
             $this->post($current, 'adjustment', $delta, [
                 'operation_id' => $operation, 'recorded_by' => $actor, 'reason' => $reason,
+            ]);
+        });
+    }
+
+    public function reverseAdjustment(BillingAccount $account, string $entry, string $operation, string $actor, string $reason): void
+    {
+        DB::transaction(function () use ($account, $entry, $operation, $actor, $reason): void {
+            $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
+            $entries = $current->ledgerEntries()->where('tenant_id', $current->tenant_id);
+            $original = (clone $entries)->where('kind', 'adjustment')->where('currency', $current->currency)
+                ->whereNotNull('operation_id')->findOrFail($entry);
+            $existing = (clone $entries)->where('operation_id', $operation)->first();
+            if ($existing && $existing->kind === 'reversal' && $existing->reverses_id === $original->id
+                && $existing->recorded_by === $actor && $existing->reason === $reason) {
+                return;
+            }
+            if ($existing || (clone $entries)->where('reverses_id', $original->id)->exists()) {
+                throw new DomainException(__('billing_accounts.adjustment_conflict'));
+            }
+            if ($this->reconcile($current)['status'] !== 'balanced') {
+                throw new DomainException(__('billing_accounts.ledger_mismatch'));
+            }
+            $this->post($current, 'reversal', bcsub('0', $original->amount, 6), [
+                'operation_id' => $operation, 'recorded_by' => $actor, 'reason' => $reason,
+                'reverses_id' => $original->id,
             ]);
         });
     }
