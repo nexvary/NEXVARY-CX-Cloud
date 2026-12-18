@@ -4,6 +4,17 @@ These results apply to the scoped engineering checks. See the [feature matrix](.
 
 ## Update 16
 
+**Development release.** [central signing](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50199255758) and [public verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50200703131) passed. The isolated controller extracted from published Update 15 selected Update 16 from the public index. Signed Android Build 19 installed over 18 without uninstalling on Android 15. UID, first install time and a granted notification permission persisted. This clean emulator held no paired credentials or customer data.
+
+**Next checks and fixes.** Preserve published assets. Qualify any code changes separately as a forward patch.
+
+| Priority | Open acceptance work |
+| --- | --- |
+| P0 | Encrypt stored call recordings, verify access and recovery, and enforce consent and policy for internal, inbound and outbound calls by route. |
+| P0 | Upgrade a consenting paired physical handset in place and verify stored settings, pairing and authenticated access. With separate authorization, check Telnyx privacy and delivery on permitted networks including Vodafone. Refusal must never trigger visible redial. |
+| P1 | Verify Android notifications in the background, including permission denial. Complete voicemail greetings, PIN, shared mailbox and quota checks. |
+| P1 | Qualify T.38 negotiation, provider fax delivery, reports, archive policy and Android PDF and camera workflows. |
+
 [Source and CI receipts](PUBLIC-QUALIFICATION-LEDGER.md#update-16) · [Screens](update16/README.md). Cumulative engineering verification counts only complete, demonstrated clauses from the original matrix. The historical Phase 12 baseline stays frozen. Every ID outside the verified sets below remains open in whole or in part. No carrier, production or broad-load acceptance is inferred.
 
 | Module | Verified IDs | Floor | Remaining examples |
