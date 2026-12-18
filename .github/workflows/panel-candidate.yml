@@ -1,7 +1,7 @@
 name: Prebuilt CX panel candidates
 on:
   push:
-    branches: [feature/cx-update-16, feature/cx-update-15, feature/cx-update-14, feature/unified-messaging, 'feature/panel-*']
+    branches: [feature/cx-update-17, feature/cx-update-16, feature/cx-update-15, feature/cx-update-14, feature/unified-messaging, 'feature/panel-*']
     paths:
       - .github/workflows/panel-candidate.yml
       - .github/workflows/android.yml
