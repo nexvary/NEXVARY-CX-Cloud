@@ -2,6 +2,12 @@
 
 ## Update 17
 
+[Continuation](update17/continuation.md) on 898f883. External dialer input invalidates the old review and discloses normalization. The estimate includes billing units and a temporary hold. Account details show weekly and monthly debits and remaining limits after holds. Invoice export binds the picker to the selected snapshot and checks server access before writing. A revoked grant, changed amount or missing selection prevents the write. Voicemail updates send the mailbox revision when available. Legacy API responses remain supported.
+
+[Android CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50404712421) passed 34 selected tests on Android 15. Nine additional cases in six Live test classes were excluded. [Coverage and release checks](update17/continuation.md#d--source-under-review).
+
+Physical tests outstanding include a fresh review after rejection, actual recipient display, Wi-Fi to mobile handover, recovery after process loss, document picker permission changes, offline settlement and camera-to-fax delivery. Keep Android test counts independent of criterion closures.
+
 Internal 1.0.17 (25) adds domain and privacy review, differentiated HTTP diagnostics and originating-line retail history. Physical pairing, handover, receiving handset privacy, camera delivery and push latency remain open. [Evidence and handoff](update17/README.md).
 
 Keep [the historical parity matrix](../WEB-ANDROID-PARITY.md) and

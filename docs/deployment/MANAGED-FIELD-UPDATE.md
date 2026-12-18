@@ -9,6 +9,12 @@ It holds an operations lock for update and rollback.
 
 ## Release admission
 
+### Update 17 recovery constraints
+
+For a future authorized rehearsal, reconcile active calls, holds and posted amounts before taking a consistent encrypted database and media snapshot. Preserve application keys and authorized previous recording keys in separate protected custody. Restore to a network-isolated copy first. Reject a truncated archive. Compare tenant balances, invoice totals, reversal links, holds, monthly limits and media digests. Verify a known recording through authorized playback, repeat without its key and require denial. Never print the keys or copy production media into CI.
+
+Legacy accounts must retain a null monthly limit unless explicitly configured. Zero is a real cap. Older code cannot enforce these new limits. Keep paid routes unavailable during recovery until the enforcing version and reconciliation are confirmed. Never drop populated reversal links. The reverse migration refuses this operation. Preserve post-snapshot entries and reconcile them with the restored ledger before reopening service. No live rollback or release is authorized by this note.
+
 Use a trusted copy of UPDATE-NEXVARY.sh and the approved release files.
 The archived bytes, starting revision, target revision and monotonic
 sequence must match the detached signed manifest. Provision the approved

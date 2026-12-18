@@ -1,5 +1,24 @@
 # Update 17 engineering handoff
 
+## Continuation from 5e70b80
+
+The implementation under review is [898f883](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/898f8835e3681357cecf08d8ee4d37775b03c6c4). The evidence below comes from several revisions. Only checks explicitly tied to that full revision can qualify its binaries. Older builds and historical results below remain separate.
+
+- [Phase A · all 86 billing and 15 outbound criteria](billing-outbound.md)
+- [Phases B and C · all 43 outstanding queue, recording, voicemail and fax conditions](open-conditions.md)
+- [Phase D · checks, limitations and release gates](continuation.md)
+- [100 cycles after the OPTIONS fix](probe-cycles.csv) and [the earlier run](cycles.csv)
+
+The fixed cohort still contains 27 blocked, 12 partial and four field requirements. No full closure or newly demonstrated regression in the 109 historical results. Run both register checks before changing statuses. Run the cycle parser against the private log from one complete run only.
+
+```sh
+python3 -B docs/engineering/update17/test_acceptance.py
+python3 -B docs/engineering/update17/test_cycles.py
+python3 -B docs/engineering/update17/lab/summarize.py PRIVATE_RUN_LOG > cycles.csv
+```
+
+## Previous handoff
+
 2026-12-18 UTC · [Draft PR 14](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/14) · feature/cx-update-17 into feature/cx-update-16. Internal isolated testing only. Development publication withheld. Physical and carrier qualification pending. Production blocked.
 
 The signed [16.5 source](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/dcb5968a79625ed8f7bdc2311749291ad8997fb6) precedes [the branch point](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/47eb5c3caab93acaec350f44dd52e7d1b5953539) by documentation and post-publication checks. The unsigned build source is **b59c36c82fb4a416c8cc6c1cfde6dc6f84e2076c**. Later probes and these notes are outside both binaries. Keep the source SHA separate from the latest PR head.
