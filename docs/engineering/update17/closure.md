@@ -12,7 +12,7 @@ The [application and package source](https://github.com/nexvary/NEXVARY-CX-Cloud
 | Billing | 24 | 39/86 | 47 |
 | Outbound | 6 | 8/15 | 7 |
 
-Ten of the original 43 closed. No regression identified in the 109 historical results. This preserves the scope of historical checks. The [253 records](acceptance.jsonl), [43 decisions](open-conditions.md) and [101 separate billing and outbound decisions](billing-outbound.md) retain the original criteria. Rerun both test_acceptance.py and test_cycles.py after edits. Both passed. [Reproduction procedures](lab/witnesses.md) include the supplemental fixtures. All calls use synthetic peers.
+Ten of the original 43 closed. No regression identified in the 109 historical results. This preserves the scope of historical checks. The [253 records](acceptance.jsonl), [43 decisions](open-conditions.md) and [101 separate billing and outbound decisions](billing-outbound.md) retain the original criteria. Rerun both test_acceptance.py and test_cycles.py after edits. Both passed. [Reproduction procedures](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/78ab868ef464e669a07742419cb84b7ba1cc9c51/docs/engineering/update17/lab/witnesses.md) include the supplemental fixtures. All calls use synthetic peers.
 
 ## A · phone and settlement
 
@@ -64,12 +64,14 @@ The receipts below are for the central custodian. The outer SHA-256 matched GitH
 | LiveAuthenticationTest | enrollFromPairingScreen | Passed against HTTPS |
 | LiveAuthenticationTest | revokeCurrentDeviceFromInventory | Passed against HTTPS |
 | LiveSipProfilesTest | activatesEditsAndReopensTwoTenantProfiles | Passed with interrupted worker check |
-| LiveGatewayTest | editsAndManagesATenantGatewayOnTheIsolatedPbx | Pending |
-| LiveExtensionTest | pairsAndManagesAnExtensionOnTheIsolatedPbx | Pending |
-| LiveRingGroupsTest | publishesAndReopensRingGroupsForTwoIsolatedTenants | Pending |
-| LiveIvrTest | publishesAndReopensTwoTenantIvrMenus | Pending |
+| LiveGatewayTest | editsAndManagesATenantGatewayOnTheIsolatedPbx | [Passed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50444236995/artifacts/17292977420) with cross-tenant denial |
+| LiveExtensionTest | pairsAndManagesAnExtensionOnTheIsolatedPbx | [Passed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50444236995/artifacts/17293225914) with SIP credential replacement and two-way forwarding media |
+| LiveRingGroupsTest | publishesAndReopensRingGroupsForTwoIsolatedTenants | [Passed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50444236995/artifacts/17292629978) with simultaneous, sequential and fallback handling |
+| LiveIvrTest | publishesAndReopensTwoTenantIvrMenus | [Passed](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50444236995/artifacts/17292784471) with eight calls covering routing, invalid input, timeout and exit |
 
 [Authentication receipt](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50444236995/artifacts/17292591375) and [SIP profile receipt](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50444236995/artifacts/17291469942) were read directly. The [PBX fixture](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/0717ac55152df18f09052137c556361c4172a480/scripts/qa-android-live-pbx.sh) separately checks server authorization and switch behavior.
+
+The Docker workflow passed, including the final switch and container restart check. All nine distinct opted-in methods passed without a skip. The selected 35 are a separate suite. Both tenants used the phone-published ring and IVR routes. Role denial is exercised by the server fixtures. The phone managed the extension and the SIPp peers supplied the audio path. No real device, paid carrier, production identity or release key was used.
 
 ## Decisions on changed rows
 

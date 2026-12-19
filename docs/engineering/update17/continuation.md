@@ -2,7 +2,7 @@
 
 ## Current qualification on 0717ac55
 
-[Results, decisions and unsigned artifacts](closure.md) supersede the counts below. Q/R/V/F total 119/152 with 10 of the original 43 closed, 33 remaining and no identified historical regression. B 39/86 and X 8/15 are separate. The selected Android 15 suite passed 35/35. Recipient display, physical devices and signed upgrade remain unverified.
+[Results, decisions and unsigned artifacts](closure.md) supersede the counts below. Q/R/V/F total 119/152 with 10 of the original 43 closed, 33 remaining and no identified historical regression. B 39/86 and X 8/15 are separate. The selected Android 15 suite passed 35/35. All nine additional connected methods passed separately. Recipient display, physical devices and signed upgrade remain unverified.
 
 ## Historical evidence
 
