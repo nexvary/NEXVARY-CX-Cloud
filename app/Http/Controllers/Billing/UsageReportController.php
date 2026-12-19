@@ -58,18 +58,37 @@ class UsageReportController extends Controller
                 'direction' => 'call.direction',
                 default => 'charge.destination',
             };
-            $usage = $current->select('account.id as account_id', 'account.name as account_name',
+            $byAccount = $current->select('account.id as account_id', 'account.name as account_name',
                 $column.' as destination', 'charge.currency')
-                ->selectRaw('COUNT(*) AS calls, SUM(charge.billable_seconds) AS billable_seconds, CAST(SUM(charge.amount) AS TEXT) AS amount')
-                ->groupBy('account.id', 'account.name', $column, 'charge.currency')
-                ->orderBy('charge.currency')->orderByRaw('SUM(charge.amount) DESC')
-                ->orderBy('account.id')->orderBy($column)
-                ->paginate(25)->appends($dates + ['group' => $group]);
+                ->selectRaw('COUNT(*) AS calls, SUM(charge.billable_seconds) AS billable_seconds, SUM(charge.amount) AS amount')
+                ->groupBy('account.id', 'account.name', $column, 'charge.currency');
+            if ($group === 'extension') {
+                // Rank a transferred line once per currency. Keep unattributed calls separate by account.
+                $usage = DB::query()->fromSub($byAccount, 'parts')
+                    ->select('destination', 'currency')
+                    ->selectRaw("SUM(calls)::bigint AS calls, SUM(billable_seconds)::bigint AS billable_seconds,
+                        SUM(amount)::text AS amount,
+                        json_agg(json_build_object('id', account_id, 'name', account_name, 'amount', amount::text)
+                            ORDER BY account_id) AS accounts")
+                    ->groupBy('currency', 'destination')
+                    ->groupByRaw('CASE WHEN destination IS NULL THEN account_id END')
+                    ->orderBy('currency')->orderByRaw('SUM(amount) DESC')->orderBy('destination')
+                    ->orderByRaw('CASE WHEN destination IS NULL THEN account_id END');
+            } else {
+                $usage = $byAccount->orderBy('charge.currency')->orderByRaw('SUM(charge.amount) DESC')
+                    ->orderBy('account.id')->orderBy($column);
+            }
+            $usage = $usage->paginate(25)->appends($dates + ['group' => $group]);
             if (in_array($group, ['gateway', 'extension'], true)) {
                 $gateway = $group === 'gateway';
                 $names = DB::table($gateway ? 'trunks' : 'extensions')->where('tenant_id', $tenantId)
                     ->whereIn('id', $usage->pluck('destination')->filter())->pluck($gateway ? 'name' : 'number', 'id');
-                $usage->through(function ($row) use ($names) {
+                $usage->through(function ($row) use ($names, $gateway) {
+                    if (!$gateway) {
+                        $row->accounts = json_decode($row->accounts, true, flags: JSON_THROW_ON_ERROR);
+                        $row->account_id = count($row->accounts) === 1 ? $row->accounts[0]['id'] : null;
+                        $row->account_name = count($row->accounts) === 1 ? $row->accounts[0]['name'] : null;
+                    }
                     $row->destination = $names[$row->destination] ?? null;
 
                     return $row;

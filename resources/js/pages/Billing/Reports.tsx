@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
 interface UsageRow {
-    account_id: string;
-    account_name: string;
+    account_id: string | null;
+    account_name: string | null;
+    accounts?: { id: string; name: string; amount: string }[];
     destination: string | null;
     currency: string;
     calls: number;
@@ -87,7 +88,15 @@ export default function BillingReports({ period, usage, summary = [], previous =
                                     <tbody>
                                         {usage.data.map((row, index) => (
                                             <tr key={`${index}/${row.account_id}/${row.destination}/${row.currency}`} className="border-t border-nx-border">
-                                                <td className="px-4 py-3">{row.account_name}</td>
+                                                <td className="px-4 py-3">
+                                                    {row.accounts && row.accounts.length > 1
+                                                        ? row.accounts.map(account => (
+                                                            <div key={account.id}>
+                                                                <bdi>{account.name}</bdi> · <bdi>{account.amount} {row.currency}</bdi>
+                                                            </div>
+                                                        ))
+                                                        : <bdi>{row.account_name}</bdi>}
+                                                </td>
                                                 <td className="px-4 py-3"><bdi>{row.destination ?? '—'}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.calls}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.billable_seconds}</bdi></td>

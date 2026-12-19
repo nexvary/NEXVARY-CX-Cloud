@@ -103,3 +103,64 @@ it('traces delayed versioned calls through unique debits to a posting-day draft'
         expect(collect($report)->sole('destination', (string) $number)['amount'])->toBe($charge->amount);
     }
 });
+
+it('ranks transferred and disabled extensions by currency across stable pages', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $first = usageAccount($this->tenant, 'First', 'GBP', '0.60');
+    $second = usageAccount($this->tenant, 'Second', 'GBP', '1.20');
+    $usd = usageAccount($this->tenant, 'Dollar', 'USD', '0.60');
+    $outside = usageAccount($this->other, 'Outside', 'GBP', '0.60');
+    $line = fn ($number) => Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => (string) $number]);
+    $moved = $line(1001);
+    $disabled = $line(1002);
+    $line(1003);
+    $opening = usageCall($first, $moved, 10);
+    $closing = usageCall($second, $moved, 6);
+    usageCall($first, $disabled, 20);
+    usageCall($usd, $moved, 60);
+    usageCall($usd, $disabled, 30);
+    usageCall($outside, Extension::factory()->create(['tenant_id' => $this->other->id, 'number' => '1001']), 90);
+    $before = usageCall($first, $moved, 50);
+    $after = usageCall($second, $moved, 50);
+    $ties = [];
+    foreach (range(1100, 1124) as $number) {
+        $extension = $line($number);
+        $ties[$extension->id] = (string) $number;
+        usageCall($first, $extension, 5);
+    }
+    ksort($ties);
+    foreach ([$first, $second, $usd, $outside] as $account) {
+        $this->engine->rateUnratedCalls($account);
+    }
+    $disabled->update(['enabled' => false]);
+    foreach ([$before->id => '2026-12-03 23:59:59', $opening->id => '2026-12-04 00:00:00',
+        $closing->id => '2026-12-04 23:59:59', $after->id => '2026-12-05 00:00:00'] as $id => $time) {
+        DB::table('call_charges')->where('call_record_id', $id)->update(['rated_at' => $time]);
+    }
+    $url = '/billing/reports?from=2026-12-04&to=2026-12-04&group=extension';
+    $this->actingAs(User::factory()->create(['tenant_id' => $this->tenant->id]))->get($url)->assertForbidden();
+    $this->actingAs($this->admin);
+    $result = $this->get($url)->assertOk();
+    $page = $result->inertiaProps('usage');
+    $next = $this->get($page['next_page_url'])->assertOk()->inertiaProps('usage');
+    expect($page['total'])->toBe(29)->and($page['data'])->toHaveCount(25)
+        ->and($next['data'])->toHaveCount(4)->and($next['next_page_url'])->toBeNull()
+        ->and($this->get($next['prev_page_url'])->inertiaProps('usage.data'))->toBe($page['data'])
+        ->and($this->get($page['next_page_url'])->inertiaProps('usage.data'))->toBe($next['data']);
+    $rows = array_merge($page['data'], $next['data']);
+    $expected = [['1001', 'GBP', 2, 16, '0.220000'], ['1002', 'GBP', 1, 20, '0.200000']];
+    foreach ($ties as $number) {
+        $expected[] = [$number, 'GBP', 1, 5, '0.050000'];
+    }
+    $expected[] = ['1001', 'USD', 1, 60, '0.600000'];
+    $expected[] = ['1002', 'USD', 1, 30, '0.300000'];
+    expect(array_map(fn ($row) => [$row['destination'], $row['currency'], $row['calls'],
+        $row['billable_seconds'], $row['amount']], $rows))->toBe($expected);
+    $parts = collect($rows[0]['accounts'])->pluck('amount', 'id');
+    expect($parts)->toHaveCount(2)->and($parts[$first->id])->toBe('0.100000')
+        ->and($parts[$second->id])->toBe('0.120000')->and($rows[0]['account_id'])->toBeNull()
+        ->and($rows[1]['account_id'])->toBe($first->id)->and($rows[27]['account_id'])->toBe($usd->id);
+    $summary = $result->inertiaProps('summary');
+    expect(array_column($summary, 'amount', 'currency'))->toBe(['GBP' => '1.670000', 'USD' => '0.900000'])
+        ->and($summary[0]['previous'])->toBe('0.500000');
+});
