@@ -1,6 +1,9 @@
+import { useTranslation } from 'react-i18next';
+import ResourceDeleteAction from '@/components/ResourceDeleteAction';
 import React from 'react';
-import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Radio, Edit, Trash2, Users } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Radio, Users } from 'lucide-react';
+import { Plus, Edit } from '@/components/icons/ProductIcon';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Member { id: string; number: string; timeout: number }
@@ -12,35 +15,32 @@ interface RingGroup {
 interface Props { ringGroups: { data: RingGroup[]; total: number } }
 
 const RingGroupsIndex: React.FC<Props> = ({ ringGroups }) => {
-  const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Delete ring group "${name}"?`)) return;
-    router.delete(`/pbx/ring-groups/${id}`);
-  };
+  const { t } = useTranslation();
 
   return (
-    <AppLayout title="Ring Groups">
-      <Head title="Ring Groups" />
+    <AppLayout title={t('pbx_catalog.ring_groups')}>
+      <Head title={t('pbx_catalog.ring_groups')} />
       <div className="p-6 space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>Ring Groups</h1>
+            <h1 className="text-xl font-bold" style={{ color: 'var(--nx-silver)' }}>{t('pbx_catalog.ring_groups')}</h1>
             <p className="text-sm text-nx-muted mt-0.5">{ringGroups.total} groups configured</p>
           </div>
           <Link href="/pbx/ring-groups/create" className="nx-btn-primary gap-2">
-            <Plus className="w-4 h-4" /> New Ring Group
+            <Plus className="w-4 h-4" /> {t('pbx_catalog.new_ring_group')}
           </Link>
         </div>
 
-        <div className="nx-card overflow-hidden">
+        <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('pbx_catalog.ring_groups')}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-nx text-nx-muted text-xs uppercase tracking-wider">
-                <th className="text-start px-4 py-3">Name</th>
-                <th className="text-start px-4 py-3">Extension</th>
-                <th className="text-start px-4 py-3">Strategy</th>
-                <th className="text-start px-4 py-3">Members</th>
-                <th className="text-start px-4 py-3">Timeout</th>
-                <th className="text-start px-4 py-3">Status</th>
+                <th className="text-start px-4 py-3">{t('pbx_catalog.name')}</th>
+                <th className="text-start px-4 py-3">{t('pbx_catalog.extension')}</th>
+                <th className="text-start px-4 py-3">{t('pbx_catalog.strategy')}</th>
+                <th className="text-start px-4 py-3">{t('pbx_catalog.members')}</th>
+                <th className="text-start px-4 py-3">{t('pbx_catalog.timeout')}</th>
+                <th className="text-start px-4 py-3">{t('pbx_catalog.status')}</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
@@ -63,17 +63,15 @@ const RingGroupsIndex: React.FC<Props> = ({ ringGroups }) => {
                   <td className="px-4 py-3 text-nx-muted">{rg.timeout}s</td>
                   <td className="px-4 py-3">
                     <span className={`nx-badge ${rg.enabled ? 'nx-badge-green' : 'nx-badge-red'}`}>
-                      {rg.enabled ? 'Active' : 'Disabled'}
+                      {rg.enabled ? t('pbx_catalog.active') : t('pbx_catalog.disabled')}
                     </span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2 justify-end">
-                      <Link href={`/pbx/ring-groups/${rg.id}/edit`} className="nx-btn-ghost p-1.5">
+                      <Link href={`/pbx/ring-groups/${rg.id}/edit`} className="nx-btn-ghost p-1.5" aria-label={t('common.edit')}>
                         <Edit className="w-4 h-4" />
                       </Link>
-                      <button onClick={() => handleDelete(rg.id, rg.name)} className="nx-btn-ghost p-1.5 text-red-400">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <ResourceDeleteAction url={`/pbx/ring-groups/${rg.id}`} subject={rg.name} iconOnly />
                     </div>
                   </td>
                 </tr>
@@ -81,7 +79,7 @@ const RingGroupsIndex: React.FC<Props> = ({ ringGroups }) => {
               {ringGroups.data.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-nx-muted">
-                    No ring groups configured yet.
+                    {t('pbx_catalog.no_ring_groups_configured_yet')}
                   </td>
                 </tr>
               )}

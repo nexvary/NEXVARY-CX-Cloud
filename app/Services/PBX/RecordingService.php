@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Services\PBX;
+
+use App\Models\CallRecord;
+use App\Models\RecordingDeletion;
+use App\Models\Tenant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class RecordingService
+{
+    public const RETENTION_SETTING = 'recording_retention_days';
+
+    public function retentionDays(Tenant $tenant): ?int
+    {
+        $days = $tenant->settings[self::RETENTION_SETTING] ?? null;
+
+        return is_int($days) && $days >= 1 && $days <= 3650 ? $days : null;
+    }
+
+    public function saveRetention(Tenant $tenant, ?int $days): void
+    {
+        DB::transaction(function () use ($tenant, $days) {
+            $current = Tenant::query()->lockForUpdate()->findOrFail($tenant->id);
+            $settings = $current->settings ?? [];
+            if ($days === null) {
+                unset($settings[self::RETENTION_SETTING]);
+            } else {
+                $settings[self::RETENTION_SETTING] = $days;
+            }
+            $current->update(['settings' => $settings]);
+        });
+    }
+
+    public function availableFor(Tenant $tenant): Builder
+    {
+        $query = CallRecord::forTenant($tenant->id)->whereNotNull('recording_path')
+            ->whereNotExists(fn ($deletions) => $deletions->selectRaw('1')->from('recording_deletions')
+                ->whereColumn('recording_deletions.record_id', 'call_records.id'));
+        $cutoff = $this->cutoff($tenant);
+        if ($cutoff !== null) {
+            $query->whereRaw('COALESCE(ended_at, started_at) > ?', [$cutoff]);
+        }
+
+        return $query;
+    }
+
+    public function pathForPlayback(CallRecord $call): string
+    {
+        $path = $this->expectedPath($call);
+        abort_unless($path !== null && realpath($path) === $path && is_file($path) && is_readable($path), 404);
+        $header = @file_get_contents($path, length: 12);
+        abort_unless(is_string($header) && str_starts_with($header, 'RIFF') && substr($header, 8) === 'WAVE', 404);
+
+        return $path;
+    }
+
+    public function requestDeletion(string $tenantId, string $recordId, ?string $actorId): ?RecordingDeletion
+    {
+        return DB::transaction(function () use ($tenantId, $recordId, $actorId) {
+            $cutoff = null;
+            if ($actorId === null) {
+                $tenant = Tenant::query()->lockForUpdate()->find($tenantId);
+                $cutoff = $tenant ? $this->cutoff($tenant) : null;
+                if ($cutoff === null) {
+                    return null;
+                }
+            }
+            $call = CallRecord::forTenant($tenantId)->lockForUpdate()->find($recordId);
+            if ($actorId === null && ($call?->recording_path === null || ($call->ended_at ?? $call->started_at) > $cutoff)) {
+                return null;
+            }
+            abort_if($call === null, 404);
+            $previous = RecordingDeletion::where('tenant_id', $tenantId)->find($call->id);
+            if ($previous !== null) {
+                return $previous;
+            }
+
+            abort_if($call->recording_path === null, 404);
+
+            return RecordingDeletion::create([
+                'record_id' => $call->id,
+                'tenant_id' => $tenantId,
+                'requested_by' => $actorId,
+                'reason' => $actorId === null ? 'retention' : 'manual',
+                'requested_at' => now(),
+            ]);
+        });
+    }
+
+    public function completeDeletion(RecordingDeletion $deletion): bool
+    {
+        return DB::transaction(function () use ($deletion) {
+            $call = CallRecord::forTenant($deletion->tenant_id)->lockForUpdate()->find($deletion->record_id);
+            $current = RecordingDeletion::where('tenant_id', $deletion->tenant_id)->lockForUpdate()
+                ->findOrFail($deletion->record_id);
+            if ($current->completed_at !== null) {
+                return true;
+            }
+
+            $current->attempts++;
+            if ($call === null || !$this->removeFile($call)) {
+                $current->last_failed_at = now();
+                $current->save();
+
+                return false;
+            }
+
+            $call->update(['recording_path' => null]);
+            $current->completed_at = now();
+            $current->save();
+
+            return true;
+        });
+    }
+
+    public function requestExpired(Tenant $tenant): void
+    {
+        $cutoff = $this->cutoff($tenant);
+        if ($cutoff === null) {
+            return;
+        }
+
+        CallRecord::forTenant($tenant->id)->whereNotNull('recording_path')
+            ->whereRaw('COALESCE(ended_at, started_at) <= ?', [$cutoff])
+            ->select('id')->lazyById(100)->each(function (CallRecord $record) use ($tenant) {
+                $this->requestDeletion($tenant->id, $record->id, null);
+            });
+    }
+
+    private function cutoff(Tenant $tenant): ?Carbon
+    {
+        $days = $this->retentionDays($tenant);
+
+        return $days === null ? null : now()->subDays($days);
+    }
+
+    private function expectedPath(CallRecord $call): ?string
+    {
+        $root = rtrim((string) config('nexvary.freeswitch.recordings_dir'), '/');
+        if ($root === '' || !Str::isUuid($call->tenant_id) || !Str::isUuid($call->uuid)) {
+            return null;
+        }
+        $path = "{$root}/{$call->tenant_id}/{$call->uuid}.wav";
+
+        return $call->recording_path === $path ? $path : null;
+    }
+
+    private function removeFile(CallRecord $call): bool
+    {
+        $path = $this->expectedPath($call);
+        if ($path === null) {
+            return false;
+        }
+        $directory = dirname($path);
+        $root = dirname($directory);
+        clearstatcache(true);
+        if (realpath($root) !== $root || !is_readable($root) || !is_executable($root)
+            || is_link($directory) || is_link($path)) {
+            return false;
+        }
+        if (!file_exists($directory)) {
+            return true;
+        }
+        if (realpath($directory) !== $directory || !is_dir($directory) || !is_readable($directory) || !is_executable($directory)) {
+            return false;
+        }
+        if (!file_exists($path)) {
+            return true;
+        }
+
+        return realpath($path) === $path && is_file($path) && @unlink($path);
+    }
+}

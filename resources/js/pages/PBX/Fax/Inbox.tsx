@@ -1,0 +1,70 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import AppLayout from '@/layouts/AppLayout';
+import { FaxPagination, type FaxInbox, type FaxPage } from './Index';
+
+type Receipt = { id: string; received: boolean; pages: number; finished_at: string };
+
+export default function FaxInboxPage({ inbox, receipts, pdfAvailable, emailNotices }: {
+  inbox: FaxInbox;
+  receipts: FaxPage<Receipt>;
+  pdfAvailable: boolean;
+  emailNotices: { enabled: boolean } | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const [pending, setPending] = useState(false);
+  function updateTransport() {
+    if (pending) return;
+    setPending(true);
+    router.patch(`/pbx/fax/${inbox.id}`, { t38_enabled: !inbox.t38_enabled }, { onFinish: () => setPending(false) });
+  }
+  function updateEmail() {
+    if (pending || !emailNotices) return;
+    setPending(true);
+    router.patch(`/pbx/fax/${inbox.id}/email`, { enabled: !emailNotices.enabled }, {
+      onFinish: () => setPending(false),
+    });
+  }
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <AppLayout title={inbox.name}>
+      <Head title={inbox.name} />
+      <header className="nx-page-header flex items-center justify-between gap-3">
+        <h1 className="nx-page-title" dir="auto">{inbox.name}</h1>
+        <Link href="/pbx/fax" className="nx-btn-secondary">{t('fax.title')}</Link>
+      </header>
+      <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <section className="nx-card space-y-2 p-4">
+          <p>{t(inbox.t38_enabled ? 'fax.t38' : 'fax.g711')}</p>
+          <p className="text-sm text-nx-secondary">{t('fax.republish')}</p>
+          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={updateTransport}>
+            {t(inbox.t38_enabled ? 'fax.disable_t38' : 'fax.enable_t38')}
+          </button>
+        </section>
+        {emailNotices && <section className="nx-card space-y-2 p-4">
+          <p>{t('fax.email_help')}</p>
+          <button type="button" className="nx-btn-secondary" disabled={pending} onClick={updateEmail}>
+            {t(emailNotices.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}
+          </button>
+        </section>}
+        {receipts.data.length === 0 && <p className="nx-card p-4">{t('fax.no_receipts')}</p>}
+        <ul className="space-y-3">
+          {receipts.data.map(receipt => <li key={receipt.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <time dateTime={receipt.finished_at}>{date.format(new Date(receipt.finished_at))}</time>
+              <p className="text-sm text-nx-secondary">
+                {t(receipt.received ? 'fax.received' : 'fax.failed')}{receipt.received && ` · ${t('fax.page_count', { count: receipt.pages })}`}
+              </p>
+            </div>
+            {receipt.received && <div className="flex flex-wrap gap-2">
+              <a className="nx-btn-secondary" href={`/pbx/fax/${inbox.id}/${receipt.id}/download`}>{t('fax.download_tiff')}</a>
+              {pdfAvailable && <a className="nx-btn-secondary" href={`/pbx/fax/${inbox.id}/${receipt.id}/pdf`}>{t('fax.download_pdf')}</a>}
+            </div>}
+          </li>)}
+        </ul>
+        <FaxPagination page={receipts} />
+      </div>
+    </AppLayout>
+  );
+}

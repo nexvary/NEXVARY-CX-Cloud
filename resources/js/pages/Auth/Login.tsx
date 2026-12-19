@@ -10,7 +10,7 @@ export default function Login() {
         <div className="nx-card nx-setup-card mx-auto grid w-full max-w-md gap-5 p-5 sm:p-8">
             <div className="flex items-center gap-3">
                 <img
-                    src="/images/seal.webp"
+                    src="/images/design/nexvary-corporate-seal.webp"
                     alt="NEXVARY Inc."
                     className="w-11 h-11 rounded-full object-cover shrink-0"
                     style={{ boxShadow: '0 0 14px rgba(200,165,80,0.5)' }}

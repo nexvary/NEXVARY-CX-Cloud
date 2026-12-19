@@ -1,7 +1,9 @@
+# syntax=docker/dockerfile:1
+
 # ── Stage 1: Build spandsp3 ────────────────────────────────────────────────────
 # spandsp3 is not in Debian bookworm (only 0.0.6 is available); FreeSWITCH
 # 1.10.11 requires >= 3.0. Build from the FreeSWITCH project fork.
-FROM debian:bookworm-slim AS spandsp-builder
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS spandsp-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential autoconf automake libtool libtool-bin pkg-config git ca-certificates \
@@ -9,18 +11,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # FreeSWITCH 1.10.11 calls the six-argument SpanDSP 3.0.0 V.18 API.
-ARG SPANDSP_REF=0d2e6ac65e0e8f53d652665a743015a88bf048d4
-RUN git init /usr/src/spandsp \
+ADD --checksum=sha256:151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5 https://codeload.github.com/freeswitch/spandsp/tar.gz/0d2e6ac65e0e8f53d652665a743015a88bf048d4 /tmp/spandsp.tar.gz
+RUN mkdir /usr/src/spandsp \
+    && tar -xzf /tmp/spandsp.tar.gz --strip-components=1 -C /usr/src/spandsp \
     && cd /usr/src/spandsp \
-    && git fetch --depth=1 https://github.com/freeswitch/spandsp.git "${SPANDSP_REF}" \
-    && git checkout --detach FETCH_HEAD \
     && ./bootstrap.sh \
     && ./configure --prefix=/usr/local \
     && make -j$(nproc) \
     && make install
 
 # ── Stage 2: Build FreeSWITCH 1.10.11 from source ─────────────────────────────
-FROM debian:bookworm-slim AS builder
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS builder
 
 ARG FS_VERSION=1.10.11
 
@@ -66,20 +67,30 @@ RUN ldconfig
 
 # Build sofia-sip >= 1.13.17 from the FreeSWITCH fork.
 # Debian bookworm ships 1.12.11 which FS 1.10.11's configure rejects.
-RUN git clone --depth=1 https://github.com/freeswitch/sofia-sip.git /usr/src/sofia-sip \
+ADD --checksum=sha256:0683c6a08750bd89780d8679c504b67b4c54de2e03beb62ae32c8c985562eeab https://codeload.github.com/freeswitch/sofia-sip/tar.gz/6dce59d35535e6dd3945c7b0f76dbf1ba884202d /tmp/sofia-sip.tar.gz
+RUN mkdir /usr/src/sofia-sip \
+    && tar -xzf /tmp/sofia-sip.tar.gz --strip-components=1 -C /usr/src/sofia-sip \
     && cd /usr/src/sofia-sip \
-    && ([ -f autogen.sh ] && sh autogen.sh || autoreconf -fi) \
+    && sh autogen.sh \
     && ./configure --prefix=/usr/local --disable-static \
     && make -j$(nproc) \
     && make install \
     && ldconfig \
     && rm -rf /usr/src/sofia-sip
 
-WORKDIR /usr/src
-RUN git clone --depth=1 --branch v${FS_VERSION} \
-    https://github.com/signalwire/freeswitch.git freeswitch
+ADD --checksum=sha256:1c157063de259070fab0a35558c36935e65efd22815c74734d0eb648e563d0d5 https://codeload.github.com/signalwire/freeswitch/tar.gz/f24064f7c9c2b939226712d3f498c17931386589 /tmp/freeswitch.tar.gz
 
 WORKDIR /usr/src/freeswitch
+RUN test "${FS_VERSION}" = 1.10.11 \
+    && tar -xzf /tmp/freeswitch.tar.gz --strip-components=1
+
+COPY patches/ /usr/src/nexvary-patches/
+RUN git apply --unidiff-zero /usr/src/nexvary-patches/local-audio-hold.patch \
+    && git apply /usr/src/nexvary-patches/freeswitch-pgsql-chunked-rows.patch \
+    && printf '%s  %s\n' \
+      9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e src/switch_core_media.c \
+      a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e src/mod/databases/mod_pgsql/mod_pgsql.c \
+      | sha256sum --check --strict
 
 COPY modules.conf /usr/src/freeswitch/modules.conf
 
@@ -87,6 +98,9 @@ COPY modules.conf /usr/src/freeswitch/modules.conf
 # Makefile:730 when src/mod/Makefile.am has "-include modules.inc" and the
 # file does not yet exist. Creating it empty here prevents that bad rule.
 RUN touch /usr/src/freeswitch/src/mod/modules.inc
+
+ADD --checksum=sha256:24a2baad88696169950c84cafc236124b2bfa63114c7c8ac7d330fd980c8db05 https://files.freeswitch.org/freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz /tmp/freeswitch-sounds/
+ADD --checksum=sha256:2491dcb92a69c629b03ea070d2483908a52e2c530dd77791f49a45a4d70aaa07 https://files.freeswitch.org/freeswitch-sounds-music-8000-1.0.52.tar.gz /tmp/freeswitch-sounds/
 
 RUN ./bootstrap.sh -j \
     && ./configure \
@@ -101,10 +115,10 @@ RUN ./bootstrap.sh -j \
     && test -s src/mod/modules.inc \
     && make -j$(nproc) \
     && make install \
-    && make sounds-install moh-install
+    && FS_SOUNDS_DIR=/tmp/freeswitch-sounds make sounds-install moh-install
 
 # ── Stage 3: Minimal runtime image ────────────────────────────────────────────
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
 LABEL org.opencontainers.image.title="NEXVARY CX FreeSWITCH"
 LABEL org.opencontainers.image.version="1.10.11"
@@ -129,6 +143,10 @@ COPY --from=builder /usr/local/bin/fs_cli        /usr/local/bin/fs_cli
 COPY --from=builder /usr/local/lib/freeswitch    /usr/local/lib/freeswitch
 COPY --from=builder /usr/local/lib/libfreeswitch.so* /usr/local/lib/
 COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
+COPY --from=builder /usr/src/freeswitch/LICENSE /usr/share/doc/freeswitch/LICENSE
+COPY --from=builder /usr/src/nexvary-patches/local-audio-hold.patch /usr/share/doc/freeswitch/nexvary-local-audio-hold.patch
+
+COPY --from=builder /usr/src/nexvary-patches/freeswitch-pgsql-chunked-rows.patch /usr/share/doc/freeswitch/nexvary-freeswitch-pgsql-chunked-rows.patch
 
 # spandsp3 runtime library (built from source, not in Debian)
 COPY --from=spandsp-builder /usr/local/lib/libspandsp* /usr/local/lib/
@@ -138,6 +156,10 @@ COPY --from=builder /usr/local/lib/libsofia* /usr/local/lib/
 
 # Default configuration shipped with the image; entrypoint copies to volume on first run
 COPY --from=builder /usr/local/etc/freeswitch    /usr/share/nexvary/freeswitch-defaults
+RUN sed -i 's|<!--<load module="mod_callcenter"/>-->|<load module="mod_callcenter"/>|' \
+        /usr/share/nexvary/freeswitch-defaults/autoload_configs/modules.conf.xml \
+    && grep -q '^[[:space:]]*<load module="mod_callcenter"/>' \
+        /usr/share/nexvary/freeswitch-defaults/autoload_configs/modules.conf.xml
 
 # Our configuration overrides (applied on top of the defaults)
 COPY conf/ /usr/share/nexvary/freeswitch-overrides/
@@ -145,6 +167,8 @@ COPY conf/ /usr/share/nexvary/freeswitch-overrides/
 # Shared group for config dir access: app container (uid 1001 nexvary) writes,
 # FreeSWITCH (uid 0) owns. GID 2000 must match docker/app/Dockerfile.
 RUN groupadd -g 2000 nexvary-pbx
+
+COPY required-modules.txt /usr/share/nexvary/freeswitch-required-modules.txt
 
 # Runtime directories
 RUN mkdir -p \
@@ -156,11 +180,12 @@ RUN mkdir -p \
         /var/lib/freeswitch/db \
     && ldconfig \
     && freeswitch -version \
-    && for module in mod_sofia mod_event_socket mod_dialplan_xml mod_spandsp; do \
+    && while IFS= read -r module; do \
         path="/usr/local/lib/freeswitch/mod/${module}.so"; \
-        test -s "$path" || exit 1; \
-        if ldd "$path" | grep -q 'not found'; then ldd "$path"; exit 1; fi; \
-    done
+        test -s "$path" || { echo "Missing $path" >&2; exit 1; }; \
+        dependencies="$(ldd "$path")" || exit 1; \
+        if printf '%s\n' "$dependencies" | grep -q 'not found'; then echo "$dependencies" >&2; exit 1; fi; \
+    done < /usr/share/nexvary/freeswitch-required-modules.txt
 
 VOLUME ["/etc/freeswitch", "/var/log/freeswitch", "/var/lib/freeswitch/recordings"]
 

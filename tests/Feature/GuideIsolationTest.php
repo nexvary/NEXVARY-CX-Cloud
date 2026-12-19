@@ -202,17 +202,17 @@ it('shows rate_tables (billing) to tenant admin without tenant selection issues'
     $this->actingAs($userA)->get('/admin/billing')->assertOk();
 });
 
-it('filters audit_logs (security) to only the same-tenant users for tenant admin', function () {
+it('filters audit events to the tenant attributed at creation', function () {
     [$tenantA, $userA] = makeGuideAdmin();
     [$tenantB, $userB] = makeGuideAdmin();
 
     // Create an audit log entry for each tenant's user
     DB::table('audit_logs')->insert([
-        'id' => Str::uuid(), 'user_id' => $userA->id, 'action' => 'login',
+        'id' => Str::uuid(), 'tenant_id' => $tenantA->id, 'user_id' => $userA->id, 'action' => 'login',
         'created_at' => now(), 'updated_at' => now(),
     ]);
     DB::table('audit_logs')->insert([
-        'id' => Str::uuid(), 'user_id' => $userB->id, 'action' => 'login',
+        'id' => Str::uuid(), 'tenant_id' => $tenantB->id, 'user_id' => $userB->id, 'action' => 'login',
         'created_at' => now(), 'updated_at' => now(),
     ]);
 

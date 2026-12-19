@@ -2,14 +2,14 @@
 # Single-command deployment: sudo bash deploy/docker-install.sh --domain=your.domain.com
 #
 # Service topology:
-#   nginx         → app (PHP-FPM tcp:9000), rtc-bridge (ws:3000)  [bridge network]
+#   nginx         → app (PHP-FPM tcp:9000), rtc-bridge health  [bridge network]
 #   app / queue / scheduler  → postgres, redis              [bridge network]
-#   app / rtc-bridge         → freeswitch ESL/WS via host.docker.internal
+#   app                      → freeswitch ESL via host.docker.internal
 #   freeswitch               → host network (SIP/RTP require host networking)
 #
 # FreeSWITCH uses network_mode: host so it binds directly to the server's
 # network interfaces for SIP (5060) and RTP (16384-16484).  All other services
-# use the nexvary-net bridge.  The app and rtc-bridge containers reach
+# use the nexvary-net bridge.  The app containers reach
 # FreeSWITCH via host.docker.internal (resolved to the Docker bridge gateway).
 #
 # FreeSWITCH image is built by GitHub Actions and pulled from GHCR.
@@ -29,6 +29,8 @@ x-app-common: &app-common
     target: production
   image: nexvary-cx-app:${APP_VERSION:-latest}
   env_file: deploy/.env
+  environment:
+    NEXVARY_WEB_HEALTH_URL: "${NEXVARY_WEB_HEALTH_URL:-http://nginx/api/health}"
   volumes:
     - app_storage:/var/www/nexvary-cx/storage
     - app_cache:/var/www/nexvary-cx/bootstrap/cache
@@ -52,12 +54,14 @@ x-app-common: &app-common
 
 # The app seeds the shared volumes and completes migrations before workers start.
 x-worker-volumes: &worker-volumes
-  - type: volume
+  - &worker-storage
+    type: volume
     source: app_storage
     target: /var/www/nexvary-cx/storage
     volume:
       nocopy: true
-  - type: volume
+  - &worker-cache
+    type: volume
     source: app_cache
     target: /var/www/nexvary-cx/bootstrap/cache
     volume:
@@ -78,6 +82,7 @@ services:
       - app_cache:/var/www/nexvary-cx/bootstrap/cache
       # Populate the shared public assets volume; nginx reads from it
       - app_public:/var/www/nexvary-cx-public
+      - fs_recordings:/var/lib/freeswitch/recordings:ro
       # YAML merge (<<:) does not merge sequence values — the anchor's volumes:
       # list is completely replaced by the service's own list, so fs_conf must
       # be declared here explicitly or FusionPbxConfigService cannot write configs.
@@ -107,7 +112,11 @@ services:
   # ── Scheduler ───────────────────────────────────────────────────────────────
   scheduler:
     <<: *app-common
-    volumes: *worker-volumes
+    volumes:
+      - *worker-storage
+      - *worker-cache
+      - fs_conf:/etc/freeswitch
+      - fs_recordings:/var/lib/freeswitch/recordings
     depends_on: *worker-dependencies
     entrypoint:
       - /bin/sh
@@ -153,7 +162,7 @@ services:
       start_period: 30s
       retries: 3
 
-  # ── WebRTC signaling bridge ─────────────────────────────────────────────────
+  # ── RTC availability and health ─────────────────────────────────────────────────
   rtc-bridge:
     build:
       context: rtc-bridge
@@ -162,22 +171,15 @@ services:
     environment:
       RTC_BIND_ADDRESS: "0.0.0.0"
       RTC_BRIDGE_PORT: "${RTC_BRIDGE_PORT:-3000}"
-      RTC_BRIDGE_TOKEN: "${RTC_BRIDGE_TOKEN:-}"
       RTC_TLS: "${RTC_TLS:-}"
       RTC_TLS_CERT: "${RTC_TLS_CERT:-/etc/nexvary-cx/rtc/cert.pem}"
       RTC_TLS_KEY: "${RTC_TLS_KEY:-/etc/nexvary-cx/rtc/key.pem}"
-      FREESWITCH_WS_PORT: "${FREESWITCH_WS_PORT:-5066}"
-      FREESWITCH_WSS_PORT: "${FREESWITCH_WSS_PORT:-7443}"
-      STUN_SERVER: "${STUN_SERVER:-stun:stun.l.google.com:19302}"
-      TURN_SERVER: "${TURN_SERVER:-}"
-      TURN_USER: "${TURN_USER:-}"
-      TURN_CREDENTIAL: "${TURN_CREDENTIAL:-}"
-      # FreeSWITCH is on the host network; reach it via host.docker.internal
-      FREESWITCH_HOST: "host.docker.internal"
+      RTC_BROWSER_REGISTRATION: "${RTC_BROWSER_REGISTRATION:-false}"
+      RTC_BROWSER_ORIGIN: "${RTC_BROWSER_ORIGIN:-}"
+      RTC_REGISTRATION_SIGNING_KEY: "${RTC_REGISTRATION_SIGNING_KEY:-}"
+      RTC_SIP_UPSTREAM_WSS: "${RTC_SIP_UPSTREAM_WSS:-}"
     networks:
       - nexvary-net
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "/app/healthcheck.mjs"]
@@ -231,23 +233,27 @@ services:
       retries: 5
 
   # ── FreeSWITCH 1.10.11 ──────────────────────────────────────────────────────
-  # Pre-built by GitHub Actions, published to GHCR.
+  # Approved published image. CI builds are local.
   # NEVER built on the customer server — the installer pulls only.
   # Uses host networking for SIP/RTP — this is the standard production pattern.
   freeswitch:
-    image: ghcr.io/nexvary/nexvary-cx-freeswitch:1.10.11
+    image: ${FREESWITCH_IMAGE:-ghcr.io/nexvary/nexvary-cx-freeswitch:1.10.11}
     # No build: section — this image must come from GHCR.
     # To build locally for development: docker compose -f compose.yaml -f compose.dev.yaml build freeswitch
     network_mode: host
+    entrypoint: ["/bin/bash", "/nexvary-esl-guard.sh"]
     environment:
       DOMAIN: "${DOMAIN:-}"
       FREESWITCH_ESL_PASSWORD: "${FREESWITCH_ESL_PASSWORD:-}"
+      FREESWITCH_MANAGE_TENANT_XML: "${FREESWITCH_MANAGE_TENANT_XML:-false}"
       FREESWITCH_CONF_DIR: "/etc/freeswitch"
       FREESWITCH_LOG_DIR:  "/var/log/freeswitch"
     volumes:
       - fs_conf:/etc/freeswitch
       - fs_logs:/var/log/freeswitch
       - fs_recordings:/var/lib/freeswitch/recordings
+      - ./deploy/esl-guard-entrypoint.sh:/nexvary-esl-guard.sh:ro
+      - /run/nexvary-esl:/run/nexvary-esl:ro
     # host networking means no port mapping — FreeSWITCH uses the host's
     # interfaces directly (5060/udp, 5060/tcp, 5061/tcp, 8021/tcp, 5066/tcp,
     # 7443/tcp, RTP 16384-16484/udp)

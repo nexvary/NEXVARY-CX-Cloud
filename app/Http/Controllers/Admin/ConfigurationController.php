@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\PBX\PbxMode;
 use App\Http\Controllers\Controller;
+use App\Models\RateTable;
 use App\Models\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +29,17 @@ class ConfigurationController extends Controller
     {
         abort_unless(isset(self::FIELDS[$module]), 404);
 
+        if ($module === 'billing') {
+            abort_unless($request->user()->isPlatformAdministrator(), 403);
+            RateTable::create($request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'currency' => ['required', 'regex:/^[A-Z]{3}$/D'],
+            ]) + ['enabled' => false]);
+
+            return to_route('admin.show', ['module' => $module])->with('success', 'draft_saved');
+        }
+
+        PbxMode::requireLocalManagement();
         $tenantId = $this->resolveEffectiveTenantId();
 
         if ($tenantId === null) {
@@ -63,10 +76,6 @@ class ConfigurationController extends Controller
             'queues' => ['call_queues', ['name' => $name, 'extension' => [...$digits,
                 Rule::unique('call_queues', 'extension')
                     ->where(fn ($q) => $q->where('tenant_id', $tenantId))]], []],
-            'billing' => ['rate_tables', [
-                'name'     => $name,
-                'currency' => ['required', 'regex:/^[A-Z]{3}$/D'],
-            ], []],
         };
 
         DB::table($table)->insert([

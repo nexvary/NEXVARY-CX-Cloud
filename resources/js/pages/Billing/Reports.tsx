@@ -1,23 +1,90 @@
-import React from 'react';
-import { Head } from '@inertiajs/react';
-import { BarChart3 } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
-const BillingReports: React.FC = () => (
-  <AppLayout title="Billing Reports">
-    <Head title="Billing Reports" />
-    <div className="nx-page-header">
-      <h1 className="nx-page-title">Billing Reports</h1>
-      <p className="nx-page-subtitle">Usage analytics and cost breakdowns</p>
-    </div>
-    <div className="p-6 nx-animate-in">
-      <div className="nx-card p-16 text-center">
-        <BarChart3 className="w-12 h-12 mx-auto mb-4 opacity-20" />
-        <p className="text-nx-muted text-sm">Billing report generation coming soon.</p>
-        <p className="text-xs text-nx-muted mt-2">Reports will show per-account usage, per-destination costs, and trend analysis.</p>
-      </div>
-    </div>
-  </AppLayout>
-);
+interface UsageRow {
+    account_id: string;
+    account_name: string;
+    destination: string;
+    currency: string;
+    calls: number;
+    billable_seconds: number;
+    amount: string;
+}
 
-export default BillingReports;
+interface Props {
+    period: { from: string; to: string };
+    usage: { data: UsageRow[]; prev_page_url: string | null; next_page_url: string | null } | null;
+}
+
+export default function BillingReports({ period, usage }: Props) {
+    const { t } = useTranslation();
+    const { data, setData, get, errors, processing } = useForm(period);
+    const title = t('usage_report.title');
+
+    return (
+        <AppLayout title={title}>
+            <Head title={title} />
+            <div className="nx-page-header">
+                <h1 className="nx-page-title">{title}</h1>
+            </div>
+            <div className="space-y-4 p-4 sm:p-6">
+                {usage === null ? (
+                    <p className="nx-card p-4">{t('usage_report.select_tenant')}</p>
+                ) : (
+                    <>
+                        <form className="nx-card flex flex-wrap items-end gap-3 p-4" onSubmit={event => {
+                            event.preventDefault();
+                            get('/billing/reports', { preserveState: true });
+                        }}>
+                            <label className="grid gap-1">
+                                {t('usage_report.rated_from')}
+                                <input className="nx-input" type="date" required value={data.from}
+                                    onChange={event => setData('from', event.target.value)} />
+                            </label>
+                            <label className="grid gap-1">
+                                {t('usage_report.rated_to')}
+                                <input className="nx-input" type="date" required min={data.from} value={data.to}
+                                    onChange={event => setData('to', event.target.value)} />
+                            </label>
+                            <button className="nx-btn nx-btn-primary" disabled={processing} type="submit">
+                                {t('usage_report.apply')}
+                            </button>
+                            {(errors.from || errors.to) && <p role="alert">{t('usage_report.invalid_dates')}</p>}
+                        </form>
+
+                        {usage.data.length === 0 ? (
+                            <p className="nx-card p-4">{t('usage_report.empty')}</p>
+                        ) : (
+                            <div className="nx-card overflow-x-auto">
+                                <table className="w-full text-start text-sm">
+                                    <thead>
+                                        <tr>{(['account', 'destination', 'calls', 'billable_seconds', 'amount'] as const).map(key => (
+                                            <th key={key} scope="col" className="px-4 py-3 text-start">{t(`usage_report.${key}`)}</th>
+                                        ))}</tr>
+                                    </thead>
+                                    <tbody>
+                                        {usage.data.map(row => (
+                                            <tr key={`${row.account_id}/${row.destination}/${row.currency}`} className="border-t border-nx-border">
+                                                <td className="px-4 py-3">{row.account_name}</td>
+                                                <td className="px-4 py-3"><bdi>{row.destination}</bdi></td>
+                                                <td className="px-4 py-3"><bdi>{row.calls}</bdi></td>
+                                                <td className="px-4 py-3"><bdi>{row.billable_seconds}</bdi></td>
+                                                <td className="px-4 py-3"><bdi>{row.amount} {row.currency}</bdi></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        <nav className="flex gap-4" aria-label={title}>
+                            {usage.prev_page_url && <Link href={usage.prev_page_url}>{t('usage_report.previous')}</Link>}
+                            {usage.next_page_url && <Link href={usage.next_page_url}>{t('usage_report.next')}</Link>}
+                        </nav>
+                    </>
+                )}
+            </div>
+        </AppLayout>
+    );
+}

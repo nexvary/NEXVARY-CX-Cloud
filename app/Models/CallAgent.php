@@ -31,8 +31,8 @@ class CallAgent extends Model
 
     public function queues(): BelongsToMany
     {
-        return $this->belongsToMany(CallQueue::class, 'queue_agents', 'call_agent_id', 'call_queue_id')
-                    ->withPivot('status', 'penalty')
-                    ->withTimestamps();
+        return $this->belongsToMany(CallQueue::class, 'call_queue_memberships', 'call_agent_id', 'call_queue_id')
+            ->withPivot('tenant_id', 'status', 'priority')
+            ->withTimestamps();
     }
 }

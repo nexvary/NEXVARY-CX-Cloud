@@ -58,16 +58,20 @@ expect_rejection() {
 
 if [[ "${1:-}" == --docker ]]; then
   for relative in . rtc-bridge docker/freeswitch; do
-    mkdir -p "$temporary/context"/{src,conf,deploy,backups}
+    mkdir -p "$temporary/context"/{src,conf,deploy,backups,patches}
     cp "$root/$relative/.dockerignore" "$temporary/context/"
-    touch "$temporary/context"/{package.json,package-lock.json,modules.conf,.env.example,src/index.js,conf/expected.xml}
+    touch "$temporary/context"/{package.json,package-lock.json,modules.conf,required-modules.txt,.env.example,src/index.js,conf/expected.xml,patches/local-audio-hold.patch}
     touch "$temporary/context"/{.env.production,.envrc,deploy/.env,backups/database.dump,src/id_rsa,conf/private.pem}
     printf 'FROM scratch\nCOPY . /\n' |
       docker build --file - --output "type=local,dest=$temporary/output" "$temporary/context"
     case "$relative" in
       .) test -f "$temporary/output/.env.example" ;;
       rtc-bridge) test -f "$temporary/output/src/index.js" ;;
-      docker/freeswitch) test -f "$temporary/output/conf/expected.xml" ;;
+      docker/freeswitch)
+        test -f "$temporary/output/conf/expected.xml"
+        test -f "$temporary/output/required-modules.txt"
+        test -f "$temporary/output/patches/local-audio-hold.patch"
+        ;;
     esac
     for path in .env.production .envrc deploy/.env backups/database.dump src/id_rsa conf/private.pem; do
       if [[ -e "$temporary/output/$path" ]]; then

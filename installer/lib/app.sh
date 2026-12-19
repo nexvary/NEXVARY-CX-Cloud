@@ -7,7 +7,7 @@ readonly NX_APP_USER='nexvary'
 readonly NX_APP_DIR='/var/www/nexvary-cx'
 readonly NX_REPO_URL='https://github.com/nexvary/NEXVARY-CX-Cloud.git'
 
-# File written by the installer after every successful deploy to record
+# File written after the final installer checks to record
 # the exact commit SHA that is running on this host.
 readonly NX_INSTALLED_REVISION_FILE='/etc/nexvary/installed_revision'
 
@@ -20,7 +20,7 @@ nx_create_app_user() {
   fi
 
   nx_step "Creating application system user"
-  useradd --system --home-dir "$NX_APP_DIR" --create-home \
+  useradd --system --user-group --home-dir /var/lib/nexvary --create-home \
     --shell /sbin/nologin --comment 'NEXVARY CX Cloud' "$NX_APP_USER"
   nx_ok "User '$NX_APP_USER' created"
 }
@@ -45,7 +45,7 @@ _nx_resolve_target_sha() {
       nx_fatal "NX_RELEASE_COMMIT '${NX_RELEASE_COMMIT}' is not a valid 40-character hex SHA"
     fi
     commit_sha="${NX_RELEASE_COMMIT}"
-    nx_info "Bundle release commit: ${commit_sha}"
+    nx_info "Bundle release commit: ${commit_sha}" >&2
     printf '%s' "${commit_sha}"
     return
   fi
@@ -64,7 +64,7 @@ _nx_resolve_target_sha() {
 #
 # On an existing installation, compare the previously installed SHA against the
 # target.  Refuse to proceed unless:
-#   a) Target and installed are identical (already up-to-date — no-op).
+#   a) Target and installed are identical (reinstallation of the same revision).
 #   b) The caller explicitly passes --upgrade-from=<installed-sha>, signalling
 #      that they understand the transition and accept it.
 #
@@ -92,7 +92,7 @@ nx_check_version_mismatch() {
   fi
 
   if [[ "$installed_sha" == "$target_ref" ]]; then
-    nx_ok "Already at target revision ${target_ref:0:12} — skipping source deploy"
+    nx_ok "Reinstalling the current revision ${target_ref:0:12}"
     return 0
   fi
 
@@ -126,105 +126,121 @@ MSG
 # ── Deploy application code ───────────────────────────────────────────────────
 
 nx_deploy_app() {
-  nx_step "Deploying NEXVARY CX Cloud application"
+  local target_ref="$1" staged
+  nx_step "Staging NEXVARY CX Cloud application"
 
-  local target_ref
-  target_ref="$(_nx_resolve_target_sha)"
-
-  nx_check_version_mismatch "$target_ref"
-
-  if [[ -d "${NX_APP_DIR}/.git" ]]; then
-    _nx_update_app "$target_ref"
-  else
-    _nx_clone_app "$target_ref"
+  NX_APP_STAGE=$(mktemp -d -- "$(dirname -- "$NX_APP_DIR")/.nexvary-deploy.XXXXXX")
+  staged="$NX_APP_STAGE/app"
+  chmod 0711 -- "$NX_APP_STAGE"
+  if ! _nx_clone_app "$target_ref" "$staged" ||
+    ! _nx_verify_app_checkout "$target_ref" "$staged" ||
+    ! nx_composer_install "$staged" ||
+    ! nx_build_frontend "$staged"; then
+    rm -rf -- "$NX_APP_STAGE"
+    nx_fatal "Application staging failed. The existing checkout and runtime data were left untouched."
   fi
+  nx_set_permissions "$staged"
+  chmod 0700 -- "$NX_APP_STAGE"
 
-  # Record the exact SHA that is now installed.
-  _nx_record_installed_sha
-
+  if ! _nx_publish_staged_app "$staged"; then
+    nx_fatal "Could not activate the staged application. Inspect the protected deployment at $NX_APP_STAGE."
+  fi
+  if [[ -d "$NX_APP_STAGE/previous" ]]; then
+    nx_info "Previous application files retained until final verification: $NX_APP_STAGE/previous"
+  fi
   nx_ok "Application code deployed to $NX_APP_DIR"
 }
 
-# ── Clone (fresh install) ─────────────────────────────────────────────────────
-
 _nx_clone_app() {
-  local target_ref="$1"
+  local target_ref="$1" staged="$2"
   nx_info "Cloning from $NX_REPO_URL …"
-  nx_spinner_start "Downloading NEXVARY CX Cloud…"
-  mkdir -p "$NX_APP_DIR"
-
-  if [[ "${target_ref}" =~ ^[0-9a-f]{40}$ ]]; then
-    # Pin to exact commit: clone default branch (depth=1 to avoid full history),
-    # then fetch the exact object and checkout.
-    git clone --no-checkout --depth=1 "$NX_REPO_URL" "$NX_APP_DIR" --quiet \
-      2>&1 | nx_log_passthrough
-    git -C "$NX_APP_DIR" fetch --depth=1 origin "${target_ref}" --quiet \
-      2>&1 | nx_log_passthrough
-    git -C "$NX_APP_DIR" checkout FETCH_HEAD --quiet 2>&1 | nx_log_passthrough
+  if [[ "$target_ref" =~ ^[0-9a-f]{40}$ ]]; then
+    git init --quiet "$staged" 2>&1 | nx_log_passthrough || return 1
+    git -C "$staged" remote add origin "$NX_REPO_URL" || return 1
+    git -C "$staged" fetch --depth=1 origin "$target_ref" --quiet 2>&1 | nx_log_passthrough || return 1
+    git -C "$staged" checkout --detach FETCH_HEAD --quiet 2>&1 | nx_log_passthrough || return 1
   else
-    # Branch/tag ref — depth clone by name.
-    git clone --depth=1 --branch "${target_ref}" "$NX_REPO_URL" "$NX_APP_DIR" --quiet \
-      2>&1 | nx_log_passthrough
+    git clone --depth=1 --branch "$target_ref" "$NX_REPO_URL" "$staged" --quiet \
+      2>&1 | nx_log_passthrough || return 1
   fi
-
-  chown -R "${NX_APP_USER}:${NX_APP_USER}" "$NX_APP_DIR"
-  nx_spinner_stop
+  chown -R "${NX_APP_USER}:${NX_APP_USER}" "$staged"
 }
 
-# ── Update (existing install) ─────────────────────────────────────────────────
-
-_nx_update_app() {
-  local target_ref="$1"
-  nx_info "Updating installation to ${target_ref:0:12}…"
-  nx_spinner_start "Fetching code…"
-
-  if [[ "${target_ref}" =~ ^[0-9a-f]{40}$ ]]; then
-    # Fetch only the target object — avoids pulling unrelated history.
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" fetch --depth=1 origin "${target_ref}" --quiet \
-      2>&1 | nx_log_passthrough
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" checkout FETCH_HEAD --detach --quiet \
-      2>&1 | nx_log_passthrough
-  else
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" fetch origin --quiet 2>&1 | nx_log_passthrough
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" checkout "${target_ref}" --quiet 2>&1 | nx_log_passthrough
-    sudo -u "$NX_APP_USER" git -C "$NX_APP_DIR" reset --hard "origin/${target_ref}" --quiet \
-      2>&1 | nx_log_passthrough
+_nx_verify_app_checkout() {
+  local target_ref="$1" staged="$2"
+  if ! NX_DEPLOYED_COMMIT="$(git -c "safe.directory=$staged" -C "$staged" rev-parse --verify HEAD 2>/dev/null)"; then
+    nx_error "Could not verify the staged Git revision."
+    return 1
   fi
+  if [[ "$target_ref" =~ ^[0-9a-f]{40}$ && "$NX_DEPLOYED_COMMIT" != "$target_ref" ]]; then
+    nx_error "Staged SHA ${NX_DEPLOYED_COMMIT} does not match expected ${target_ref}."
+    return 1
+  fi
+}
 
-  nx_spinner_stop
+_nx_publish_staged_app() {
+  local staged="$1" previous="$NX_APP_STAGE/previous" preserved_storage=no
+  if [[ -d "$NX_APP_DIR" ]]; then
+    if [[ -e "$NX_APP_DIR/.env" || -L "$NX_APP_DIR/.env" ]]; then
+      [[ -f "$NX_APP_DIR/.env" && ! -L "$NX_APP_DIR/.env" ]] || return 1
+      install -m 0640 -o root -g "$NX_APP_USER" -- "$NX_APP_DIR/.env" "$staged/.env" || return 1
+    fi
+    if [[ -L "$NX_APP_DIR/public/storage" && ! -e "$staged/public/storage" && ! -L "$staged/public/storage" ]]; then
+      cp -a -- "$NX_APP_DIR/public/storage" "$staged/public/storage" || return 1
+    fi
+    mv -T -- "$NX_APP_DIR" "$previous" || return 1
+    if [[ -e "$previous/storage" || -L "$previous/storage" ]]; then
+      if ! mv -T -- "$staged/storage" "$NX_APP_STAGE/empty-storage" ||
+        ! mv -T -- "$previous/storage" "$staged/storage"; then
+        mv -T -- "$previous" "$NX_APP_DIR"
+        return 1
+      fi
+      preserved_storage=yes
+    fi
+  fi
+  if ! mv -T -- "$staged" "$NX_APP_DIR"; then
+    if [[ "$preserved_storage" == yes ]]; then
+      mv -T -- "$staged/storage" "$previous/storage" || return 1
+    fi
+    if [[ -d "$previous" ]]; then
+      mv -T -- "$previous" "$NX_APP_DIR"
+    fi
+    return 1
+  fi
+}
+
+nx_finalize_app_deploy() {
+  if ! rm -rf -- "${NX_APP_STAGE:?No staged deployment}"; then
+    nx_warn "Could not remove the protected deployment workspace: $NX_APP_STAGE"
+  fi
 }
 
 # ── Record installed revision ─────────────────────────────────────────────────
 
-_nx_record_installed_sha() {
-  local actual_sha
-  actual_sha="$(git -C "$NX_APP_DIR" rev-parse HEAD 2>/dev/null || echo '')"
-
-  if [[ -z "$actual_sha" ]]; then
-    nx_warn "Could not determine installed SHA — /etc/nexvary/installed_revision not written"
-    return
+nx_record_installed_sha() {
+  local directory temporary
+  directory="$(dirname -- "$NX_INSTALLED_REVISION_FILE")"
+  mkdir -p -- "$directory"
+  temporary="$(mktemp -- "${NX_INSTALLED_REVISION_FILE}.XXXXXX")"
+  if ! printf '%s\n' "${NX_DEPLOYED_COMMIT:?Application was not deployed}" > "$temporary" ||
+     ! chmod 644 -- "$temporary" ||
+     ! mv -T -- "$temporary" "$NX_INSTALLED_REVISION_FILE"; then
+    rm -f -- "$temporary"
+    nx_fatal "Could not record the installed revision."
   fi
-
-  # Verify the installed SHA matches the target when a pinned commit was requested.
-  if [[ -n "${NX_RELEASE_COMMIT:-}" && "$actual_sha" != "${NX_RELEASE_COMMIT}" ]]; then
-    nx_fatal "Installed SHA ${actual_sha} does not match expected ${NX_RELEASE_COMMIT} — aborting"
-  fi
-
-  mkdir -p /etc/nexvary
-  printf '%s\n' "$actual_sha" > "${NX_INSTALLED_REVISION_FILE}"
-  chmod 644 "${NX_INSTALLED_REVISION_FILE}"
-  nx_ok "Installed revision recorded: ${actual_sha}"
+  nx_ok "Installed revision recorded: ${NX_DEPLOYED_COMMIT}"
 }
 
 # ── Install PHP dependencies ──────────────────────────────────────────────────
 
 nx_composer_install() {
+  local app_dir="$1"
   nx_step "Installing PHP dependencies (Composer)"
 
   nx_spinner_start "Running composer install…"
   sudo -u "$NX_APP_USER" composer install \
     --no-interaction --prefer-dist --optimize-autoloader --no-dev \
-    --working-dir="$NX_APP_DIR" --quiet 2>&1 | nx_log_passthrough
+    --working-dir="$app_dir" --quiet 2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop
   nx_ok "PHP dependencies installed"
 }
@@ -232,14 +248,17 @@ nx_composer_install() {
 # ── Build frontend assets ─────────────────────────────────────────────────────
 
 nx_build_frontend() {
+  local app_dir="$1"
   nx_step "Building frontend assets (Vite)"
 
   nx_spinner_start "Running npm ci…"
-  sudo -u "$NX_APP_USER" bash -c "cd '$NX_APP_DIR' && npm ci --quiet" 2>&1 | nx_log_passthrough
+  sudo -u "$NX_APP_USER" bash -c 'cd "$1" && npm ci --quiet' _ "$app_dir" \
+    2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop
 
   nx_spinner_start "Running npm run build…"
-  sudo -u "$NX_APP_USER" bash -c "cd '$NX_APP_DIR' && npm run build" 2>&1 | nx_log_passthrough
+  sudo -u "$NX_APP_USER" bash -c 'cd "$1" && npm run build' _ "$app_dir" \
+    2>&1 | nx_log_passthrough || { nx_spinner_stop; return 1; }
   nx_spinner_stop
 
   nx_ok "Frontend assets built"
@@ -259,12 +278,15 @@ nx_generate_env() {
 
   # Read FreeSWITCH credentials if present
   local fs_host='127.0.0.1' fs_port='8021' fs_password=''
+  local fs_dir='/etc/freeswitch' manage_tenants='false'
   if [[ -f /etc/nexvary/freeswitch.conf ]]; then
     # shellcheck source=/dev/null
     source /etc/nexvary/freeswitch.conf 2>/dev/null || true
     fs_host="${FREESWITCH_HOST:-127.0.0.1}"
     fs_port="${FREESWITCH_ESL_PORT:-8021}"
     fs_password="${FREESWITCH_ESL_PASSWORD:-}"
+    fs_dir="${FREESWITCH_CONF_DIR:-/etc/freeswitch}"
+    manage_tenants="${FREESWITCH_MANAGE_TENANT_XML:-false}"
   fi
 
   local app_key; app_key="base64:$(openssl rand -base64 32)"
@@ -296,6 +318,8 @@ SESSION_DRIVER=redis
 CACHE_STORE=redis
 
 FREESWITCH_HOST=${fs_host}
+FREESWITCH_CONF_DIR=${fs_dir}
+FREESWITCH_MANAGE_TENANT_XML=${manage_tenants}
 FREESWITCH_ESL_PORT=${fs_port}
 FREESWITCH_ESL_PASSWORD=${fs_password}
 
@@ -306,12 +330,21 @@ EOF
   chmod 600 "$env_file"
   chown "${NX_APP_USER}:${NX_APP_USER}" "$env_file"
 
-  # Save setup token for display at end of installation
+  # Save the setup token for local retrieval by the administrator
   printf '%s' "$setup_token" > /etc/nexvary/setup_token
-  chmod 640 /etc/nexvary/setup_token
+  chmod 600 /etc/nexvary/setup_token
 
   nx_ok ".env generated (APP_KEY set, setup token saved to /etc/nexvary/setup_token)"
   nx_warn "Database and Redis passwords must be set before the browser wizard runs."
+}
+
+# Existing installations retain the same credential across retries and upgrades.
+nx_ensure_cdr_secret() {
+  local env_file="${NX_APP_DIR}/.env"
+  if ! grep -Eq '^NEXVARY_CDR_SECRET=.+$' "$env_file"; then
+    sed -i '/^NEXVARY_CDR_SECRET=$/d' "$env_file"
+    printf '\nNEXVARY_CDR_SECRET=%s\n' "$(openssl rand -hex 32)" >> "$env_file"
+  fi
 }
 
 # ── Create PostgreSQL database and user ───────────────────────────────────────
@@ -319,20 +352,40 @@ EOF
 nx_configure_postgresql() {
   nx_step "Configuring PostgreSQL database"
 
-  local db_user='nexvary_cx'
-  local db_name='nexvary_cx'
+  local db_user="${NX_CLEAN_DATABASE:-nexvary_cx}"
+  local db_name="$db_user"
   local creds_file='/etc/nexvary/database.conf'
   local db_pass=''
 
-  if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${db_user}'" | grep -q 1; then
-    # ── Fresh install: generate a new password, create role and database ─────
-    # db_pass is intentionally empty here and only set after the check so the
-    # random value is never generated for a path that does not use it.
+  local role_exists database_owner
+  if ! role_exists=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
+       "SELECT 1 FROM pg_roles WHERE rolname='${db_user}'") ||
+     ! database_owner=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
+       "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='${db_name}'"); then
+    nx_fatal "Could not inspect the PostgreSQL role and database."
+  fi
+  if [[ -n "${NX_CLEAN_DATABASE:-}" && ( -n "$role_exists" || -n "$database_owner" ) ]]; then
+    nx_fatal "The clean installation database or role already exists."
+  fi
+  if [[ -n "$database_owner" && "$database_owner" != "$db_user" ]]; then
+    nx_fatal "PostgreSQL database '$db_name' belongs to another role. Resolve ownership before installation."
+  fi
+
+  if [[ -z "$role_exists" ]]; then
     db_pass="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
-    sudo -u postgres psql -c "CREATE USER ${db_user} WITH PASSWORD '${db_pass}';"
-    sudo -u postgres psql -c "CREATE DATABASE ${db_name} OWNER ${db_user} ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0;"
-    nx_ok "PostgreSQL user '$db_user' and database '$db_name' created"
-  else
+    sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres \
+      -c "CREATE USER ${db_user} WITH PASSWORD '${db_pass}';"
+    nx_ok "PostgreSQL user '$db_user' created"
+  fi
+
+  # Creation can be interrupted after the role is committed.
+  if [[ -z "$database_owner" ]]; then
+    sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres \
+      -c "CREATE DATABASE ${db_name} OWNER ${db_user} ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0;"
+    nx_ok "PostgreSQL database '$db_name' created"
+  fi
+
+  if [[ -n "$role_exists" ]]; then
     # ── Existing role: recover or rotate credentials ──────────────────────────
     # db_pass starts empty.  Generating a random value here (before checking
     # the credentials file) was the original bug: if the file was missing,
@@ -365,7 +418,9 @@ nx_configure_postgresql() {
       nx_info "PostgreSQL password rotated for existing role '${db_user}'"
     fi
 
-    nx_ok "PostgreSQL database '$db_name' already exists"
+    if [[ -n "$database_owner" ]]; then
+      nx_ok "PostgreSQL database '$db_name' already exists"
+    fi
   fi
 
   # Update .env with the confirmed credentials.
@@ -425,38 +480,35 @@ nx_configure_redis() {
 # ── Storage permissions ───────────────────────────────────────────────────────
 
 nx_set_permissions() {
+  local app_dir="${1:-$NX_APP_DIR}"
   nx_step "Setting file permissions"
 
-  # Storage and cache must be writable by the app user
-  local writable_dirs=(
-    "${NX_APP_DIR}/storage"
-    "${NX_APP_DIR}/bootstrap/cache"
-  )
+  mkdir -p \
+    "${app_dir}/storage/app/public" \
+    "${app_dir}/storage/framework/sessions" \
+    "${app_dir}/storage/framework/views" \
+    "${app_dir}/storage/framework/cache/data" \
+    "${app_dir}/storage/logs" \
+    "${app_dir}/bootstrap/cache"
 
-  for dir in "${writable_dirs[@]}"; do
-    mkdir -p "$dir"
+  # Keep protected source readable by PHP-FPM regardless of the installer's umask.
+  chown -R "root:${NX_APP_USER}" "${app_dir}"
+  chmod -R g+rX,g-w,o-rwx "${app_dir}"
+
+  local dir
+  for dir in "${app_dir}/storage" "${app_dir}/bootstrap/cache"; do
     chown -R "${NX_APP_USER}:${NX_APP_USER}" "$dir"
-    chmod -R 755 "$dir"
+    chmod -R u+rwX,go-rwx "$dir"
   done
 
-  # Framework subdirectories
-  mkdir -p \
-    "${NX_APP_DIR}/storage/app/public" \
-    "${NX_APP_DIR}/storage/framework/sessions" \
-    "${NX_APP_DIR}/storage/framework/views" \
-    "${NX_APP_DIR}/storage/framework/cache/data" \
-    "${NX_APP_DIR}/storage/logs"
-
-  chown -R "${NX_APP_USER}:${NX_APP_USER}" "${NX_APP_DIR}/storage"
-
-  # Application files — owned by root, readable by app user
-  chown -R "root:${NX_APP_USER}" "${NX_APP_DIR}"
-  chmod -R o-rwx "${NX_APP_DIR}"
+  # Nginx workers need to traverse the application directory and read public assets.
+  chmod o+x "${app_dir}"
+  chmod -R o+rX "${app_dir}/public"
 
   # .env must be root:app_user 640
-  if [[ -f "${NX_APP_DIR}/.env" ]]; then
-    chown "root:${NX_APP_USER}" "${NX_APP_DIR}/.env"
-    chmod 640 "${NX_APP_DIR}/.env"
+  if [[ -f "${app_dir}/.env" ]]; then
+    chown "root:${NX_APP_USER}" "${app_dir}/.env"
+    chmod 640 "${app_dir}/.env"
   fi
 
   nx_ok "Permissions set"
@@ -467,10 +519,7 @@ nx_set_permissions() {
 nx_run_migrations() {
   nx_step "Running database migrations"
 
-  local backup_dir=""
-  if declare -f nx_backup_config_before_upgrade > /dev/null 2>&1; then
-    backup_dir="$(nx_backup_config_before_upgrade 2>/dev/null || true)"
-  fi
+  local backup_dir="${NX_PRE_UPGRADE_BACKUP:-}"
 
   nx_spinner_start "Running migrations..."
   local exit_code=0
@@ -481,7 +530,10 @@ nx_run_migrations() {
     nx_error "Database migration failed (exit ${exit_code})"
     if [[ -n "${backup_dir:-}" && -d "$backup_dir" ]]; then
       nx_warn "Pre-migration backup: ${backup_dir}"
-      nx_warn "Restore with: source ${INSTALLER_LIB}/detect.sh && nx_rollback_config \"${backup_dir}\""
+      nx_warn "Restore configuration from this snapshot after checking migration state."
+      if [[ -s "${backup_dir}/database.dump" ]]; then
+        nx_warn "Verify SHA256SUMS and restore database.dump into an isolated database before changing the live database."
+      fi
     fi
     nx_fatal "Aborting: migration failed. Run with --upgrade-from=<sha> after fixing the issue."
   fi
@@ -490,8 +542,9 @@ nx_run_migrations() {
 }
 
 nx_recover_install() {
-  local backups
-  backups="$(find /var/backups/nexvary -maxdepth 1 -name 'pre-upgrade-*' -type d 2>/dev/null | sort -r | head -3)"
+  local backup_root="${1:-/var/backups/nexvary}" backups
+  [[ -d "$backup_root" ]] || return 0
+  backups="$(find "$backup_root" -maxdepth 1 -name 'pre-upgrade-*' -type d | sort -r | sed -n '1,3p')" || return 1
   [[ -z "$backups" ]] && return 0
   nx_warn "Found pre-upgrade backup(s) from a previous run:"
   while IFS= read -r d; do nx_warn "  ${d}"; done <<< "$backups"

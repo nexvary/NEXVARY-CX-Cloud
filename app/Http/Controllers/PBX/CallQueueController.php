@@ -3,87 +3,180 @@
 namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
+use App\Models\CallAgent;
 use App\Models\CallQueue;
-use App\Services\PBX\FreeSwitchService;
+use App\Models\Extension;
+use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\QueueProvisioningService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CallQueueController extends Controller
 {
     public function __construct(
-        private readonly FreeSwitchService $pbx,
         private readonly QueueProvisioningService $provisioning,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/Queues/Index', [
-            'queues' => CallQueue::latest()->paginate(25),
+            'queues' => CallQueue::forTenant($this->tenantId($request))->latest()->paginate(25),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('PBX/Queues/Form');
+        return $this->form($request);
     }
 
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validate([
-            'name'      => ['required', 'string', 'max:255', 'unique:call_queues,name'],
-            'strategy'  => ['required', 'string'],
-            'timeout'   => ['integer', 'min:30'],
-            'moh_sound' => ['nullable', 'string'],
-        ]);
-
-        $queue = CallQueue::create($validated);
-        $this->provisioning->provision($queue);
+        $tenantId = $this->tenantId($request);
+        $validated = $this->validateQueue($request, $tenantId);
+        DB::transaction(function () use ($tenantId, $validated) {
+            $queue = CallQueue::create(['tenant_id' => $tenantId] + Arr::except($validated, 'agent_ids'))->refresh();
+            $this->syncAgentAssignments($queue, $validated['agent_ids'] ?? []);
+            $this->provisioning->provision($queue);
+        });
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_created'));
     }
 
-    public function show(CallQueue $queue): Response
+    public function show(Request $request, CallQueue $queue): Response
     {
-        return Inertia::render('PBX/Queues/Form', ['queue' => $queue, 'readonly' => true]);
+        return $this->form($request, $queue, true);
     }
 
-    public function edit(CallQueue $queue): Response
+    public function edit(Request $request, CallQueue $queue): Response
     {
-        return Inertia::render('PBX/Queues/Form', ['queue' => $queue]);
+        return $this->form($request, $queue);
+    }
+
+    private function form(Request $request, ?CallQueue $queue = null, bool $readonly = false): Response
+    {
+        $tenantId = $this->tenantId($request, $queue);
+
+        return Inertia::render('PBX/Queues/Form', [
+            'queue' => $queue,
+            'readonly' => $readonly,
+            'agents' => CallAgent::forTenant($tenantId)->orderBy('name')->get(['id', 'name', 'enabled', 'skill_level']),
+            'assignedAgentIds' => $queue?->agents()->pluck('call_agents.id') ?? [],
+            'signedInAgentIds' => $queue?->agents()->wherePivot('status', 'available')->pluck('call_agents.id') ?? [],
+            'overflowExtensions' => Extension::forTenant($tenantId)->where('enabled', true)
+                ->orderBy('number')->get(['number', 'description']),
+        ]);
     }
 
     public function update(Request $request, CallQueue $queue): \Illuminate\Http\RedirectResponse
     {
-        $validated = $request->validate([
-            'name'      => ['required', 'string', 'max:255'],
-            'strategy'  => ['required', 'string'],
-            'timeout'   => ['integer', 'min:30'],
-            'moh_sound' => ['nullable', 'string'],
-            'enabled'   => ['boolean'],
-        ]);
-
-        $queue->update($validated);
-        $this->provisioning->provision($queue->fresh());
+        $tenantId = $this->tenantId($request, $queue);
+        $validated = $this->validateQueue($request, $tenantId, $queue);
+        DB::transaction(function () use ($queue, $validated) {
+            $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
+            $wasManaged = $queue->usesManagedAgents();
+            $queue->update(Arr::except($validated, 'agent_ids'));
+            if (array_key_exists('agent_ids', $validated)) {
+                $this->syncAgentAssignments($queue, $validated['agent_ids']);
+            }
+            $this->provisioning->provision($queue, $wasManaged);
+        });
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_updated'));
     }
 
-    public function destroy(CallQueue $queue): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, CallQueue $queue): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        $this->provisioning->deprovision($queue);
-        $queue->delete();
+        $this->tenantId($request, $queue);
+        DB::transaction(function () use ($queue) {
+            $queue = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
+            $this->provisioning->deprovision($queue);
+            $queue->delete();
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $queue->id]);
+        }
 
         return redirect()->route('pbx.queues.index')
                          ->with('success', __('messages.queue_deleted'));
     }
 
-    public function agentStatus(Request $request, CallQueue $queue, string $agent): JsonResponse
+    public function setAgentAvailability(Request $request, CallQueue $queue, CallAgent $agent): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        return response()->json(['ok' => true]);
+        $tenantId = $this->tenantId($request, $queue);
+        abort_unless($agent->tenant_id === $tenantId, 404);
+        $available = (bool) $request->validate(['available' => ['required', 'boolean']])['available'];
+        DB::transaction(function () use ($queue, $agent, $available) {
+            $current = CallQueue::forTenant($queue->tenant_id)->lockForUpdate()->findOrFail($queue->id);
+            abort_unless($current->enabled && $current->usesManagedAgents(), 409);
+            $member = $current->agents()->where('call_agents.tenant_id', $current->tenant_id)
+                ->wherePivot('tenant_id', $current->tenant_id)->findOrFail($agent->id);
+            if ($available) {
+                abort_unless($member->enabled && $member->status === 'available'
+                    && $member->skill_level >= ($current->minimum_agent_skill ?? 1)
+                    && Extension::forTenant($current->tenant_id)->whereKey($member->extension_id)->where('enabled', true)->exists(), 409);
+            }
+            $current->agents()->updateExistingPivot($member->id, ['status' => $available ? 'available' : 'logged_out']);
+            $this->provisioning->provision($current);
+        });
+
+        return $request->expectsJson() ? response()->json(['available' => $available]) : back();
+    }
+
+    private function syncAgentAssignments(CallQueue $queue, array $agentIds): void
+    {
+        $agentIds = array_map(strtolower(...), $agentIds);
+        $agents = $queue->agents();
+        $assigned = $agents->pluck('call_agents.id')->all();
+        $removed = array_diff($assigned, $agentIds);
+        if ($removed !== []) {
+            $agents->detach($removed);
+        }
+        $added = array_diff($agentIds, $assigned);
+        if ($added !== []) {
+            $agents->attach($added, ['tenant_id' => $queue->tenant_id]);
+        }
+    }
+
+    private function tenantId(Request $request, ?CallQueue $queue = null): string
+    {
+        $tenantId = TenantContext::id($request, 'Queue configuration requires a tenant context.');
+        abort_if($queue !== null && $queue->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
+    }
+
+    private function validateQueue(Request $request, string $tenantId, ?CallQueue $queue = null): array
+    {
+        $uniqueInTenant = function (string $column) use ($tenantId, $queue) {
+            $rule = Rule::unique('call_queues', $column)->where('tenant_id', $tenantId);
+
+            return $queue ? $rule->ignore($queue) : $rule;
+        };
+
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255', $uniqueInTenant('name')],
+            'extension' => ['nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $uniqueInTenant('extension')],
+            'strategy' => ['required', 'string', 'max:32'],
+            'timeout' => ['integer', 'between:30,3600'],
+            'minimum_agent_skill' => ['sometimes', 'integer', 'between:1,10'],
+            'overflow_extension' => [
+                'bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN,
+                Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed(),
+            ],
+            'moh_sound' => ['nullable', 'string', 'regex:'.QueueProvisioningService::MOH_PATTERN],
+            'enabled' => ['boolean'],
+            'agent_ids' => ['sometimes', 'array', 'list', 'max:100'],
+            'agent_ids.*' => ['required', 'uuid', 'distinct:ignore_case',
+                Rule::exists('call_agents', 'id')->where('tenant_id', $tenantId)],
+        ]);
     }
 }

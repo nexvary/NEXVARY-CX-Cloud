@@ -9,12 +9,12 @@ import axios from 'axios';
 
 type Connection = { host: string; port: string; user: string; password: string; name?: string };
 type Result = { ok: boolean; checks?: Record<string, boolean>; problem?: string; login?: string; errors?: Record<string, string[]> };
-type Props = { setupEnabled: boolean; secureAccess: boolean; database: Omit<Connection, 'password'>; redis: Omit<Connection, 'password'> };
+type Props = { preconfiguredFusionPbx?: boolean; setupEnabled: boolean; secureAccess: boolean; database: Omit<Connection, 'password'>; redis: Omit<Connection, 'password'> };
 const steps = ['welcome', 'readiness', 'database', 'redis', 'freeswitch', 'admin', 'review', 'success'] as const;
 const icons = [ShieldCheck, ListChecks, Database, Server, Phone, UserRound, KeyRound, Check];
 const fieldTypes: Record<string, string> = { port: 'number', password: 'password', email: 'email', password_confirmation: 'password' };
 
-export default function Wizard({ setupEnabled, secureAccess, database, redis }: Props) {
+export default function Wizard({ setupEnabled, secureAccess, database, redis, preconfiguredFusionPbx = false }: Props) {
     const { t, i18n } = useTranslation();
     const [position, setPosition] = useState(0);
     const [token, setToken] = useState('');
@@ -25,6 +25,8 @@ export default function Wizard({ setupEnabled, secureAccess, database, redis }: 
     const [busy, setBusy] = useState(false);
     const [pbx, setPbx] = useState<boolean>();
     const [login, setLogin] = useState('/login');
+    const available = steps.filter(key => !preconfiguredFusionPbx || (key !== 'database' && key !== 'redis'));
+    const stepIndex = available.indexOf(steps[position]);
     const step = steps[position];
     const Icon = icons[position];
     const previous = i18n.dir() === 'rtl' ? ArrowRight : ArrowLeft;
@@ -70,7 +72,9 @@ export default function Wizard({ setupEnabled, secureAccess, database, redis }: 
     }
 
     async function finish() {
-        const completed = await request('complete', { database: db, redis: cache, admin, locale: i18n.language });
+        const completed = await request('complete', {
+            ...(preconfiguredFusionPbx ? {} : { database: db, redis: cache }), admin, locale: i18n.language,
+        });
         if (completed.ok) {
             setLogin(completed.login ?? '/login');
             setToken('');
@@ -142,10 +146,10 @@ export default function Wizard({ setupEnabled, secureAccess, database, redis }: 
             </header>
             <div className="nx-card nx-setup-card p-5 sm:p-8">
                 <div className="mb-5">
-                    <p className="mb-2 text-sm nx-quiet">{t('setup.progress', { current: position + 1, total: steps.length })}</p>
+                    <p className="mb-2 text-sm nx-quiet">{t('setup.progress', { current: stepIndex + 1, total: available.length })}</p>
                     <div className="grid grid-cols-8 gap-1" role="progressbar" aria-label={copy('title')}
-                        aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={position + 1}>
-                        {steps.map((key, index) => <span key={key} className={index <= position ? 'nx-progress-done' : 'nx-progress-pending'} />)}
+                        aria-valuemin={1} aria-valuemax={available.length} aria-valuenow={stepIndex + 1}>
+                        {available.map((key, index) => <span key={key} className={index <= stepIndex ? 'nx-progress-done' : 'nx-progress-pending'} />)}
                     </div>
                 </div>
                 <div className="mb-5">
@@ -179,7 +183,7 @@ export default function Wizard({ setupEnabled, secureAccess, database, redis }: 
                     </div>}
                     {step === 'review' && <ul className="nx-notice grid gap-2 text-sm">
                         <li>{copy('database')}{' · '}<bdi>{db.host}:{db.port} / {db.name}</bdi></li>
-                        <li>{copy('redis')}{' · '}<bdi>{cache.host}:{cache.port}</bdi></li>
+                        {!preconfiguredFusionPbx && <li>{copy('redis')}{' · '}<bdi>{cache.host}:{cache.port}</bdi></li>}
                         <li>{copy('admin')}{' · '}<bdi>{admin.email}</bdi></li>
                         <li>{copy('freeswitch')}{' · '}{copy(pbx ? 'connected' : 'pbx_pending')}</li>
                     </ul>}
@@ -192,7 +196,7 @@ export default function Wizard({ setupEnabled, secureAccess, database, redis }: 
                     </p>}
                     <div className="flex flex-wrap items-center gap-2">
                         {position > 0 && step !== 'success' && <button type="button" className="nx-btn-secondary" disabled={busy}
-                            onClick={() => go(position - 1)}><Previous className="size-4" />{copy('back')}</button>}
+                            onClick={() => go(steps.indexOf(available[stepIndex - 1]))}><Previous className="size-4" />{copy('back')}</button>}
                         {step === 'readiness' && <button type="button" className="nx-btn-secondary" disabled={busy}
                             onClick={() => void request('readiness')}>{copy('retry')}</button>}
                         {rendersSubmit && <button type="submit" className="nx-btn-primary" disabled={busy || (step === 'welcome' && (!setupEnabled || !secureAccess))}>
@@ -200,7 +204,7 @@ export default function Wizard({ setupEnabled, secureAccess, database, redis }: 
                             {!testsConnection && step !== 'review' && <Next className="size-4" />}
                         </button>}
                         {(testsConnection || step === 'readiness') && canAdvance && <button type="button" className="nx-btn-primary"
-                            disabled={busy} onClick={() => go(position + 1)}>
+                            disabled={busy} onClick={() => go(steps.indexOf(available[stepIndex + 1]))}>
                             {copy(step === 'freeswitch' && !pbx ? 'defer' : 'next')}<Next className="size-4" />
                         </button>}
                         {step === 'success' && <a className="nx-btn-primary" href={login}>{copy('login')}</a>}

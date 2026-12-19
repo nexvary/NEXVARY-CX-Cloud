@@ -2,9 +2,10 @@
 
 namespace App\Services\PBX;
 
-use App\Models\Extension;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Active-call control via FreeSWITCH ESL.
@@ -20,61 +21,210 @@ class ActiveCallService
     /**
      * List active calls belonging to a tenant (filtered by domain).
      */
-    public function getCallsForTenant(string $tenantId): array
+    public function getCallsForTenant(?string $tenantId, bool $consultationCandidates = false): array
     {
-        $tenant = Tenant::find($tenantId);
-        if (! $tenant) {
-            return [];
+        return $this->readCallsForTenant($tenantId, $consultationCandidates) ?? [];
+    }
+
+    public function readCallsForTenant(?string $tenantId, bool $consultationCandidates = false): ?array
+    {
+        $tenant = $tenantId === null ? null : Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
+            return null;
         }
+
         $domain = $tenant->sipDomain();
 
-        if (! $this->fs->connect()) {
-            return [];
-        }
-
         try {
-            $calls = $this->fs->getActiveCalls();
+            $calls = $this->fs->readActiveCalls();
+            if ($calls === null) {
+                return null;
+            }
+
+            return array_values(array_filter($calls, function ($call) use ($domain, $consultationCandidates) {
+                $uuid = $call['uuid'] ?? null;
+                if (!is_string($uuid) || !Str::isUuid($uuid) || !$this->callBelongsToDomain($uuid, $domain)) {
+                    return false;
+                }
+                if (!$consultationCandidates) {
+                    return true;
+                }
+                $peer = $call['b_uuid'] ?? null;
+
+                return is_string($peer) && Str::isUuid($peer) && $this->callBelongsToDomain($peer, $domain)
+                    && trim((string) $this->fs->api("uuid_getvar {$uuid} signal_bond")) === $peer
+                    && trim((string) $this->fs->api("uuid_getvar {$peer} signal_bond")) === $uuid;
+            }));
         } finally {
             $this->fs->disconnect();
         }
+    }
 
-        return array_filter($calls, fn($c) => ($c['domain'] ?? '') === $domain);
+    public function readCallCountForTenant(string $tenantId): ?int
+    {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
+            return null;
+        }
+
+        try {
+            $channels = $this->fs->readChannels();
+            if ($channels === null) {
+                return null;
+            }
+
+            $domain = $tenant->sipDomain();
+            $owned = [];
+            foreach ($channels as $channel) {
+                $uuid = $channel['uuid'] ?? null;
+                if (!is_string($uuid) || !Str::isUuid($uuid)) {
+                    return null;
+                }
+                $observedDomain = trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name"));
+                if ($observedDomain === '') {
+                    return null;
+                }
+                if ($observedDomain !== $domain) {
+                    continue;
+                }
+                $bond = trim((string) $this->fs->api("uuid_getvar {$uuid} signal_bond"));
+                if ($bond === '-ERR No such channel!') {
+                    continue;
+                }
+                if ($bond !== '_undef_' && !Str::isUuid($bond)) {
+                    return null;
+                }
+                $owned[$uuid] = $bond;
+            }
+
+            // Count a reciprocal bridge once, and a leg without an owned peer once.
+            $count = count($owned);
+            foreach ($owned as $uuid => $peer) {
+                if (strcmp($uuid, $peer) < 0 && ($owned[$peer] ?? null) === $uuid) {
+                    $count--;
+                }
+            }
+
+            return $count;
+        } finally {
+            $this->fs->disconnect();
+        }
+    }
+
+    public function readOutboundGatewayCallCount(string $tenantId, string $gatewayId): ?int
+    {
+        $tenant = Tenant::find($tenantId);
+        if ($tenant === null || !$this->fs->connect()) {
+            return null;
+        }
+
+        try {
+            $calls = $this->fs->readActiveCalls();
+            // Keep the synchronous detail page bounded during bursts. The
+            // gateway marker is on the originating leg, once per routed call.
+            if ($calls === null || count($calls) > 32) {
+                return null;
+            }
+
+            $domain = $tenant->sipDomain();
+            $count = 0;
+            foreach ($calls as $call) {
+                $uuid = $call['uuid'] ?? null;
+                if (!is_string($uuid) || !Str::isUuid($uuid)) {
+                    return null;
+                }
+                $observedDomain = trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name"));
+                if ($observedDomain === '') {
+                    return null;
+                }
+                if ($observedDomain !== $domain) {
+                    continue;
+                }
+                $observedGateway = trim((string) $this->fs->api("uuid_getvar {$uuid} nexvary_gateway_id"));
+                if ($observedGateway === '') {
+                    return null;
+                }
+                if ($observedGateway === $gatewayId) {
+                    $count++;
+                }
+            }
+
+            return $count;
+        } finally {
+            $this->fs->disconnect();
+        }
+    }
+
+    public function hangup(string $uuid, ?string $tenantId): bool
+    {
+        if ($tenantId === null || !Str::isUuid($uuid)) {
+            return false;
+        }
+
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !$this->fs->connect()) {
+            return false;
+        }
+
+        try {
+            if (!$this->callBelongsToDomain($uuid, $tenant->sipDomain())) {
+                return false;
+            }
+
+            $response = $this->fs->api("uuid_kill {$uuid}");
+
+            return is_string($response) && str_starts_with(trim($response), '+OK');
+        } finally {
+            $this->fs->disconnect();
+        }
+    }
+
+    private function callBelongsToDomain(string $uuid, string $domain): bool
+    {
+        return trim((string) $this->fs->api("uuid_getvar {$uuid} domain_name")) === $domain;
+    }
+
+    private function channelAndPeerBelongToDomain(string $uuid, string $domain): bool
+    {
+        if (!$this->callBelongsToDomain($uuid, $domain)) {
+            return false;
+        }
+
+        // Transferring or rebridging this leg can also affect its current peer.
+        $partner = trim((string) $this->fs->api("uuid_getvar {$uuid} signal_bond"));
+
+        return $partner === '_undef_' || (Str::isUuid($partner) && $this->callBelongsToDomain($partner, $domain));
     }
 
     // ── Hold / Resume ─────────────────────────────────────────────────────────
 
     public function hold(string $uuid, string $tenantId, ?string $mohClass = null): bool
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
+        if ($mohClass !== null && !preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z/', $mohClass)) {
             return false;
         }
 
-        if (! $this->fs->connect()) {
-            return false;
-        }
-
-        try {
-            if ($mohClass) {
-                $this->fs->setMoh($uuid, $mohClass);
-            }
-            return $this->fs->holdCall($uuid);
-        } finally {
-            $this->fs->disconnect();
-        }
+        return $this->controlHold($uuid, $tenantId, function () use ($uuid, $mohClass) {
+            return ($mohClass === null || $this->fs->setMoh($uuid, $mohClass))
+                && $this->fs->holdCall($uuid);
+        });
     }
 
     public function resume(string $uuid, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
-            return false;
-        }
+        return $this->controlHold($uuid, $tenantId, fn () => $this->fs->resumeCall($uuid));
+    }
 
-        if (! $this->fs->connect()) {
+    private function controlHold(string $uuid, string $tenantId, \Closure $operation): bool
+    {
+        $tenant = Str::isUuid($uuid) ? Tenant::find($tenantId) : null;
+        if (!$tenant || !$this->fs->connect()) {
             return false;
         }
 
         try {
-            return $this->fs->resumeCall($uuid);
+            return $this->channelAndPeerBelongToDomain($uuid, $tenant->sipDomain())
+                && $operation();
         } finally {
             $this->fs->disconnect();
         }
@@ -87,24 +237,13 @@ class ActiveCallService
      */
     public function blindTransfer(string $uuid, string $destination, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
+        if (!Str::isUuid($uuid) || !preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $destination)) {
             return false;
         }
 
-        $tenant = Tenant::find($tenantId);
-        if (! $tenant) {
-            return false;
-        }
-
-        if (! $this->fs->connect()) {
-            return false;
-        }
-
-        try {
-            return $this->fs->transferCall($uuid, $destination, $tenant->sipDomain());
-        } finally {
-            $this->fs->disconnect();
-        }
+        return $this->controlTransfer($tenantId, fn (string $domain) =>
+            $this->channelAndPeerBelongToDomain($uuid, $domain)
+                && $this->fs->transferCall($uuid, $destination, $domain));
     }
 
     /**
@@ -112,22 +251,35 @@ class ActiveCallService
      */
     public function attendedTransfer(string $origUuid, string $consultUuid, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($origUuid, $tenantId)) {
-            return false;
-        }
-        if (! $this->verifyTenantOwnership($consultUuid, $tenantId)) {
+        if (!Str::isUuid($origUuid) || !Str::isUuid($consultUuid) || strcasecmp($origUuid, $consultUuid) === 0) {
             return false;
         }
 
-        if (! $this->fs->connect()) {
+        return $this->controlTransfer($tenantId, fn (string $domain) =>
+            $this->channelAndPeerBelongToDomain($origUuid, $domain)
+                && $this->channelAndPeerBelongToDomain($consultUuid, $domain)
+                && $this->fs->attendedTransfer($origUuid, $consultUuid));
+    }
+
+    private function controlTransfer(string $tenantId, \Closure $operation): bool
+    {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant) {
             return false;
         }
 
-        try {
-            return $this->fs->attendedTransfer($origUuid, $consultUuid);
-        } finally {
-            $this->fs->disconnect();
-        }
+        // Blind and attended transfers may affect the current partner leg too.
+        return Cache::lock("pbx:transfer:{$tenant->id}", 60)->get(function () use ($tenant, $operation) {
+            if (!$this->fs->connect()) {
+                return false;
+            }
+
+            try {
+                return $operation($tenant->sipDomain());
+            } finally {
+                $this->fs->disconnect();
+            }
+        });
     }
 
     // ── Parking ───────────────────────────────────────────────────────────────
@@ -138,19 +290,24 @@ class ActiveCallService
      */
     public function park(string $uuid, string $tenantId): string
     {
-        if (! $this->verifyTenantOwnership($uuid, $tenantId)) {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !Str::isUuid($uuid)) {
             return '';
         }
 
-        if (! $this->fs->connect()) {
-            return '';
-        }
+        return Cache::lock("pbx:parking:{$tenant->id}", 60)->get(function () use ($uuid, $tenant) {
+            if (!$this->fs->connect()) {
+                return '';
+            }
 
-        try {
-            return $this->fs->parkCall($uuid);
-        } finally {
-            $this->fs->disconnect();
-        }
+            try {
+                return $this->channelAndPeerBelongToDomain($uuid, $tenant->sipDomain())
+                    ? $this->fs->parkCall($uuid, $tenant->id)
+                    : '';
+            } finally {
+                $this->fs->disconnect();
+            }
+        }) ?: '';
     }
 
     /**
@@ -158,19 +315,34 @@ class ActiveCallService
      */
     public function pickup(string $retrieveUuid, string $slot, string $tenantId): bool
     {
-        if (! $this->verifyTenantOwnership($retrieveUuid, $tenantId)) {
+        $tenant = Tenant::find($tenantId);
+        if (!$tenant || !Str::isUuid($retrieveUuid) || !preg_match('/^7\d{2}$/D', $slot)) {
             return false;
         }
 
-        if (! $this->fs->connect()) {
-            return false;
-        }
+        return Cache::lock("pbx:parking:{$tenant->id}", 60)->get(function () use ($retrieveUuid, $slot, $tenant) {
+            if (!$this->fs->connect()) {
+                return false;
+            }
 
-        try {
-            return $this->fs->pickupParked($retrieveUuid, $slot);
-        } finally {
-            $this->fs->disconnect();
-        }
+            try {
+                $domain = $tenant->sipDomain();
+                if (!$this->channelAndPeerBelongToDomain($retrieveUuid, $domain)) {
+                    return false;
+                }
+
+                $parked = array_column($this->parkedCallsForTenant($tenant), 'uuid', 'slot');
+                $parkedUuid = $parked[$slot] ?? null;
+                if ($parkedUuid !== null && !in_array($retrieveUuid, $parked, true)
+                    && $this->channelAndPeerBelongToDomain($parkedUuid, $domain)) {
+                    return $this->fs->pickupParked($retrieveUuid, $parkedUuid, $tenant->id);
+                }
+
+                return false;
+            } finally {
+                $this->fs->disconnect();
+            }
+        });
     }
 
     /**
@@ -179,19 +351,26 @@ class ActiveCallService
     public function listParked(string $tenantId): array
     {
         $tenant = Tenant::find($tenantId);
-        if (! $tenant) {
-            return [];
-        }
-
-        if (! $this->fs->connect()) {
+        if (!$tenant || !$this->fs->connect()) {
             return [];
         }
 
         try {
-            return $this->fs->listParkedCalls();
+            return $this->parkedCallsForTenant($tenant);
         } finally {
             $this->fs->disconnect();
         }
+    }
+
+    private function parkedCallsForTenant(Tenant $tenant): array
+    {
+        $domain = $tenant->sipDomain();
+
+        return array_values(array_filter($this->fs->listParkedCalls($tenant->id), function ($call) use ($domain) {
+            $uuid = $call['uuid'] ?? null;
+
+            return is_string($uuid) && Str::isUuid($uuid) && $this->callBelongsToDomain($uuid, $domain);
+        }));
     }
 
     // ── MoH ──────────────────────────────────────────────────────────────────
@@ -234,17 +413,15 @@ class ActiveCallService
         }
 
         try {
-            $result = $this->fs->api("uuid_getvar {$uuid} domain_name");
-            $callDomain = trim((string) $result);
+            $belongsToTenant = $this->callBelongsToDomain($uuid, $domain);
         } finally {
             $this->fs->disconnect();
         }
 
-        if ($callDomain !== $domain) {
+        if (!$belongsToTenant) {
             Log::warning('ActiveCallService: cross-tenant call access denied', [
                 'uuid'          => $uuid,
-                'tenant_domain' => $domain,
-                'call_domain'   => $callDomain,
+                'tenant_id' => $tenantId,
             ]);
             return false;
         }

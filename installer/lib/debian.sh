@@ -6,12 +6,12 @@ set -euo pipefail
 # ── APT helpers ───────────────────────────────────────────────────────────────
 
 _apt() {
-  DEBIAN_FRONTEND=noninteractive apt-get -y -q "$@"
+  DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 "$@"
 }
 
 nx_apt_update() {
   nx_spinner_start "Updating package lists…"
-  _apt update 2>&1 | nx_log_passthrough || { nx_spinner_stop; nx_fatal "apt-get update failed"; }
+  _apt -o APT::Update::Error-Mode=any update 2>&1 | nx_log_passthrough || { nx_spinner_stop; nx_fatal "apt-get update failed"; }
   nx_spinner_stop
   nx_ok "Package lists updated"
 }
@@ -25,7 +25,7 @@ nx_add_sury_php() {
   fi
 
   nx_info "Refreshing package lists…"
-  _apt update -qq 2>&1 | nx_log_passthrough || true
+  nx_apt_update
 
   nx_info "Adding Sury PHP 8.3 repository…"
   _apt install -y ca-certificates apt-transport-https lsb-release gnupg curl
@@ -40,7 +40,7 @@ nx_add_sury_php() {
   printf 'deb [signed-by=%s] https://packages.sury.org/php/ %s main\n' \
     "$keyring" "$codename" > /etc/apt/sources.list.d/sury-php.list
 
-  _apt update 2>&1 | nx_log_passthrough
+  nx_apt_update
   nx_ok "Sury PHP repository added"
 }
 
@@ -48,7 +48,13 @@ nx_add_sury_php() {
 
 nx_install_php_debian() {
   nx_step "Installing PHP 8.3 and required extensions"
-  nx_add_sury_php
+  if [[ "${NX_OS_ID:-}" == 'ubuntu' && "${NX_OS_VERSION:-}" == '24.04' ]]; then
+    # Ubuntu Noble already packages PHP 8.3 and its extensions.
+    nx_apt_update
+    _apt install -y ca-certificates curl gnupg
+  else
+    nx_add_sury_php
+  fi
 
   local packages=(
     php8.3-cli php8.3-fpm
@@ -59,12 +65,27 @@ nx_install_php_debian() {
   )
 
   nx_spinner_start "Installing PHP packages…"
-  _apt install -y "${packages[@]}" 2>&1 | nx_log_passthrough
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+    local -a missing=()
+    local package
+    for package in "${packages[@]}"; do
+      if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed ]]; then
+        missing+=("$package")
+      fi
+    done
+    if (( ${#missing[@]} )); then _apt install -y --no-upgrade "${missing[@]}" 2>&1 | nx_log_passthrough; fi
+  else
+    _apt install -y "${packages[@]}" 2>&1 | nx_log_passthrough
+  fi
   nx_spinner_stop
   nx_ok "PHP $(php8.3 -r 'echo PHP_VERSION;') installed"
 
   # Pin to php8.3 as the system default
-  update-alternatives --set php /usr/bin/php8.3 2>/dev/null || true
+  if [[ -z "${NX_CLEAN_DATABASE:-}" ]]; then
+    update-alternatives --set php /usr/bin/php8.3 2>/dev/null || true
+  elif [[ "$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;' 2>/dev/null)" != 8.3 ]]; then
+    nx_fatal "Clean installation requires the compatible PHP 8.3 CLI without changing a shared PHP default."
+  fi
 }
 
 # ── Install PostgreSQL 16 ─────────────────────────────────────────────────────
@@ -72,17 +93,32 @@ nx_install_php_debian() {
 nx_install_postgresql_debian() {
   nx_step "Installing PostgreSQL 16"
 
+  if [[ -n "${NX_CLEAN_DATABASE:-}" &&
+        "$(dpkg-query -W -f='${db:Status-Status}' postgresql-16 2>/dev/null || true)" == installed ]]; then
+    pg_isready -q || nx_fatal "The existing PostgreSQL service must be ready."
+    nx_ok "PostgreSQL 16 is available"
+    return
+  fi
+
   if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
     local keyring='/usr/share/keyrings/postgresql-keyring.gpg'
-    curl -sSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o "$keyring"
-    chmod 644 "$keyring"
+    local pending_keyring
+    pending_keyring=$(mktemp "${keyring}.XXXXXX") || return 1
+    if ! curl --fail --silent --show-error --location --retry 2 --connect-timeout 10 \
+      https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --batch --yes --dearmor -o "$pending_keyring" \
+      || [[ ! -s "$pending_keyring" ]]; then
+      rm -f -- "$pending_keyring"
+      nx_fatal "Could not download and validate the PostgreSQL archive key. Recheck HTTPS connectivity before retrying."
+      return 1
+    fi
+    chmod 0644 "$pending_keyring" && mv -f -- "$pending_keyring" "$keyring" || return 1
 
     local codename
     codename="$(. /etc/os-release; echo "${VERSION_CODENAME:-$(lsb_release -cs)}")"
     printf 'deb [signed-by=%s] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
       "$keyring" "$codename" > /etc/apt/sources.list.d/pgdg.list
 
-    _apt update 2>&1 | nx_log_passthrough
+    nx_apt_update
   fi
 
   nx_spinner_start "Installing PostgreSQL 16…"
@@ -106,7 +142,8 @@ nx_install_postgresql_debian() {
 nx_install_redis_debian() {
   nx_step "Installing Redis 7"
 
-  if dpkg -l redis-server &>/dev/null; then
+  if [[ "$(dpkg-query -W -f='${db:Status-Status}' redis-server 2>/dev/null)" == installed ]] \
+      && command -v redis-cli >/dev/null; then
     nx_ok "Redis already installed"
     if systemctl is-system-running --quiet 2>/dev/null; then
       systemctl enable redis-server --now || true
@@ -140,7 +177,13 @@ nx_install_nginx_debian() {
   nx_step "Installing Nginx"
 
   nx_spinner_start "Installing Nginx…"
-  _apt install -y nginx 2>&1 | nx_log_passthrough
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}' nginx 2>/dev/null || true)" != installed ]]; then
+      _apt install -y --no-upgrade nginx 2>&1 | nx_log_passthrough
+    fi
+  else
+    _apt install -y nginx 2>&1 | nx_log_passthrough
+  fi
   nx_spinner_stop
 
   systemctl enable nginx

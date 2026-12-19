@@ -15,20 +15,24 @@ class Extension extends Model
 
     protected $fillable = [
         'tenant_id', 'number', 'description', 'sip_password', 'voicemail_pin',
-        'call_timeout', 'forward_enabled', 'forward_destination',
+        'call_timeout', 'forward_enabled', 'forward_destination', 'follow_me_destinations',
         'dnd_enabled', 'voicemail_enabled', 'call_waiting', 'enabled',
-        'mac_address', 'device_type', 'user_id',
+        'mac_address', 'device_type', 'user_id', 'direct_pickup_enabled',
     ];
+
+    protected $hidden = ['sip_password', 'voicemail_pin', 'pbx_operation_id'];
 
     protected function casts(): array
     {
         return [
             'dnd_enabled'      => 'boolean',
             'forward_enabled'  => 'boolean',
+        'follow_me_destinations' => 'array',
             'voicemail_enabled'=> 'boolean',
             'call_waiting'     => 'boolean',
             'enabled'          => 'boolean',
             'call_timeout'     => 'integer',
+            'direct_pickup_enabled' => 'boolean',
         ];
     }
 

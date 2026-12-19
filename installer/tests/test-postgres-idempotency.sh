@@ -170,4 +170,28 @@ row_count="$(PGPASSWORD="$pass3" psql -h 127.0.0.1 -U nexvary_cx -d nexvary_cx \
   || { printf '[FAIL] Marker row lost after credential recovery\n' >&2; exit 1; }
 printf '[OK] Application data preserved through credential rotation\n'
 
+# Preserve the fixture database while simulating a committed role with no database.
+printf '\n[TEST 6] Retry after role creation was committed\n'
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres \
+  -c 'ALTER DATABASE nexvary_cx RENAME TO nexvary_cx_install_fixture;'
+nx_configure_postgresql
+pass4="$(_read_stored_pass)"
+[[ "$pass4" == "$pass3" ]]
+PGPASSWORD="$pass4" psql -h 127.0.0.1 -U nexvary_cx -d nexvary_cx -c '\q'
+[[ "$(sudo -u postgres psql -XAtd postgres -c \
+  "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='nexvary_cx'")" == nexvary_cx ]]
+[[ "$(sudo -u postgres psql -XAtd nexvary_cx_install_fixture -c \
+  'SELECT val FROM _install_test')" == 42 ]]
+
+printf '\n[TEST 7] Leave a database owned by another role unchanged\n'
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres \
+  -c 'ALTER DATABASE nexvary_cx OWNER TO postgres;'
+if (nx_configure_postgresql); then
+    printf '%s\n' 'Installation should refuse a database owned by another role.' >&2
+    exit 1
+fi
+[[ "$(_read_stored_pass)" == "$pass4" ]]
+[[ "$(sudo -u postgres psql -XAtd postgres -c \
+  "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='nexvary_cx'")" == postgres ]]
+
 printf '\n[PASS] All PostgreSQL idempotency and recovery checks passed\n'

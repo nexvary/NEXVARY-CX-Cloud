@@ -1,0 +1,79 @@
+package com.nexvary.cx
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.nexvary.cx.data.MobileMailbox
+import com.nexvary.cx.data.MobileMailboxDetail
+import com.nexvary.cx.data.MobileMailboxMessage
+import com.nexvary.cx.data.MobileMailboxPage
+import com.nexvary.cx.data.MobileMailboxes
+import com.nexvary.cx.data.VoicemailApiService
+import com.nexvary.cx.data.VoicemailRead
+import com.nexvary.cx.data.VoicemailSaved
+import com.nexvary.cx.ui.server.VoicemailContent
+import okhttp3.ResponseBody
+import org.junit.Rule
+import org.junit.Test
+
+class VoicemailScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun playsAndUpdatesASelectedMailboxMessage() {
+        compose.setContent { VoicemailContent(MailboxFixture(), onBack = {}) }
+        awaitLabel("Mailbox 4101")
+        click("Mailbox 4101")
+        awaitLabel("Synthetic voicemail caller")
+        click("Play message")
+        awaitLabel("Playing voicemail")
+        click("Stop")
+        click("Mark read")
+        awaitLabel("Mark unread")
+        click("Delete message")
+        compose.onNodeWithText("Confirm deletion").performClick()
+        awaitLabel("No voicemail messages.")
+    }
+
+    private fun click(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
+
+    private fun awaitLabel(label: String) {
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().size == 1 }
+    }
+
+    private class MailboxFixture : VoicemailApiService {
+        private val box = MobileMailbox("local-box", "4101", enabled = true)
+        private var current: MobileMailboxMessage? = MobileMailboxMessage(
+            "synthetic-voicemail", "2026-12-02T10:30:00+00:00", false, 5, "Synthetic voicemail caller", "12025550100",
+        )
+
+        override suspend fun mailboxes(page: Int): MobileMailboxes {
+            val summary = box.copy(messageCount = if (current == null) 0 else 1, unreadCount = if (current?.read == false) 1 else 0)
+            return MobileMailboxes(MobileMailboxPage(listOf(summary), page, 1), false)
+        }
+
+        override suspend fun mailbox(box: String): MobileMailboxDetail {
+            check(box == this.box.id)
+            return MobileMailboxDetail(this.box, listOfNotNull(current))
+        }
+
+        override suspend fun audio(box: String, message: String): ResponseBody {
+            check(box == this.box.id && message == current?.id)
+            return syntheticPrivateWave()
+        }
+
+        override suspend fun setRead(box: String, message: String, read: VoicemailRead): VoicemailSaved {
+            check(box == this.box.id && message == current?.id)
+            current = requireNotNull(current).copy(read = read.read)
+            return VoicemailSaved(true)
+        }
+
+        override suspend fun delete(box: String, message: String): VoicemailSaved {
+            check(box == this.box.id && message == current?.id)
+            current = null
+            return VoicemailSaved(true)
+        }
+    }
+}

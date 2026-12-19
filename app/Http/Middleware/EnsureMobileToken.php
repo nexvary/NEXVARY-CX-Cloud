@@ -7,20 +7,19 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Enforces that the authenticated Sanctum token carries the 'mobile' ability.
- * Also enforces 'mobile.admin' for privileged write operations (pairing, restart).
- *
- * This prevents web session tokens or other service tokens from being used
- * to access the mobile API endpoints.
+ * Requires a personal bearer token with one of the allowed mobile abilities.
  */
 class EnsureMobileToken
 {
-    public function handle(Request $request, Closure $next, string $ability = 'mobile'): Response
+    public function handle(Request $request, Closure $next, string ...$abilities): Response
     {
-        if (!$request->user()?->tokenCan($ability)) {
+        $user = $request->user();
+        $abilities = $abilities ?: ['mobile'];
+        if (!$request->bearerToken() || !$user
+            || !collect($abilities)->contains($user->tokenHasExplicitAbility(...))) {
             return response()->json([
                 'error'   => 'Unauthorized',
-                'message' => "Token does not have the required '{$ability}' ability.",
+                'message' => 'Token does not have the required ability.',
             ], 403);
         }
 

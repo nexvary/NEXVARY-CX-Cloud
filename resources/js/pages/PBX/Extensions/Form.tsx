@@ -1,181 +1,238 @@
-import React from 'react';
-import { Head, useForm, Link } from '@inertiajs/react';
-import { Save, ArrowLeft, Phone } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import axios from 'axios';
+import { ArrowLeft } from 'lucide-react';
+import { Save } from '@/components/icons/ProductIcon';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import DestructiveActionDialog from '@/components/DestructiveActionDialog';
 
 interface Extension {
-  id?: string;
-  number?: string;
-  name?: string;
-  timeout?: number;
-  context?: string;
-  enabled?: boolean;
-  dnd_enabled?: boolean;
-  call_forward_enabled?: boolean;
-  call_forward_number?: string | null;
+  id: string;
+  number: string;
+  description: string | null;
+  call_timeout: number;
+  enabled: boolean;
+  forward_enabled: boolean;
+  forward_destination: string | null;
+  follow_me_destinations: string[] | null;
+  direct_pickup_enabled: boolean;
 }
 
-interface Props {
-  extension?: Extension;
-}
+function ExtensionRouting({ extension }: { extension: Extension }) {
+  const { t } = useTranslation();
+  const [forward, setForward] = useState(extension.forward_enabled);
+  const [destination, setDestination] = useState(extension.forward_destination ?? '');
+  const [followMe, setFollowMe] = useState(extension.follow_me_destinations?.join(', ') ?? '');
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
 
-const ExtensionForm: React.FC<Props> = ({ extension }) => {
-  const isEdit = Boolean(extension?.id);
-
-  const { data, setData, post, patch, processing, errors } = useForm({
-    number:               extension?.number ?? '',
-    name:                 extension?.name ?? '',
-    timeout:              extension?.timeout ?? 30,
-    context:              extension?.context ?? 'default',
-    enabled:              extension?.enabled ?? true,
-    dnd_enabled:          extension?.dnd_enabled ?? false,
-    call_forward_enabled: extension?.call_forward_enabled ?? false,
-    call_forward_number:  extension?.call_forward_number ?? '',
-  });
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isEdit) {
-      patch(`/pbx/extensions/${extension!.id}`);
-    } else {
-      post('/pbx/extensions');
+  async function submitRouting(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setFailed(false);
+    setMessage('');
+    try {
+      await axios.post(`/pbx/extensions/${extension.id}/forward`, {
+        enabled: forward, number: forward ? destination : null,
+        follow_me: followMe.split(',').map(number => number.trim()).filter(Boolean),
+      });
+      setMessage(t('extensions.routing_saved'));
+    } catch (failure) {
+      setFailed(true);
+      setMessage(axios.isAxiosError(failure) ? failure.response?.data?.message ?? t('extensions.routing_error') : t('extensions.routing_error'));
+    } finally {
+      setPending(false);
     }
-  };
+  }
 
   return (
-    <AppLayout title={isEdit ? 'Edit Extension' : 'New Extension'}>
-      <Head title={isEdit ? 'Edit Extension' : 'New Extension'} />
+    <form onSubmit={submitRouting} className="nx-card space-y-4 p-6">
+      <label className="nx-label flex items-center gap-2">
+        <input type="checkbox" checked={forward} onChange={event => setForward(event.target.checked)} />
+        {t('extensions.forward_calls')}
+      </label>
+      {forward && (
+        <label className="nx-label">
+          {t('extensions.forward_destination')}
+          <input className="nx-input font-mono" value={destination} maxLength={20} required
+            onChange={event => setDestination(event.target.value)} />
+        </label>
+      )}
+      <label className="nx-label">
+        {t('extensions.follow_me')}
+        <input className="nx-input font-mono" value={followMe} placeholder="1002, 1003"
+          onChange={event => setFollowMe(event.target.value)} />
+      </label>
+      {message && <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-red-400' : 'text-sm text-nx-secondary'}>{message}</p>}
+      <button type="submit" disabled={pending} className="nx-btn-secondary">{t('extensions.save_routing')}</button>
+    </form>
+  );
+}
 
+function ExtensionLifecycle({ extension }: { extension: Extension }) {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [processing, setProcessing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const enabled = extension.enabled;
+
+  function submitState(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (enabled) {
+      setError('');
+      setConfirming(true);
+    } else {
+      void changeState();
+    }
+  }
+
+  async function changeState() {
+    if (processing) return;
+    setProcessing(true);
+    setError('');
+    try {
+      await axios.post(`/pbx/extensions/${extension.id}/enabled`, {
+        enabled: !enabled,
+        sip_password: enabled ? undefined : password,
+      }, { headers: { Accept: 'application/json' } });
+      setPassword('');
+      router.reload({ only: ['extension'], onFinish: () => {
+        setProcessing(false);
+        setConfirming(false);
+      } });
+    } catch (error) {
+      const response = axios.isAxiosError<{ errors?: { sip_password?: string[] } }>(error)
+        ? error.response : undefined;
+      setError(response?.data.errors?.sip_password?.[0] ?? t('extensions.state_error'));
+      setProcessing(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submitState} className="nx-card space-y-4 p-6">
+      <h2 className="text-sm font-semibold text-nx-primary">
+        {enabled ? t('extensions.enabled') : t('extensions.disabled')}
+      </h2>
+      {!enabled && (
+        <label className="nx-label">
+          {t('extensions.new_password')}
+          <input
+            type="password"
+            className="nx-input"
+            autoComplete="new-password"
+            value={password}
+            minLength={8}
+            maxLength={128}
+            required
+            onChange={event => setPassword(event.target.value)}
+          />
+        </label>
+      )}
+      {error && !confirming && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <button type="submit" disabled={processing} className="nx-btn-secondary">
+        {enabled ? t('extensions.disable') : t('extensions.enable')}
+      </button>
+      {confirming && <DestructiveActionDialog
+        title={t('extensions.disable')} body={t('extensions.confirm_disable', { number: extension.number })}
+        cancelLabel={t('common.cancel')} confirmLabel={t('extensions.disable')} workingLabel={t('common.loading')}
+        retryLabel={t('queue_page.retry')} working={processing} error={error || undefined}
+        onCancel={() => { setError(''); setConfirming(false); }} onConfirm={() => void changeState()}
+      />}
+    </form>
+  );
+}
+
+export default function ExtensionForm({ extension, routingSupported }: { extension?: Extension; routingSupported?: boolean }) {
+  const { t } = useTranslation();
+  const title = extension ? t('extensions.edit', { number: extension.number }) : t('extensions.create');
+  const { data, setData, post, patch, processing, errors, reset } = useForm({
+    number: extension?.number ?? '',
+    description: extension?.description ?? '',
+    call_timeout: extension?.call_timeout ?? 30,
+    sip_password: '',
+    direct_pickup_enabled: extension?.direct_pickup_enabled ?? false,
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const options = {
+      onSuccess: () => reset('sip_password'),
+      onError: () => reset('sip_password'),
+    };
+    if (extension) {
+      patch(`/pbx/extensions/${extension.id}`, options);
+    } else {
+      post('/pbx/extensions', options);
+    }
+  }
+
+  return (
+    <AppLayout title={title}>
+      <Head title={title} />
       <div className="nx-page-header flex items-center gap-3">
-        <Link href="/pbx/extensions" className="nx-btn-ghost p-1.5">
-          <ArrowLeft className="w-4 h-4" />
+        <Link href="/pbx/extensions" className="nx-btn-ghost p-1.5" aria-label={t('extensions.back')}>
+          <ArrowLeft className="h-4 w-4" />
         </Link>
-        <div>
-          <h1 className="nx-page-title">{isEdit ? `Edit: ${extension?.number}` : 'New Extension'}</h1>
-          <p className="nx-page-subtitle">Configure SIP extension settings</p>
-        </div>
+        <h1 className="nx-page-title">{title}</h1>
       </div>
+      <div className="nx-animate-in max-w-2xl space-y-6 p-6">
+        <form onSubmit={submit} className="nx-card space-y-4 p-6">
+          <label className="nx-label">
+            {t('extensions.number')}
+            <input className="nx-input font-mono" value={data.number} required maxLength={20}
+              disabled={Boolean(extension)} onChange={event => setData('number', event.target.value)} />
+          </label>
+          {errors.number && <p role="alert" className="text-sm text-red-400">{errors.number}</p>}
 
-      <div className="p-6 max-w-2xl nx-animate-in">
-        <form onSubmit={submit} className="space-y-6">
-          <div className="nx-card p-6 space-y-4">
-            <h2 className="text-sm font-semibold text-nx-primary flex items-center gap-2">
-              <Phone className="w-4 h-4" style={{ color: 'var(--nx-green)' }} />
-              Extension Details
-            </h2>
+          <label className="nx-label">
+            {t('extensions.description')}
+            <input className="nx-input" value={data.description} maxLength={255}
+              onChange={event => setData('description', event.target.value)} />
+          </label>
+          {errors.description && <p role="alert" className="text-sm text-red-400">{errors.description}</p>}
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="nx-label">Extension Number *</label>
-                <input
-                  className={`nx-input font-mono ${errors.number ? 'error' : ''}`}
-                  value={data.number}
-                  onChange={e => setData('number', e.target.value)}
-                  placeholder="e.g. 1001"
-                  disabled={isEdit}
-                />
-                {errors.number && <p className="text-xs text-red-400 mt-1">{errors.number}</p>}
-              </div>
-              <div>
-                <label className="nx-label">Display Name *</label>
-                <input
-                  className={`nx-input ${errors.name ? 'error' : ''}`}
-                  value={data.name}
-                  onChange={e => setData('name', e.target.value)}
-                  placeholder="e.g. John Smith"
-                />
-                {errors.name && <p className="text-xs text-red-400 mt-1">{errors.name}</p>}
-              </div>
-            </div>
+          <label className="nx-label">
+            {t('extensions.timeout')}
+            <input type="number" className="nx-input" value={data.call_timeout} required min={10} max={120}
+              onChange={event => setData('call_timeout', Number(event.target.value))} />
+          </label>
+          {errors.call_timeout && <p role="alert" className="text-sm text-red-400">{errors.call_timeout}</p>}
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="nx-label">Ring Timeout (seconds)</label>
-                <input
-                  type="number"
-                  className="nx-input"
-                  value={data.timeout}
-                  onChange={e => setData('timeout', parseInt(e.target.value))}
-                  min={10}
-                  max={120}
-                />
-              </div>
-              <div>
-                <label className="nx-label">Dialplan Context</label>
-                <input
-                  className="nx-input font-mono"
-                  value={data.context}
-                  onChange={e => setData('context', e.target.value)}
-                  placeholder="default"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="nx-card p-6 space-y-4">
-            <h2 className="text-sm font-semibold text-nx-primary">Call Handling</h2>
-
-            <div className="space-y-3">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={data.dnd_enabled}
-                  onChange={e => setData('dnd_enabled', e.target.checked)}
-                />
-                <span className="text-sm text-nx-secondary">Do Not Disturb</span>
+          {extension && routingSupported && /^[0-9]+$/.test(extension.number) && (extension.enabled || data.direct_pickup_enabled) && (
+            <div>
+              <label className="nx-label flex items-center gap-2">
+                <input type="checkbox" checked={data.direct_pickup_enabled}
+                  onChange={event => setData('direct_pickup_enabled', event.target.checked)} />
+                {t('extensions.direct_pickup')}
               </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={data.call_forward_enabled}
-                  onChange={e => setData('call_forward_enabled', e.target.checked)}
-                />
-                <span className="text-sm text-nx-secondary">Enable Call Forwarding</span>
-              </label>
-
-              {data.call_forward_enabled && (
-                <div className="ms-6">
-                  <label className="nx-label">Forward to Number</label>
-                  <input
-                    className="nx-input font-mono"
-                    value={data.call_forward_number}
-                    onChange={e => setData('call_forward_number', e.target.value)}
-                    placeholder="e.g. 1002 or +1234567890"
-                  />
-                </div>
-              )}
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={data.enabled}
-                  onChange={e => setData('enabled', e.target.checked)}
-                />
-                <span className="text-sm text-nx-secondary">Extension Active</span>
-              </label>
-            </div>
-          </div>
-
-          {!isEdit && (
-            <div className="nx-card p-4 border-green-500/20 bg-green-500/5">
-              <p className="text-xs text-green-400">
-                A random SIP password and voicemail PIN will be generated automatically.
+              <p className="text-sm text-nx-secondary">
+                {t('extensions.direct_pickup_hint', { code: `*3${extension.number}` })}
               </p>
+              {errors.direct_pickup_enabled && <p role="alert" className="text-sm text-red-400">{errors.direct_pickup_enabled}</p>}
             </div>
           )}
 
-          <div className="flex items-center gap-3">
-            <button type="submit" disabled={processing} className="nx-btn-primary">
-              {processing ? <span className="nx-spinner" /> : <Save className="w-4 h-4" />}
-              {isEdit ? 'Update Extension' : 'Create Extension'}
-            </button>
-            <Link href="/pbx/extensions" className="nx-btn-secondary">Cancel</Link>
-          </div>
+          {(!extension || extension.enabled) && (
+            <label className="nx-label">
+              {t('extensions.new_password')}
+              <input type="password" className="nx-input" value={data.sip_password}
+                autoComplete="new-password" minLength={8} maxLength={128} required={!extension}
+                onChange={event => setData('sip_password', event.target.value)} />
+            </label>
+          )}
+          {errors.sip_password && <p role="alert" className="text-sm text-red-400">{errors.sip_password}</p>}
+
+          <button type="submit" disabled={processing} className="nx-btn-primary">
+            <Save className="h-4 w-4" />
+            {t('extensions.save')}
+          </button>
         </form>
+        {extension && <ExtensionLifecycle key={String(extension.enabled)} extension={extension} />}
+        {extension && routingSupported && <ExtensionRouting extension={extension} />}
       </div>
     </AppLayout>
   );
-};
-
-export default ExtensionForm;
+}

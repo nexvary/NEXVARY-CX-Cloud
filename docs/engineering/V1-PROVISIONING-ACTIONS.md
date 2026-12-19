@@ -1,0 +1,14 @@
+# V1 provisioning and consultation action evidence
+
+| Action | Allowed actor | Ownership and denial checks | Authorized effect |
+| --- | --- | --- | --- |
+| Edit device provisioning | Administrator in the owning organization. Mobile also requires the provisioning management grant. | Web and Mobile API reject members, unrelated mobile grants and foreign administrators. PostgreSQL rows stay unchanged. | Saves the requested enabled state. |
+| Remove device provisioning | Same role and grant as edit. | The same negative cases preserve the record. | Deletes the record. The web client reloads the list and clears any displayed provisioning link for it. |
+| Rotate the provisioning token | Same role and grant as edit. | The same negative cases preserve the stored hash. | Replaces the hash and returns the one-time link. |
+| Edit, remove, enable, forward, toggle DND or read registration for an extension | Owning organization administrator. Mobile exposes enablement and forwarding and requires a management grant. | Web rejects members and foreign administrators. Mobile invalidates the privileged grant for the unqualified role and rejects unrelated scopes and foreign administrators. Both the PostgreSQL row and generated XML are unchanged on denial. | The existing lifecycle tests exercise saved changes, generated routes and switch reload or registration revocation. |
+| Assign queue agents and change availability | Administrator in the owning organization. Availability is a web action for an assigned, eligible member. | Role, foreign administrator, foreign agent and unassigned member denials preserve membership. | Existing PostgreSQL tests record the membership and its configuration publication, and restore the previous status on failed publication. |
+| Start, check, cancel and complete a consultation | Initiating administrator. API and Mobile API also require their explicit call management grant. | Other administrators receive 404 on the existing consultation and cannot alter its state or open a switch session. | Web, API and Mobile API complete or cancel as the owner in the switch simulation. |
+
+The local PostgreSQL regression suite passed 544 tests and 6,098 assertions, including the new provisioning, extension, queue and consultation cases. Device provisioning actions did not call FreeSWITCH or the configuration writer. The bilingual Chromium fixture checks both provisioning dialogs at 390 and 1440 pixels, with keyboard activation, focus restoration on cancellation, a failed request and one successful retry. The Android qualification for these changes uses the Mobile API integration evidence separately from the device UI.
+
+CX07-003 remains Partial. Security QA continues with recording administration and the remaining settings actions. CX12-014 and CX12-017 remain Partial until the other V1 screens and destructive actions have equivalent coverage.

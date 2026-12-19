@@ -1,0 +1,61 @@
+{
+  "categories": [
+    {"id":"system-health","en":"System health","ar":"صحة النظام","baseline":true},
+    {"id":"tls-certificate","en":"Local HTTPS certificate","ar":"شهادة HTTPS المحلية","baseline":false},
+    {"id":"ssh-baseline","en":"SSH security","ar":"أمان SSH","baseline":true},
+    {"id":"privilege-review","en":"User and privilege review","ar":"مراجعة المستخدمين والصلاحيات","baseline":true},
+    {"id":"file-permissions","en":"File permissions","ar":"أذونات الملفات","baseline":true},
+    {"id":"runtime-baseline","en":"Process and runtime indicators","ar":"مؤشرات العمليات ووقت التشغيل","baseline":true},
+    {"id":"memory-indicators","en":"Memory mapping indicators","ar":"مؤشرات خرائط الذاكرة","baseline":false},
+    {"id":"persistence-baseline","en":"Persistence indicators","ar":"مؤشرات الاستمرارية","baseline":true},
+    {"id":"service-inventory","en":"Services and scheduled tasks","ar":"الخدمات والمهام المجدولة","baseline":true},
+    {"id":"network-baseline","en":"Local network posture","ar":"وضع الشبكة المحلية","baseline":true},
+    {"id":"firewall-posture","en":"Firewall configuration","ar":"إعدادات جدار الحماية","baseline":true},
+    {"id":"tls-posture","en":"TLS configuration","ar":"إعدادات TLS","baseline":true},
+    {"id":"software-integrity","en":"Software integrity and malware indicators","ar":"سلامة البرمجيات ومؤشرات البرامج الخبيثة","baseline":true}
+  ],
+  "presets": [
+    {"id":"quick","en":"Quick Security Scan","ar":"فحص أمني سريع","local":true},
+    {"id":"comprehensive","en":"Comprehensive Security Scan","ar":"فحص أمني شامل","local":false},
+    {"id":"ssh","en":"SSH Security Audit","ar":"تدقيق أمان SSH","local":true},
+    {"id":"runtime","en":"Runtime Security Scan","ar":"فحص أمان وقت التشغيل","local":true},
+    {"id":"network","en":"Network Security Scan","ar":"فحص أمان الشبكة المحلية","local":true},
+    {"id":"persistence","en":"Persistence Audit","ar":"تدقيق الاستمرارية","local":false},
+    {"id":"integrity","en":"File Integrity Scan","ar":"فحص سلامة الملفات","local":false},
+    {"id":"accounts","en":"Account Security Scan","ar":"فحص أمان الحسابات","local":true},
+    {"id":"web","en":"Web Server Security Scan","ar":"فحص أمان خادم الويب","local":false},
+    {"id":"memory","en":"Memory-related Threat Indicators","ar":"مؤشرات التهديد في الذاكرة","local":false},
+    {"id":"hardening","en":"System Hardening Audit","ar":"تدقيق تحصين النظام","local":false},
+    {"id":"custom","en":"Custom Scan","ar":"فحص مخصص","local":false}
+  ],
+  "commands": [
+    {
+      "id":"listening-sockets","en":"List local listeners","ar":"اعرض الخدمات المستمعة محليًا",
+      "command":"ss -lntu","systems":"Linux / Debian / Ubuntu","permission":"user","risk":"low","readOnly":true,
+      "purpose":{"en":"Read the local socket table without contacting a network target.","ar":"قراءة جدول المقابس المحلية دون الاتصال بأي وجهة على الشبكة."},
+      "result":{"en":"Local protocols, addresses and ports. Wildcard addresses merit a firewall review.","ar":"البروتوكولات والعناوين والمنافذ المحلية. تستحق العناوين العامة مراجعة جدار الحماية."},
+      "limits":{"en":"Shows the current network namespace. It cannot establish internet reachability.","ar":"يعرض نطاق الشبكة الحالي ولا يثبت إمكانية الوصول من الإنترنت."}
+    },
+    {
+      "id":"account-uid","en":"Count local UID-zero accounts","ar":"احسب الحسابات المحلية ذات المعرّف الصفري",
+      "command":"awk -F: '$3 == 0 { n++ } END { print n+0 }' /etc/passwd","systems":"Linux / Debian / Ubuntu","permission":"user","risk":"low","readOnly":true,
+      "purpose":{"en":"Count local account entries with UID zero without showing account names.","ar":"إحصاء الحسابات المحلية ذات المعرّف الصفري دون عرض أسمائها."},
+      "result":{"en":"Review a count greater than one against approved local account records.","ar":"راجع أي عدد يتجاوز حسابًا واحدًا بالرجوع إلى سجل الحسابات المحلية المعتمدة."},
+      "limits":{"en":"Does not verify directory-backed identities or sudo authorization.","ar":"لا يتحقق من هويات خدمات الدليل أو تفويض sudo."}
+    },
+    {
+      "id":"ssh-permissions","en":"Review authorized-key file permissions","ar":"راجع أذونات ملف مفاتيح SSH المصرح بها",
+      "command":"stat -c '%a' -- ~/.ssh/authorized_keys","systems":"GNU/Linux / Debian / Ubuntu","permission":"owner","risk":"low","readOnly":true,
+      "purpose":{"en":"Inspect the current account's file mode without reading key bytes.","ar":"فحص وضع أذونات ملف الحساب الحالي دون قراءة بيانات المفاتيح."},
+      "result":{"en":"The octal mode helps identify permissions that need owner review.","ar":"تساعد الأذونات بالنظام الثماني على تحديد ما يتطلب مراجعة المالك."},
+      "limits":{"en":"Absence does not prove there are no other SSH authorization sources.","ar":"غياب الملف لا يثبت عدم وجود مصادر تفويض أخرى لـ SSH."}
+    },
+    {
+      "id":"proc-uptime","en":"Review runtime uptime","ar":"راجع مدة تشغيل النظام",
+      "command":"uptime","systems":"Linux / Debian / Ubuntu","permission":"user","risk":"low","readOnly":true,
+      "purpose":{"en":"Check immediately visible uptime and load context.","ar":"مراجعة مدة التشغيل وسياق الحمل الظاهر."},
+      "result":{"en":"Unexpected restarts or sustained high load can inform follow-up review.","ar":"قد تستدعي عمليات إعادة التشغيل المفاجئة أو الأحمال المرتفعة مراجعة إضافية."},
+      "limits":{"en":"Normal load varies by workload. Uptime or load alone cannot establish an intrusion.","ar":"يتغير الحمل حسب العمل ولا تثبت مدته أو شدته وقوع اختراق."}
+    }
+  ]
+}

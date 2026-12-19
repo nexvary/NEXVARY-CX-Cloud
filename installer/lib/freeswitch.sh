@@ -16,7 +16,18 @@ set -euo pipefail
 
 readonly NX_FS_VERSION_MIN='1.10'
 readonly NX_FS_BUILD_VERSION='v1.10.11'
+readonly NX_FS_SOURCE_REVISION='f24064f7c9c2b939226712d3f498c17931386589'
+readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182115afd1840b6928005'
+readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
+readonly NX_FS_PGSQL_PATCH_SHA256='474118a53b38ead60139a78dff39b22c9dbbf6ab6ebf89679f660d9494a276c0'
+readonly NX_FS_PATCHED_PGSQL_SHA256='a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e'
+readonly NX_FS_MODULE_MANIFEST_SHA256='e1298d8fc62ee74618c5a786d7334c85bb7136ba4bbff72c6013d9e0d0b35bdc'
+readonly NX_FS_SPANDSP_REVISION='0d2e6ac65e0e8f53d652665a743015a88bf048d4'
+readonly NX_FS_SPANDSP_SHA256='151bd945874f5b0c2971b6431bd753e5bd83d7ff3c799776e359d949bfae1ea5'
+readonly NX_FS_SOFIA_REVISION='6dce59d35535e6dd3945c7b0f76dbf1ba884202d'
+readonly NX_FS_SOFIA_SHA256='0683c6a08750bd89780d8679c504b67b4c54de2e03beb62ae32c8c985562eeab'
 readonly NX_FS_INSTALL_PREFIX='/usr/local/freeswitch'
+readonly NX_FS_DEPENDENCY_PREFIX='/usr/local/freeswitch-dependencies'
 readonly NX_FS_ESL_PORT=8021
 
 # ── Entry point: Debian/Ubuntu ─────────────────────────────────────────────────
@@ -25,8 +36,13 @@ nx_install_freeswitch_debian() {
   nx_step "Installing FreeSWITCH"
 
   if nx_freeswitch_running; then
+    nx_upgrade_source_freeswitch_identity
     nx_ok "FreeSWITCH is already installed and running"
     return
+  fi
+
+  if [[ -e /etc/freeswitch/freeswitch.xml || -e "${NX_FS_INSTALL_PREFIX}/conf/freeswitch.xml" ]]; then
+    nx_fatal "An existing FreeSWITCH configuration was found. Start the existing service or use --skip-freeswitch and configure it explicitly."
   fi
 
   if [[ -n "${NX_SW_TOKEN:-}" ]]; then
@@ -87,34 +103,139 @@ _nx_install_freeswitch_signalwire_debian() {
     2>&1 | nx_log_passthrough
   nx_spinner_stop
 
-  nx_configure_freeswitch_esl
+  nx_prepare_managed_freeswitch /etc/freeswitch
+  nx_configure_freeswitch_esl /etc/freeswitch true
   systemctl enable freeswitch --now
   nx_ok "FreeSWITCH installed via SignalWire repository"
 }
 
 # ── Path 2: Source build (no token) ───────────────────────────────────────────
 
+nx_apply_freeswitch_patches() {
+  local source_dir="$1" installer_dir patch digest media_digest pgsql_digest
+  local pgsql=src/mod/databases/mod_pgsql/mod_pgsql.c
+  installer_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  patch="${installer_dir}/patches/local-audio-hold.patch"
+  if [[ ! -f "$patch" ]]; then
+    patch="${installer_dir}/../docker/freeswitch/patches/local-audio-hold.patch"
+  fi
+  if [[ ! -f "$patch" ]] || ! read -r digest _ < <(sha256sum "$patch") || [[ "$digest" != "$NX_FS_HOLD_PATCH_SHA256" ]]; then
+    nx_fatal "The pinned FreeSWITCH hold patch is missing or has an unexpected checksum."
+    return 1
+  fi
+  if [[ "$(git -C "$source_dir" rev-parse HEAD)" != "$NX_FS_SOURCE_REVISION" ]]; then
+    nx_fatal "The FreeSWITCH source checkout is outside the pinned hold patch revision."
+    return 1
+  fi
+
+  if git -C "$source_dir" diff --quiet HEAD -- src/switch_core_media.c; then
+    git -C "$source_dir" apply --unidiff-zero "$patch" || return 1
+  fi
+  local pgsql_patch="$installer_dir/patches/freeswitch-pgsql-chunked-rows.patch"
+  if [[ ! -f "$pgsql_patch" ]] || ! read -r pgsql_digest _ < <(sha256sum "$pgsql_patch") ||
+     [[ "$pgsql_digest" != "$NX_FS_PGSQL_PATCH_SHA256" ]]; then
+    nx_fatal "The pinned FreeSWITCH PostgreSQL patch is missing or has an unexpected checksum."
+    return 1
+  fi
+  if git -C "$source_dir" diff --quiet HEAD -- "$pgsql"; then
+    git -C "$source_dir" apply "$pgsql_patch" || return 1
+  fi
+  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != "$pgsql"$'\n'src/switch_core_media.c ]] ||
+     ! read -r media_digest _ < <(sha256sum "$source_dir/src/switch_core_media.c") ||
+     [[ "$media_digest" != "$NX_FS_PATCHED_MEDIA_SHA256" ]] ||
+     ! read -r pgsql_digest _ < <(sha256sum "$source_dir/$pgsql") ||
+     [[ "$pgsql_digest" != "$NX_FS_PATCHED_PGSQL_SHA256" ]]; then
+    nx_fatal "The FreeSWITCH checkout differs from the approved patched revision."
+    return 1
+  fi
+
+  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold and PostgreSQL patches"
+}
+
+nx_stage_freeswitch_module_manifest() {
+  local source_dir="$1" installer_dir manifest digest
+  installer_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  manifest="${installer_dir}/patches/freeswitch-modules.conf"
+  if [[ ! -f "$manifest" ]]; then
+    manifest="${installer_dir}/../docker/freeswitch/modules.conf"
+  fi
+  if [[ ! -f "$manifest" ]] || ! read -r digest _ < <(sha256sum "$manifest") ||
+     [[ "$digest" != "$NX_FS_MODULE_MANIFEST_SHA256" ]]; then
+    nx_fatal "The FreeSWITCH module manifest is missing or has an unexpected checksum."
+    return 1
+  fi
+  install -m 0644 "$manifest" "$source_dir/modules.conf"
+}
+
+# A separate prefix keeps the pinned libraries out of the distribution loader paths.
+nx_build_freeswitch_dependency() {
+  local package="$1" revision="$2" digest="$3" build_root="$4" prefix="$5" jobs="$6"
+  local archive="$build_root/$package.tgz" source="$build_root/$package"
+  local -a bootstrap=(./bootstrap.sh)
+  if [[ "$package" == sofia-sip ]]; then
+    bootstrap=(sh autogen.sh)
+  fi
+
+  if [[ ! -f "$archive" ]]; then
+    curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+      "https://codeload.github.com/freeswitch/$package/tar.gz/$revision" -o "$archive" || return 1
+  fi
+  printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict --quiet || return 1
+  mkdir "$source" || return 1
+  tar -xzf "$archive" -C "$source" --strip-components=1 || return 1
+  (
+    cd "$source" &&
+      "${bootstrap[@]}" &&
+      ./configure --prefix="$prefix" --disable-static &&
+      make -j"$jobs" &&
+      make install
+  )
+}
+
+nx_prepare_freeswitch_source_dependencies() (
+  local prefix="$1" jobs="$2" build_root
+  build_root="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$build_root"' EXIT
+  nx_build_freeswitch_dependency spandsp "$NX_FS_SPANDSP_REVISION" "$NX_FS_SPANDSP_SHA256" "$build_root" "$prefix" "$jobs" &&
+    nx_build_freeswitch_dependency sofia-sip "$NX_FS_SOFIA_REVISION" "$NX_FS_SOFIA_SHA256" "$build_root" "$prefix" "$jobs"
+)
+
+nx_remove_empty_freeswitch_build_artifacts() {
+  local source_dir="$1"
+  local vpx_dir="$source_dir/libs/libvpx"
+  # An interrupted compiler can leave an empty target that make sees as current.
+  # The parent make only rebuilds the archive and its consuming library when requested.
+  if [[ -d "$vpx_dir" && -n "$(find "$vpx_dir" -type f -name '*.o' -size 0 -print -quit)" ]]; then
+    rm -f -- "$vpx_dir/libvpx.a" "$source_dir/libfreeswitch.la"
+  fi
+  find "$source_dir" -type f \( -name '*.o' -o -name '*.lo' -o -name '*.a' \) -size 0 -delete
+}
+
 nx_install_freeswitch_from_source() {
   nx_step "Building FreeSWITCH ${NX_FS_BUILD_VERSION} from source"
 
-  # Build dependencies — Debian 12 (Bookworm) and 13 (Trixie)
-  # libncurses-dev replaces libncurses5-dev (renamed in Bookworm+)
-  # libpcre2-dev replaces libpcre3-dev (deprecated)
-  # libtool-bin provides libtoolize separately from libtool on Debian 12+
+  # The pinned FreeSWITCH version uses PCRE1. Debian 12 provides libpcre3-dev.
   nx_spinner_start "Installing FreeSWITCH build dependencies…"
-  DEBIAN_FRONTEND=noninteractive apt-get -y -q --no-install-recommends install \
-    build-essential pkg-config libtool-bin autoconf automake cmake git-core \
-    uuid-dev zlib1g-dev libjpeg-dev libsqlite3-dev libssl-dev libpcre2-dev \
+  DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -y -q --no-install-recommends install \
+    build-essential pkg-config libtool-bin autoconf automake cmake git curl ca-certificates gettext \
+    uuid-dev zlib1g-dev libjpeg-dev libsqlite3-dev libssl-dev libpcre3-dev libglib2.0-dev \
     libopus-dev libedit-dev libncurses-dev libyaml-dev libxml2-dev \
     libcurl4-openssl-dev libexpat1-dev libtiff-dev \
     libspeex-dev libspeexdsp-dev libsndfile1-dev libasound2-dev \
-    python3-dev liblua5.4-dev libpq-dev \
+    python3-dev liblua5.4-dev libpq-dev libvpx-dev libldns-dev nasm yasm \
     2>&1 | nx_log_passthrough
   nx_spinner_stop
 
+  local jobs=4
+  nx_step "Building pinned SpanDSP and Sofia-SIP libraries"
+  nx_prepare_freeswitch_source_dependencies "$NX_FS_DEPENDENCY_PREFIX" "$jobs" 2>&1 | nx_log_passthrough
+  local PKG_CONFIG_PATH="$NX_FS_DEPENDENCY_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  local LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-rpath,$NX_FS_DEPENDENCY_PREFIX/lib"
+  export PKG_CONFIG_PATH LDFLAGS
+
   # Dedicated system user (non-root, no login)
   if ! id freeswitch &>/dev/null; then
-    useradd --system --home-dir "${NX_FS_INSTALL_PREFIX}" \
+    useradd --system --user-group --home-dir "${NX_FS_INSTALL_PREFIX}" \
       --no-create-home --shell /usr/sbin/nologin \
       --comment 'FreeSWITCH softswitch' freeswitch
   fi
@@ -131,27 +252,46 @@ nx_install_freeswitch_from_source() {
     nx_info "FreeSWITCH source already present at ${src_dir}"
   fi
 
+  nx_apply_freeswitch_patches "$src_dir"
+  nx_stage_freeswitch_module_manifest "$src_dir"
+  nx_remove_empty_freeswitch_build_artifacts "$src_dir"
+
   pushd "${src_dir}" > /dev/null
 
   nx_spinner_start "Bootstrapping FreeSWITCH…"
+  touch src/mod/modules.inc
   ./bootstrap.sh -j 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   nx_spinner_start "Configuring FreeSWITCH…"
   ./configure \
-    --prefix="${NX_FS_INSTALL_PREFIX}" \
-    --enable-core-pgsql-support \
-    --disable-dependency-tracking \
+    --prefix="${NX_FS_INSTALL_PREFIX}" --disable-fhs \
+    --with-openssl --with-pgsql --without-sctp --enable-core-libedit-support --disable-static \
     2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   nx_spinner_start "Compiling FreeSWITCH (this takes ~15–25 minutes)…"
-  make -j"$(nproc)" 2>&1 | nx_log_passthrough
+  rm src/mod/modules.inc
+  make src/mod/modules.inc 2>&1 | nx_log_passthrough
+  test -s src/mod/modules.inc
+  if [[ "${NX_VERBOSE:-}" == '1' || -z "${INSTALLER_LOG:-}" ]]; then
+    make -j"$jobs"
+  elif ! make -j"$jobs" >> "$INSTALLER_LOG" 2>&1; then
+    nx_spinner_stop
+    nx_fatal "FreeSWITCH compilation failed. See $INSTALLER_LOG."
+  fi
   nx_spinner_stop
+  popd > /dev/null
 
+  nx_install_built_freeswitch "$src_dir"
+}
+
+nx_install_built_freeswitch() {
+  local source_dir="$1"
+  pushd "$source_dir" > /dev/null
   nx_spinner_start "Installing FreeSWITCH to ${NX_FS_INSTALL_PREFIX}…"
   make install 2>&1 | nx_log_passthrough
-  make cd-sounds-install cd-moh-install 2>&1 | nx_log_passthrough
+  make sounds-install moh-install 2>&1 | nx_log_passthrough
   nx_spinner_stop
 
   popd > /dev/null
@@ -163,8 +303,11 @@ nx_install_freeswitch_from_source() {
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/freeswitch" /usr/local/bin/freeswitch 2>/dev/null || true
   ln -sf "${NX_FS_INSTALL_PREFIX}/bin/fs_cli"     /usr/local/bin/fs_cli     2>/dev/null || true
 
+  nx_prepare_managed_freeswitch "${NX_FS_INSTALL_PREFIX}/conf"
+  sed -i 's|<!--<load module="mod_callcenter"/>-->|<load module="mod_callcenter"/>|' \
+    "${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/modules.conf.xml"
   _nx_write_freeswitch_systemd_unit
-  nx_configure_freeswitch_esl
+  nx_configure_freeswitch_esl "${NX_FS_INSTALL_PREFIX}/conf" true
 
   systemctl daemon-reload
   systemctl enable freeswitch --now
@@ -182,11 +325,13 @@ After=network.target postgresql.service redis-server.service
 Wants=network.target
 
 [Service]
-Type=forking
-PIDFile=${NX_FS_INSTALL_PREFIX}/run/freeswitch.pid
+Type=simple
+User=freeswitch
+Group=freeswitch
+SupplementaryGroups=nexvary-pbx
 ExecStartPre=+/bin/mkdir -p ${NX_FS_INSTALL_PREFIX}/run ${NX_FS_INSTALL_PREFIX}/log
 ExecStartPre=+/bin/chown -R freeswitch:freeswitch ${NX_FS_INSTALL_PREFIX}/run ${NX_FS_INSTALL_PREFIX}/log
-ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -u freeswitch -g daemon -nc -nonat -nf
+ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -nc -nonat -nf
 ExecReload=/bin/kill -HUP \$MAINPID
 ExecStop=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -stop
 Restart=on-failure
@@ -197,6 +342,33 @@ LimitNPROC=65535
 [Install]
 WantedBy=multi-user.target
 SERVICE
+}
+
+nx_upgrade_source_freeswitch_identity() {
+  local unit=/etc/systemd/system/freeswitch.service
+  local dropin="${unit}.d/90-nexvary-pbx-identity.conf" content
+  grep -Fxq "ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -u freeswitch -g freeswitch -nc -nonat -nf" "$unit" 2>/dev/null || return 0
+  grep -Fxq 'FREESWITCH_MANAGE_TENANT_XML=true' /etc/nexvary/freeswitch.conf 2>/dev/null || return 0
+
+  # Let systemd set the runtime identity. FreeSWITCH's own privilege drop clears
+  # supplementary groups and loses read access to the managed tenant directory.
+  content=$(cat <<SERVICE
+[Service]
+User=freeswitch
+Group=freeswitch
+SupplementaryGroups=nexvary-pbx
+ExecStart=
+ExecStart=${NX_FS_INSTALL_PREFIX}/bin/freeswitch -nc -nonat -nf
+SERVICE
+  )
+  if [[ -f "$dropin" && "$(<"$dropin")" == "$content" ]]; then return 0; fi
+
+  install -d -o root -g root -m 0755 "$(dirname -- "$dropin")"
+  printf '%s\n' "$content" > "$dropin"
+  chmod 0644 "$dropin"
+  systemctl daemon-reload
+  nx_info "Restarting the managed FreeSWITCH service with its PBX configuration group."
+  systemctl restart freeswitch
 }
 
 # ── CentOS Stream installation (token required) ───────────────────────────────
@@ -241,13 +413,85 @@ EOF
   nx_ok "FreeSWITCH installed"
 }
 
+# Called only for a FreeSWITCH installation created by this installer.
+nx_prepare_managed_sofia_profiles() {
+  local conf="$1" directory="$1/sip_profiles/nexvary"
+  local loader="$1/sip_profiles/90-nexvary-managed-profiles.xml" staged
+
+  [[ ! -L "$conf/sip_profiles" && ! -L "$directory" && ! -L "$loader" ]] ||
+    nx_fatal "Managed Sofia profile paths must not be symbolic links."
+  install -d -o root -g nexvary-pbx -m 2770 "$directory"
+  staged=$(mktemp "$conf/sip_profiles/.nexvary-sofia.XXXXXX")
+  printf '%s\n' '<include>' '  <X-PRE-PROCESS cmd="include" data="nexvary/*.xml"/>' '</include>' > "$staged"
+  if [[ -e "$loader" ]] && ! cmp -s "$loader" "$staged"; then
+    rm -f -- "$staged"
+    nx_fatal "An operator-defined Sofia profile loader already exists at $loader."
+  fi
+  chmod 0644 "$staged"
+  mv -fT -- "$staged" "$loader"
+}
+
+nx_prepare_managed_freeswitch() {
+  local conf="$1" profile="${1}/sip_profiles/internal.xml"
+  local dir demo_password
+  [[ -f "$profile" && ! -L "$profile" ]] || nx_fatal "The standalone internal SIP profile is missing."
+  if ! getent group nexvary-pbx >/dev/null; then
+    groupadd --system nexvary-pbx
+  fi
+  usermod -a -G nexvary-pbx freeswitch
+  usermod -a -G nexvary-pbx "$NX_APP_USER"
+
+  if [[ "$conf" == "$NX_FS_INSTALL_PREFIX/conf" ]]; then
+    nx_allow_pbx_group_traversal "$NX_FS_INSTALL_PREFIX"
+  fi
+  nx_allow_pbx_group_traversal "$conf" "$conf/sip_profiles"
+
+  while IFS= read -r dir; do
+    [[ ! -L "$conf/$dir" ]] || nx_fatal "Cannot use a symbolic link for a managed FreeSWITCH directory."
+    mkdir -p "$conf/$dir"
+    chgrp nexvary-pbx "$conf/$dir"
+    chmod 2770 "$conf/$dir"
+  done < <(nx_managed_pbx_directories)
+  nx_prepare_managed_sofia_profiles "$conf"
+  sed -i \
+    -e '/^[[:space:]]*<param name="force-register-domain"/d' \
+    -e '/^[[:space:]]*<param name="force-register-db-domain"/d' \
+    -e '/^[[:space:]]*<param name="force-subscription-domain"/d' \
+    -e 's/<param name="auth-calls"[^>]*>/<param name="auth-calls" value="true"\/>/' \
+    "$profile"
+  grep -Eq '^[[:space:]]*<param name="auth-calls" value="true"/>' "$profile" ||
+    nx_fatal "The standalone internal SIP profile must require authentication."
+
+  # The upstream sample users share this password. Replace the shipped value
+  # before the first listener starts so a fresh server accepts no known demo credentials.
+  if [[ -f "$conf/vars.xml" ]] && grep -Fq 'data="default_password=1234"' "$conf/vars.xml"; then
+    demo_password="$(openssl rand -hex 24)"
+    sed -i "s|data=\"default_password=1234\"|data=\"default_password=$demo_password\"|" "$conf/vars.xml"
+    chmod 0640 "$conf/vars.xml"
+    chgrp freeswitch "$conf/vars.xml"
+  fi
+
+  # A standalone LAN installation must start even when the public STUN service
+  # is unavailable. Preserve any addresses explicitly set by the operator.
+  if [[ -f "$conf/vars.xml" ]]; then
+    sed -i -E \
+      's|cmd="stun-set" data="(external_(rtp\|sip)_ip)=stun:stun\.freeswitch\.org"|cmd="set" data="\1=auto"|' \
+      "$conf/vars.xml"
+  fi
+}
+
 # ── Configure ESL (loopback, strong password, root-only secrets) ──────────────
 
 nx_configure_freeswitch_esl() {
   # Locate the ESL config — package install uses /etc/freeswitch/,
   # source build uses ${NX_FS_INSTALL_PREFIX}/conf/
   local esl_conf
-  if [[ -f '/etc/freeswitch/autoload_configs/event_socket.conf.xml' ]]; then
+  local fs_dir="${1:-}" manage_tenants="${2:-false}"
+  if [[ -n "$fs_dir" && -f "$fs_dir/autoload_configs/event_socket.conf.xml" ]]; then
+    esl_conf="$fs_dir/autoload_configs/event_socket.conf.xml"
+  elif [[ -n "$fs_dir" ]]; then
+    nx_fatal "The standalone Event Socket configuration is missing."
+  elif [[ -f '/etc/freeswitch/autoload_configs/event_socket.conf.xml' ]]; then
     esl_conf='/etc/freeswitch/autoload_configs/event_socket.conf.xml'
   elif [[ -f "${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/event_socket.conf.xml" ]]; then
     esl_conf="${NX_FS_INSTALL_PREFIX}/conf/autoload_configs/event_socket.conf.xml"
@@ -256,14 +500,17 @@ nx_configure_freeswitch_esl() {
     return 0
   fi
 
+  fs_dir="${fs_dir:-${esl_conf%/autoload_configs/event_socket.conf.xml}}"
   local esl_password
-  esl_password="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 40)"
+  esl_password="$(openssl rand -hex 24)"
 
   # Restrict to localhost and set generated password
   sed -i "s|<param name=\"listen-ip\" value=\"[^\"]*\"/>|<param name=\"listen-ip\" value=\"127.0.0.1\"/>|" \
     "$esl_conf" 2>/dev/null || true
   sed -i "s|<param name=\"password\" value=\"[^\"]*\"/>|<param name=\"password\" value=\"${esl_password}\"/>|" \
     "$esl_conf" 2>/dev/null || true
+  chgrp freeswitch "$esl_conf"
+  chmod 0640 "$esl_conf"
 
   # Write a root-only secrets file that app.sh reads into .env
   local secrets_dir='/etc/nexvary'
@@ -275,6 +522,8 @@ nx_configure_freeswitch_esl() {
 # NEXVARY CX Cloud — FreeSWITCH configuration
 # Generated by installer on $(date -Iseconds)
 FREESWITCH_HOST=127.0.0.1
+FREESWITCH_CONF_DIR=${fs_dir}
+FREESWITCH_MANAGE_TENANT_XML=${manage_tenants}
 FREESWITCH_ESL_PORT=${NX_FS_ESL_PORT}
 FREESWITCH_ESL_PASSWORD=${esl_password}
 EOF
@@ -377,3 +626,82 @@ nx_verify_freeswitch() {
     nx_fatal "mod_event_socket is not loaded (got: ${esl_ok}). ESL integration unavailable. Check: journalctl -xe -u freeswitch"
   fi
 }
+
+# Activate CDR on the managed, credential-free source installation. The module
+# writes delivery failures to the protected spool when Laravel is unavailable.
+nx_prepare_native_cdr() (
+  umask 077
+  local private_config=/etc/nexvary/freeswitch.conf
+  local conf_dir="${NX_FS_INSTALL_PREFIX}/conf/autoload_configs"
+  [[ -f "$private_config" && -f "${NX_FS_INSTALL_PREFIX}/mod/mod_xml_cdr.so" ]] || return 0
+  # shellcheck source=/dev/null
+  source "$private_config"
+  [[ "${FREESWITCH_MANAGE_TENANT_XML:-}" == true &&
+     "${FREESWITCH_CONF_DIR:-}" == "${NX_FS_INSTALL_PREFIX}/conf" ]] || return 0
+
+  local staged password_file spool_dir target modules response options=()
+  staged=$(mktemp -d)
+  trap 'rm -rf -- "$staged"' EXIT
+  chown "$NX_APP_USER:$NX_APP_USER" "$staged"
+  spool_dir="${NX_FS_INSTALL_PREFIX}/log/cdr-failed"
+  install -d -o freeswitch -g freeswitch -m 0700 "$spool_dir"
+  target="$conf_dir/xml_cdr.conf.xml"
+  modules="$conf_dir/modules.conf.xml"
+  [[ ! -L "$conf_dir" && ! -L "$target" && ! -L "$modules" ]] ||
+    nx_fatal "Managed CDR configuration must not use symbolic links."
+
+  case "${NX_HTTPS:-}" in
+    self|selfsigned) options+=(--ca-file="/etc/ssl/nexvary/${NX_DOMAIN}/fullchain.pem") ;;
+  esac
+  nx_ensure_cdr_secret
+  runuser -u "$NX_APP_USER" -- env FREESWITCH_CONF_DIR="$staged" APP_CONFIG_CACHE="$staged/config.php" \
+    php "${NX_APP_DIR}/artisan" nexvary:pbx:write-cdr-config --error-directory="$spool_dir" "${options[@]}" \
+    >/dev/null 2>&1 || nx_fatal "Could not generate protected FreeSWITCH CDR configuration."
+
+  # Point fs_cli at a mode-0600 profile so the password stays out of arguments.
+  password_file=$(mktemp -d "$conf_dir/.nexvary-cdr.XXXXXX")
+  trap 'rm -rf -- "$staged" "$password_file"' EXIT
+  printf '[default]\nhost => 127.0.0.1\nport => %s\npassword => %s\n' \
+    "$NX_FS_ESL_PORT" "$FREESWITCH_ESL_PASSWORD" > "$password_file/.fs_cli_conf"
+  local cli=(env "HOME=$password_file" fs_cli)
+  local loaded
+  loaded=$("${cli[@]}" -x 'module_exists mod_xml_cdr')
+  [[ "$loaded" == true || "$loaded" == false ]] ||
+    nx_fatal "FreeSWITCH did not report the CDR module state."
+  if cmp -s "$staged/autoload_configs/xml_cdr.conf.xml" "$target" &&
+      [[ "$loaded" == true ]] && grep -Eq '^[[:space:]]*<load module="mod_xml_cdr"/>' "$modules"; then
+    nx_ok "Authenticated HTTPS CDR delivery is configured"
+    return 0
+  fi
+
+  if [[ "$loaded" == true ]] && ! grep -Fq 'NEXVARY managed CDR delivery' "$target"; then
+    nx_fatal "An unmanaged FreeSWITCH CDR destination is already active."
+  fi
+  cp -p "$target" "$password_file/previous-cdr.xml"
+  cp -p "$modules" "$password_file/previous-modules.xml"
+  local new_config
+  new_config=$(mktemp "$conf_dir/.cdr-config.XXXXXX")
+  install -o root -g freeswitch -m 0640 "$staged/autoload_configs/xml_cdr.conf.xml" "$new_config"
+  mv -fT "$new_config" "$target"
+  sed -i -E 's|<!--[[:space:]]*<load module="mod_xml_cdr"/>[[:space:]]*-->|<load module="mod_xml_cdr"/>|' "$modules"
+  local action=load
+  [[ "$loaded" != true ]] || action=reload
+  response=$("${cli[@]}" -x 'reloadxml') || response=''
+  if [[ "$response" == +OK* ]]; then
+    response=$("${cli[@]}" -x "$action mod_xml_cdr") || response=''
+  fi
+  if ! grep -Eq '^[[:space:]]*<load module="mod_xml_cdr"/>' "$modules" ||
+      [[ "$response" != +OK* || "$response" == *-ERR* ]] ||
+      [[ "$("${cli[@]}" -x 'module_exists mod_xml_cdr')" != true ]]; then
+    mv -f "$password_file/previous-cdr.xml" "$target"
+    mv -f "$password_file/previous-modules.xml" "$modules"
+    "${cli[@]}" -x 'reloadxml' >/dev/null 2>&1 || true
+    if [[ "$loaded" == true ]]; then
+      "${cli[@]}" -x 'reload mod_xml_cdr' >/dev/null 2>&1 || true
+    elif [[ "$("${cli[@]}" -x 'module_exists mod_xml_cdr')" == true ]]; then
+      "${cli[@]}" -x 'unload mod_xml_cdr' >/dev/null 2>&1 || true
+    fi
+    nx_fatal "FreeSWITCH did not activate authenticated HTTPS CDR delivery."
+  fi
+  nx_ok "Authenticated HTTPS CDR delivery is configured"
+)

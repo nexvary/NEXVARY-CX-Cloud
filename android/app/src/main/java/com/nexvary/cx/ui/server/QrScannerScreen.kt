@@ -41,6 +41,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.nexvary.cx.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -276,15 +278,9 @@ private fun BoxScope.ScannerOverlay(
         ) {
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "وجّه الكاميرا نحو رمز QR في لوحة التحكم",
+                text = stringResource(R.string.server_ui_scan_instruction),
                 color = Color.White,
                 fontSize = 14.sp,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Direct the camera at the QR code in the web console",
-                color = NxSilver.copy(alpha = 0.6f),
-                fontSize = 12.sp,
             )
             Spacer(Modifier.height(28.dp))
             OutlinedButton(
@@ -293,7 +289,7 @@ private fun BoxScope.ScannerOverlay(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = NxSilver),
                 border = androidx.compose.foundation.BorderStroke(1.dp, NxSilver.copy(alpha = 0.35f)),
             ) {
-                Text("لصق يدوياً  /  Paste manually", color = NxSilver, fontSize = 14.sp)
+                Text(stringResource(R.string.server_ui_paste_manually), color = NxSilver, fontSize = 14.sp)
             }
         }
     }
@@ -306,7 +302,7 @@ private fun BoxScope.ScannerOverlay(
             .statusBarsPadding()
             .padding(8.dp),
     ) {
-        Icon(Icons.Default.Close, contentDescription = "إلغاء / Cancel", tint = Color.White)
+        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.server_ui_cancel), tint = Color.White)
     }
 }
 
@@ -322,16 +318,10 @@ private fun CameraPermissionDenied(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("لا يمكن الوصول إلى الكاميرا", color = NxSilver, fontSize = 16.sp)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Camera access is unavailable",
-            color = NxSilver.copy(alpha = 0.5f),
-            fontSize = 13.sp,
-        )
+        Text(stringResource(R.string.server_ui_camera_unavailable), color = NxSilver, fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         Text(
-            "فعّل الإذن من إعدادات التطبيق — Enable permission in app settings",
+            stringResource(R.string.server_ui_camera_permission),
             color = NxSilver.copy(alpha = 0.5f),
             fontSize = 12.sp,
         )
@@ -341,7 +331,7 @@ private fun CameraPermissionDenied(
             colors = ButtonDefaults.buttonColors(containerColor = NxBlue),
             shape = RoundedCornerShape(12.dp),
         ) {
-            Text("لصق يدوياً  /  Paste manually")
+            Text(stringResource(R.string.server_ui_paste_manually))
         }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
@@ -349,7 +339,7 @@ private fun CameraPermissionDenied(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = NxSilver),
         ) {
-            Text("إلغاء  /  Cancel")
+            Text(stringResource(R.string.server_ui_cancel))
         }
     }
 }

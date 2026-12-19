@@ -1,0 +1,92 @@
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import AppLayout from '@/layouts/AppLayout';
+import { FaxPagination, type FaxPage } from './Index';
+
+type Extension = { id: string; number: string; description?: string };
+type Job = {
+  id: string;
+  pages: number;
+  state: 'queued' | 'dispatching' | 'submitted' | 'delivered' | 'failed' | 'uncertain';
+  created_at: string;
+  finished_at: string | null;
+};
+
+export default function FaxOutbox({ jobs, extensions, available }: {
+  jobs: FaxPage<Job>;
+  extensions: Extension[];
+  available: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const upload = useRef<HTMLInputElement>(null);
+  const [retrying, setRetrying] = useState<string>();
+  const { data, errors, setData, post, processing, reset } = useForm<{extension_id: string; document: File | null}>({
+    extension_id: '', document: null,
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    post('/pbx/fax/outbox', { preserveScroll: true, onSuccess: () => {
+      reset();
+      if (upload.current) upload.current.value = '';
+    } });
+  }
+
+  function retry(job: Job) {
+    if (retrying) return;
+    setRetrying(job.id);
+    router.post(`/pbx/fax/outbox/${job.id}/retry`, {}, {
+      preserveScroll: true, onFinish: () => setRetrying(undefined),
+    });
+  }
+
+  return (
+    <AppLayout title={t('fax.outbox')}>
+      <Head title={t('fax.outbox')} />
+      <header className="nx-page-header flex flex-wrap items-center justify-between gap-3">
+        <h1 className="nx-page-title">{t('fax.outbox')}</h1>
+        <Link href="/pbx/fax" className="nx-btn-secondary">{t('fax.title')}</Link>
+      </header>
+      <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        {available ? <form className="nx-card space-y-3 p-4" onSubmit={submit}>
+          <div>
+            <label htmlFor="fax-destination" className="block">{t('fax.local_extension')}</label>
+            <select id="fax-destination" className="nx-input" value={data.extension_id} required
+              onChange={event => setData('extension_id', event.target.value)}>
+              <option value="">{t('fax.choose_extension')}</option>
+              {extensions.map(extension => <option key={extension.id} value={extension.id}>
+                {extension.number}{extension.description ? ` · ${extension.description}` : ''}
+              </option>)}
+            </select>
+            {errors.extension_id && <p role="alert">{errors.extension_id}</p>}
+          </div>
+          <div>
+            <label htmlFor="fax-document" className="block">{t('fax.pdf_document')}</label>
+            <input ref={upload} id="fax-document" className="nx-input" type="file" accept="application/pdf,.pdf" required
+              aria-describedby="fax-pdf-size" onChange={event => setData('document', event.target.files?.[0] ?? null)} />
+            <p id="fax-pdf-size" className="text-sm text-nx-secondary">{t('fax.pdf_limits')}</p>
+            {errors.document && <p role="alert">{errors.document}</p>}
+          </div>
+          <button type="submit" className="nx-btn-primary" disabled={processing || extensions.length === 0}>{t('fax.queue')}</button>
+        </form> : <p role="status" className="nx-card p-4">{t('fax.outbox_unavailable')}</p>}
+        {jobs.data.length === 0 && <p className="nx-card p-4">{t('fax.no_jobs')}</p>}
+        <ul className="space-y-3">
+          {jobs.data.map(job => <li key={job.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <p className="font-semibold">{t(`fax.status_${job.state}`)}</p>
+              <p className="text-sm text-nx-secondary">
+                <time dateTime={job.finished_at ?? job.created_at}>{date.format(new Date(job.finished_at ?? job.created_at))}</time>
+                <span> · {t('fax.page_count', {count: job.pages})}</span>
+              </p>
+            </div>
+            {available && job.state === 'failed' && <button type="button" className="nx-btn-secondary" disabled={Boolean(retrying)}
+              onClick={() => retry(job)}>{t('fax.retry')}</button>}
+          </li>)}
+        </ul>
+        <FaxPagination page={jobs} />
+      </div>
+    </AppLayout>
+  );
+}

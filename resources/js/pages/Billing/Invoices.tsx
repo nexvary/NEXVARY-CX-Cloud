@@ -1,23 +1,76 @@
-import React from 'react';
-import { Head } from '@inertiajs/react';
-import { FileText } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
-const Invoices: React.FC = () => (
-  <AppLayout title="Invoices">
-    <Head title="Invoices" />
-    <div className="nx-page-header">
-      <h1 className="nx-page-title">Invoices</h1>
-      <p className="nx-page-subtitle">Billing history and downloadable invoices</p>
-    </div>
-    <div className="p-6 nx-animate-in">
-      <div className="nx-card p-16 text-center">
-        <FileText className="w-12 h-12 mx-auto mb-4 opacity-20" />
-        <p className="text-nx-muted text-sm">No invoices generated yet.</p>
-        <p className="text-xs text-nx-muted mt-2">Invoices are generated automatically at the end of each billing cycle.</p>
-      </div>
-    </div>
-  </AppLayout>
-);
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  account: { name: string } | null;
+  currency: string;
+  total: string;
+  status: string;
+  period_from: string;
+  period_to: string;
+}
 
-export default Invoices;
+interface Props {
+  invoices: { data: Invoice[]; prev_page_url: string | null; next_page_url: string | null };
+  accounts: { id: string; name: string; currency: string }[];
+}
+
+export default function Invoices({ invoices, accounts }: Props) {
+  const { t } = useTranslation();
+  const draft = useForm({ account_id: '', period_from: '', period_to: '' });
+
+  return (
+    <AppLayout title={t('billing_accounts.invoices')}>
+      <Head title={t('billing_accounts.invoices')} />
+      <header className="nx-page-header"><h1 className="nx-page-title">{t('billing_accounts.invoices')}</h1></header>
+      <div className="space-y-4 p-6">
+        {accounts.length > 0 && (
+          <form className="nx-card flex max-w-3xl flex-wrap items-end gap-4 p-6" onSubmit={event => {
+            event.preventDefault();
+            draft.post('/billing/invoices');
+          }}>
+            <label className="grid gap-1">
+              {t('billing_accounts.name')}
+              <select className="nx-input" required value={draft.data.account_id}
+                onChange={event => draft.setData('account_id', event.target.value)}>
+                <option value="">{t('billing_accounts.choose_account')}</option>
+                {accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>)}
+              </select>
+              {draft.errors.account_id && <span role="alert" className="nx-error">{draft.errors.account_id}</span>}
+            </label>
+            {(['period_from', 'period_to'] as const).map(key => (
+              <label className="grid gap-1" key={key}>
+                {t('billing_accounts.' + key)}
+                <input type="date" dir="ltr" className="nx-input" required value={draft.data[key]}
+                  onChange={event => draft.setData(key, event.target.value)} />
+                {draft.errors[key] && <span role="alert" className="nx-error">{draft.errors[key]}</span>}
+              </label>
+            ))}
+            <button type="submit" className="nx-btn-primary" disabled={draft.processing}>{t('billing_accounts.create_draft')}</button>
+          </form>
+        )}
+        <section className="nx-card max-w-3xl space-y-3 p-6">
+          {invoices.data.length === 0 && <p>{t('billing_accounts.no_invoices')}</p>}
+          <ul className="space-y-3">
+            {invoices.data.map(invoice => (
+              <li className="flex flex-wrap items-center justify-between gap-2" key={invoice.id}>
+                <div>
+                  <Link className="font-medium underline" href={`/billing/invoices/${invoice.id}`}>{invoice.account?.name ?? invoice.invoice_number}</Link>
+                  <p dir="ltr" className="text-sm text-nx-secondary">{invoice.period_from} – {invoice.period_to}</p>
+                </div>
+                <span dir="ltr">{invoice.total} {invoice.currency}</span>
+              </li>
+            ))}
+          </ul>
+          {(invoices.prev_page_url || invoices.next_page_url) && <div className="flex gap-3">
+            {invoices.prev_page_url && <Link href={invoices.prev_page_url}>{t('billing_accounts.previous')}</Link>}
+            {invoices.next_page_url && <Link href={invoices.next_page_url}>{t('billing_accounts.next')}</Link>}
+          </div>}
+        </section>
+      </div>
+    </AppLayout>
+  );
+}

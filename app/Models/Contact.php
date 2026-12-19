@@ -24,6 +24,16 @@ class Contact extends Model
         ];
     }
 
+    public static function uniqueIdForPhone(string $tenantId, ?string $phone): ?string
+    {
+        if ($phone === null || !preg_match('/^\+?[0-9]{2,20}$/D', $phone)) {
+            return null;
+        }
+        $matches = self::forTenant($tenantId)->where('enabled', true)->where('phone', $phone)->limit(2)->pluck('id');
+
+        return $matches->count() === 1 ? $matches->sole() : null;
+    }
+
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);

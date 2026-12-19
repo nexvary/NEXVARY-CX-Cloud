@@ -112,19 +112,19 @@ class SipProviderPresets
         return [
             'key'        => 'twilio',
             'label'      => 'Twilio Elastic SIP Trunking',
-            'version'    => static::VERSION,
-            'docs_url'   => 'https://www.twilio.com/docs/sip-trunking',
+            'version'    => '2026-12',
+            'docs_url'   => 'https://www.twilio.com/docs/sip-trunking#secure-trunking',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
-                    'sip_port'          => 5060,
+                    'sip_port'          => 5061,
                     'transport'         => 'tls',
                     'register'          => false,
                     'caller_id_in_from' => true,
                     'auth_mode'         => 'credential',
                 ],
                 'ip_acl' => [
-                    'sip_port'          => 5060,
+                    'sip_port'          => 5061,
                     'transport'         => 'tls',
                     'register'          => false,
                     'caller_id_in_from' => true,
@@ -186,7 +186,7 @@ class SipProviderPresets
             'key'        => 'plivo',
             'label'      => 'Plivo',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.plivo.com/docs/voice/concepts/sip-trunking/',
+            'docs_url'   => 'https://docs.plivo.com/docs/sip-trunking',
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -327,7 +327,7 @@ class SipProviderPresets
             'key'        => 'voip_ms',
             'label'      => 'VoIP.ms',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://wiki.voip.ms/article/IP_PBX_Integration',
+            'docs_url'   => 'https://wiki.voip.ms/article/Welcome',
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -360,7 +360,7 @@ class SipProviderPresets
             'key'        => 'zadarma',
             'label'      => 'Zadarma',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://zadarma.com/en/support/faq/voip-connection/',
+            'docs_url'   => 'https://zadarma.com/en/support/instructions/',
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -391,7 +391,7 @@ class SipProviderPresets
             'key'        => 'didww',
             'label'      => 'DIDWW',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://support.didww.com/documentation/sip-trunks',
+            'docs_url'   => 'https://doc.didww.com/',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -463,7 +463,7 @@ class SipProviderPresets
             'key'        => 'anveo',
             'label'      => 'Anveo',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.anveo.com/self-service/how-to-connect-your-sip-pbx',
+            'docs_url'   => 'https://www.anveo.com/enter.asp',
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -496,7 +496,7 @@ class SipProviderPresets
             'key'        => 'bulkvs',
             'label'      => 'BulkVS',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://portal.bulkvs.com/api/v1.0#tag/Trunks',
+            'docs_url'   => 'https://www.bulkvs.com/',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -536,7 +536,7 @@ class SipProviderPresets
             'key'        => 'skyetel',
             'label'      => 'Skyetel',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://support.skyetel.com/hc/en-us/articles/360043501973',
+            'docs_url'   => 'https://support.skyetel.com/hc/en-us',
             'auth_modes' => ['ip_acl'],
             'defaults'   => [
                 'ip_acl' => [
@@ -569,7 +569,7 @@ class SipProviderPresets
             'key'        => 'sip_us',
             'label'      => 'SIP.US',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.sip.us/knowledge-base/asterisk-and-open-source/',
+            'docs_url'   => 'https://support.sip.us/hc/en-us',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -610,7 +610,7 @@ class SipProviderPresets
             'key'        => 'siptrunk',
             'label'      => 'SIPTRUNK',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://siptrunk.com/kb',
+            'docs_url'   => 'https://support.siptrunk.com/hc/en-us',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -649,7 +649,7 @@ class SipProviderPresets
             'key'        => 'voip_innovations',
             'label'      => 'VoIP Innovations',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://backoffice.voipinnovations.com/docs',
+            'docs_url'   => 'https://carrierservices.sangoma.com/',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -688,7 +688,7 @@ class SipProviderPresets
             'key'        => 'commio',
             'label'      => 'Commio',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://commio.com/sip-trunking/',
+            'docs_url'   => 'https://support.commio.com/hc/en-us',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -727,7 +727,7 @@ class SipProviderPresets
             'key'        => 'voip_unlimited',
             'label'      => 'VoIP Unlimited',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.voipunlimited.co.uk/support',
+            'docs_url'   => 'https://www.voip-unlimited.net/',
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -798,7 +798,7 @@ class SipProviderPresets
             'key'        => 'sipgate',
             'label'      => 'Sipgate',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.sipgate.co.uk/rest-api-docs',
+            'docs_url'   => 'https://docs.sipgate.io/',
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -831,7 +831,7 @@ class SipProviderPresets
             'key'        => 'localphone',
             'label'      => 'Localphone',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.localphone.com/sip',
+            'docs_url'   => null,
             'auth_modes' => ['credential'],
             'defaults'   => [
                 'credential' => [
@@ -905,7 +905,7 @@ class SipProviderPresets
             'key'        => 'tata_communications',
             'label'      => 'Tata Communications',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://www.tatacommunications.com/solutions/network/voip-services/',
+            'docs_url'   => 'https://www.tatacommunications.com/solutions',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [
@@ -945,7 +945,7 @@ class SipProviderPresets
             'key'        => 'sinch',
             'label'      => 'Sinch',
             'version'    => static::VERSION,
-            'docs_url'   => 'https://developers.sinch.com/docs/voice/getting-started/sip-trunking/',
+            'docs_url'   => 'https://developers.sinch.com/docs/voice',
             'auth_modes' => ['credential', 'ip_acl'],
             'defaults'   => [
                 'credential' => [

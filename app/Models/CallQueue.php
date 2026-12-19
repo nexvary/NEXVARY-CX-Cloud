@@ -12,9 +12,16 @@ class CallQueue extends Model
 {
     use HasFactory, HasUuids, BelongsToTenant;
 
+    public const MANAGED_STRATEGY = 'managed-longest-idle';
+
+    public function usesManagedAgents(): bool
+    {
+        return $this->strategy === self::MANAGED_STRATEGY;
+    }
+
     protected $fillable = [
-        'tenant_id', 'name', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
-        'announce_holdtime', 'enabled',
+        'tenant_id', 'name', 'extension', 'strategy', 'moh_sound', 'timeout', 'max_waiters',
+        'announce_holdtime', 'enabled', 'overflow_extension', 'minimum_agent_skill',
     ];
 
     protected function casts(): array
@@ -24,13 +31,14 @@ class CallQueue extends Model
             'announce_holdtime'=> 'boolean',
             'timeout'          => 'integer',
             'max_waiters'      => 'integer',
+            'minimum_agent_skill' => 'integer',
         ];
     }
 
     public function agents(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'queue_agents')
-                    ->withPivot('status', 'penalty')
-                    ->withTimestamps();
+        return $this->belongsToMany(CallAgent::class, 'call_queue_memberships', 'call_queue_id', 'call_agent_id')
+            ->withPivot('tenant_id', 'status', 'priority')
+            ->withTimestamps();
     }
 }

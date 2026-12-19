@@ -50,3 +50,9 @@ it('connection fee is added to call cost', function () {
     $result = callPrivate($engine, 'computeAmount', [60, '0.010000', '0.005000']);
     expect($result)->toBe('0.015000');
 });
+
+it('rounds a half micro-unit using decimal arithmetic', function () {
+    expect(callPrivate(makeEngine(), 'computeAmount', [1, '0.000030', '0.000000']))->toBe('0.000001')
+        ->and(callPrivate(makeEngine(), 'computeAmount', [1, '0.000029', '0.000000']))->toBe('0.000000')
+        ->and((new CurrencyService)->format('9007199254740993.000005'))->toBe('9007199254740993.000005');
+});

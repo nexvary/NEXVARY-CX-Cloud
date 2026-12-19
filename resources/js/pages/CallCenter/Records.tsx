@@ -1,6 +1,8 @@
-import React from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
-import { Phone, Search, Filter, Download, ArrowUpRight, ArrowDownLeft, MinusCircle } from 'lucide-react';
+import { Head, useForm } from '@inertiajs/react';
+import { ArrowDownLeft, ArrowUpRight, Filter, MinusCircle, Phone } from 'lucide-react';
+import { Download, Search } from '@/components/icons/ProductIcon';
+import { type FormEvent, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
 interface CallRecord {
@@ -16,192 +18,123 @@ interface CallRecord {
 }
 
 interface Props {
-  records: {
-    data: CallRecord[];
-    current_page: number;
-    last_page: number;
-    total: number;
-    per_page: number;
-  };
-  filters: {
-    search?: string;
-    date_from?: string;
-    date_to?: string;
-  };
+  records: { data: CallRecord[]; current_page: number; last_page: number; total: number; per_page: number };
+  filters: { search?: string; date_from?: string; date_to?: string };
 }
 
-const directionIcon = (dir: string) => {
-  if (dir === 'inbound') return <ArrowDownLeft className="w-3.5 h-3.5 text-green-400" />;
-  if (dir === 'outbound') return <ArrowUpRight className="w-3.5 h-3.5 text-blue-400" />;
-  return <MinusCircle className="w-3.5 h-3.5 text-nx-muted" />;
-};
+const directions = { inbound: ArrowDownLeft, outbound: ArrowUpRight, internal: MinusCircle };
 
-const fmtDuration = (s: number) => {
-  if (!s) return '—';
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return h > 0
-    ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
-    : `${m}:${String(sec).padStart(2, '0')}`;
-};
+function duration(seconds: number) {
+  if (!seconds) return '—';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = String(seconds % 60).padStart(2, '0');
+  return hours ? [hours, String(minutes).padStart(2, '0'), remainder].join(':') : [minutes, remainder].join(':');
+}
 
-const hangupBadge = (cause: string, answered: string | null) => {
-  if (cause === 'NORMAL_CLEARING' && answered) {
-    return <span className="nx-badge nx-badge-green">Answered</span>;
+export default function Records({ records, filters }: Props) {
+  const { t, i18n } = useTranslation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const form = useForm({ search: filters.search ?? '', date_from: filters.date_from ?? '', date_to: filters.date_to ?? '' });
+  const number = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
+  const exportQuery = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+
+  function load(page: number) {
+    form.transform(data => ({ ...data, page }));
+    form.get('/call-center/records', {
+      preserveState: true,
+      preserveScroll: true,
+      onSuccess: () => requestAnimationFrame(() => heading.current?.focus()),
+    });
   }
-  if (!answered) {
-    return <span className="nx-badge nx-badge-red">Missed</span>;
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    load(1);
   }
-  return <span className="nx-badge nx-badge-yellow">{cause}</span>;
-};
-
-const CDRPage: React.FC<Props> = ({ records, filters }) => {
-  const { data, setData } = useForm({
-    search:    filters.search ?? '',
-    date_from: filters.date_from ?? '',
-    date_to:   filters.date_to ?? '',
-  });
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    router.get('/call-center/records', data as Record<string, string>, { preserveState: true });
-  };
 
   return (
-    <AppLayout title="Call Records (CDR)">
-      <Head title="Call Records" />
-
-      <div className="nx-page-header flex items-center justify-between">
-        <div>
-          <h1 className="nx-page-title">Call Detail Records</h1>
-          <p className="nx-page-subtitle">{records.total.toLocaleString()} total records</p>
-        </div>
-        <button className="nx-btn-secondary gap-2">
-          <Download className="w-4 h-4" />
-          Export CSV
-        </button>
-      </div>
-
-      <div className="p-6 space-y-4 nx-animate-in">
-        {/* Filters */}
-        <form onSubmit={handleSearch} className="flex items-end gap-3 flex-wrap">
-          <div className="flex-1 min-w-48">
-            <label className="nx-label">Search caller / destination</label>
+    <AppLayout title={t('call_records.title')}>
+      <Head title={t('call_records.title')} />
+      <header className="nx-page-header flex flex-wrap items-center justify-between gap-3">
+        <h1 ref={heading} tabIndex={-1} className="nx-page-title">{t('call_records.title')}</h1>
+        <a className="nx-btn-secondary gap-2" href={`/call-center/records/export?${exportQuery}`}>
+          <Download aria-hidden="true" className="size-4" />
+          {t('call_records.export')}
+        </a>
+      </header>
+      <div className="space-y-4 p-4 sm:p-6">
+        <form onSubmit={search} className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,2fr)_1fr_1fr_auto]">
+          <div className="min-w-0">
+            <label className="nx-label" htmlFor="cdr-search">{t('call_records.search')}</label>
             <div className="relative">
-              <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-nx-muted" />
-              <input
-                className="nx-input ps-9"
-                value={data.search}
-                onChange={e => setData('search', e.target.value)}
-                placeholder="+1234... or extension"
-              />
+              <Search aria-hidden="true" className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-nx-muted" />
+              <input id="cdr-search" className="nx-input ps-9" maxLength={100}
+                value={form.data.search} onChange={e => form.setData('search', e.target.value)} />
             </div>
           </div>
-          <div>
-            <label className="nx-label">From</label>
-            <input
-              type="date"
-              className="nx-input"
-              value={data.date_from}
-              onChange={e => setData('date_from', e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="nx-label">To</label>
-            <input
-              type="date"
-              className="nx-input"
-              value={data.date_to}
-              onChange={e => setData('date_to', e.target.value)}
-            />
-          </div>
-          <button type="submit" className="nx-btn-primary">
-            <Filter className="w-4 h-4" />
-            Apply
+          {(['date_from', 'date_to'] as const).map(field => (
+            <label key={field} className="nx-label min-w-0">
+              {t(`call_records.${field}`)}
+              <input type="date" className="nx-input min-w-0" value={form.data[field]}
+                onChange={e => form.setData(field, e.target.value)} />
+            </label>
+          ))}
+          <button type="submit" className="nx-btn-primary justify-self-start" disabled={form.processing}>
+            <Filter aria-hidden="true" className="size-4" />
+            {t('call_records.apply')}
           </button>
         </form>
-
-        {/* Table */}
-        <div className="nx-card overflow-hidden">
+        {Object.entries(form.errors).map(([field, error]) => <p key={field} role="alert" className="nx-error">{error}</p>)}
+        <p role="status" className="text-sm text-nx-secondary">
+          {form.processing ? t('common.loading') : t('call_records.total', { count: records.total, total: number.format(records.total) })}
+        </p>
+        <div className="nx-card overflow-x-auto" tabIndex={0} role="region" aria-label={t('call_records.title')} aria-busy={form.processing}>
           <table className="nx-table">
             <thead>
-              <tr>
-                <th>Dir</th>
-                <th>Caller</th>
-                <th>Destination</th>
-                <th>Duration</th>
-                <th>Status</th>
-                <th>Time</th>
-              </tr>
+              <tr>{['direction', 'caller', 'destination', 'duration', 'status', 'time'].map(column =>
+                <th key={column} scope="col">{t(`call_records.${column}`)}</th>)}</tr>
             </thead>
             <tbody>
-              {records.data.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-center py-12 text-nx-muted">
-                    <Phone className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                    No records found for the selected filters.
-                  </td>
-                </tr>
+              {!records.data.length && (
+                <tr><td colSpan={6} className="py-12 text-center text-nx-muted">
+                  <Phone aria-hidden="true" className="mx-auto mb-3 size-10 opacity-30" />
+                  {t('call_records.empty')}
+                </td></tr>
               )}
-              {records.data.map(r => (
-                <tr key={r.id}>
-                  <td>{directionIcon(r.direction)}</td>
-                  <td>
-                    <div className="font-mono text-sm text-nx-primary">{r.caller_id_number}</div>
-                    {r.caller_id_name && (
-                      <div className="text-xs text-nx-muted">{r.caller_id_name}</div>
-                    )}
-                  </td>
-                  <td className="font-mono text-sm">{r.destination_number}</td>
-                  <td className="font-mono text-sm">{fmtDuration(r.duration_seconds)}</td>
-                  <td>{hangupBadge(r.hangup_cause, r.answered_at)}</td>
-                  <td className="text-xs text-nx-muted">{r.started_at}</td>
-                </tr>
-              ))}
+              {records.data.map(record => {
+                const Icon = directions[record.direction];
+                return (
+                  <tr key={record.id}>
+                    <td><Icon aria-hidden="true" className="size-4" /> <span className="sr-only">{t(`call_records.${record.direction}`)}</span></td>
+                    <td><bdi dir="ltr" className="font-mono">{record.caller_id_number}</bdi>
+                      {record.caller_id_name && <div className="break-words text-sm text-nx-muted" dir="auto">{record.caller_id_name}</div>}
+                    </td>
+                    <td><bdi dir="ltr" className="font-mono">{record.destination_number}</bdi></td>
+                    <td><bdi dir="ltr" className="font-mono">{duration(record.duration_seconds)}</bdi></td>
+                    <td>{!record.answered_at ? <span className="nx-badge nx-badge-red">{t('call_records.missed')}</span>
+                      : record.hangup_cause === 'NORMAL_CLEARING' ? <span className="nx-badge nx-badge-green">{t('call_records.answered')}</span>
+                      : <bdi className="nx-badge nx-badge-yellow">{record.hangup_cause}</bdi>}</td>
+                    <td><time dateTime={record.started_at}>{date.format(new Date(record.started_at))}</time></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-
-          {records.last_page > 1 && (
-            <div className="px-4 py-3 border-t border-nx flex items-center justify-between text-sm text-nx-muted">
-              <span>
-                Showing {(records.current_page - 1) * records.per_page + 1}–
-                {Math.min(records.current_page * records.per_page, records.total)} of {records.total}
-              </span>
-              <div className="flex gap-2">
-                {records.current_page > 1 && (
-                  <button
-                    className="nx-btn-ghost text-xs"
-                    onClick={() =>
-                      router.get('/call-center/records', {
-                        ...data,
-                        page: records.current_page - 1,
-                      } as Record<string, string | number>)
-                    }
-                  >
-                    ← Previous
-                  </button>
-                )}
-                {records.current_page < records.last_page && (
-                  <button
-                    className="nx-btn-ghost text-xs"
-                    onClick={() =>
-                      router.get('/call-center/records', {
-                        ...data,
-                        page: records.current_page + 1,
-                      } as Record<string, string | number>)
-                    }
-                  >
-                    Next →
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
         </div>
+        {records.last_page > 1 && (
+          <nav aria-label={t('call_records.pagination')} className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-nx-muted">{t('call_records.page', {
+              current: number.format(records.current_page), last: number.format(records.last_page),
+            })}</span>
+            <button type="button" className="nx-btn-secondary" disabled={form.processing || records.current_page === 1}
+              onClick={() => load(records.current_page - 1)}>{t('call_records.previous')}</button>
+            <button type="button" className="nx-btn-secondary" disabled={form.processing || records.current_page === records.last_page}
+              onClick={() => load(records.current_page + 1)}>{t('call_records.next')}</button>
+          </nav>
+        )}
       </div>
     </AppLayout>
   );
-};
-
-export default CDRPage;
+}

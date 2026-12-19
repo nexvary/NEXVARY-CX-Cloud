@@ -1,0 +1,16 @@
+[Unit]
+Description=NEXVARY CX local owner operations request
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nexvary/managed-operations.py
+StandardInput=socket
+StandardOutput=null
+StateDirectory=nexvary-cx-operations
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=3300
+RuntimeMaxSec=3300

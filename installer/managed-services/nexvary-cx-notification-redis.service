@@ -1,0 +1,21 @@
+[Unit]
+Description=NEXVARY CX dedicated notification Redis
+
+[Service]
+User=nexvary-cx-managed
+Group=nexvary-cx-managed
+RuntimeDirectory=nexvary-cx-notification-redis
+RuntimeDirectoryMode=0700
+StateDirectory=nexvary-cx-notification-redis
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/nexvary-cx-notification-redis
+ExecStart=/usr/bin/redis-server /etc/nexvary/notification-redis.conf
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

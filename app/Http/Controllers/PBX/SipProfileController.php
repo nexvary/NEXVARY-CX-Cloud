@@ -5,9 +5,10 @@ namespace App\Http\Controllers\PBX;
 use App\Http\Controllers\Controller;
 use App\Models\SipProfile;
 use App\Services\PBX\SipProfileService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,78 +18,132 @@ class SipProfileController extends Controller
         private readonly SipProfileService $profiles,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('PBX/SipProfiles/Index', [
-            'profiles' => SipProfile::orderBy('type')->orderBy('name')->get(),
+            'profiles' => SipProfile::forTenant($this->tenantId($request))->orderBy('type')->orderBy('name')->get(),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->tenantId($request);
+
         return Inertia::render('PBX/SipProfiles/Form', [
             'defaultCodecs' => SipProfile::defaultCodecs(),
         ]);
     }
 
-    public function store(Request $request): \Illuminate\Http\RedirectResponse
+    public function mobileIndex(Request $request): JsonResponse
     {
-        $validated = $this->validateProfile($request);
-        $validated['tenant_id'] = $request->user()->tenant_id;
-        $validated['codecs'] = $validated['codecs'] ?? SipProfile::defaultCodecs();
+        $tenantId = $this->tenantId($request);
+        $profiles = SipProfile::forTenant($tenantId)->orderBy('name')->orderBy('id')->paginate(25);
+        $profiles->through($this->mobileProfile(...));
 
-        SipProfile::create($validated);
+        return response()->json($profiles->toArray() + ['default_codecs' => SipProfile::defaultCodecs()]);
+    }
+
+    public function store(Request $request): JsonResponse|RedirectResponse
+    {
+        $tenantId = $this->tenantId($request);
+        $validated = $this->validateProfile($request);
+        $validated['tenant_id'] = $tenantId;
+        $validated['codecs'] = $validated['codecs'] ?? SipProfile::defaultCodecs();
+        $validated['enabled'] = false;
+
+        $profile = SipProfile::create($validated)->refresh();
+        if ($request->routeIs('mobile.sip-profiles.*')) {
+            return response()->json($this->mobileProfile($profile), 201);
+        }
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_created'));
     }
 
-    public function edit(SipProfile $sipProfile): Response
+    public function show(Request $request, SipProfile $sipProfile): Response
     {
+        return $this->edit($request, $sipProfile);
+    }
+
+    public function edit(Request $request, SipProfile $sipProfile): Response
+    {
+        $this->tenantId($request, $sipProfile);
+
         return Inertia::render('PBX/SipProfiles/Form', [
             'profile'       => $sipProfile,
             'defaultCodecs' => SipProfile::defaultCodecs(),
         ]);
     }
 
-    public function update(Request $request, SipProfile $sipProfile): \Illuminate\Http\RedirectResponse
+    public function update(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse
     {
-        $validated = $this->validateProfile($request);
-        $sipProfile->update($validated);
+        $this->tenantId($request, $sipProfile);
 
-        // Re-write the config file if the profile is active
-        if ($sipProfile->enabled) {
-            $this->profiles->write($sipProfile->fresh());
+        $validated = $this->validateProfile($request);
+        $this->profiles->update($sipProfile, $validated);
+        if ($request->routeIs('mobile.sip-profiles.*')) {
+            return response()->json($this->mobileProfile($sipProfile->refresh()));
         }
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_updated'));
     }
 
-    public function destroy(SipProfile $sipProfile): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, SipProfile $sipProfile): JsonResponse|RedirectResponse|\Illuminate\Http\Response
     {
-        $this->profiles->deactivate($sipProfile);
-        $sipProfile->delete();
+        $this->tenantId($request, $sipProfile);
+
+        $this->profiles->delete($sipProfile);
+        if ($request->routeIs('mobile.sip-profiles.*')) {
+            return response()->json(['id' => $sipProfile->id]);
+        }
+
+        if ($request->expectsJson() && $request->header('Prefer') === 'return=minimal') {
+            return response()->noContent()->header('Preference-Applied', 'return=minimal');
+        }
 
         return redirect()->route('pbx.sip-profiles.index')
             ->with('success', __('messages.sip_profile_deleted'));
     }
 
-    public function activate(SipProfile $sipProfile): JsonResponse
+    public function activate(Request $request, SipProfile $sipProfile): JsonResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         $result = $this->profiles->activate($sipProfile);
         return response()->json($result, $result['activated'] ? 200 : 503);
     }
 
-    public function deactivate(SipProfile $sipProfile): JsonResponse
+    public function deactivate(Request $request, SipProfile $sipProfile): JsonResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         $result = $this->profiles->deactivate($sipProfile);
         return response()->json($result);
     }
 
-    public function status(SipProfile $sipProfile): JsonResponse
+    public function status(Request $request, SipProfile $sipProfile): JsonResponse
     {
+        $this->tenantId($request, $sipProfile);
+
         return response()->json($this->profiles->getStatus($sipProfile));
+    }
+
+    private function tenantId(Request $request, ?SipProfile $profile = null): string
+    {
+        $tenantId = TenantContext::id($request, 'SIP profile configuration requires a tenant context.', allowPlatform: !$request->routeIs('mobile.sip-profiles.*'));
+        abort_if($profile !== null && $profile->tenant_id !== $tenantId, 404);
+
+        return $tenantId;
+    }
+
+    private function mobileProfile(SipProfile $profile): array
+    {
+        return $profile->only([
+            'id', 'name', 'type', 'enabled', 'sip_port', 'sip_ip', 'rtp_ip', 'ext_sip_ip', 'ext_rtp_ip',
+            'nat_enabled', 'rtp_timeout', 'rtp_hold_timeout', 'codecs', 'tls_enabled', 'tls_port', 'srtp_mode',
+            'aggressive_nat_detection',
+        ]);
     }
 
     private function validateProfile(Request $request): array

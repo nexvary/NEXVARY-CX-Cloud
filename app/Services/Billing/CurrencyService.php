@@ -9,7 +9,9 @@ class CurrencyService
      */
     public function format(string $amount, string $currency = 'USD', int $decimals = 6): string
     {
-        return number_format((float) $amount, $decimals, '.', '');
+        // BCMath truncates at the requested scale. Add a signed half-unit first.
+        $halfUnit = $decimals === 0 ? '0.5' : '0.'.str_repeat('0', $decimals).'5';
+        return bcadd($amount, str_starts_with($amount, '-') ? '-'.$halfUnit : $halfUnit, $decimals);
     }
 
     /**

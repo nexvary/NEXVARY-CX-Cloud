@@ -14,12 +14,16 @@ class SmsConversation extends Model
 
     protected $fillable = [
         'tenant_id', 'contact_id', 'did_number', 'contact_number',
-        'status', 'last_message_at',
+        'status', 'last_message_at', 'opted_out_at', 'consent_updated_at',
     ];
 
     protected function casts(): array
     {
-        return ['last_message_at' => 'datetime'];
+        return [
+            'last_message_at' => 'datetime',
+            'opted_out_at' => 'datetime',
+            'consent_updated_at' => 'datetime',
+        ];
     }
 
     public function contact(): \Illuminate\Database\Eloquent\Relations\BelongsTo

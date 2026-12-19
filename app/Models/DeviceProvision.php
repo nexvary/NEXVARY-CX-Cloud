@@ -5,6 +5,7 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
@@ -45,6 +46,8 @@ class DeviceProvision extends Model
         return static::withoutGlobalScopes()
             ->where('provision_token_hash', hash('sha256', $rawToken))
             ->where('enabled', true)
+            ->where(fn (Builder $query) => $query->whereNull('tenant_id')
+                ->orWhereIn('tenant_id', Tenant::query()->where('status', 'active')->select('id')))
             ->first();
     }
 }

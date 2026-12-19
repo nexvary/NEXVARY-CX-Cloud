@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the NEXVARY CX scheduler and mail queue every minute
+PartOf=nexvary-cx-managed.service
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=nexvary-cx-managed.service

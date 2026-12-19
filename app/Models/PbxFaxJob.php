@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+class PbxFaxJob extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    protected $fillable = ['tenant_id', 'extension_id', 'actor_id', 'pages', 'sha256', 'state', 'call_uuid', 'finished_at'];
+
+    protected $hidden = ['tenant_id', 'actor_id', 'sha256', 'call_uuid'];
+
+    protected function casts(): array
+    {
+        return ['pages' => 'integer', 'finished_at' => 'datetime'];
+    }
+}

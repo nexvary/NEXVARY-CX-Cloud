@@ -24,6 +24,19 @@ class Installation
             && in_array($request->ip(), ['127.0.0.1', '::1'], true));
     }
 
+    public static function preconfiguredFusionPbx(): bool
+    {
+        $name = config('database.connections.pgsql.database');
+
+        return config('nexvary.fusionpbx_preconfigured_setup') === true
+            && config('nexvary.freeswitch.fusionpbx') === true
+            && config('nexvary.freeswitch.manage_tenant_xml') === false
+            && config('database.connections.pgsql.host') === '127.0.0.1'
+            && blank(config('database.connections.pgsql.url'))
+            && is_string($name) && preg_match('/\Anexvary_cx_clean_[a-z0-9_]{1,30}\z/', $name)
+            && config('database.connections.pgsql.username') === $name;
+    }
+
     public static function settings(array $database, array $redis, string $locale): array
     {
         return [

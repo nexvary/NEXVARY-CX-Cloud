@@ -208,6 +208,47 @@ GUARD6
   fi
 fi
 
+# ── Check the caller-facing pin and the installed revision boundary ───────────
+
+if (
+    set -euo pipefail
+    source "$STRIPPED_APP"
+    nx_info() { printf 'INFO %s\n' "$*"; }
+    nx_ok() { :; }
+    nx_step() { :; }
+    nx_error() { printf '%s\n' "$*" >&2; }
+    nx_fatal() { printf '%s\n' "$*" >&2; exit 1; }
+    git() {
+        [[ "$*" == "-c safe.directory=$NX_APP_DIR -C $NX_APP_DIR rev-parse --verify HEAD" ]] || return 1
+        cat "$NX_APP_DIR/.git/fixture-head"
+    }
+
+    marker_lab="$(mktemp -d)"
+    trap 'rm -rf -- "$marker_lab"' EXIT
+    NX_APP_DIR="$marker_lab/app"
+    NX_INSTALLED_REVISION_FILE="$marker_lab/installed_revision"
+    mkdir -p "$NX_APP_DIR/.git" || exit 1
+    previous="$EXPECTED_SHA"
+    NX_RELEASE_COMMIT='eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+    NX_UPGRADE_FROM="$previous"
+    printf '%s\n' "$previous" > "$NX_INSTALLED_REVISION_FILE"
+    printf '%s\n' "$previous" > "$NX_APP_DIR/.git/fixture-head"
+
+    resolved="$(_nx_resolve_target_sha)" || exit 1
+    [[ "$resolved" == "$NX_RELEASE_COMMIT" ]] || exit 1
+    nx_check_version_mismatch "$resolved" || exit 1
+    if (_nx_verify_app_checkout "$resolved" "$NX_APP_DIR"); then exit 1; fi
+    printf '%s\n' "$resolved" > "$NX_APP_DIR/.git/fixture-head"
+    _nx_verify_app_checkout "$resolved" "$NX_APP_DIR" || exit 1
+    [[ "$(<"$NX_INSTALLED_REVISION_FILE")" == "$previous" ]] || exit 1
+    nx_record_installed_sha || exit 1
+    [[ "$(<"$NX_INSTALLED_REVISION_FILE")" == "$NX_RELEASE_COMMIT" ]]
+); then
+    pass "Resolved pin stays machine-readable and the revision is recorded separately from checkout"
+else
+    fail "Resolved pin or installed revision record is incorrect"
+fi
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 
 echo ""

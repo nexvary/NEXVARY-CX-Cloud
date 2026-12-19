@@ -1,9 +1,23 @@
 package com.nexvary.cx.di
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import com.nexvary.cx.data.BillingApiService
+import com.nexvary.cx.data.CallFlowApiService
 import com.nexvary.cx.data.CredentialRepository
+import com.nexvary.cx.data.CrmContactsApiService
 import com.nexvary.cx.data.CredentialStore
+import com.nexvary.cx.data.DeviceApiService
+import com.nexvary.cx.data.IvrApiService
 import com.nexvary.cx.data.MobileApiService
+import com.nexvary.cx.data.OperatorApiService
+import com.nexvary.cx.data.RecordingsApiService
+import com.nexvary.cx.data.OrganizationApiService
+import com.nexvary.cx.data.PhoneProvisionApiService
+import com.nexvary.cx.data.GatewayApiService
+import com.nexvary.cx.data.RingGroupApiService
+import com.nexvary.cx.data.SipProfileApiService
+import com.nexvary.cx.data.SmsInboxApiService
+import com.nexvary.cx.data.VoicemailApiService
 import com.nexvary.cx.sip.LinphoneSipEngine
 import com.nexvary.cx.sip.SipEngine
 import dagger.Binds
@@ -34,6 +48,71 @@ abstract class EngineModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+
+    @Provides
+    @Singleton
+    fun provideOrganizationApiService(retrofit: Retrofit): OrganizationApiService =
+        retrofit.create(OrganizationApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideDeviceApiService(retrofit: Retrofit): DeviceApiService =
+        retrofit.create(DeviceApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideRingGroupApiService(retrofit: Retrofit): RingGroupApiService =
+        retrofit.create(RingGroupApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideIvrApiService(retrofit: Retrofit): IvrApiService =
+        retrofit.create(IvrApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSipProfileApiService(retrofit: Retrofit): SipProfileApiService =
+        retrofit.create(SipProfileApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun providePhoneProvisionApiService(retrofit: Retrofit): PhoneProvisionApiService =
+        retrofit.create(PhoneProvisionApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideOperatorApiService(retrofit: Retrofit): OperatorApiService =
+        retrofit.create(OperatorApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideRecordingsApiService(retrofit: Retrofit): RecordingsApiService =
+        retrofit.create(RecordingsApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSmsInboxApiService(retrofit: Retrofit): SmsInboxApiService =
+        retrofit.create(SmsInboxApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideCrmContactsApiService(retrofit: Retrofit): CrmContactsApiService =
+        retrofit.create(CrmContactsApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideBillingApiService(retrofit: Retrofit): BillingApiService =
+        retrofit.create(BillingApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideCallFlowApiService(retrofit: Retrofit): CallFlowApiService =
+        retrofit.create(CallFlowApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideVoicemailApiService(retrofit: Retrofit): VoicemailApiService =
+        retrofit.create(VoicemailApiService::class.java)
 
     @Provides
     @Singleton
@@ -94,4 +173,8 @@ object NetworkModule {
     @Singleton
     fun provideMobileApiService(retrofit: Retrofit): MobileApiService =
         retrofit.create(MobileApiService::class.java)
+    @Provides
+    @Singleton
+    fun provideGatewayApiService(retrofit: Retrofit): GatewayApiService =
+        retrofit.create(GatewayApiService::class.java)
 }

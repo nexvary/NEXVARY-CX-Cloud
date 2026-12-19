@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scenario name="Nexvary parking lab endpoint">
+  <recv request="INVITE" rrs="true">
+    <action>
+      <ereg regexp="&lt;([^&gt;]+)&gt;" search_in="hdr" header="Contact:" check_it="true" assign_to="contact,remote_target"/>
+      <ereg regexp=".*" search_in="hdr" header="From:" check_it="true" assign_to="remote_from"/>
+      <ereg regexp=".*" search_in="hdr" header="To:" check_it="true" assign_to="local_to"/>
+    </action>
+  </recv>
+  <send retrans="500"><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Contact: <sip:[local_ip]:[local_port]>
+Content-Type: application/sdp
+Content-Length: [len]
+
+v=0
+o=nexvary 1 1 IN IP4 [local_ip]
+s=Nexvary parking lab
+c=IN IP4 [media_ip]
+t=0 0
+m=audio [media_port] RTP/AVP 0
+a=rtpmap:0 PCMU/8000
+a=sendrecv
+  ]]></send>
+  <recv request="ACK">
+    <action><exec rtp_stream="__TONE__,-1,0"/></action>
+  </recv>
+  <pause milliseconds="1600"/>
+  <send retrans="500" start_txn="digit"><![CDATA[
+INFO [$remote_target] SIP/2.0
+Via: SIP/2.0/UDP [local_ip]:[local_port];branch=[branch]
+Max-Forwards: 70
+From: [$local_to];tag=nx-[pid]-[call_number]
+To: [$remote_from]
+Call-ID: [call_id]
+CSeq: 1 INFO
+[routes]
+Content-Type: application/dtmf-relay
+Content-Length: [len]
+
+Signal=__DIGIT__
+Duration=160
+  ]]></send>
+  <recv response="200" response_txn="digit"/>
+  <recv request="BYE" timeout="150000">
+    <action><exec rtp_stream="pause"/></action>
+  </recv>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <timewait milliseconds="250"/>
+  <Reference variables="contact"/>
+</scenario>

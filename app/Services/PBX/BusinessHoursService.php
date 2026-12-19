@@ -4,122 +4,274 @@ namespace App\Services\PBX;
 
 use App\Models\BusinessHours;
 use App\Models\DayNightMode;
+use App\Models\InboundRoute;
 use App\Models\Tenant;
+use DOMDocument;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class BusinessHoursService
 {
-    public function __construct(private FusionPbxConfigService $config) {}
+    public function __construct(
+        private FusionPbxConfigService $config,
+        private FreeSwitchService $switch,
+    ) {}
 
     public function list(string $tenantId): Collection
     {
-        return BusinessHours::where('tenant_id', $tenantId)->orderBy('name')->get();
+        return BusinessHours::forTenant($tenantId)->orderBy('name')->get();
     }
 
     public function create(array $data): BusinessHours
     {
-        $bh = BusinessHours::create($data);
-        $this->writeDialplan($bh);
-        return $bh;
+        PbxMode::requireLocalManagement();
+        return DB::transaction(function () use ($data) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($data['tenant_id']);
+            $validated = $this->validate($data, $tenant->id);
+            $hours = BusinessHours::create([
+                'enabled' => true,
+                ...$validated,
+                'tenant_id' => $tenant->id,
+            ]);
+            if ($hours->enabled && ($hours->schedule !== [] || $hours->hasDestinations())) {
+                $this->publish($hours, $tenant);
+            }
+
+            return $hours;
+        });
     }
 
     public function update(BusinessHours $bh, array $data): BusinessHours
     {
-        $bh->update($data);
-        $this->writeDialplan($bh);
-        return $bh;
+        PbxMode::requireLocalManagement();
+
+        return DB::transaction(function () use ($bh, $data) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($bh->tenant_id);
+            $hours = BusinessHours::forTenant($bh->tenant_id)->lockForUpdate()->findOrFail($bh->id);
+            $previous = $hours->only('name', 'schedule', 'holidays', 'timezone', 'enabled', 'open_destination', 'closed_destination');
+            $hours->fill($this->validate(array_replace($previous, $data), $tenant->id));
+            if (!$hours->enabled || !$hours->hasDestinations()) {
+                $this->requireNoInboundReferences($hours->tenant_id, 'business_hours', $hours->id);
+            }
+            $hours->save();
+            $this->publish($hours, $tenant);
+
+            return $hours;
+        });
     }
 
     public function delete(BusinessHours $bh): void
     {
-        $this->removeDialplan($bh);
-        $bh->delete();
+        PbxMode::requireLocalManagement();
+
+        DB::transaction(function () use ($bh) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($bh->tenant_id);
+            $hours = BusinessHours::forTenant($bh->tenant_id)->lockForUpdate()->findOrFail($bh->id);
+            $this->requireNoInboundReferences($hours->tenant_id, 'business_hours', $hours->id);
+            $hours->enabled = false;
+            $this->publish($hours, $tenant);
+            $hours->delete();
+        });
     }
 
     public function listDayNight(string $tenantId): Collection
     {
-        return DayNightMode::where('tenant_id', $tenantId)->orderBy('name')->get();
+        return DayNightMode::forTenant($tenantId)->orderBy('name')->get();
     }
 
     public function createDayNight(array $data): DayNightMode
     {
-        return DayNightMode::create($data);
+        PbxMode::requireLocalManagement();
+
+        return DB::transaction(function () use ($data) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($data['tenant_id']);
+            $profile = DayNightMode::create([
+                ...$this->validateDayNight($data, $tenant->id), 'tenant_id' => $tenant->id,
+            ])->refresh();
+            if ($profile->enabled && $profile->hasDestinations()) {
+                $this->publishDayNight($profile, $tenant);
+            }
+
+            return $profile;
+        });
     }
 
     public function updateDayNight(DayNightMode $dnm, array $data): DayNightMode
     {
-        $dnm->update($data);
-        return $dnm;
+        return $this->changeDayNight($dnm, $data);
     }
 
     public function toggleMode(DayNightMode $dnm): DayNightMode
     {
-        $dnm->update(['mode' => $dnm->mode === 'day' ? 'night' : 'day']);
-        return $dnm;
+        return $this->changeDayNight($dnm, [], toggle: true);
     }
 
     public function deleteDayNight(DayNightMode $dnm): void
     {
-        $dnm->delete();
+        PbxMode::requireLocalManagement();
+
+        DB::transaction(function () use ($dnm) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($dnm->tenant_id);
+            $profile = DayNightMode::forTenant($tenant->id)->lockForUpdate()->findOrFail($dnm->id);
+            $this->requireNoInboundReferences($tenant->id, 'day_night', $profile->id);
+            $profile->enabled = false;
+            $this->publishDayNight($profile, $tenant);
+            $profile->delete();
+        });
     }
 
-    private function writeDialplan(BusinessHours $bh): void
+    private function changeDayNight(DayNightMode $dnm, array $data, bool $toggle = false): DayNightMode
     {
-        if (! $bh->enabled) {
-            $this->removeDialplan($bh);
-            return;
-        }
+        PbxMode::requireLocalManagement();
 
-        $tenant = Tenant::find($bh->tenant_id);
-        if (! $tenant) {
-            return;
-        }
+        return DB::transaction(function () use ($dnm, $data, $toggle) {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($dnm->tenant_id);
+            $profile = DayNightMode::forTenant($tenant->id)->lockForUpdate()->findOrFail($dnm->id);
+            $previous = $profile->only('name', 'mode', 'day_destination', 'night_destination', 'enabled');
+            if ($toggle) {
+                $data['mode'] = $profile->mode === 'day' ? 'night' : 'day';
+            }
+            $profile->fill($this->validateDayNight(array_replace($previous, $data), $tenant->id, $toggle));
+            if (!$profile->enabled || !$profile->hasDestinations()) {
+                $this->requireNoInboundReferences($tenant->id, 'day_night', $profile->id);
+            }
+            $profile->save();
+            if ($profile->hasDestinations() || (filled($previous['day_destination']) && filled($previous['night_destination']))) {
+                $this->publishDayNight($profile, $tenant);
+            }
 
-        $domain   = $tenant->sipDomain();
-        $filename = "nexvary-bh-{$bh->id}.xml";
-        $xml      = $this->renderXml($bh, $domain);
-        $this->config->writeDialplanFile($domain, $filename, $xml);
+            return $profile;
+        });
     }
 
-    private function removeDialplan(BusinessHours $bh): void
+    private function validateDayNight(array $data, string $tenantId, bool $selectedOnly = false): array
     {
-        $tenant = Tenant::find($bh->tenant_id);
-        if (! $tenant) {
-            return;
+        $number = ['bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN];
+        $validated = Validator::make($data, [
+            'name' => ['required', 'string', 'max:128'],
+            'mode' => ['required', 'in:day,night'],
+            'enabled' => ['boolean'],
+            'day_destination' => $number,
+            'night_destination' => $number,
+        ])->validate();
+        if (($validated['enabled'] ?? true) && filled($validated['day_destination'] ?? null) && filled($validated['night_destination'] ?? null)) {
+            $destination = [Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed()];
+            $fields = $selectedOnly ? [$validated['mode'].'_destination'] : ['day_destination', 'night_destination'];
+            Validator::make($validated, array_fill_keys($fields, $destination))->validate();
         }
-        $domain   = $tenant->sipDomain();
-        $filename = "nexvary-bh-{$bh->id}.xml";
-        $this->config->removeDialplanFile($domain, $filename);
+
+        return $validated;
     }
 
-    private function renderXml(BusinessHours $bh, string $domain): string
+    private function publishDayNight(DayNightMode $profile, Tenant $tenant): void
     {
-        $safeId   = htmlspecialchars($bh->id, ENT_XML1 | ENT_QUOTES);
-        $safeName = htmlspecialchars($bh->name, ENT_XML1 | ENT_QUOTES);
-        $tz       = htmlspecialchars($bh->timezone, ENT_XML1 | ENT_QUOTES);
+        $domain = $tenant->sipDomain();
+        $xml = $profile->enabled && $profile->hasDestinations() ? (new BusinessHoursDialplan())->renderDayNight($profile, $domain) : null;
+        $this->config->reconcileDayNightDialplan($domain, $profile->id, $xml, $this->switch->reloadDialplan(...));
+    }
 
-        $schedule = $bh->schedule ?? [];
-        $dayMap   = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
-        $wday     = [];
-        foreach ($schedule as $slot) {
-            $day = $slot['day'] ?? null;
-            if ($day && isset($slot['open_time'], $slot['close_time'])) {
-                $wday[] = "            <condition wday=\"{$day}\" time-of-day=\"{$slot['open_time']}-{$slot['close_time']}\"/>";
+    private function validate(array $data, string $tenantId): array
+    {
+        $time = 'regex:/\\A(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\\z/';
+        $extension = ['bail', 'nullable', 'string', 'regex:'.FusionPbxConfigService::EXTENSION_NUMBER_PATTERN];
+        if ($data['enabled'] ?? true) {
+            $extension[] = Rule::exists('extensions', 'number')->where('tenant_id', $tenantId)->where('enabled', true)->withoutTrashed();
+        }
+        $validator = Validator::make($data, [
+            'name' => ['required', 'string', 'max:128'],
+            'schedule' => ['present', 'array', 'list', 'max:128'],
+            'schedule.*' => ['required', 'array:day,open_time,close_time'],
+            'schedule.*.day' => ['required', 'string', 'regex:/\\A[1-7](?:-[1-7])?\\z/'],
+            'schedule.*.open_time' => ['required', 'string', $time],
+            'schedule.*.close_time' => ['required', 'string', $time],
+            'holidays' => ['nullable', 'array', 'list', 'max:366'],
+            'holidays.*' => ['required', 'date_format:Y-m-d', 'distinct'],
+            'timezone' => ['required', 'string', 'max:64', 'timezone:all'],
+            'enabled' => ['boolean'],
+            'open_destination' => ['required_with:closed_destination', ...$extension],
+            'closed_destination' => ['required_with:open_destination', ...$extension],
+        ]);
+
+        $validator->after(function ($validator) use ($data) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            foreach ($data['schedule'] as $index => $slot) {
+                $days = explode('-', $slot['day'], 2);
+                if (isset($days[1]) && (int) $days[1] < (int) $days[0]) {
+                    $validator->errors()->add("schedule.{$index}.day", __('business_hours.day_range'));
+                }
+                if (str_pad($slot['close_time'], 8, ':00') <= str_pad($slot['open_time'], 8, ':00')) {
+                    $validator->errors()->add("schedule.{$index}.close_time", __('business_hours.interval'));
+                }
+            }
+        });
+
+        return $validator->validate();
+    }
+
+    private function publish(BusinessHours $hours, Tenant $tenant): void
+    {
+        $domain = $tenant->sipDomain();
+        $xml = null;
+        if ($hours->enabled) {
+            if ($hours->hasDestinations()) {
+                $recognized = $this->switch->supportsTimezone($hours->timezone);
+                abort_if($recognized === null, 503, __('business_hours.timezone_unreachable'));
+                if (!$recognized) {
+                    throw ValidationException::withMessages(['timezone' => __('business_hours.timezone_unavailable')]);
+                }
+                $xml = (new BusinessHoursDialplan())->render($hours, $domain);
+            } elseif ($hours->schedule !== []) {
+                $xml = $this->renderXml($hours, $domain);
             }
         }
-        $conditions = implode("\n", $wday);
+        $this->config->reconcileBusinessHoursDialplan($domain, $hours->id, $xml, $this->switch->reloadDialplan(...));
+    }
 
-        return <<<XML
-<?xml version="1.0" encoding="UTF-8"?>
-<include>
-  <extension name="nexvary-bh-{$safeId}" continue="true">
-    <condition field="\${domain_name}" expression="^{$domain}$">
-{$conditions}
-      <action application="set" data="business_hours_active=true"/>
-      <anti-action application="set" data="business_hours_active=false"/>
-    </condition>
-  </extension>
-</include>
-XML;
+    private function requireNoInboundReferences(string $tenantId, string $type, string $id): void
+    {
+        $referenced = InboundRoute::forTenant($tenantId)->where('destination_type', $type)
+            ->where('destination', $id)->where('enabled', true)->exists();
+        if ($referenced) {
+            throw ValidationException::withMessages(['enabled' => __('business_hours.schedule_referenced')]);
+        }
+    }
+
+    private function renderXml(BusinessHours $hours, string $domain): string
+    {
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $document->formatOutput = true;
+        $include = $document->appendChild($document->createElement('include'));
+        $extension = $include->appendChild($document->createElement('extension'));
+        $extension->setAttribute('name', "nexvary-bh-{$hours->id}");
+        $extension->setAttribute('continue', 'true');
+        $condition = $extension->appendChild($document->createElement('condition'));
+        $condition->setAttribute('field', '${domain_name}');
+        $condition->setAttribute('expression', '\\A'.preg_quote($domain).'\\z');
+
+        foreach ($hours->schedule as $slot) {
+            $interval = $condition->appendChild($document->createElement('condition'));
+            $interval->setAttribute('wday', $slot['day']);
+            $interval->setAttribute('time-of-day', $slot['open_time'].'-'.$slot['close_time']);
+        }
+
+        $action = $condition->appendChild($document->createElement('action'));
+        $action->setAttribute('application', 'set');
+        $action->setAttribute('data', 'business_hours_active=true');
+        $antiAction = $condition->appendChild($document->createElement('anti-action'));
+        $antiAction->setAttribute('application', 'set');
+        $antiAction->setAttribute('data', 'business_hours_active=false');
+
+        $xml = $document->saveXML();
+        $verified = new DOMDocument();
+        abort_unless($xml !== false && $verified->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
+            422, __('business_hours.invalid_xml'));
+
+        return $xml;
     }
 }

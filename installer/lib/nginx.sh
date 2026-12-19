@@ -32,18 +32,28 @@ nx_php_fpm_socket() {
   echo "127.0.0.1:9000"
 }
 
+nx_nginx_fastcgi_upstream() {
+  local socket
+  socket="$(nx_php_fpm_socket)"
+  case "$socket" in
+    /*) printf 'unix:%s\n' "$socket" ;;
+    *)  printf '%s\n' "$socket" ;;
+  esac
+}
+
 # ── Write Nginx site configuration ───────────────────────────────────────────
 
 nx_configure_nginx() {
   nx_step "Configuring Nginx reverse proxy"
 
   local domain="${NX_DOMAIN:-localhost}"
-  local fpm_socket; fpm_socket="$(nx_php_fpm_socket)"
+  local fpm_socket; fpm_socket="$(nx_nginx_fastcgi_upstream)"
   local conf_file="${NX_NGINX_CONF_DIR}/${NX_NGINX_SITE}.conf"
 
   # Remove any existing default site that conflicts
-  rm -f /etc/nginx/sites-enabled/default \
-        /etc/nginx/conf.d/default.conf 2>/dev/null || true
+  if [[ -z "${NX_CLEAN_DATABASE:-}" ]]; then
+    rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf 2>/dev/null || true
+  fi
 
   # Back up any existing config so we can restore it if nginx -t fails
   local _bak="${conf_file}.bak-$(date +%s)"
@@ -128,11 +138,51 @@ NGINX
 
 # ── PHP-FPM pool configuration ────────────────────────────────────────────────
 
+nx_configure_php_fpm_pbx_paths() {
+  local service="$1" configuration dir
+  local dropin="/etc/systemd/system/${service}.d/90-nexvary-standalone-pbx.conf"
+  local -a writable=()
+
+  if ! grep -Fxq 'FREESWITCH_MANAGE_TENANT_XML=true' /etc/nexvary/freeswitch.conf 2>/dev/null; then
+    if [[ -f "$dropin" ]]; then
+      rm -- "$dropin"
+      systemctl daemon-reload
+    fi
+    return 0
+  fi
+
+  configuration=$(nx_upgrade_freeswitch_configuration)
+  [[ -f "$configuration/freeswitch.xml" && ! -L "$configuration" ]] ||
+    nx_fatal "The managed FreeSWITCH configuration path is invalid."
+  if [[ "$configuration" == /usr/local/freeswitch/conf ]]; then
+    nx_allow_pbx_group_traversal /usr/local/freeswitch
+  fi
+  nx_prepare_managed_sofia_profiles "$configuration"
+  while IFS= read -r dir; do
+    [[ -d "$configuration/$dir" && ! -L "$configuration/$dir" ]] ||
+      nx_fatal "The managed FreeSWITCH directory $dir is missing or symbolic."
+    writable+=("$configuration/$dir")
+  done < <(nx_managed_pbx_directories)
+  writable+=("$configuration/sip_profiles/nexvary")
+
+  # PHP-FPM packages may mount /usr and /etc read-only with ProtectSystem=full.
+  # Exempt only the paths already writable by the dedicated PBX group.
+  install -d -o root -g root -m 0755 "$(dirname -- "$dropin")"
+  printf '[Service]\nReadWritePaths=%s\n' "${writable[*]}" > "$dropin"
+  chmod 0644 "$dropin"
+  systemctl daemon-reload
+}
+
 nx_configure_php_fpm() {
   nx_step "Configuring PHP-FPM pool for NEXVARY"
 
   local pool_dir
-  pool_dir="$(find /etc/php* -type d -name 'pool.d' 2>/dev/null | head -1 || echo '')"
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+    pool_dir=/etc/php/8.3/fpm/pool.d
+    [[ -d "$pool_dir" ]] || nx_fatal "The PHP 8.3 FPM pool directory is missing."
+  else
+    pool_dir="$(find /etc/php* -type d -name 'pool.d' 2>/dev/null | head -1 || echo '')"
+  fi
   if [[ -z "$pool_dir" ]]; then
     nx_warn "PHP-FPM pool directory not found — skipping pool configuration"
     return
@@ -177,10 +227,16 @@ FPM
   # unaffected.  The nexvary-cx pool uses its own socket and pool name.
 
   # Start/restart PHP-FPM
-  local fpm_svc; fpm_svc="$(systemctl list-units 'php*-fpm*' --no-legend 2>/dev/null | awk '{print $1}' | head -1)"
+  local fpm_svc; fpm_svc="$(systemctl list-units 'php*-fpm.service' --no-legend 2>/dev/null | awk '{print $1}' | head -1)"
+  if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then fpm_svc=php8.3-fpm.service; fi
   if [[ -n "$fpm_svc" ]]; then
-    systemctl enable "$fpm_svc" --now 2>/dev/null || true
-    systemctl restart "$fpm_svc" 2>/dev/null || true
+    nx_configure_php_fpm_pbx_paths "$fpm_svc"
+    systemctl enable "$fpm_svc" --now
+    if [[ -n "${NX_CLEAN_DATABASE:-}" ]]; then
+      systemctl reload "$fpm_svc"
+    else
+      systemctl restart "$fpm_svc"
+    fi
   fi
 
   nx_ok "PHP-FPM pool 'nexvary-cx' configured"
@@ -189,46 +245,94 @@ FPM
 # ── HTTPS using an existing Let's Encrypt certificate ─────────────────────────
 # Called when NX_DOMAIN already has a valid cert in /etc/letsencrypt/live/.
 # Writes port-80 redirect + port-443 SSL server blocks without calling certbot.
-# Any pre-existing Nginx site that claims the same server_name is backed up
-# (not deleted) so automatic cert renewal keeps working.
+# Conflicting named sites fail validation and require an explicit operator decision.
+
+nx_existing_certificate_path() {
+  local domain="${NX_DOMAIN:-}"
+  [[ ${#domain} -le 253 && "$domain" =~ ^([[:alnum:]]([[:alnum:]-]{0,61}[[:alnum:]])?\.)+[[:alnum:]]([[:alnum:]-]{0,61}[[:alnum:]])?$ ]] ||
+    return 1
+  printf '/etc/letsencrypt/live/%s\n' "$domain"
+}
+
+nx_has_existing_certificate() {
+  local cert_dir
+  cert_dir=$(nx_existing_certificate_path) || return 1
+  [[ -e "$cert_dir/fullchain.pem" || -L "$cert_dir/fullchain.pem" ||
+     -e "$cert_dir/privkey.pem" || -L "$cert_dir/privkey.pem" ]]
+}
+
+nx_validate_existing_certificate() {
+  local domain="$1" fullchain="$2" privkey="$3"
+  local mode owner certificate_key private_key
+  read -r mode owner < <(stat -Lc '%a %u' "$privkey") || return 1
+  if [[ "$owner" != '0' ]] || (( (8#$mode & 0037) != 0 )); then
+    nx_error "The HTTPS private key must be root-owned and inaccessible to other users."
+    return 1
+  fi
+
+  # Trust the installed chain for local validation. Clients still verify it against
+  # their own CA store when connecting.
+  if ! openssl verify -partial_chain -trusted "$fullchain" -purpose sslserver \
+      -verify_hostname "$domain" "$fullchain" >/dev/null 2>&1; then
+    nx_error "The installed certificate is invalid, expired, or does not cover $domain."
+    return 1
+  fi
+
+  certificate_key=$(openssl x509 -in "$fullchain" -pubkey -noout 2>/dev/null) || return 1
+  private_key=$(openssl pkey -in "$privkey" -passin pass: -pubout 2>/dev/null) || return 1
+  if [[ -z "$certificate_key" || "$certificate_key" != "$private_key" ]]; then
+    nx_error "The HTTPS certificate does not match the installed private key."
+    return 1
+  fi
+}
+
+# Return the certificate directory used by the native site, after verifying
+# that its current certificate and private key are usable by the installer.
+nx_native_tls_directory() {
+  local domain="$1" config="/etc/nginx/conf.d/${NX_NGINX_SITE}.conf"
+  local cert_dir fullchain privkey
+  [[ -f "$config" && ! -L "$config" ]] || return 1
+  fullchain=$(awk '$1 == "ssl_certificate" { sub(/;$/, "", $2); print $2 }' "$config")
+  privkey=$(awk '$1 == "ssl_certificate_key" { sub(/;$/, "", $2); print $2 }' "$config")
+  cert_dir="${fullchain%/*}"
+  case "$cert_dir" in
+    "/etc/letsencrypt/live/$domain"|"/etc/ssl/nexvary/$domain") ;;
+    *) return 1 ;;
+  esac
+  [[ "$fullchain" == "$cert_dir/fullchain.pem" && "$privkey" == "$cert_dir/privkey.pem" &&
+     -r "$fullchain" && -r "$privkey" ]] || return 1
+  nx_validate_existing_certificate "$domain" "$fullchain" "$privkey" || return 1
+  printf '%s\n' "$cert_dir"
+}
 
 nx_configure_nginx_https() {
-  nx_step "Configuring Nginx with existing Let's Encrypt certificate"
+  nx_step "Configuring Nginx for HTTPS"
 
   local domain="${NX_DOMAIN:-}"
-  if [[ -z "$domain" || "$domain" == 'localhost' ]]; then
-    nx_fatal "NX_DOMAIN must be set to a real FQDN when reusing an existing certificate."
-  fi
-
-  local cert_dir="/etc/letsencrypt/live/${domain}"
+  local cert_dir
+  cert_dir=$(nx_existing_certificate_path) || nx_fatal "A valid HTTPS hostname is required."
+  cert_dir="${1:-$cert_dir}"
   local fullchain="${cert_dir}/fullchain.pem"
   local privkey="${cert_dir}/privkey.pem"
-
-  if [[ ! -f "$fullchain" || ! -f "$privkey" ]]; then
-    nx_fatal "Let's Encrypt certificate not found for ${domain}.\n  Expected: ${fullchain}\n  Run certbot manually or pass --https=certbot to request one."
-  fi
+  [[ -f "$fullchain" && -f "$privkey" ]] ||
+    nx_fatal "No complete existing certificate was found for the configured HTTPS domain."
+  nx_validate_existing_certificate "$domain" "$fullchain" "$privkey" ||
+    nx_fatal "Existing certificate validation failed. Nginx and the certificate were left untouched."
   nx_ok "Certificate found: ${fullchain}"
 
-  local fpm_socket; fpm_socket="$(nx_php_fpm_socket)"
+  local fpm_socket; fpm_socket="$(nx_nginx_fastcgi_upstream)"
   local conf_file="${NX_NGINX_CONF_DIR}/${NX_NGINX_SITE}.conf"
 
-  # Back up any existing site config that claims this domain to prevent
-  # duplicate server_name conflicts while keeping it reversible.
-  local stamp; stamp="$(date +%Y%m%d%H%M%S)"
-  for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
-    [[ -f "$f" ]] || continue
-    [[ "$(realpath "$f" 2>/dev/null)" == "$(realpath "$conf_file" 2>/dev/null)" ]] && continue
-    if grep -q "server_name[[:space:]].*${domain}" "$f" 2>/dev/null; then
-      nx_warn "Disabling conflicting Nginx site: $f (backed up as ${f}.pre-nexvary-${stamp})"
-      mv "$f" "${f}.pre-nexvary-${stamp}"
-    fi
-  done
-  rm -f /etc/nginx/sites-enabled/default \
-        /etc/nginx/conf.d/default.conf 2>/dev/null || true
+  local site_link staged backup_dir output
+  site_link="/etc/nginx/sites-enabled/${NX_NGINX_SITE}.conf"
+  if [[ -e "$site_link" || -L "$site_link" ]]; then
+    [[ -L "$site_link" && "$(readlink -f "$site_link")" == "$conf_file" ]] ||
+      nx_fatal "The Nginx site path is managed by another configuration."
+  fi
 
-  cat > "$conf_file" <<NGINX
+  staged=$(mktemp "${conf_file}.stage.XXXXXX")
+  cat > "$staged" <<NGINX
 # NEXVARY CX Cloud — Nginx HTTPS configuration
-# Generated by installer on $(date -Iseconds)
 # Certificate: ${fullchain}
 
 # Redirect all HTTP to HTTPS (preserves automatic cert renewal via /.well-known)
@@ -247,9 +351,8 @@ server {
 }
 
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
     server_name ${domain};
 
     ssl_certificate     ${fullchain};
@@ -308,23 +411,39 @@ server {
 }
 NGINX
 
-  if [[ -d /etc/nginx/sites-enabled ]]; then
-    ln -sf "$conf_file" "/etc/nginx/sites-enabled/${NX_NGINX_SITE}.conf"
+  chmod 0644 "$staged"
+  backup_dir=$(mktemp -d /etc/nginx/.nexvary-https.XXXXXX)
+  local -a displaced=()
+  local f backup replaced=0
+  for f in "$conf_file" /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf "$site_link"; do
+    [[ -e "$f" || -L "$f" ]] || continue
+    if [[ -n "${NX_CLEAN_DATABASE:-}" && ( "$f" == /etc/nginx/sites-enabled/default ||
+       "$f" == /etc/nginx/conf.d/default.conf ) ]]; then continue; fi
+    if [[ "$f" == "$conf_file" ]] && cmp -s "$staged" "$conf_file"; then continue; fi
+    backup="$backup_dir/${f#/etc/nginx/}"
+    mkdir -p "$(dirname "$backup")"
+    mv "$f" "$backup"
+    displaced+=("$f")
+  done
+  if ! cmp -s "$staged" "$conf_file"; then
+    mv "$staged" "$conf_file"
+    replaced=1
   fi
+  rm -f "$staged"
 
-  if nginx -t 2>&1 | nx_log_passthrough; then
-    systemctl reload nginx
-  else
-    nx_error "Nginx HTTPS config test failed — restoring previous state"
-    for f_bak in /etc/nginx/sites-enabled/*.pre-nexvary-"${stamp}" \
-                 /etc/nginx/conf.d/*.pre-nexvary-"${stamp}"; do
-      [[ -f "$f_bak" ]] || continue
-      mv "$f_bak" "${f_bak%.pre-nexvary-${stamp}}" 2>/dev/null || true
+  # Nginx can return success while silently ignoring a duplicate server block.
+  output=$(nginx -t 2>&1) || output+=$'\nNEXVARY_NGINX_TEST_FAILED'
+  printf '%s\n' "$output" | nx_log_passthrough
+  if [[ "$output" == *NEXVARY_NGINX_TEST_FAILED* || "$output" == *"conflicting server name \"$domain\""* ]] ||
+      ! systemctl reload nginx; then
+    nx_error "Nginx could not activate the HTTPS configuration — restoring previous state"
+    if (( replaced )); then rm -f "$conf_file"; fi
+    for f in "${displaced[@]}"; do
+      mv "$backup_dir/${f#/etc/nginx/}" "$f"
     done
-    rm -f "$conf_file" 2>/dev/null || true
-    nginx -t 2>/dev/null || true
-    nx_fatal "Nginx HTTPS configuration invalid — rolled back"
+    nx_fatal "Nginx HTTPS configuration failed — rolled back"
   fi
+  if [[ "${#displaced[@]}" -eq 0 ]]; then rmdir "$backup_dir"; fi
   nx_ok "Nginx configured for https://${domain}/"
 
   # Update APP_URL to HTTPS so QR pairing targets the right origin
@@ -333,6 +452,7 @@ NGINX
     sed -i "s|^APP_URL=.*|APP_URL=https://${domain}|" "$env_file"
     nx_ok "APP_URL set to https://${domain}"
   fi
+  NX_HTTPS_ACTIVE=yes
 }
 
 # ── HTTPS via Certbot ─────────────────────────────────────────────────────────
@@ -370,32 +490,35 @@ nx_configure_https_certbot() {
   if certbot "${certbot_args[@]}" 2>&1 | nx_log_passthrough; then
     nx_ok "TLS certificate obtained for $domain"
 
-    # Update APP_URL in .env
-    local env_file="${NX_APP_DIR:-/var/www/nexvary-cx}/.env"
-    if [[ -f "$env_file" ]]; then
-      sed -i "s|^APP_URL=.*|APP_URL=https://${domain}|" "$env_file"
-    fi
+    nx_configure_nginx_https
   else
     nx_warn "Certbot failed. The app will continue on HTTP. Run certbot manually later."
   fi
 }
 
-# ── Self-signed certificate for localhost ─────────────────────────────────────
+# ── Self-signed certificate for a development host ───────────────────────────
 
 nx_configure_https_selfsigned() {
-  if [[ "${NX_HTTPS:-}" != 'selfsigned' ]]; then return 0; fi
+  local domain="${NX_DOMAIN:-}"
+  nx_existing_certificate_path >/dev/null || nx_fatal "A valid HTTPS hostname is required."
+  local cert_root='/etc/ssl/nexvary'
+  local cert_dir="$cert_root/$domain" staged
 
-  nx_step "Generating self-signed TLS certificate (development only)"
-  local cert_dir='/etc/ssl/nexvary'
-  mkdir -p "$cert_dir"
+  if [[ ! -e "$cert_dir" ]]; then
+    nx_step "Generating self-signed TLS certificate (development only)"
+    install -d -m 0755 "$cert_root"
+    staged=$(mktemp -d "$cert_root/.cert.XXXXXX")
+    if ! openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+      -keyout "$staged/privkey.pem" -out "$staged/fullchain.pem" \
+      -subj "/O=NEXVARY/CN=$domain" -addext "subjectAltName=DNS:$domain" 2>/dev/null; then
+      rm -rf -- "$staged"
+      nx_fatal "Self-signed certificate generation failed."
+    fi
+    chmod 0600 "$staged/privkey.pem"
+    chmod 0755 "$staged"
+    mv -T "$staged" "$cert_dir"
+  fi
 
-  openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
-    -keyout "${cert_dir}/privkey.pem" \
-    -out    "${cert_dir}/fullchain.pem" \
-    -subj   "/C=XX/O=NEXVARY/CN=${NX_DOMAIN:-localhost}" \
-    2>/dev/null
-
-  chmod 600 "${cert_dir}/privkey.pem"
-  nx_warn "Self-signed certificate created. Browsers will show a security warning."
-  nx_ok "Self-signed TLS certificate generated"
+  nx_configure_nginx_https "$cert_dir"
+  nx_warn "Trust the self-signed certificate on clients connecting to this development host."
 }

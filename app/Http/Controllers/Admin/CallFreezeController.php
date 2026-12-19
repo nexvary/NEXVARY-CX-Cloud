@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallFreeze;
-use App\Models\Tenant;
-use App\Models\Trunk;
 use App\Services\PBX\CallFreezeService;
+use App\Services\PBX\OutboundAdmission;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class CallFreezeController extends Controller
@@ -17,58 +20,75 @@ class CallFreezeController extends Controller
 
     public function index(Request $request)
     {
-        $tenantId = $request->user()->tenant_id;
+        $actor = $request->user();
+        $freezes = $this->freezes->managedFreezes($actor)
+            ->with(['tenant:id,name', 'trunk:id,name,sip_host', 'activatedByUser:id,name', 'deactivatedByUser:id,name'])
+            ->latest('activated_at');
+        $tenants = $this->freezes->managedTenants($actor);
+        $denialPrefix = OutboundAdmission::DENIAL_ACTION_PREFIX;
+        $denials = DB::table('audit_logs')
+            ->join('tenants', 'tenants.id', '=', 'audit_logs.tenant_id')
+            ->whereIn('audit_logs.tenant_id', (clone $tenants)->select('id'))
+            ->whereIn('audit_logs.action', array_map(fn (string $reason) => $denialPrefix.$reason, OutboundAdmission::DENIAL_REASONS))
+            ->orderByDesc('audit_logs.created_at')->orderByDesc('audit_logs.id')->limit(20)
+            ->get(['audit_logs.id', 'audit_logs.action', 'audit_logs.created_at', 'tenants.name as organization'])
+            ->map(fn ($event) => [
+                'id' => $event->id,
+                'reason' => substr($event->action, strlen($denialPrefix)),
+                'organization' => $event->organization,
+                'created_at' => Carbon::parse($event->created_at)->toIso8601String(),
+            ]);
 
         return Inertia::render('Admin/CallFreeze', [
-            'active_freezes' => $this->freezes->activeFreezes($tenantId),
-            'history'        => CallFreeze::with(['tenant', 'trunk', 'activatedByUser', 'deactivatedByUser'])
-                ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
-                ->latest('activated_at')
-                ->paginate(20),
-            'tenants'        => Tenant::select('id', 'name')->orderBy('name')->get(),
-            'trunks'         => Trunk::enabled()->select('id', 'name', 'sip_host', 'tenant_id')->get(),
+            'active_freezes' => (clone $freezes)->actionable()->get(),
+            'history'        => $freezes->paginate(20),
+            'tenants'        => $tenants->orderBy('name')->get(['id', 'name']),
+            'policy_alerts'  => $denials,
+            'trunks'         => $this->freezes->managedGateways($actor)->enabled()->get(['id', 'name', 'sip_host', 'tenant_id']),
+            'requires_mfa'   => $actor->mfa_enabled,
         ]);
     }
 
-    public function activateTenant(Request $request): \Illuminate\Http\RedirectResponse
+    public function activateTenant(Request $request): RedirectResponse|Response
     {
-        $request->validate([
-            'tenant_id' => ['required', 'uuid', 'exists:tenants,id'],
+        $data = $request->validate([
+            'tenant_id' => ['required', 'uuid'],
             'reason'    => ['required', 'string', 'max:500'],
         ]);
 
-        $this->freezes->activateTenantFreeze(
-            tenantId:    $request->input('tenant_id'),
-            activatedBy: $request->user()->id,
-            reason:      $request->input('reason'),
-        );
+        $freeze = $this->freezes->activateTenantFreeze($request->user(), $data['tenant_id'], $data['reason']);
 
-        $this->auditFreeze($request, 'freeze.tenant.activated', $request->input('tenant_id'), null);
+        $this->auditFreeze($request, 'freeze.tenant.activated', $freeze);
 
-        return back()->with('success', __('messages.freeze_activated'));
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
+        return back()->with('success', __('call_freeze.activated'));
     }
 
-    public function activateGateway(Request $request): \Illuminate\Http\RedirectResponse
+    public function activateGateway(Request $request): RedirectResponse|Response
     {
-        $request->validate([
-            'trunk_id' => ['required', 'uuid', 'exists:trunks,id'],
+        $data = $request->validate([
+            'trunk_id' => ['required', 'uuid'],
             'reason'   => ['required', 'string', 'max:500'],
         ]);
 
-        $this->freezes->activateGatewayFreeze(
-            trunkId:     $request->input('trunk_id'),
-            activatedBy: $request->user()->id,
-            reason:      $request->input('reason'),
-        );
+        $freeze = $this->freezes->activateGatewayFreeze($request->user(), $data['trunk_id'], $data['reason']);
 
-        $this->auditFreeze($request, 'freeze.gateway.activated', null, $request->input('trunk_id'));
+        $this->auditFreeze($request, 'freeze.gateway.activated', $freeze);
 
-        return back()->with('success', __('messages.freeze_activated'));
+        if ($request->expectsJson()) {
+            return response()->noContent();
+        }
+
+        return back()->with('success', __('call_freeze.activated'));
     }
 
-    public function deactivate(Request $request, CallFreeze $freeze): \Illuminate\Http\RedirectResponse
+    public function deactivate(Request $request, string $freeze): \Illuminate\Http\RedirectResponse
     {
         $user = $request->user();
+        $this->freezes->managedFreezes($user)->actionable()->findOrFail($freeze);
 
         // MFA users must supply a fresh TOTP code to lift a freeze.
         // Users without MFA enrolled proceed without a code.
@@ -85,18 +105,22 @@ class CallFreezeController extends Controller
             }
         }
 
-        $this->freezes->deactivate($freeze->id, $request->user()->id);
-        $this->auditFreeze($request, 'freeze.deactivated', $freeze->tenant_id, $freeze->trunk_id);
+        $record = $this->freezes->deactivate($user, $freeze);
+        $this->auditFreeze($request, 'freeze.deactivated', $record);
 
-        return back()->with('success', __('messages.freeze_deactivated'));
+        return back()->with('success', __('call_freeze.deactivated'));
     }
 
-    private function auditFreeze(Request $request, string $action, ?string $tenantId, ?string $trunkId): void
+    private function auditFreeze(Request $request, string $action, CallFreeze $freeze): void
     {
         DB::table('audit_logs')->insert([
-            'id'         => \Illuminate\Support\Str::uuid(),
+            'tenant_id'  => $freeze->tenant_id,
+            'id'         => Str::uuid(),
             'user_id'    => $request->user()->id,
             'action'     => $action,
+            'model_type' => CallFreeze::class,
+            'model_id'   => $freeze->id,
+            'new_values' => json_encode($freeze->only('tenant_id', 'trunk_id', 'active'), JSON_THROW_ON_ERROR),
             'ip_address' => $request->ip(),
             'created_at' => now(),
             'updated_at' => now(),

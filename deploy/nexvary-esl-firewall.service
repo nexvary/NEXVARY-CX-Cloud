@@ -1,0 +1,17 @@
+[Unit]
+Description=NEXVARY FreeSWITCH ESL network boundary
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Before=network-pre.target docker.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RuntimeDirectory=nexvary-esl
+ExecStart=/usr/sbin/nft -f /etc/nexvary/esl-firewall.nft
+ExecStartPost=/usr/bin/install -m 0444 /proc/sys/kernel/random/boot_id /run/nexvary-esl/boot-id
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

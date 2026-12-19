@@ -51,9 +51,11 @@ return new class extends Migration
             $table->dropUnique(['did_number', 'contact_number']);
         });
         Schema::table('sms_conversations', function (Blueprint $table) {
-            $table->unique(['our_number', 'their_number']);
             $table->renameColumn('did_number', 'our_number');
             $table->renameColumn('contact_number', 'their_number');
+        });
+        Schema::table('sms_conversations', function (Blueprint $table) {
+            $table->unique(['our_number', 'their_number']);
         });
     }
 };

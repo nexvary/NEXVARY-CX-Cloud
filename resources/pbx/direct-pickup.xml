@@ -1,0 +1,41 @@
+<include>
+  <extension name="nexvary-direct-pickup-claim">
+    <condition field="destination_number" expression="^\*3([0-9]{1,20})$" break="on-false">
+      <action application="set" data="nexvary_pickup_number=$1" inline="true"/>
+    </condition>
+    <condition field="${sip_auth_realm}" expression="^__REALM_PATTERN__$" break="on-false"/>
+    <condition field="${sip_auth_username}" expression="^[0-9A-Za-z+][0-9A-Za-z+_.-]{0,19}$" break="on-false"/>
+    <condition field="${user_exists(id ${sip_auth_username} __REALM__)}" expression="^true$" break="on-false"/>
+    <condition field="${user_data(${nexvary_pickup_number}@__REALM__ var nexvary_direct_pickup_target)}" expression="^([0-9a-f-]{36})$" break="on-false">
+      <action application="set" data="nexvary_pickup_target=$1" inline="true"/>
+    </condition>
+    <condition field="${hash(select/__REALM__-direct-pickup/${nexvary_pickup_target})}" expression="^([0-9a-f-]{36})$" break="on-false">
+      <action application="set" data="nexvary_pickup_leg=$1" inline="true"/>
+    </condition>
+    <condition field="${uuid_dump(${nexvary_pickup_leg})}" expression="(?m)^Channel-Call-State: RINGING\r?$" break="on-false">
+      <action application="pickup" data="direct-${nexvary_pickup_leg}@__REALM__"/>
+      <action application="hangup" data="NO_USER_RESPONSE"/>
+    </condition>
+  </extension>
+  <extension name="nexvary-direct-pickup-alert">
+    <condition field="destination_number" expression="^([0-9]{1,20})$" break="on-false">
+      <action application="set" data="nexvary_pickup_number=$1" inline="true"/>
+    </condition>
+    <condition field="${user_data(${nexvary_pickup_number}@__REALM__ var nexvary_direct_pickup_target)}" expression="^([0-9a-f-]{36})$" break="on-false">
+      <action application="set" data="nexvary_pickup_target=$1" inline="true"/>
+    </condition>
+    <!-- A forked contact set has multiple alerting legs. Keep those calls on the ordinary route. -->
+    <condition field="${sofia_contact(*/${nexvary_pickup_number}@__REALM__)}" expression="^sofia/[^,|]+$" break="on-false"/>
+    <condition field="${user_data(${nexvary_pickup_number}@__REALM__ var call_timeout)}" expression="^([1-9][0-9]{0,2})$" break="on-false">
+      <action application="set" data="nexvary_pickup_timeout=$1" inline="true"/>
+      <action application="set" data="nexvary_pickup_leg=${create_uuid()}"/>
+      <action application="hash" data="insert/__REALM__-direct-pickup/${nexvary_pickup_target}/${nexvary_pickup_leg}"/>
+      <action application="set" data="hangup_after_bridge=true"/>
+      <action application="set" data="continue_on_fail=true"/>
+      <action application="set" data="fail_on_single_reject=true"/>
+      <action application="bridge" data="[origination_uuid=${nexvary_pickup_leg},leg_timeout=${nexvary_pickup_timeout}]user/${nexvary_pickup_number}@__REALM__,[leg_timeout=${nexvary_pickup_timeout}]pickup/direct-${nexvary_pickup_leg}@__REALM__"/>
+      <action application="hash" data="delete_ifmatch/__REALM__-direct-pickup/${nexvary_pickup_target}/${nexvary_pickup_leg}"/>
+      <action application="hangup" data="${originate_disposition}"/>
+    </condition>
+  </extension>
+</include>

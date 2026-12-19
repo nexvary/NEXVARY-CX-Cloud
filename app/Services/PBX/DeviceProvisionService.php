@@ -169,13 +169,14 @@ class DeviceProvisionService
         $n = $this->x($ext->number);
         $d = $this->x($ext->display_name ?? $ext->number);
         $h = $this->x($host);
+        $domain = $this->x($ext->tenant?->sipDomain() ?? $host);
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 "
             . "<!-- NEXVARY CX Cloud - Generic SIP Provision | Ext: {$n} -->
 "
             . "<provision>
 "
-            . "  <sip><server>{$h}</server><port>{$port}</port>
+            . "  <sip><server>{$h}</server><port>{$port}</port><domain>{$domain}</domain>
 "
             . "    <username>{$n}</username><auth_username>{$n}</auth_username>
 "

@@ -12,8 +12,9 @@
 
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { currentTotp } from './qa-totp.mjs';
 
 const {
     QA_BASE_URL: base,
@@ -69,6 +70,10 @@ try {
     await page.locator('form [name="email"]').fill('admin@example.test');
     await page.locator('form [name="password"]').fill(password);
     await page.locator('form button[type=submit]').click();
+    await page.waitForURL('**/mfa');
+    const secret = await readFile(process.env.QA_ADMIN_TOTP_FILE, 'utf8');
+    await page.locator('form input[name=code]').fill(currentTotp(secret));
+    await page.locator('form button').click();
     await page.waitForURL('**/dashboard');
     await page.locator('h1').waitFor();
     await screenshot('reboot-02-dashboard-after-restart');

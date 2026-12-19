@@ -10,7 +10,7 @@ class RingGroupMember extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['ring_group_id', 'number', 'timeout'];
+    protected $fillable = ['ring_group_id', 'number', 'timeout', 'priority'];
 
     public function ringGroup(): BelongsTo
     {

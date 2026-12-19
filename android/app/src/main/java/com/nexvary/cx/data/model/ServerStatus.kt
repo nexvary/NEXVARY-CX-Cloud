@@ -9,6 +9,38 @@ data class ServerStatus(
     val services: ServicesInfo,
     val pbx: PbxInfo,
     @SerialName("checked_at") val checkedAt: String,
+    val capabilities: ServerCapabilities = ServerCapabilities(),
+    val monitoring: ServiceMonitoring? = null,
+)
+
+@Serializable
+data class ServiceMonitoring(val stale: Boolean, val services: Map<String, MonitoredService>)
+
+@Serializable
+data class MonitoredService(val up: Boolean, val alert: ServiceAlert? = null)
+
+@Serializable
+data class ServiceAlert(
+    @SerialName("opened_at") val openedAt: String,
+    @SerialName("recovered_at") val recoveredAt: String? = null,
+)
+
+@Serializable
+data class ServerCapabilities(
+    @SerialName("organization_management") val organizationManagement: Boolean = false,
+    @SerialName("device_management") val deviceManagement: Boolean = false,
+    @SerialName("ring_group_management") val ringGroupManagement: Boolean = false,
+    @SerialName("ivr_management") val ivrManagement: Boolean = false,
+    @SerialName("sip_profile_management") val sipProfileManagement: Boolean = false,
+    @SerialName("provisioning_management") val provisioningManagement: Boolean = false,
+    @SerialName("call_management") val callManagement: Boolean = false,
+    @SerialName("voicemail_management") val voicemailManagement: Boolean = false,
+    @SerialName("call_flow_management") val callFlowManagement: Boolean = false,
+    @SerialName("billing_management") val billingManagement: Boolean = false,
+    @SerialName("recording_playback") val recordingPlayback: Boolean = false,
+    @SerialName("sms_inbox") val smsInbox: Boolean = false,
+    @SerialName("crm_contacts") val crmContacts: Boolean = false,
+    @SerialName("platform_diagnostics") val platformDiagnostics: Boolean = false,
 )
 
 @Serializable

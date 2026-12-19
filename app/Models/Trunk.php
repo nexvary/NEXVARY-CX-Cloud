@@ -21,13 +21,15 @@ class Trunk extends Model
         'preset_key', 'preset_version',
     ];
 
-    protected $hidden = ['password'];
+    protected $hidden = ['password', 'sip_secret'];
 
     protected function casts(): array
     {
         return [
+            'sip_secret'        => 'encrypted',
             'register'          => 'boolean',
             'enabled'           => 'boolean',
+            'last_connection_observed_at' => 'datetime',
             'caller_id_in_from' => 'boolean',
             'sip_port'          => 'integer',
             'priority'          => 'integer',

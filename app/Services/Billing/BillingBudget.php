@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\BillingAccount;
+use App\Models\Tenant;
+use Carbon\CarbonImmutable;
+use DateTimeZone;
+
+class BillingBudget
+{
+    public function assess(BillingAccount $account): array
+    {
+        $storage = config('app.timezone', 'UTC');
+        $timezone = Tenant::query()->whereKey($account->tenant_id)->value('timezone');
+        if (!is_string($timezone) || !in_array($timezone, DateTimeZone::listIdentifiers(), true)) {
+            $timezone = $storage;
+        }
+        $start = CarbonImmutable::now($timezone)->startOfDay();
+        $total = $account->ledgerEntries()->where('tenant_id', $account->tenant_id)
+            ->where('currency', $account->currency)->where('kind', 'call_debit')->where('amount', '<', 0)
+            ->where('created_at', '>=', $start->setTimezone($storage))
+            ->where('created_at', '<', $start->addDay()->setTimezone($storage))
+            ->selectRaw('CAST(COALESCE(SUM(ABS(amount)), 0) AS VARCHAR) AS spend')->first();
+        $spend = bcadd((string) $total->spend, '0', 6);
+        $balance = $account->balance ?? '0.000000';
+
+        $status = match (true) {
+            !$account->enabled => 'disabled',
+            $account->type === 'prepaid' && bccomp($balance, '0', 6) <= 0 => 'prepaid',
+            $account->type === 'postpaid' && $account->credit_limit !== null
+                && bccomp($balance, bcsub('0', $account->credit_limit, 6), 6) <= 0 => 'credit',
+            $account->daily_limit !== null && bccomp($spend, $account->daily_limit, 6) >= 0 => 'daily',
+            default => 'within',
+        };
+
+        return ['status' => $status, 'daily_spend' => $spend, 'timezone' => $timezone];
+    }
+}

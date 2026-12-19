@@ -25,6 +25,7 @@ class WizardController extends Controller
         return Inertia::render('Install/Wizard', [
             'setupEnabled' => strlen((string) config('nexvary.install_secret')) >= 32,
             'secureAccess' => Installation::secureTransport($request),
+            'preconfiguredFusionPbx' => Installation::preconfiguredFusionPbx(),
             'database' => [
                 'host' => config('database.connections.pgsql.host'),
                 'port' => (string) config('database.connections.pgsql.port'),
@@ -57,9 +58,10 @@ class WizardController extends Controller
             }
         }
 
+        abort_if(Installation::preconfiguredFusionPbx(), 404);
         $data = $request->validate($this->connectionRules($service));
         $ok = $service === 'database'
-            ? $this->databaseReady($data['database'])
+            ? $this->databaseReady(Installation::database($data['database']))
             : $this->redisReady($data['redis']);
 
         return response()->json(['ok' => $ok]);
@@ -67,9 +69,10 @@ class WizardController extends Controller
 
     public function complete(Request $request): JsonResponse
     {
+        $managed = Installation::preconfiguredFusionPbx();
         $data = $request->validate([
-            ...$this->connectionRules('database'),
-            ...$this->connectionRules('redis'),
+            ...($managed ? ['database' => ['prohibited'], 'redis' => ['prohibited']]
+                : $this->connectionRules('database') + $this->connectionRules('redis')),
             'locale' => ['required', 'in:en,ar'],
             'admin.name' => ['required', 'string', 'max:255'],
             'admin.email' => ['required', 'email', 'max:255'],
@@ -98,14 +101,24 @@ class WizardController extends Controller
             if (Installation::finished()) {
                 abort(404);
             }
-            if (!$this->databaseReady($data['database'])) {
+            $database = $managed
+                ? config('database.connections.pgsql')
+                : Installation::database($data['database']);
+            if (!$this->databaseReady($database)) {
                 return response()->json(['ok' => false, 'problem' => 'database'], 422);
             }
-            if (!$this->redisReady($data['redis'])) {
+            if (!$managed && !$this->redisReady($data['redis'])) {
                 return response()->json(['ok' => false, 'problem' => 'redis'], 422);
             }
 
-            $settings = Installation::settings($data['database'], $data['redis'], $data['locale']);
+            $settings = $managed ? [
+                'app.locale' => $data['locale'],
+                'database.default' => 'pgsql',
+                'database.connections.pgsql' => $database,
+                'cache.default' => 'file',
+                'session.driver' => 'file',
+                'queue.default' => 'sync',
+            ] : Installation::settings($data['database'], $data['redis'], $data['locale']);
             $temporary = tempnam(storage_path(), 'setup-');
             if ($temporary === false || !chmod($temporary, 0600) ||
                 file_put_contents($temporary, Crypt::encrypt($settings)) === false) {
@@ -143,6 +156,7 @@ class WizardController extends Controller
                     'locale' => $data['locale'],
                 ]);
                 Role::findOrCreate('superadmin', 'web');
+                $user->forceFill(['system_owner' => 1])->saveOrFail();
                 $user->assignRole('superadmin');
 
                 // Create the initial default tenant so the Guide module is immediately usable.
@@ -202,9 +216,9 @@ class WizardController extends Controller
         ] : ['redis.user' => ['nullable', 'string', 'max:64']]);
     }
 
-    private function databaseReady(array $data): bool
+    private function databaseReady(array $connection): bool
     {
-        config(['database.connections.setup-check' => Installation::database($data)]);
+        config(['database.connections.setup-check' => $connection]);
         try {
             return (int) DB::connection('setup-check')->scalar('select 1') === 1;
         } catch (\Throwable) {

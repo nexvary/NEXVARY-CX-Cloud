@@ -1,12 +1,12 @@
 name: "NEXVARY CX — Release Bundle"
 
 # Produces a versioned installation bundle alongside every push that changes
-# installer scripts or the Android app, and on every pull-request to master.
+# installer scripts or the Android app, and alongside V1 packaging changes on PRs.
 #
 # Two jobs:
 #   bundle  — assembles the tarball, writes the pinned RELEASE file, computes
 #             SHA-256 checksums, and uploads the artifact.
-#   verify  — unpacks the uploaded artifact inside a Debian 13 container and
+#   verify  — checks the uploaded archive and unpacks it for a Debian 12 test that
 #             runs installer/tests/test-pinned-sha.sh to prove the installer
 #             will use the exact release SHA and that the version-mismatch
 #             guard fires correctly.  A passing tarball upload alone is NOT
@@ -14,15 +14,49 @@ name: "NEXVARY CX — Release Bundle"
 
 on:
   push:
-    branches: ["feature/stage-1-foundation"]
+    branches: ["feature/stage-1-foundation", "feature/cx-engineering-integration"]
     paths:
       - "installer/**"
       - "android/**"
       - "INSTALL-NEXVARY.sh"
+      - "install-cx.sh"
+      - "docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md"
+      - "docs/deployment/**"
+      - "scripts/qa-installation.mjs"
+      - "scripts/qa-pre-installation.mjs"
+      - "scripts/qa-totp.mjs"
       - "UPDATE-NEXVARY.sh"
+      - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
+      - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
+      - "docs/engineering/V1-ACCEPTANCE-CLOSURE.md"
+      - "docs/engineering/LEGACY-DEBIAN13-MIGRATION.md"
       - ".github/workflows/release-bundle.yml"
   pull_request:
-    branches: [master]
+    branches: [master, "feature/stage-1-foundation"]
+    paths:
+      - "installer/**"
+      - "INSTALL-NEXVARY.sh"
+      - "install-cx.sh"
+      - "docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md"
+      - "docs/deployment/**"
+      - "scripts/qa-installation.mjs"
+      - "scripts/qa-pre-installation.mjs"
+      - "scripts/qa-totp.mjs"
+      - "UPDATE-NEXVARY.sh"
+      - "docs/V1_*.md"
+      - "docs/OPEN_SOURCE_COMPONENTS.md"
+      - "docs/security/sbom/**"
+      - "resources/js/components/icons/assets/LICENSE"
+      - "resources/fonts/amiri/**"
+      - "package-lock.json"
+      - "rtc-bridge/package-lock.json"
+      - "composer.lock"
+      - "scripts/check-runtime-sboms.mjs"
+      - "docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md"
+      - "docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md"
+      - "docs/engineering/V1-ACCEPTANCE-CLOSURE.md"
+      - "docs/engineering/LEGACY-DEBIAN13-MIGRATION.md"
+      - ".github/workflows/release-bundle.yml"
   workflow_dispatch:
 
 permissions:
@@ -37,6 +71,7 @@ jobs:
       bundle_dir:     ${{ steps.meta.outputs.bundle_dir }}
       bundle_version: ${{ steps.meta.outputs.bundle_version }}
       commit_sha:     ${{ steps.meta.outputs.commit_sha }}
+      tree_sha:       ${{ steps.meta.outputs.tree_sha }}
       short_sha:      ${{ steps.meta.outputs.short_sha }}
       artifact_name:  ${{ steps.meta.outputs.artifact_name }}
 
@@ -63,10 +98,15 @@ jobs:
           fi
           SHORT_SHA="${COMMIT_SHA:0:7}"
           BUNDLE_VERSION="1.0.0-rc.${SHORT_SHA}"
-          BUNDLE_DIR="nexvary-cx-${BUNDLE_VERSION}"
           ARTIFACT_NAME="nexvary-cx-release-bundle-${SHORT_SHA}"
+          if [[ "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}" == "feature/cx-engineering-integration" ]]; then
+            BUNDLE_VERSION="1.0.0-engineering.${SHORT_SHA}"
+            ARTIFACT_NAME="nexvary-cx-engineering-review-${SHORT_SHA}"
+          fi
+          BUNDLE_DIR="nexvary-cx-${BUNDLE_VERSION}"
           {
             echo "commit_sha=${COMMIT_SHA}"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
             echo "short_sha=${SHORT_SHA}"
             echo "bundle_version=${BUNDLE_VERSION}"
             echo "bundle_dir=${BUNDLE_DIR}"
@@ -88,13 +128,67 @@ jobs:
           fi
           printf '[PASS] HEAD=%s\n' "${ACTUAL_SHA}"
 
+      - name: Set up Node.js for lockfile inventory verification
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify runtime inventories against the lockfiles
+        run: node scripts/check-runtime-sboms.mjs
+
       - name: Assemble bundle directory
         run: |
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
           mkdir -p "${BUNDLE_DIR}/installer"
           cp -r installer/. "${BUNDLE_DIR}/installer/"
-          cp INSTALL-NEXVARY.sh "${BUNDLE_DIR}/"
+          install -D -m 0644 docker/freeswitch/patches/local-audio-hold.patch \
+            "${BUNDLE_DIR}/installer/patches/local-audio-hold.patch"
+          install -D -m 0644 docker/freeswitch/modules.conf \
+            "${BUNDLE_DIR}/installer/patches/freeswitch-modules.conf"
+          cp INSTALL-NEXVARY.sh install-cx.sh "${BUNDLE_DIR}/"
           cp UPDATE-NEXVARY.sh  "${BUNDLE_DIR}/"
+          mkdir -p "${BUNDLE_DIR}/docs/design" "${BUNDLE_DIR}/docs/security" "${BUNDLE_DIR}/docs/engineering"
+          cp docs/V1_RELEASE_SCOPE.md docs/V1_OPERATOR_GUIDE.md docs/V1_CANDIDATE_QUALIFICATION.md docs/FEATURE-PARITY.md \
+            docs/ACCEPTANCE-BLOCKERS.md docs/WEB-ANDROID-PARITY.md \
+            docs/OPEN_SOURCE_COMPONENTS.md \
+            "${BUNDLE_DIR}/docs/"
+          cp docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md docs/engineering/V1-FINAL-EXECUTION.md \
+            docs/engineering/V1-ACCEPTANCE-CLOSURE.md docs/engineering/V1-INDEPENDENT-REVIEW.md \
+            docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md \
+            docs/engineering/LEGACY-DEBIAN13-MIGRATION.md \
+            "${BUNDLE_DIR}/docs/engineering/"
+          mkdir -p "${BUNDLE_DIR}/docs/deployment" "${BUNDLE_DIR}/scripts"
+          cp docs/deployment/DEBIAN13-LEGACY-FUSIONPBX-CLEAN.md "${BUNDLE_DIR}/docs/deployment/"
+          cp docs/deployment/MANAGED-FIELD-UPDATE.md "${BUNDLE_DIR}/docs/deployment/"
+          cp docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md "${BUNDLE_DIR}/docs/deployment/"
+          cp scripts/{qa-pre-installation,qa-totp}.mjs "${BUNDLE_DIR}/scripts/"
+          cp docs/security/THREAT-MODEL.md docs/security/DEPENDENCY-REVIEW.md "${BUNDLE_DIR}/docs/security/"
+          cp -r docs/security/sbom "${BUNDLE_DIR}/docs/security/"
+          cp -r docs/design/evidence "${BUNDLE_DIR}/docs/design/"
+          cp docs/design/{ICON-DESIGN-SYSTEM,FIELD-007-VISUAL-EVIDENCE,FIELD-008-INTEGRATION}.md "${BUNDLE_DIR}/docs/design/"
+          cp docs/engineering/FIELD-DEFECT-REMEDIATION.md "${BUNDLE_DIR}/docs/engineering/"
+          install -D -m 0644 public/licenses/FONT-AWESOME-BRANDS.txt "${BUNDLE_DIR}/public/licenses/FONT-AWESOME-BRANDS.txt"
+          install -D -m 0644 resources/js/components/icons/assets/LICENSE \
+            "${BUNDLE_DIR}/resources/js/components/icons/assets/LICENSE"
+          install -D -m 0644 resources/fonts/amiri/OFL.txt "${BUNDLE_DIR}/resources/fonts/amiri/OFL.txt"
+
+      - name: Write build manifest
+        env:
+          BUNDLE_DIR: ${{ steps.meta.outputs.bundle_dir }}
+          BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+          COMMIT_SHA: ${{ steps.meta.outputs.commit_sha }}
+          TREE_SHA: ${{ steps.meta.outputs.tree_sha }}
+          BUILD_TIMESTAMP: ${{ steps.meta.outputs.timestamp }}
+        run: |
+          jq -n \
+            --arg version "$BUNDLE_VERSION" \
+            --arg commit "$COMMIT_SHA" \
+            --arg tree "$TREE_SHA" \
+            --arg built_at "$BUILD_TIMESTAMP" \
+            '{version: $version, commit: $commit, tree: $tree, built_at: $built_at,
+              artifact: "native-installer-rehearsal", application_source: "fetch-pinned-commit",
+              release_marker: "installer/RELEASE", checksums: "SHA256SUMS"}' \
+            > "${BUNDLE_DIR}/RELEASE-MANIFEST.json"
 
       - name: Write pinned RELEASE file
         # Authoritative source of the application revision this bundle installs.
@@ -121,9 +215,12 @@ jobs:
       - name: Compute SHA-256 checksums
         run: |
           BUNDLE_DIR="${{ steps.meta.outputs.bundle_dir }}"
-          find "${BUNDLE_DIR}" -type f | sort | xargs sha256sum > "${BUNDLE_DIR}/SHA256SUMS"
+          (
+            cd "${BUNDLE_DIR}"
+            find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+            sha256sum --check --strict --quiet SHA256SUMS
+          )
           echo "Generated $(wc -l < "${BUNDLE_DIR}/SHA256SUMS") checksums"
-          cat "${BUNDLE_DIR}/SHA256SUMS"
 
       - name: Create tarball
         run: |
@@ -131,7 +228,9 @@ jobs:
           tar -czf "${BUNDLE_DIR}.tar.gz" "${BUNDLE_DIR}/"
           sha256sum "${BUNDLE_DIR}.tar.gz" > "${BUNDLE_DIR}.tar.gz.sha256"
           echo "Tarball: $(ls -lh "${BUNDLE_DIR}.tar.gz" | awk '{print $5, $9}')"
-          echo "Checksum: $(cat "${BUNDLE_DIR}.tar.gz.sha256")"
+          printf '::notice title=Release archive SHA-256::%s\n' "$(cat "${BUNDLE_DIR}.tar.gz.sha256")"
+          printf '## Release archive SHA-256\n\n```text\n%s\n```\n' \
+            "$(cat "${BUNDLE_DIR}.tar.gz.sha256")" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v4
@@ -143,7 +242,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Upload bundle directory (for verify job)
+      - name: Upload unpacked bundle for inspection
         uses: actions/upload-artifact@v4
         with:
           name: nexvary-cx-bundle-unpacked-${{ steps.meta.outputs.short_sha }}
@@ -160,25 +259,49 @@ jobs:
   #   4. Version-mismatch guard: different SHA without --upgrade-from → fatal
   #   5. Version-mismatch guard: matching --upgrade-from → proceeds
   verify:
-    name: Verify pinned SHA and mismatch guard
+    name: Verify archive, checksums and pinned SHA
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: bundle
 
     steps:
-      - name: Download unpacked bundle artifact
+      - name: Download installer archive and checksum
         uses: actions/download-artifact@v4
         with:
-          name: nexvary-cx-bundle-unpacked-${{ needs.bundle.outputs.short_sha }}
-          path: bundle/
+          name: ${{ needs.bundle.outputs.artifact_name }}
+          path: download/
 
-      - name: Run SHA contract tests in Debian 13 container
+      - name: Verify and unpack the exact archive
+        env:
+          ARCHIVE: ${{ needs.bundle.outputs.bundle_dir }}.tar.gz
+        run: |
+          cd download
+          sha256sum --check --strict "${ARCHIVE}.sha256"
+          mkdir ../bundle
+          tar -xzf "$ARCHIVE" --strip-components=1 -C ../bundle
+          cd ../bundle
+          sha256sum --check --strict --quiet SHA256SUMS
+
+      - name: Run SHA contract tests in Debian 12 container
         run: |
           COMMIT_SHA="${{ needs.bundle.outputs.commit_sha }}"
           docker run --rm \
             -v "$PWD/bundle:/bundle:ro" \
-            debian:trixie \
+            debian:bookworm \
             bash /bundle/installer/tests/test-pinned-sha.sh /bundle "${COMMIT_SHA}"
+
+      - name: Test secret-safe legacy inventory on Debian 13
+        run: |
+          docker run --rm -v "$PWD/bundle:/bundle:ro" debian:trixie \
+            bash -euo pipefail -c 'apt-get update && apt-get install -y --no-install-recommends python3 && \
+              python3 -B /bundle/installer/tests/test-legacy-preflight.py && \
+              python3 -B /bundle/installer/tests/test-legacy-clean.py && \
+              python3 -B /bundle/installer/legacy-preflight.py --help >/dev/null'
+
+      - name: Exercise the unified installer from the release archive
+        run: |
+          docker run --rm --network none -v "$PWD/bundle:/bundle:ro" debian:bookworm \
+            bash /bundle/installer/tests/test-unified-installer.sh /bundle
 
       - name: Verify RELEASE SHA survives artifact round-trip
         run: |
@@ -190,12 +313,83 @@ jobs:
             echo "[FAIL] RELEASE SHA mismatch: expected=${COMMIT_SHA} got=${RELEASE_SHA}" >&2
             exit 1
           fi
+          jq -e --arg commit "$COMMIT_SHA" --arg version "${{ needs.bundle.outputs.bundle_version }}" \
+            --arg tree "${{ needs.bundle.outputs.tree_sha }}" \
+            '.commit == $commit and .version == $version and
+             .tree == $tree and (.tree | test("^[a-f0-9]{40}$")) and
+             .release_marker == "installer/RELEASE" and .checksums == "SHA256SUMS"' \
+            bundle/RELEASE-MANIFEST.json >/dev/null
 
-      - name: Confirm RELEASE SHA is covered by SHA256SUMS
+      - name: Confirm pinned revision, inventories and notices are covered by SHA256SUMS
         run: |
-          if grep -q "installer/RELEASE" bundle/SHA256SUMS; then
-            echo "[PASS] installer/RELEASE is listed in SHA256SUMS"
-          else
-            echo "[FAIL] installer/RELEASE is NOT listed in SHA256SUMS" >&2
-            exit 1
+          test ! -e bundle/docs/DEVELOPMENT-LOG.md
+          for required in install-cx.sh installer/lib/operations.sh installer/RELEASE RELEASE-MANIFEST.json \
+            docs/engineering/UNIVERSAL-INSTALLER-HANDOFF.md docs/OPEN_SOURCE_COMPONENTS.md \
+            docs/deployment/{PRE-INSTALLATION-AUDIT,WORK-DEPLOYMENT-HANDOVER}.md scripts/qa-pre-installation.mjs \
+            docs/engineering/LEGACY-DEBIAN13-MIGRATION.md installer/legacy-preflight.py \
+            docs/engineering/V1-FINAL-EXECUTION.md \
+            docs/engineering/PUBLIC-QUALIFICATION-LEDGER.md \
+            docs/engineering/CX-CLOUD-NATIVE-DEBIAN-ACCEPTANCE.md \
+            resources/js/components/icons/assets/LICENSE resources/fonts/amiri/OFL.txt \
+            docs/security/sbom/{web,rtc-bridge,php}.cdx.json; do
+            if ! cut -c 67- bundle/SHA256SUMS | grep -Fx "./${required}" >/dev/null; then
+              printf '[FAIL] Missing archive checksum for %s\n' "$required" >&2
+              exit 1
+            fi
+          done
+
+  publish-legacy-engineering:
+    name: Publish the approved engineering prerelease
+    if: >-
+      github.repository == 'nexvary/NEXVARY-CX-Cloud' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/cx-engineering-integration' &&
+      (github.event.head_commit.message == 'Publish Debian 13 legacy FusionPBX engineering bundle' ||
+       github.event.head_commit.message == 'Package FIELD-007 and FIELD-008 engineering review')
+    needs: [bundle, verify]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.bundle.outputs.artifact_name }}
+          path: download/
+      - name: Publish the verified archive and its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.bundle.outputs.commit_sha }}
+          BUNDLE: ${{ needs.bundle.outputs.bundle_dir }}
+          COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          cd download
+          sha256sum --check --strict "${BUNDLE}.tar.gz.sha256"
+          if [[ "$COMMIT_SUBJECT" == 'Package FIELD-007 and FIELD-008 engineering review' ]]; then
+            {
+              echo 'Engineering review for FIELD-007 and the connected FIELD-008 components.'
+              echo 'The installed-host update runner and signing and rollback gates are documented in the integration matrix.'
+              echo
+              cat "${BUNDLE}.tar.gz.sha256"
+              echo
+              echo 'See docs/engineering/FIELD-DEFECT-REMEDIATION.md inside the archive.'
+            } > notes.md
+            gh release create "field-review-engineering-${SHA:0:7}" --target "$SHA" \
+              --title "FIELD-007 and FIELD-008 engineering review ${SHA:0:7}" \
+              --prerelease --latest=false --notes-file notes.md \
+              "${BUNDLE}.tar.gz" "${BUNDLE}.tar.gz.sha256"
+            exit
           fi
+          {
+            echo 'Engineering prerelease for the explicit Debian 13 legacy FusionPBX clean profile.'
+            echo 'Review and approve the generated host inventory before the cutover.'
+            echo 'The installer keeps the legacy database, TLS and the existing PBX services.'
+            echo
+            cat "${BUNDLE}.tar.gz.sha256"
+            echo
+            echo 'See docs/deployment/DEBIAN13-LEGACY-FUSIONPBX-CLEAN.md inside the bundle for setup and recovery.'
+          } > notes.md
+          gh release create "legacy-fusionpbx-engineering-${SHA:0:7}" --target "$SHA" \
+            --title "Debian 13 legacy FusionPBX engineering ${SHA:0:7}" \
+            --prerelease --latest=false --notes-file notes.md \
+            "${BUNDLE}.tar.gz" "${BUNDLE}.tar.gz.sha256"

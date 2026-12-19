@@ -58,8 +58,8 @@ COPY --from=composer-deps /usr/local/lib/php/extensions/ /usr/local/lib/php/exte
 COPY --from=composer-deps /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 
 # PHP config
-COPY docker/app/conf/php.ini /usr/local/etc/php/conf.d/nexvary.ini
-COPY docker/app/conf/php-fpm.conf /usr/local/etc/php-fpm.d/zzz-nexvary-cx.conf
+COPY --chmod=644 docker/app/conf/php.ini /usr/local/etc/php/conf.d/nexvary.ini
+COPY --chmod=644 docker/app/conf/php-fpm.conf /usr/local/etc/php-fpm.d/zzz-nexvary-cx.conf
 
 RUN useradd --system --uid 1001 --no-create-home --shell /sbin/nologin nexvary \
     # Shared GID 2000 (nexvary-pbx) must match docker/freeswitch/Dockerfile.
