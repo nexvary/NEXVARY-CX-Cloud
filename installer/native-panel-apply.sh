@@ -45,6 +45,7 @@ for file in "$old"/*.php; do
 done
 reason=unreviewed_migration
 declare -A reviewed=(
+  [2026_12_19_000003_create_voicemail_folders.php]=d00dfff7fd456d3d9f2e192ae0dbf9c0663789085c7f822911899ae79beed2c0
   [2026_12_19_000001_add_monthly_billing_limit.php]=61b8b9c19d54ca7c8e9a9aaf4e2b3f5abfd8310f1365b59eb15e1ffa98d7df43
   [2026_12_19_000002_link_billing_reversals.php]=0b66fee75163cd03190b6d293f44559dd36b762d6258410ebc546079f3cf9b02
   [2026_12_18_220000_bind_outbound_reservation_retries.php]=74cdb31cf7c3a21ab87ac94d4d2ad3d085287e07a6528fa6560920242ace385d

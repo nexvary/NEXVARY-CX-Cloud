@@ -149,6 +149,12 @@ PY]);
         ->assertJsonPath('messages.0.duration_seconds', $message['duration_seconds']);
     $this->get($base.'/'.$box->id.'/'.$id.'/audio', ['Range' => 'bytes=0-7'])->assertStatus(206)
         ->assertHeader('Content-Range', 'bytes 0-7/'.strlen($bytes));
+    $endpoint = $base.'/'.$box->id.'/'.$id;
+    $this->patchJson($endpoint.'/folder', ['folder' => 'saved', 'revision' => $message['revision']])->assertOk();
+    $mwi('no', '0/1');
+    $this->getJson($base)->assertJsonPath('mailboxes.data.0.saved_count', 1)->assertJsonPath('mailboxes.data.0.unread_count', 0);
+    $saved = $this->getJson($base.'/'.$box->id)->assertJsonPath('messages.0.folder', 'saved')->json('messages.0.revision');
+    $this->patchJson($endpoint.'/read', ['read' => false, 'revision' => $message['revision']])->assertConflict();
     $this->withoutToken();
     auth()->forgetGuards();
     $foreign = Tenant::factory()->create();
@@ -156,8 +162,16 @@ PY]);
     $admin = User::factory()->create(['tenant_id' => $foreign->id])->assignRole('admin');
     $this->actingAs($admin)->get($audio)->assertNotFound();
     $read = route('pbx.voicemail.read', [$box->id, $id]);
-    $this->actingAs($owner)->patch($read, ['read' => true])->assertRedirect();
-    $mwi('no', '0/1');
+    $this->actingAs($owner);
+    $move = route('pbx.voicemail.folder', [$box->id, $id]);
+    $this->patch($move, ['folder' => 'archive', 'revision' => $saved])->assertRedirect();
+    $this->deleteJson(route('pbx.voicemail.destroy', [$box->id, $id]), ['revision' => $saved])->assertConflict();
+    foreach (['trash', 'inbox'] as $folder) {
+        $current = app(VoicemailMailbox::class)->messages($tenant, $box)[0];
+        $this->patch($move, ['folder' => $folder, 'revision' => $current['revision']])->assertRedirect();
+        expect(app(VoicemailMailbox::class)->messages($tenant, $box)[0]['folder'])->toBe($folder);
+    }
+    expect(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe(hash('sha256', $bytes));
     $this->patch($read, ['read' => false])->assertRedirect();
     $mwi('yes', '1/0');
     $this->delete(route('pbx.voicemail.destroy', [$box->id, $id]))->assertRedirect();

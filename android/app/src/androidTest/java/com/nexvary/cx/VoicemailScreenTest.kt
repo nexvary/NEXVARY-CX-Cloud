@@ -51,6 +51,16 @@ class VoicemailScreenTest {
         awaitLabel("No voicemail messages.")
         click("All messages")
         awaitLabel("Mark unread")
+        click("Save message")
+        awaitLabel("Saved")
+        click("Archive message")
+        awaitLabel("Archived")
+        click("Move to trash")
+        awaitLabel("Trash")
+        click("Restore to inbox")
+        awaitLabel("Inbox")
+        click("Move to trash")
+        awaitLabel("Trash")
         click("Delete message")
         compose.onNodeWithText("Confirm deletion").performClick()
         awaitLabel("No voicemail messages.")
@@ -65,7 +75,7 @@ class VoicemailScreenTest {
     private class MailboxFixture : VoicemailApiService {
         private val box = MobileMailbox("local-box", "4101", enabled = true)
         private var current: MobileMailboxMessage? = MobileMailboxMessage(
-            "synthetic-voicemail", "2026-12-02T10:30:00+00:00", false, 5, "Synthetic voicemail caller", "12025550100", "first",
+            "synthetic-voicemail", "2026-12-02T10:30:00+00:00", false, 5, "Synthetic voicemail caller", "12025550100", "first", "inbox",
         )
 
         override suspend fun mailboxes(page: Int): MobileMailboxes {
@@ -87,6 +97,12 @@ class VoicemailScreenTest {
             check(box == this.box.id && message == current?.id)
             check(read.revision == current?.revision)
             current = requireNotNull(current).copy(read = read.read, revision = "second")
+            return VoicemailSaved(true)
+        }
+
+        override suspend fun move(box: String, message: String, body: com.nexvary.cx.data.VoicemailMove): VoicemailSaved {
+            check(box == this.box.id && message == current?.id && body.revision == current?.revision)
+            current = requireNotNull(current).copy(read = true, folder = body.folder, revision = body.revision + "x")
             return VoicemailSaved(true)
         }
 

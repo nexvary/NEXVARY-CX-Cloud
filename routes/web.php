@@ -260,6 +260,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->middleware('throttle:6,1,pbx-voicemail-email:')->name('voicemail.email');
         Route::get('/voicemail/{box}/{msg}/audio', [VoicemailController::class, 'audio'])->whereUuid(['box', 'msg'])
             ->middleware('throttle:45,1,pbx-voicemail-audio:')->name('voicemail.audio');
+        Route::patch('/voicemail/{box}/{msg}/folder', [VoicemailController::class, 'folder'])->whereUuid(['box', 'msg'])
+            ->middleware('throttle:24,1,pbx-voicemail-folder:')->name('voicemail.folder');
         Route::patch('/voicemail/{box}/{msg}/read', [VoicemailController::class, 'read'])->whereUuid(['box', 'msg'])
             ->middleware('throttle:24,1,pbx-voicemail-read:')->name('voicemail.read');
         Route::delete('/voicemail/{box}/{msg}', [VoicemailController::class, 'destroy'])->whereUuid(['box', 'msg'])

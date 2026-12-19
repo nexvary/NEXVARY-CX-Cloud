@@ -10,6 +10,7 @@ interface Message {
   id: string;
   created_at: string;
   read: boolean;
+  folder: 'inbox' | 'saved' | 'archive' | 'trash';
   revision: string;
   duration_seconds: number;
   caller_name: string;
@@ -83,6 +84,18 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const title = t('voicemail.box', { extension: mailbox.extension });
 
+  const folders = ar
+    ? { inbox: 'الوارد', saved: 'المحفوظات', archive: 'الأرشيف', trash: 'المحذوفات' }
+    : { inbox: 'Inbox', saved: 'Saved', archive: 'Archive', trash: 'Trash' };
+  function move(message: Message, folder: Message['folder']) {
+    if (pending) return;
+    setAudio(undefined);
+    setPending(true);
+    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/folder`, { folder, revision: message.revision }, {
+      preserveScroll: true, onFinish: () => setPending(false),
+    });
+  }
+
   function toggleRead(message: Message) {
     if (pending) return;
     setPending(true);
@@ -153,6 +166,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
             });
           }}>{t(emailNotifications.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}</button>
         </section>}
+        <p className="text-sm text-nx-secondary">{ar ? 'النقل يضع علامة مقروء. تسري سياسة الاحتفاظ على كل المجلدات. الحذف من المحذوفات نهائي.' : 'Moving marks a message read. Retention applies to all folders. Deleting from Trash is permanent.'}</p>
         {messages.length === 0 && <p className="nx-card p-4">{t('voicemail.no_messages')}</p>}
         <ul className="space-y-3">
           {messages.map(message => (
@@ -163,6 +177,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                 <div className="flex flex-wrap gap-3 text-sm text-nx-secondary">
                   <time dateTime={message.created_at}>{date.format(new Date(message.created_at))}</time>
                   <span>{t('voicemail.seconds', { count: message.duration_seconds })}</span>
+                  <span>{folders[message.folder]}</span>
                   <span>{t(message.read ? 'voicemail.read' : 'voicemail.unread')}</span>
                 </div>
               </div>
@@ -172,10 +187,15 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                   setAudio(audio === message.id ? undefined : message.id);
                   setAudioError(false);
                 }}>{t(audio === message.id ? 'voicemail.close_audio' : 'voicemail.listen')}</button>
-                <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
+                {message.folder === 'inbox' && <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
                   {t(message.read ? 'voicemail.mark_unread' : 'voicemail.mark_read')}
-                </button>
-                <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}?revision=${message.revision}`} subject={message.caller_number || message.id} disabled={pending} />
+                </button>}
+                {message.folder !== 'inbox' && <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'inbox')}>{ar ? 'استعادة للوارد' : 'Restore to inbox'}</button>}
+                {message.folder === 'inbox' && <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'saved')}>{ar ? 'حفظ الرسالة' : 'Save message'}</button>}
+                {message.folder === 'saved' || message.folder === 'inbox' ? <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'archive')}>{ar ? 'أرشفة' : 'Archive message'}</button> : null}
+                {message.folder !== 'trash'
+                  ? <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'trash')}>{ar ? 'نقل إلى المحذوفات' : 'Move to trash'}</button>
+                  : <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}?revision=${message.revision}`} subject={message.caller_number || message.id} disabled={pending} />}
               </div>
               {audio === message.id && <div className="w-full">
                 <audio controls preload="metadata" src={`/pbx/voicemail/${mailbox.id}/${message.id}/audio`}

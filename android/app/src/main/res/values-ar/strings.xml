@@ -573,4 +573,13 @@
     <string name="vm_no_dialer">تعذر فتح لوحة الاتصال للرقم %1$s.</string>
     <string name="fax_archive">أرشيف محاولات الإرسال</string>
     <string name="fax_changed">تغيرت حالة الفاكس. راجع الصادر.</string>
+    <string name="vm_inbox">الوارد</string>
+    <string name="vm_saved">محفوظة</string>
+    <string name="vm_archived">مؤرشفة</string>
+    <string name="vm_trashed">المحذوفات</string>
+    <string name="vm_restore">استعادة للوارد</string>
+    <string name="vm_save">حفظ الرسالة</string>
+    <string name="vm_archive">أرشفة الرسالة</string>
+    <string name="vm_trash">نقل إلى المحذوفات</string>
+    <string name="vm_retention_notice">النقل يضع علامة مقروء. تسري سياسة الاحتفاظ على كل المجلدات. الحذف من المحذوفات نهائي.</string>
 </resources>

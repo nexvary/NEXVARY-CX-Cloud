@@ -574,4 +574,13 @@
     <string name="vm_no_dialer">Could not open the dialer for %1$s.</string>
     <string name="fax_archive">Fax history</string>
     <string name="fax_changed">Fax status changed. Check the outbox.</string>
+    <string name="vm_inbox">Inbox</string>
+    <string name="vm_saved">Saved</string>
+    <string name="vm_archived">Archived</string>
+    <string name="vm_trashed">Trash</string>
+    <string name="vm_restore">Restore to inbox</string>
+    <string name="vm_save">Save message</string>
+    <string name="vm_archive">Archive message</string>
+    <string name="vm_trash">Move to trash</string>
+    <string name="vm_retention_notice">Moving marks the message read. Retention applies to all folders. Deleting from Trash is permanent.</string>
 </resources>

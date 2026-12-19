@@ -180,3 +180,30 @@ it('rejects stale read and delete requests before issuing a switch command', fun
     $this->deleteJson(route('pbx.voicemail.destroy', $args), ['revision' => $revision])->assertConflict();
     $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
 });
+
+it('saves, archives, trashes and restores without reviving stale revisions or deleting audio', function () {
+    $raw = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('<read_epoch>0', '<read_epoch>1796169610', $raw);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->andReturn($raw, $raw, $read);
+    $switch->shouldReceive('api')->with('vm_read '.$this->own.' read '.$this->message)->once()->andReturn('+OK');
+    $service = app(\App\Services\PBX\VoicemailMailbox::class);
+    $lookup = fn () => $service->messages($this->tenant, $this->box)[0];
+    $old = $lookup()['revision'];
+    $args = [$this->box->id, $this->message];
+    $move = route('pbx.voicemail.folder', $args);
+    $this->actingAs($this->admin);
+    $this->patchJson(route('pbx.voicemail.folder', [$this->other->id, $this->message]), ['folder' => 'saved', 'revision' => $old])->assertNotFound();
+    $this->patchJson($move, ['folder' => 'trash'])->assertUnprocessable();
+    $this->patchJson($move, ['folder' => 'saved', 'revision' => $old])->assertRedirect();
+    $saved = $lookup();
+    expect($saved['folder'])->toBe('saved')->and($saved['read'])->toBeTrue();
+    $this->patchJson($move, ['folder' => 'trash', 'revision' => $old])->assertConflict();
+    $this->deleteJson(route('pbx.voicemail.destroy', $args))->assertConflict();
+    foreach (['archive', 'trash', 'inbox', 'saved'] as $folder) {
+        $this->patchJson($move, ['folder' => $folder, 'revision' => $lookup()['revision']])->assertRedirect();
+        expect($lookup()['folder'])->toBe($folder);
+    }
+    $this->patchJson($move, ['folder' => 'trash', 'revision' => $saved['revision']])->assertConflict();
+    $this->assertDatabaseCount('voicemail_folders', 1);
+});

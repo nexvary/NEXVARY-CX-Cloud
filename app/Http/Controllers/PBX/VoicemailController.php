@@ -42,6 +42,7 @@ class VoicemailController extends Controller
                 }
 
                 return $this->box($box) + ['message_count' => $messages === null ? null : count($messages),
+                    'saved_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => $item['folder'] === 'saved')),
                     'unread_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => !$item['read']))];
             });
 
@@ -140,6 +141,18 @@ class VoicemailController extends Controller
         $response->setContentDisposition($request->boolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE, $msg.'.wav');
 
         return $response;
+    }
+
+    public function folder(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
+    {
+        $data = $request->validate(['folder' => ['required', 'in:inbox,saved,archive,trash'],
+            'revision' => ['required', 'string', 'size:64']]);
+        $tenant = $this->tenant($request);
+        $this->mailboxes->move($tenant, $this->extension($tenant, $box), $msg, $data['folder'], $data['revision']);
+
+        return $request->routeIs('mobile.voicemail.*')
+            ? response()->json(['saved' => true])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('pbx.voicemail.show', $box);
     }
 
     public function read(Request $request, string $box, string $msg): RedirectResponse|JsonResponse
