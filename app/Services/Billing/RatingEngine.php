@@ -238,7 +238,7 @@ class RatingEngine
     {
         $before = $this->effectiveTerms($rate, $currency, $at->utc());
         $rows = [];
-        foreach ([1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121] as $seconds) {
+        foreach ([0, 1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121] as $seconds) {
             $old = $this->price($before, $seconds)['amount'];
             $new = $this->price($terms, $seconds)['amount'];
             $rows[] = [$seconds, $old, $new, bcsub($new, $old, 6)];
