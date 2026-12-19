@@ -42,6 +42,7 @@ class VoicemailController extends Controller
                 }
 
                 return $this->box($box) + ['message_count' => $messages === null ? null : count($messages),
+                    'read_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => $item['folder'] === 'inbox' && $item['read'])),
                     'saved_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => $item['folder'] === 'saved')),
                     'unread_count' => $messages === null ? null : count(array_filter($messages, fn (array $item) => !$item['read']))];
             });

@@ -160,12 +160,14 @@ adb -s "$ANDROID_SERIAL" shell am instrument --user "$ANDROID_TEST_USER" -w -r \
   -e pbxPairingToken "$pairing_payload" \
   -e "$fixture_key" "$fixture_arg" \
   com.nexvary.cx.test/androidx.test.runner.AndroidJUnitRunner \
-  | tr -d '\r' | tee "$android_results/instrumentation.txt"
+  | tr -d '\r' | awk '/^INSTRUMENTATION_STATUS: test=[a-zA-Z0-9_]+$/ ||
+    /^INSTRUMENTATION_(STATUS_)?CODE: -?[0-9]+$/ || /^OK \([0-9]+ tests?\)$/ ||
+    /^FAILURES!!!$/ {print}' | tee "$android_results/instrumentation.txt"
 
 # am can return zero even when the runner fails or executes no tests.
 if ! grep -Eq '^INSTRUMENTATION_CODE: -1$' "$android_results/instrumentation.txt" ||
-   ! grep -Eq '^OK \([1-9][0-9]* tests?\)$' "$android_results/instrumentation.txt" ||
-   grep -Eq '^(FAILURES!!!|INSTRUMENTATION_FAILED:|INSTRUMENTATION_ABORTED:)' "$android_results/instrumentation.txt"; then
+   ! grep -Eq '^OK \(1 test\)$' "$android_results/instrumentation.txt" ||
+   grep -Eq '^(FAILURES!!!|INSTRUMENTATION_STATUS_CODE: -)' "$android_results/instrumentation.txt"; then
   echo 'The Android instrumentation runner did not report a successful nonempty suite.' >&2
   exit 1
 fi

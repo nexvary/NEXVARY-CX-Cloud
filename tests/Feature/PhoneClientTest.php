@@ -722,3 +722,40 @@ it('counts pending holds against a monthly limit even when prepaid funds remain'
     $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
     $this->assertDatabaseCount('outbound_call_reservations', 1);
 });
+
+it('carries a held minute across Cairo midnight once and settles at the original price', function () use ($phoneJourney) {
+    $this->tenant->update(['timezone' => 'Africa/Cairo']);
+    $end = \Carbon\CarbonImmutable::parse('2026-07-01 00:00:30', 'Africa/Cairo')->utc();
+    $this->travelTo($end);
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $this->travelTo($end->subMinute());
+    $account->update(['balance' => '5.00', 'monthly_limit' => '0.00']);
+    $preview(false)->assertForbidden();
+    $admit((string) Str::uuid())->assertForbidden();
+    $account->update(['monthly_limit' => null]);
+    $preview(false)->assertOk();
+    $account->update(['monthly_limit' => '0.60']);
+    $admit($uuid)->assertOk();
+    $this->travelTo($end->subSeconds(15));
+    $admit($uuid)->assertOk();
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $rates->rates()->update(['rate_per_minute' => '0.75']);
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->reserved($account))->toBe('0.600000');
+    $this->travelTo($end);
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $xml)->assertOk();
+    }
+    $admit($uuid)->assertForbidden();
+    expect($budget->reserved($account))->toBe('0.000000')
+        ->and($budget->assess($account->fresh(), true)['monthly_spend'])->toBe('0.600000')
+        ->and($account->fresh()->balance)->toBe('4.400000');
+    $preview(true)->assertForbidden();
+    $account->refresh()->update(['monthly_limit' => '1.35']);
+    $preview(true)->assertOk()->assertJsonPath('holdEstimate', '0.750000 USD');
+    $admit((string) Str::uuid())->assertOk();
+    $admit((string) Str::uuid())->assertForbidden();
+    expect($budget->reserved($account))->toBe('0.750000');
+});

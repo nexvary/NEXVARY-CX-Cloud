@@ -20,6 +20,7 @@ data class MobileMailbox(
     @SerialName("message_count") val messageCount: Int? = null,
     @SerialName("saved_count") val savedCount: Int? = null,
     @SerialName("unread_count") val unreadCount: Int? = null,
+    @SerialName("read_count") val readCount: Int? = null,
 )
 
 @Serializable

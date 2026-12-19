@@ -17,7 +17,7 @@ uses(Tests\TestCase::class, RefreshDatabase::class);
 it('pauses new native recordings at the tenant quota and resumes without deleting existing media', function () {
     $root = sys_get_temp_dir().'/nx-quota-test-'.Str::uuid();
     $storage = $root.'/media';
-    config(['nexvary.freeswitch.fusionpbx' => false, 'nexvary.installed' => true, 'nexvary.freeswitch.manage_tenant_xml' => true, 'nexvary.freeswitch.recordings_dir' => $storage]);
+    config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1', 'nexvary.freeswitch.fusionpbx' => false, 'nexvary.installed' => true, 'nexvary.freeswitch.manage_tenant_xml' => true, 'nexvary.freeswitch.recordings_dir' => $storage]);
     $tenant = Tenant::factory()->create(['status' => 'active']);
     $otherTenant = Tenant::factory()->create();
     $admin = User::factory()->create(['tenant_id' => $tenant->id]);
@@ -85,6 +85,9 @@ it('pauses new native recordings at the tenant quota and resumes without deletin
         $this->patch($quota, ['limit_mib' => 2])->assertRedirect();
         $this->artisan($apply)->assertSuccessful();
         expect(File::exists($dialplan))->toBeTrue();
+        $guard = dirname($dialplan).'/nexvary-recording-reservation.lua';
+        expect(File::get($dialplan))->toContain('application="lua"')->not->toContain('application="record_session"')
+            ->and(File::get($guard))->toContain('http://127.0.0.1/webhooks/freeswitch/recording-reservation')->not->toContain('__TOKEN__');
         $link = $storage.'/'.$tenant->id.'/'.Str::uuid().'.wav';
         link($foreign, $link);
         $this->get($listing)->assertInertia(fn ($page) => $page
@@ -104,6 +107,39 @@ it('pauses new native recordings at the tenant quota and resumes without deletin
         config(['nexvary.freeswitch.fusionpbx' => true]);
         $this->patch($quota, ['limit_mib' => 2])->assertForbidden();
         $this->get($listing)->assertInertia(fn ($page) => $page->where('recording_quota', null));
+    } finally {
+        File::deleteDirectory($root);
+    }
+});
+
+it('admits one bounded stereo capture at the quota edge and releases interrupted captures', function () {
+    $root = sys_get_temp_dir().'/nx-record-edge-'.Str::uuid();
+    config(['nexvary.freeswitch.fusionpbx' => false, 'nexvary.freeswitch.manage_tenant_xml' => true,
+        'nexvary.freeswitch.recordings_dir' => $root]);
+    $tenant = Tenant::factory()->create(['status' => 'active', 'settings' => [
+        'recording_quota_mib' => 1, RecordingConsentService::SETTING => ['active' => true],
+    ]]);
+    $quota = app(\App\Services\PBX\RecordingQuota::class);
+    $directory = $root.'/'.$tenant->id;
+    File::ensureDirectoryExists($directory, 0700);
+    $url = '/webhooks/freeswitch/recording-reservation';
+    $call = (string) Str::uuid();
+    $data = ['tenant' => $tenant->id, 'call' => $call, 'token' => hash_hmac('sha256', 'recording:'.$tenant->id, app('encrypter')->getKey())];
+    try {
+        $this->post($url, ['tenant' => Tenant::factory()->create()->id] + $data)->assertForbidden();
+        $this->post($url, ['call' => '../bad'] + $data)->assertForbidden();
+        $this->post($url, $data)->assertOk()->assertContent('NX-RECORD:14');
+        $this->post($url, $data)->assertForbidden();
+        $next = ['call' => (string) Str::uuid()] + $data;
+        $this->post($url, $next)->assertForbidden();
+        $quota->release($tenant, $call);
+        $this->post($url, $next)->assertOk();
+        $this->travel(6)->minutes();
+        $this->post($url, $data)->assertOk();
+        file_put_contents("$directory/$call.wav", str_repeat('a', 1000000));
+        $quota->release($tenant, $call);
+        $this->post($url, $next)->assertForbidden();
+        expect($quota->summary($tenant->fresh())['used_bytes'])->toBe(1000000);
     } finally {
         File::deleteDirectory($root);
     }

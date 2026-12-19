@@ -70,8 +70,11 @@ class ExtensionsScreenTest {
                     return Response.error("".toResponseBody(), raw)
                 }
                 val route = if (previews.size == 2) "old" else "current"
-                return Response.success(Preview(target.number, "Lab gateway", "gateway",
-                    target.number.removePrefix("+"), route, "0.040000 USD"), headers.build())
+                val gateway = if (previews.size == 4) "old-gateway" else "gateway"
+                val binding = if (previews.size == 6) "another-funded-account" else "current-account"
+                val price = if (previews.size == 8) "0.050000 USD" else "0.040000 USD"
+                return Response.success(Preview(target.number, "Lab gateway", gateway,
+                    target.number.removePrefix("+"), route, price, tariffReview = binding), headers.build())
             }
             override suspend fun history(auth: String, peer: String, before: Long?) = error("Unexpected chat")
             override suspend fun send(auth: String, peer: String, draft: Draft) = error("Unexpected send")
@@ -142,16 +145,23 @@ class ExtensionsScreenTest {
                 compose.onNodeWithText("Lab gateway", substring = true).assertExists()
                 compose.onNodeWithText("0.040000 USD", substring = true).assertExists()
                 compose.onNodeWithText("Call").performClick()
-                compose.onNodeWithText("Route or price changed", substring = true).assertExists()
+                compose.onNodeWithText("Account, route or price changed", substring = true).assertExists()
                 compose.onNodeWithText("Close").performClick()
                 compose.runOnIdle { assertEquals(0, invites.size) }
+                repeat(3) {
+                    review()
+                    compose.onNodeWithText("Call").performClick()
+                    compose.onNodeWithText("Account, route or price changed", substring = true).assertExists()
+                    compose.onNodeWithText("Close").performClick()
+                    compose.runOnIdle { assertEquals(0, invites.size) }
+                }
                 review()
                 compose.onNodeWithText("Call").performClick()
                 compose.runOnIdle {
-                    assertEquals(5, previews.size)
+                    assertEquals(11, previews.size)
                     assertEquals(setOf(com.nexvary.cx.phone.Target("+12025550123", "external", true)), previews.toSet())
                     assertEquals("12025550123", invites.single().first)
-                    assertEquals(ReviewedLine("109", "synthetic.pbx", "5".padStart(32, '0')), invites.single().second)
+                    assertEquals(ReviewedLine("109", "synthetic.pbx", "11".padStart(32, '0')), invites.single().second)
                     assertEquals(true, engine.state.value.registered)
                 }
             }

@@ -526,6 +526,8 @@ Route::prefix('webhooks')->name('webhooks.')->group(function () {
     Route::post('/telnyx', [SmsController::class, 'webhook'])->name('telnyx');
     Route::post('/freeswitch/cdr', [\App\Http\Controllers\Webhooks\FreeSwitchCdrController::class, 'store'])
         ->name('freeswitch.cdr');
+    Route::post('/freeswitch/recording-reservation', \App\Http\Controllers\Webhooks\RecordingReservationController::class)
+        ->name('freeswitch.recording_reservation');
     Route::post('/freeswitch/outbound-admission', \App\Http\Controllers\Webhooks\OutboundAdmissionController::class)
         ->name('freeswitch.outbound_admission');
 });

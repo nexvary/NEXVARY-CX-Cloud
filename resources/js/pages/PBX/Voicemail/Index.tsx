@@ -13,6 +13,7 @@ export interface Mailbox {
 interface MailboxSummary extends Mailbox {
   message_count: number | null;
   unread_count: number | null;
+  read_count: number | null;
   saved_count: number | null;
 }
 
@@ -40,7 +41,7 @@ export default function VoicemailIndex({ mailboxes, unavailable }: {
               </div>
               {box.description && <p dir="auto" className="break-words text-sm text-nx-secondary">{box.description}</p>}
               {box.message_count !== null && box.unread_count !== null && (
-                <p>{t('voicemail.counts', { total: box.message_count, unread: box.unread_count })} · {i18n.language.startsWith('ar') ? 'محفوظة' : 'Saved'} {box.saved_count}</p>
+                <p>{t('voicemail.counts', { total: box.message_count, unread: box.unread_count })} · {i18n.language.startsWith('ar') ? 'مقروءة' : 'Read'} {box.read_count} · {i18n.language.startsWith('ar') ? 'محفوظة' : 'Saved'} {box.saved_count}</p>
               )}
             </li>
           ))}

@@ -74,3 +74,51 @@ it('serializes two simultaneous reservations against the last funded minute', fu
         }
     }
 })->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');
+
+it('serializes two recording starts against a single remaining capture slot', function () {
+    $tenant = Tenant::factory()->create(['status' => 'active', 'settings' => [
+        'recording_quota_mib' => 1, 'recording_consent' => ['active' => true],
+    ]]);
+    $root = sys_get_temp_dir().'/nx-record-race-'.Str::uuid();
+    mkdir($root.'/'.$tenant->id, 0700, true);
+    $worker = <<<'PHP'
+    require 'vendor/autoload.php';
+    $app = require 'bootstrap/app.php';
+    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    Illuminate\Support\Facades\DB::selectOne("SELECT set_config('application_name', ?, false)", [$argv[1]]);
+    config(['nexvary.freeswitch.recordings_dir' => $argv[4]]);
+    echo app(App\Services\PBX\RecordingQuota::class)->reserve($argv[2], $argv[3]);
+    PHP;
+    $label = 'cx-test-'.Str::uuid();
+    $workers = [];
+    try {
+        DB::transaction(function () use ($root, $tenant, $label, $worker, &$workers) {
+            Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            foreach ([1, 2] as $index) {
+                $process = new Process([PHP_BINARY, '-r', $worker, $label, $tenant->id, (string) Str::uuid(), $root], base_path());
+                $process->setTimeout(30)->start();
+                $workers[] = $process;
+            }
+            $until = microtime(true) + 15;
+            do {
+                usleep(50000);
+                DB::select('SELECT pg_stat_clear_snapshot()');
+                $waiting = DB::table('pg_stat_activity')->where('application_name', $label)->where('wait_event_type', 'Lock')->count();
+            } while ($waiting !== 2 && microtime(true) < $until);
+            expect($waiting)->toBe(2);
+        });
+        $results = [];
+        foreach ($workers as $process) {
+            expect($process->wait())->toBe(0);
+            $results[] = trim($process->getOutput());
+        }
+        sort($results);
+        expect($results)->toBe(['0', '14'])
+            ->and($tenant->fresh()->settings['recording_capacity_holds'])->toHaveCount(1);
+    } finally {
+        Illuminate\Support\Facades\File::deleteDirectory($root);
+        foreach ($workers as $process) {
+            $process->stop(1);
+        }
+    }
+})->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');

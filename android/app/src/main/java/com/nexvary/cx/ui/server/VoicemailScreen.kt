@@ -232,6 +232,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                                 entry.description?.takeIf { it.isNotBlank() }?.let { Text(it) }
                                 if (entry.messageCount != null && entry.unreadCount != null) {
                                     Text(stringResource(R.string.voicemail_counts, entry.messageCount, entry.unreadCount))
+                                    entry.readCount?.let { Text(stringResource(R.string.voicemail_read) + " " + it) }
                                     entry.savedCount?.let { Text(stringResource(R.string.vm_saved) + " " + it) }
                                 }
                             }
