@@ -60,6 +60,9 @@ final class RecordingQuota
             $settings = $current->settings ?? [];
             if (isset($settings[self::HOLDS][$call])) {
                 unset($settings[self::HOLDS][$call]);
+                if (!$settings[self::HOLDS]) {
+                    unset($settings[self::HOLDS]);
+                }
                 $current->update(['settings' => $settings]);
             }
         });

@@ -55,10 +55,10 @@ function RecordingQuota({ summary, ar }: { summary: QuotaSummary; ar: boolean })
           onChange={event => form.setData('limit_mib', event.target.value)} />
       </label>
       <p className="text-sm text-nx-muted">{ar
-        ? 'اتركها فارغة لإلغاء الحد. يُفحص الاستخدام كل دقيقة. عند بلوغ الحد تتوقف التسجيلات الجديدة بعد تطبيق السياسة، وتستمر المكالمات والتسجيلات الجارية.'
-        : 'Leave blank for no limit. Usage is checked every minute. Once the limit is applied, new recordings pause. Active calls and recordings continue.'}</p>
+        ? 'اتركها فارغة لإلغاء الحد. تُطبّق السياسة كل دقيقة. يحجز المقسم مساحة للصوت والتشفير قبل التسجيل. تتوقف عملية التسجيل بعد المدة المتاحة أو ساعة على الأكثر، وتستمر المكالمة.'
+        : 'Leave blank for no limit. Policy updates run every minute. Each recording reserves space for audio and encryption. Recording stops when the reserved time ends, up to one hour. The call continues.'}</p>
       {used !== null && summary.limit_mib !== null && <div>
-        <p>{ar ? 'المساحة المستخدمة' : 'Storage used'} <bdi>{format.format(used / 1048576)} / {format.format(summary.limit_mib)} MiB</bdi></p>
+        <p>{ar ? 'المساحة المستخدمة والمحجوزة' : 'Storage used and reserved'} <bdi>{format.format(used / 1048576)} / {format.format(summary.limit_mib)} MiB</bdi></p>
         <progress aria-label={ar ? 'استخدام حصة التسجيلات' : 'Recording quota usage'} className="w-full"
           max={summary.limit_mib * 1048576} value={Math.min(used, summary.limit_mib * 1048576)} />
       </div>}

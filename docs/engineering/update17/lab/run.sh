@@ -20,7 +20,7 @@ cleanup() {
     docker volume rm "$volume" >/dev/null
 }
 trap cleanup EXIT
-web=$(docker run -d --network none -w /work -v "$volume":/tmp/fs -e APP_ENV=testing -e DB_CONNECTION=pgsql \
+web=$(docker run -d --network none -w /work -v "$volume":/tmp/fs -e FREESWITCH_RECORDINGS_DIR=/tmp/fs/recordings -e APP_ENV=testing -e DB_CONNECTION=pgsql \
     -e DB_HOST=/tmp -e DB_PORT=55791 -e DB_DATABASE=queue_lab -e DB_USERNAME=postgres -e CACHE_STORE=array \
     -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync -e FREESWITCH_MANAGE_TENANT_XML=true -e FREESWITCH_CONF_DIR=/tmp/fs "$image" sleep 7200)
 git archive "$revision" | docker exec -i "$web" tar xf -
@@ -82,6 +82,11 @@ peer() {
           -min_rtp_port "$2" -max_rtp_port "$(($2+3))" -trace_msg -message_file "/tmp/$1.msg" \
           -m "$count" -t u1 -timeout 30 -nostdin $auto >"/tmp/$1.log" 2>&1' sh "$@" "$cycles"
 }
+if [[ ${CX_LAB_CAPTURE:-0} == 1 ]]; then
+    ((cycles == 0)) || exit 2
+    source "$lab/recording.sh"
+    exit 0
+fi
 total=6
 if ((cycles)); then
     total=$((cycles * 3))

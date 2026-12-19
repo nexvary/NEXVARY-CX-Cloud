@@ -575,6 +575,8 @@
     <string name="vm_no_dialer">Could not open the dialer for %1$s.</string>
     <string name="fax_archive">Fax history</string>
     <string name="fax_changed">Fax status changed. Check the outbox.</string>
+    <string name="vm_folder_filter">Folder · %1$s</string>
+    <string name="vm_every_folder">All folders</string>
     <string name="vm_inbox">Inbox</string>
     <string name="vm_saved">Saved</string>
     <string name="vm_archived">Archived</string>

@@ -69,6 +69,8 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
     var box by remember { mutableStateOf<String?>(null) }
     var callback by remember(box) { mutableStateOf<String?>(null) }
     var dialFailed by remember(box) { mutableStateOf(false) }
+    var selectedFolder by remember(box) { mutableStateOf<String?>(null) }
+    var folderMenu by remember(box) { mutableStateOf(false) }
     var unreadOnly by remember(box) { mutableStateOf(false) }
     var filterText by remember(box) { mutableStateOf("") }
     var boxes by remember { mutableStateOf<MobileMailboxes?>(null) }
@@ -259,10 +261,28 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                             Text(stringResource(if (unreadOnly) R.string.vm_all else R.string.vm_unread_only))
                         }
                     }
+                    if (selectedFolder != null || entry.messages.any { it.folder != null }) item {
+                        val folders = mapOf("inbox" to R.string.vm_inbox, "saved" to R.string.vm_saved,
+                            "archive" to R.string.vm_archived, "trash" to R.string.vm_trashed)
+                        androidx.compose.foundation.layout.Box {
+                            TextButton(onClick = { folderMenu = true }) {
+                                Text(stringResource(R.string.vm_folder_filter, stringResource(selectedFolder?.let { folders[it] } ?: R.string.vm_every_folder)))
+                            }
+                            androidx.compose.material3.DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                                (listOf<String?>(null) + folders.keys).forEach { folder ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(stringResource(folder?.let { folders[it] } ?: R.string.vm_every_folder)) },
+                                        onClick = { audio = null; selectedFolder = folder; folderMenu = false; unreadOnly = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val term = filterText.trim()
                     val digits = com.nexvary.cx.phone.normalizeNumber(term)
                     val matches = entry.messages.filter {
-                        (!unreadOnly || !it.read) && (it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber)
+                        (selectedFolder == null || selectedFolder == it.folder) &&
+                            (!unreadOnly || !it.read) && (it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber)
                     }
                     if (matches.isEmpty()) item { Text(stringResource(R.string.voicemail_no_messages)) }
                     items(matches, key = { it.id }) { message ->

@@ -574,6 +574,8 @@
     <string name="vm_no_dialer">تعذر فتح لوحة الاتصال للرقم %1$s.</string>
     <string name="fax_archive">أرشيف محاولات الإرسال</string>
     <string name="fax_changed">تغيرت حالة الفاكس. راجع الصادر.</string>
+    <string name="vm_folder_filter">المجلد · %1$s</string>
+    <string name="vm_every_folder">كل المجلدات</string>
     <string name="vm_inbox">الوارد</string>
     <string name="vm_saved">محفوظة</string>
     <string name="vm_archived">مؤرشفة</string>
