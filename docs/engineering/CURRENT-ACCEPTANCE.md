@@ -2,7 +2,7 @@
 
 ## Update 17
 
-[Qualification on 0717ac55](update17/closure.md) and [all original decisions](update17/open-conditions.md) cover Q 41/42, R 27/36, V 25/35 and F 26/39. Ten closures, 33 remaining and no identified regressions from 109 give 119/152. [Billing and outbound](update17/billing-outbound.md) stand separately at B 39/86 and X 8/15.
+[Qualification on 0717ac55](update17/closure.md) and [all original decisions](update17/open-conditions.md) cover Q 41/42, R 27/36, V 25/35 and F 26/39. Ten closures, 33 remaining and no identified regressions from 109 give 119/152. [Billing and outbound](update17/billing-outbound.md) stand separately at B 42/86 and X 8/15. [Billing batch 01](update17/batch-01-closure.md) brings the total to 169/253 with 84 remaining.
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
