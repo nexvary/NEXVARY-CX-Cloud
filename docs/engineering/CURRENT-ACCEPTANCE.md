@@ -2,9 +2,7 @@
 
 ## Update 17
 
-[Continuation results](update17/continuation.md) and [43 open criteria](update17/open-conditions.md) distinguish component tests from closure. The [billing and outbound register](update17/billing-outbound.md) covers 101 additional IDs.
-
-No new full closures. Q 40/42, R 24/36, V 21/35 and F 24/39. Separate scoped baselines B 24/86 and X 6/15. The isolated phone API, FreeSWITCH and billing exercise found and fixed a charge on a refused bridge. [Evidence and handoff](update17/README.md).
+[Qualification on 0717ac55](update17/closure.md) and [all original decisions](update17/open-conditions.md) cover Q 41/42, R 27/36, V 25/35 and F 26/39. Ten closures, 33 remaining and no identified regressions from 109 give 119/152. [Billing and outbound](update17/billing-outbound.md) stand separately at B 39/86 and X 8/15.
 
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 

@@ -2,11 +2,11 @@
 
 ## Update 17
 
-Continue the draft from the [continuation evidence](docs/engineering/update17/continuation.md). Pin each build and test to its source. Use both test_acceptance.py and test_cycles.py in docs/engineering/update17. Keep the original 43 separate from regressions and B/X. Preserve previous recording keys, monthly limits and reversal links during recovery. Never use a laboratory sequence as proof of recipient display.
+Continue draft PR 14 from its remote head. Read the [acceptance decisions and receipts](docs/engineering/update17/closure.md) first. Keep source 0717ac55 distinct from subsequent evidence commits. Preserve the original 253 rows. Run optional Android integration only for deliberate same-repository laboratory changes and remove the opt-in before evidence-only pushes. Pin each build and test to its source. Use both test_acceptance.py and test_cycles.py in docs/engineering/update17. Keep the original 43 separate from regressions and B/X. Preserve previous recording keys, monthly limits and reversal links during recovery. Never use a laboratory sequence as proof of recipient display.
 
 Run `bash scripts/qa-live-outbound-admission.test.sh` before the isolated admission fixture. Keep SIP traces private. Only method names and status codes belong in CI.
 
-Work on feature/cx-update-17 from 47eb5c3c. Preserve 16.5 receipts and recovery keys. Server 23 and internal Android 25 are unsigned candidates. Keep release-signing central, with owner review and exact branch policy. No live installation, paid call, automatic visible retry or load campaign. [Evidence and handoff](docs/engineering/update17/README.md).
+Work on feature/cx-update-17 with 47eb5c3c as the historical baseline. Preserve 16.5 receipts and recovery keys. Server 23 and internal Android 25 are unsigned candidates. Keep release-signing central, with owner review and exact branch policy. No live installation, paid call, automatic visible retry or load campaign. [Evidence and handoff](docs/engineering/update17/README.md).
 
 ## Update 16.5
 

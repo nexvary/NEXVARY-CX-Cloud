@@ -1,5 +1,11 @@
 # Mobile delivery delta
 
+## Current qualification on 0717ac55
+
+[Results, decisions and unsigned artifacts](update17/closure.md) supersede the counts below. Q/R/V/F total 119/152 with 10 of the original 43 closed, 33 remaining and no identified historical regression. B 39/86 and X 8/15 are separate. The selected Android 15 suite passed 35/35. Recipient display, physical devices and signed upgrade remain unverified.
+
+## Historical evidence
+
 ## Update 17
 
 [Continuation](update17/continuation.md) on 898f883. External dialer input invalidates the old review and discloses normalization. The estimate includes billing units and a temporary hold. Account details show weekly and monthly debits and remaining limits after holds. Invoice export binds the picker to the selected snapshot and checks server access before writing. A revoked grant, changed amount or missing selection prevents the write. Voicemail updates send the mailbox revision when available. Legacy API responses remain supported.

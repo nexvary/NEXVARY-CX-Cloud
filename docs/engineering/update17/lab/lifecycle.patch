@@ -1,0 +1,55 @@
+--- a/scripts/voicemail-lab/NativeVoicemailTest.php
++++ b/scripts/voicemail-lab/NativeVoicemailTest.php
+@@ -48,9 +48,6 @@
+     $password = Str::random(32);
+     $owner = User::factory()->create(['password' => bcrypt($password), 'tenant_id' => $tenant->id, 'email' => 'mailbox-owner@example.test'])
+         ->assignRole(Role::findOrCreate('admin', 'web'));
+-    $box = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'voicemail_pin' => (string) random_int(100000, 999999), 'user_id' => $owner->id])->refresh();
+-    $this->actingAs($owner)->patch(route('pbx.voicemail.email', $box->id), ['enabled' => true, 'attach' => true])->assertRedirect();
+-
+     $ready = function () {
+         $switch = FreeSwitchService::make();
+         for ($attempt = 0; $attempt < 40; $attempt++) {
+@@ -67,7 +64,15 @@
+     $root = '/usr/local/var/lib/freeswitch/storage/fs';
+     $domain = $tenant->sipDomain();
+     config(['nexvary.freeswitch.manage_tenant_xml' => true, 'nexvary.freeswitch.conf_dir' => $root]);
+-    (new FusionPbxConfigService($root))->writeExtensionConfig($box, Str::random(36), $domain);
++    app()->instance(FusionPbxConfigService::class, new FusionPbxConfigService($root));
++    $this->actingAs($owner);
++    $extensions = app(\App\Services\PBX\ExtensionService::class);
++    $params = ['number' => '4101', 'user_id' => $owner->id];
++    $box = $extensions->create($params, $tenant->id);
++    expect(fn () => $extensions->create($params, $tenant->id))->toThrow(\Illuminate\Validation\ValidationException::class);
++    $box = $extensions->update($box, ['description' => 'Synthetic shared box']);
++    expect($box->voicemail_enabled)->toBeTrue();
++    $this->patch(route('pbx.voicemail.email', $box->id), ['enabled' => true, 'attach' => true])->assertRedirect();
+     $name = 'Synthetic mailbox';
+     $flow = $this->postJson('/pbx/flow-data', ['name' => $name])->assertCreated()->json('id');
+     $url = '/pbx/flow-data/'.$flow;
+@@ -207,8 +212,25 @@
+         expect(app(VoicemailMailbox::class)->messages($tenant, $box)[0]['folder'])->toBe($folder);
+     }
+     expect(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe(hash('sha256', $bytes));
++    $this->get(route('pbx.voicemail.index'))->assertInertia(fn ($page) => $page
++        ->where('mailboxes.data.0.unread_count', 0)->where('mailboxes.data.0.read_count', 1)->where('mailboxes.data.0.saved_count', 0));
++    $extensions = app(\App\Services\PBX\ExtensionService::class);
++    $extensions->setEnabled($box, false);
++    expect($switch->extensionDirectoryContains($box->number, $domain))->toBeFalse();
++    $extensions->setEnabled($box->refresh(), true, Str::random(32));
++    expect($switch->extensionDirectoryContains($box->number, $domain))->toBeTrue();
++    $box->refresh();
++    expect(Extension::forTenant($tenant->id)->where('number', '4101')->sole()->id)->toBe($box->id)
++        ->and(collect($mailbox->messages($tenant, $box))->sole()['id'])->toBe($id)
++        ->and(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe(hash('sha256', $bytes));
+     $this->patch($read, ['read' => false])->assertRedirect();
+     $mwi('yes', '1/0');
++    auth()->forgetGuards();
++    $this->withToken($mobile)->getJson($base)->assertOk()->assertJsonPath('mailboxes.data.0.unread_count', 1)
++        ->assertJsonPath('mailboxes.data.0.read_count', 0)->assertJsonPath('mailboxes.data.0.saved_count', 0);
++    $this->withoutToken();
++    auth()->forgetGuards();
++    $this->actingAs($owner);
+     $this->delete(route('pbx.voicemail.destroy', [$box->id, $id]))->assertRedirect();
+     $mwi('no', '0/0');
+     fclose($events);

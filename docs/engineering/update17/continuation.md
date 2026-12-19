@@ -1,5 +1,11 @@
 # Update 17 continuation · draft PR 14
 
+## Current qualification on 0717ac55
+
+[Results, decisions and unsigned artifacts](closure.md) supersede the counts below. Q/R/V/F total 119/152 with 10 of the original 43 closed, 33 remaining and no identified historical regression. B 39/86 and X 8/15 are separate. The selected Android 15 suite passed 35/35. Recipient display, physical devices and signed upgrade remain unverified.
+
+## Historical evidence
+
 ## A · call and billing evidence
 
 The [first run](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50384054581/attempts/1) stopped after private media counters 70/70 and 69/69. The next normal caller had no answer marker after about 7.8 seconds. No caller error file was available. The [retry](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/50384054581/attempts/2) passed. The short marker check and the process lifetime of 90 seconds describe different events. Neither proves which leg failed. [7fb53c5](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/7fb53c5) tests and reports process exits, denials and timeouts before teardown while excluding raw SIP. The original port 5680 failure has no proven root cause. A complete redacted Request ID → Call-ID → channel → reservation → CDR timeline remains outstanding.

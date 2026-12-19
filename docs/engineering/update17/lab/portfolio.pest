@@ -1,0 +1,123 @@
+<?php
+
+use App\Models\BillingAccount;
+use App\Models\CallRecord;
+use App\Models\RateTable;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Billing\BillingBudget;
+use App\Services\Billing\InvoiceDrafts;
+use App\Services\Billing\RatingEngine;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+it('prices overlapping country prefixes and closes two independent postpaid ledgers in their original currencies', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-31 20:00:00', 'UTC'));
+    config(['nexvary.installed' => true]);
+    $owner = User::factory()->withAuthenticator()->create(['tenant_id' => null])
+        ->assignRole(Role::findOrCreate('superadmin', 'web'));
+    $engine = app(RatingEngine::class);
+    $budget = app(BillingBudget::class);
+    $accounts = [];
+    foreach (['USD', 'GBP'] as $index => $currency) {
+        $tenant = Tenant::factory()->create(['timezone' => 'Africa/Cairo', 'status' => 'active']);
+        $admin = User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+        $this->actingAs($owner)->post(route('billing.rates.store'), ['currency' => $currency, 'name' => 'Plan '.$currency])->assertRedirect();
+        $plan = RateTable::where('currency', $currency)->sole();
+        foreach ([['', '0.90'], ['44', '0.60'], ['441', '0.40']] as [$prefix, $minute]) {
+            $plan->rates()->create(['prefix' => $prefix, 'rate_per_minute' => $minute, 'enabled' => true]);
+        }
+        $data = ['name' => 'Lab', 'type' => 'postpaid', 'enabled' => true, 'currency' => $currency,
+            'rate_table_id' => $plan->id, 'credit_limit' => $index ? '0.40' : null];
+        $this->actingAs($admin)->postJson(route('billing.accounts.store'), ['currency' => 'EUR'] + $data)
+            ->assertUnprocessable()->assertJsonValidationErrors('rate_table_id');
+        $this->post(route('billing.accounts.store'), $data)->assertRedirect();
+        $account = BillingAccount::forTenant($tenant->id)->sole();
+        $accounts[] = $account;
+        expect($engine->quote($account, '+441234', 60)['amount'])->toBe('0.400000')
+            ->and($engine->quote($account, '441234', 60)['amount'])->toBe('0.400000')
+            ->and($engine->quote($account, '+331234', 60)['amount'])->toBe('0.900000');
+        $plan->rates()->where('prefix', '441')->update(['enabled' => false]);
+        expect($engine->quote($account, '+441234', 60)['amount'])->toBe('0.600000');
+        $plan->rates()->where('prefix', '441')->update(['enabled' => true]);
+        expect($budget->funded($account, '0.400000'))->toBeTrue();
+        CallRecord::create(['uuid' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'billing_account_id' => $account->id,
+            'direction' => 'outbound', 'caller_id_number' => '109', 'destination_number' => '+441234',
+            'started_at' => now()->subMinute(), 'ended_at' => now(), 'duration_seconds' => 60, 'billable_seconds' => 60]);
+        expect($engine->rateUnratedCalls($account))->toBe(1)
+            ->and($account->refresh()->balance)->toBe('-0.400000')
+            ->and($budget->funded($account, '0.000001'))->toBe(!$index);
+        $tenant->update(['settings' => [InvoiceDrafts::SETTING => [$account->id]]]);
+    }
+    $this->get(route('billing.accounts.show', $accounts[0]))->assertNotFound();
+    $foreignId = (string) Str::uuid();
+    \Illuminate\Support\Facades\DB::table('billing_ledger_entries')->insert([
+        'id' => $foreignId, 'tenant_id' => $accounts[0]->tenant_id, 'billing_account_id' => $accounts[0]->id,
+        'sequence' => 99, 'kind' => 'call_debit', 'currency' => 'GBP', 'amount' => '-1',
+        'balance_after' => '-1.4', 'created_at' => now(),
+    ]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-31 22:30:00', 'UTC'));
+    $this->actingAs($owner);
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->assertDatabaseCount('invoices', 2);
+    $this->assertDatabaseCount('billing_invoice_entries', 2);
+    $this->assertDatabaseMissing('billing_invoice_entries', ['billing_ledger_entry_id' => $foreignId]);
+    foreach ($accounts as $account) {
+        $this->assertDatabaseHas('invoices', ['billing_account_id' => $account->id, 'currency' => $account->currency, 'total' => '0.40']);
+        expect($account->ledgerEntries()->where('kind', 'call_debit')->where('currency', $account->currency)->sole()->currency)->toBe($account->currency);
+    }
+});
+
+it('allows one authorized top-up and rejects another actor replaying the same request', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $make = fn () => User::factory()->create(['tenant_id' => $tenant->id])->assignRole(Role::findOrCreate('admin', 'web'));
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Lab', 'currency' => 'USD', 'type' => 'prepaid']);
+    $data = ['operation_id' => (string) Str::uuid(), 'amount' => '1.000001', 'reason' => 'Synthetic top up'];
+    $url = route('billing.accounts.adjust', $account);
+    $this->actingAs(User::factory()->create(['tenant_id' => $tenant->id]))->postJson($url, $data)->assertForbidden();
+    $this->actingAs($make())->post($url, $data)->assertRedirect();
+    $this->post($url, $data)->assertRedirect();
+    $this->actingAs($make())->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('amount');
+    expect($account->refresh()->balance)->toBe('1.000001')->and($account->ledgerEntries()->where('kind', 'adjustment')->count())->toBe(1);
+});
+
+it('resumes a monthly close across both occurrences of 01:30 in New York', function () {
+    $tenant = Tenant::factory()->create(['timezone' => 'America/New_York', 'status' => 'active']);
+    $ids = [];
+    foreach (['A', 'B'] as $name) {
+        $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => $name, 'currency' => 'USD', 'type' => 'postpaid', 'enabled' => true]);
+        $ids[] = $account->id;
+        foreach (['2026-11-01 03:59:59', '2026-11-01 04:00:00'] as $n => $when) {
+            \Illuminate\Support\Facades\DB::table('billing_ledger_entries')->insert([
+                'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'billing_account_id' => $account->id,
+                'sequence' => $n + 1, 'kind' => 'call_debit', 'currency' => 'USD', 'amount' => '-1',
+                'balance_after' => -1 - $n, 'created_at' => $when,
+            ]);
+        }
+    }
+    $tenant->update(['settings' => [InvoiceDrafts::SETTING => $ids]]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-01 05:30:00', 'UTC'));
+    $calls = 0;
+    \App\Models\Invoice::creating(function () use (&$calls) {
+        if (++$calls === 2) {
+            throw new RuntimeException('interrupt second draft');
+        }
+    });
+    expect(fn () => \Illuminate\Support\Facades\Artisan::call('nexvary:billing:monthly-drafts'))
+        ->toThrow(RuntimeException::class, 'interrupt second draft');
+    $this->assertDatabaseCount('invoices', 1);
+    $this->assertDatabaseCount('billing_invoice_entries', 1);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-01 06:30:00', 'UTC'));
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->assertDatabaseCount('invoices', 2);
+    $this->assertDatabaseCount('billing_invoice_entries', 2);
+    foreach ($ids as $id) {
+        $this->assertDatabaseHas('invoices', ['billing_account_id' => $id, 'period_from' => '2026-10-01', 'period_to' => '2026-10-31', 'total' => '1.00']);
+    }
+});

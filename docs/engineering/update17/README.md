@@ -1,5 +1,11 @@
 # Update 17 engineering handoff
 
+## Current qualification on 0717ac55
+
+[Results, decisions and unsigned artifacts](closure.md) supersede the counts below. Q/R/V/F total 119/152 with 10 of the original 43 closed, 33 remaining and no identified historical regression. B 39/86 and X 8/15 are separate. The selected Android 15 suite passed 35/35. Recipient display, physical devices and signed upgrade remain unverified.
+
+## Historical evidence
+
 ## Continuation from 5e70b80
 
 The implementation under review is [898f883](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/898f8835e3681357cecf08d8ee4d37775b03c6c4). The evidence below comes from several revisions. Only checks explicitly tied to that full revision can qualify its binaries. Older builds and historical results below remain separate.
