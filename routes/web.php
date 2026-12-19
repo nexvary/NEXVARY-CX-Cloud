@@ -23,6 +23,7 @@ use App\Http\Controllers\PBX\IvrController;
 use App\Http\Controllers\PBX\RingGroupController;
 use App\Http\Controllers\PBX\RouteController;
 use App\Http\Controllers\PBX\TrunkController;
+use App\Http\Controllers\PBX\SharedVoicemailController;
 use App\Http\Controllers\PBX\VoicemailController;
 use App\Http\Controllers\PBX\SipProfileController;
 use App\Http\Controllers\PBX\NumberTranslationController;
@@ -74,6 +75,12 @@ Route::middleware(['installed'])->group(function () {
 
 // ── Authenticated application ─────────────────────────────────────────────
 Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
+
+    Route::prefix('shared-voicemail')->middleware([RequireLocalPbx::class, 'throttle:60,1,shared-voicemail:'])->group(function () {
+        Route::get('/{box?}', [SharedVoicemailController::class, 'index'])->whereUuid('box')->name('shared.voicemail');
+        Route::get('/{box}/{msg}/audio', [SharedVoicemailController::class, 'audio'])->whereUuid(['box', 'msg']);
+        Route::patch('/{box}/{msg}/folder', [SharedVoicemailController::class, 'folder'])->whereUuid(['box', 'msg']);
+    });
 
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
     Route::patch('/profile', [ProfileController::class, 'update'])->middleware('throttle:12,1,profile:')->name('profile.update');
@@ -252,6 +259,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::patch('/voicemail/{box}/share', [SharedVoicemailController::class, 'share'])->whereUuid('box')
+            ->middleware('throttle:12,1,pbx-voicemail-share:')->name('voicemail.share');
         Route::post('/voicemail/{box}/pin', [VoicemailController::class, 'rotatePin'])->whereUuid('box')
             ->middleware('throttle:3,5,pbx-voicemail-pin:')->name('voicemail.pin');
         Route::patch('/voicemail/{box}/policy', [VoicemailController::class, 'policy'])->whereUuid('box')

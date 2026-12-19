@@ -472,6 +472,9 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
               className="absolute end-0 top-full mt-1 w-48 py-1 rounded-lg border border-nx shadow-xl z-50"
               style={{ background: 'var(--nx-bg-modal)' }}
             >
+              {!rawProps.fusionPbx && auth.tenantContext && <Link href="/shared-voicemail" className="block px-3 py-2 text-sm hover:bg-nx-card">
+                {i18n.language.startsWith('ar') ? 'الصناديق المشتركة' : 'Shared voicemail'}
+              </Link>}
               <Link
                 href="/profile"
                 className="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-nx-card text-nx-secondary hover:text-nx-primary"

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import type { Mailbox } from './Index';
 
-interface Message {
+export interface Message {
   id: string;
   created_at: string;
   read: boolean;
@@ -76,6 +76,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
+  const share = useForm({ email: '', access: 'listen' });
   const limits = useForm({ ...policy });
   usePoll(30000, { only: ['messages'] });
   const [pending, setPending] = useState(false);
@@ -112,6 +113,25 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
         <Link href="/pbx/voicemail" className="nx-btn-secondary">{t('voicemail.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <details className="nx-card p-4">
+          <summary>{ar ? 'مشاركة الصندوق' : 'Share mailbox'}</summary>
+          <form className="space-y-3 pt-3" onSubmit={event => {
+            event.preventDefault();
+            share.patch('/pbx/voicemail/' + mailbox.id + '/share', { preserveScroll: true, onSuccess: () => share.reset() });
+          }}>
+            <label className="nx-label">{ar ? 'بريد المستخدم في المؤسسة' : 'User email in this organization'}
+              <input className="nx-input" type="email" required value={share.data.email} onChange={e => share.setData('email', e.target.value)} />
+            </label>
+            <select className="nx-input" aria-label={ar ? 'الصلاحية' : 'Access'} value={share.data.access} onChange={e => share.setData('access', e.target.value)}>
+              <option value="listen">{ar ? 'الاستماع فقط' : 'Listen only'}</option>
+              <option value="manage">{ar ? 'الاستماع وتنظيم الرسائل' : 'Listen and move messages'}</option>
+              <option value="revoke">{ar ? 'سحب الوصول' : 'Revoke access'}</option>
+            </select>
+            {share.errors.email && <p role="alert">{share.errors.email}</p>}
+            {share.recentlySuccessful && <p role="status">{ar ? 'حُدّث الوصول' : 'Access updated'}</p>}
+            <button className="nx-btn-primary" disabled={share.processing}>{ar ? 'تطبيق' : 'Apply'}</button>
+          </form>
+        </details>
         {canRotatePin && <MailboxPin key={mailbox.id} id={mailbox.id} ar={ar} />}
         <form className="nx-card space-y-3 p-4" onSubmit={e => {
           e.preventDefault();

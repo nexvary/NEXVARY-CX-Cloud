@@ -46,6 +46,7 @@ class BillingScreenTest {
         awaitLabel("Fixture account")
         compose.onNodeWithText("Fixture account").performClick()
         awaitLabel("Balance 12.345678 EUR")
+        awaitLabel("Prepaid balance after holds 11.595679 EUR")
         compose.onNodeWithText("Edit spending limits").performScrollTo().performClick()
         compose.onNode(hasText("Monthly spending limit") and hasSetTextAction()).performScrollTo().performTextInput("4.00")
         compose.onNodeWithText("Save").performClick()
@@ -58,7 +59,7 @@ class BillingScreenTest {
     }
 
     private class BillingFixture(private val monthlySupported: Boolean = false) : BillingApiService {
-        private var account = MobileBillingAccount("fixture-account", "Fixture account", "EUR", "12.345678", true)
+        private var account = MobileBillingAccount("fixture-account", "Fixture account", "EUR", "12.345678", true, type = if (monthlySupported) "prepaid" else null)
 
         override suspend fun accounts(page: Int) = BillingPage(listOf(account), page, 1)
 

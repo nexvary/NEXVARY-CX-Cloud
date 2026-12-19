@@ -303,6 +303,7 @@
     <string name="billing_no_accounts">No billing accounts.</string>
     <string name="billing_no_invoices">No invoices.</string>
     <string name="billing_balance">Balance %1$s %2$s</string>
+    <string name="billing_net_balance">Prepaid balance after holds %1$s %2$s</string>
     <string name="billing_reserved">Reserved for calls %1$s %2$s</string>
     <string name="billing_weekly_spend">Call debits since Monday %1$s %2$s</string>
     <string name="billing_monthly_spend">Call debits this month %1$s %2$s</string>

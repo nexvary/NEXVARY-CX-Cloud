@@ -207,3 +207,32 @@ it('saves, archives, trashes and restores without reviving stale revisions or de
     $this->patchJson($move, ['folder' => 'trash', 'revision' => $saved['revision']])->assertConflict();
     $this->assertDatabaseCount('voicemail_folders', 1);
 });
+
+it('checks the shared mailbox grant at every read, management and audio request', function () {
+    $member = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $foreign = User::factory()->create(['tenant_id' => $this->foreign->id]);
+    $url = '/shared-voicemail/'.$this->box->id;
+    $share = '/pbx/voicemail/'.$this->box->id.'/share';
+    $grant = ['email' => $member->email, 'access' => 'listen'];
+    $this->actingAs($member)->get($url)->assertNotFound();
+    $this->patchJson($share, $grant)->assertForbidden();
+    $this->actingAs($this->admin)->patchJson($share, ['email' => $foreign->email] + $grant)->assertUnprocessable();
+    $this->patch($share, $grant)->assertRedirect();
+    $unread = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('>0</read_epoch>', '>1796169610</read_epoch>', $unread);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(3)->andReturn($unread, $unread, $read);
+    $switch->shouldReceive('api')->with('vm_read '.$this->own.' read '.$this->message)->once()->andReturn('+OK');
+    $this->actingAs($member)->get('/shared-voicemail')->assertInertia(fn ($p) => $p->has('boxes', 1));
+    $view = $this->get($url)->assertInertia(fn ($p) => $p->where('manage', false)->missing('policy')->missing('mailbox.voicemail_pin'));
+    $move = $url.'/'.$this->message.'/folder';
+    $data = ['folder' => 'saved', 'revision' => $view->inertiaProps('messages.0.revision')];
+    $this->patchJson($move, $data)->assertForbidden();
+    $this->actingAs($this->admin)->patch($share, ['access' => 'manage'] + $grant)->assertRedirect();
+    $this->actingAs($member)->patch($move, $data)->assertRedirect($url);
+    $this->actingAs($this->admin)->patch($share, ['access' => 'revoke'] + $grant)->assertRedirect();
+    $this->actingAs($member)->get($url)->assertNotFound();
+    $this->get($url.'/'.$this->message.'/audio')->assertNotFound();
+    $this->patchJson($move, $data)->assertNotFound();
+    $this->get('/shared-voicemail')->assertInertia(fn ($p) => $p->has('boxes', 0));
+});

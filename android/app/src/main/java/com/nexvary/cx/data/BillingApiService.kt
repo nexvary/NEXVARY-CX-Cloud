@@ -26,6 +26,7 @@ data class MobileBillingAccount(
     @SerialName("credit_limit") val creditLimit: String? = null,
     @SerialName("daily_limit") val dailyLimit: String? = null,
     @SerialName("monthly_limit") val monthlyLimit: String? = null,
+    val type: String? = null,
 )
 
 @Serializable

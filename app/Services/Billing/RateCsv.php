@@ -82,4 +82,99 @@ final class RateCsv
 
         return $csv;
     }
+
+    private const WINDOWS = 'currency,prefix,rate_per_minute,connection_fee,billing_increment,minimum_duration,effective_from_utc,effective_until_utc,iso_weekday,from_minute,until_minute';
+
+    private function utc(string $value, int $line): string
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value, new \DateTimeZone('UTC'));
+        if (!$date || $date->format('Y-m-d\TH:i') !== $value || $date->format('Y') === '0000') {
+            $this->invalid($line);
+        }
+
+        return $date->format('Y-m-d H:i:s');
+    }
+
+    public function importWindows(RateTable $table, UploadedFile $file, string $actor): void
+    {
+        $data = $file->get();
+        $lines = explode("\n", rtrim(str_replace("\r\n", "\n", $data), "\n"));
+        if (array_shift($lines) !== self::WINDOWS || !$lines || count($lines) > 5000) {
+            $this->invalid(1);
+        }
+        DB::transaction(function () use ($table, $actor, $data, $lines) {
+            $current = RateTable::lockForUpdate()->findOrFail($table->id);
+            $rates = $current->rates()->lockForUpdate()->get(['prefix', 'id']);
+            $ids = $rates->pluck('id', 'prefix');
+            if ($current->enabled || $ids->count() !== $rates->count()
+                || DB::table('billing_rate_versions')->whereIn('rate_id', $ids->values())->exists()) {
+                $this->invalid(1);
+            }
+            $rows = [];
+            foreach ($lines as $index => $line) {
+                $fields = explode(',', $line);
+                if (count($fields) !== 11) {
+                    $this->invalid($index + 2);
+                }
+                [$currency, $prefix, $minute, $fee, $step, $minimum, $start, $end, $day, $from, $until] = $fields;
+                if (!$this->valid([$currency, $prefix, '', $minute, $fee, $step, $minimum, '1'], $current->currency)
+                    || !$ids->has($prefix) || !preg_match('/^[1-7]?$/D', $day)
+                    || !preg_match('/^[0-9]{1,4}$/D', $from) || !preg_match('/^[0-9]{1,4}$/D', $until)
+                    || (int) $from >= (int) $until || (int) $until > 1440 || ($end !== '' && $end <= $start)) {
+                    $this->invalid($index + 2);
+                }
+                $rows[] = [
+                    'id' => (string) Str::uuid(), 'rate_id' => $ids[$prefix], 'currency' => $currency,
+                    'rate_per_minute' => $minute, 'connection_fee' => $fee,
+                    'billing_increment' => (int) $step, 'minimum_duration' => (int) $minimum,
+                    'effective_from' => $this->utc($start, $index + 2),
+                    'effective_until' => $end === '' ? null : $this->utc($end, $index + 2),
+                    'iso_weekday' => $day === '' ? null : (int) $day,
+                    'from_minute' => (int) $from, 'until_minute' => (int) $until, 'created_at' => now('UTC'),
+                ];
+            }
+            // Later versions supersede earlier starts. Only equal starts can tie.
+            $last = [];
+            $starts = array_column($rows, 'from_minute');
+            asort($starts);
+            foreach ($starts as $index => $start) {
+                $row = $rows[$index];
+                $key = $row['rate_id'].'/'.$row['effective_from'];
+                foreach ($row['iso_weekday'] ? [$row['iso_weekday']] : range(1, 7) as $weekday) {
+                    if (($last[$key][$weekday] ?? 0) > $start) {
+                        $this->invalid($index + 2);
+                    }
+                    $last[$key][$weekday] = $row['until_minute'];
+                }
+            }
+            foreach (array_chunk($rows, 250) as $chunk) {
+                DB::table('billing_rate_versions')->insert($chunk);
+            }
+            DB::table('audit_logs')->insert([
+                'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.windows.import',
+                'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),
+                    'sha256' => hash('sha256', $data)], JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+    }
+
+    public function exportWindows(RateTable $table): string
+    {
+        $rows = DB::table('billing_rate_versions as v')->join('rates as r', 'v.rate_id', '=', 'r.id')
+            ->where('r.rate_table_id', $table->id)->orderBy('r.prefix')->orderBy('v.effective_from')
+            ->orderBy('v.from_minute')->orderBy('v.iso_weekday')->limit(5001)->get(['r.prefix', 'v.*']);
+        abort_if($rows->count() > 5000, 422);
+        $csv = self::WINDOWS."\r\n";
+        foreach ($rows as $row) {
+            abort_unless($this->valid([$row->currency, $row->prefix, '', $row->rate_per_minute,
+                $row->connection_fee, (string) $row->billing_increment, (string) $row->minimum_duration, '1'], $table->currency), 422);
+            $format = static fn ($value) => $value ? \Carbon\CarbonImmutable::parse($value, 'UTC')->format('Y-m-d\TH:i') : '';
+            $csv .= implode(',', [$row->currency, $row->prefix, $row->rate_per_minute, $row->connection_fee,
+                $row->billing_increment, $row->minimum_duration, $format($row->effective_from), $format($row->effective_until),
+                $row->iso_weekday, $row->from_minute, $row->until_minute])."\r\n";
+        }
+
+        return $csv;
+    }
 }

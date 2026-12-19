@@ -11,6 +11,7 @@ export default function RateTableShow({ table, can_manage }: { table: Table; can
   const { t } = useTranslation();
 
   const form = useForm<{ csv: File | null }>({ csv: null });
+  const schedule = table.rates.length > 0;
   const url = `/billing/rates/${table.id}/csv`;
   return (
     <AppLayout title={table.name}>
@@ -23,15 +24,16 @@ export default function RateTableShow({ table, can_manage }: { table: Table; can
       </header>
       {can_manage && <section className="nx-card m-6 space-y-3 p-4">
         <a href={url} download className="nx-btn-ghost">{t('rate_tables.export_base')}</a>
-        {!table.enabled && table.rates.length === 0 && <form onSubmit={event => {
+        {schedule && <a href={url + '?schedule=1'} download className="nx-btn-ghost">{t('rate_tables.export_windows')}</a>}
+        {!table.enabled && <form onSubmit={event => {
           event.preventDefault();
-          form.post(url);
+          form.post(schedule ? url + '?schedule=1' : url);
         }}>
-          <label>{t('rate_tables.import_hint')}
+          <label>{t(schedule ? 'rate_tables.windows_hint' : 'rate_tables.import_hint')}
             <input type="file" accept=".csv,text/csv" required onChange={event => form.setData('csv', event.target.files?.[0] ?? null)} />
           </label>
           {form.errors.csv && <p role="alert">{form.errors.csv}</p>}
-          <button type="submit" disabled={!form.data.csv || form.processing} className="nx-btn-primary">{t('rate_tables.import_base')}</button>
+          <button type="submit" disabled={!form.data.csv || form.processing} className="nx-btn-primary">{t(schedule ? 'rate_tables.import_windows' : 'rate_tables.import_base')}</button>
         </form>}
       </section>}
       <div className="nx-card m-6 overflow-auto">

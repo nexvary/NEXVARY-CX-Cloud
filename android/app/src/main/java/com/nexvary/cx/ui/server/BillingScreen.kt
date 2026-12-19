@@ -197,6 +197,11 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         info.budget.monthlySpend?.let { Text(stringResource(R.string.billing_monthly_spend, it, info.account.currency)) }
                         info.budget.reserved?.let { held ->
                             Text(stringResource(R.string.billing_reserved, held, info.account.currency))
+                            if (info.account.type == "prepaid") {
+                                remainingDaily(info.account.balance, "0", held)?.let {
+                                    Text(stringResource(R.string.billing_net_balance, it, info.account.currency))
+                                }
+                            }
                         }
                         remainingDaily(info.account.dailyLimit, info.budget.dailySpend, info.budget.reserved)?.let {
                             Text(stringResource(R.string.billing_daily_remaining, it, info.account.currency))

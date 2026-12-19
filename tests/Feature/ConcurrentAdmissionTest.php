@@ -23,14 +23,14 @@ if ($isolated) {
     });
 }
 
-it('serializes two simultaneous reservations against the last funded minute', function () {
+it('serializes two simultaneous reservations against the last funded minute', function (bool $monthly) {
     $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
         'maximum_seconds' => 60, 'reserve_spending' => true,
     ]]]);
     $table = RateTable::create(['name' => 'Concurrent synthetic', 'currency' => 'USD', 'enabled' => true]);
     $table->rates()->create(['prefix' => '1202', 'rate_per_minute' => '0.25']);
     $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'One minute', 'type' => 'prepaid',
-        'currency' => 'USD', 'balance' => '0.25', 'rate_table_id' => $table->id, 'enabled' => true]);
+        'currency' => 'USD', 'balance' => $monthly ? '10.00' : '0.25', 'monthly_limit' => $monthly ? '0.25' : null, 'rate_table_id' => $table->id, 'enabled' => true]);
     Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true, 'number' => '4101'])
         ->forceFill(['billing_account_id' => $account->id])->saveOrFail();
 
@@ -73,7 +73,7 @@ it('serializes two simultaneous reservations against the last funded minute', fu
             $process->stop(1);
         }
     }
-})->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');
+})->with(['prepaid' => false, 'monthly cap' => true])->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');
 
 it('serializes two recording starts against a single remaining capture slot', function () {
     $tenant = Tenant::factory()->create(['status' => 'active', 'settings' => [

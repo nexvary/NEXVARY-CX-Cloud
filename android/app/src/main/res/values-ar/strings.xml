@@ -302,6 +302,7 @@
     <string name="billing_no_accounts">لا توجد حسابات فوترة.</string>
     <string name="billing_no_invoices">لا توجد فواتير.</string>
     <string name="billing_balance">الرصيد %1$s %2$s</string>
+    <string name="billing_net_balance">الرصيد المسبق بعد الحجوزات %1$s %2$s</string>
     <string name="billing_reserved">الرصيد المحجوز للمكالمات %1$s %2$s</string>
     <string name="billing_weekly_spend">خصوم المكالمات منذ يوم الاثنين %1$s %2$s</string>
     <string name="billing_monthly_spend">خصوم المكالمات منذ بداية الشهر %1$s %2$s</string>

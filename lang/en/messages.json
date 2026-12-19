@@ -1202,6 +1202,9 @@
     "revoke_failed": "Device access could not be revoked."
   },
   "rate_tables": {
+    "export_windows": "Export scheduled rates CSV",
+    "import_windows": "Import scheduled rates",
+    "windows_hint": "Import UTC windows after base rates and before enabling this table. Existing windows cannot be replaced.",
     "export_base": "Export base rates CSV",
     "import_base": "Import base rates",
     "import_hint": "Use the exported header and up to 5,000 rows. Review prices before enabling the table.",

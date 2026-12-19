@@ -57,7 +57,11 @@ class RateTableController extends Controller
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
         $request->validate(['csv' => ['required', 'file', 'max:6144']]);
-        $csv->import($rate, $request->file('csv'), $request->user()->id);
+        if ($request->boolean('schedule')) {
+            $csv->importWindows($rate, $request->file('csv'), $request->user()->id);
+        } else {
+            $csv->import($rate, $request->file('csv'), $request->user()->id);
+        }
 
         return redirect()->route('billing.rates.show', $rate);
     }
@@ -66,9 +70,11 @@ class RateTableController extends Controller
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
 
-        return response($csv->export($rate), 200, [
+        $schedule = $request->boolean('schedule');
+
+        return response($schedule ? $csv->exportWindows($rate) : $csv->export($rate), 200, [
             'Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
-            'Content-Disposition' => 'attachment; filename="rates-'.$rate->id.'.csv"',
+            'Content-Disposition' => 'attachment; filename="'.($schedule ? 'windows-' : 'rates-').$rate->id.'.csv"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
