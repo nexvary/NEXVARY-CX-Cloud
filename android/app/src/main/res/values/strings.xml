@@ -303,13 +303,18 @@
     <string name="billing_no_accounts">No billing accounts.</string>
     <string name="billing_no_invoices">No invoices.</string>
     <string name="billing_balance">Balance %1$s %2$s</string>
+    <string name="billing_net_balance">Prepaid balance after holds %1$s %2$s</string>
     <string name="billing_reserved">Reserved for calls %1$s %2$s</string>
+    <string name="billing_weekly_spend">Call debits since Monday %1$s %2$s</string>
+    <string name="billing_monthly_spend">Call debits this month %1$s %2$s</string>
     <string name="billing_daily_spend">Call debits posted today %1$s %2$s</string>
     <string name="billing_timezone">Billing time zone %1$s</string>
     <string name="billing_credit_limit">Credit limit</string>
     <string name="billing_daily_limit">Daily spending limit</string>
+    <string name="billing_monthly_limit">Monthly spending limit</string>
     <string name="billing_mismatch">The balance differs from the ledger.</string>
     <string name="billing_limits">Edit spending limits</string>
+    <string name="billing_reversal">Adjustment reversal</string>
     <string name="billing_adjustment">Balance adjustment</string>
     <string name="billing_adjustment_amount">Adjustment amount</string>
     <string name="billing_adjustment_reason">Reason</string>
@@ -330,6 +335,7 @@
     <string name="billing_budget_prepaid">The prepaid balance is depleted.</string>
     <string name="billing_budget_credit">The postpaid credit limit has been reached.</string>
     <string name="billing_budget_daily">The daily spending limit has been reached.</string>
+    <string name="billing_budget_monthly">The monthly spending limit has been reached.</string>
     <string name="billing_budget_disabled">This account is disabled.</string>
     <string name="billing_status_unknown">Status unavailable</string>
     <string name="billing_invoice_draft">Draft</string>
@@ -548,7 +554,8 @@
     <string name="owner_lock_required">Enable a screen lock to use owner tools.</string>
     <string name="recording_filter_loaded">Search all calls by number or YYYY-MM-DD (UTC)</string>
     <string name="voicemail_filter_caller">Search by caller name or number</string>
-    <string name="billing_daily_remaining">Remaining daily limit before holds %1$s %2$s</string>
+    <string name="billing_daily_remaining">Remaining daily limit after holds %1$s %2$s</string>
+    <string name="billing_monthly_remaining">Remaining monthly limit after holds %1$s %2$s</string>
     <string name="billing_recent_calls">Recent rated calls (up to 20)</string>
     <string name="billing_rated_call">%1$s · %2$d billed seconds · %3$s %4$s</string>
     <string name="billing_download_ok">Invoice saved</string>
@@ -568,4 +575,15 @@
     <string name="vm_no_dialer">Could not open the dialer for %1$s.</string>
     <string name="fax_archive">Fax history</string>
     <string name="fax_changed">Fax status changed. Check the outbox.</string>
+    <string name="vm_folder_filter">Folder · %1$s</string>
+    <string name="vm_every_folder">All folders</string>
+    <string name="vm_inbox">Inbox</string>
+    <string name="vm_saved">Saved</string>
+    <string name="vm_archived">Archived</string>
+    <string name="vm_trashed">Trash</string>
+    <string name="vm_restore">Restore to inbox</string>
+    <string name="vm_save">Save message</string>
+    <string name="vm_archive">Archive message</string>
+    <string name="vm_trash">Move to trash</string>
+    <string name="vm_retention_notice">Moving marks the message read. Retention applies to all folders. Deleting from Trash is permanent.</string>
 </resources>

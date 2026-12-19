@@ -179,6 +179,13 @@ if ($stage === 'retry-same') {
         'realm' => $domain, 'extension' => '1001', 'destination' => PHONE_DIGITS,
     ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
     $response = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($callback);
+    // Removing the route changes the intent. Only the original tuple can reuse this hold.
+    abort_unless($response->getStatusCode() === 403 && $response->getContent() === 'NX-UNAVAILABLE', 500);
+    $route = $selected->sole();
+    $retry = $callback->duplicate(request: $callback->request->all() + [
+        'route' => $route->id, 'gateway' => $route->trunk_id, 'privacy' => '0',
+    ]);
+    $response = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($retry);
     abort_unless($response->getStatusCode() === 200 && str_starts_with($response->getContent(), 'NX-ADMIT:')
         && $held->count() === 1 && (string) $row->reserved_amount === '0.600000', 500);
 } elseif ($stage === 'completed') {

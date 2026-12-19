@@ -69,6 +69,8 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
     var box by remember { mutableStateOf<String?>(null) }
     var callback by remember(box) { mutableStateOf<String?>(null) }
     var dialFailed by remember(box) { mutableStateOf(false) }
+    var selectedFolder by remember(box) { mutableStateOf<String?>(null) }
+    var folderMenu by remember(box) { mutableStateOf(false) }
     var unreadOnly by remember(box) { mutableStateOf(false) }
     var filterText by remember(box) { mutableStateOf("") }
     var boxes by remember { mutableStateOf<MobileMailboxes?>(null) }
@@ -109,6 +111,12 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                 revision++
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: retrofit2.HttpException) {
+                if (error.code() == 409) {
+                    confirm = null
+                    revision++
+                }
+                actionFailed = true
             } catch (_: Exception) {
                 actionFailed = true
             } finally {
@@ -226,6 +234,8 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                                 entry.description?.takeIf { it.isNotBlank() }?.let { Text(it) }
                                 if (entry.messageCount != null && entry.unreadCount != null) {
                                     Text(stringResource(R.string.voicemail_counts, entry.messageCount, entry.unreadCount))
+                                    entry.readCount?.let { Text(stringResource(R.string.voicemail_read) + " " + it) }
+                                    entry.savedCount?.let { Text(stringResource(R.string.vm_saved) + " " + it) }
                                 }
                             }
                         }
@@ -251,10 +261,28 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                             Text(stringResource(if (unreadOnly) R.string.vm_all else R.string.vm_unread_only))
                         }
                     }
+                    if (selectedFolder != null || entry.messages.any { it.folder != null }) item {
+                        val folders = mapOf("inbox" to R.string.vm_inbox, "saved" to R.string.vm_saved,
+                            "archive" to R.string.vm_archived, "trash" to R.string.vm_trashed)
+                        androidx.compose.foundation.layout.Box {
+                            TextButton(onClick = { folderMenu = true }) {
+                                Text(stringResource(R.string.vm_folder_filter, stringResource(selectedFolder?.let { folders[it] } ?: R.string.vm_every_folder)))
+                            }
+                            androidx.compose.material3.DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                                (listOf<String?>(null) + folders.keys).forEach { folder ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(stringResource(folder?.let { folders[it] } ?: R.string.vm_every_folder)) },
+                                        onClick = { audio = null; selectedFolder = folder; folderMenu = false; unreadOnly = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val term = filterText.trim()
                     val digits = com.nexvary.cx.phone.normalizeNumber(term)
                     val matches = entry.messages.filter {
-                        (!unreadOnly || !it.read) && (it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber)
+                        (selectedFolder == null || selectedFolder == it.folder) &&
+                            (!unreadOnly || !it.read) && (it.callerName.contains(term, ignoreCase = true) || digits in it.callerNumber)
                     }
                     if (matches.isEmpty()) item { Text(stringResource(R.string.voicemail_no_messages)) }
                     items(matches, key = { it.id }) { message ->
@@ -271,7 +299,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                                 audio = if (audio == message.id) null else message.id
                             }, enabled = !changing) { Text(stringResource(if (audio == message.id) R.string.recordings_stop else R.string.voicemail_play)) }
                             SaveAudio(message.id) { api.audio(entry.mailbox.id, message.id, download = true) }
-                            OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read)).saved } }, enabled = !changing) {
+                            if (message.folder == null || message.folder == "inbox") OutlinedButton(onClick = { change { api.setRead(it, message.id, VoicemailRead(!message.read, message.revision)).saved } }, enabled = !changing) {
                                 Text(stringResource(if (message.read) R.string.voicemail_mark_unread else R.string.voicemail_mark_read))
                             }
                             if (voicemailDialIntent(message.callerNumber) != null) {
@@ -279,7 +307,26 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
                                     Text(stringResource(R.string.vm_callback))
                                 }
                             }
-                            OutlinedButton(onClick = { confirm = message; actionFailed = false }, enabled = !changing) {
+                            if (message.folder != null && message.revision != null) {
+                                Text(stringResource(when (message.folder) {
+                                    "archive" -> R.string.vm_archived
+                                    "saved" -> R.string.vm_saved
+                                    "trash" -> R.string.vm_trashed
+                                    else -> R.string.vm_inbox
+                                }))
+                                Text(stringResource(R.string.vm_retention_notice), style = MaterialTheme.typography.bodySmall)
+                                val actions = listOf("inbox" to R.string.vm_restore, "saved" to R.string.vm_save,
+                                    "archive" to R.string.vm_archive, "trash" to R.string.vm_trash)
+                                actions.filter { (target, _) ->
+                                    target != message.folder && (message.folder != "trash" || target == "inbox")
+                                }.forEach { (target, label) ->
+                                    OutlinedButton(onClick = {
+                                        audio = null
+                                        change { api.move(it, message.id, com.nexvary.cx.data.VoicemailMove(target, message.revision)).saved }
+                                    }, enabled = !changing) { Text(stringResource(label)) }
+                                }
+                            }
+                            if (message.folder == null || message.folder == "trash") OutlinedButton(onClick = { confirm = message; actionFailed = false }, enabled = !changing) {
                                 Text(stringResource(R.string.voicemail_delete))
                             }
                         }
@@ -313,7 +360,7 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
             }
         }, confirmButton = {
             Button(onClick = { change {
-                val accepted = api.delete(it, message.id).saved
+                val accepted = api.delete(it, message.id, message.revision).saved
                 if (accepted && audio == message.id) audio = null
                 accepted
             } }, enabled = !changing) { Text(stringResource(R.string.voicemail_confirm_delete)) }

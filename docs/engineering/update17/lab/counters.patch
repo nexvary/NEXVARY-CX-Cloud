@@ -1,0 +1,19 @@
+--- a/scripts/voicemail-lab/NativeVoicemailTest.php
++++ b/scripts/voicemail-lab/NativeVoicemailTest.php
+@@ -207,8 +207,16 @@
+         expect(app(VoicemailMailbox::class)->messages($tenant, $box)[0]['folder'])->toBe($folder);
+     }
+     expect(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe(hash('sha256', $bytes));
++    $this->get(route('pbx.voicemail.index'))->assertInertia(fn ($page) => $page
++        ->where('mailboxes.data.0.unread_count', 0)->where('mailboxes.data.0.read_count', 1)->where('mailboxes.data.0.saved_count', 0));
+     $this->patch($read, ['read' => false])->assertRedirect();
+     $mwi('yes', '1/0');
++    auth()->forgetGuards();
++    $this->withToken($mobile)->getJson($base)->assertOk()->assertJsonPath('mailboxes.data.0.unread_count', 1)
++        ->assertJsonPath('mailboxes.data.0.read_count', 0)->assertJsonPath('mailboxes.data.0.saved_count', 0);
++    $this->withoutToken();
++    auth()->forgetGuards();
++    $this->actingAs($owner);
+     $this->delete(route('pbx.voicemail.destroy', [$box->id, $id]))->assertRedirect();
+     $mwi('no', '0/0');
+     fclose($events);

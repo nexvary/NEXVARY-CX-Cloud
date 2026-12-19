@@ -23,6 +23,7 @@ use App\Http\Controllers\PBX\IvrController;
 use App\Http\Controllers\PBX\RingGroupController;
 use App\Http\Controllers\PBX\RouteController;
 use App\Http\Controllers\PBX\TrunkController;
+use App\Http\Controllers\PBX\SharedVoicemailController;
 use App\Http\Controllers\PBX\VoicemailController;
 use App\Http\Controllers\PBX\SipProfileController;
 use App\Http\Controllers\PBX\NumberTranslationController;
@@ -74,6 +75,12 @@ Route::middleware(['installed'])->group(function () {
 
 // ── Authenticated application ─────────────────────────────────────────────
 Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\Http\Middleware\RequireVerifiedSession::class])->group(function () {
+
+    Route::prefix('shared-voicemail')->middleware([RequireLocalPbx::class, 'throttle:60,1,shared-voicemail:'])->group(function () {
+        Route::get('/{box?}', [SharedVoicemailController::class, 'index'])->whereUuid('box')->name('shared.voicemail');
+        Route::get('/{box}/{msg}/audio', [SharedVoicemailController::class, 'audio'])->whereUuid(['box', 'msg']);
+        Route::patch('/{box}/{msg}/folder', [SharedVoicemailController::class, 'folder'])->whereUuid(['box', 'msg']);
+    });
 
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
     Route::patch('/profile', [ProfileController::class, 'update'])->middleware('throttle:12,1,profile:')->name('profile.update');
@@ -252,6 +259,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::patch('/voicemail/{box}/share', [SharedVoicemailController::class, 'share'])->whereUuid('box')
+            ->middleware('throttle:12,1,pbx-voicemail-share:')->name('voicemail.share');
         Route::post('/voicemail/{box}/pin', [VoicemailController::class, 'rotatePin'])->whereUuid('box')
             ->middleware('throttle:3,5,pbx-voicemail-pin:')->name('voicemail.pin');
         Route::patch('/voicemail/{box}/policy', [VoicemailController::class, 'policy'])->whereUuid('box')
@@ -260,6 +269,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->middleware('throttle:6,1,pbx-voicemail-email:')->name('voicemail.email');
         Route::get('/voicemail/{box}/{msg}/audio', [VoicemailController::class, 'audio'])->whereUuid(['box', 'msg'])
             ->middleware('throttle:45,1,pbx-voicemail-audio:')->name('voicemail.audio');
+        Route::patch('/voicemail/{box}/{msg}/folder', [VoicemailController::class, 'folder'])->whereUuid(['box', 'msg'])
+            ->middleware('throttle:24,1,pbx-voicemail-folder:')->name('voicemail.folder');
         Route::patch('/voicemail/{box}/{msg}/read', [VoicemailController::class, 'read'])->whereUuid(['box', 'msg'])
             ->middleware('throttle:24,1,pbx-voicemail-read:')->name('voicemail.read');
         Route::delete('/voicemail/{box}/{msg}', [VoicemailController::class, 'destroy'])->whereUuid(['box', 'msg'])
@@ -370,11 +381,17 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('billing')->name('billing.')->middleware('nexvary.admin')->group(function () {
         Route::resource('accounts', BillingAccountController::class);
+        Route::post('/accounts/{account}/adjustments/{entry}/reverse', [BillingAccountController::class, 'reverse'])
+            ->whereUuid(['account', 'entry'])->middleware('throttle:20,1')->name('accounts.reverse');
         Route::post('/accounts/{account}/adjustments', [BillingAccountController::class, 'adjust'])
             ->whereUuid('account')->name('accounts.adjust');
         Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
             ->whereUuid('account')->name('accounts.extensions');
         Route::resource('rates', RateTableController::class);
+        Route::post('/rates/{rate}/csv', [RateTableController::class, 'import'])
+            ->whereUuid('rate')->middleware('throttle:10,1')->name('rates.import');
+        Route::get('/rates/{rate}/csv', [RateTableController::class, 'export'])
+            ->whereUuid('rate')->middleware('throttle:20,1')->name('rates.export');
         Route::patch('/accounts/{account}/invoice-tax', [InvoiceController::class, 'tax'])
             ->whereUuid('account')->middleware('throttle:20,1')->name('invoices.tax');
         Route::patch('/accounts/{account}/monthly-drafts', [InvoiceController::class, 'schedule'])
@@ -518,6 +535,8 @@ Route::prefix('webhooks')->name('webhooks.')->group(function () {
     Route::post('/telnyx', [SmsController::class, 'webhook'])->name('telnyx');
     Route::post('/freeswitch/cdr', [\App\Http\Controllers\Webhooks\FreeSwitchCdrController::class, 'store'])
         ->name('freeswitch.cdr');
+    Route::post('/freeswitch/recording-reservation', \App\Http\Controllers\Webhooks\RecordingReservationController::class)
+        ->name('freeswitch.recording_reservation');
     Route::post('/freeswitch/outbound-admission', \App\Http\Controllers\Webhooks\OutboundAdmissionController::class)
         ->name('freeswitch.outbound_admission');
 });

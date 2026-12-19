@@ -149,8 +149,14 @@ final class PhoneController
             })->orderByDesc('started_at')->orderByDesc('id')->simplePaginate(50, [
                 'id', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
                 'phone_origin', 'phone_recipient', 'phone_private', 'caller_id_number', 'caller_id_name',
-                'destination_number', 'hangup_cause',
+                'destination_number', 'hangup_cause', 'uuid', 'billing_account_id', 'billable', 'rated',
             ]);
+        // Only an authenticated originating line on its current account may
+        // see retail ledger amounts. Never infer a price from today's tariff.
+        $debits = $me->billing_account_id ? DB::table('billing_ledger_entries')
+            ->where('tenant_id', $tenant->id)->where('billing_account_id', $me->billing_account_id)
+            ->where('kind', 'call_debit')->whereIn('call_uuid', $rows->pluck('uuid'))
+            ->get(['call_uuid', 'amount', 'currency'])->keyBy('call_uuid') : collect();
         $items = [];
         foreach ($rows as $row) {
             $out = $row->phone_origin === $scope || ($row->phone_private === null && $row->direction === 'outbound');
@@ -167,7 +173,19 @@ final class PhoneController
             $status = $row->answered_at ? 'answered' : (!$out && in_array($cause, [
                 'NO_ANSWER', 'NO_USER_RESPONSE', 'ORIGINATOR_CANCEL', 'NORMAL_CLEARING', 'USER_BUSY',
             ], true) ? 'missed' : 'failed');
-            $items[] = ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
+            $billing = [];
+            if ($row->phone_origin === $scope && !$internal && $row->direction === 'outbound'
+                && $me->billing_account_id && $row->billing_account_id === $me->billing_account_id) {
+                $debit = $debits->get($row->uuid);
+                if ($debit) {
+                    $billing = ['settlement' => 'posted', 'cost' => bcsub('0', $debit->amount, 6).' '.$debit->currency];
+                } elseif (!$row->billable) {
+                    $billing = ['settlement' => 'nonbillable'];
+                } elseif (!$row->rated) {
+                    $billing = ['settlement' => 'pending'];
+                }
+            }
+            $items[] = $billing + ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
                 'number' => $number, 'name' => $number && !$out && !$internal ? $row->caller_id_name : null,
                 'status' => $status, 'cause' => $cause, 'time' => $row->started_at->timestamp,
                 'duration' => $row->duration_seconds, 'talk' => $row->billable_seconds];
@@ -315,10 +333,17 @@ final class PhoneController
                 if ($private) {
                     $quote['privacy'] = true;
                 }
-                if ($flexible) {
-                    $estimate = app(\App\Services\Billing\RatingEngine::class)->firstMinute($me, $number);
-                    if ($estimate !== null) {
-                        $quote['estimate'] = $estimate;
+                $requiresRate = $policy['reserve_spending'] ?? false;
+                if ($flexible || $requiresRate) {
+                    $estimate = app(\App\Services\Billing\RatingEngine::class)->retailReview(
+                        $me, $number, $requiresRate ? (int) ($policy['maximum_seconds'] ?? 0) : null
+                    );
+                    if ($requiresRate && ($estimate === null || isset($estimate['error']))) {
+                        $request->attributes->set('phone_preview_failure', $estimate['error'] ?? 'tariff_unavailable');
+                        abort(403);
+                    }
+                    if ($flexible && $estimate !== null) {
+                        $quote += $estimate;
                     }
                 }
 

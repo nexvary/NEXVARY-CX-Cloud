@@ -56,12 +56,15 @@ it('publishes paused agents without losing membership or priority', function (in
 
 it('schedules once, protects pending work and isolates organizations', function () {
     $base = '/pbx/queues/'.$this->queue->id;
+    DB::statement("SET LOCAL TIME ZONE 'Africa/Cairo'");
     $body = ['destination' => '3201', 'due' => now()->addHour()->toIso8601String()];
     $this->postJson($base.'/callbacks', ['due' => now()->subHour()->toIso8601String()] + $body)->assertUnprocessable();
     $this->postJson($base.'/callbacks', $body)->assertCreated();
     $this->postJson($base.'/callbacks', $body)->assertConflict();
     $this->deleteJson($base)->assertConflict();
     $id = $this->getJson($base.'/report')->assertOk()->assertJsonCount(1, 'callbacks')->json('callbacks.0.id');
+    $reported = $this->getJson($base.'/report')->json('callbacks.0.due');
+    expect(strtotime($reported))->toBe(strtotime($body['due']));
     $other = User::factory()->create(['tenant_id' => Tenant::factory()->create()->id])->assignRole('admin');
     $this->actingAs($other)->getJson($base.'/report')->assertNotFound();
     $this->patchJson($base.'/callbacks/'.$id)->assertNotFound();
@@ -152,3 +155,15 @@ it('binds the callback key to a tenant welcome clip without replacing other sett
     expect($this->queue->fresh()->acceptsCallbackKey($this->tenant->fresh()))->toBeFalse()
         ->and($this->tenant->fresh()->settings['keep'])->toBe('yes');
 });
+
+it('does not report a queue answer from contradictory bridge evidence', function (string $extra) {
+    $name = rawurlencode("nexvary-q-{$this->queue->id}@{$this->tenant->sipDomain()}");
+    $vars = new SimpleXMLElement("<variables><cc_side>member</cc_side><cc_queue>$name</cc_queue>
+        <cc_queue_joined_epoch>100</cc_queue_joined_epoch><cc_agent_bridged>true</cc_agent_bridged>
+        <cc_queue_answered_epoch>110</cc_queue_answered_epoch>$extra</variables>");
+    expect(QueueReport::fields($this->tenant, $vars, 200))->toBe([]);
+})->with([
+    '<cc_agent_bridged>false</cc_agent_bridged>',
+    '<cc_queue_answered_epoch>0</cc_queue_answered_epoch>',
+    '<cc_side>agent</cc_side>',
+]);

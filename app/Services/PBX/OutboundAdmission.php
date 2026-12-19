@@ -55,9 +55,9 @@ class OutboundAdmission
     }
 
     /** A positive result is the remaining maximum call duration. */
-    public function admit(string $tenantId, string $uuid, string $realm, string $number, string $destination, ?string $managedRealm = null): int|string
+    public function admit(string $tenantId, string $uuid, string $realm, string $number, string $destination, ?string $managedRealm = null, array $intent = []): int|string
     {
-        return DB::transaction(function () use ($tenantId, $uuid, $realm, $number, $destination, $managedRealm) {
+        return DB::transaction(function () use ($tenantId, $uuid, $realm, $number, $destination, $managedRealm, $intent) {
             $tenant = Tenant::query()->whereKey($tenantId)->where('status', 'active')->lockForUpdate()->first();
             $policy = $tenant?->settings[self::POLICY] ?? null;
             $extension = $tenant && $realm === ($managedRealm ?? $tenant->sipDomain())
@@ -67,12 +67,19 @@ class OutboundAdmission
                 return 'unavailable';
             }
 
+            // A UUID retry can reuse its original hold only for the same policy,
+            // line funding source and switch intent. Keep caller identity out of storage.
+            $binding = hash_hmac('sha256', json_encode([
+                $tenantId, $uuid, $managedRealm, $extension->billing_account_id, $policy, $intent,
+            ], JSON_THROW_ON_ERROR), app('encrypter')->getKey());
             $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId);
             $existing = (clone $reservations)->where('call_uuid', $uuid)->first();
             if ($existing !== null) {
                 $remaining = CarbonImmutable::parse($existing->expires_at)->timestamp - now()->timestamp;
 
-                return $existing->ended_at === null && $existing->extension_id === $extension->id
+                return $existing->ended_at === null && $existing->hold_released_at === null
+                    && hash_equals($binding, (string) $existing->admission_binding)
+                    && $existing->extension_id === $extension->id
                     && $existing->destination === $destination && $remaining > 0 ? $remaining : 'duplicate';
             }
 
@@ -94,7 +101,7 @@ class OutboundAdmission
                 $table = $account?->rateTable;
                 $quote = $table?->enabled && $table->currency === $account->currency
                     ? $this->rating->quote($account, $destination, $seconds) : null;
-                if ($quote === null || !$this->funded($account, $quote['amount'])) {
+                if ($quote === null || !$this->budget->funded($account, $quote['amount'])) {
                     return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
             }
@@ -106,6 +113,7 @@ class OutboundAdmission
             DB::table('outbound_call_reservations')->insert([
                 'tenant_id' => $tenantId, 'call_uuid' => $uuid, 'extension_id' => $extension->id,
                 'billing_account_id' => $account?->id, 'destination' => $destination,
+                'admission_binding' => $binding,
                 'reserved_amount' => $quote['amount'] ?? '0',
                 'rate' => $quote === null ? null : json_encode($quote, JSON_THROW_ON_ERROR),
                 'expires_at' => now()->addSeconds($seconds),
@@ -146,20 +154,5 @@ class OutboundAdmission
         }
 
         return false;
-    }
-
-    private function funded(BillingAccount $account, string $amount): bool
-    {
-        $held = $this->budget->reserved($account);
-        $required = bcadd((string) $held, $amount, 6);
-        $available = match (true) {
-            $account->type === 'prepaid' => $account->balance,
-            $account->credit_limit !== null => bcadd($account->balance, $account->credit_limit, 6),
-            default => null,
-        };
-        $spend = $this->budget->assess($account)['daily_spend'];
-
-        return ($available === null || bccomp($available, $required, 6) >= 0)
-            && ($account->daily_limit === null || bccomp(bcadd($spend, $required, 6), $account->daily_limit, 6) <= 0);
     }
 }

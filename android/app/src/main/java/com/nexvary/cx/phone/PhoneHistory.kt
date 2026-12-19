@@ -32,7 +32,8 @@ import java.util.Locale
 @Serializable data class PhoneCall(
     val id: String, val number: String? = null, val name: String? = null,
     val outgoing: Boolean, val internal: Boolean, val status: String,
-    val cause: String? = null, val time: Long, val duration: Int, val talk: Int
+    val cause: String? = null, val time: Long, val duration: Int, val talk: Int,
+    val settlement: String? = null, val cost: String? = null
 ) {
     fun target() = number?.takeIf { validNumber(it, !internal) }
     fun redial(privateId: Boolean, start: StartCall) {
@@ -174,6 +175,15 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
                 Text(direction(c)+" · "+status(c))
                 Text(date(c))
                 Text(label("المدة / التحدث بالثواني","Duration / talk in seconds")+"  "+c.duration+" / "+c.talk)
+                if (c.outgoing && !c.internal) {
+                    Text(when (c.settlement) {
+                        "posted" -> c.cost?.let { label("التكلفة النهائية", "Final cost") + " · \u2066$it\u2069" }
+                            ?: label("التكلفة غير متاحة", "Cost unavailable")
+                        "pending" -> label("التسوية قيد الانتظار", "Settlement pending")
+                        "nonbillable" -> label("مكالمة غير خاضعة للفوترة", "Non-billable call")
+                        else -> label("التكلفة غير متاحة", "Cost unavailable")
+                    })
+                }
                 c.cause?.let { Text(label("سبب الإنهاء","End reason")+" · "+it) }
                 c.target()?.let { n ->
                     Text(n)

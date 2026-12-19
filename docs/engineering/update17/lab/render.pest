@@ -1,0 +1,43 @@
+<?php
+
+use App\Models\Extension;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\PBX\FaxOutbox;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
+
+if (!is_file('/.dockerenv') || getenv('DB_DATABASE') !== 'render_test' || getenv('DB_HOST') !== '/tmp') {
+    exit(2);
+}
+uses(Tests\TestCase::class, RefreshDatabase::class);
+it('bounds real conversion, rejects damaged or excessive inputs and removes interrupted fax temporaries', function () {
+    expect(posix_geteuid())->not->toBe(0);
+    $root = '/tmp/fax_fixture';
+    mkdir($root);
+    config(['nexvary.freeswitch.fusionpbx' => false, 'nexvary.freeswitch.manage_tenant_xml' => true,
+        'nexvary.freeswitch.fax_dir' => $root, 'nexvary.freeswitch.fax_pdf_renderer' => '/usr/bin/gs',
+        'nexvary.freeswitch.fax_outbox_enabled' => true]);
+    $tenant = Tenant::factory()->create();
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $line = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'enabled' => true]);
+    $queue = fn ($name) => app(FaxOutbox::class)->queue($tenant, $user, $line->id,
+        new UploadedFile('/tmp/'.$name.'.pdf', 'lab.pdf', 'application/pdf', null, true));
+    $job = $queue('valid');
+    $dir = "$root/$tenant->id/outbox";
+    expect($job->pages)->toBe(2)->and(hash_file('sha256', "$dir/$job->id.tiff"))->toBe($job->sha256);
+    foreach (['oversized', 'broken', 'long'] as $name) {
+        expect(fn () => $queue($name))->toThrow(ValidationException::class);
+        expect(glob("$dir/.outgoing-*"))->toBe([]);
+    }
+    // Substitute only the stalled renderer. Exercise the real process deadline and outbox cleanup.
+    file_put_contents('/tmp/gs', "#!/bin/sh\nexec sleep 60\n");
+    chmod('/tmp/gs', 0700);
+    config(['nexvary.freeswitch.fax_pdf_renderer' => '/tmp/gs']);
+    $before = microtime(true);
+    expect(fn () => $queue('valid'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(microtime(true) - $before)->toBeGreaterThan(44)->toBeLessThan(55)
+        ->and(glob("$dir/.outgoing-*"))->toBe([])->and(glob("$dir/*.tiff"))->toHaveCount(1);
+    $this->assertDatabaseCount('pbx_fax_jobs', 1);
+});

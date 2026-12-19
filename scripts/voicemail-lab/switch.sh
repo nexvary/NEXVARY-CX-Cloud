@@ -44,4 +44,10 @@ cat >autoload_configs/sofia.conf.xml <<'XML'
 </settings></profile>
 </profiles></configuration>
 XML
-exec freeswitch -nf -nonat -conf /usr/local/var/lib/freeswitch/storage/fs -log /tmp/fslog -db /tmp/db -run /tmp/run
+# Allow one controlled service restart with the same SQLite database and media.
+start_switch() {
+    freeswitch -nf -nonat -conf /usr/local/var/lib/freeswitch/storage/fs -log /tmp/fslog -db /tmp/db -run /tmp/run
+}
+start_switch
+touch /usr/local/var/lib/freeswitch/storage/fs/restarting
+start_switch

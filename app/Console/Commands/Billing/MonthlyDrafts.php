@@ -15,9 +15,10 @@ final class MonthlyDrafts extends Command
 
     public function handle(InvoiceDrafts $drafts): int
     {
-        $from = now()->startOfMonth()->subMonth();
+        $instant = now()->toImmutable();
         $failed = 0;
         foreach (Tenant::where('status', 'active')->lazyById(100) as $tenant) {
+            $from = $instant->setTimezone(InvoiceDrafts::timezone($tenant))->startOfMonth()->subMonth();
             $ids = $tenant->settings[InvoiceDrafts::SETTING] ?? [];
             if (!$ids) {
                 continue;

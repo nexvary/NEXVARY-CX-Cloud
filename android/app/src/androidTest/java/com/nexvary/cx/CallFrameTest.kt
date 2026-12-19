@@ -41,16 +41,45 @@ class CallFrameTest {
         rule.runOnIdle { assertTrue(ended) }
     }
 
-    @Test fun rejectedInputClearsThePreviousDestination() {
-        val reviews = mutableListOf<String>()
+    @Test fun clipboardAndPrivacyInvalidateOldCallbacksEvenAfterRestoringTheDigits() {
+        lateinit var clipboard: androidx.compose.ui.platform.ClipboardManager
+        val replies = mutableListOf<() -> Boolean>()
         rule.setContent {
+            clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
             MaterialTheme {
-                ExternalDialPad { number, _, _, _ -> reviews.add(number) }
+                ExternalDialPad { current -> { _, _, _, _ -> replies.add(current) } }
             }
         }
         val field = rule.onNode(hasSetTextAction())
         val review = rule.onNodeWithTag("review-call")
         field.performTextReplacement("+12025550123")
+        review.performScrollTo().performClick()
+        rule.runOnIdle { clipboard.setText(androidx.compose.ui.text.AnnotatedString("invalid destination")) }
+        rule.onNodeWithTag("paste-destination").performScrollTo().performClick()
+        review.assertIsNotEnabled()
+        assertEquals("", field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+        field.performTextReplacement("+12025550123")
+        review.performScrollTo().performClick()
+        rule.onNode(isToggleable()).performScrollTo().performClick()
+        review.performScrollTo().performClick()
+        rule.runOnIdle {
+            assertTrue(replies[2]())
+            assertFalse(replies[1]())
+            assertFalse(replies[0]())
+        }
+    }
+
+    @Test fun rejectedInputClearsThePreviousDestination() {
+        val reviews = mutableListOf<String>()
+        rule.setContent {
+            MaterialTheme {
+                ExternalDialPad { { number, _, _, _ -> reviews.add(number) } }
+            }
+        }
+        val field = rule.onNode(hasSetTextAction())
+        val review = rule.onNodeWithTag("review-call")
+        field.performTextReplacement("+١ (٢٠٢) ٥٥٥-٠١٢٣")
+        rule.onNodeWithTag("normalized-number").assertExists()
         review.performScrollTo().assertIsEnabled().performClick()
         field.performTextReplacement("+12025550123x4")
         assertEquals("", field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)

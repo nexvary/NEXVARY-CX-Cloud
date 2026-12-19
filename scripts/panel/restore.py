@@ -23,7 +23,8 @@ def inventory(db):
     tables = pg('psql', '-XAtqc', query, db, stdout=subprocess.PIPE, text=True).stdout.splitlines()
     selected = sorted(set(tables).intersection({
         'tenants', 'users', 'extensions', 'outbound_routes', 'sip_profiles', 'pbx_fax_inboxes',
-        'billing_accounts', 'invoices', 'rate_tables', 'rates', 'personal_access_tokens',
+        'billing_accounts', 'billing_ledger_entries', 'outbound_call_reservations', 'call_charges',
+        'voicemail_folders', 'billing_rate_versions', 'invoices', 'rate_tables', 'rates', 'personal_access_tokens',
         'trunks', 'call_records', 'organization_settings', 'recording_holds', 'migrations', 'queue_callbacks', 'call_queue_memberships', 'call_queues', 'voicemail_mailboxes', 'fax_attempts', 'fax_drafts'
     }))
     require({'users', 'migrations'}.issubset(selected) and len(selected) >= 4)
@@ -90,6 +91,7 @@ def main():
         '45ae1028a0de9f0b416a55a5d7ec2e1030b03e93': 19,
         '1fe815c9d093be730f9ccfcd4ae8890967e5acca': 20,
         'bcfccb4df5b82aed958a974a881816fd95054635': 21,
+        'dcb5968a79625ed8f7bdc2311749291ad8997fb6': 22,
     }[source]
     target = (panel / 'target').read_text().strip()
     require((panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} '))

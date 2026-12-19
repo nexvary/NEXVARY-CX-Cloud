@@ -122,6 +122,15 @@ it('refuses listing and deletion when the switch repeats a message identity', fu
     $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
 });
 
+it('refuses conflicting message state before any mailbox mutation', function (string $field) {
+    $mail = str_replace('</message>', $field.'</message>', ($this->xml)($this->tenant->sipDomain()));
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->once()->andReturn($mail);
+    $this->actingAs($this->admin)->deleteJson(route('pbx.voicemail.destroy', [$this->box->id, $this->message]))
+        ->assertServiceUnavailable();
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
+})->with(['<read_epoch>1796169601</read_epoch>', '<cid-number>other</cid-number>']);
+
 it('excludes deleted mailboxes before querying the switch even with an old URL', function () {
     $this->box->forceFill(['deleted_at' => now()])->save();
     $this->mock(FreeSwitchService::class)->shouldNotReceive('api');
@@ -158,4 +167,72 @@ it('guards fallback with managed identity and never expires unread messages', fu
     $switch->shouldReceive('api')->with('vm_delete '.$this->own.' '.$this->message)->once()->andReturn('+OK');
     $this->artisan('nexvary:pbx:expire-voicemail')->assertSuccessful();
     $this->artisan('nexvary:pbx:expire-voicemail')->assertSuccessful();
+});
+
+it('rejects stale read and delete requests before issuing a switch command', function () {
+    $unread = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('<read_epoch>0</read_epoch>', '<read_epoch>1796169601</read_epoch>', $unread);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(3)->andReturn($unread, $read, $read);
+    $revision = app(\App\Services\PBX\VoicemailMailbox::class)->messages($this->tenant, $this->box)[0]['revision'];
+    $args = [$this->box->id, $this->message];
+    $this->actingAs($this->admin)->patchJson(route('pbx.voicemail.read', $args), ['read' => false, 'revision' => $revision])->assertConflict();
+    $this->deleteJson(route('pbx.voicemail.destroy', $args), ['revision' => $revision])->assertConflict();
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'voicemail.message.delete_requested']);
+});
+
+it('saves, archives, trashes and restores without reviving stale revisions or deleting audio', function () {
+    $raw = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('<read_epoch>0', '<read_epoch>1796169610', $raw);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->andReturn($raw, $raw, $read);
+    $switch->shouldReceive('api')->with('vm_read '.$this->own.' read '.$this->message)->once()->andReturn('+OK');
+    $service = app(\App\Services\PBX\VoicemailMailbox::class);
+    $lookup = fn () => $service->messages($this->tenant, $this->box)[0];
+    $old = $lookup()['revision'];
+    $args = [$this->box->id, $this->message];
+    $move = route('pbx.voicemail.folder', $args);
+    $this->actingAs($this->admin);
+    $this->patchJson(route('pbx.voicemail.folder', [$this->other->id, $this->message]), ['folder' => 'saved', 'revision' => $old])->assertNotFound();
+    $this->patchJson($move, ['folder' => 'trash'])->assertUnprocessable();
+    $this->patchJson($move, ['folder' => 'saved', 'revision' => $old])->assertRedirect();
+    $saved = $lookup();
+    expect($saved['folder'])->toBe('saved')->and($saved['read'])->toBeTrue();
+    $this->patchJson($move, ['folder' => 'trash', 'revision' => $old])->assertConflict();
+    $this->deleteJson(route('pbx.voicemail.destroy', $args))->assertConflict();
+    foreach (['archive', 'trash', 'inbox', 'saved'] as $folder) {
+        $this->patchJson($move, ['folder' => $folder, 'revision' => $lookup()['revision']])->assertRedirect();
+        expect($lookup()['folder'])->toBe($folder);
+    }
+    $this->patchJson($move, ['folder' => 'trash', 'revision' => $saved['revision']])->assertConflict();
+    $this->assertDatabaseCount('voicemail_folders', 1);
+});
+
+it('checks the shared mailbox grant at every read, management and audio request', function () {
+    $member = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $foreign = User::factory()->create(['tenant_id' => $this->foreign->id]);
+    $url = '/shared-voicemail/'.$this->box->id;
+    $share = '/pbx/voicemail/'.$this->box->id.'/share';
+    $grant = ['email' => $member->email, 'access' => 'listen'];
+    $this->actingAs($member)->get($url)->assertNotFound();
+    $this->patchJson($share, $grant)->assertForbidden();
+    $this->actingAs($this->admin)->patchJson($share, ['email' => $foreign->email] + $grant)->assertUnprocessable();
+    $this->patch($share, $grant)->assertRedirect();
+    $unread = ($this->xml)($this->tenant->sipDomain());
+    $read = str_replace('>0</read_epoch>', '>1796169610</read_epoch>', $unread);
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->times(3)->andReturn($unread, $unread, $read);
+    $switch->shouldReceive('api')->with('vm_read '.$this->own.' read '.$this->message)->once()->andReturn('+OK');
+    $this->actingAs($member)->get('/shared-voicemail')->assertInertia(fn ($p) => $p->has('boxes', 1));
+    $view = $this->get($url)->assertInertia(fn ($p) => $p->where('manage', false)->missing('policy')->missing('mailbox.voicemail_pin'));
+    $move = $url.'/'.$this->message.'/folder';
+    $data = ['folder' => 'saved', 'revision' => $view->inertiaProps('messages.0.revision')];
+    $this->patchJson($move, $data)->assertForbidden();
+    $this->actingAs($this->admin)->patch($share, ['access' => 'manage'] + $grant)->assertRedirect();
+    $this->actingAs($member)->patch($move, $data)->assertRedirect($url);
+    $this->actingAs($this->admin)->patch($share, ['access' => 'revoke'] + $grant)->assertRedirect();
+    $this->actingAs($member)->get($url)->assertNotFound();
+    $this->get($url.'/'.$this->message.'/audio')->assertNotFound();
+    $this->patchJson($move, $data)->assertNotFound();
+    $this->get('/shared-voicemail')->assertInertia(fn ($p) => $p->has('boxes', 0));
 });

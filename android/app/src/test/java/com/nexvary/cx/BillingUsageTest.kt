@@ -14,6 +14,7 @@ class BillingUsageTest {
     }
 
     @Test fun exactRemainingLimit() {
+        assertEquals("9.999999", remainingDaily("20.00", "10.000000", "0.000001"))
         assertEquals("0.000001", remainingDaily("10000000.000001", "10000000.000000"))
         assertEquals("0", remainingDaily("1", "1.1"))
         assertNull(remainingDaily(null, "1"))

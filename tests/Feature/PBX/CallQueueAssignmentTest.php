@@ -279,7 +279,7 @@ it('counts live assigned agents without exposing contacts or reporting wrap-up a
     foreach ([-10, 10] as $minutes) {
         \Illuminate\Support\Facades\DB::table('queue_callbacks')->insert([
             'id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
-            'queue_id' => $queue->id, 'destination' => '100', 'due_at' => now()->addMinutes($minutes),
+            'queue_id' => $queue->id, 'destination' => '100', 'due_at' => now()->addMinutes($minutes)->toIso8601String(),
         ]);
     }
     $this->actingAs($admin)->getJson($url.'&daily=1')->assertOk()->assertExactJson([

@@ -302,6 +302,8 @@ it('assesses posted spending in the account tenant billing day with exact limits
         'tenant_id' => $foreign->id, 'name' => 'Synthetic foreign budget', 'currency' => 'EUR', 'enabled' => true,
     ]);
     foreach ([
+        [$account, 'call_debit', '-100', '2026-11-29 21:59:59'],
+        [$account, 'call_debit', '-2', '2026-11-29 22:00:00'],
         [$account, 'call_debit', '-9', '2026-12-02 21:59:59'],
         [$account, 'call_debit', '-0.999999', '2026-12-02 22:00:00'],
         [$account, 'adjustment', '-9', '2026-12-02 22:01:00'],
@@ -317,7 +319,8 @@ it('assesses posted spending in the account tenant billing day with exact limits
 
     $this->actingAs($admin)->get(route('billing.accounts.show', $account))->assertInertia(fn ($page) => $page
         ->component('Billing/Accounts/Show')->where('budget.timezone', 'Africa/Cairo')
-        ->where('budget.status', 'daily')->where('budget.daily_spend', '1.500000'));
+        ->where('budget.status', 'daily')->where('budget.daily_spend', '1.500000')
+        ->where('budget.weekly_spend', '12.500000')->where('budget.monthly_spend', '10.500000'));
     $this->get(route('billing.accounts.show', $other))->assertNotFound();
     $this->patch(route('billing.accounts.update', $account), [
         'name' => $account->name, 'currency' => 'EUR', 'daily_limit' => '1.500001',
@@ -328,6 +331,12 @@ it('assesses posted spending in the account tenant billing day with exact limits
 
     $budget = app(\App\Services\Billing\BillingBudget::class);
     expect($budget->assess($account->refresh())['status'])->toBe('within');
+    $account->forceFill(['monthly_limit' => '10.50']);
+    expect($budget->assess($account)['status'])->toBe('monthly')
+        ->and($budget->funded($account, '0.000001'))->toBeFalse();
+    $account->forceFill(['monthly_limit' => '10.51']);
+    expect($budget->funded($account, '0.01'))->toBeTrue()
+        ->and($budget->funded($account, '0.010001'))->toBeFalse();
     $account->forceFill(['balance' => '-0.200000']);
     expect($budget->assess($account)['status'])->toBe('credit');
     $account->forceFill(['type' => 'prepaid', 'balance' => '0.000000']);
@@ -366,12 +375,16 @@ it('shares billing actions with a dedicated tenant mobile grant and preserves we
     $detail = $base.'/accounts/'.$account->id;
     $this->patchJson($base.'/accounts/'.$outside->id.'/limits', ['daily_limit' => '0'])->assertNotFound();
     $this->patchJson($detail.'/limits', ['daily_limit' => '0.001'])->assertUnprocessable()->assertJsonValidationErrors('daily_limit');
+    $this->patchJson($detail.'/limits', ['monthly_limit' => '30.001'])->assertUnprocessable()->assertJsonValidationErrors('monthly_limit');
+    $this->patchJson($detail.'/limits', ['monthly_limit' => '30.00'])->assertOk();
     $this->patchJson($detail.'/limits', ['daily_limit' => '3.21', 'credit_limit' => '1.2'])->assertOk();
     $this->patchJson($detail.'/limits', ['credit_limit' => null])->assertOk();
     $this->getJson($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('account.balance', '12.345678')->assertJsonPath('account.daily_limit', '3.210000')
+        ->assertJsonPath('account.monthly_limit', '30.000000')
         ->assertJsonPath('account.credit_limit', null)->assertJsonPath('budget.status', 'within')
-        ->assertJsonPath('budget.reserved', '0.000000');
+        ->assertJsonPath('budget.reserved', '0.000000')
+        ->assertJsonPath('budget.weekly_spend', '0.000000')->assertJsonPath('budget.monthly_spend', '0.000000');
     $extension = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id]);
     $this->patchJson($detail.'/extensions', ['extension_id' => $extension->id, 'assigned' => true])->assertOk();
     expect($extension->fresh()->billing_account_id)->toBe($account->id);
@@ -448,4 +461,77 @@ it('projects tenant billing eligibility before matching outbound bridges and kee
     } finally {
         \Illuminate\Support\Facades\File::deleteDirectory($directory);
     }
+});
+
+it('matches an independent cent-per-second tariff with a seven-cent connection fee', function (int $minimum, int $step, array $expected) {
+    $tenant = Tenant::factory()->create();
+    $table = RateTable::create(['name' => 'Boundary lab', 'currency' => 'USD', 'enabled' => true]);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Lab', 'currency' => 'USD',
+        'balance' => '10.00', 'rate_table_id' => $table->id, 'enabled' => true]);
+    DB::table('rates')->insert(['id' => (string) Str::uuid(), 'rate_table_id' => $table->id, 'prefix' => '99',
+        'rate_per_minute' => '0.600000', 'connection_fee' => '0.070000', 'minimum_duration' => $minimum, 'billing_increment' => $step]);
+    $engine = app(RatingEngine::class);
+    foreach ([0, 1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121] as $i => $seconds) {
+        $quote = $engine->quote($account, '+9911', $seconds);
+        if ($seconds === 0) {
+            expect($quote)->toBeNull();
+            continue;
+        }
+        // Fixed reference vectors, no production rounding or decimal helpers.
+        $cents = $expected[$i] + 7;
+        expect($quote['billable_seconds'])->toBe($expected[$i])
+            ->and($quote['amount'])->toBe(sprintf('%d.%02d0000', intdiv($cents, 100), $cents % 100));
+    }
+})->with([
+    '1/1' => [1, 1, [0, 1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121]],
+    '30/6' => [30, 6, [0, 30, 30, 30, 36, 36, 36, 60, 60, 66, 120, 120, 126]],
+    '60/60' => [60, 60, [0, 60, 60, 60, 60, 60, 60, 60, 60, 120, 120, 120, 180]],
+]);
+
+it('posts one exact compensating entry and refuses a foreign or conflicting reversal', function () {
+    config(['nexvary.installed' => true]);
+    $tenant = Tenant::factory()->create();
+    $actor = \App\Models\User::factory()->create(['tenant_id' => $tenant->id])
+        ->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    $make = fn ($owner) => BillingAccount::create(['tenant_id' => $owner, 'currency' => 'USD',
+        'balance' => '3', 'name' => 'Lab', 'type' => 'prepaid', 'enabled' => true]);
+    $account = $make($tenant->id);
+    $foreign = $make(Tenant::factory()->create()->id);
+    $ledger = app(\App\Services\Billing\BillingLedger::class);
+    $ledger->postAdjustment($account, (string) Str::uuid(), $actor->id, '0.012345', 'Synthetic adjustment');
+    $original = $account->ledgerEntries()->where('kind', 'adjustment')->sole();
+    $endpoint = route('billing.accounts.reverse', [$account, $original->id]);
+    $data = ['operation_id' => (string) Str::uuid(), 'reason' => 'Synthetic correction'];
+    $this->actingAs($actor)->postJson(route('billing.accounts.reverse', [$foreign, $original->id]), $data)->assertNotFound();
+    $this->post($endpoint, $data + ['amount' => '9'])->assertSessionHasErrors("amount");
+    $this->post($endpoint, $data)->assertRedirect(route('billing.accounts.show', $account));
+    $this->post($endpoint, $data)->assertRedirect(route('billing.accounts.show', $account));
+    $this->post($endpoint, ['reason' => 'Different intent'] + $data)->assertSessionHasErrors("reason");
+    $this->post($endpoint, ['operation_id' => (string) Str::uuid()] + $data)->assertSessionHasErrors("reason");
+    $reversal = $account->ledgerEntries()->where('kind', 'reversal')->sole();
+    $this->postJson(route('billing.accounts.reverse', [$account, $reversal->id]), $data)->assertNotFound();
+    expect($reversal->amount)->toBe('-0.012345')->and($reversal->reverses_id)->toBe($original->id)
+        ->and($reversal->recorded_by)->toBe($actor->id)->and($original->fresh()->amount)->toBe('0.012345')
+        ->and($account->refresh()->balance)->toBe('3.000000')
+        ->and($ledger->reconcile($account)['status'])->toBe('balanced');
+});
+
+it('drafts only the previous local month at a UTC date boundary and tolerates reruns', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-31 22:30:00', 'UTC'));
+    $tenant = Tenant::factory()->create(['timezone' => 'Africa/Cairo', 'status' => 'active']);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Calendar',
+        'type' => 'postpaid', 'currency' => 'USD', 'enabled' => true]);
+    $tenant->update(['settings' => [\App\Services\Billing\InvoiceDrafts::SETTING => [$account->id]]]);
+    foreach (['2026-11-30 21:59:59', '2026-11-30 22:00:00', '2026-12-31 21:59:59', '2026-12-31 22:00:00'] as $n => $at) {
+        DB::table('billing_ledger_entries')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'billing_account_id' => $account->id,
+            'sequence' => $n + 1, 'kind' => 'call_debit', 'currency' => 'USD',
+            'amount' => '-'.(1 << $n), 'balance_after' => '0', 'created_at' => $at,
+        ]);
+    }
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();
+    $this->assertDatabaseCount('invoices', 1);
+    $this->assertDatabaseHas('invoices', ['period_from' => '2026-12-01', 'period_to' => '2026-12-31', 'total' => '6.00']);
+    $this->assertDatabaseCount('billing_invoice_entries', 2);
 });

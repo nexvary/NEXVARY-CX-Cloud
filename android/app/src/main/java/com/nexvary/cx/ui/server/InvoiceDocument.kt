@@ -18,8 +18,25 @@ import com.nexvary.cx.data.MobileInvoice
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal suspend fun exportInvoice(
+    requested: MobileInvoice?,
+    displayed: MobileInvoice,
+    render: () -> ByteArray,
+    refresh: suspend (String) -> MobileInvoice,
+    write: (ByteArray) -> Unit,
+) {
+    check(requested == displayed)
+    val bytes = render()
+    // Recheck the server grant and the entire snapshot before opening a writable URI.
+    check(refresh(displayed.id) == displayed)
+    currentCoroutineContext().ensureActive()
+    write(bytes)
+}
 
 @Composable
 internal fun InvoiceDownload(api: BillingApiService, entry: MobileInvoice, status: String) {
@@ -27,15 +44,18 @@ internal fun InvoiceDownload(api: BillingApiService, entry: MobileInvoice, statu
     val scope = rememberCoroutineScope()
     var saving by remember(entry.id) { mutableStateOf(false) }
     var result by remember(entry.id) { mutableStateOf<Int?>(null) }
+    var pending by remember(entry) { mutableStateOf<MobileInvoice?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val requested = pending
+        pending = null
         if (uri != null) {
             saving = true
             scope.launch {
                 try {
-                    check(api.invoice(entry.id) == entry)
                     withContext(Dispatchers.IO) {
-                        val data = invoiceDocument(context, entry, status)
-                        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(data) }
+                        exportInvoice(requested, entry, { invoiceDocument(context, entry, status) }, api::invoice) { data ->
+                            checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(data) }
+                        }
                     }
                     result = R.string.billing_download_ok
                 } catch (cancelled: CancellationException) {
@@ -48,11 +68,13 @@ internal fun InvoiceDownload(api: BillingApiService, entry: MobileInvoice, statu
             }
         }
     }
-    OutlinedButton(enabled = !saving, onClick = {
+    OutlinedButton(enabled = !saving && pending == null, onClick = {
         result = null
         try {
+            pending = entry
             launcher.launch("NEXVARY-" + entry.id + ".pdf")
         } catch (_: android.content.ActivityNotFoundException) {
+            pending = null
             result = R.string.billing_download_failed
         }
     }) { Text(stringResource(R.string.billing_download_pdf)) }

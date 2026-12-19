@@ -136,13 +136,20 @@ class FaxOutbox
             ->orderBy('created_at')->orderBy('id')->limit(10)->get();
         $processed = 0;
         foreach ($jobs as $job) {
+            // A scheduled retry retains the previous UUID so a late report can stop it.
+            $pending = DB::table('pbx_fax_jobs')->where('id', $job->id)->where('tenant_id', $job->tenant_id)
+                ->where('state', 'queued')->where('call_uuid', $job->call_uuid)
+                ->where(fn ($query) => $query->whereNull('available_at')->orWhere('available_at', '<=', now()));
             $tenant = Tenant::where('status', 'active')->find($job->tenant_id);
             $extensionId = $job->destination !== null ? $job->fax_source_id : $job->extension_id;
             $target = $tenant && $extensionId ? $this->target($tenant, $extensionId) : null;
             $path = $this->path($job->tenant_id, $job->id);
-            if ($target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
+            $revoked = $job->call_uuid !== null && ($job->destination !== null
+                || !config('nexvary.freeswitch.fax_internal_retry')
+                || !User::where('tenant_id', $job->tenant_id)->where('active', true)->find($job->actor_id)?->hasRole('admin'));
+            if ($revoked || $target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
                 || filesize($path) > 24 * 1024 * 1024 || !hash_equals($job->sha256, (string) hash_file('sha256', $path))) {
-                DB::table('pbx_fax_jobs')->where('id', $job->id)->where('state', 'queued')
+                $pending
                     ->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()]);
                 continue;
             }
@@ -155,7 +162,7 @@ class FaxOutbox
                 break;
             }
             if (!$available) {
-                DB::table('pbx_fax_jobs')->where('id', $job->id)->where('state', 'queued')
+                $pending
                     ->update(['available_at' => now()->addMinutes(2), 'updated_at' => now()]);
 
                 continue;
@@ -163,8 +170,8 @@ class FaxOutbox
 
             $channel = Str::uuid()->toString();
             $key = ['id' => $job->id, 'tenant_id' => $tenant->id];
-            $claimed = DB::transaction(function () use ($key, $channel, $tenant, $job) {
-                if (!DB::table('pbx_fax_jobs')->where($key)->where('state', 'queued')
+            $claimed = DB::transaction(function () use ($pending, $channel, $tenant, $job) {
+                if (!$pending
                     ->update(['state' => 'dispatching', 'call_uuid' => $channel, 'updated_at' => now()])) {
                     return false;
                 }
@@ -207,10 +214,33 @@ class FaxOutbox
                 !$external && str_starts_with($reply, '-ERR ') => 'failed',
                 default => 'uncertain',
             };
-            DB::table('pbx_fax_jobs')->where($key)->where('call_uuid', $channel)->where('state', 'dispatching')
-                ->update(['state' => $state, 'finished_at' => $state === 'failed' ? now() : null, 'updated_at' => now()]);
-            DB::table('fax_attempts')->where('call_uuid', $channel)->where('state', 'dispatching')
-                ->update(['state' => $state, 'finished_at' => $state === 'failed' ? now() : null]);
+            DB::transaction(function () use ($key, $channel, $state, $reply, $external, $job) {
+                $current = DB::table('pbx_fax_jobs')->where($key)->where('call_uuid', $channel)->where('state', 'dispatching');
+                if (!(clone $current)->lockForUpdate()->first()) {
+                    return; // A CDR or recovery worker won the race.
+                }
+                $finished = $state === 'failed' ? now() : null;
+                DB::table('fax_attempts')->where('call_uuid', $channel)->where('state', 'dispatching')
+                    ->update(['state' => $state, 'finished_at' => $finished]);
+                $delay = null;
+                if (!$external && config('nexvary.freeswitch.fax_internal_retry')
+                    && in_array($reply, ['-ERR USER_BUSY', '-ERR NO_ANSWER'], true)) {
+                    $history = DB::table('fax_attempts')->where('tenant_id', $job->tenant_id)->where('job_id', $job->id)
+                        ->limit(3)->get(['state', 'pages']);
+                    if ($history->every(fn ($attempt) => $attempt->state === 'failed' && !$attempt->pages)) {
+                        $delay = [1 => 2, 2 => 10][$history->count()] ?? null;
+                    }
+                }
+                if ($delay !== null) {
+                    DB::table('audit_logs')->insert([
+                        'id' => Str::uuid()->toString(), 'tenant_id' => $job->tenant_id, 'action' => 'fax.job.retry_scheduled',
+                        'new_values' => json_encode(['job_id' => $job->id, 'minutes' => $delay], JSON_THROW_ON_ERROR),
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+                $current->update(['state' => $delay ? 'queued' : $state, 'finished_at' => $delay ? null : $finished,
+                    'available_at' => $delay ? now()->addMinutes($delay) : null, 'updated_at' => now()]);
+            });
             $processed++;
         }
 
@@ -228,8 +258,10 @@ class FaxOutbox
             return;
         }
 
-        $result = (string) $variables->fax_success;
-        $pages = filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT);
+        // Conflicting switch fields cannot prove either delivery or zero pages.
+        $result = count($variables->nexvary_fax_job) === 1 && count($variables->fax_success) === 1 ? (string) $variables->fax_success : '';
+        $pages = count($variables->fax_document_transferred_pages) === 1
+            ? filter_var((string) $variables->fax_document_transferred_pages, FILTER_VALIDATE_INT) : false;
         $delivered = $result === '1' && $pages === $job->pages;
         // A partial transfer may already have printed pages, even on an internal endpoint.
         $failure = $result === '0' && $pages === 0 ? 'failed' : 'uncertain';
@@ -243,7 +275,7 @@ class FaxOutbox
         DB::transaction(function () use ($tenant, $job, $states, $delivered, $failure, $finished, $variables, $pages) {
             $result = ['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished)];
             if (PbxFaxJob::forTenant($tenant->id)->whereKey($job->id)->where('call_uuid', $job->call_uuid)
-                ->whereIn('state', $states)->update($result + ['updated_at' => now()])) {
+                ->whereIn('state', [...$states, 'queued'])->update($result + ['available_at' => null, 'updated_at' => now()])) {
                 $code = (string) $variables->fax_result_code;
                 DB::table('fax_attempts')->where('tenant_id', $tenant->id)->where('job_id', $job->id)
                     ->where('call_uuid', $job->call_uuid)->update($result + [

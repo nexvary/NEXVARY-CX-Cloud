@@ -6,10 +6,12 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import type { Mailbox } from './Index';
 
-interface Message {
+export interface Message {
   id: string;
   created_at: string;
   read: boolean;
+  folder: 'inbox' | 'saved' | 'archive' | 'trash';
+  revision: string;
   duration_seconds: number;
   caller_name: string;
   caller_number: string;
@@ -74,6 +76,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
+  const share = useForm({ email: '', access: 'listen' });
   const limits = useForm({ ...policy });
   usePoll(30000, { only: ['messages'] });
   const [pending, setPending] = useState(false);
@@ -82,10 +85,22 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   const title = t('voicemail.box', { extension: mailbox.extension });
 
+  const folders = ar
+    ? { inbox: 'الوارد', saved: 'المحفوظات', archive: 'الأرشيف', trash: 'المحذوفات' }
+    : { inbox: 'Inbox', saved: 'Saved', archive: 'Archive', trash: 'Trash' };
+  function move(message: Message, folder: Message['folder']) {
+    if (pending) return;
+    setAudio(undefined);
+    setPending(true);
+    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/folder`, { folder, revision: message.revision }, {
+      preserveScroll: true, onFinish: () => setPending(false),
+    });
+  }
+
   function toggleRead(message: Message) {
     if (pending) return;
     setPending(true);
-    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/read`, { read: !message.read }, {
+    router.patch(`/pbx/voicemail/${mailbox.id}/${message.id}/read`, { read: !message.read, revision: message.revision }, {
       preserveScroll: true, onFinish: () => setPending(false),
     });
   }
@@ -98,6 +113,25 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
         <Link href="/pbx/voicemail" className="nx-btn-secondary">{t('voicemail.title')}</Link>
       </header>
       <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <details className="nx-card p-4">
+          <summary>{ar ? 'مشاركة الصندوق' : 'Share mailbox'}</summary>
+          <form className="space-y-3 pt-3" onSubmit={event => {
+            event.preventDefault();
+            share.patch('/pbx/voicemail/' + mailbox.id + '/share', { preserveScroll: true, onSuccess: () => share.reset() });
+          }}>
+            <label className="nx-label">{ar ? 'بريد المستخدم في المؤسسة' : 'User email in this organization'}
+              <input className="nx-input" type="email" required value={share.data.email} onChange={e => share.setData('email', e.target.value)} />
+            </label>
+            <select className="nx-input" aria-label={ar ? 'الصلاحية' : 'Access'} value={share.data.access} onChange={e => share.setData('access', e.target.value)}>
+              <option value="listen">{ar ? 'الاستماع فقط' : 'Listen only'}</option>
+              <option value="manage">{ar ? 'الاستماع وتنظيم الرسائل' : 'Listen and move messages'}</option>
+              <option value="revoke">{ar ? 'سحب الوصول' : 'Revoke access'}</option>
+            </select>
+            {share.errors.email && <p role="alert">{share.errors.email}</p>}
+            {share.recentlySuccessful && <p role="status">{ar ? 'حُدّث الوصول' : 'Access updated'}</p>}
+            <button className="nx-btn-primary" disabled={share.processing}>{ar ? 'تطبيق' : 'Apply'}</button>
+          </form>
+        </details>
         {canRotatePin && <MailboxPin key={mailbox.id} id={mailbox.id} ar={ar} />}
         <form className="nx-card space-y-3 p-4" onSubmit={e => {
           e.preventDefault();
@@ -152,6 +186,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
             });
           }}>{t(emailNotifications.enabled ? 'voicemail.email_disable' : 'voicemail.email_enable')}</button>
         </section>}
+        <p className="text-sm text-nx-secondary">{ar ? 'النقل يضع علامة مقروء. تسري سياسة الاحتفاظ على كل المجلدات. الحذف من المحذوفات نهائي.' : 'Moving marks a message read. Retention applies to all folders. Deleting from Trash is permanent.'}</p>
         {messages.length === 0 && <p className="nx-card p-4">{t('voicemail.no_messages')}</p>}
         <ul className="space-y-3">
           {messages.map(message => (
@@ -162,6 +197,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                 <div className="flex flex-wrap gap-3 text-sm text-nx-secondary">
                   <time dateTime={message.created_at}>{date.format(new Date(message.created_at))}</time>
                   <span>{t('voicemail.seconds', { count: message.duration_seconds })}</span>
+                  <span>{folders[message.folder]}</span>
                   <span>{t(message.read ? 'voicemail.read' : 'voicemail.unread')}</span>
                 </div>
               </div>
@@ -171,10 +207,15 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                   setAudio(audio === message.id ? undefined : message.id);
                   setAudioError(false);
                 }}>{t(audio === message.id ? 'voicemail.close_audio' : 'voicemail.listen')}</button>
-                <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
+                {message.folder === 'inbox' && <button type="button" className="nx-btn-secondary" disabled={pending} onClick={() => toggleRead(message)}>
                   {t(message.read ? 'voicemail.mark_unread' : 'voicemail.mark_read')}
-                </button>
-                <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}`} subject={message.caller_number || message.id} disabled={pending} />
+                </button>}
+                {message.folder !== 'inbox' && <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'inbox')}>{ar ? 'استعادة للوارد' : 'Restore to inbox'}</button>}
+                {message.folder === 'inbox' && <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'saved')}>{ar ? 'حفظ الرسالة' : 'Save message'}</button>}
+                {message.folder === 'saved' || message.folder === 'inbox' ? <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'archive')}>{ar ? 'أرشفة' : 'Archive message'}</button> : null}
+                {message.folder !== 'trash'
+                  ? <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'trash')}>{ar ? 'نقل إلى المحذوفات' : 'Move to trash'}</button>
+                  : <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}?revision=${message.revision}`} subject={message.caller_number || message.id} disabled={pending} />}
               </div>
               {audio === message.id && <div className="w-full">
                 <audio controls preload="metadata" src={`/pbx/voicemail/${mailbox.id}/${message.id}/audio`}

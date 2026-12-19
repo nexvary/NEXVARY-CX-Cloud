@@ -799,8 +799,17 @@ class FreeSwitchService
     private function ensureConnected(): bool
     {
         if ($this->isConnected()) {
-            return true;
+            // This socket has no subscriptions or pipelining. Pending input between
+            // commands means EOF, a disconnect notice or a desynchronized response.
+            $read = [$this->socket];
+            $write = $except = null;
+            if (stream_select($read, $write, $except, 0, 0) === 0) {
+                return true;
+            }
+            $this->disconnect();
         }
+
+        // Reconnect before writing. Never replay an originate or mutation.
         return $this->connect();
     }
 }

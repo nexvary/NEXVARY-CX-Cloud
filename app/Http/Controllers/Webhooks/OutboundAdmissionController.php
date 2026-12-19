@@ -68,7 +68,8 @@ class OutboundAdmissionController
                 return response('NX-DENY:identity', 403);
             }
         }
-        $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination);
+        $result = $admission->admit($tenant, strtolower($uuid), $realm, $extension, $destination,
+            intent: ['voice', $gateway, $routeId ?? null, $private, $identity['number'] ?? null]);
         if (is_int($result)) {
             return response('NX-ADMIT:'.$result.(isset($identity['number']) ? ':'.$identity['number'] : ''), 200)->header('Content-Type', 'text/plain');
         }

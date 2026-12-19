@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PhonePreviewContractTest {
+    @Test fun tariffChangesInvalidateAnOtherwiseIdenticalEstimate() {
+        val old = Json.decodeFromString<Preview>("""{"target":"1234567","label":"Test","id":"g","estimate":"0.60 USD"}""")
+        assertNull(old.incrementSeconds)
+        val review = old.copy(incrementSeconds = 6, minimumSeconds = 30, tariffReview = "a")
+        assertNotEquals(review, review.copy(incrementSeconds = 30))
+        assertNotEquals(review, review.copy(tariffReview = "b"))
+    }
+
     @Test fun entryPreservesLiteralDigitsAndClearsInvalidPastes() {
         for (input in listOf("\\+12025550123", "^\\+12025550123$", "\u200f+١ (٢٠٢) ٥٥٥-٠١٢٣", "+12025550123")) {
             val number = requireNotNull(externalEntry(input))

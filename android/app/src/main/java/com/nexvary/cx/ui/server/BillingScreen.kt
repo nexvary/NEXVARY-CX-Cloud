@@ -193,16 +193,29 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         Text(info.account.name, style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(R.string.billing_balance, info.account.balance, info.account.currency))
                         Text(stringResource(R.string.billing_daily_spend, info.budget.dailySpend, info.account.currency))
+                        info.budget.weeklySpend?.let { Text(stringResource(R.string.billing_weekly_spend, it, info.account.currency)) }
+                        info.budget.monthlySpend?.let { Text(stringResource(R.string.billing_monthly_spend, it, info.account.currency)) }
                         info.budget.reserved?.let { held ->
                             Text(stringResource(R.string.billing_reserved, held, info.account.currency))
+                            if (info.account.type == "prepaid") {
+                                remainingDaily(info.account.balance, "0", held)?.let {
+                                    Text(stringResource(R.string.billing_net_balance, it, info.account.currency))
+                                }
+                            }
                         }
                         remainingDaily(info.account.dailyLimit, info.budget.dailySpend, info.budget.reserved)?.let {
                             Text(stringResource(R.string.billing_daily_remaining, it, info.account.currency))
+                        }
+                        remainingDaily(info.account.monthlyLimit, info.budget.monthlySpend ?: "", info.budget.reserved)?.let {
+                            Text(stringResource(R.string.billing_monthly_remaining, it, info.account.currency))
                         }
                         Text(stringResource(R.string.billing_timezone, info.budget.timezone))
                         Text(stringResource(billingBudgetLabel(info.budget.status)))
                         Text(stringResource(R.string.billing_credit_limit) + " " + (info.account.creditLimit ?: "—"))
                         Text(stringResource(R.string.billing_daily_limit) + " " + (info.account.dailyLimit ?: "—"))
+                        if (info.budget.monthlySpend != null) {
+                            Text(stringResource(R.string.billing_monthly_limit) + " " + (info.account.monthlyLimit ?: "—"))
+                        }
                         if (info.reconciliation.status == "mismatch") BillingError(R.string.billing_mismatch)
                     }
                     item {
@@ -238,6 +251,7 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                             "opening" -> R.string.billing_opening
                             "call_debit" -> R.string.billing_call_debit
                             "adjustment" -> R.string.billing_adjustment
+                            "reversal" -> R.string.billing_reversal
                             else -> R.string.billing_ledger_entry
                         }
                         Text(stringResource(kind) + " " + entry.amount + " " + entry.currency)
@@ -261,10 +275,10 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
     val info = detail
     val target = view as? BillingPageView.Account
     if (editor != null && target != null && info != null && info.account.id == target.id) {
-        BillingEditor(editor, info, saving, saveFailed, ::back) { first, second, operation ->
+        BillingEditor(editor, info, saving, saveFailed, ::back) { first, second, operation, monthly ->
             mutate {
                 when (editor) {
-                    BillingDialog.Limits -> check(api.updateLimits(target.id, MobileBillingLimits(first, second)).saved)
+                    BillingDialog.Limits -> check(api.updateLimits(target.id, MobileBillingLimits(first, second, monthly)).saved)
                     BillingDialog.Adjustment -> check(api.adjust(target.id, MobileBillingAdjustment(operation, first, second)).saved)
                     BillingDialog.Assignment -> check(api.assign(target.id, MobileBillingAssignment(first, true)).saved)
                     BillingDialog.Draft -> {
@@ -320,10 +334,11 @@ private fun BillingEditor(
     saving: Boolean,
     saveFailed: Boolean,
     onClose: () -> Unit,
-    onSubmit: (String, String, String) -> Unit,
+    onSubmit: (String, String, String, String?) -> Unit,
 ) {
     var first by remember(editor) { mutableStateOf(if (editor == BillingDialog.Limits) detail.account.creditLimit.orEmpty() else "") }
     var second by remember(editor) { mutableStateOf(if (editor == BillingDialog.Limits) detail.account.dailyLimit.orEmpty() else "") }
+    var monthly by remember(editor) { mutableStateOf(detail.account.monthlyLimit.orEmpty()) }
     val operation = remember(editor) { UUID.randomUUID().toString() }
     val options = detail.extensions.filter { available -> detail.assignedExtensions.none { it.id == available.id } }
     val fields = when (editor) {
@@ -350,13 +365,17 @@ private fun BillingEditor(
                     ) { if (!saving) first = it }
                 } else {
                     OutlinedTextField(first, { first = it }, enabled = !saving, singleLine = true, label = { Text(stringResource(fields.first)) })
+                    if (editor == BillingDialog.Limits && detail.budget.monthlySpend != null) {
+                        OutlinedTextField(monthly, { monthly = it }, enabled = !saving, singleLine = true,
+                            label = { Text(stringResource(R.string.billing_monthly_limit)) })
+                    }
                     OutlinedTextField(second, { second = it }, enabled = !saving, singleLine = true, label = { Text(stringResource(fields.second)) })
                 }
                 if (saveFailed) BillingError(R.string.billing_save_failed)
             }
         },
         confirmButton = {
-            Button(onClick = { onSubmit(first.trim(), second.trim(), operation) }, enabled = ready && !saving) {
+            Button(onClick = { onSubmit(first.trim(), second.trim(), operation, monthly.trim().takeIf { detail.budget.monthlySpend != null }) }, enabled = ready && !saving) {
                 Text(stringResource(R.string.ring_groups_save))
             }
         },
@@ -368,6 +387,7 @@ private fun billingBudgetLabel(status: String) = when (status) {
     "within" -> R.string.billing_budget_within
     "prepaid" -> R.string.billing_budget_prepaid
     "credit" -> R.string.billing_budget_credit
+    "monthly" -> R.string.billing_budget_monthly
     "daily" -> R.string.billing_budget_daily
     "disabled" -> R.string.billing_budget_disabled
     else -> R.string.billing_status_unknown

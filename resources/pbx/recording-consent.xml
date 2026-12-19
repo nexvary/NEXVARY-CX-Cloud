@@ -142,9 +142,7 @@
       <action application="set" data="recording_follow_transfer=false"/>
       <action application="set" data="recording_follow_attxfer=false"/>
       <action application="set" data="execute_on_post_bridge=stop_record_session ${nexvary_recording_path}"/>
-      <action application="record_session" data="${nexvary_recording_path}"/>
-      <action application="set" data="nexvary_recording_fence=${uuid_setvar(${nexvary_recording_origin} nexvary_recording_started true)}"/>
-      <action application="set" data="nexvary_recording_index=${uuid_setvar(${nexvary_recording_origin} record_path ${nexvary_recording_path})}"/>
+      __CAPTURE__
     </condition>
   </extension>
   <extension name="nexvary-recording-no-consent">

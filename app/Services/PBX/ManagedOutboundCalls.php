@@ -80,7 +80,7 @@ final class ManagedOutboundCalls
             && in_array($extension, $this->billing->forTenant($tenantId)['blocked'] ?? [], true)) {
             return 'NX-DENY';
         }
-        $seconds = $policy === null ? 0 : $this->admission->admit($tenantId, $call, $realm, $extension, $destination, $context);
+        $seconds = $policy === null ? 0 : $this->admission->admit($tenantId, $call, $realm, $extension, $destination, $context, ['managed', $targets]);
         if (!is_int($seconds)) {
             return 'NX-DENY';
         }

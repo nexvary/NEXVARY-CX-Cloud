@@ -1,5 +1,11 @@
 # Public qualification ledger
 
+## Update 17
+
+[Unsigned 898f883 build and independent checks](update17/continuation.md#independent-unsigned-receipts) on the draft branch. Source checks and isolated Debian rehearsals passed. Field qualification and protected signing remain open. There is no new public release.
+
+Previous unsigned source b59c36c82fb4a416c8cc6c1cfde6dc6f84e2076c. The release environment does not admit feature/cx-update-17. No signing, publication, installed device upgrade or public discovery receipt. [Evidence and handoff](update17/README.md).
+
 **Release decision:** Phase 0 OPEN · G0.0 APP_KEY closed for the known demo deployment · Production NO-GO.
 
 ## Update 16.5

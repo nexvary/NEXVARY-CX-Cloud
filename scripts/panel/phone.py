@@ -34,6 +34,7 @@ sequence = {
     '45ae1028a0de9f0b416a55a5d7ec2e1030b03e93': 19,
     '1fe815c9d093be730f9ccfcd4ae8890967e5acca': 20,
     'bcfccb4df5b82aed958a974a881816fd95054635': 21,
+    'dcb5968a79625ed8f7bdc2311749291ad8997fb6': 22,
 }[source]
 target = (panel / 'target').read_text().strip()
 assert (panel / 'previous-sequence').read_text().startswith(f'{sequence} {source} ')
@@ -69,7 +70,10 @@ def refresh(tenant=None):
         args += ['env', 'NEXVARY_PHONE_TENANT_ID=' + str(uuid.UUID(tenant))]
     subprocess.run(args + ['php8.3', 'artisan', 'config:cache', '--no-interaction'],
                    check=True, cwd=app, stdout=subprocess.DEVNULL)
-    subprocess.run(['systemctl', 'reload', 'php8.3-fpm'], check=True)
+    # In this disposable guest, wait for the new FPM master to signal readiness.
+    # A reload only queues SIGUSR2 and can race the first HTTPS assertion.
+    subprocess.run(['systemctl', 'restart', 'php8.3-fpm'], check=True)
+    subprocess.run(['systemctl', 'is-active', '--quiet', 'php8.3-fpm'], check=True)
 
 
 api('directory', expected=404)
@@ -79,7 +83,7 @@ try:
     refresh(fixture['tenant'])
     api('directory', expected=401)
     a, b = [api('login', body={'number': n, 'password': fixture[n]}) for n in ('109', '110')]
-    if sequence in (13, 14, 15, 16, 17, 18, 19, 20, 21):
+    if sequence in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22):
         for session in (a, b):
             log = api('calls', session['token'])
             assert isinstance(log['calls'], list) and not log['more']

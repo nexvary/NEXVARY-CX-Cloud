@@ -1473,11 +1473,11 @@ XML;
         $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'voicemail fallback', true);
     }
 
-    public function reconcileRecordingConsent(string $domain, ?string $dialplan, ?string $notice, Closure $reload): void
+    public function reconcileRecordingConsent(string $domain, ?string $dialplan, ?string $notice, Closure $reload, ?string $guard = null): void
     {
         $noticePath = $this->recordingNoticePath($domain);
         $route = dirname($noticePath).'/20-nexvary-recording-consent.xml';
-        $files = [$route => $dialplan];
+        $files = [$route => $dialplan, dirname($noticePath).'/nexvary-recording-reservation.lua' => $guard];
         if ($dialplan === null) {
             $files[$noticePath] = $notice;
         }

@@ -108,6 +108,9 @@ function callQueue($name, $domain, $ids, $strategy, $queue)
         $both = false;
         $winner = waitFor(function () use ($name, $uuid, $ids, &$both, $queue) {
             $agents = rows("callcenter_config queue list agents $name");
+            foreach ($agents as $row) {
+                check($row['status'] !== 'Logged Out' || !in_array($row['state'], ['Receiving', 'In a queue call'], true), 'Offer to logged-out agent');
+            }
             if (count(array_filter($agents, fn ($row) => $row['state'] === 'Receiving')) === 2) {
                 $both = true;
             }
@@ -239,6 +242,43 @@ check($loaded() && is_file($route), 'Queue did not resume');
 $controller->destroy($request('DELETE', []), $queue);
 check(! $loaded() && ! is_file($route) && ! CallQueue::forTenant($tenant->id)->exists(), 'Queue not removed');
 echo "Queue lifecycle PASS\n";
+
+// A permanent member and an on-demand member use the normal CX membership,
+// availability and publication paths. Only the final SIP contact is synthetic.
+$controller->store($request('POST', ['strategy' => 'managed-sequential', 'extension' => '3291',
+    'agent_ids' => [$agents[0]->id], 'wrap_up_seconds' => 0] + $fields));
+$queue = CallQueue::forTenant($tenant->id)->sole();
+$name = "nexvary-q-{$queue->id}@{$domain}";
+$ids = array_map(fn ($agent) => "nx-q-{$queue->id}-{$agent->id}", $agents);
+$shift = function (int $which, bool $on) use ($controller, $request, $queue, $agents) {
+    $controller->setAgentAvailability($request('PATCH', ['available' => $on]), $queue, $agents[$which]);
+};
+$shift(0, true);
+$controller->membership($request('PATCH', ['assigned' => true]), $queue, $agents[1]);
+$verify = function (int $eligible) use ($queue, $ids, $domain, $name) {
+    $live = array_column(rows("callcenter_config queue list agents $name"), null, 'name');
+    check(count($live) === 2, 'Shift membership mismatch');
+    foreach ($ids as $index => $id) {
+        check($live[$id]['status'] === ($index === $eligible ? 'Available' : 'Logged Out'), 'Unexpected eligibility');
+        $number = 8001 + $index;
+        check(api("callcenter_config agent set contact $id sofia/external/$number@127.0.0.1:5081") === '+OK', 'Shift contact failed');
+    }
+    check(callQueue($name, $domain, $ids, 'shift', $queue) === $eligible + 1, 'Logged out agent answered');
+};
+$verify(0);
+$shift(0, false);
+$shift(1, true);
+$verify(1);
+api('reload mod_callcenter');
+waitFor(fn () => api('module_exists mod_callcenter') === 'true', 'Distribution module unavailable');
+$verify(1);
+$shift(1, false);
+$shift(0, true);
+$verify(0);
+$controller->membership($request('PATCH', ['assigned' => false]), $queue, $agents[1]);
+check(count(rows("callcenter_config queue list tiers $name")) === 1, 'Dynamic tier remained after removal');
+$controller->destroy($request('DELETE', []), $queue);
+echo "Shift handoff, module reload and dynamic removal PASS\n";
 
 $expected = [
     'managed-longest-idle' => [1, 2],

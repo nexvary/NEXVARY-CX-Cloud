@@ -60,13 +60,13 @@ class BillingAccountController extends Controller
             return [
                 'account' => $current,
                 'reconciliation' => $ledger->reconcile($current),
-                'budget' => $budget->assess($current) + ['reserved' => $budget->reserved($current)],
+                'budget' => $budget->assess($current, includePeriods: true) + ['reserved' => $budget->reserved($current)],
                 'extensions' => Extension::forTenant($current->tenant_id)->where('enabled', true)
                     ->orderBy('number')->get(['id', 'number']),
                 'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)
                     ->orderBy('number')->get(['id', 'number']),
                 'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
-                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason']),
+                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason', 'reverses_id']),
                 'charges' => $current->charges()->latest('rated_at')->limit(20)
                     ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
             ];
@@ -75,6 +75,23 @@ class BillingAccountController extends Controller
         return $request->routeIs('mobile.billing.*')
             ? response()->json($details)->header('Cache-Control', 'private, no-store')
             : Inertia::render('Billing/Accounts/Show', $details);
+    }
+
+    public function reverse(Request $request, BillingAccount $account, string $entry, BillingLedger $ledger): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $request->validate([
+            'operation_id' => ['required', 'uuid'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+            'amount' => ['prohibited'],
+        ]);
+        try {
+            $ledger->reverseAdjustment($account, $entry, $data['operation_id'], $request->user()->id, $data['reason']);
+        } catch (DomainException $error) {
+            throw ValidationException::withMessages(['reason' => $error->getMessage()]);
+        }
+
+        return redirect()->route('billing.accounts.show', $account);
     }
 
     public function adjust(Request $request, BillingAccount $account, BillingLedger $ledger): RedirectResponse|JsonResponse
@@ -135,6 +152,7 @@ class BillingAccountController extends Controller
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             if ($data['currency'] !== $current->currency
                 && ($this->hasUsage($current) || bccomp($current->credit_limit ?? '0', '0', 6) !== 0
+                    || bccomp($current->monthly_limit ?? '0', '0', 6) !== 0
                     || bccomp($current->daily_limit ?? '0', '0', 6) !== 0)) {
                 throw ValidationException::withMessages(['currency' => __('billing_accounts.currency_in_use')]);
             }
@@ -206,19 +224,19 @@ class BillingAccountController extends Controller
     {
         $amount = ['nullable', 'numeric', 'decimal:0,6', 'min:0', 'max:9999999999999.99'];
 
-        return ['credit_limit' => $amount, 'daily_limit' => $amount];
+        return ['credit_limit' => $amount, 'daily_limit' => $amount, 'monthly_limit' => $amount];
     }
 
     private function normalizeLimits(array $data): array
     {
-        foreach (['credit_limit', 'daily_limit'] as $limit) {
+        foreach (['credit_limit', 'daily_limit', 'monthly_limit'] as $limit) {
             if (!isset($data[$limit])) {
                 continue;
             }
             $amount = (string) $data[$limit];
             $stored = bcadd($amount, '0', 2);
             if (bccomp($amount, $stored, 6) !== 0) {
-                throw ValidationException::withMessages([$limit => __('billing_accounts.' . ($limit === 'credit_limit' ? 'credit_precision' : 'daily_precision'))]);
+                throw ValidationException::withMessages([$limit => __('billing_accounts.' . str_replace('_limit', '_precision', $limit))]);
             }
             $data[$limit] = $stored;
         }
