@@ -22,7 +22,7 @@ typealias StartCall = (String, Boolean, Boolean, Boolean) -> Unit
 private data class Request(val target: Target, val video: Boolean, val privateId: Boolean, val quote: Preview? = null)
 
 @Composable
-fun callControl(model: PhoneModel, me: Account): StartCall {
+fun callControl(model: PhoneModel, me: Account, current: () -> Boolean = { true }): StartCall {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var pending by remember(me) { mutableStateOf<Request?>(null) }
@@ -31,7 +31,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
     val ar = Arabic.current
     fun message(arabic: String, english: String) = if (ar) arabic else english
     fun run(req: Request) {
-        if (busy) return
+        if (busy || !current()) return
         // Recheck after the network round trip in case the selected line changed.
         val line = model.sip.value
         if (model.active !== me || line.extension != me.number || !line.registered || line.inCall) {
@@ -43,6 +43,8 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
         scope.launch {
             try {
                 val response = model.api.preview(me.bearer(), req.target)
+                ensureActive()
+                if (!current() || model.active !== me) return@launch
                 if (!response.isSuccessful) throw retrofit2.HttpException(response)
                 val preview = checkNotNull(response.body())
                 val dial = preview.checkedDial(req.target)
@@ -56,7 +58,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
                         error = previewFailure(403, "privacy_unsupported", response.headers()["X-Request-ID"], ar)
                     dial == null -> error = message("رقم الاتصال لا يطابق الرقم الذي أدخلته.", "Dialed destination mismatch.")
                     external && req.quote == null -> review = req.copy(quote = preview)
-                    external && req.quote != preview -> error = message("تغيّر المسار أو السعر. راجع الاتصال مجددًا.", "Route or price changed. Review the call again.")
+                    external && req.quote != preview -> error = message("تغيّر الحساب أو المسار أو السعر. راجع الاتصال مجددًا.", "Account, route or price changed. Review the call again.")
                     !external && model.lines.none { it.number == preview.target && it.id == preview.id } ->
                         error = message("تغيّر دليل الخطوط. حدّث الدليل.", "Refresh the directory.")
                     else -> model.engine.callPeer(dial, req.video, req.privateId,
@@ -89,6 +91,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
         AlertDialog(onDismissRequest = { review = null }, title = { Text(tr("اتصال خارجي","External call")) },
             text = { Text(tr("نطاق المؤسسة ", "Organization domain ") + "\u2066" + me.grant.realm + "\u2069\n" + tr("من الخط ","From ") + me.number + "\n" +
                 (if (req.privateId) tr("قُبل طلب الإخفاء محليًا. لم يُتحقق من عرض الرقم لدى المستلم.", "Privacy approved locally. Recipient display unverified.") + "\n" else tr("دون طلب إخفاء\n", "No privacy request\n")) + tr("البوابة المتوقعة ","Expected gateway ") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
+                (req.quote?.dial?.takeIf { it != req.target.number }?.let { tr("الرقم المرسل ", "Dialed digits ") + "\u2066$it\u2069\n" } ?: "") +
                 (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: tr("تقدير التكلفة غير متاح\n", "Cost estimate unavailable\n")) +
                 (req.quote?.holdEstimate?.let { tr("حجز مؤقت متوقع ", "Expected temporary hold ") + "\u2066$it\u2069\n" } ?: "") +
                 (req.quote?.let { quote ->
@@ -102,7 +105,7 @@ fun callControl(model: PhoneModel, me: Account): StartCall {
             dismissButton = { TextButton({ review = null }) { Text(tr("إلغاء","Cancel")) } })
     }
     return { number, external, video, privateId ->
-        if (!busy && pending == null && review == null && validNumber(number, external)) {
+        if (current() && !busy && pending == null && review == null && validNumber(number, external)) {
             pending = Request(Target(number, if (external) "external" else "internal", if (external) true else null, if (external && privateId) true else null), video, privateId)
             permission.launch(if (video) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                 else arrayOf(Manifest.permission.RECORD_AUDIO))

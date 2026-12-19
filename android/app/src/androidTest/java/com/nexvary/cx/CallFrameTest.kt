@@ -41,6 +41,34 @@ class CallFrameTest {
         rule.runOnIdle { assertTrue(ended) }
     }
 
+    @Test fun clipboardAndPrivacyInvalidateOldCallbacksEvenAfterRestoringTheDigits() {
+        lateinit var clipboard: androidx.compose.ui.platform.ClipboardManager
+        val replies = mutableListOf<() -> Boolean>()
+        rule.setContent {
+            clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            MaterialTheme {
+                ExternalDialPad { current -> { _, _, _, _ -> replies.add(current) } }
+            }
+        }
+        val field = rule.onNode(hasSetTextAction())
+        val review = rule.onNodeWithTag("review-call")
+        field.performTextReplacement("+12025550123")
+        review.performScrollTo().performClick()
+        rule.runOnIdle { clipboard.setText(androidx.compose.ui.text.AnnotatedString("invalid destination")) }
+        rule.onNodeWithTag("paste-destination").performScrollTo().performClick()
+        review.assertIsNotEnabled()
+        assertEquals("", field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+        field.performTextReplacement("+12025550123")
+        review.performScrollTo().performClick()
+        rule.onNode(isToggleable()).performScrollTo().performClick()
+        review.performScrollTo().performClick()
+        rule.runOnIdle {
+            assertTrue(replies[2]())
+            assertFalse(replies[1]())
+            assertFalse(replies[0]())
+        }
+    }
+
     @Test fun rejectedInputClearsThePreviousDestination() {
         val reviews = mutableListOf<String>()
         rule.setContent {

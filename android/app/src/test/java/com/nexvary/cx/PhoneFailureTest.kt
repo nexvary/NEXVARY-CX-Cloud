@@ -11,6 +11,21 @@ class PhoneFailureTest {
     private val id = "ab01".repeat(8)
     private val line = ReviewedLine("109", "synthetic.pbx", id)
 
+    @Test fun refusalBusyTimeoutAndUnavailableAreDistinctInBothLanguages() {
+        for (ar in listOf(true, false)) {
+            val messages = listOf(403,408,480,486).map { code ->
+                val result = sipFailure(code, id, ar, true)
+                assertTrue("SIP $code" in result && id in result)
+                result.substringBefore(" (SIP")
+            }
+            assertEquals(4, messages.distinct().size)
+            for (code in listOf(401,403,404,502)) {
+                val result = previewFailure(code, "privacy_denied", id, ar)
+                assertTrue("HTTP $code" in result && id in result)
+            }
+        }
+    }
+
     @Test fun missingTariffAndServiceErrorsAreActionable() {
         assertTrue(previewFailure(403, "tariff_unavailable", id, true).contains("تعريفة"))
         assertTrue(previewFailure(403, "tariff_unavailable", id, false).contains("tariff"))

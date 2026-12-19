@@ -42,7 +42,8 @@ internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean, privateC
     else when (code) {
         404 -> text("تعذّر العثور على الوجهة أثناء إنشاء مكالمة SIP. راجع مسار الاتصال.", "SIP destination not found during call setup. Check the call route.")
         403 -> text("رُفض إنشاء مكالمة SIP.", "SIP call setup was refused.")
-        408, 480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")
+        408 -> text("انتهت مهلة إعداد المكالمة. تحقّق من الشبكة قبل المحاولة مجددًا.", "Call setup timed out. Check connectivity before retrying.")
+        480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")
         486, 600 -> text("الوجهة مشغولة.", "The destination is busy.")
         else -> text("تعذّر إنشاء مكالمة SIP.", "SIP call setup failed.")
     }
