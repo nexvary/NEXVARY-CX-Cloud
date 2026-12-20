@@ -103,12 +103,15 @@ class BillingLedger
         $valid = true;
         foreach ($entries->cursor() as $entry) {
             $sequence++;
+            if ($entry->tenant_id !== $account->tenant_id || $entry->currency !== $account->currency) {
+                $valid = false;
+                continue;
+            }
             $total = bcadd($total, $entry->amount, 6);
             if ($sequence === 1 && $entry->kind === 'opening') {
                 $opening = $entry->created_at;
             }
-            $valid = $valid && $entry->tenant_id === $account->tenant_id && $entry->currency === $account->currency
-                && $entry->sequence === $sequence && ($sequence === 1) === ($entry->kind === 'opening')
+            $valid = $valid && $entry->sequence === $sequence && ($sequence === 1) === ($entry->kind === 'opening')
                 && bccomp($total, $entry->balance_after, 6) === 0
                 && ($entry->kind === 'reversal') === ($entry->reverses_id !== null)
                 && ($entry->kind === 'call_debit') === ($entry->call_charge_id !== null)

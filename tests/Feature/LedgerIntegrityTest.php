@@ -56,6 +56,9 @@ function ledgerHistory(string $defect): BillingAccount
 
 it('checks every running balance even when totals agree', function (string $defect) {
     $result = app(BillingLedger::class)->reconcile(ledgerHistory($defect));
+    if ($defect === 'intermediate') {
+        expect($result['ledger_total'])->toBe('9.800000');
+    }
     expect($result['status'])->toBe(in_array($defect, ['valid', 'legacy']) ? 'balanced' : 'mismatch')
         ->and($result['legacy_charges'])->toBe((int) ($defect === 'legacy'));
 })->with(['intermediate', 'valid', 'opening', 'gap', 'tenant', 'currency', 'orphan', 'unequal', 'legacy', 'missing']);
@@ -65,3 +68,15 @@ it('rejects direct changes to posted entries', function (string $sql) {
     expect(fn () => DB::transaction(fn () => DB::statement($sql)))->toThrow(QueryException::class, 'append-only');
     expect($account->ledgerEntries()->count())->toBe(5);
 })->with(['UPDATE billing_ledger_entries SET amount = 0', 'DELETE FROM billing_ledger_entries', 'TRUNCATE billing_ledger_entries CASCADE']);
+
+it('rejects a cross-account reversal even when the original has the right amount', function () {
+    $source = ledgerHistory('orphan');
+    $target = ledgerHistory('valid');
+    $original = $source->ledgerEntries()->where('sequence', 3)->sole();
+    DB::table('billing_ledger_entries')->insert(['id' => Str::uuid(), 'tenant_id' => $target->tenant_id,
+        'billing_account_id' => $target->id, 'sequence' => 6, 'kind' => 'reversal', 'currency' => 'GBP',
+        'amount' => '-0.500000', 'balance_after' => '9.300000', 'operation_id' => Str::uuid(),
+        'reverses_id' => $original->id, 'created_at' => now()]);
+    $target->update(['balance' => '9.300000']);
+    expect(app(BillingLedger::class)->reconcile($target)['status'])->toBe('mismatch');
+});
