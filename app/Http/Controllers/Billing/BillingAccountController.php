@@ -8,9 +8,13 @@ use App\Models\CallRecord;
 use App\Models\Contact;
 use App\Models\Extension;
 use App\Models\RateTable;
+use App\Models\Tenant;
+use App\Services\Billing\AccountStatement;
 use App\Services\Billing\BillingBudget;
 use App\Services\Billing\BillingLedger;
+use App\Services\Billing\InvoiceDrafts;
 use App\Support\TenantContext;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -75,6 +79,30 @@ class BillingAccountController extends Controller
         return $request->routeIs('mobile.billing.*')
             ? response()->json($details)->header('Cache-Control', 'private, no-store')
             : Inertia::render('Billing/Accounts/Show', $details);
+    }
+
+    public function statement(Request $request, BillingAccount $account, AccountStatement $statements): Response
+    {
+        $this->authorizeAccount($request, $account);
+        $zone = InvoiceDrafts::timezone(Tenant::findOrFail($account->tenant_id));
+        $today = CarbonImmutable::now($zone);
+        $period = validator([
+            'from' => $request->query('from', $today->startOfMonth()->toDateString()),
+            'to' => $request->query('to', $today->toDateString()),
+        ], [
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from', 'before_or_equal:'.$today->toDateString()],
+        ])->validate();
+        $options = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:1000000'],
+            'snapshot' => ['nullable', 'string', 'size:64']]);
+        $page = (int) ($options['page'] ?? 1);
+        abort_if($page > 1 && empty($options['snapshot']), 409);
+
+        return Inertia::render('Billing/Accounts/Statement', [
+            'period' => $period,
+            'accounts' => BillingAccount::forTenant($account->tenant_id)->orderBy('name')->orderBy('id')->get(['id', 'name', 'currency']),
+            'statement' => $statements->read($account, $period, $zone, $page, $options['snapshot'] ?? null),
+        ]);
     }
 
     public function reverse(Request $request, BillingAccount $account, string $entry, BillingLedger $ledger): RedirectResponse

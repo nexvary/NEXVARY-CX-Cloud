@@ -116,6 +116,7 @@ class OutboundAdmission
                 'admission_binding' => $binding,
                 'reserved_amount' => $quote['amount'] ?? '0',
                 'rate' => $quote === null ? null : json_encode($quote, JSON_THROW_ON_ERROR),
+                'reserved_at' => now(),
                 'expires_at' => now()->addSeconds($seconds),
             ]);
 

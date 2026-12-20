@@ -34,6 +34,7 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
       <header className="nx-page-header flex flex-wrap items-center justify-between gap-3">
         <h1 dir="auto" className="nx-page-title">{account.name}</h1>
         <div className="flex gap-2">
+          <Link href={`/billing/accounts/${account.id}/statement`} className="nx-btn-secondary">{t('statement.title')}</Link>
           <Link href="/billing/accounts" className="nx-btn-secondary">{t('billing_accounts.title')}</Link>
           <Link href={`/billing/accounts/${account.id}/edit`} className="nx-btn-primary">{t('billing_accounts.edit')}</Link>
         </div>

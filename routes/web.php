@@ -381,6 +381,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('billing')->name('billing.')->middleware('nexvary.admin')->group(function () {
         Route::resource('accounts', BillingAccountController::class);
+        Route::get('/accounts/{account}/statement', [BillingAccountController::class, 'statement'])
+            ->whereUuid('account')->name('accounts.statement');
         Route::post('/accounts/{account}/adjustments/{entry}/reverse', [BillingAccountController::class, 'reverse'])
             ->whereUuid(['account', 'entry'])->middleware('throttle:20,1')->name('accounts.reverse');
         Route::post('/accounts/{account}/adjustments', [BillingAccountController::class, 'adjust'])
