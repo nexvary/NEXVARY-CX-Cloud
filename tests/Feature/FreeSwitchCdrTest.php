@@ -58,6 +58,11 @@ it('stores a scoped CDR once and accepts raw XML and encoded retries', function 
     cdrPost(str_replace('</variables>', "<nexvary_tenant_id>{$foreign->id}</nexvary_tenant_id></variables>", $xml), $credentials)
         ->assertUnprocessable();
     cdrPost(str_replace($domain->name, 'unknown.pbx.test', $xml), $credentials)->assertUnprocessable();
+    foreach (['', '<answer_epoch>0</answer_epoch>', '<answer_epoch>1795944958</answer_epoch>',
+        '<answer_epoch>1795944952</answer_epoch><answer_epoch>0</answer_epoch>'] as $invalid) {
+        cdrPost(str_replace('<answer_epoch>1795944952</answer_epoch>', $invalid, $xml), $credentials)->assertUnprocessable();
+    }
+    expect(CallRecord::forTenant($tenant->id)->exists())->toBeFalse();
     cdrPost($xml, $credentials)->assertOk();
     cdrPost($xml, $credentials, encoded: true)->assertOk();
     $record = CallRecord::forTenant($tenant->id)->sole();
@@ -312,6 +317,10 @@ it('accepts one visible key nine request on a signed inbound member CDR and neve
         cdrPost($xml, 'Basic '.base64_encode('nexvary:local-test-cdr'))->assertOk();
     };
     $post(Str::uuid(), '<privacy_hide_number>true</privacy_hide_number>');
+    $private = (string) Str::uuid();
+    $post($private, '<sip_privacy>none</sip_privacy><sip_privacy>id</sip_privacy>');
+    expect(CallRecord::forTenant($tenant->id)->where('uuid', $private)->firstOrFail()->phone_private)->toBeTrue();
+    $post(Str::uuid(), '<cc_exit_key>8</cc_exit_key>');
     $post(Str::uuid(), '<cc_agent_bridged>true</cc_agent_bridged>');
     $post(Str::uuid(), '', '8');
     $this->assertDatabaseCount('queue_callbacks', 0);
@@ -326,3 +335,42 @@ it('accepts one visible key nine request on a signed inbound member CDR and neve
     $post(Str::uuid());
     $this->assertDatabaseCount('queue_callbacks', 1);
 });
+
+it('rates only time after a managed voice bridge, preserving short answered calls', function () {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $tenant = Tenant::factory()->create();
+    $uuid = (string) Str::uuid();
+    $xml = <<<XML
+    <cdr><variables><uuid>{$uuid}</uuid><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
+    <nexvary_managed_outbound>true</nexvary_managed_outbound>
+    <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch>
+    <bridge_epoch>1795944958</bridge_epoch><end_epoch>1795944959</end_epoch>
+    <duration>7</duration><billsec>7</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+    </variables></cdr>
+    XML;
+    $credentials = 'Basic '.base64_encode('nexvary:local-test-cdr');
+    cdrPost(str_replace('1795944958', '1795944960', $xml), $credentials)->assertUnprocessable();
+    cdrPost($xml, $credentials)->assertOk();
+    $call = CallRecord::forTenant($tenant->id)->sole();
+    expect($call->billable_seconds)->toBe(1)->and($call->answered_at->timestamp)->toBe(1795944958);
+});
+
+it('does not charge an answered caller on legacy gateway setup failure', function (string $cause, int $seconds) {
+    config(['nexvary.freeswitch.cdr_secret' => 'local-test-cdr']);
+    $tenant = Tenant::factory()->create();
+    $uuid = (string) Str::uuid();
+    $xml = <<<XML
+    <cdr><variables><uuid>{$uuid}</uuid><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
+    <nexvary_managed_outbound>true</nexvary_managed_outbound>
+    <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch>
+    <end_epoch>1795944959</end_epoch><duration>7</duration><billsec>7</billsec>
+    <hangup_cause>{$cause}</hangup_cause></variables></cdr>
+    XML;
+    cdrPost($xml, 'Basic '.base64_encode('nexvary:local-test-cdr'))->assertOk();
+    $call = CallRecord::forTenant($tenant->id)->sole();
+    expect($call->billable_seconds)->toBe($seconds)
+        ->and($call->answered_at === null)->toBe($seconds === 0);
+})->with([
+    ['RECOVERY_ON_TIMER_EXPIRE', 0], ['USER_BUSY', 0], ['CALL_REJECTED', 0],
+    ['NORMAL_CLEARING', 7],
+]);

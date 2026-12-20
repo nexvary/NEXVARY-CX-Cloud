@@ -48,10 +48,15 @@ if ($stage === 'cleanup') {
     }
     $extension->forceFill(['billing_account_id' => null])->saveOrFail();
     DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)->delete();
-    DB::table('billing_ledger_entries')->where('billing_account_id', $account->id)->delete();
-    DB::table('call_records')->where('billing_account_id', $account->id)->delete();
-    $account->delete();
-    $table?->delete();
+    // Retain posted history in the disposable stack until teardown.
+    if ($account->ledgerEntries()->exists()) {
+        $account->update(['enabled' => false]);
+        $table?->update(['enabled' => false]);
+    } else {
+        DB::table('call_records')->where('billing_account_id', $account->id)->delete();
+        $account->delete();
+        $table?->delete();
+    }
     DB::transaction(function () use ($tenant, $domain, $routes): void {
         $routes->lock($domain);
         $settings = $tenant->settings ?? [];
@@ -179,6 +184,13 @@ if ($stage === 'retry-same') {
         'realm' => $domain, 'extension' => '1001', 'destination' => PHONE_DIGITS,
     ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
     $response = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($callback);
+    // Removing the route changes the intent. Only the original tuple can reuse this hold.
+    abort_unless($response->getStatusCode() === 403 && $response->getContent() === 'NX-UNAVAILABLE', 500);
+    $route = $selected->sole();
+    $retry = $callback->duplicate(request: $callback->request->all() + [
+        'route' => $route->id, 'gateway' => $route->trunk_id, 'privacy' => '0',
+    ]);
+    $response = $app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($retry);
     abort_unless($response->getStatusCode() === 200 && str_starts_with($response->getContent(), 'NX-ADMIT:')
         && $held->count() === 1 && (string) $row->reserved_amount === '0.600000', 500);
 } elseif ($stage === 'completed') {

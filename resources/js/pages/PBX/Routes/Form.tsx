@@ -95,12 +95,14 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, canScope, s
       destination:tr('الوجهة محظورة','Destination blocked'), unmatched:tr('لا يوجد مسار مطابق مفعّل','No enabled match'),
       translation:tr('التحويل يغيّر الوجهة','Translation changes destination'), local:tr('تعارض مع رقم داخلي','Internal number conflict'),
       pattern:tr('نمط غير صالح','Invalid pattern'), gateway:tr('البوابة غير متاحة','Gateway unavailable'),
+      spending_unavailable:tr('الرصيد أو حد الإنفاق لا يكفي للحجز','Balance or spending limit cannot cover the hold'),
+      tariff_unavailable:tr('لا توجد تعريفة صالحة لحجز الرصيد','No valid tariff for the required hold'),
       privacy_unsupported:tr('الإخفاء غير مدعوم','Privacy unsupported'), privacy_denied:tr('الخط أو المسار غير مخول للإخفاء','Line or route lacks CLIR approval'),
       identity_conflict:tr('تعارض هوية المتصل','Caller ID conflict'), line_denied:tr('لا يملك الخط صلاحية الاتصال','Line denied'),
     };
     try {
       const {data:r} = await axios.post('/pbx/sip-center/test-number',trial);
-      setReport({key,message:[r.number,...(r.error?[reasons[r.error]??r.error]:[r.route||data.name||tr('المسودة','Draft'),r.gateway,r.estimate])].filter(Boolean).join(' · ')});
+      setReport({key,message:[r.number,...(r.error?[reasons[r.error]??r.error]:[r.route||data.name||tr('المسودة','Draft'),r.gateway,r.estimate ?? tr('التقدير غير متاح','Estimate unavailable')])].filter(Boolean).join(' · ')});
     } catch {
       setReport({key,message:tr('تعذرت المعاينة. راجع الرقم الدولي والامتداد والبوابة والصلاحية.','Preview failed. Check E.164, extension, gateway and permissions.')});
     }

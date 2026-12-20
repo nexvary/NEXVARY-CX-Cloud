@@ -103,7 +103,31 @@ class RecordingConsentService
                 '__NOTICE__' => htmlspecialchars($noticePath, ENT_XML1 | ENT_QUOTES),
                 '__RECORDINGS__' => $storage,
             ]);
-            $this->config->reconcileRecordingConsent($domain, $dialplan, null, $this->reload(...));
+            $guard = null;
+            if ($capacity !== 'unlimited') {
+                $endpoint = OutboundAdmission::url();
+                if ($endpoint === null) {
+                    $this->config->reconcileRecordingConsent($domain, null, $wave, $this->reload(...));
+                    $this->saveActive($current, $settings, false);
+
+                    return false;
+                }
+                $guard = strtr(file_get_contents(resource_path('pbx/recording-reservation.lua')), [
+                    '__URL__' => dirname($endpoint).'/recording-reservation',
+                    '__TENANT__' => $current->id, '__STORAGE__' => $storage,
+                    '__TOKEN__' => $this->quota->credential($current->id),
+                ]);
+                $script = htmlspecialchars(dirname($noticePath).'/nexvary-recording-reservation.lua', ENT_XML1 | ENT_QUOTES);
+                $capture = '<action application="lua" data="'.$script.'"/>';
+            } else {
+                $capture = <<<'XML'
+                <action application="record_session" data="${nexvary_recording_path}"/>
+                      <action application="set" data="nexvary_recording_fence=${uuid_setvar(${nexvary_recording_origin} nexvary_recording_started true)}"/>
+                      <action application="set" data="nexvary_recording_index=${uuid_setvar(${nexvary_recording_origin} record_path ${nexvary_recording_path})}"/>
+                XML;
+            }
+            $dialplan = str_replace('__CAPTURE__', $capture, $dialplan);
+            $this->config->reconcileRecordingConsent($domain, $dialplan, null, $this->reload(...), $guard);
             $this->saveActive($current, $settings, true);
 
             return true;

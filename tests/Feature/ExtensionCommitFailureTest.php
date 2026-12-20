@@ -5,12 +5,12 @@ use App\Models\Tenant;
 use App\Services\PBX\ExtensionService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\FusionPbxConfigService;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Tests\RebuildTestDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
-uses(Tests\TestCase::class, DatabaseTruncation::class);
+uses(Tests\TestCase::class, RebuildTestDatabase::class);
 
 it('restores extension XML when PostgreSQL rejects the transaction at commit', function () {
     $tenant = Tenant::factory()->create();

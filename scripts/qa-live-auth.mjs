@@ -188,7 +188,7 @@ function android(method, token = '') {
     ...(token ? ['-e', 'pbxPairingToken', encoded] : []), 'com.nexvary.cx.test/androidx.test.runner.AndroidJUnitRunner'],
   { encoding: 'utf8', timeout: 120000 });
   const output = (result.stdout ?? '').replaceAll('\r', '');
-  if (result.status !== 0 || !/^OK \(1 test\)$/m.test(output) || !/^INSTRUMENTATION_CODE: -1$/m.test(output)) {
+  if (result.status !== 0 || /^INSTRUMENTATION_STATUS_CODE: -/m.test(output) || !/^OK \(1 test\)$/m.test(output) || !/^INSTRUMENTATION_CODE: -1$/m.test(output)) {
     // Retain test failure names and stack frames while excluding Android request data.
     for (const line of output.split('\n').filter(item => /^(FAILURES!!!|INSTRUMENTATION_STATUS: (test=|stack=)|\s+at )/.test(item))) {
       console.error(token ? line.replaceAll(token, '[fixture]').replaceAll(encoded, '[fixture]') : line);

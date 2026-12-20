@@ -1,5 +1,9 @@
 # Field defect remediation
 
+## Update 17
+
+Reproduced unpriced review, changed retry intent and refused-bridge debit on synthetic data. No assertion about the original field incident without a matching sanitized trace. Keep receiving-device CLIR and network handover open. [Evidence and handoff](update17/README.md).
+
 The [managed acceptance record](FINAL-MANAGED-ACCEPTANCE.md) pins the engineering evidence and current deployment gates.
 
 | ID | Priority | Status | Evidence or remaining gate |

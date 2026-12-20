@@ -428,6 +428,8 @@ if [[ ! -x /usr/sbin/nft ]]; then
   apt-get update -qq
   apt-get install -y nftables
 fi
+# Do not let an old worker keep an owner session through the database handover.
+docker compose --env-file "$ENV_FILE" stop scheduler queue app
 docker compose --env-file "$ENV_FILE" create --no-build --no-recreate
 bridge_driver="$(docker network inspect nexvary_net --format '{{.Driver}}')"
 [[ "$bridge_driver" == bridge ]] || nx_fatal "The NEXVARY network must use the Docker bridge driver."

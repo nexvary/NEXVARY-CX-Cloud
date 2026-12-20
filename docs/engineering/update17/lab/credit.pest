@@ -1,0 +1,83 @@
+<?php
+
+use App\Models\BillingAccount;
+use App\Models\Extension;
+use App\Models\RateTable;
+use App\Models\Tenant;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
+
+// This test needs committed fixtures visible to two independent PHP processes.
+// Only register the destructive database trait on the disposable CI service.
+$isolated = getenv('GITHUB_ACTIONS') === 'true' && getenv('DB_HOST') === '127.0.0.1'
+    && getenv('DB_DATABASE') === 'nexvary_cx_test' && getenv('DB_CONNECTION') === 'pgsql'
+    && !getenv('DB_URL') && !getenv('DATABASE_URL');
+if ($isolated) {
+    uses(Tests\TestCase::class, DatabaseTruncation::class);
+    afterEach(function () {
+        // Workers commit outside the parent transaction. Do not leak the sole
+        // tenant into subsequent tests that rely on an empty installation.
+        $this->truncateDatabaseTables();
+    });
+}
+
+it('serializes two simultaneous reservations against the last funded minute', function (string $cap) {
+    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+        'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    $table = RateTable::create(['name' => 'Concurrent synthetic', 'currency' => 'USD', 'enabled' => true]);
+    $table->rates()->create(['prefix' => '1202', 'rate_per_minute' => '0.25']);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'One minute', 'type' => 'postpaid', 'credit_limit' => $cap,
+        'currency' => 'USD', 'balance' => '0', 'rate_table_id' => $table->id, 'enabled' => true]);
+    Extension::factory()->create(['tenant_id' => $tenant->id, 'enabled' => true, 'number' => '4101'])
+        ->forceFill(['billing_account_id' => $account->id])->saveOrFail();
+
+    $worker = <<<'PHP'
+    require 'vendor/autoload.php';
+    $app = require 'bootstrap/app.php';
+    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    Illuminate\Support\Facades\DB::selectOne("SELECT set_config('application_name', ?, false)", [$argv[1]]);
+    echo app(App\Services\PBX\OutboundAdmission::class)->admit($argv[2], $argv[3], $argv[4], '4101', '+12025550123');
+    PHP;
+    $label = 'cx-test-'.Str::uuid();
+    $workers = [];
+    try {
+        DB::transaction(function () use ($tenant, $label, $worker, &$workers) {
+            Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            foreach ([1, 2] as $index) {
+                $process = new Process([PHP_BINARY, '-r', $worker, $label, $tenant->id, (string) Str::uuid(), $tenant->sipDomain()], base_path());
+                $process->setTimeout(30)->start();
+                $workers[] = $process;
+            }
+            $until = microtime(true) + 15;
+            do {
+                usleep(50000);
+                DB::select('SELECT pg_stat_clear_snapshot()');
+                $waiting = DB::table('pg_stat_activity')->where('application_name', $label)->where('wait_event_type', 'Lock')->count();
+            } while ($waiting !== 2 && microtime(true) < $until);
+            expect($waiting)->toBe(2);
+        });
+        $results = [];
+        foreach ($workers as $process) {
+            expect($process->wait())->toBe(0);
+            $results[] = trim($process->getOutput());
+        }
+        sort($results);
+        expect($results)->toBe(['60', 'spending']);
+        $reservation = DB::table('outbound_call_reservations')->where('billing_account_id', $account->id)->sole();
+        expect((string) $reservation->reserved_amount)->toBe('0.250000');
+        $budget = app(\App\Services\Billing\BillingBudget::class);
+        $left = bcsub($cap, '0.25', 6);
+        expect($budget->funded($account, $left))->toBeTrue()
+            ->and($budget->funded($account, bcadd($left, '0.000001', 6)))->toBeFalse();
+        if ($cap === '0.490000') {
+            expect($budget->funded($account, '0.239999'))->toBeTrue();
+        }
+    } finally {
+        foreach ($workers as $process) {
+            $process->stop(1);
+        }
+    }
+})->with(['0.250000', '0.490000'])->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');

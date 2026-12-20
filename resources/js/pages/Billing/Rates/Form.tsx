@@ -41,10 +41,10 @@ export default function RateTableForm({ table }: { table: Table | null }) {
             onChange={event => form.setData('description', event.target.value)} />
           {form.errors.description && <span className="nx-error">{form.errors.description}</span>}
         </label>
-        {table && <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2">
           <input type="checkbox" checked={form.data.enabled} onChange={event => form.setData('enabled', event.target.checked)} />
           {t('rate_tables.enabled')}
-        </label>}
+        </label>
         <div className="flex gap-3">
           <button type="submit" className="nx-btn-primary" disabled={form.processing}>{t('rate_tables.save')}</button>
           <Link className="nx-btn-ghost" href="/billing/rates">{t('rate_tables.cancel')}</Link>

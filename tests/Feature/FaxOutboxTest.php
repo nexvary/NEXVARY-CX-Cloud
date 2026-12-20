@@ -283,6 +283,24 @@ it('blocks a duplicate internal transmission after a partial or contradictory CD
     $this->actingAs($this->admin)->postJson(route('pbx.fax.outbox.retry', $job->id))->assertConflict();
 })->with([['1', 1], ['0', 1], ['1', 0]]);
 
+it('prevents retransmission on ambiguous zero-page reports', function (string $extra) {
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    $uuid = (string) Str::uuid();
+    $job->update(['state' => 'submitted', 'call_uuid' => $uuid, 'pages' => 2]);
+    $xml = simplexml_load_string("<variables><nexvary_fax_job>{$job->id}</nexvary_fax_job><fax_success>0</fax_success>
+        <fax_document_transferred_pages>0</fax_document_transferred_pages>
+        {$extra}</variables>");
+    app(\App\Services\PBX\FaxOutbox::class)->finish($this->tenant, $uuid, time(), $xml);
+    expect($job->fresh()->state)->toBe('uncertain');
+    $this->postJson(route('pbx.fax.outbox.retry', $job->id))->assertConflict();
+})->with([
+    '<fax_document_transferred_pages>1</fax_document_transferred_pages>',
+    '<nexvary_fax_job>'.Str::uuid().'</nexvary_fax_job>',
+]);
+
 it('holds conflicting fax reports in either order until complete delivery', function (int $first, int $second) {
     $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
         'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
@@ -448,3 +466,77 @@ it('explains only known failed fax attempts in Arabic and English', function () 
     $attempt->forceFill(['state' => 'uncertain', 'result_code' => 98986]);
     expect($attempt->reason)->toBeNull();
 });
+
+it('reschedules only definitive internal pre-answer failures at two and ten minutes and stops after three attempts', function () {
+    config(['nexvary.freeswitch.fax_internal_retry' => true]);
+    $this->freezeSecond();
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('hasSofiaContact')->times(3)->andReturn(true);
+    $switch->shouldReceive('api')->times(3)->andReturn('-ERR USER_BUSY', '-ERR NO_ANSWER', '-ERR USER_BUSY');
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    foreach ([2, 10] as $minutes) {
+        $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+        expect($job->refresh()->state)->toBe('queued')->and($job->available_at->equalTo(now()->addMinutes($minutes)))->toBeTrue();
+        $channel = $job->call_uuid;
+        $this->travel($minutes * 60 - 1)->seconds();
+        $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+        expect($job->refresh()->call_uuid)->toBe($channel);
+        $this->travel(1)->seconds();
+    }
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    $this->travel(1)->day();
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    expect($job->refresh()->state)->toBe('failed')->and($job->attempts()->distinct()->count('call_uuid'))->toBe(3);
+});
+
+it('cancels an automatic retry on late conflicting transmission evidence', function () {
+    config(['nexvary.freeswitch.fax_internal_retry' => true]);
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('hasSofiaContact')->once()->andReturn(true);
+    $switch->shouldReceive('api')->once()->andReturn('-ERR USER_BUSY');
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    expect($job->state)->toBe('queued');
+    ($this->sendCdr)($job->id, $job->call_uuid, '0', 1)->assertOk();
+    $this->travel(1)->hour();
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    expect($job->refresh()->state)->toBe('uncertain')->and($job->attempts()->count())->toBe(1);
+});
+
+it('stops automatic fax dispatch after rejection, lost acknowledgements, worker death or revoked access', function (string $scenario) {
+    config(['nexvary.freeswitch.fax_internal_retry' => true]);
+    $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('hasSofiaContact')->once()->andReturn(true);
+    $switch->shouldReceive('api')->once()->andReturnUsing(function () use ($scenario) {
+        if ($scenario === 'crash') {
+            // Recover while the submitting worker is stalled, then deliver its old response.
+            $this->travel(11)->minutes();
+            expect(app(\App\Services\PBX\FaxOutbox::class)->dispatch())->toBe(0);
+        }
+
+        return match ($scenario) {
+            'reject' => '-ERR CALL_REJECTED',
+            'timeout' => false,
+            default => '-ERR USER_BUSY',
+        };
+    });
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    $job = PbxFaxJob::forTenant($this->tenant->id)->sole();
+    if ($scenario === 'revoked') {
+        expect($job->state)->toBe('queued');
+        $this->admin->removeRole('admin');
+    }
+    $this->travel(1)->day();
+    $this->artisan('nexvary:pbx:dispatch-fax')->assertSuccessful();
+    expect($job->refresh()->state)->toBe(in_array($scenario, ['reject', 'revoked']) ? 'failed' : 'uncertain')
+        ->and($job->attempts()->count())->toBe(1);
+})->with(['reject', 'timeout', 'crash', 'revoked']);

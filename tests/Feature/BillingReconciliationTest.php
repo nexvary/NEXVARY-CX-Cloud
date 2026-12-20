@@ -1,0 +1,166 @@
+<?php
+
+use App\Models\BillingAccount;
+use App\Models\CallRecord;
+use App\Models\Extension;
+use App\Models\Invoice;
+use App\Models\RateTable;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Billing\RatingEngine;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+
+uses(Tests\TestCase::class, RefreshDatabase::class);
+
+beforeEach(function () {
+    config(['nexvary.installed' => true, 'app.timezone' => 'UTC']);
+    $this->tenant = Tenant::factory()->create(['timezone' => 'UTC']);
+    $this->other = Tenant::factory()->create(['timezone' => 'UTC']);
+    $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id])
+        ->assignRole(Role::findOrCreate('admin', 'web'));
+    $this->engine = app(RatingEngine::class);
+});
+
+function usageAccount(Tenant $tenant, string $name, string $currency, string $minute): BillingAccount
+{
+    $table = RateTable::create(['name' => $name, 'currency' => $currency, 'enabled' => true]);
+    $table->rates()->create(['prefix' => '44', 'rate_per_minute' => $minute,
+        'billing_increment' => 1, 'minimum_duration' => 1]);
+
+    return BillingAccount::create(['tenant_id' => $tenant->id, 'name' => $name, 'currency' => $currency,
+        'balance' => '100', 'rate_table_id' => $table->id, 'enabled' => true]);
+}
+
+function usageCall(BillingAccount $account, Extension $line, int $seconds): CallRecord
+{
+    return CallRecord::create(['tenant_id' => $account->tenant_id, 'extension_id' => $line->id,
+        'billing_account_id' => $account->id, 'uuid' => (string) Str::uuid(),
+        'direction' => 'outbound', 'caller_id_number' => $line->number, 'destination_number' => '+44222',
+        'started_at' => now()->subSeconds($seconds), 'ended_at' => now(),
+        'duration_seconds' => $seconds, 'billable_seconds' => $seconds]);
+}
+
+it('traces delayed versioned calls through unique debits to a posting-day draft', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 12:00 UTC'));
+    $account = usageAccount($this->tenant, 'Local', 'GBP', '0.90');
+    $outside = usageAccount($this->other, 'Foreign', 'GBP', '1.20');
+    $rate = $account->rateTable->rates()->sole();
+    $terms = ['rate' => $rate->id, 'currency' => 'GBP', 'start' => '2026-12-02T00:00',
+        'minute' => '0.04', 'setup' => '0', 'minimum' => '1', 'increment' => '1'];
+    $this->artisan('nexvary:billing:schedule-rate', $terms)->assertSuccessful();
+    $version = DB::table('billing_rate_versions')->sole()->id;
+    $this->travelTo(CarbonImmutable::parse('2026-12-02 12:00 UTC'));
+    $calls = [];
+    foreach (['1001', '1002'] as $number) {
+        $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => $number]);
+        $calls[$number] = usageCall($account, $line, 6);
+    }
+    $free = usageCall($account, $line, 6);
+    $free->forceFill(['billable' => false])->save();
+    $foreign = usageCall($outside, Extension::factory()->create(['tenant_id' => $this->other->id, 'number' => '1001']), 6);
+    $this->assertDatabaseCount('call_charges', 0);
+    $this->artisan('nexvary:billing:schedule-rate', ['start' => '2026-12-03T00:00', 'minute' => '0.80'] + $terms)
+        ->assertSuccessful();
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    expect($this->engine->quote($account, '+44222', 6)['amount'])->toBe('0.080000')
+        ->and($this->engine->rateUnratedCalls($outside))->toBe(1)
+        ->and($this->engine->rateUnratedCalls($account))->toBe(2);
+    foreach (range(1, 3) as $_) {
+        expect($this->engine->rateUnratedCalls($account))->toBe(0);
+    }
+    expect($account->refresh()->balance)->toBe('99.992000');
+    $this->assertDatabaseMissing('call_charges', ['call_record_id' => $free->id]);
+    $this->assertDatabaseMissing('billing_ledger_entries', ['call_uuid' => $free->uuid]);
+    $this->assertDatabaseHas('call_charges', ['call_record_id' => $foreign->id, 'amount' => '0.120000']);
+    $draft = ['account_id' => $account->id, 'period_from' => '2026-12-04', 'period_to' => '2026-12-04'];
+    $this->actingAs($this->admin)->post(route('billing.invoices.draft'), $draft)->assertRedirect();
+    $invoice = Invoice::query()->sole();
+    $this->post(route('billing.invoices.draft'), $draft)->assertRedirect(route('billing.invoices.show', $invoice));
+    $this->assertDatabaseCount('invoices', 1);
+    $this->assertDatabaseCount('billing_invoice_entries', 2);
+    expect($invoice->billing_account_id)->toBe($account->id)->and($invoice->total)->toBe('0.01');
+    $report = $this->get('/billing/reports?group=extension&from=2026-12-04&to=2026-12-04')
+        ->assertOk()->inertiaProps('usage.data');
+    expect($report)->toHaveCount(2);
+    foreach ($calls as $number => $call) {
+        $record = DB::table('call_records')->where('uuid', $call->uuid)->sole();
+        expect($record->id)->toBe($call->id)->and($record->extension_id)->toBe($call->extension_id)
+            ->and($record->tenant_id)->toBe($this->tenant->id)->and($record->billing_account_id)->toBe($account->id);
+        $charge = DB::table('call_charges')->where('call_record_id', $record->id)->sole();
+        expect($charge->billing_account_id)->toBe($account->id)->and($charge->rate_table_id)->toBe($account->rate_table_id)
+            ->and($charge->rate_id)->toBe($rate->id)->and($charge->rate_version_id)->toBe($version)
+            ->and($charge->amount)->toBe('0.004000');
+        $entry = DB::table('billing_ledger_entries')->where('call_uuid', $record->uuid)->sole();
+        expect($entry->call_charge_id)->toBe($charge->id)->and($entry->tenant_id)->toBe($record->tenant_id)
+            ->and($entry->billing_account_id)->toBe($account->id)->and($entry->kind)->toBe('call_debit')
+            ->and($entry->amount)->toBe('-0.004000');
+        // The ledger FK is also the invoice entry primary key.
+        $this->assertDatabaseHas('billing_invoice_entries', ['billing_ledger_entry_id' => $entry->id, 'invoice_id' => $invoice->id]);
+        expect(collect($report)->sole('destination', (string) $number)['amount'])->toBe($charge->amount);
+    }
+});
+
+it('ranks transferred and disabled extensions by currency across stable pages', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $first = usageAccount($this->tenant, 'First', 'GBP', '0.60');
+    $second = usageAccount($this->tenant, 'Second', 'GBP', '1.20');
+    $usd = usageAccount($this->tenant, 'Dollar', 'USD', '0.60');
+    $outside = usageAccount($this->other, 'Outside', 'GBP', '0.60');
+    $line = fn ($number) => Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => (string) $number]);
+    $moved = $line(1001);
+    $disabled = $line(1002);
+    $line(1003);
+    $opening = usageCall($first, $moved, 10);
+    $closing = usageCall($second, $moved, 6);
+    usageCall($first, $disabled, 20);
+    usageCall($usd, $moved, 60);
+    usageCall($usd, $disabled, 30);
+    usageCall($outside, Extension::factory()->create(['tenant_id' => $this->other->id, 'number' => '1001']), 90);
+    $before = usageCall($first, $moved, 50);
+    $after = usageCall($second, $moved, 50);
+    $ties = [];
+    foreach (range(1100, 1124) as $number) {
+        $extension = $line($number);
+        $ties[$extension->id] = (string) $number;
+        usageCall($first, $extension, 5);
+    }
+    ksort($ties);
+    foreach ([$first, $second, $usd, $outside] as $account) {
+        $this->engine->rateUnratedCalls($account);
+    }
+    $disabled->update(['enabled' => false]);
+    foreach ([$before->id => '2026-12-03 23:59:59', $opening->id => '2026-12-04 00:00:00',
+        $closing->id => '2026-12-04 23:59:59', $after->id => '2026-12-05 00:00:00'] as $id => $time) {
+        DB::table('call_charges')->where('call_record_id', $id)->update(['rated_at' => $time]);
+    }
+    $url = '/billing/reports?from=2026-12-04&to=2026-12-04&group=extension';
+    $this->actingAs(User::factory()->create(['tenant_id' => $this->tenant->id]))->get($url)->assertForbidden();
+    $this->actingAs($this->admin);
+    $result = $this->get($url)->assertOk();
+    $page = $result->inertiaProps('usage');
+    $next = $this->get($page['next_page_url'])->assertOk()->inertiaProps('usage');
+    expect($page['total'])->toBe(29)->and($page['data'])->toHaveCount(25)
+        ->and($next['data'])->toHaveCount(4)->and($next['next_page_url'])->toBeNull()
+        ->and($this->get($next['prev_page_url'])->inertiaProps('usage.data'))->toBe($page['data'])
+        ->and($this->get($page['next_page_url'])->inertiaProps('usage.data'))->toBe($next['data']);
+    $rows = array_merge($page['data'], $next['data']);
+    $expected = [['1001', 'GBP', 2, 16, '0.220000'], ['1002', 'GBP', 1, 20, '0.200000']];
+    foreach ($ties as $number) {
+        $expected[] = [$number, 'GBP', 1, 5, '0.050000'];
+    }
+    $expected[] = ['1001', 'USD', 1, 60, '0.600000'];
+    $expected[] = ['1002', 'USD', 1, 30, '0.300000'];
+    expect(array_map(fn ($row) => [$row['destination'], $row['currency'], $row['calls'],
+        $row['billable_seconds'], $row['amount']], $rows))->toBe($expected);
+    $parts = collect($rows[0]['accounts'])->pluck('amount', 'id');
+    expect($parts)->toHaveCount(2)->and($parts[$first->id])->toBe('0.100000')
+        ->and($parts[$second->id])->toBe('0.120000')->and($rows[0]['account_id'])->toBeNull()
+        ->and($rows[1]['account_id'])->toBe($first->id)->and($rows[27]['account_id'])->toBe($usd->id);
+    $summary = $result->inertiaProps('summary');
+    expect(array_column($summary, 'amount', 'currency'))->toBe(['GBP' => '1.670000', 'USD' => '0.900000'])
+        ->and($summary[0]['previous'])->toBe('0.500000');
+});

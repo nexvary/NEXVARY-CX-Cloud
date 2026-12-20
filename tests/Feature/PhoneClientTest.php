@@ -342,7 +342,14 @@ it('quotes the assigned retail tariff without posting a debit or exposing accoun
         'dial_pattern' => '\\+12025550123', 'priority' => 10, 'trunk_id' => $gateway->id]);
     ($this->login)($this->b);
     $preview = fn () => $this->postJson("$this->url/preview", ['number' => '+12025550123', 'mode' => 'external', 'flexible' => true]);
-    $preview()->assertOk()->assertJsonPath('estimate', '0.063000 GBP')->assertJsonMissingPath('balance');
+    $first = $preview()->assertOk()->assertJsonPath('estimate', '0.063000 GBP')
+        ->assertJsonPath('incrementSeconds', 6)->assertJsonMissingPath('balance')->assertDontSee($account->id);
+    $review = $first->json('tariffReview');
+    expect($review)->toMatch('/^[a-f0-9]{64}$/');
+    $preview()->assertJsonPath('tariffReview', $review);
+    DB::table('rates')->where('rate_table_id', $table->id)->update(['billing_increment' => 30]);
+    $changed = $preview()->assertJsonPath('estimate', '0.063000 GBP')->assertJsonPath('incrementSeconds', 30);
+    expect($changed->json('tariffReview'))->not->toBe($review);
     expect($account->fresh()->balance)->toBe('10.000000');
     $this->other->billing_account_id = $account->id;
     expect(app(\App\Services\Billing\RatingEngine::class)->firstMinute($this->other, '+12025550123'))->toBeNull();
@@ -443,6 +450,9 @@ it('isolates SIP diagnostics and verifies draft scope, storage and gateway selec
     $this->postJson($url, ['privacy' => true] + $draft)->assertOk()->assertJsonPath('error', 'privacy_unsupported');
     $this->postJson($url, ['number' => '+201100000000'] + $draft)->assertOk()->assertJsonPath('error', 'unmatched');
     $this->postJson($url, $draft)->assertOk()->assertJsonPath('gateway', $home->name)->assertJsonPath('route', null);
+    $this->tenant->update(['settings' => ['outbound_policy' => ['reserve_spending' => true]]]);
+    $this->postJson($url, $draft)->assertOk()->assertJsonPath('error', 'tariff_unavailable');
+    $this->tenant->update(['settings' => []]);
     expect(OutboundRoute::forTenant($this->tenant->id)->count())->toBe(0);
     $dir = sys_get_temp_dir().'/sip-center-'.Str::uuid();
     \Illuminate\Support\Facades\File::makeDirectory($dir);
@@ -495,6 +505,11 @@ it('requires switch readiness and activates admission once before authorizing pr
             ->and($settings['outbound_policy']['reserve_spending'])->toBeTrue()
             ->and($settings['outbound_identity_v1'][$trunk->id]['lines'])->toBe([$this->a->id]);
         ($this->login)($this->a);
+        $rates = \App\Models\RateTable::create(['name' => 'Review', 'currency' => 'USD', 'enabled' => true]);
+        $rates->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60']);
+        $wallet = \App\Models\BillingAccount::create(['tenant_id' => $this->tenant->id, 'name' => 'Review',
+            'type' => 'prepaid', 'currency' => 'USD', 'balance' => '2.00', 'rate_table_id' => $rates->id, 'enabled' => true]);
+        $this->a->forceFill(['billing_account_id' => $wallet->id])->save();
         foreach ([false, true, false] as $private) {
             $quote = $this->postJson("$this->url/preview", ['mode' => 'external', 'number' => '+201000000000',
                 'flexible' => true, 'privacy' => $private])->assertOk()->assertJsonPath('route', $route->id);
@@ -551,4 +566,196 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
     $this->a->update(['sip_password' => hash('sha256', $this->password)]);
     ($this->login)($this->a);
     $this->getJson($endpoint)->assertJsonCount(0, 'calls');
+});
+
+$phoneJourney = function () {
+    config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
+        'nexvary.freeswitch.admission_secret' => str_repeat('s', 32)]);
+    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test',
+        'sip_host' => 'test.invalid', 'enabled' => true, 'caller_id_number' => '+12025550100'])->refresh();
+    $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Synthetic mobile',
+        'dial_pattern' => '^2010[0-9]{8}$', 'enabled' => true, 'trunk_id' => $trunk->id]);
+    ($this->login)($this->a);
+    $preview = fn ($private) => $this->postJson("$this->url/preview", [
+        'number' => '+201000000000', 'flexible' => true, 'mode' => 'external', 'privacy' => $private,
+    ]);
+    $preview(false)->assertOk();
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_unsupported');
+    $policy = ['mode' => 'telnyx', 'binding' => \App\Services\PBX\CallerPrivacy::binding($trunk),
+        'lines' => [$this->a->id], 'routes' => [$route->id]];
+    $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60, 'reserve_spending' => true],
+        'outbound_identity_v1' => [$trunk->id => $policy]]]);
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'tariff_unavailable');
+    $rates = \App\Models\RateTable::create(['name' => 'Lab', 'currency' => 'USD', 'enabled' => true]);
+    $rates->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60']);
+    $account = \App\Models\BillingAccount::create(['tenant_id' => $this->tenant->id, 'name' => 'Lab',
+        'type' => 'prepaid', 'currency' => 'USD', 'balance' => '0.60', 'rate_table_id' => $rates->id, 'enabled' => true]);
+    $this->a->forceFill(['billing_account_id' => $account->id])->save();
+    ($this->login)($this->a);
+    $quote = $preview(true)->assertOk()->assertJsonPath('privacy', true)->assertJsonPath('estimate', '0.600000 USD');
+    $tenant = $this->tenant->id;
+    $uuid = (string) Str::uuid();
+    $realm = $this->tenant->sipDomain();
+    $dial = $quote->json('dial');
+    $admit = fn ($call, $privacy = '1') => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), [
+        'tenant' => $tenant, 'token' => \App\Services\PBX\OutboundAdmission::credential($tenant),
+        'realm' => $realm, 'extension' => $this->a->number, 'call' => $call, 'destination' => $dial,
+        'gateway' => $quote->json('id'), 'route' => $quote->json('route'), 'privacy' => $privacy,
+    ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $secret = Str::random(48);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    \App\Models\Domain::create(['tenant_id' => $tenant, 'name' => $realm, 'type' => 'sip', 'enabled' => true]);
+    $this->freezeTime();
+    $end = now()->timestamp;
+    $start = $end - 60;
+    $xml = <<<XML
+<cdr><variables>
+  <uuid>{$uuid}</uuid><domain_name>{$realm}</domain_name>
+  <nexvary_tenant_id>{$tenant}</nexvary_tenant_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+  <nexvary_admission_attempted>true</nexvary_admission_attempted><sip_auth_realm>{$realm}</sip_auth_realm>
+  <sip_auth_username>109</sip_auth_username><destination_number>{$dial}</destination_number>
+  <start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch>
+  <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+</variables></cdr>
+XML;
+    return [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview];
+};
+
+it('reviews a private call through reservation, replayed CDR and one draft invoice', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant] = $phoneJourney->call($this);
+    // An already answered caller leg rang for two seconds before the gateway refused.
+    $failed = (string) Str::uuid();
+    $admit($failed)->assertOk();
+    $refusal = str_replace([$uuid, 'NORMAL_CLEARING', '<billsec>60</billsec>'], [$failed, 'CALL_REJECTED',
+        '<billsec>2</billsec><bridge_epoch>0</bridge_epoch><originate_disposition>CALL_REJECTED</originate_disposition>'], $xml);
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $refusal)->assertOk();
+    }
+    $this->assertDatabaseHas('call_records', ['uuid' => $failed, 'billable_seconds' => 0, 'answered_at' => null]);
+    $this->assertDatabaseCount('call_charges', 0);
+    expect(app(\App\Services\Billing\BillingBudget::class)->reserved($account))->toBe('0.000000');
+    $admit($uuid)->assertOk()->assertSee('NX-ADMIT:');
+    $admit($uuid)->assertOk();
+    $admit($uuid, '0')->assertForbidden();
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->reserved($account))->toBe('0.600000');
+    $rates->rates()->update(['rate_per_minute' => '1.00']);
+    $draft = fn () => app(\App\Services\Billing\InvoiceDrafts::class)->create($tenant, [
+        'account_id' => $account->id, 'period_from' => today()->toDateString(), 'period_to' => today()->toDateString(),
+    ]);
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $xml)->assertOk();
+        expect((string) $draft()->total)->toBe('0.60');
+    }
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(2, 'calls')
+        ->assertJsonFragment(['settlement' => 'posted', 'cost' => '0.600000 USD'])
+        ->assertJsonFragment(['settlement' => 'nonbillable', 'status' => 'failed'])
+        ->assertDontSee($account->id)->assertDontSee('rate_per_minute');
+    ($this->login)($this->b);
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(0, 'calls');
+    expect($budget->reserved($account))->toBe('0.000000')
+        ->and(bccomp($account->fresh()->balance, '0', 6))->toBe(0)
+        ->and(DB::table('billing_invoice_entries')->count())->toBe(1)
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->sole()->amount)->toBe('-0.600000');
+});
+
+it('reconciles six reviewed calls against the ledger, phone and one 13-cent draft', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $account->update(['balance' => '4.00']);
+    $rates->rates()->update(['minimum_duration' => 1, 'billing_increment' => 1]);
+    foreach ([4, 4, 5, 0, 0, 0] as $index => $seconds) {
+        $private = $index % 2 === 1;
+        expect($preview($private)->assertOk()->json('privacy') ?? false)->toBe($private);
+        $id = (string) Str::uuid();
+        $admit($id, (string) (int) $private)->assertOk();
+        $cause = [3 => 'CALL_REJECTED', 4 => 'USER_BUSY', 5 => 'RECOVERY_ON_TIMER_EXPIRE'][$index] ?? 'NORMAL_CLEARING';
+        $bridge = $seconds ? now()->timestamp - $seconds : 0;
+        $report = str_replace([$uuid, 'NORMAL_CLEARING', '</variables>'],
+            [$id, $cause, "<bridge_epoch>{$bridge}</bridge_epoch></variables>"], $xml);
+        foreach ([1, 2] as $attempt) {
+            $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+                'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+            ], content: $report)->assertOk();
+        }
+        $this->assertDatabaseHas('call_records', ['uuid' => $id, 'billable_seconds' => $seconds]);
+    }
+    expect(DB::table('outbound_call_reservations')->whereNotNull('hold_released_at')->count())->toBe(6)
+        ->and(DB::table('call_charges')->count())->toBe(3)
+        ->and(bccomp(DB::table('billing_ledger_entries')->whereNotNull('call_uuid')->sum('amount'), '-0.13', 6))->toBe(0)
+        ->and(bccomp($account->fresh()->balance, '3.87', 6))->toBe(0);
+    foreach ([1, 2] as $attempt) {
+        $draft = app(\App\Services\Billing\InvoiceDrafts::class)->create($tenant, [
+            'account_id' => $account->id, 'period_from' => today()->subDay()->toDateString(), 'period_to' => today()->toDateString(),
+        ]);
+        expect((string) $draft->total)->toBe('0.13');
+    }
+    $this->assertDatabaseCount('invoices', 1);
+    $calls = collect($this->getJson("$this->url/calls")->assertOk()->assertJsonCount(6, 'calls')->json('calls'));
+    expect($calls->where('settlement', 'posted')->pluck('cost')->sort()->values()->all())
+        ->toBe(['0.040000 USD', '0.040000 USD', '0.050000 USD'])
+        ->and($calls->where('settlement', 'nonbillable')->count())->toBe(3);
+});
+
+it('previews the entire required hold without reserving and rejects a competing review', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $preview(true)->assertOk()->assertJsonPath('holdEstimate', '0.600000 USD');
+    $this->assertDatabaseCount('outbound_call_reservations', 0);
+    $admit($uuid)->assertOk();
+    foreach ([false, true] as $private) {
+        $preview($private)->assertForbidden()->assertHeader('X-Preview-Error', 'spending_unavailable');
+    }
+    $this->assertDatabaseCount('outbound_call_reservations', 1);
+    $this->assertDatabaseCount('call_charges', 0);
+});
+
+it('counts pending holds against a monthly limit even when prepaid funds remain', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $account->update(['balance' => '5.00', 'monthly_limit' => '0.60']);
+    $preview(false)->assertOk();
+    $admit($uuid, '0')->assertOk();
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'spending_unavailable');
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $this->assertDatabaseCount('outbound_call_reservations', 1);
+});
+
+it('carries a held minute across Cairo midnight once and settles at the original price', function () use ($phoneJourney) {
+    $this->tenant->update(['timezone' => 'Africa/Cairo']);
+    $end = \Carbon\CarbonImmutable::parse('2026-07-01 00:00:30', 'Africa/Cairo')->utc();
+    $this->travelTo($end);
+    [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
+    $this->travelTo($end->subMinute());
+    $account->update(['balance' => '5.00', 'monthly_limit' => '0.00']);
+    $preview(false)->assertForbidden();
+    $admit((string) Str::uuid())->assertForbidden();
+    $account->update(['monthly_limit' => null]);
+    $preview(false)->assertOk();
+    $account->update(['monthly_limit' => '0.60']);
+    $admit($uuid)->assertOk();
+    $this->travelTo($end->subSeconds(15));
+    $admit($uuid)->assertOk();
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $rates->rates()->update(['rate_per_minute' => '0.75']);
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->reserved($account))->toBe('0.600000');
+    $this->travelTo($end);
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $xml)->assertOk();
+    }
+    $admit($uuid)->assertForbidden();
+    expect($budget->reserved($account))->toBe('0.000000')
+        ->and($budget->assess($account->fresh(), true)['monthly_spend'])->toBe('0.600000')
+        ->and($account->fresh()->balance)->toBe('4.400000');
+    $preview(true)->assertForbidden();
+    $account->refresh()->update(['monthly_limit' => '1.35']);
+    $preview(true)->assertOk()->assertJsonPath('holdEstimate', '0.750000 USD');
+    $admit((string) Str::uuid())->assertOk();
+    $admit((string) Str::uuid())->assertForbidden();
+    expect($budget->reserved($account))->toBe('0.750000');
 });

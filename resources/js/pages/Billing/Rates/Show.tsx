@@ -1,15 +1,18 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
 interface Table {
-  name: string; currency: string; description: string | null; enabled: boolean;
-  rates: { id: string; prefix: string; destination_name: string; rate_per_minute: string; enabled: boolean }[];
+  id: string; name: string; currency: string; description: string | null; enabled: boolean;
+  rates: { id: string; prefix: string; description: string | null; billing_increment: number; minimum_duration: number; connection_fee: string; rate_per_minute: string; enabled: boolean }[];
 }
 
-export default function RateTableShow({ table }: { table: Table }) {
+export default function RateTableShow({ table, can_manage }: { table: Table; can_manage: boolean }) {
   const { t } = useTranslation();
 
+  const form = useForm<{ csv: File | null }>({ csv: null });
+  const schedule = table.rates.length > 0;
+  const url = `/billing/rates/${table.id}/csv`;
   return (
     <AppLayout title={table.name}>
       <Head title={table.name} />
@@ -19,16 +22,33 @@ export default function RateTableShow({ table }: { table: Table }) {
         <p>{table.currency} · {t(table.enabled ? 'rate_tables.enabled' : 'rate_tables.disabled')}</p>
         {table.description && <p>{table.description}</p>}
       </header>
+      {can_manage && <section className="nx-card m-6 space-y-3 p-4">
+        <a href={url} download className="nx-btn-ghost">{t('rate_tables.export_base')}</a>
+        {schedule && <a href={url + '?schedule=1'} download className="nx-btn-ghost">{t('rate_tables.export_windows')}</a>}
+        {!table.enabled && <form onSubmit={event => {
+          event.preventDefault();
+          form.post(schedule ? url + '?schedule=1' : url);
+        }}>
+          <label>{t(schedule ? 'rate_tables.windows_hint' : 'rate_tables.import_hint')}
+            <input type="file" accept=".csv,text/csv" required onChange={event => form.setData('csv', event.target.files?.[0] ?? null)} />
+          </label>
+          {form.errors.csv && <p role="alert">{form.errors.csv}</p>}
+          <button type="submit" disabled={!form.data.csv || form.processing} className="nx-btn-primary">{t(schedule ? 'rate_tables.import_windows' : 'rate_tables.import_base')}</button>
+        </form>}
+      </section>}
       <div className="nx-card m-6 overflow-auto">
         <table className="nx-table">
           <thead><tr>
             <th>{t('rate_tables.prefix')}</th>
             <th>{t('rate_tables.destination')}</th>
             <th>{t('rate_tables.per_minute')}</th>
+            <th>{t('rate_tables.fee')}</th>
+            <th>{t('rate_tables.units')}</th>
             <th>{t('rate_tables.status')}</th>
           </tr></thead>
           <tbody>{table.rates.map(rate => <tr key={rate.id}>
-            <td dir="ltr">{rate.prefix}</td><td>{rate.destination_name}</td><td>{rate.rate_per_minute}</td>
+            <td dir="ltr">{rate.prefix}</td><td>{rate.description}</td><td>{rate.rate_per_minute}</td>
+            <td>{rate.connection_fee}</td><td dir="ltr">{rate.minimum_duration}/{rate.billing_increment}</td>
             <td>{t(rate.enabled ? 'rate_tables.enabled' : 'rate_tables.disabled')}</td>
           </tr>)}</tbody>
         </table>

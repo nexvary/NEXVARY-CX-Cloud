@@ -161,8 +161,14 @@ final class SipCenterController
                 $decision = CallerPrivacy::decision($tenant, $gateway, $route, $line, $target, $data['privacy']);
                 if (isset($decision['error'])) return $deny($decision['error']);
 
+                $review = $rating->retailReview($line, $number,
+                    ($policy['reserve_spending'] ?? false) ? (int) ($policy['maximum_seconds'] ?? 0) : null);
+                if (isset($review['error'])) return $deny($review['error']);
+                $estimate = $review['estimate'] ?? null;
+                if (($policy['reserve_spending'] ?? false) && $estimate === null) return $deny('tariff_unavailable');
+
                 return response()->json(['number' => $number, 'gateway' => $gateway->name,
-                    'route' => $route === $draft ? null : $route->name, 'estimate' => $rating->firstMinute($line, $number)]);
+                    'route' => $route === $draft ? null : $route->name, 'estimate' => $estimate]);
             }
         }
 

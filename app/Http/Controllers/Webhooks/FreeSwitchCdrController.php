@@ -101,7 +101,16 @@ class FreeSwitchCdrController extends Controller
         abort_if(($nativeInbound || $nativeOutbound) && $gateway !== '' && $trunk === null
             && (!Str::isUuid($gateway) || Trunk::withoutGlobalScope(\App\Models\Scopes\TenantScope::class)->whereKey($gateway)->exists()), 422, 'Unknown CDR gateway.');
         $direction = $nativeInbound ? 'inbound' : ($nativeOutbound || $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
-        abort_unless(Str::isUuid($uuid) && $start > 0 && $end >= $start
+        // Reject contradictory timing before insertion so a corrected CDR can
+        // still settle the hold. Whole-second epochs may differ by one tick.
+        foreach (['start_epoch', 'end_epoch', 'answer_epoch', 'duration', 'billsec', 'bridge_epoch'] as $field) {
+            if (isset($vars->{$field})) {
+                abort_unless(count($vars->{$field}) === 1 && preg_match('/\A[0-9]{1,12}\z/D', (string) $vars->{$field}),
+                    422, 'Invalid CDR timing.');
+            }
+        }
+        abort_unless(($billsec === 0 || ($answer > 0 && $billsec <= $end - $answer + 1))
+            && Str::isUuid($uuid) && $start > 0 && $end >= $start
             && ($answer === 0 || ($answer >= $start && $answer <= $end))
             && $duration >= 0 && $billsec >= 0 && $billsec <= $duration
             && in_array($direction, ['inbound', 'outbound', 'internal'], true), 422, 'Invalid CDR fields.');
@@ -135,6 +144,24 @@ class FreeSwitchCdrController extends Controller
                 && $gateway === $externalFax->fax_trunk_id, 422, 'Fax route mismatch.');
             $destination = $externalFax->destination;
         }
+        // A caller can be answered before the gateway accepts the bridge.
+        // A zero bridge epoch is explicit negative evidence. Legacy reports
+        // without that field still use the validated answer unless setup failed.
+        if ($managedOutbound && !$nativeInbound && !$externalFax) {
+            $bridged = isset($vars->bridge_epoch) ? (int) $vars->bridge_epoch : null;
+            $failed = in_array((string) $vars->hangup_cause, [
+                'CALL_REJECTED', 'USER_BUSY', 'NO_ANSWER', 'NO_USER_RESPONSE',
+                'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'ORIGINATOR_CANCEL',
+                'RECOVERY_ON_TIMER_EXPIRE',
+            ], true);
+            if ($bridged === 0 || ($bridged === null && $failed)) {
+                $answer = $billsec = 0;
+            } elseif ($bridged !== null) {
+                abort_unless($bridged >= $start && $bridged <= $end && $answer > 0, 422, 'Invalid bridge timing.');
+                $answer = max($answer, $bridged);
+                $billsec = min($billsec, $end - $answer);
+            }
+        }
         $extension = $externalFax
             ? Extension::forTenant($tenant->id)->find($externalFax->fax_source_id, ['id', 'billing_account_id'])
             : ($extensionNumber === null ? null : Extension::forTenant($tenant->id)
@@ -163,7 +190,9 @@ class FreeSwitchCdrController extends Controller
                 $recipient = Extension::forTenant($tenant->id)->whereNull('deleted_at')->find($extension->id);
             }
         }
-        $flags = array_map(static fn ($v) => strtolower(trim(rawurldecode((string) $v))), [
+        // A second privacy flag must never be hidden by a leading "none".
+        $flags = array_map(static fn ($v) => $v !== null && count($v) > 1
+            ? 'ambiguous' : strtolower(trim(rawurldecode((string) $v))), [
             $vars->sip_privacy, $vars->sip_h_Privacy, $vars->{'sip_h_X-Nexvary-Privacy'},
             $vars->privacy_hide_number, $vars->privacy_hide_name, $vars->nexvary_private_attempt,
             $profile?->privacy_hide_number, $profile?->privacy_hide_name,
@@ -248,6 +277,10 @@ class FreeSwitchCdrController extends Controller
             $outbox->finish($tenant, $uuid, $end, $vars);
         } else {
             $fax->receive($tenant, $uuid, $end, $vars);
+        }
+
+        if (isset($tenant->settings['recording_capacity_holds'][$record['uuid']])) {
+            app(\App\Services\PBX\RecordingQuota::class)->release($tenant, $record['uuid']);
         }
 
         return response('', 200);

@@ -13,6 +13,13 @@ cp "$new"/*.php "$old/"
 # Reconstruct b6f95da2ff94b1042da7e6474b03ebd041be8b6b, even in shallow CI.
 export LC_ALL=C
 additions=(
+  2026_12_20_000001_create_provider_reconciliations.php
+  2026_12_20_000002_guard_billing_ledger.php
+  2026_12_20_000003_record_billing_hold_history.php
+  2026_12_19_000003_create_voicemail_folders.php
+  2026_12_19_000001_add_monthly_billing_limit.php
+  2026_12_19_000002_link_billing_reversals.php
+  2026_12_18_220000_bind_outbound_reservation_retries.php
   2026_12_18_050000_seal_recordings.php
   2026_12_18_000002_media_controls.php
   2026_12_18_000001_contact_center.php
@@ -52,4 +59,16 @@ printf 'changed\n' >> "$history_file"
 reject history
 cp "$new/${history_file##*/}" "$history_file"
 check
-echo 'PASS Update 11 history and all reviewed additions through Update 16.1'
+echo 'PASS Update 11 history and all reviewed additions through Update 17'
+
+# Model an in-place 16.5 installation. Voicemail folders, two billing migrations and the retry binding are new.
+for name in "${additions[@]:7}"; do cp "$new/$name" "$old/$name"; done
+check
+for name in "${additions[@]:0:7}"; do
+  cp "$new/$name" "$work/original"
+  printf '\n' >> "$new/$name"
+  reject "changed $name"
+  mv "$work/original" "$new/$name"
+done
+check
+echo 'PASS 16.5 migration history and seven exact Update 17 additions'

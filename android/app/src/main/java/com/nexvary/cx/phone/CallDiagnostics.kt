@@ -7,6 +7,8 @@ internal fun previewFailure(status: Int, reason: String?, requestId: String?, ar
     val message = when (status) {
         401 -> text("انتهت جلسة الخط. سجّل دخول الخط مجددًا.", "Line session expired. Sign in again.")
         403 -> when (reason) {
+            "spending_unavailable" -> text("الرصيد أو حد الإنفاق لا يكفي للحجز. راجع مسؤول الفوترة.", "Balance or spending limit cannot cover the hold. Contact billing.")
+            "tariff_unavailable" -> text("لا توجد تعريفة صالحة لحجز الرصيد. راجع مسؤول الفوترة.", "No valid tariff for the required hold. Contact billing.")
             "privacy_unsupported" -> text("إخفاء الرقم غير متاح لهذه البوابة أو الوجهة.", "Privacy unsupported for this gateway or destination.")
             "privacy_denied", "line_denied" -> text("لا يملك الخط صلاحية الطلب على هذا المسار.", "Line not authorized for this route.")
             "identity_conflict" -> text("تعارض في هوية البوابة. راجع المسؤول.", "Gateway identity conflict. Contact the administrator.")
@@ -21,6 +23,9 @@ internal fun previewFailure(status: Int, reason: String?, requestId: String?, ar
             else -> text("لم يصل تشخيص من خدمة مراجعة الاتصال. تحقّق من مسار الخدمة وإصدار الخادم.", "No call review diagnosis was returned. Check the service path and server version.")
         }
         409 -> text("الوجهة تتعارض مع خط داخلي أو تحويل.", "Destination conflicts with an internal line or forwarding.")
+        419 -> text("انتهت صلاحية الطلب. حدّث الجلسة وراجع الاتصال مجددًا.", "Request expired. Refresh the session and review again.")
+        502 -> text("تعذّر على الوسيط الوصول إلى خدمة مراجعة الاتصال. أعد المراجعة لاحقًا.", "Bad gateway to call review. Review again later.")
+        503 -> text("خدمة المراجعة غير متاحة مؤقتًا. أعد المراجعة لاحقًا.", "Call review temporarily unavailable. Review again later.")
         422 -> text("تحقّق من صيغة الرقم.", "Check the number format.")
         429 -> text("محاولات كثيرة. انتظر قليلًا.", "Too many attempts. Try again shortly.")
         else -> text("تعذّر على الخادم مراجعة الاتصال.", "Server could not review the call.")
@@ -37,7 +42,8 @@ internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean, privateC
     else when (code) {
         404 -> text("تعذّر العثور على الوجهة أثناء إنشاء مكالمة SIP. راجع مسار الاتصال.", "SIP destination not found during call setup. Check the call route.")
         403 -> text("رُفض إنشاء مكالمة SIP.", "SIP call setup was refused.")
-        408, 480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")
+        408 -> text("انتهت مهلة إعداد المكالمة. تحقّق من الشبكة قبل المحاولة مجددًا.", "Call setup timed out. Check connectivity before retrying.")
+        480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")
         486, 600 -> text("الوجهة مشغولة.", "The destination is busy.")
         else -> text("تعذّر إنشاء مكالمة SIP.", "SIP call setup failed.")
     }

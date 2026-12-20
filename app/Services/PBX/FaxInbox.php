@@ -76,7 +76,9 @@ class FaxInbox
     {
         abort_unless($receipt->received && Str::isUuid($receipt->call_uuid), 404);
         $path = $this->directory($receipt->tenant_id, $receipt->inbox_id).'/'.$receipt->call_uuid.'.tiff';
+        clearstatcache(true, $path);
         abort_unless(realpath($path) === $path && is_file($path) && is_readable($path)
+            && (@lstat($path)['nlink'] ?? 0) === 1
             && filesize($path) > 8 && filesize($path) <= self::MAX_BYTES, 404);
         $header = @file_get_contents($path, length: 4);
         abort_unless(in_array($header, ["II*\0", "MM\0*"], true), 404);

@@ -51,15 +51,19 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
     $box = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'voicemail_pin' => (string) random_int(100000, 999999), 'user_id' => $owner->id])->refresh();
     $this->actingAs($owner)->patch(route('pbx.voicemail.email', $box->id), ['enabled' => true, 'attach' => true])->assertRedirect();
 
-    $switch = FreeSwitchService::make();
-    for ($attempt = 0; $attempt < 40; $attempt++) {
-        $status = (string) $switch->api('sofia status');
-        if (preg_match('/caller.*RUNNING/', $status) && preg_match('/recipient.*RUNNING/', $status)) {
-            break;
+    $ready = function () {
+        $switch = FreeSwitchService::make();
+        for ($attempt = 0; $attempt < 40; $attempt++) {
+            $status = (string) $switch->api('sofia status');
+            if (preg_match('/caller.*RUNNING/', $status) && preg_match('/recipient.*RUNNING/', $status)) {
+                break;
+            }
+            sleep(1);
         }
-        sleep(1);
-    }
-    expect($attempt)->toBeLessThan(40);
+        expect($attempt)->toBeLessThan(40);
+        return $switch;
+    };
+    $switch = $ready();
     $root = '/usr/local/var/lib/freeswitch/storage/fs';
     $domain = $tenant->sipDomain();
     config(['nexvary.freeswitch.manage_tenant_xml' => true, 'nexvary.freeswitch.conf_dir' => $root]);
@@ -79,19 +83,23 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
         'version' => 2, 'operation' => (string) Str::uuid(), 'rollback' => false, 'current_password' => $password,
     ])->assertOk()->assertJsonPath('state', 'applied');
     expect(trim($switch->api('user_data 4101@vm-lab.pbx var nexvary_extension_id')))->toBe($box->id);
-    $events = stream_socket_client('tcp://127.0.0.1:8021');
-    stream_set_timeout($events, 45);
-    expect(voicemailFrame($events)['Content-Type'])->toBe('auth/request');
-    fwrite($events, 'auth '.config('nexvary.freeswitch.esl_password')."\n\n");
-    expect(voicemailFrame($events)['Reply-Text'])->toStartWith('+OK');
-    fwrite($events, "event json MESSAGE_WAITING\n\n");
-    expect(voicemailFrame($events)['Reply-Text'])->toStartWith('+OK');
-    $mwi = function (string $waiting, string $counts) use ($events) {
-        expect(voicemailFrame($events))->toMatchArray([
-            'Event-Name' => 'MESSAGE_WAITING', 'MWI-Message-Account' => '4101@vm-lab.pbx',
-            'MWI-Messages-Waiting' => $waiting, 'MWI-Voice-Message' => $counts,
-        ]);
+    $subscribe = function () {
+        $events = stream_socket_client('tcp://127.0.0.1:8021');
+        stream_set_timeout($events, 45);
+        expect(voicemailFrame($events)['Content-Type'])->toBe('auth/request');
+        fwrite($events, 'auth '.config('nexvary.freeswitch.esl_password')."\n\n");
+        expect(voicemailFrame($events)['Reply-Text'])->toStartWith('+OK');
+        fwrite($events, "event json MESSAGE_WAITING\n\n");
+        expect(voicemailFrame($events)['Reply-Text'])->toStartWith('+OK');
+        $mwi = function (string $waiting, string $counts) use (&$events) {
+            expect(voicemailFrame($events))->toMatchArray([
+                'Event-Name' => 'MESSAGE_WAITING', 'MWI-Message-Account' => '4101@vm-lab.pbx',
+                'MWI-Messages-Waiting' => $waiting, 'MWI-Voice-Message' => $counts,
+            ]);
+        };
+        return [$events, $mwi];
     };
+    [$events, $mwi] = $subscribe();
     $mailbox = app(VoicemailMailbox::class);
     expect($mailbox->messages($tenant, $box))->toBe([]);
     sleep(1); // consent must precede the switch's whole-second creation timestamp
@@ -149,6 +157,30 @@ PY]);
         ->assertJsonPath('messages.0.duration_seconds', $message['duration_seconds']);
     $this->get($base.'/'.$box->id.'/'.$id.'/audio', ['Range' => 'bytes=0-7'])->assertStatus(206)
         ->assertHeader('Content-Range', 'bytes 0-7/'.strlen($bytes));
+    $endpoint = $base.'/'.$box->id.'/'.$id;
+    $this->patchJson($endpoint.'/folder', ['folder' => 'saved', 'revision' => $message['revision']])->assertOk();
+    $mwi('no', '0/1');
+    $this->getJson($base)->assertJsonPath('mailboxes.data.0.saved_count', 1)->assertJsonPath('mailboxes.data.0.unread_count', 0);
+    $saved = $this->getJson($base.'/'.$box->id)->assertJsonPath('messages.0.folder', 'saved')->json('messages.0.revision');
+    $this->patchJson($endpoint.'/read', ['read' => false, 'revision' => $message['revision']])->assertConflict();
+    // Verify every mobile transition against native media before restarting the service.
+    foreach (['archive', 'trash', 'inbox', 'saved'] as $folder) {
+        $this->patchJson($endpoint.'/folder', ['folder' => $folder, 'revision' => $saved])->assertOk();
+        $saved = $this->getJson($base.'/'.$box->id)->assertJsonPath('messages.0.folder', $folder)->json('messages.0.revision');
+    }
+    fclose($events);
+    $switch->api('fsctl shutdown');
+    for ($i = 0; $i < 30 && !file_exists($root.'/restarting'); $i++) {
+        sleep(1);
+    }
+    expect($i)->toBeLessThan(30);
+    $switch = $ready();
+    [$events, $mwi] = $subscribe();
+    app()->instance(FreeSwitchService::class, $switch);
+    auth()->forgetGuards();
+    $this->withToken($mobile)->getJson($base)->assertOk()->assertJsonPath('mailboxes.data.0.read_count', 0)
+        ->assertJsonPath('mailboxes.data.0.saved_count', 1)->assertJsonPath('mailboxes.data.0.unread_count', 0);
+    $this->getJson($base.'/'.$box->id)->assertJsonPath('messages.0.revision', $saved);
     $this->withoutToken();
     auth()->forgetGuards();
     $foreign = Tenant::factory()->create();
@@ -156,8 +188,25 @@ PY]);
     $admin = User::factory()->create(['tenant_id' => $foreign->id])->assignRole('admin');
     $this->actingAs($admin)->get($audio)->assertNotFound();
     $read = route('pbx.voicemail.read', [$box->id, $id]);
-    $this->actingAs($owner)->patch($read, ['read' => true])->assertRedirect();
-    $mwi('no', '0/1');
+    $this->actingAs($owner);
+    $member = User::factory()->create(['tenant_id' => $tenant->id]);
+    $share = route('pbx.voicemail.share', $box->id);
+    $shared = '/shared-voicemail/'.$box->id.'/'.$id;
+    $this->patch($share, ['email' => $member->email, 'access' => 'listen'])->assertRedirect();
+    $this->actingAs($member)->get($shared.'/audio', ['Range' => 'bytes=0-7'])->assertStatus(206);
+    $this->patchJson($shared.'/folder', ['folder' => 'trash', 'revision' => $saved])->assertForbidden();
+    $this->actingAs($owner)->patch($share, ['email' => $member->email, 'access' => 'revoke'])->assertRedirect();
+    $this->actingAs($member)->get($shared.'/audio')->assertNotFound();
+    $this->actingAs($owner);
+    $move = route('pbx.voicemail.folder', [$box->id, $id]);
+    $this->patch($move, ['folder' => 'archive', 'revision' => $saved])->assertRedirect();
+    $this->deleteJson(route('pbx.voicemail.destroy', [$box->id, $id]), ['revision' => $saved])->assertConflict();
+    foreach (['trash', 'inbox'] as $folder) {
+        $current = app(VoicemailMailbox::class)->messages($tenant, $box)[0];
+        $this->patch($move, ['folder' => $folder, 'revision' => $current['revision']])->assertRedirect();
+        expect(app(VoicemailMailbox::class)->messages($tenant, $box)[0]['folder'])->toBe($folder);
+    }
+    expect(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe(hash('sha256', $bytes));
     $this->patch($read, ['read' => false])->assertRedirect();
     $mwi('yes', '1/0');
     $this->delete(route('pbx.voicemail.destroy', [$box->id, $id]))->assertRedirect();

@@ -30,6 +30,7 @@ x-app-common: &app-common
   image: nexvary-cx-app:${APP_VERSION:-latest}
   env_file: deploy/.env
   environment:
+    DB_USERNAME: "${DB_DATABASE:-nexvary_cx}_web"
     NEXVARY_WEB_HEALTH_URL: "${NEXVARY_WEB_HEALTH_URL:-http://nginx/api/health}"
   volumes:
     - app_storage:/var/www/nexvary-cx/storage
@@ -47,12 +48,12 @@ x-app-common: &app-common
     - "host.docker.internal:host-gateway"
   restart: unless-stopped
   depends_on:
-    postgres:
-      condition: service_healthy
+    db-ready:
+      condition: service_completed_successfully
     redis:
       condition: service_healthy
 
-# The app seeds the shared volumes and completes migrations before workers start.
+# A private job finishes migrations before the app seeds the runtime volumes.
 x-worker-volumes: &worker-volumes
   - &worker-storage
     type: volume
@@ -72,7 +73,48 @@ x-worker-dependencies: &worker-dependencies
   app:
     condition: service_healthy
 
+x-policy: &policy
+  image: postgres:16-bookworm
+  network_mode: none
+  environment:
+    DB_DATABASE: "${DB_DATABASE:-nexvary_cx}"
+    DB_USERNAME: "${DB_USERNAME:-nexvary_cx}"
+    DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD}"
+  volumes:
+    - pg_admin_socket:/var/run/postgresql
+    - migration_transfer:/handoff
+    - ./installer/database:/policy:ro
+  restart: "no"
+
 services:
+  db-prepare:
+    <<: *policy
+    entrypoint: ["bash", "/policy/compose.sh", "prepare"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate:
+    pull_policy: never
+    image: nexvary-cx-app:${APP_VERSION:-latest}
+    env_file: deploy/.env
+    environment:
+      DB_USERNAME: "${DB_DATABASE:-nexvary_cx}_web"
+    networks: [nexvary-net]
+    volumes:
+      - migration_transfer:/handoff:ro
+    entrypoint: ["bash", "-ec", "exec php installer/database/session.php migrate </handoff/credential"]
+    depends_on:
+      db-prepare:
+        condition: service_completed_successfully
+    restart: "no"
+
+  db-ready:
+    <<: *policy
+    entrypoint: ["bash", "/policy/compose.sh", "finish"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   # ── Web application (PHP-FPM) ───────────────────────────────────────────────
   app:
@@ -99,9 +141,12 @@ services:
     <<: *app-common
     volumes: *worker-volumes
     depends_on: *worker-dependencies
-    entrypoint: ["php", "/var/www/nexvary-cx/artisan", "queue:work", "redis",
-                 "--sleep=3", "--tries=3", "--timeout=90",
-                 "--max-time=3600", "--max-jobs=1000"]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - >
+        php installer/database/session.php runtime;
+        exec php artisan queue:work redis --sleep=3 --tries=3 --timeout=90 --max-time=3600 --max-jobs=1000
     healthcheck:
       test: ["CMD", "php", "/var/www/nexvary-cx/artisan", "about", "--json"]
       interval: 60s
@@ -122,6 +167,7 @@ services:
       - /bin/sh
       - -c
       - >
+        php installer/database/session.php runtime || exit 1;
         while true; do
           php /var/www/nexvary-cx/artisan schedule:run --no-interaction;
           sleep 60;
@@ -193,10 +239,11 @@ services:
     image: postgres:16-bookworm
     environment:
       POSTGRES_DB:       "${DB_DATABASE:-nexvary_cx}"
-      POSTGRES_USER:     "${DB_USERNAME:-nexvary_cx}"
-      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+      POSTGRES_USER: nx_bootstrap
+      POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
     volumes:
       - pg_data:/var/lib/postgresql/data
+      - pg_admin_socket:/var/run/postgresql
     # No host port: app services use Docker DNS (DB_HOST=postgres).
     # For FreeSWITCH mod_pgsql CDR, add a compose override that publishes
     # 127.0.0.1:5432:5432 only after verifying no host PostgreSQL conflicts.
@@ -204,7 +251,7 @@ services:
       - nexvary-net
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-nexvary_cx} -d ${DB_DATABASE:-nexvary_cx}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_DATABASE:-nexvary_cx}_web -d ${DB_DATABASE:-nexvary_cx}"]
       interval: 10s
       timeout: 5s
       start_period: 20s
@@ -268,6 +315,8 @@ services:
 
 # ── Named volumes ───────────────────────────────────────────────────────────────
 volumes:
+  pg_admin_socket:
+  migration_transfer:
   pg_data:
     name: nexvary_pg_data
   redis_data:

@@ -302,13 +302,18 @@
     <string name="billing_no_accounts">لا توجد حسابات فوترة.</string>
     <string name="billing_no_invoices">لا توجد فواتير.</string>
     <string name="billing_balance">الرصيد %1$s %2$s</string>
+    <string name="billing_net_balance">الرصيد المسبق بعد الحجوزات %1$s %2$s</string>
     <string name="billing_reserved">الرصيد المحجوز للمكالمات %1$s %2$s</string>
+    <string name="billing_weekly_spend">خصوم المكالمات منذ يوم الاثنين %1$s %2$s</string>
+    <string name="billing_monthly_spend">خصوم المكالمات منذ بداية الشهر %1$s %2$s</string>
     <string name="billing_daily_spend">خصوم المكالمات المسجّلة اليوم %1$s %2$s</string>
     <string name="billing_timezone">منطقة توقيت الفوترة %1$s</string>
     <string name="billing_credit_limit">حد الائتمان</string>
     <string name="billing_daily_limit">الحد اليومي للإنفاق</string>
+    <string name="billing_monthly_limit">الحد الشهري للإنفاق</string>
     <string name="billing_mismatch">الرصيد يختلف عن دفتر القيود.</string>
     <string name="billing_limits">تعديل حدود الإنفاق</string>
+    <string name="billing_reversal">عكس تسوية الرصيد</string>
     <string name="billing_adjustment">تسوية الرصيد</string>
     <string name="billing_adjustment_amount">مبلغ التسوية</string>
     <string name="billing_adjustment_reason">السبب</string>
@@ -329,6 +334,7 @@
     <string name="billing_budget_prepaid">نفد الرصيد مسبق الدفع.</string>
     <string name="billing_budget_credit">بلغ الحساب الآجل حد الائتمان.</string>
     <string name="billing_budget_daily">بلغ الحساب الحد اليومي للإنفاق.</string>
+    <string name="billing_budget_monthly">بلغ الحساب الحد الشهري للإنفاق.</string>
     <string name="billing_budget_disabled">هذا الحساب معطّل.</string>
     <string name="billing_status_unknown">الحالة غير متاحة</string>
     <string name="billing_invoice_draft">مسودة</string>
@@ -547,7 +553,8 @@
     <string name="owner_lock_required">فعّل قفل شاشة الهاتف لفتح أدوات المالك.</string>
     <string name="recording_filter_loaded">البحث في جميع المكالمات بالرقم أو بتاريخ YYYY-MM-DD (UTC)</string>
     <string name="voicemail_filter_caller">البحث باسم المتصل أو رقمه</string>
-    <string name="billing_daily_remaining">المتبقي من الحد اليومي قبل الحجوزات %1$s %2$s</string>
+    <string name="billing_daily_remaining">المتبقي من الحد اليومي بعد الحجوزات %1$s %2$s</string>
+    <string name="billing_monthly_remaining">المتبقي من الحد الشهري بعد الحجوزات %1$s %2$s</string>
     <string name="billing_recent_calls">آخر المكالمات المفوترة (حتى ٢٠)</string>
     <string name="billing_rated_call">%1$s · %2$d ثانية محسوبة · %3$s %4$s</string>
     <string name="billing_download_ok">تم حفظ الفاتورة</string>
@@ -567,4 +574,15 @@
     <string name="vm_no_dialer">تعذر فتح لوحة الاتصال للرقم %1$s.</string>
     <string name="fax_archive">أرشيف محاولات الإرسال</string>
     <string name="fax_changed">تغيرت حالة الفاكس. راجع الصادر.</string>
+    <string name="vm_folder_filter">المجلد · %1$s</string>
+    <string name="vm_every_folder">كل المجلدات</string>
+    <string name="vm_inbox">الوارد</string>
+    <string name="vm_saved">محفوظة</string>
+    <string name="vm_archived">مؤرشفة</string>
+    <string name="vm_trashed">المحذوفات</string>
+    <string name="vm_restore">استعادة للوارد</string>
+    <string name="vm_save">حفظ الرسالة</string>
+    <string name="vm_archive">أرشفة الرسالة</string>
+    <string name="vm_trash">نقل إلى المحذوفات</string>
+    <string name="vm_retention_notice">النقل يضع علامة مقروء. تسري سياسة الاحتفاظ على كل المجلدات. الحذف من المحذوفات نهائي.</string>
 </resources>

@@ -1,5 +1,9 @@
 # Current integration acceptance
 
+## Update 17
+
+[Qualification on 0717ac55](update17/closure.md) and [all original decisions](update17/open-conditions.md) cover Q 41/42, R 27/36, V 25/35 and F 26/39. Ten closures, 33 remaining and no identified regressions from 109 give 119/152. [Billing and outbound](update17/billing-outbound.md) stand separately at B 46/86 and X 8/15. [Billing batch 01](update17/batch-01-closure.md) reached 169/253. [Billing batch 02](update17/batch-02-closure.md) verified B48 and B72 for 171/253 with 82 remaining. [Billing batch 03](update17/batch-03-closure.md) verified B61 for 172/253 with 81 remaining. [Billing batch 04](update17/batch-04-closure.md) separated ledger roles. [Debian upgrade and recovery](update17/batch-04-recovery.md) verified B44 for 173/253 (68.38%) with 80 remaining. B71 awaits an authorized supplier statement.
+
 These results apply to the scoped engineering checks. See the [feature matrix](../FEATURE-PARITY.md), [module queue](INTEGRATION-BACKLOG.md) and [release gates](../ACCEPTANCE-BLOCKERS.md). Earlier results are recorded in Git.
 
 ## Update 16.5

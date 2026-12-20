@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 # shellcheck source=scripts/qa-sip-call-fixture.sh
 source scripts/qa-sip-call-fixture.sh
+source scripts/qa-live-outbound-admission.wait.sh
 if [[ -z ${QA_SIP_FS_CONTAINER:-} ]]; then
     app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e NEXVARY_CDR_SECRET app)
 fi
@@ -21,24 +22,6 @@ trap 'printf "Outbound admission failed during %s at line %s.\n" "$stage" "$LINE
 gateways setup
 fixture prepare
 fixture approved
-
-peer() {
-    local port=$1 media=$2 count=$3 scenario="$test_dir/endpoint-$1.xml"
-    local -a endpoint_command=("${client[@]}" sipp)
-    if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
-        endpoint_command=("${client[@]}" sh -c 'echo "$$" > "$1"; shift; exec "$@"' sh "$test_dir/endpoint-$port.pid" sipp)
-    fi
-    sed "s|__TONE__|$test_dir/550.ulaw|" "$4" > "$scenario"
-    "${endpoint_command[@]}" -aa -sf "$scenario" -i 127.0.0.1 -mi 127.0.0.1 -bind_local \
-        -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" -trace_msg -message_file "$test_dir/peer-$port.messages" -m "$count" -t u1 -timeout 130 -nostdin \
-        >"$test_dir/peer-$port.log" 2>&1 &
-    pids+=("$!")
-    for _ in {1..30}; do
-        [[ -z $("${client[@]}" ss -Hlun "sport = :$port") ]] || return 0
-        sleep .1
-    done
-    return 1
-}
 
 call() {
     local site=$1 number=$2 port=$3 media=$4 result=$5 domain="ci-tenant-$1.pbx.test" password=$CI_SIP_PASS_A
@@ -61,7 +44,7 @@ call() {
     "${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
         -cid_str "nexvary-admission-$run-$port@fixture.test" -key caller 1001 -key domain "$domain" -s "$number" \
         -au 1001 -ap "$password" -p "$port" -min_rtp_port "$media" -max_rtp_port "$((media + 3))" \
-        -m 1 -t u1 -timeout 90 -nostdin -trace_err -error_file "$test_dir/caller-$port.errors" >"$test_dir/caller-$port.log" 2>&1 &
+        -m 1 -t u1 -timeout 90 -nostdin -trace_msg -message_file "$test_dir/caller-$port.messages" -trace_err -error_file "$test_dir/caller-$port.errors" >"$test_dir/caller-$port.log" 2>&1 &
     call_pid=$!
     pids+=("$call_pid")
     if [[ "$result" != bridge ]]; then
@@ -103,7 +86,7 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
-peer 5610 9700 2 scripts/qa-parking-endpoint.xml
+peer 5610 9700 2 scripts/qa-live-outbound-admission.xml
 initial_peer=${pids[-1]}
 peer 5612 9704 1 scripts/qa-ring-reject-endpoint.xml
 peer 5614 9708 1 scripts/qa-parking-endpoint.xml
@@ -197,7 +180,7 @@ echo 'Provider refusal settled without a debit.'
 stage=private-call
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid
-wait_for test -f "$test_dir/answered-5686"
+await_bridge 5686 "$private_pid" "$initial_peer"
 wait_for find_caller 5686
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'CLIR bidirectional media'
@@ -205,20 +188,16 @@ verify_media "$caller" "$gateway" 'CLIR bidirectional media'
 wait "$private_pid"
 wait_for fixture completed 2 "$caller"
 stage=verify-initial-peer
-wait "$initial_peer"
+finish_gateway_peer "$initial_peer" 2
 mv "$test_dir/peer-5610.messages" "$test_dir/initial.messages"
 # Use a fresh SIPp media allocation on the same gateway for the third bridge.
 # Do not restart the switch or change the admission policy between B and G.
-peer 5610 9780 1 scripts/qa-parking-endpoint.xml
+peer 5610 9780 1 scripts/qa-live-outbound-admission.xml
 final_peer=${pids[-1]}
 stage=fresh-retry
 call a "$approved" 5680 9736 bridge
 retry_pid=$call_pid
-if ! wait_for test -f "$test_dir/answered-5680"; then
-    if [[ -f "$test_dir/denied-5680" ]]; then echo 'Reset call denied with SIP 403.'; fi
-    grep -Eo 'SIP/2.0 [0-9]{3}' "$test_dir/caller-5680.errors" | tail -1 || true
-    exit 1
-fi
+await_bridge 5680 "$retry_pid" "$final_peer"
 wait_for find_caller 5680
 verify_review "$caller"
 verify_media "$caller" "$gateway" 'Fresh call after an unanswered attempt'
@@ -228,7 +207,7 @@ wait_for fixture completed 3 "$caller"
 stage=phone-history
 phone_fixture history
 stage=wire-identity
-wait "$final_peer"
+finish_gateway_peer "$final_peer" 1
 awk '
     /^INVITE / { active=1; n++; next }
     /^[[:space:]]*$/ { active=0 }

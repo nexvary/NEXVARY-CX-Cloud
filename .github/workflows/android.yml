@@ -2,7 +2,7 @@ name: "NEXVARY CX Android — CI"
 
 on:
   push:
-    branches: ["feature/cx-update-16", "feature/cx-update-15", "feature/cx-update-14", "feature/pbx-core-production-12", "feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
+    branches: ["feature/cx-update-17", "feature/cx-update-16", "feature/cx-update-15", "feature/cx-update-14", "feature/pbx-core-production-12", "feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
     paths:
       - "android/**"
       - "app/Http/Controllers/API/MobileController.php"
@@ -121,14 +121,14 @@ jobs:
           retention-days: 7
 
       - name: Prepare unsigned Development APK for the release custodian
-        if: github.ref == 'refs/heads/feature/cx-update-16' || github.ref == 'refs/heads/feature/cx-update-15' || github.ref == 'refs/heads/feature/cx-update-14'
+        if: github.ref == 'refs/heads/feature/cx-update-17' || github.ref == 'refs/heads/feature/cx-update-16' || github.ref == 'refs/heads/feature/cx-update-15' || github.ref == 'refs/heads/feature/cx-update-14'
         run: |
           cd android/app/build/outputs/apk/release
           printf '%s\n' "$GITHUB_SHA" > SOURCE-SHA
           sha256sum app-release-unsigned.apk SOURCE-SHA > SHA256SUMS
 
       - name: Upload unsigned Development APK and source identity
-        if: github.ref == 'refs/heads/feature/cx-update-16' || github.ref == 'refs/heads/feature/cx-update-15' || github.ref == 'refs/heads/feature/cx-update-14'
+        if: github.ref == 'refs/heads/feature/cx-update-17' || github.ref == 'refs/heads/feature/cx-update-16' || github.ref == 'refs/heads/feature/cx-update-15' || github.ref == 'refs/heads/feature/cx-update-14'
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-android-${{ github.sha }}

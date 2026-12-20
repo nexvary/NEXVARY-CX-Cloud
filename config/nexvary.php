@@ -38,6 +38,7 @@ return [
         'fax_pdf_binary' => env('NEXVARY_FAX_PDF_BINARY'),
         'fax_pdf_renderer' => env('NEXVARY_FAX_PDF_RENDERER'),
         'fax_outbox_enabled' => env('NEXVARY_FAX_OUTBOX_ENABLED', false),
+        'fax_internal_retry' => env('NEXVARY_FAX_INTERNAL_RETRY', false),
         'fax_external_enabled' => env('NEXVARY_FAX_EXTERNAL_ENABLED', false),
         'fax_email_enabled' => env('NEXVARY_FAX_EMAIL_ENABLED', false),
         // Shared secret for the CDR webhook (mod_xml_cdr → POST /webhooks/freeswitch/cdr)

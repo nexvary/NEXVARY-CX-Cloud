@@ -402,6 +402,7 @@ nx_configure_postgresql() {
   nx_step "Configuring PostgreSQL database"
 
   local db_user="${NX_CLEAN_DATABASE:-nexvary_cx}"
+  [[ "$db_user" =~ ^nexvary_cx(_clean_[a-z0-9_]{1,30})?$ ]] || nx_fatal "Unexpected CX database name."
   local db_name="$db_user"
   local creds_file='/etc/nexvary/database.conf'
   local db_pass='' fresh_password='' pending
@@ -414,7 +415,7 @@ nx_configure_postgresql() {
     fi
   fi
 
-  local role_exists database_owner
+  local role_exists database_owner pending_split=false
   if ! role_exists=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
        "SELECT 1 FROM pg_roles WHERE rolname='${db_user}'") ||
      ! database_owner=$(sudo -u postgres psql --no-psqlrc -v ON_ERROR_STOP=1 -d postgres -tAc \
@@ -424,10 +425,28 @@ nx_configure_postgresql() {
   if [[ -n "${NX_CLEAN_DATABASE:-}" && ( -n "$role_exists" || -n "$database_owner" ) ]]; then
     nx_fatal "The clean installation database or role already exists."
   fi
-  if [[ -n "$database_owner" && "$database_owner" != "$db_user" ]]; then
+  if [[ -n "$database_owner" && "$database_owner" != "$db_user" && "$database_owner" != "${db_user}_owner" ]]; then
     nx_fatal "PostgreSQL database '$db_name' belongs to another role. Resolve ownership before installation."
   fi
 
+  if [[ -n "$role_exists" ]]; then
+    [[ $(sudo -u postgres psql -XwAt -d postgres -v ON_ERROR_STOP=1 -c \
+      "SELECT 1 FROM pg_roles r WHERE rolname='$db_user' AND NOT
+        (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+        AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid OR roleid=r.oid)") == 1 ]] ||
+      nx_fatal "Unexpected database role attributes or memberships."
+    if [[ "$database_owner" == "${db_user}_owner" ]]; then
+      [[ $(sudo -u postgres psql -XwAt -d postgres -c \
+        "SELECT 1 FROM pg_roles WHERE rolname='$database_owner' AND NOT rolcanlogin AND NOT rolsuper
+         AND EXISTS (SELECT FROM pg_roles WHERE rolname='${db_user}_migrate' AND NOT rolsuper)") == 1 ]] ||
+        nx_fatal "Unrecognized separated database owner."
+      if [[ $(sudo -u postgres psql -XwAt -d postgres -c \
+        "SELECT 1 FROM pg_roles WHERE rolname='$db_user' AND NOT rolcanlogin
+         AND pg_has_role('${db_user}_migrate','$database_owner','MEMBER')") == 1 ]]; then
+        pending_split=true
+      fi
+    fi
+  fi
   if [[ -n "${NX_FRESH_DIR:-}" && -z "$fresh_password" ]]; then
     [[ -z "$role_exists$database_owner" ]] ||
       nx_fatal "The intended database or role already exists. Review ownership before proceeding."
@@ -447,7 +466,7 @@ nx_configure_postgresql() {
 
   if [[ -n "$fresh_password" && -n "$role_exists" ]]; then
     local auth_db="${database_owner:+$db_name}"
-    PGPASSWORD="$fresh_password" psql -w -h 127.0.0.1 -U "$db_user" -d "${auth_db:-postgres}" -c '\q' \
+    [[ $pending_split == true ]] || PGPASSWORD="$fresh_password" psql -w -h 127.0.0.1 -U "$db_user" -d "${auth_db:-postgres}" -c '\q' \
       >/dev/null 2>&1 || nx_fatal "The existing PostgreSQL role does not match the fresh-install recovery record."
     db_pass="$fresh_password"
   fi
@@ -477,7 +496,7 @@ nx_configure_postgresql() {
     # Validate the recovered password actually authenticates before trusting it.
     # A stale or corrupt credentials file must trigger rotation, not a silent
     # write of a password that does not match what PostgreSQL holds.
-    if [[ -n "$db_pass" ]]; then
+    if [[ -n "$db_pass" && $pending_split == false ]]; then
       if ! PGPASSWORD="$db_pass" psql -h 127.0.0.1 -U "${db_user}" -d "${db_name}" -c '\q' 2>/dev/null; then
         nx_warn "Stored credentials in ${creds_file} failed authentication — rotating password"
         db_pass=''
@@ -513,6 +532,10 @@ nx_configure_postgresql() {
   chmod 640 "$creds_file"
   chown "root:${NX_APP_USER}" "$creds_file" 2>/dev/null || true
 
+  if [[ $pending_split == true ]]; then
+    nx_warn "Interrupted migration. Keep services stopped until the migration and runtime authentication checks pass."
+    return 0
+  fi
   # Final authentication proof — catches any mismatch before the caller proceeds.
   if ! PGPASSWORD="${db_pass}" psql -h 127.0.0.1 -U "${db_user}" -d "${db_name}" -c '\q' 2>/dev/null; then
     nx_fatal "PostgreSQL authentication test failed for user '${db_user}' — check /etc/nexvary/database.conf"
@@ -618,7 +641,7 @@ nx_run_migrations() {
 
   nx_spinner_start "Running migrations..."
   local exit_code=0
-  sudo -u "$NX_APP_USER" php "${NX_APP_DIR}/artisan" migrate --force --no-interaction     2>&1 | nx_log_passthrough || exit_code=$?
+  bash "${NX_APP_DIR}/installer/database/native.sh" php migrate 2>&1 | nx_log_passthrough || exit_code=$?
   nx_spinner_stop
 
   if [[ $exit_code -ne 0 ]]; then
@@ -654,5 +677,6 @@ nx_cache_app() {
   sudo -u "$NX_APP_USER" php "${NX_APP_DIR}/artisan" config:cache --no-interaction 2>&1 | nx_log_passthrough
   sudo -u "$NX_APP_USER" php "${NX_APP_DIR}/artisan" route:cache --no-interaction  2>&1 | nx_log_passthrough
   sudo -u "$NX_APP_USER" php "${NX_APP_DIR}/artisan" view:cache --no-interaction   2>&1 | nx_log_passthrough
+  bash "${NX_APP_DIR}/installer/database/native.sh" php runtime || nx_fatal "Cached database role verification failed."
   nx_ok "Application caches warmed"
 }

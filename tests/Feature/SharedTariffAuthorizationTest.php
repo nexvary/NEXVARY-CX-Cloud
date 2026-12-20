@@ -74,3 +74,63 @@ it('keeps public health available and restricts detailed PBX diagnostics to the 
     $token = $this->owner->createToken('scoped diagnostics fixture', ['pbx.diagnostics.read'])->plainTextToken;
     $this->withToken($token)->getJson('/api/pbx/status')->assertOk()->assertJsonPath('active_calls', 7);
 });
+
+it('imports exact base rates only into an empty offline table and round trips safe UTF-8', function () {
+    $table = RateTable::create(['name' => 'Synthetic', 'currency' => 'GBP', 'enabled' => false]);
+    $endpoint = route('billing.rates.import', $table);
+    $header = \App\Services\Billing\RateCsv::HEADER."\r\n";
+    $line = 'GBP,44,تجربة,0.123456,0.001000,6,30,1';
+    $upload = fn ($body) => ['csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('rates.csv', $header.$body."\r\n")];
+    $this->actingAs($this->tenantAdmin)->post($endpoint, $upload($line))->assertForbidden();
+    $this->get($endpoint)->assertForbidden();
+    $this->actingAs($this->owner);
+    foreach ([$line, 'GBP,45,=1+1,1,0,1,1,1', 'USD,45,Other,1,0,1,1,1', 'GBP,45,Other,0.0000001,0,1,1,1'] as $bad) {
+        $this->post($endpoint, $upload($line."\n".$bad))->assertSessionHasErrors('csv');
+        expect($table->rates()->count())->toBe(0);
+    }
+    $this->post($endpoint, $upload($line))->assertRedirect(route('billing.rates.show', $table));
+    $this->get($endpoint)->assertOk()->assertContent($header.$line."\r\n");
+    $this->post($endpoint, $upload($line))->assertSessionHasErrors('csv');
+    expect($table->rates()->sole()->rate_per_minute)->toBe('0.123456');
+    $this->assertDatabaseHas('audit_logs', ['action' => 'billing.rates.import', 'user_id' => $this->owner->id]);
+    $table->rates()->update(['description' => '@unsafe']);
+    $this->get($endpoint)->assertUnprocessable();
+});
+
+it('round trips UTC tariff windows separately while rejecting overlaps, unknown prefixes and live edits', function () {
+    $table = RateTable::create(['name' => 'Synthetic', 'currency' => 'GBP', 'enabled' => false]);
+    $table->rates()->create(['prefix' => '0044', 'rate_per_minute' => '0.12', 'enabled' => true]);
+    $url = route('billing.rates.import', $table).'?schedule=1';
+    $header = "currency,prefix,rate_per_minute,connection_fee,billing_increment,minimum_duration,effective_from_utc,effective_until_utc,iso_weekday,from_minute,until_minute\r\n";
+    $line = 'GBP,0044,0.123456,0.001000,6,30,2031-02-01T00:00,2031-03-01T00:00,1,540,1020';
+    $second = 'GBP,0044,0.300000,0.000000,60,60,2031-02-01T00:00,,,1020,1440';
+    $upload = fn ($body) => ['csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('versions.csv', $header.$body."\r\n")];
+    $this->actingAs($this->tenantAdmin)->post($url, $upload($line))->assertForbidden();
+    $this->get($url)->assertForbidden();
+    $this->actingAs($this->owner);
+    foreach (['GBP' => 'EUR', '0044' => '44', '1020' => '1019', '2031-02-01' => '2031-02-29', '0.300000' => '=2+2'] as $old => $new) {
+        $this->post($url, $upload($line."\n".str_replace((string) $old, $new, $second)))->assertSessionHasErrors('csv');
+        $this->assertDatabaseCount('billing_rate_versions', 0);
+    }
+    $table->update(['enabled' => true]);
+    $this->post($url, $upload($line))->assertSessionHasErrors('csv');
+    $table->update(['enabled' => false]);
+    $this->post($url, $upload($line."\n".$second))->assertRedirect();
+    $this->get($url)->assertOk()->assertContent($header.$line."\r\n".$second."\r\n");
+    $this->post($url, $upload($line))->assertSessionHasErrors('csv');
+    $this->assertDatabaseCount('billing_rate_versions', 2);
+});
+
+it('accepts exactly five thousand CSV entries and rejects overflow before importing', function () {
+    $table = RateTable::create(['name' => 'Boundary', 'currency' => 'USD', 'enabled' => false]);
+    $url = route('billing.rates.import', $table);
+    $body = \App\Services\Billing\RateCsv::HEADER."\r\n";
+    for ($n = 10000; $n < 15000; $n++) {
+        $body .= "USD,$n,Rate,0.100000,0.000000,1,1,1\r\n";
+    }
+    $upload = fn ($csv) => ['csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('base.csv', $csv)];
+    $this->actingAs($this->owner)->post($url, $upload($body.'USD,15000,Rate,0.1,0,1,1,1'))->assertSessionHasErrors('csv');
+    expect($table->rates()->count())->toBe(0);
+    $this->post($url, $upload($body))->assertRedirect();
+    $this->get($url)->assertOk()->assertContent($body);
+});

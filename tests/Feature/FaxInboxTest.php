@@ -87,6 +87,12 @@ it('stores one signed result, links only the scoped native artifact and audits d
     $artifact = "$this->faxRoot/{$this->tenant->id}/{$owned->id}/$call.tiff";
     expect(fileperms(dirname($artifact)) & 07777)->toBe(02770);
     $tiff = "II*\0".pack('V', 8).str_repeat("\0", 14);
+    $outside = "$this->faxRoot/foreign.tiff";
+    File::put($outside, $tiff);
+    link($outside, $artifact);
+    $this->get($download)->assertNotFound();
+    $this->assertDatabaseCount('audit_logs', 0);
+    unlink($artifact);
     File::put($artifact, $tiff);
     $this->get($download, ['Range' => 'bytes=0-7'])->assertStatus(206)->assertHeader('Cache-Control', 'no-store, private')
         ->assertHeader('Content-Type', 'image/tiff')->assertHeader('X-Content-Type-Options', 'nosniff');

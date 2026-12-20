@@ -45,6 +45,13 @@ for file in "$old"/*.php; do
 done
 reason=unreviewed_migration
 declare -A reviewed=(
+  [2026_12_20_000001_create_provider_reconciliations.php]=95723bea7af16f4be45abf09e36873a4ce38e19bf7694c64e39acaf9eb319351
+  [2026_12_20_000002_guard_billing_ledger.php]=469c0e2ba395a36240b80fa87335cbb56116116ac73db4e9f5006230386bed93
+  [2026_12_20_000003_record_billing_hold_history.php]=16a2fcb636ad3d417cef6b193a885cf1a96b77fda6a47be4c3712d868eeb2a80
+  [2026_12_19_000003_create_voicemail_folders.php]=d00dfff7fd456d3d9f2e192ae0dbf9c0663789085c7f822911899ae79beed2c0
+  [2026_12_19_000001_add_monthly_billing_limit.php]=61b8b9c19d54ca7c8e9a9aaf4e2b3f5abfd8310f1365b59eb15e1ffa98d7df43
+  [2026_12_19_000002_link_billing_reversals.php]=0b66fee75163cd03190b6d293f44559dd36b762d6258410ebc546079f3cf9b02
+  [2026_12_18_220000_bind_outbound_reservation_retries.php]=74cdb31cf7c3a21ab87ac94d4d2ad3d085287e07a6528fa6560920242ace385d
   [2026_12_18_050000_seal_recordings.php]=43fa56979fc0dbce9da791551c0b4156a20b5610c0f7f6af3668568a9bcab16d
   [2026_12_18_000002_media_controls.php]=d691f061adf53e4fadc87ff8201d500eba3b7044bccbb3cbc4a72a34c69ac417
   [2026_12_18_000001_contact_center.php]=737f68c295a7d1abffecb2bbd40acdb523247575a50ecceff6b37fbd0d0fc4c7
@@ -105,6 +112,7 @@ restore() {
     mv -T "$stage/previous" "$app"
   fi
   if [[ -e "$stage/revert-limits" ]]; then nx_panel_fax_switch "$stage" before; fi
+  bash "$app/installer/database/native.sh" php8.3 runtime || exit 1
   systemctl reload php8.3-fpm
   artisan up
   systemctl start nexvary-queue nexvary-scheduler.timer
@@ -131,7 +139,7 @@ mv -T "$next" "$app"
 phase=migrate
 reason=migration_failed
 # Consume all output privately. Only report a known PostgreSQL diagnostic.
-if (cd "$app" && runuser -u nexvary -- php8.3 artisan migrate --force --no-interaction --no-ansi) 2>&1 |
+if (cd "$app" && bash installer/database/native.sh php8.3 migrate) 2>&1 |
   awk '/SQLSTATE\[42P07\]/{duplicate=1} /billing_rate_versions/{billing=1}
        END {if (duplicate && billing) print "panel_conflict=billing_rate_versions_duplicate_relation"}'; then
   phase=cache
@@ -140,6 +148,7 @@ else
   false
 fi
 artisan config:cache
+bash "$app/installer/database/native.sh" php8.3 runtime
 artisan route:cache
 artisan view:cache
 phase=services

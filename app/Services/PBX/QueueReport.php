@@ -11,6 +11,14 @@ final class QueueReport
     // Only the member leg carries the caller's actual time in queue.
     public static function fields(Tenant $tenant, \SimpleXMLElement $vars, int $end): array
     {
+        // Retain the base CDR but never attribute an ambiguous leg to an agent or SLA.
+        foreach (['cc_side', 'cc_queue', 'nexvary_queue_full', 'cc_cancel_reason', 'cc_agent',
+            'cc_agent_bridged', 'cc_queue_joined_epoch', 'cc_queue_answered_epoch',
+            'cc_queue_canceled_epoch', 'cc_queue_terminated_epoch'] as $field) {
+            if (count($vars->{$field}) > 1) {
+                return [];
+            }
+        }
         $full = (string) $vars->nexvary_queue_full !== '' && (string) $vars->cc_cancel_reason === 'FULL';
         if ((!$full && (string) $vars->cc_side !== 'member')
             || !preg_match('/\Anexvary-q-([a-f0-9-]{36})@(.+)\z/', rawurldecode((string) ($full ? $vars->nexvary_queue_full : $vars->cc_queue)), $match)
@@ -60,6 +68,9 @@ final class QueueReport
     public static function requestCallback(Tenant $tenant, \SimpleXMLElement $vars, array $record): void
     {
         if (($record['queue_result'] ?? null) !== 'abandoned' || $record['phone_private']
+            || count($vars->cc_exit_key) !== 1 || count($vars->cc_cancel_reason) !== 1
+            || count($vars->caller_id_number) !== 1 || count($vars->nexvary_callback_prompt) !== 1
+            || count($vars->cc_agent_bridged) > 1 || count($vars->cc_queue) !== 1
             || $record['direction'] !== 'inbound' || (string) $vars->cc_cancel_reason !== 'EXIT_WITH_KEY'
             || (string) $vars->cc_exit_key !== '9' || (string) $vars->cc_agent_bridged === 'true'
             || !preg_match('/^\+?[0-9]{1,20}$/D', rawurldecode((string) $vars->nexvary_inbound_did))
@@ -80,7 +91,7 @@ final class QueueReport
         }
         DB::table('queue_callbacks')->insertOrIgnore([
             'id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
-            'queue_id' => $queue->id, 'destination' => $destination, 'due_at' => now()->addMinute(),
+            'queue_id' => $queue->id, 'destination' => $destination, 'due_at' => now()->addMinute()->toIso8601String(),
         ]);
     }
 

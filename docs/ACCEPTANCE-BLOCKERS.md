@@ -1,5 +1,9 @@
 # Outstanding acceptance dependencies
 
+## Update 17
+
+Keep carrier privacy, physical handset recovery, protected capture, queue continuity, mailbox isolation and fax delivery open. The release environment requires separate review before the literal Update 17 branch can be admitted. [Evidence and handoff](engineering/update17/README.md).
+
 ## Update 16.5
 
 [Current engineering floors](engineering/CURRENT-ACCEPTANCE.md#update-165) · Q 40/42, R 24/36, V 21/35, F 24/39. [Evidence](engineering/PUBLIC-QUALIFICATION-LEDGER.md#update-165). Historical rows below retain their original scope.

@@ -1,5 +1,9 @@
 # Phase 12 closure register
 
+## Update 17
+
+Use the cumulative ID register for current scope. Historical rows below predate scoped promotions. Verified floor remains 109/152. All 43 open IDs remain open. [Evidence and handoff](update17/README.md).
+
 ## Update 16.5
 
 [Current engineering floors](CURRENT-ACCEPTANCE.md#update-165) · Q 40/42, R 24/36, V 21/35, F 24/39. [Evidence](PUBLIC-QUALIFICATION-LEDGER.md#update-165). Historical rows below retain their original scope.

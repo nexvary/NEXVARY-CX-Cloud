@@ -156,7 +156,9 @@ def restore_snapshot(managed, database):
                     '--host=127.0.0.1', '--port=5432', '--username', restored, '--dbname', restored, stdin=verified, timeout=1200,
                     env={**os.environ, 'PGPASSWORD': password})
         finally:
+            # Verification-only copy. Never point PHP at the temporary restore owner.
             sql(f'ALTER ROLE {restored} NOLOGIN PASSWORD NULL;')
+            sql(f'ALTER DATABASE {restored} ALLOW_CONNECTIONS false;')
     return restored
 
 

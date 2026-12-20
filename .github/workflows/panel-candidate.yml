@@ -1,19 +1,149 @@
 name: Prebuilt CX panel candidates
 on:
   push:
-    branches: [feature/cx-update-16, feature/cx-update-15, feature/cx-update-14, feature/unified-messaging, 'feature/panel-*']
+    branches: [feature/cx-update-17, feature/cx-update-16, feature/cx-update-15, feature/cx-update-14, feature/unified-messaging, 'feature/panel-*']
     paths:
       - .github/workflows/panel-candidate.yml
       - .github/workflows/android.yml
       - android/**
       - scripts/panel/**
+      - installer/database/**
       - installer/managed-update.py
       - installer/native-panel-apply.sh
       - installer/tests/test-managed-update-recovery.py
   workflow_dispatch:
 permissions:
   contents: read
+# Rebuild the historical test-only installer from its exact Git tree. The VM
+# accepts only the independent per-suite fingerprint from this run's verifier.
+env:
+  CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
 jobs:
+  reference-frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.CANDIDATE }}
+      - name: Enforce qualified installer source and tree
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = e5805a47e805a0970624e028409c3332ecd94359
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - run: bash scripts/native/package.sh frontend "$CANDIDATE" bookworm out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-deb
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 2
+  reference-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.CANDIDATE }}
+      - name: Enforce qualified installer source and tree
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = e5805a47e805a0970624e028409c3332ecd94359
+      - name: Build pinned runtime in matching Debian
+        run: |
+          mkdir out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src "debian:$SUITE" \
+            bash scripts/native/package.sh freeswitch "$CANDIDATE" "$SUITE" /out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.suite }}
+          path: out/*.deb
+          if-no-files-found: error
+          retention-days: 2
+  reference-verify:
+    needs: [reference-frontend, reference-runtime]
+    # Each matrix leg sets only its own pin. No private keys leave this job.
+    outputs:
+      trixie: ${{ steps.sign.outputs.trixie }}
+      bookworm: ${{ steps.sign.outputs.bookworm }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.CANDIDATE }}
+      - name: Enforce qualified installer source and tree
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = e5805a47e805a0970624e028409c3332ecd94359
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-deb
+          path: packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime-${{ matrix.suite }}
+          path: packages
+      - run: bash installer/tests/test-native-packages.sh
+      - name: Rehearse detached signatures with an ephemeral test key
+        id: sign
+        run: |
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key" 2>/dev/null
+          openssl pkey -in "$key" -pubout -out test-public.pem
+          bash scripts/native/sign.sh "$key" "$CANDIDATE" "$SUITE" packages
+          source installer/lib/native-packages.sh
+          nx_verify_packages packages test-public.pem "$CANDIDATE" "$SUITE"
+          cat packages/MANIFEST
+          bash scripts/native/rehearse.sh "$SUITE"
+          bash scripts/native/delivery.sh sign . "$CANDIDATE" "$SUITE" "$key"
+          read -r pin _ < <(sha256sum test-public.pem)
+          bash scripts/native/delivery.sh verify . "$CANDIDATE" "$SUITE" "$pin"
+          echo "$SUITE=$pin" >> "$GITHUB_OUTPUT"
+          echo "test_key_sha256=$pin"
+          sha256sum rehearsal/DELIVERY
+      - name: Exercise the packaged bootstrap twice with offline transport
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "debian:$SUITE" bash -ec '
+            apt-get update
+            apt-get -y --no-install-recommends install git jq ca-certificates curl iproute2 openssl
+            bash /repo/installer/tests/test-bootstrap.sh /repo/rehearsal/*.tar.gz
+          '
+      - name: Check installability and dynamic linkage without build dependencies
+        run: |
+          docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD:/repo:ro" \
+            "debian:$SUITE" bash /repo/scripts/native/smoke.sh "$SUITE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-signed-${{ matrix.suite }}-${{ env.CANDIDATE }}
+          path: |
+            packages/*.deb
+            packages/*.sig
+            packages/MANIFEST
+            test-public.pem
+            rehearsal/*
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -69,15 +199,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   upgrade:
-    needs: build
+    needs: [build, reference-verify]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: trixie
-            pin: c4ac28a729843239332ae9211b434e222ad067ca0e0c77644a99b684f51e0058
-          - os: bookworm
-            pin: fc0cf1a571c7da6dd0f9280d368530b6f3e6a6a7cafc66f4c9af66aa76b534db
+        os: [trixie, bookworm]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -85,8 +211,7 @@ jobs:
       contents: read
     env:
       PANEL_SOURCE: 66fd30e303a682fe5d79cbc561743165aed9923e
-      CANDIDATE: de17469bf7dab753712659b4403d9498e8eb4f95
-      TEST_PUBLIC_KEY_SHA256: ${{ matrix.pin }}
+      TEST_PUBLIC_KEY_SHA256: ${{ needs.reference-verify.outputs[matrix.os] }}
       REHEARSAL_OS: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -113,10 +238,14 @@ jobs:
         working-directory: source-app
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 48987122699
           name: test-signed-${{ matrix.os }}-${{ env.CANDIDATE }}
           path: baseline/candidate
+      - name: Verify transferred baseline against this suite's independent job output
+        working-directory: baseline
+        run: |
+          [[ "$TEST_PUBLIC_KEY_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          bash scripts/native/delivery.sh verify candidate "$CANDIDATE" "$REHEARSAL_OS" "$TEST_PUBLIC_KEY_SHA256"
       - name: Rehearse the downloaded native archive on Debian ${{ matrix.os }}
         run: |
           (cd "$RUNNER_TEMP/panel/native" && sha256sum --check --strict SHA256SUMS.unsigned)

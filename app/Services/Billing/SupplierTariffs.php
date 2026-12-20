@@ -47,6 +47,17 @@ final class SupplierTariffs
         }
     }
 
+    public function fingerprint(): string
+    {
+        $rates = $this->rates;
+        ksort($rates);
+        foreach ($rates as &$prefixes) {
+            ksort($prefixes);
+        }
+
+        return hash('sha256', json_encode($rates, JSON_THROW_ON_ERROR));
+    }
+
     public function expected(?string $gateway, ?string $destination, int $seconds): ?string
     {
         if (!preg_match('/^\+?([0-9]{1,29})$/D', $destination ?? '', $digits) || $seconds < 0) {

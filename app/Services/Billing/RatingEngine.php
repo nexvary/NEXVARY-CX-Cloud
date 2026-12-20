@@ -70,6 +70,12 @@ class RatingEngine
     /** Retail estimate only. Admission still checks funding and reserves separately. */
     public function firstMinute(\App\Models\Extension $line, string $destination): ?string
     {
+        return $this->retailReview($line, $destination)['estimate'] ?? null;
+    }
+
+    /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string,holdEstimate?:string}|array{error:string}|null */
+    public function retailReview(\App\Models\Extension $line, string $destination, ?int $holdSeconds = null): ?array
+    {
         if (!$line->billing_account_id || !$line->tenant_id) {
             return null;
         }
@@ -80,7 +86,34 @@ class RatingEngine
         }
         $rate = $this->quote($account, $destination, 60);
 
-        return $rate === null ? null : $rate['amount'].' '.$account->currency;
+        if ($rate === null) {
+            return null;
+        }
+
+        $hold = [];
+        if ($holdSeconds !== null) {
+            if ($holdSeconds < 1) {
+                return ['error' => 'tariff_unavailable'];
+            }
+            $amount = $this->price($rate, $holdSeconds)['amount'];
+            if (!app(BillingBudget::class)->funded($account, $amount)) {
+                return ['error' => 'spending_unavailable'];
+            }
+            $hold['holdEstimate'] = $amount.' '.$account->currency;
+        }
+
+        // A different account or tariff can yield the same first-minute total.
+        // Bind repeat reviews without sending account or rate identifiers to the handset.
+        $terms = [$holdSeconds, $line->tenant_id, $line->id, $account->id, $account->currency, $destination,
+            $rate['id'], $rate['rate_version_id'] ?? null, $rate['rate_per_minute'], $rate['connection_fee'],
+            $rate['minimum_duration'], $rate['billing_increment']];
+
+        return $hold + [
+            'estimate' => $rate['amount'].' '.$account->currency,
+            'minimumSeconds' => (int) $rate['minimum_duration'],
+            'incrementSeconds' => (int) $rate['billing_increment'],
+            'tariffReview' => hash_hmac('sha256', json_encode($terms, JSON_THROW_ON_ERROR), app('encrypter')->getKey()),
+        ];
     }
 
     public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null): ?array
@@ -197,6 +230,25 @@ class RatingEngine
         if (!$rate) {
             return null;
         }
+        return $this->effectiveTerms($rate, $table->currency, $at);
+    }
+
+    /** Compare one prefix at one instant, without publishing a version. */
+    public function previewChange(object $rate, string $currency, CarbonImmutable $at, array $terms): array
+    {
+        $before = $this->effectiveTerms($rate, $currency, $at->utc());
+        $rows = [];
+        foreach ([0, 1, 29, 30, 31, 35, 36, 59, 60, 61, 119, 120, 121] as $seconds) {
+            $old = $this->price($before, $seconds)['amount'];
+            $new = $this->price($terms, $seconds)['amount'];
+            $rows[] = [$seconds, $old, $new, bcsub($new, $old, 6)];
+        }
+
+        return $rows;
+    }
+
+    private function effectiveTerms(object $rate, string $currency, CarbonImmutable $at): array
+    {
         // Versions override only the winning prefix. Unreserved delayed CDRs use the call start.
         $minute = $at->hour * 60 + $at->minute;
         $version = DB::table('billing_rate_versions')->where('rate_id', $rate->id)
@@ -208,7 +260,7 @@ class RatingEngine
         if (!$version) {
             return (array) $rate;
         }
-        if ($version->currency !== $table->currency) {
+        if ($version->currency !== $currency) {
             throw new RuntimeException('The scheduled tariff has a different currency.');
         }
 
@@ -283,16 +335,6 @@ class RatingEngine
 
     public function checkSpendingLimit(BillingAccount $account, string $estimatedCost): bool
     {
-        if (!$account->daily_limit) {
-            return true;
-        }
-
-        $todaySpend = DB::table('call_charges')
-            ->where('billing_account_id', $account->id)
-            ->whereDate('rated_at', today())
-            ->sum(DB::raw('CAST(amount AS DECIMAL(20,6))'));
-
-        $projected = bcadd((string) $todaySpend, $estimatedCost, 6);
-        return bccomp($projected, $account->daily_limit, 6) <= 0;
+        return app(BillingBudget::class)->funded($account, $estimatedCost);
     }
 }
