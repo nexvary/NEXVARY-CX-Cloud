@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
+import ProfitReport, { type ProfitProps } from './ProfitReport';
 
 interface UsageRow {
     account_id: string | null;
@@ -13,14 +14,15 @@ interface UsageRow {
     amount: string;
 }
 
-interface Props {
+interface Props extends Partial<ProfitProps> {
+    canViewCosts?: boolean;
     period: { from: string; to: string; group: 'destination' | 'extension' | 'gateway' | 'direction' };
     summary?: { currency: string; minutes: string; amount: string; previous: string }[];
     previous?: string[];
     usage: { data: UsageRow[]; prev_page_url: string | null; next_page_url: string | null } | null;
 }
 
-export default function BillingReports({ period, usage, summary = [], previous = [] }: Props) {
+export default function BillingReports({ period, usage, summary = [], previous = [], canViewCosts, accounts, profit }: Props) {
     const { t, i18n } = useTranslation();
     const ar = i18n.language.startsWith('ar');
     const groups = {
@@ -28,16 +30,23 @@ export default function BillingReports({ period, usage, summary = [], previous =
         gateway: ar ? 'البوابة' : 'Gateway', direction: ar ? 'الاتجاه' : 'Direction',
     };
     const { data, setData, get, errors, processing } = useForm(period);
-    const title = t('usage_report.title');
+    const title = t(accounts ? 'profit_report.title' : 'usage_report.title');
 
     return (
         <AppLayout title={title}>
             <Head title={title} />
             <div className="nx-page-header">
                 <h1 className="nx-page-title">{title}</h1>
+                {canViewCosts && (
+                    <Link className="nx-btn nx-btn-secondary" href={`/billing/reports?from=${period.from}&to=${period.to}${accounts ? '' : '&view=profit'}`}>
+                        {t(accounts ? 'profit_report.sales' : 'profit_report.title')}
+                    </Link>
+                )}
             </div>
             <div className="space-y-4 p-4 sm:p-6">
-                {usage === null ? (
+                {canViewCosts && accounts ? (
+                    <ProfitReport period={period} accounts={accounts} profit={profit ?? null} />
+                ) : usage === null ? (
                     <p className="nx-card p-4">{t('usage_report.select_tenant')}</p>
                 ) : (
                     <>

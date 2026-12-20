@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
+use App\Models\BillingAccount;
+use App\Services\Billing\ProfitReport;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +14,7 @@ use Inertia\Response;
 
 class UsageReportController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request): Response|JsonResponse
     {
         $dates = validator([
             'from' => $request->query('from', now()->startOfMonth()->toDateString()),
@@ -28,6 +31,25 @@ class UsageReportController extends Controller
         $summary = [];
         $user = $request->user();
         $tenantId = $user->tenant_id ?? ($user->hasRole('superadmin') ? $request->session()->get('admin_selected_tenant_id') : null);
+
+        $canViewCosts = $tenantId && $user->can('billing.view-costs');
+        if ($request->query('view') === 'profit') {
+            abort_unless($canViewCosts, 403);
+            $filters = $request->validate(['account_id' => ['sometimes', 'uuid'], 'page' => ['sometimes', 'integer', 'min:1', 'max:1000000']]);
+            $accounts = BillingAccount::forTenant($tenantId)->orderBy('currency')->orderBy('name')->orderBy('id')
+                ->get(['id', 'tenant_id', 'name', 'currency']);
+            $account = isset($filters['account_id']) ? $accounts->find($filters['account_id']) : $accounts->first();
+            abort_if(isset($filters['account_id']) && !$account, 404);
+            $profit = $account ? app(ProfitReport::class)->period($account, $dates['from'], $dates['to'], (int) ($filters['page'] ?? 1)) : null;
+            if ($request->expectsJson() && !$request->header('X-Inertia')) {
+                return response()->json($profit);
+            }
+
+            return Inertia::render('Billing/Reports', [
+                'period' => $dates + ['group' => $group], 'usage' => null, 'canViewCosts' => true,
+                'profit' => $profit, 'accounts' => $accounts,
+            ]);
+        }
 
         $usage = null;
         if ($tenantId) {
@@ -100,7 +122,7 @@ class UsageReportController extends Controller
             'period' => $dates + ['group' => $group],
             'summary' => $summary,
             'previous' => [$previous->toDateString(), $start->copy()->subDay()->toDateString()],
-            'usage' => $usage,
+            'usage' => $usage, 'canViewCosts' => $canViewCosts,
         ]);
     }
 }
