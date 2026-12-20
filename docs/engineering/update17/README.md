@@ -2,7 +2,7 @@
 
 ## Billing deployment evidence
 
-[Batch 04](batch-04-closure.md) tested `07acd2ffa071da4fcb2a281cf3d05097d1f82bee`. B44 remains partial. The [register](acceptance.jsonl) has 172/253 verified and 81 open across core 119/152, billing 45/86 and outbound 8/15. B71 still requires an independent authorized supplier statement.
+[Batch 04](batch-04-closure.md) and [recovery checks](batch-04-recovery.md) verified B44 on `d15f237d88eaf6332b5186c8f378bac46f2dd8bb`. The [register](acceptance.jsonl) has 173/253 verified and 80 open across core 119/152, billing 46/86 and outbound 8/15. B71 still requires an independent authorized supplier statement.
 
 ## Package qualification on 0717ac55
 

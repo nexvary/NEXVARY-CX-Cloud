@@ -9,7 +9,7 @@ The [application and package source](https://github.com/nexvary/NEXVARY-CX-Cloud
 | V | 21 | 25/35 | 10 |
 | F | 24 | 26/39 | 13 |
 | Original core | 109 | 119/152 | 33 |
-| Billing | 24 | 45/86 | 41 |
+| Billing | 24 | 46/86 | 40 |
 | Outbound | 6 | 8/15 | 7 |
 
 [Billing batch 01](batch-01-closure.md) verified B18, B67 and B68 on `5e55d248362d163f949fa4aaee64b4c999d419a6`. That checkpoint had 169/253 verified and 84 open.
@@ -18,7 +18,7 @@ The [application and package source](https://github.com/nexvary/NEXVARY-CX-Cloud
 
 [Billing batch 03](batch-03-closure.md) verified B61 on `48058a393ce10725cd2eede898120c88e9962002`. At that checkpoint the installation role could disable the guard.
 
-[Billing batch 04](batch-04-closure.md) separated ledger ownership on `07acd2ffa071da4fcb2a281cf3d05097d1f82bee`. B44 remains partial pending complete platform coverage and recovery. Both VM jobs stopped at the missing baseline downloads. Overall 172/253 verified and 81 open.
+[Billing batch 04](batch-04-closure.md) separated ledger ownership on `07acd2ffa071da4fcb2a281cf3d05097d1f82bee`. [Debian 12 and 13 upgrade and recovery](batch-04-recovery.md) verified B44. Overall 173/253 verified (68.38%) and 80 open.
 
 Ten of the original 43 closed. No regression identified in the 109 historical results. This preserves the scope of historical checks. The [253 records](acceptance.jsonl), [43 decisions](open-conditions.md) and [101 separate billing and outbound decisions](billing-outbound.md) retain the original criteria. Rerun both test_acceptance.py and test_cycles.py after edits. Both passed. [Reproduction procedures](https://github.com/nexvary/NEXVARY-CX-Cloud/blob/78ab868ef464e669a07742419cb84b7ba1cc9c51/docs/engineering/update17/lab/witnesses.md) include the supplemental fixtures. All calls use synthetic peers.
 

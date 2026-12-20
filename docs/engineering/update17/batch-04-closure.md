@@ -1,5 +1,9 @@
 # Update 17 · Billing batch 04 · Ledger ownership
 
+**Final decision** · [B44 VERIFIED after Debian 12 and 13 upgrade and recovery](batch-04-recovery.md). 173/253 verified, 80 open. The following first checkpoint preserves its original result and missing inputs.
+
+## First checkpoint
+
 **B44 — سجل محاسبي غير قابل للتعديل المباشر. PARTIAL → PARTIAL.**
 [Source 07acd2ffa071da4fcb2a281cf3d05097d1f82bee](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/07acd2ffa071da4fcb2a281cf3d05097d1f82bee) follows [batch 03 evidence](https://github.com/nexvary/NEXVARY-CX-Cloud/commit/9d52a4724998900cf1e563c9371c1332f5844f74). The [applied guard](../../../database/migrations/2026_12_20_000002_guard_billing_ledger.php) is unchanged. The [draft](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/14) records the separate evidence revision and terminal Actions results.
 
