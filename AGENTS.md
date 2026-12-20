@@ -2,6 +2,8 @@
 
 ## Update 17
 
+[Billing batch 04](docs/engineering/update17/batch-04-closure.md) tested `07acd2ffa071da4fcb2a281cf3d05097d1f82bee`. B44 remains partial at 172/253. Preserve role separation during recovery. The two pinned Debian rehearsal packages from 48987122699 are missing. Keep the original checks and require full native and managed service proof.
+
 Continue draft PR 14 from its remote head. Read the [acceptance decisions and receipts](docs/engineering/update17/closure.md) first. Keep source 0717ac55 distinct from subsequent evidence commits. Preserve the original 253 rows. Run optional Android integration only for deliberate same-repository laboratory changes and remove the opt-in before evidence-only pushes. Pin each build and test to its source. Use both test_acceptance.py and test_cycles.py in docs/engineering/update17. Keep the original 43 separate from regressions and B/X. Preserve previous recording keys, monthly limits and reversal links during recovery. Never use a laboratory sequence as proof of recipient display.
 
 Run `bash scripts/qa-live-outbound-admission.test.sh` before the isolated admission fixture. Keep SIP traces private. Only method names and status codes belong in CI.

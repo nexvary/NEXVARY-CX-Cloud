@@ -1,6 +1,10 @@
 # Update 17 engineering handoff
 
-## Current qualification on 0717ac55
+## Billing deployment evidence
+
+[Batch 04](batch-04-closure.md) tested `07acd2ffa071da4fcb2a281cf3d05097d1f82bee`. B44 remains partial. The [register](acceptance.jsonl) has 172/253 verified and 81 open across core 119/152, billing 45/86 and outbound 8/15. B71 still requires an independent authorized supplier statement.
+
+## Package qualification on 0717ac55
 
 [Results, decisions and unsigned artifacts](closure.md) supersede the counts below. Q/R/V/F total 119/152 with 10 of the original 43 closed, 33 remaining and no identified historical regression. B 39/86 and X 8/15 are separate. The selected Android 15 suite passed 35/35. All nine additional connected methods passed separately. Recipient display, physical devices and signed upgrade remain unverified.
 
