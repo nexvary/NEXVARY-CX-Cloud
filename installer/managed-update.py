@@ -98,6 +98,9 @@ def tree_hashes(path):
 
 # Only reviewed, backward-readable additions. Keep the schema on code rollback.
 ADDITIONS = {
+    Path('2026_12_20_000001_create_provider_reconciliations.php'): '95723bea7af16f4be45abf09e36873a4ce38e19bf7694c64e39acaf9eb319351',
+    Path('2026_12_20_000002_guard_billing_ledger.php'): '469c0e2ba395a36240b80fa87335cbb56116116ac73db4e9f5006230386bed93',
+    Path('2026_12_20_000003_record_billing_hold_history.php'): '16a2fcb636ad3d417cef6b193a885cf1a96b77fda6a47be4c3712d868eeb2a80',
     Path('2026_12_19_000003_create_voicemail_folders.php'): 'd00dfff7fd456d3d9f2e192ae0dbf9c0663789085c7f822911899ae79beed2c0',
     Path('2026_12_19_000001_add_monthly_billing_limit.php'): '61b8b9c19d54ca7c8e9a9aaf4e2b3f5abfd8310f1365b59eb15e1ffa98d7df43',
     Path('2026_12_19_000002_link_billing_reversals.php'): '0b66fee75163cd03190b6d293f44559dd36b762d6258410ebc546079f3cf9b02',
@@ -327,6 +330,7 @@ def recover(archive):
     else:
         require(layout == (original, target, None), 'The interrupted switch layout requires manual review.')
 
+    run('bash', str(APP / 'installer/database/native.sh'), 'php' + record['php'], 'runtime', archive=archive)
     run('systemctl', 'start', UNIT, archive=archive)
     verify(record['domain'], record['php'], archive)
     finish_switch(archive)
@@ -355,14 +359,15 @@ def switch(candidate, previous, domain, php, archive, database=None, additions=(
         label = 'application activation'
         move_tree(APP, previous)
         move_tree(candidate, APP)
-        if additions:
+        if database:
             label = 'reviewed database additions'
-            run('runuser', '-u', USER, '--', f'php{php}', str(APP / 'artisan'),
-                'migrate', '--force', '--no-interaction',
+            run('bash', str(APP / 'installer/database/native.sh'), f'php{php}',
+                'migrate' if additions else 'status',
                 *('--path=database/migrations/' + str(name) for name in additions),
                 timeout=300, archive=archive)
             migrate_status(php, archive)
             label = 'application activation'
+        run('bash', str(APP / 'installer/database/native.sh'), f'php{php}', 'runtime', archive=archive)
         run('systemctl', 'start', UNIT, archive=archive)
         verify(domain, php, archive)
     except BaseException:

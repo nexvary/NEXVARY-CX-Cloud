@@ -436,7 +436,6 @@ def install(result):
         execute(*on_app, npm, '--prefix', str(APP), 'ci', '--no-audit', '--no-fund', timeout=900)
         execute(*on_app, npm, '--prefix', str(APP), 'run', 'build', timeout=600)
         require((APP / 'public/build/manifest.json').is_file(), 'Frontend build missing.')
-        execute(*on_app, f'php{php}', str(APP / 'artisan'), 'migrate', '--force', '--no-interaction', timeout=300)
         # Root-owned release code; restrict write access to Laravel's runtime directories.
         execute('chown', '-R', f'root:{USER}', str(APP))
         execute('chmod', '-R', 'g+rX,g-w,o-rwx', str(APP))
@@ -445,6 +444,7 @@ def install(result):
         execute('chmod', '-R', 'o+rX', str(APP / 'public'))
         for name in ('storage', 'bootstrap/cache'):
             execute('chown', '-R', f'{USER}:{USER}', str(APP / name))
+        execute('bash', str(APP / 'installer/database/native.sh'), f'php{php}', 'migrate', timeout=300)
         fpm_config = APP / 'cx-fpm.conf'
         write_private(fpm_config, f'''[global]
 daemonize = no

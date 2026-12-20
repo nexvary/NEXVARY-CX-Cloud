@@ -37,8 +37,6 @@ mkdir -p "${APP_DIR}/storage/framework/cache/data" \
 if [[ ! -f "${APP_DIR}/storage/.nexvary-initialized" ]]; then
   printf '[APP] First-run initialization...\n'
 
-  php "${APP_DIR}/artisan" migrate --force --no-interaction
-  printf '[APP] Migrations complete\n'
 
   php "${APP_DIR}/artisan" config:cache
   php "${APP_DIR}/artisan" route:cache
@@ -47,9 +45,10 @@ if [[ ! -f "${APP_DIR}/storage/.nexvary-initialized" ]]; then
 
   touch "${APP_DIR}/storage/.nexvary-initialized"
 else
-  php "${APP_DIR}/artisan" migrate --force --no-interaction
   php "${APP_DIR}/artisan" config:cache
 fi
+
+php installer/database/session.php runtime
 
 # ── Create storage symlink before publishing assets ───────────────────────────
 # This creates public/storage -> ../storage/app/public so nginx can follow

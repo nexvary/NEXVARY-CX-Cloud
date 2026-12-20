@@ -24,8 +24,12 @@ systemctl() {
     *) exit 65 ;;
   esac
 }
-runuser() {
-  local -a expected=(-u nexvary -- php8.3 artisan migrate --force --no-interaction --no-ansi)
+bash() {
+  if [[ $1 == "$app/installer/database/native.sh" && $2 == php8.3 && $3 == runtime ]]; then
+    [[ $fault != unsafe ]] || return 1
+    return 0
+  fi
+  local -a expected=(installer/database/native.sh php8.3 migrate)
   [[ $PWD == "$app" && $phase == migrate && $(<revision) == new ]] || return 64
   [[ $# == ${#expected[@]} ]] || return 64
   local arg
@@ -121,6 +125,11 @@ class NativeSwitch(unittest.TestCase):
         self.assertEqual(self.run_switch('migration'), 1)
         self.assertEqual((self.root / 'migration-result').read_text().strip(), 'failed')
         self.assert_live('old')
+
+    def test_failed_role_check_keeps_maintenance_and_recovery_marker(self):
+        self.assertEqual(self.run_switch('unsafe'), 1)
+        self.assertTrue((self.root / 'pending').exists())
+        self.assertTrue((self.storage / 'down').exists())
 
     def test_success(self):
         self.assertEqual(self.run_switch('none'), 0)

@@ -165,11 +165,12 @@ class ManagedUpdateRecovery(unittest.TestCase):
                            'test_database', sorted(updater.ADDITIONS))
         dump.assert_called_once_with('test_database', self.archive)
         self.assert_recovered()
-        self.assertEqual([cmd[0] for cmd in commands], ['systemctl', 'runuser', 'systemctl', 'systemctl'])
+        self.assertEqual([cmd[0] for cmd in commands], ['systemctl', 'bash', 'systemctl', 'bash', 'systemctl'])
         self.assertEqual(commands[0], ('systemctl', 'stop', updater.UNIT))
         self.assertEqual(commands[2], commands[0])
         self.assertEqual(commands[-1], ('systemctl', 'start', updater.UNIT))
-        self.assertEqual(commands[1][1:4], ('-u', updater.USER, '--'))
+        self.assertEqual(commands[1][1:4], (str(self.app / 'installer/database/native.sh'), 'php8.3', 'migrate'))
+        self.assertEqual(commands[3][-1], 'runtime')
         self.assertEqual(sum(arg.startswith('--path=') for arg in commands[1]), len(updater.ADDITIONS))
 
     def test_regular_activation_failure_recovers_before_raising(self):
