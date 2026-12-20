@@ -19,6 +19,7 @@ if [[ -n ${PANEL_SOURCE:-} ]]; then
   if [[ $GITHUB_REF_NAME == feature/cx-update-17 ]]; then
     export PANEL_SOURCE=dcb5968a79625ed8f7bdc2311749291ad8997fb6
     sequence=23
+    cp scripts/panel/ledger-services.sh "$PANEL/"
     bash scripts/panel/source-14.sh
     cp scripts/panel/{media,phone,restore}.py "$PANEL/"
     cp "$RUNNER_TEMP/panel/native/release.manifest" "$PANEL/unsigned.manifest"
@@ -115,6 +116,7 @@ nexvary --verify >/dev/null
 if [[ -f /root/lab/panel/media.py ]]; then python3 /root/lab/panel/media.py; fi
 if [[ -f /root/lab/panel/phone.py ]]; then python3 /root/lab/panel/phone.py; fi
 if [[ -f /root/lab/panel/restore.py ]]; then python3 /root/lab/panel/restore.py; fi
+if [[ -f /root/lab/panel/ledger-services.sh ]]; then bash /root/lab/panel/ledger-services.sh; fi
 # G43-G47 deferred by owner. Keep capacity.py outside the upgrade rehearsal.
 HEALTH
 echo "PASS verified upgraded application after reboot"
