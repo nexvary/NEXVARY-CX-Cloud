@@ -48,10 +48,15 @@ if ($stage === 'cleanup') {
     }
     $extension->forceFill(['billing_account_id' => null])->saveOrFail();
     DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)->delete();
-    DB::table('billing_ledger_entries')->where('billing_account_id', $account->id)->delete();
-    DB::table('call_records')->where('billing_account_id', $account->id)->delete();
-    $account->delete();
-    $table?->delete();
+    // Retain posted history in the disposable stack until teardown.
+    if ($account->ledgerEntries()->exists()) {
+        $account->update(['enabled' => false]);
+        $table?->update(['enabled' => false]);
+    } else {
+        DB::table('call_records')->where('billing_account_id', $account->id)->delete();
+        $account->delete();
+        $table?->delete();
+    }
     DB::transaction(function () use ($tenant, $domain, $routes): void {
         $routes->lock($domain);
         $settings = $tenant->settings ?? [];

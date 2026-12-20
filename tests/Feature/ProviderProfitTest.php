@@ -203,7 +203,9 @@ it('keeps provider exceptions distinct and never publishes invalid input', funct
             $result->assertJsonPath('totals', null);
         }
     }
-    DB::table('billing_ledger_entries')->where('call_uuid', $call)->update(['amount' => '-9.000000']);
+    // A transaction-local copy simulates a corrupt historical import. The real ledger stays protected.
+    DB::statement('CREATE TEMP TABLE billing_ledger_entries ON COMMIT DROP AS SELECT * FROM public.billing_ledger_entries');
+    DB::table('pg_temp.billing_ledger_entries')->where('call_uuid', $call)->update(['amount' => '-9.000000']);
     profitFiles($this, [$row], $rates);
     $this->artisan($this->command, $params)->assertFailed();
     $this->getJson($this->url)->assertJsonPath('reasons.unlinked', 1)->assertJsonPath('totals', null);

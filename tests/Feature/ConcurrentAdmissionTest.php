@@ -4,7 +4,7 @@ use App\Models\BillingAccount;
 use App\Models\Extension;
 use App\Models\RateTable;
 use App\Models\Tenant;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Tests\RebuildTestDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
@@ -15,7 +15,7 @@ $isolated = getenv('GITHUB_ACTIONS') === 'true' && getenv('DB_HOST') === '127.0.
     && getenv('DB_DATABASE') === 'nexvary_cx_test' && getenv('DB_CONNECTION') === 'pgsql'
     && !getenv('DB_URL') && !getenv('DATABASE_URL');
 if ($isolated) {
-    uses(Tests\TestCase::class, DatabaseTruncation::class);
+    uses(Tests\TestCase::class, RebuildTestDatabase::class);
     afterEach(function () {
         // Workers commit outside the parent transaction. Do not leak the sole
         // tenant into subsequent tests that rely on an empty installation.

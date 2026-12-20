@@ -84,18 +84,62 @@ class BillingLedger
 
     public function reconcile(BillingAccount $account): array
     {
-        $totals = $account->ledgerEntries()->where('tenant_id', $account->tenant_id)
-            ->selectRaw('COUNT(*) AS entry_count, CAST(COALESCE(SUM(amount), 0) AS VARCHAR) AS ledger_total')
-            ->selectRaw('SUM(CASE WHEN currency <> ? THEN 1 ELSE 0 END) AS currency_mismatches', [$account->currency])
-            ->first();
-        $balance = $account->balance ?? '0.000000';
-        $total = bcadd((string) $totals->ledger_total, '0', 6);
-        $status = (int) $totals->entry_count === 0 ? 'uninitialized' : 'balanced';
-        if ($status === 'balanced' && ((int) $totals->currency_mismatches !== 0 || bccomp($balance, $total, 6) !== 0)) {
-            $status = 'mismatch';
+        // The audit checks all rows for the account, including misattributed tenants.
+        // Admission and rating still use the indexed tail under the account lock.
+        $entries = DB::table('billing_ledger_entries as e')
+            ->leftJoin('billing_ledger_entries as original', 'original.id', '=', 'e.reverses_id')
+            ->leftJoin('call_charges as charge', 'charge.id', '=', 'e.call_charge_id')
+            ->leftJoin('call_records as c', 'c.id', '=', 'charge.call_record_id')
+            ->where('e.billing_account_id', $account->id)->orderBy('e.sequence')
+            ->select(['e.*', 'original.kind as original_kind', 'original.sequence as original_sequence',
+                'original.operation_id as original_operation', 'original.amount as original_amount',
+                'original.billing_account_id as original_account', 'original.tenant_id as original_tenant',
+                'original.currency as original_currency', 'charge.amount as charged', 'charge.currency as charge_currency',
+                'charge.billing_account_id as charged_account', 'c.uuid as record_uuid', 'c.tenant_id as record_tenant',
+                'c.billing_account_id as record_account']);
+        $total = '0.000000';
+        $sequence = 0;
+        $opening = null;
+        $valid = true;
+        foreach ($entries->cursor() as $entry) {
+            $sequence++;
+            $total = bcadd($total, $entry->amount, 6);
+            if ($sequence === 1 && $entry->kind === 'opening') {
+                $opening = $entry->created_at;
+            }
+            $valid = $valid && $entry->tenant_id === $account->tenant_id && $entry->currency === $account->currency
+                && $entry->sequence === $sequence && ($sequence === 1) === ($entry->kind === 'opening')
+                && bccomp($total, $entry->balance_after, 6) === 0
+                && ($entry->kind === 'reversal') === ($entry->reverses_id !== null)
+                && ($entry->kind === 'call_debit') === ($entry->call_charge_id !== null)
+                && ($entry->kind === 'call_debit') === ($entry->call_uuid !== null)
+                && match ($entry->kind) {
+                    'opening' => true,
+                    'adjustment' => $entry->operation_id !== null && bccomp($entry->amount, '0', 6) !== 0,
+                    // The unique reverses_id constraint also prevents a second reversal.
+                    'reversal' => $entry->original_kind === 'adjustment' && $entry->original_operation !== null
+                        && $entry->operation_id !== null && $entry->original_sequence < $sequence
+                        && $entry->original_account === $account->id && $entry->original_tenant === $account->tenant_id
+                        && $entry->original_currency === $account->currency
+                        && bccomp(bcadd($entry->amount, $entry->original_amount, 6), '0', 6) === 0,
+                    'call_debit' => $entry->charged_account === $account->id && $entry->record_account === $account->id
+                        && $entry->record_tenant === $account->tenant_id && $entry->charge_currency === $account->currency
+                        && $entry->record_uuid === $entry->call_uuid && bccomp($entry->amount, '0', 6) <= 0
+                        && bccomp(bcadd($entry->amount, $entry->charged, 6), '0', 6) === 0,
+                    default => false,
+                };
         }
-        $legacy = $account->charges()->whereNotExists(fn ($query) => $query->selectRaw('1')
-            ->from('billing_ledger_entries')->whereColumn('billing_ledger_entries.call_charge_id', 'call_charges.id'))->count();
+
+        $unlinked = $account->charges()->whereNotExists(fn ($query) => $query->selectRaw('1')
+            ->from('billing_ledger_entries as e')->whereColumn('e.call_charge_id', 'call_charges.id')
+            ->whereColumn('e.billing_account_id', 'call_charges.billing_account_id'));
+        $legacy = $opening === null ? $unlinked->count() : (clone $unlinked)->where('rated_at', '<', $opening)->count();
+        $status = match (true) {
+            !$sequence => 'uninitialized',
+            !$valid || bccomp($account->balance ?? '0', $total, 6) !== 0 => 'mismatch',
+            $unlinked->where('rated_at', '>=', $opening)->exists() => 'mismatch',
+            default => 'balanced',
+        };
 
         return ['status' => $status, 'ledger_total' => $total, 'legacy_charges' => $legacy];
     }
