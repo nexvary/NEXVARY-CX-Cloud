@@ -1,0 +1,149 @@
+name: Sign qualified Development release
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full source SHA of both qualified candidates
+        required: true
+        type: string
+      native_run:
+        description: Successful Prebuilt CX panel candidates run ID
+        required: true
+        type: string
+      android_run:
+        description: Successful Android CI run ID
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: nexvary-development-signing
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.repository == 'nexvary/NEXVARY-CX-Cloud' && github.ref == 'refs/heads/feature/cx-update-14'
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    permissions:
+      actions: read
+      contents: read
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      NATIVE_RUN: ${{ inputs.native_run }}
+      ANDROID_RUN: ${{ inputs.android_run }}
+      PUBLISHER_SHA256: f03837c79e85d8383ed9b4b821093a875fbee645ca2df09c33375aaa51073299
+      ANDROID_CERT_SHA256: 151e03ebaad859097e0eb275f0a6956bb03fd2972a23f2edd0cfde7291e8c5dd
+      PREDECESSOR_REVISION: 3aa0c3243065dc3bb1b3de0006a19a984ec7e3a7
+
+    steps:
+      - name: Acquire successful exact-source builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ENABLE_SIGNING: ${{ vars.RELEASE_SIGNING_ENABLED }}
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/nexvary-qualified-release"
+          printf 'WORK=%s\n' "$WORK" >> "$GITHUB_ENV"
+          test "$ENABLE_SIGNING" = true
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$NATIVE_RUN" =~ ^[1-9][0-9]{0,19}$ && "$ANDROID_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
+          verify_run() {
+            local run="$1" workflow="$2" workflow_id
+            workflow_id=$(gh api "repos/$GH_REPO/actions/workflows/$workflow" --jq .id)
+            gh api "repos/$GH_REPO/actions/runs/$run" |
+              jq -e --arg sha "$SOURCE_SHA" --arg repo "$GH_REPO" --argjson workflow "$workflow_id" '
+                .head_sha == $sha and .head_branch == "feature/cx-update-14" and
+                .head_repository.full_name == $repo and .workflow_id == $workflow and
+                .status == "completed" and .conclusion == "success" and
+                (.event == "workflow_dispatch" or .event == "push")
+              ' >/dev/null
+          }
+          verify_run "$NATIVE_RUN" panel-candidate.yml
+          verify_run "$ANDROID_RUN" android.yml
+          gh api --method GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
+            -f head_sha="$SOURCE_SHA" -f branch=feature/cx-update-14 -f status=success \
+            --jq '.total_count' | awk '$1 > 0 { found = 1 } END { exit !found }'
+          install -d -m 0700 "$WORK/native-build" "$WORK/android-build" "$WORK/signed"
+          gh run download "$NATIVE_RUN" --name "unsigned-panel-$SOURCE_SHA" --dir "$WORK/native-build"
+          gh run download "$ANDROID_RUN" --name "unsigned-android-$SOURCE_SHA" --dir "$WORK/android-build"
+
+      - name: Check release identities and forward counters
+        run: |
+          set -euo pipefail
+          native="$WORK/native-build/native"
+          android="$WORK/android-build"
+          printf '%s\n' "$SOURCE_SHA" | cmp - "$native/native-app-v1"
+          printf '%s\n' "$SOURCE_SHA" | cmp - "$android/SOURCE-SHA"
+          tar -xOzf "$native/release.tar.gz" nexvary-panel/app/.nexvary-version | cmp - "$native/native-app-v1"
+          digest=$(sha256sum "$native/release.tar.gz" | cut -d' ' -f1)
+          mapfile -t manifest < "$native/release.manifest"
+          [[ ${#manifest[@]} == 6 && ${manifest[2]} =~ ^sequence=([1-9][0-9]{0,8})$ ]]
+          sequence=${BASH_REMATCH[1]}
+          (( sequence == 15 ))
+          printf 'schema=nexvary-update-v1\npublisher_key_sha256=%s\nsequence=%s\nfrom_revision=%s\ntarget_revision=%s\narchive_sha256=%s\n' \
+            "$PUBLISHER_SHA256" "$sequence" "$PREDECESSOR_REVISION" "$SOURCE_SHA" "$digest" |
+            cmp - "$native/release.manifest"
+          (
+            cd "$android"
+            sha256sum --check --strict SHA256SUMS
+          )
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          version_code=$("$build_tools/aapt" dump badging "$android/app-release-unsigned.apk" |
+            sed -n "s/^package: name='com\.nexvary\.cx\.internal' versionCode='\([0-9][0-9]*\)' versionName='1\.0\.14\.1'.*/\1/p")
+          [[ "$version_code" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( version_code == 17 ))
+          if "$build_tools/apksigner" verify "$android/app-release-unsigned.apk" >/dev/null 2>&1; then
+            echo 'Expected the unsigned release APK from Android CI.'
+            exit 1
+          fi
+          install -m 0644 "$native/release.tar.gz" "$native/release.manifest" "$native/native-app-v1" "$WORK/signed/"
+
+      - name: Sign and verify with the original publisher and Android keys
+        env:
+          PUBLISHER_KEY_B64: ${{ secrets.NEXVARY_PUBLISHER_KEY_B64 }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.NEXVARY_ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.NEXVARY_ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.NEXVARY_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.NEXVARY_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${PUBLISHER_KEY_B64:?Publisher secret is missing}"
+          : "${ANDROID_KEYSTORE_B64:?Android keystore secret is missing}"
+          : "${ANDROID_KEY_ALIAS:?Android key alias is missing}"
+          : "${ANDROID_STORE_PASSWORD:?Android store password is missing}"
+          : "${ANDROID_KEY_PASSWORD:?Android key password is missing}"
+          umask 077
+          key_dir=$(mktemp -d "$RUNNER_TEMP/nexvary-signing.XXXXXXXX")
+          trap 'rm -rf -- "$key_dir"' EXIT
+          printf '%s' "$PUBLISHER_KEY_B64" | base64 --decode > "$key_dir/publisher-private.pem"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$key_dir/android.keystore"
+          openssl pkey -in "$key_dir/publisher-private.pem" -pubout -out "$key_dir/publisher.pem"
+          key_sha=$(openssl pkey -pubin -in "$key_dir/publisher.pem" -outform DER | sha256sum | cut -d' ' -f1)
+          test "$key_sha" = "$PUBLISHER_SHA256"
+          cd "$WORK/signed"
+          openssl dgst -sha256 -sign "$key_dir/publisher-private.pem" -out release.sig release.manifest
+          openssl dgst -sha256 -verify "$key_dir/publisher.pem" -signature release.sig release.manifest
+
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" sign --ks "$key_dir/android.keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+            --v4-signing-enabled false --out NEXVARY-CX-Internal.apk "$WORK/android-build/app-release-unsigned.apk"
+          "$apksigner" verify --verbose --print-certs NEXVARY-CX-Internal.apk > "$key_dir/android-verification"
+          grep -Fx 'Number of signers: 1' "$key_dir/android-verification"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $ANDROID_CERT_SHA256" "$key_dir/android-verification"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$key_dir/android-verification"
+          grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' "$key_dir/android-verification"
+          sha256sum release.tar.gz release.manifest release.sig native-app-v1 NEXVARY-CX-Internal.apk > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Hand verified signed assets to the release custodian
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-development-${{ inputs.source_sha }}
+          path: ${{ env.WORK }}/signed/
+          if-no-files-found: error
+          retention-days: 7
