@@ -7,7 +7,6 @@
   <p>
     <a href="https://nexvary.com/">Company website</a> &nbsp;·&nbsp;
     <a href="https://github.com/nexvary/NEXVARY-CX-Cloud/releases">Releases</a> &nbsp;·&nbsp;
-    <a href="README.ar.md">العربية</a> &nbsp;·&nbsp;
     <a href="https://github.com/nexvary/NEXVARY-CX-Cloud/issues">Feedback</a>
   </p>
   <p>
@@ -226,13 +225,6 @@ nexvary-cx-cloud/
 Keep FreeSWITCH ESL and internal data services private, use HTTPS, least privilege, MFA and destination controls, and protect keys and backups. Production gates, including unresolved security verification, remain open. Report vulnerabilities privately to security@nexvary.com, never in a public issue with credentials or call data.
 
 NEXVARY CX Cloud is **proprietary software**. Public repository visibility does not grant an open-source license. Third-party components retain their own licenses.
-
-## نظرة عامة بالعربية
-
-<div dir="rtl" align="right">
-  <p>منصة اتصالات أعمال متكاملة ذاتية الاستضافة، تجمع إدارة السنترال ومراكز الاتصال والرسائل والفاكس والبريد وإدارة علاقات العملاء والفوترة والتقارير والأمان، مع لوحة تحكم عربية وإنجليزية وتطبيق أندرويد أصلي. يظل اعتماد الإنتاج وبعض تكاملات مزودي الاتصالات والذكاء الاصطناعي قيد التأهيل.</p>
-  <p><a href="README.ar.md"><strong>اقرأ الشرح العربي الكامل للمميزات والصور</strong></a></p>
-</div>
 
 ---
 
