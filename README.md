@@ -20,6 +20,19 @@
 
 ---
 
+## Official product videos
+
+<div align="center">
+
+[![Watch in English](https://img.shields.io/badge/Watch-English-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=5jfQr3TO_0I)
+[![Watch in Arabic](https://img.shields.io/badge/Watch-Arabic-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=J7ltrOzKodY)
+
+[English video](https://www.youtube.com/watch?v=5jfQr3TO_0I) · [Arabic video](https://www.youtube.com/watch?v=J7ltrOzKodY) · [NEXVARY Inc. YouTube channel](https://www.youtube.com/channel/UC8GVl1e8Fls_nAL2n-1lEiw)
+
+</div>
+
+---
+
 ## Your communications, in one workspace
 
 NEXVARY CX Cloud is designed for businesses, contact centers, telecom administrators and service teams that need to manage voice communications alongside customer interactions. It combines a FreeSWITCH-based PBX with a bilingual web control panel and a native Android companion, running on infrastructure under the operator's control.
