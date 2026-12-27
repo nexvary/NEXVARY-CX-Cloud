@@ -306,15 +306,21 @@ class FreeSwitchCdrController extends Controller
         }
 
         $domain = strtolower(rawurldecode($domain));
-        $assigned = Domain::withTrashed()->where('name', $domain)->first();
+        // A disabled or deleted case variant must not redirect a CDR to another tenant.
+        $domains = Domain::withTrashed()->whereRaw('LOWER(name) = ?', [$domain])->limit(2)->get();
+        if ($domains->count() > 1) {
+            return null;
+        }
+        $assigned = $domains->first();
         if ($assigned && (!$assigned->enabled || $assigned->trashed() || !in_array($assigned->type, ['sip', 'both'], true))) {
             return null;
         }
 
         $tenant = $assigned?->tenant;
         if (!$assigned && str_ends_with($domain, '.pbx')) {
-            $candidate = Tenant::where('slug', substr($domain, 0, -4))->first();
-            if ($candidate?->sipDomain() === $domain) {
+            $matches = Tenant::whereRaw('LOWER(slug) = ?', [substr($domain, 0, -4)])->limit(2)->get();
+            $candidate = $matches->first();
+            if ($matches->count() === 1 && strtolower($candidate->sipDomain()) === $domain) {
                 $tenant = $candidate;
             }
         }

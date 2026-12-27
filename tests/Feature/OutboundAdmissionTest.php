@@ -290,7 +290,7 @@ it('pins a line override through admission and restores account pricing on revoc
 
 it('limits one line including open holds and posted debits through local midnight', function () {
     $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-04 20:58:00 UTC'));
-    $tenant = Tenant::factory()->create(['slug' => 'synthetic-line-limit', 'timezone' => 'Asia/Kuwait', 'settings' => ['outbound_policy' => [
+    $tenant = Tenant::factory()->create(['slug' => 'Synthetic-Line-Limit', 'timezone' => 'Asia/Kuwait', 'settings' => ['outbound_policy' => [
         'allowed_prefixes' => ['99'], 'concurrent_limit' => 8, 'maximum_seconds' => 60, 'reserve_spending' => true,
     ]]]);
     $plan = RateTable::create(['name' => 'Shared', 'currency' => 'USD', 'enabled' => true]);
