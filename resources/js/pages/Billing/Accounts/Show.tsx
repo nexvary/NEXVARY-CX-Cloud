@@ -10,7 +10,7 @@ interface LedgerEntry { reverses_id: string | null; id: string; kind: string; am
 interface Extension { id: string; number: string }
 interface Reconciliation { status: 'uninitialized' | 'balanced' | 'mismatch'; ledger_total: string; legacy_charges: number }
 
-interface Budget { status: 'within' | 'prepaid' | 'credit' | 'daily' | 'monthly' | 'disabled'; daily_spend: string; weekly_spend: string; monthly_spend: string; reserved: string; timezone: string }
+interface Budget { depletion_days: string | null; status: 'within' | 'prepaid' | 'credit' | 'daily' | 'monthly' | 'disabled'; daily_spend: string; weekly_spend: string; monthly_spend: string; reserved: string; timezone: string }
 
 export default function AccountDetails({ account, charges, ledger, reconciliation, budget, extensions, assigned_extensions }: {
   account: Details; charges: Charge[]; ledger: LedgerEntry[]; reconciliation: Reconciliation; budget: Budget;
@@ -55,6 +55,10 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
             <div><dt>{t('billing_accounts.weekly_spend')}</dt><dd><bdi dir="ltr">{budget.weekly_spend} {account.currency}</bdi></dd></div>
             <div><dt>{t('billing_accounts.monthly_spend')}</dt><dd><bdi dir="ltr">{budget.monthly_spend} {account.currency}</bdi></dd></div>
             <div><dt>{t('billing_accounts.reserved')}</dt><dd><bdi dir="ltr">{budget.reserved} {account.currency}</bdi></dd></div>
+            <div>
+              <dt>{i18n.language.startsWith('ar') ? 'الأيام المتوقعة لنفاد المتاح حسب آخر 7 أيام مكتملة' : 'Estimated days of funds left based on the last 7 complete days'}</dt>
+              <dd><bdi>{budget.depletion_days ?? (i18n.language.startsWith('ar') ? 'لا يتوفر تقدير' : 'No estimate')}</bdi></dd>
+            </div>
             <div><dt>{t('billing_accounts.billing_timezone')}</dt><dd><bdi dir="ltr">{budget.timezone}</bdi></dd></div>
           </dl>
         </section>

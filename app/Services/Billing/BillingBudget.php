@@ -45,6 +45,26 @@ class BillingBudget
         }
         if ($includePeriods) {
             $periods['weekly_spend'] = $sum($start->startOfWeek(CarbonImmutable::MONDAY));
+            $periods['reserved'] = $this->reserved($account);
+            $periods['depletion_days'] = null;
+            $from = $start->subDays(7);
+            $funds = match (true) {
+                $account->type === 'prepaid' => $account->balance,
+                $account->credit_limit !== null => bcadd($account->balance, $account->credit_limit, 6),
+                default => null,
+            };
+            if ($account->enabled && $funds !== null) {
+                $available = bcsub($funds, $periods['reserved'], 6);
+                if (bccomp($available, '0', 6) <= 0) {
+                    $periods['depletion_days'] = '0.00';
+                } elseif ($account->created_at && $account->created_at->lte($from)) {
+                    // Exclude today's incomplete local day, including across DST changes.
+                    $week = bcsub($sum($from), $spend, 6);
+                    if (bccomp($week, '0', 6) > 0) {
+                        $periods['depletion_days'] = bcdiv(bcmul($available, '7', 6), $week, 2);
+                    }
+                }
+            }
         }
         $balance = $account->balance ?? '0.000000';
 

@@ -227,3 +227,30 @@ it('imports explicit country zones and ranks posted countries across accounts in
         ->and(array_column($rows, 'calls'))->toBe([2, 1, 1])
         ->and($response->inertiaProps('summary.0.amount'))->toBe('1.600000');
 });
+
+it('forecasts depletion from seven complete local days and never divides by zero', function () {
+    $this->tenant->update(['timezone' => 'America/New_York']);
+    $start = CarbonImmutable::parse('2026-10-29 12:00', 'America/New_York')->utc();
+    $this->travelTo($start->subDays(2));
+    $account = usageAccount($this->tenant, 'Forecast', 'GBP', '1.00');
+    $idle = usageAccount($this->tenant, 'Idle', 'GBP', '1.00');
+    foreach ([$account, $idle] as $item) {
+        $item->update(['type' => 'prepaid']);
+    }
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    $forecast = fn ($item) => $this->actingAs($this->admin)->get('/billing/accounts/'.$item->id)
+        ->assertOk()->inertiaProps('budget.depletion_days');
+    foreach ([1, 2, 3, 4, 5, 6, 7, 2] as $offset => $minutes) {
+        $this->travelTo($start->addDays($offset));
+        usageCall($account, $line, $minutes * 60);
+        expect($this->engine->rateUnratedCalls($account))->toBe(1);
+        if ($offset === 0) {
+            expect($forecast($account))->toBeNull();
+        }
+    }
+    expect($forecast($idle))->toBeNull()
+        ->and($account->fresh()->balance)->toBe('70.000000')
+        ->and($forecast($account))->toBe('17.50');
+    $idle->update(['balance' => '0.00']);
+    expect($forecast($idle))->toBe('0.00');
+});
