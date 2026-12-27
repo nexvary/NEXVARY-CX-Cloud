@@ -29,11 +29,55 @@ final class InvoiceDrafts
         return in_array($account, Tenant::findOrFail($tenant)->settings[self::SETTING] ?? [], true);
     }
 
+    public function issue(string $tenant, string $id, string $dueDate): Invoice
+    {
+        return DB::transaction(function () use ($tenant, $id, $dueDate) {
+            $invoice = Invoice::whereHas('account', fn ($query) => $query->forTenant($tenant))
+                ->lockForUpdate()->findOrFail($id);
+            if ($invoice->status === 'issued' && $invoice->due_date === $dueDate) {
+                return $invoice;
+            }
+
+            abort_unless($invoice->status === 'draft' && str_starts_with($invoice->invoice_number, 'DRAFT-'), 409);
+            $account = BillingAccount::forTenant($tenant)->where('enabled', true)
+                ->where('currency', $invoice->currency)->lockForUpdate()->findOrFail($invoice->billing_account_id);
+            $today = now(self::timezone(Tenant::findOrFail($tenant)))->toDateString();
+            if ($dueDate < max($today, $invoice->period_to->toDateString())) {
+                throw ValidationException::withMessages(['due_date' => __('billing_accounts.invalid_due_date')]);
+            }
+
+            $entries = DB::table('billing_invoice_entries as links')
+                ->join('billing_ledger_entries as entries', 'entries.id', '=', 'links.billing_ledger_entry_id')
+                ->where('links.invoice_id', $id)->where('entries.tenant_id', $tenant)
+                ->where('entries.billing_account_id', $account->id)->where('entries.currency', $invoice->currency)
+                ->where('entries.kind', 'call_debit')->where('entries.amount', '<', 0)
+                ->selectRaw('COUNT(*) AS n, CAST(SUM(ABS(entries.amount)) AS VARCHAR) AS amount')->first();
+            $item = $invoice->line_items[0] ?? [];
+            $percent = $item['tax_percent'] ?? '';
+            abort_unless(count($invoice->line_items ?? []) === 1 && ($item['kind'] ?? null) === 'call_debits'
+                && ($item['amount'] ?? null) === $invoice->subtotal && is_string($percent)
+                && preg_match('/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', $percent) && bccomp($percent, '100', 2) <= 0
+                && $this->tax($invoice->subtotal, $percent, $invoice->currency) === $invoice->tax
+                && DB::table('billing_invoice_entries')->where('invoice_id', $id)->count() === (int) $entries->n
+                && $entries->n > 0 && (int) $entries->n === ($item['count'] ?? null)
+                && $this->currency->format((string) $entries->amount, $invoice->currency, 2) === $invoice->subtotal
+                && bcadd($invoice->subtotal, $invoice->tax, 2) === $invoice->total, 409);
+
+            // The immutable primary key keeps retries stable across transaction rollbacks.
+            $invoice->invoice_number = 'INV-'.$invoice->id;
+            $invoice->due_date = $dueDate;
+            $invoice->status = 'issued';
+            $invoice->save();
+
+            return $invoice;
+        }, 3);
+    }
+
     public function create(string $tenant, array $data, bool $scheduled = false): ?Invoice
     {
         return DB::transaction(function () use ($tenant, $data, $scheduled): ?Invoice {
             $account = BillingAccount::forTenant($tenant)->where('enabled', true)->lockForUpdate()->findOrFail($data['account_id']);
-            if ($scheduled && !self::enabled($tenant, $account->id)) {
+            if ($scheduled && ! self::enabled($tenant, $account->id)) {
                 return null;
             }
             $existing = Invoice::query()->where('billing_account_id', $account->id)->where('status', 'draft')
@@ -73,7 +117,7 @@ final class InvoiceDrafts
             $subtotal = $this->currency->format((string) $summary->amount, $account->currency, 2);
             $percent = $organization->settings[self::TAX_SETTING][$account->id] ?? '0.00';
             // Apply the account rate once to the rounded invoice subtotal, without altering the ledger.
-            $tax = $this->currency->format(bcdiv(bcmul($subtotal, $percent, 4), '100', 6), $account->currency, 2);
+            $tax = $this->tax($subtotal, $percent, $account->currency);
             $total = bcadd($subtotal, $tax, 2);
             if (bccomp($total, '9999999999999.99', 2) > 0) {
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.invoice_range')]);
@@ -91,5 +135,10 @@ final class InvoiceDrafts
 
             return $invoice;
         });
+    }
+
+    private function tax(string $subtotal, string $percent, string $currency): string
+    {
+        return $this->currency->format(bcdiv(bcmul($subtotal, $percent, 4), '100', 6), $currency, 2);
     }
 }

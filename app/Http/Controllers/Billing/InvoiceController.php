@@ -63,6 +63,14 @@ class InvoiceController extends Controller
             : redirect()->route('billing.invoices.show', $invoice);
     }
 
+    public function issue(Request $request, string $invoice, InvoiceDrafts $drafts): RedirectResponse
+    {
+        $data = $request->validate(['due_date' => ['required', 'date_format:Y-m-d']]);
+        $issued = $drafts->issue($this->tenant($request), $invoice, $data['due_date']);
+
+        return redirect()->route('billing.invoices.show', $issued);
+    }
+
     public function tax(Request $request, string $account): RedirectResponse
     {
         $tenant = $this->tenant($request);

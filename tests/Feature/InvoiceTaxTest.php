@@ -9,10 +9,12 @@ use App\Models\User;
 use App\Services\Billing\InvoiceDrafts;
 use App\Services\Billing\RatingEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class, RefreshDatabase::class);
+uses(TestCase::class, RefreshDatabase::class);
 
 it('locks invoice tax to the draft, rounds a half-cent once and isolates account settings', function () {
     config(['nexvary.installed' => true]);
@@ -45,4 +47,23 @@ it('locks invoice tax to the draft, rounds a half-cent once and isolates account
     $this->patch($route, ['percent' => '0'])->assertRedirect();
     $this->post(route('billing.invoices.draft'), $data)->assertRedirect(route('billing.invoices.show', $invoice));
     expect(Invoice::query()->sole()->total)->toBe('0.41')->and($account->refresh()->balance)->toBe($balance);
+
+    $issue = route('billing.invoices.issue', $invoice);
+    $due = ['due_date' => now()->addDays(14)->toDateString()];
+    $other = User::factory()->create(['tenant_id' => $outside->tenant_id])->assignRole('admin');
+    $this->actingAs($other)->post($issue, $due)->assertNotFound();
+    $this->actingAs($admin)->post($issue, ['due_date' => '2001-01-01'])->assertSessionHasErrors('due_date');
+    $draftNumber = $invoice->invoice_number;
+    DB::beginTransaction();
+    $number = app(InvoiceDrafts::class)->issue($owner->id, $invoice->id, $due['due_date'])->invoice_number;
+    DB::rollBack();
+    expect($invoice->refresh()->invoice_number)->toBe($draftNumber)->and($invoice->status)->toBe('draft');
+    foreach ([1, 2] as $attempt) {
+        $this->post($issue, $due)->assertRedirect(route('billing.invoices.show', $invoice));
+        expect($invoice->refresh()->invoice_number)->toBe($number)->toBe('INV-'.$invoice->id)
+            ->and($invoice->status)->toBe('issued')->and($invoice->due_date)->toBe($due['due_date'])
+            ->and($invoice->total)->toBe('0.41')->and($account->refresh()->balance)->toBe($balance);
+    }
+    $this->post($issue, ['due_date' => now()->addDays(15)->toDateString()])->assertConflict();
+    expect($invoice->refresh()->due_date)->toBe($due['due_date']);
 });
