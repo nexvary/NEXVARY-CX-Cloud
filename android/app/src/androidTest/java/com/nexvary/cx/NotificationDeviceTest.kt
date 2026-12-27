@@ -9,6 +9,11 @@ import org.junit.Test
 class NotificationDeviceTest {
     @Test fun revokedDeliveryIsSuppressedAndRingingCanBeDismissed() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                context.packageName, android.Manifest.permission.POST_NOTIFICATIONS,
+            )
+        }
         val manager = context.getSystemService(NotificationManager::class.java)
         fun await(channel: String, present: Boolean): Notification? {
             repeat(100) {
