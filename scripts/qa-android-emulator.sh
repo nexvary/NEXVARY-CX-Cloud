@@ -7,7 +7,9 @@ if [[ ! -x "$sdkmanager" ]]; then
   sdkmanager="$(find "$sdk_root/cmdline-tools" -path '*/bin/sdkmanager' -print | sort -V | tail -1)"
 fi
 test -x "$sdkmanager"
-system_image='system-images;android-35;google_apis;x86_64'
+expected_sdk="${CX_ANDROID_API:-35}"
+[[ "$expected_sdk" =~ ^(29|3[0-6])$ ]]
+system_image="system-images;android-$expected_sdk;google_apis;x86_64"
 "$sdkmanager" --sdk_root="$sdk_root" emulator platform-tools "$system_image"
 export ANDROID_USER_HOME="$RUNNER_TEMP/nexvary-android"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
@@ -52,5 +54,5 @@ android_wait_until_ready
 android_sdk=$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')
 android_abi=$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | tr -d '\r')
 printf 'Android test device %s is ready (API %s, ABI %s, unlocked user %s).\n' "$ANDROID_SERIAL" "$android_sdk" "$android_abi" "$ANDROID_TEST_USER"
-[[ "$android_sdk" == 35 && "$android_abi" == x86_64 ]]
+[[ "$android_sdk" == "$expected_sdk" && "$android_abi" == x86_64 ]]
 adb -s "$ANDROID_SERIAL" shell input keyevent 82
