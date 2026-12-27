@@ -10,6 +10,7 @@ use App\Models\Extension;
 use App\Models\RateTable;
 use App\Models\Tenant;
 use App\Services\Billing\AccountStatement;
+use App\Services\Billing\BillingAlerts;
 use App\Services\Billing\BillingBudget;
 use App\Services\Billing\BillingLedger;
 use App\Services\Billing\InvoiceDrafts;
@@ -63,6 +64,8 @@ class BillingAccountController extends Controller
 
             return [
                 'account' => $current,
+                'alerts' => app(BillingAlerts::class)->forAccount($current)->whereNull('resolved_at')
+                    ->where('currency', $current->currency)->orderBy('kind')->get(['kind', 'observed', 'threshold', 'created_at']),
                 'reconciliation' => $ledger->reconcile($current),
                 'budget' => $budget->assess($current, includePeriods: true),
                 'extensions' => Extension::forTenant($current->tenant_id)->where('enabled', true)

@@ -165,6 +165,9 @@ class BillingLedger
         }
         $this->insert($account, $sequence + 1, $kind, $delta, $after, $source);
         $account->forceFill(['balance' => $after])->saveOrFail();
+        if ($account->alert_currency !== null) {
+            app(BillingAlerts::class)->evaluate($account);
+        }
     }
 
     private function insert(BillingAccount $account, int $sequence, string $kind, string $amount, string $balance,

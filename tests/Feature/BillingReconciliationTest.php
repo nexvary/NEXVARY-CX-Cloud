@@ -254,3 +254,44 @@ it('forecasts depletion from seven complete local days and never divides by zero
     $idle->update(['balance' => '0.00']);
     expect($forecast($idle))->toBe('0.00');
 });
+
+it('delivers one scoped balance warning until recovery and suppresses repeated hourly spikes', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 10:00 UTC'));
+    $account = usageAccount($this->tenant, 'Watched', 'GBP', '1.00');
+    $other = usageAccount($this->other, 'Other', 'GBP', '1.00');
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    $params = ['tenant' => $this->tenant->id, 'account' => $account->id, 'currency' => 'GBP', 'low' => '98', 'hourly' => '2'];
+    $this->artisan('nexvary:billing:alerts', ['account' => $other->id] + $params)->assertFailed();
+    $this->artisan('nexvary:billing:alerts', $params)->assertSuccessful();
+    $notices = fn () => $this->actingAs($this->admin)->get('/billing/accounts/'.$account->id)
+        ->assertOk()->inertiaProps('alerts');
+    $post = function ($seconds) use ($account, $line) {
+        usageCall($account, $line, $seconds);
+        expect($this->engine->rateUnratedCalls($account))->toBe(1);
+    };
+    $post(60);
+    expect($notices())->toBe([]);
+    $post(60);
+    $post(60);
+    $this->artisan('nexvary:billing:alerts')->assertSuccessful();
+    expect(array_column($notices(), 'kind'))->toBe(['low', 'spike']);
+    $this->assertDatabaseCount('billing_alerts', 2);
+    $this->get('/billing/accounts/'.$other->id)->assertNotFound();
+    app(App\Services\Billing\BillingLedger::class)->postAdjustment($account, (string) Str::uuid(), $this->admin->id, '3', 'Synthetic recovery');
+    expect(array_column($notices(), 'kind'))->toBe(['spike']);
+    $this->travel(61)->minutes();
+    $this->artisan('nexvary:billing:alerts')->assertSuccessful();
+    expect($notices())->toBe([]);
+    $post(120);
+    expect(array_column($notices(), 'kind'))->toBe(['low']);
+    $this->travel(58)->minutes();
+    $post(60);
+    $this->artisan('nexvary:billing:alerts')->assertSuccessful();
+    $this->assertDatabaseCount('billing_alerts', 3);
+    $this->travel(2)->minutes();
+    $post(60);
+    expect(array_column($notices(), 'kind'))->toBe(['low', 'spike']);
+    $this->assertDatabaseCount('billing_alerts', 4);
+    $this->artisan('nexvary:billing:alerts', ['low' => 'off', 'hourly' => 'off'] + $params)->assertSuccessful();
+    expect($notices())->toBe([]);
+});

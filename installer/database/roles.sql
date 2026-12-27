@@ -18,7 +18,7 @@ DECLARE
     prior text := pg_get_userbyid((SELECT datdba FROM pg_database WHERE datname=db));
     legacy text := CASE WHEN docker THEN session_user ELSE service END;
     allowed text[] := ARRAY[
-        'ai_sessions', 'audit_logs', 'billing_accounts', 'billing_hold_coverage', 'billing_hold_history',
+        'ai_sessions', 'audit_logs', 'billing_accounts', 'billing_alerts', 'billing_hold_coverage', 'billing_hold_history',
         'billing_invoice_entries', 'billing_ledger_entries', 'billing_rate_versions', 'business_hours',
         'call_agents', 'call_blacklists', 'call_charges', 'call_freezes', 'call_queue_memberships',
         'call_queues', 'call_records', 'cdr_settlement_conflicts', 'cdr_settlement_reviews', 'contacts', 'day_night_modes', 'device_provisions', 'dialplan_rules',
@@ -114,6 +114,7 @@ BEGIN
             WHEN 'migrations' THEN 'SELECT' WHEN 'billing_hold_coverage' THEN 'SELECT'
             WHEN 'billing_invoice_entries' THEN 'SELECT,INSERT'
             WHEN 'invoice_receipts' THEN 'SELECT,INSERT'
+            WHEN 'billing_alerts' THEN 'SELECT,INSERT,UPDATE'
             WHEN 'extension_tariff_events' THEN 'SELECT,INSERT'
             WHEN 'cdr_settlement_conflicts' THEN 'SELECT,INSERT'
             WHEN 'cdr_settlement_reviews' THEN 'SELECT,INSERT'
