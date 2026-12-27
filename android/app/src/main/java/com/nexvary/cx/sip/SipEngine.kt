@@ -30,6 +30,7 @@ data class SipState(
     val muted: Boolean = false,
     val speakerOn: Boolean = false,
     val hideMyNumber: Boolean = false,
+    val callToken: String? = null,
     val setupFailure: SetupFailure? = null,
 )
 

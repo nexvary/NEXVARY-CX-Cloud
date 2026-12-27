@@ -32,6 +32,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FaxDocumentTest {
+    @org.junit.Test fun combinesTwoJpegsAndRejectsOversizedSelection() {
+        val cache = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val files = mutableListOf<File>()
+        try {
+            for (color in listOf(android.graphics.Color.RED, android.graphics.Color.BLUE)) {
+                val file = File.createTempFile("page-", ".jpg", cache)
+                files.add(file)
+                val bitmap = android.graphics.Bitmap.createBitmap(120, 160, android.graphics.Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(color)
+                file.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)) }
+                bitmap.recycle()
+            }
+            val bytes = com.nexvary.cx.ui.server.faxPhotos(files)
+            for (i in files.indices) {
+                val (image, count) = com.nexvary.cx.ui.server.renderFax(cache, bytes, i)
+                check(count == 2)
+                val pixel = image.getPixel(image.width / 2, image.height / 2)
+                check((android.graphics.Color.red(pixel) > android.graphics.Color.blue(pixel)) == (i == 0))
+                image.recycle()
+            }
+            check(runCatching { com.nexvary.cx.ui.server.faxPhotos(List(6) { files.first() }) }.isFailure)
+        } finally { files.forEach { it.delete() } }
+    }
+
     @get:Rule val compose = createComposeRule()
 
     @Test fun inboxDeliveryStatesAndExplicitRetry() {

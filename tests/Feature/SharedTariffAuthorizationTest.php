@@ -84,7 +84,7 @@ it('imports exact base rates only into an empty offline table and round trips sa
     $this->actingAs($this->tenantAdmin)->post($endpoint, $upload($line))->assertForbidden();
     $this->get($endpoint)->assertForbidden();
     $this->actingAs($this->owner);
-    foreach ([$line, 'GBP,45,=1+1,1,0,1,1,1', 'USD,45,Other,1,0,1,1,1', 'GBP,45,Other,0.0000001,0,1,1,1'] as $bad) {
+    foreach ([$line, 'GBP,45,Overflow,999999.999999,0,86400,0,1', 'GBP,45,=1+1,1,0,1,1,1', 'USD,45,Other,1,0,1,1,1', 'GBP,45,Other,0.0000001,0,1,1,1'] as $bad) {
         $this->post($endpoint, $upload($line."\n".$bad))->assertSessionHasErrors('csv');
         expect($table->rates()->count())->toBe(0);
     }

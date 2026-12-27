@@ -131,6 +131,9 @@ internal fun VoicemailContent(api: VoicemailApiService, onBack: () -> Unit,
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    com.nexvary.cx.RefreshOnReturn {
+        if (!changing && audio == null && confirm == null) revision++
+    }
     LaunchedEffect(box, page, revision) {
         loading = true
         loadFailed = false

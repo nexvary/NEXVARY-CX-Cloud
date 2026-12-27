@@ -21,6 +21,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.nexvary.cx.R
+import com.nexvary.cx.data.reviewedFor
 import com.nexvary.cx.data.BillingApiService
 import com.nexvary.cx.data.BillingPage
 import com.nexvary.cx.data.MobileBillingAccount
@@ -52,7 +55,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class BillingViewModel @Inject constructor(internal val api: BillingApiService) : ViewModel()
+class BillingViewModel @Inject constructor(internal val api: BillingApiService, internal val credentials: com.nexvary.cx.data.CredentialRepository) : ViewModel()
 
 private sealed interface BillingPageView {
     data object Accounts : BillingPageView
@@ -69,7 +72,17 @@ private enum class BillingDialog(@StringRes val title: Int) {
 }
 
 @Composable
-fun BillingScreen(onBack: () -> Unit, viewModel: BillingViewModel = hiltViewModel()) = BillingContent(viewModel.api, onBack)
+fun BillingScreen(onBack: () -> Unit, viewModel: BillingViewModel = hiltViewModel()) {
+    val grant by viewModel.credentials.credentials.collectAsState()
+    key(grant) {
+        if (grant != null) BillingContent(viewModel.api, onBack) else onMissingGrant(onBack)
+    }
+}
+
+@Composable
+private fun onMissingGrant(onBack: () -> Unit) {
+    LaunchedEffect(Unit) { onBack() }
+}
 
 @Composable
 internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
@@ -133,6 +146,8 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
         }
     }
 
+    var exporting by remember(view) { mutableStateOf(false) }
+    com.nexvary.cx.RefreshOnReturn { if (!exporting && !saving && dialog == null) reload++ }
     BackHandler(enabled = saving || view != BillingPageView.Accounts || dialog != null) { back() }
     LaunchedEffect(view, page, reload) {
         loading = true
@@ -141,12 +156,14 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
             when (val current = view) {
                 BillingPageView.Accounts -> accounts = api.accounts(page)
                 BillingPageView.Invoices -> invoices = api.invoices(page).invoices
-                is BillingPageView.Account -> detail = api.account(current.id).also { check(it.account.id == current.id) }
+                is BillingPageView.Account -> detail = api.account(current.id).reviewedFor(current.id)
                 is BillingPageView.Invoice -> invoice = api.invoice(current.id).also { check(it.id == current.id) }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            detail = null
+            invoice = null
             loadFailed = true
         } finally {
             loading = false
@@ -218,6 +235,10 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         }
                         if (info.reconciliation.status == "mismatch") BillingError(R.string.billing_mismatch)
                     }
+                    if (info.account.type == "prepaid" && info.account.enabled && info.budget.reserved != null &&
+                        info.reconciliation.status != "mismatch") {
+                        item { com.nexvary.cx.BalanceAlert(info.account) }
+                    }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedButton(onClick = { open(BillingDialog.Limits) }, enabled = !saving) { Text(stringResource(R.string.billing_limits)) }
@@ -242,7 +263,11 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                     if (info.charges.isNotEmpty()) {
                         item { Text(stringResource(R.string.billing_recent_calls), style = MaterialTheme.typography.titleMedium) }
                         items(info.charges, key = { "charge-" + it.id }) { charge ->
-                            Text(stringResource(R.string.billing_rated_call, charge.ratedAt.orEmpty(), charge.seconds, charge.amount, charge.currency))
+                            Column {
+                                Text(stringResource(R.string.billing_rated_call, charge.ratedAt.orEmpty(), charge.seconds, charge.amount, charge.currency))
+                                charge.gatewayName?.let { Text(stringResource(R.string.billing_used_gateway, it)) }
+                                charge.invoiceNumber?.let { Text(stringResource(R.string.billing_posted_invoice, it)) }
+                            }
                         }
                     }
                     item { Text(stringResource(R.string.billing_ledger), style = MaterialTheme.typography.titleMedium) }
@@ -263,8 +288,11 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                         Text(entry.number, style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(invoiceStatusLabel(entry.status)))
                         Text(stringResource(R.string.billing_invoice_period, entry.from ?: "—", entry.to ?: "—"))
+                        entry.dueDate?.let { Text(stringResource(R.string.billing_due, it)) }
+                        entry.subtotal?.let { Text(stringResource(R.string.billing_subtotal, it, entry.currency)) }
+                        entry.tax?.let { Text(stringResource(R.string.billing_tax, it, entry.currency)) }
                         Text(stringResource(R.string.billing_invoice_total, entry.total, entry.currency))
-                        InvoiceDownload(api, entry, stringResource(invoiceStatusLabel(entry.status)))
+                        InvoiceDownload(api, entry, stringResource(invoiceStatusLabel(entry.status))) { exporting = it }
                     }
                 }
             }

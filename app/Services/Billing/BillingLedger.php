@@ -160,11 +160,14 @@ class BillingLedger
         }
 
         $after = bcadd($balance, $delta, 6);
-        if (bccomp($after, '999999999.999999', 6) > 0 || bccomp($after, '-999999999.999999', 6) < 0) {
+        if (!CallPricing::fits($delta) || !CallPricing::fits($after)) {
             throw new DomainException(__('billing_accounts.balance_range'));
         }
         $this->insert($account, $sequence + 1, $kind, $delta, $after, $source);
         $account->forceFill(['balance' => $after])->saveOrFail();
+        if ($account->alert_currency !== null) {
+            app(BillingAlerts::class)->evaluate($account);
+        }
     }
 
     private function insert(BillingAccount $account, int $sequence, string $kind, string $amount, string $balance,

@@ -276,7 +276,12 @@ it('drafts one scoped invoice from unbilled posted call debits with aggregate ro
     $this->withToken($mobile->plainTextToken)->postJson('/api/mobile/v1/billing/invoices', $draft)->assertOk()
         ->assertJsonPath('id', $invoice->id)->assertJsonPath('total', '0.01');
     $this->getJson('/api/mobile/v1/billing/invoices/'.$invoice->id)->assertOk()
+        ->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('status', 'draft')->assertJsonPath('line_items.0.count', 2);
+    $mobile->accessToken->delete();
+    auth()->forgetGuards();
+    $this->withToken($mobile->plainTextToken)->getJson('/api/mobile/v1/billing/invoices/'.$invoice->id)
+        ->assertUnauthorized()->assertJsonMissing(['id' => $invoice->id]);
     $foreign->update(['status' => 'active', 'settings' => [\App\Services\Billing\InvoiceDrafts::SETTING => [$outside->id]]]);
     $this->travelTo(now()->startOfMonth()->addMonth()->addDay());
     $this->artisan('nexvary:billing:monthly-drafts')->assertSuccessful();

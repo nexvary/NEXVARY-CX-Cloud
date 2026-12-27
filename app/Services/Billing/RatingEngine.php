@@ -40,7 +40,7 @@ class RatingEngine
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
-        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at)
+        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at, $call->extension_id)
             : $this->price($snapshot, min($call->billable_seconds, $snapshot['maximum_seconds']));
         if ($quote === null) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
@@ -84,7 +84,7 @@ class RatingEngine
         if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
             return null;
         }
-        $rate = $this->quote($account, $destination, 60);
+        $rate = $this->quote($account, $destination, 60, extensionId: $line->id);
 
         if ($rate === null) {
             return null;
@@ -96,7 +96,7 @@ class RatingEngine
                 return ['error' => 'tariff_unavailable'];
             }
             $amount = $this->price($rate, $holdSeconds)['amount'];
-            if (!app(BillingBudget::class)->funded($account, $amount)) {
+            if (!app(BillingBudget::class)->funded($account, $amount, $line)) {
                 return ['error' => 'spending_unavailable'];
             }
             $hold['holdEstimate'] = $amount.' '.$account->currency;
@@ -116,7 +116,7 @@ class RatingEngine
         ];
     }
 
-    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null): ?array
+    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null, ?string $extensionId = null): ?array
     {
         if ($seconds < 1) {
             return null;
@@ -126,6 +126,17 @@ class RatingEngine
             throw new RuntimeException("No enabled rate table in the account currency for {$account->id}");
         }
         $at = $startedAt ? CarbonImmutable::instance($startedAt)->utc() : CarbonImmutable::now('UTC');
+        if ($extensionId && $account->tenant_id && $account->id) {
+            $override = DB::table('extension_tariff_events')->where('tenant_id', $account->tenant_id)
+                ->where('billing_account_id', $account->id)->where('extension_id', $extensionId)
+                ->where('effective_at', '<=', $at)->latest('effective_at')->value('rate_table_id');
+            if ($override !== null) {
+                $table = RateTable::where('enabled', true)->where('currency', $account->currency)->find($override);
+                if (!$table) {
+                    return null;
+                }
+            }
+        }
         $rate = $this->findRate($table, $destination, $at);
 
         return $rate === null ? null : $this->price($rate + ['maximum_seconds' => $seconds], $seconds);
@@ -187,6 +198,9 @@ class RatingEngine
             $charge = $this->rateCall($call, $account);
             if (!$charge['billable']) {
                 return 0;
+            }
+            if (!CallPricing::fits($charge['amount']) || !CallPricing::fits(bcsub($account->balance, $charge['amount'], 6))) {
+                throw new \DomainException(__('billing_accounts.balance_range'));
             }
             unset($charge['billable']);
             $chargeId = (string) Str::uuid();
@@ -280,19 +294,7 @@ class RatingEngine
         int $increment,
         int $minimum
     ): int {
-        if ($actualSeconds <= 0) {
-            return 0;
-        }
-        if ($actualSeconds < $minimum) {
-            return $minimum;
-        }
-
-        if ($increment <= 0) {
-            return $actualSeconds;
-        }
-
-        // Round up to nearest billing increment
-        return (intdiv($actualSeconds - 1, $increment) + 1) * $increment;
+        return CallPricing::seconds($actualSeconds, $increment, $minimum);
     }
 
     private function computeAmount(
@@ -300,38 +302,10 @@ class RatingEngine
         string $ratePerMinute,
         string $connectionFee
     ): string {
-        if ($billableSeconds <= 0) {
-            return '0.000000';
-        }
-        $usage = bcmul((string) $billableSeconds, $ratePerMinute, 6);
-        $fee = bcmul($connectionFee, '60', 6);
-        $total = bcdiv(bcadd($usage, $fee, 6), '60', 7);
-
-        return $this->currency->format($total);
+        return CallPricing::amount($billableSeconds, $ratePerMinute, $connectionFee);
     }
 
     // ── Balance Management ────────────────────────────────────────────────────
-
-    public function deductBalance(BillingAccount $account, string $amount): bool
-    {
-        if ($account->type !== 'prepaid') {
-            return true; // Postpaid: always allow
-        }
-
-        return DB::transaction(function () use ($account, $amount) {
-            $fresh = BillingAccount::lockForUpdate()->find($account->id);
-
-            if (bccomp($fresh->balance, $amount, 6) < 0) {
-                return false; // Insufficient balance
-            }
-
-            $fresh->update([
-                'balance' => bcsub($fresh->balance, $amount, 6),
-            ]);
-
-            return true;
-        });
-    }
 
     public function checkSpendingLimit(BillingAccount $account, string $estimatedCost): bool
     {

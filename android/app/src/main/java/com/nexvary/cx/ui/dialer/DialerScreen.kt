@@ -45,7 +45,7 @@ fun DialerScreen(model: PhoneModel, me: Account, add: () -> Unit, chat: (Line) -
             }
         }
         when (tab) {
-            0 -> key(me) { ExternalDialPad { current -> callControl(model, me, current) } }
+            0 -> key(me) { ExternalDialPad { current -> callControl(model, me, current, onExternal = { tab = 1 }) } }
             1 -> key(me) { PhoneHistory(model, me, callControl(model, me)) }
             else -> key(me) { LineList(model, me, chat, callControl(model, me)) }
         }

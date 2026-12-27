@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import type { Invoice } from './Invoices';
 import './invoice-print.css';
 
-type Sheet = Invoice & { subtotal: string; tax: string };
+type Sheet = Invoice & { due_date?: string | null; subtotal: string; tax: string };
 type Entry = { amount: string; count: number; tax_percent?: string };
 
 export default function InvoicePrint({ invoice, items, ar, status }: {
@@ -20,6 +20,7 @@ export default function InvoicePrint({ invoice, items, ar, status }: {
           <h1>{ar ? 'فاتورة الخدمات' : 'Service invoice'}</h1>
           <bdi dir="ltr">{invoice.invoice_number}</bdi>
           <dl>
+            {invoice.due_date && <div><dt>{ar ? 'تاريخ الاستحقاق' : 'Due date'}</dt><dd><bdi dir="ltr">{invoice.due_date}</bdi></dd></div>}
             <div><dt>{ar ? 'حساب الفوترة' : 'Billing account'}</dt><dd><bdi>{invoice.account?.name}</bdi></dd></div>
             <div><dt>{ar ? 'فترة الفاتورة' : 'Billing period'}</dt><dd><bdi dir="ltr">{invoice.period_from} – {invoice.period_to}</bdi></dd></div>
           </dl>

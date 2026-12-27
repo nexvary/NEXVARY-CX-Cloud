@@ -320,3 +320,43 @@ it('requires an authorized recovery key and preserves stereo G.711 samples after
         \Illuminate\Support\Facades\Crypt::swap($original);
     }
 });
+
+if (getenv('CX_CAPTURE_DIR')) {
+    it('decodes restored switch media through the authenticated playback endpoint', function (string $file, string $codec) {
+        $source = getenv('CX_CAPTURE_DIR').'/'.$file;
+        $call = ($this->makeRecording)($this->tenant, 1);
+        $path = $call->recording_path;
+        $bytes = file_get_contents($source);
+        file_put_contents($path, $bytes);
+        $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
+        expect(file_get_contents($path))->not->toBe($bytes);
+        $copy = file_get_contents($path);
+        unlink($path);
+        file_put_contents($path, $copy);
+        $media = route('call_center.recordings.media', $call);
+        $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
+        $response = $this->actingAs($this->owner)->get($media)->assertOk()->assertHeader('Content-Type', 'audio/wav');
+        ob_start();
+        $response->baseResponse->sendContent();
+        $received = ob_get_clean();
+        expect(hash('sha256', $received))->toBe(hash('sha256', $bytes));
+        $restored = $this->root.'/restored.wav';
+        file_put_contents($restored, $received);
+        $info = new Symfony\Component\Process\Process(['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', $restored]);
+        $stream = json_decode($info->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR)['streams'][0];
+        expect($stream['codec_name'])->toBe($codec)->and($stream['channels'])->toBe(1)
+            ->and($stream['sample_rate'])->toBe('8000')->and((float) $stream['duration'])->toBeBetween(1.9, 2.2);
+        $decode = new Symfony\Component\Process\Process(['ffmpeg', '-v', 'error', '-i', $restored, '-f', 's16le', '-']);
+        $samples = unpack('v*', $decode->mustRun()->getOutput());
+        $crossings = 0;
+        $previous = false;
+        foreach ($samples as $sample) {
+            $positive = $sample > 0 && $sample < 32768;
+            if (!$previous && $positive) {
+                $crossings++;
+            }
+            $previous = $positive;
+        }
+        expect($crossings)->toBeBetween(1850, 2150);
+    })->with([['pcm.wav', 'pcm_s16le'], ['mulaw.wav', 'pcm_mulaw']]);
+}

@@ -25,3 +25,22 @@ it('rates the exact gateway and longest prefix independently in micro-units', fu
         unlink($path);
     }
 });
+
+it('keeps legacy supplier blocks distinct from explicit elapsed contracts', function () {
+    $path = tempnam(sys_get_temp_dir(), 'terms');
+    try {
+        $header = 'gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds';
+        $row = 'unassigned,44,USD,0.60,0,30,60';
+        file_put_contents($path, "$header\n$row\n");
+        $legacy = new SupplierTariffs($path, 'USD');
+        file_put_contents($path, "$header,rounding_policy\n$row,elapsed\n");
+        $elapsed = new SupplierTariffs($path, 'USD');
+        expect($elapsed->expected(null, '+44123', 31))->toBe('0.600000')
+            ->and($legacy->expected(null, '+44123', 31))->toBe('0.900000')
+            ->and($legacy->fingerprint())->not->toBe($elapsed->fingerprint());
+        file_put_contents($path, "$header,rounding_policy\n$row,unknown\n");
+        expect(fn () => new SupplierTariffs($path, 'USD'))->toThrow(InvalidArgumentException::class);
+    } finally {
+        unlink($path);
+    }
+});

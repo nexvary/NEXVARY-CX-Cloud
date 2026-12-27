@@ -21,7 +21,30 @@ internal fun boundedPdf(input: InputStream, max: Int): ByteArray {
     return output.toByteArray().also { require(it.take(5) == "%PDF-".toByteArray().toList()) }
 }
 
-internal fun cameraPdf(file: File): ByteArray {
+internal fun cameraPdf(file: File): ByteArray = faxPhotos(listOf(file))
+
+internal fun faxPhotos(files: List<File>): ByteArray {
+    require(files.size in 1..5)
+    val pdf = PdfDocument()
+    try {
+        files.forEachIndexed { index, file -> appendPhoto(pdf, file, index + 1) }
+        val bytes = ByteArrayOutputStream()
+        val limited = object : java.io.OutputStream() {
+            override fun write(b: Int) {
+                require(bytes.size() < 4194304)
+                bytes.write(b)
+            }
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                require(len <= 4194304 - bytes.size())
+                bytes.write(b, off, len)
+            }
+        }
+        pdf.writeTo(limited)
+        return bytes.toByteArray()
+    } finally { pdf.close() }
+}
+
+private fun appendPhoto(pdf: PdfDocument, file: File, number: Int) {
     require(file.length() in 1..24000000L)
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, options)
@@ -36,17 +59,16 @@ internal fun cameraPdf(file: File): ByteArray {
         else -> 0f
     }
     val bitmap = requireNotNull(BitmapFactory.decodeFile(file.path, options))
-    val pdf = PdfDocument()
     try {
-        val page = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, 1).create())
+        val page = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, number).create())
         val rect = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
         val matrix = Matrix().apply { setRotate(angle); mapRect(rect) }
         val fit = Matrix().apply { setRectToRect(rect, RectF(12f, 12f, 600f, 780f), Matrix.ScaleToFit.CENTER) }
         matrix.postConcat(fit)
-        page.canvas.drawBitmap(bitmap, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
-        pdf.finishPage(page)
-        return ByteArrayOutputStream().also { pdf.writeTo(it) }.toByteArray().also { require(it.size <= 4194304) }
-    } finally { pdf.close(); bitmap.recycle() }
+        try {
+            page.canvas.drawBitmap(bitmap, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+        } finally { pdf.finishPage(page) }
+    } finally { bitmap.recycle() }
 }
 
 internal fun renderFax(cache: File, bytes: ByteArray, index: Int): Pair<Bitmap, Int> {

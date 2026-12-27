@@ -61,6 +61,8 @@ data class MobileCharge(
     @SerialName("billable_seconds") val seconds: Int,
     val amount: String,
     val currency: String,
+    @SerialName("gateway_name") val gatewayName: String? = null,
+    @SerialName("invoice_number") val invoiceNumber: String? = null,
 )
 
 @Serializable
@@ -85,6 +87,7 @@ data class MobileInvoice(
     val currency: String,
     val subtotal: String? = null,
     val tax: String? = null,
+    @SerialName("due_date") val dueDate: String? = null,
 )
 
 @Serializable
@@ -141,4 +144,16 @@ interface BillingApiService {
 
     @POST("api/mobile/v1/billing/invoices")
     suspend fun draft(@Body period: MobileInvoiceDraft): MobileInvoice
+}
+
+// Repeated settlement snapshots must not create duplicate Compose keys or conceal a conflicting debit.
+internal fun MobileBillingDetail.reviewedFor(accountId: String): MobileBillingDetail {
+    check(account.id == accountId)
+    val unique = linkedMapOf<String, MobileCharge>()
+    for (charge in charges) {
+        check(charge.id.isNotBlank() && charge.currency == account.currency)
+        val previous = unique.put(charge.id, charge)
+        check(previous == null || previous == charge)
+    }
+    return if (unique.size == charges.size) this else copy(charges = unique.values.toList())
 }

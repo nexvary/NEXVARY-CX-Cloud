@@ -6,7 +6,16 @@ local function reserve(db)
     assert(queue:match("^nexvary%-q%-%x[%x%-]+@[%w%.%-]+$") and uuid:match("^[%x%-]+$"))
     assert(db:query("BEGIN IMMEDIATE"))
     assert(db:query("CREATE TABLE IF NOT EXISTS slots (q TEXT, leg TEXT, PRIMARY KEY(q,leg))"))
+    -- Keep a short-lived replay fence across restarts. A vanished UUID is
+    -- inconclusive until correlated with a CDR, never an instruction to redial.
+    assert(db:query("CREATE TABLE IF NOT EXISTS attempts (q TEXT, leg TEXT, started INTEGER, state TEXT, PRIMARY KEY(q,leg))"))
+    assert(db:query("CREATE INDEX IF NOT EXISTS attempts_age ON attempts(q,started)"))
     local filter = " WHERE q='" .. queue .. "'"
+    assert(db:query("DELETE FROM attempts" .. filter .. " AND started < " .. (os.time() - 7*86400)))
+    local replay = false
+    assert(db:query("SELECT leg FROM attempts" .. filter .. " AND leg='" .. uuid .. "'", function()
+        replay = true
+    end))
     local pending, seen, columns = {}, {}, {}
     assert(db:query("SELECT leg FROM slots" .. filter, function(row)
         pending[#pending+1] = row.leg
@@ -40,29 +49,57 @@ local function reserve(db)
                 and api:execute("uuid_getvar", leg .. " cc_agent_bridged") ~= "true" then
                 seen[leg] = true
             else
+                local state = live == "false" and "unconfirmed" or "released"
+                assert(db:query("UPDATE attempts SET state='" .. state .. "'" .. filter .. " AND leg='" .. leg .. "'"))
                 assert(db:query("DELETE FROM slots" .. filter .. " AND leg='" .. leg .. "'"))
             end
         end
     end
-    seen[uuid] = nil
+    -- Never re-enter callcenter for an already queued or reserved channel.
+    if replay or seen[uuid] or session:getVariable("cc_agent_bridged") == "true" then
+        assert(db:query("COMMIT"))
+        return -1
+    end
     local waiting = 0
     for _ in pairs(seen) do waiting = waiting + 1 end
     if cap == 0 or waiting < cap then
+        assert(db:query("INSERT INTO attempts VALUES('" .. queue .. "','" .. uuid .. "'," .. os.time() .. ",'admitted')"))
         session:setVariable("nexvary_slot", queue)
         assert(db:query("INSERT OR IGNORE INTO slots VALUES('" .. queue .. "','" .. uuid .. "')"))
     end
     assert(db:query("COMMIT"))
     return waiting
 end
-local db = freeswitch.Dbh("sqlite://nexvary_queue_slots")
-local ok, waiting = pcall(reserve, db)
-if not ok then
-    db:query("ROLLBACK")
-    freeswitch.consoleLog("ERR", "Queue admission unavailable: " .. tostring(waiting) .. "\n")
+-- Retry only admission. Never replay a bridge, prompt or transfer.
+local ok, waiting
+for attempt = 1, 3 do
+    if not session:ready() then return end
+    local opened, db = pcall(function() return freeswitch.Dbh("sqlite://nexvary_queue_slots") end)
+    if opened and db then
+        ok, waiting = pcall(reserve, db)
+        if not ok then pcall(function() db:query("ROLLBACK") end) end
+        pcall(function() db:release() end)
+        if ok then break end
+    end
+    if attempt < 3 then freeswitch.msleep(50 * attempt) end
 end
-db:release()
+if not session:ready() then return end
 if not ok then
-    session:hangup("NORMAL_TEMPORARY_FAILURE")
+    freeswitch.consoleLog("ERR", "Queue admission unavailable after three attempts\n")
+    -- A failure here precedes dispatch. Only the configured, single-use
+    -- overflow route may receive a fresh, unbridged channel.
+    if orbit ~= "_continue_" and not session:getVariable("nexvary_slot")
+        and not session:getVariable("nexvary_overflow_used")
+        and session:getVariable("cc_agent_bridged") ~= "true" then
+        session:setVariable("cc_cancel_reason", "ADMISSION_FAILED")
+        session:execute("transfer", orbit .. " XML " .. domain)
+    else
+        session:hangup("NORMAL_TEMPORARY_FAILURE")
+    end
+    return
+end
+if waiting == -1 then
+    session:hangup("CALL_REJECTED")
     return
 end
 local function announce(file, value)

@@ -556,6 +556,8 @@
     <string name="billing_daily_remaining">المتبقي من الحد اليومي بعد الحجوزات %1$s %2$s</string>
     <string name="billing_monthly_remaining">المتبقي من الحد الشهري بعد الحجوزات %1$s %2$s</string>
     <string name="billing_recent_calls">آخر المكالمات المفوترة (حتى ٢٠)</string>
+    <string name="billing_used_gateway">البوابة المستخدمة %1$s</string>
+    <string name="billing_posted_invoice">الفاتورة الصادرة %1$s</string>
     <string name="billing_rated_call">%1$s · %2$d ثانية محسوبة · %3$s %4$s</string>
     <string name="billing_download_ok">تم حفظ الفاتورة</string>
     <string name="billing_download_failed">تعذر الحفظ. حدّث الفاتورة وأعد المحاولة.</string>
@@ -585,4 +587,14 @@
     <string name="vm_archive">أرشفة الرسالة</string>
     <string name="vm_trash">نقل إلى المحذوفات</string>
     <string name="vm_retention_notice">النقل يضع علامة مقروء. تسري سياسة الاحتفاظ على كل المجلدات. الحذف من المحذوفات نهائي.</string>
+    <string name="billing_due">تاريخ الاستحقاق · %1$s</string>
+    <string name="balance_threshold">حد تنبيه انخفاض الرصيد (%1$s)</string>
+    <string name="balance_enable">تفعيل تنبيه الرصيد</string>
+    <string name="balance_replace">استبدال تنبيه الحساب السابق</string>
+    <string name="balance_disable">إيقاف تنبيه الرصيد</string>
+    <string name="balance_denied">اسمح بالإشعارات لتلقي تنبيهات الرصيد.</string>
+    <string name="balance_low">رصيد الدفع المسبق منخفض</string>
+    <string name="sip_incoming">مكالمة واردة</string>
+    <string name="sip_notifications">السماح بإشعارات المكالمات</string>
+    <string name="fax_photos">دمج حتى ٥ صور في ملف PDF</string>
 </resources>

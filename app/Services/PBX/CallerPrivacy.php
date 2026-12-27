@@ -35,7 +35,7 @@ final class CallerPrivacy
         }
         if ($private) {
             // Positive scope only. No emergency, toll-free, short or unreviewed destinations.
-            if (($policy['mode'] ?? '') !== 'telnyx' || !preg_match('/^\+?201[0125][0-9]{8}$/D', $destination)) {
+            if (!self::supportsPrivate($gateway) || ($policy['mode'] ?? '') !== 'telnyx' || !preg_match('/^\+?201[0125][0-9]{8}$/D', $destination)) {
                 return ['error' => 'privacy_unsupported'];
             }
             if (!in_array($line->id, $policy['lines'] ?? [], true) ||
@@ -45,6 +45,13 @@ final class CallerPrivacy
         }
 
         return ['number' => $cid];
+    }
+
+    public static function supportsPrivate(Trunk $gateway): bool
+    {
+        // A Telnyx policy cannot attest a SignalWire or manually configured SIP trunk.
+        return ($gateway->preset_key ?: $gateway->provider) === 'telnyx'
+            && in_array($gateway->provider, ['telnyx', 'generic'], true);
     }
 
     public static function binding(Trunk $gateway): string

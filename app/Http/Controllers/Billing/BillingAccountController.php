@@ -10,6 +10,7 @@ use App\Models\Extension;
 use App\Models\RateTable;
 use App\Models\Tenant;
 use App\Services\Billing\AccountStatement;
+use App\Services\Billing\BillingAlerts;
 use App\Services\Billing\BillingBudget;
 use App\Services\Billing\BillingLedger;
 use App\Services\Billing\InvoiceDrafts;
@@ -63,16 +64,32 @@ class BillingAccountController extends Controller
 
             return [
                 'account' => $current,
+                'alerts' => app(BillingAlerts::class)->forAccount($current)->whereNull('resolved_at')
+                    ->where('currency', $current->currency)->orderBy('kind')->get(['kind', 'observed', 'threshold', 'created_at']),
                 'reconciliation' => $ledger->reconcile($current),
-                'budget' => $budget->assess($current, includePeriods: true) + ['reserved' => $budget->reserved($current)],
+                'budget' => $budget->assess($current, includePeriods: true),
                 'extensions' => Extension::forTenant($current->tenant_id)->where('enabled', true)
                     ->orderBy('number')->get(['id', 'number']),
                 'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)
                     ->orderBy('number')->get(['id', 'number']),
                 'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
                     ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason', 'reverses_id']),
-                'charges' => $current->charges()->latest('rated_at')->limit(20)
-                    ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
+                'charges' => $current->charges()->latest('rated_at')->orderByDesc('id')->limit(20)
+                    ->select(['id', 'rated_at', 'currency', 'amount', 'billable_seconds'])
+                    ->addSelect([
+                        // Only the final CDR identifies the gateway that carried this call.
+                        'gateway_name' => DB::table('call_records as c')->join('trunks as t', 't.id', '=', 'c.trunk_id')
+                            ->whereColumn('c.id', 'call_charges.call_record_id')
+                            ->where('c.tenant_id', $current->tenant_id)->where('t.tenant_id', $current->tenant_id)
+                            ->where('c.billing_account_id', $current->id)->whereNull('t.deleted_at')->select('t.name'),
+                        'invoice_number' => DB::table('billing_ledger_entries as e')
+                            ->join('billing_invoice_entries as link', 'link.billing_ledger_entry_id', '=', 'e.id')
+                            ->join('invoices as i', 'i.id', '=', 'link.invoice_id')
+                            ->whereColumn('e.call_charge_id', 'call_charges.id')->where('e.kind', 'call_debit')
+                            ->where('e.tenant_id', $current->tenant_id)->where('e.billing_account_id', $current->id)
+                            ->where('i.billing_account_id', $current->id)->whereColumn('i.currency', 'call_charges.currency')
+                            ->whereIn('i.status', ['issued', 'paid', 'overdue'])->select('i.invoice_number'),
+                    ])->get(),
             ];
         });
 
@@ -223,9 +240,21 @@ class BillingAccountController extends Controller
 
     private function form(string $tenant, ?BillingAccount $account = null): Response
     {
+        $rates = RateTable::query()->where('enabled', true)->orderBy('name')->get(['id', 'name', 'currency']);
+        $defaults = [];
+        if (!$account) {
+            $configured = Tenant::findOrFail($tenant)->settings['billing_default_tariffs'] ?? [];
+            foreach ($rates as $rate) {
+                if (($configured[$rate->currency] ?? null) === $rate->id) {
+                    $defaults[$rate->currency] = $rate->id;
+                }
+            }
+        }
+
         return Inertia::render('Billing/Accounts/Form', [
             'account' => $account,
-            'rates' => RateTable::query()->where('enabled', true)->orderBy('name')->get(['id', 'name', 'currency']),
+            'rates' => $rates,
+            'defaultTariffs' => $defaults,
             'contacts' => Contact::forTenant($tenant)->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -288,7 +317,7 @@ class BillingAccountController extends Controller
             || $account->extensions()->where('tenant_id', $account->tenant_id)->exists()
             || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists()
             || DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
-                ->where('billing_account_id', $account->id)->whereNull('hold_released_at')->exists();
+                ->where('billing_account_id', $account->id)->where(fn ($q) => $q->whereNull('hold_released_at')->orWhereNull('ended_at'))->exists();
     }
 
     private function tenantId(Request $request): string

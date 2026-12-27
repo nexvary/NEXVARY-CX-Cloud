@@ -9,10 +9,12 @@ use App\Models\User;
 use App\Services\Billing\InvoiceDrafts;
 use App\Services\Billing\RatingEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class, RefreshDatabase::class);
+uses(TestCase::class, RefreshDatabase::class);
 
 it('locks invoice tax to the draft, rounds a half-cent once and isolates account settings', function () {
     config(['nexvary.installed' => true]);
@@ -45,4 +47,63 @@ it('locks invoice tax to the draft, rounds a half-cent once and isolates account
     $this->patch($route, ['percent' => '0'])->assertRedirect();
     $this->post(route('billing.invoices.draft'), $data)->assertRedirect(route('billing.invoices.show', $invoice));
     expect(Invoice::query()->sole()->total)->toBe('0.41')->and($account->refresh()->balance)->toBe($balance);
+
+    $issue = route('billing.invoices.issue', $invoice);
+    $due = ['due_date' => now()->addDays(14)->toDateString()];
+    $other = User::factory()->create(['tenant_id' => $outside->tenant_id])->assignRole('admin');
+    $this->actingAs($other)->post($issue, $due)->assertNotFound();
+    $this->actingAs($admin)->post($issue, ['due_date' => '2001-01-01'])->assertSessionHasErrors('due_date');
+    $draftNumber = $invoice->invoice_number;
+    DB::beginTransaction();
+    $number = app(InvoiceDrafts::class)->issue($owner->id, $invoice->id, $due['due_date'])->invoice_number;
+    DB::rollBack();
+    expect($invoice->refresh()->invoice_number)->toBe($draftNumber)->and($invoice->status)->toBe('draft');
+    foreach ([1, 2] as $attempt) {
+        $this->post($issue, $due)->assertRedirect(route('billing.invoices.show', $invoice));
+        expect($invoice->refresh()->invoice_number)->toBe($number)->toBe('INV-'.$invoice->id)
+            ->and($invoice->status)->toBe('issued')->and($invoice->due_date)->toBe($due['due_date'])
+            ->and($invoice->total)->toBe('0.41')->and($account->refresh()->balance)->toBe($balance);
+    }
+    $this->post($issue, ['due_date' => now()->addDays(15)->toDateString()])->assertConflict();
+    expect($invoice->refresh()->due_date)->toBe($due['due_date']);
+});
+
+it('freezes currency precision at draft time and uses it for tax and issue', function ($currency, $rate, $subtotal, $tax, $total) {
+    $owner = Tenant::factory()->create(['timezone' => 'UTC']);
+    $table = RateTable::create(['name' => 'Precision', 'currency' => $currency, 'enabled' => true]);
+    $table->rates()->create(['prefix' => '44', 'rate_per_minute' => $rate]);
+    $account = BillingAccount::create(['tenant_id' => $owner->id, 'name' => 'Precision',
+        'currency' => $currency, 'rate_table_id' => $table->id, 'enabled' => true]);
+    $owner->update(['settings' => [InvoiceDrafts::TAX_SETTING => [$account->id => '12.50']]]);
+    $data = ['account_id' => $account->id, 'period_from' => now()->toDateString(), 'period_to' => now()->toDateString()];
+    CallRecord::create(['uuid' => (string) Str::uuid(), 'tenant_id' => $owner->id, 'billing_account_id' => $account->id,
+        'direction' => 'outbound', 'caller_id_number' => '1001', 'destination_number' => '+441234',
+        'started_at' => now()->subMinute(), 'ended_at' => now(), 'billable_seconds' => 60, 'duration_seconds' => 60]);
+    expect(app(RatingEngine::class)->rateUnratedCalls($account))->toBe(1);
+    $service = app(InvoiceDrafts::class);
+    $draft = $service->create($owner->id, $data);
+    $issued = $service->issue($owner->id, $draft->id, now()->addWeek()->toDateString())->refresh();
+    expect($issued->subtotal)->toBe($subtotal)->and($issued->tax)->toBe($tax)->and($issued->total)->toBe($total);
+})->with([
+    ['JPY', '3.500000', '4', '1', '5'],
+    ['KWD', '1.235500', '1.236', '0.155', '1.391'],
+    ['CLF', '1.234550', '1.2346', '0.1543', '1.3889'],
+]);
+
+it('preserves historical two-place amounts across migration and refuses lossy rollback', function () {
+    $migration = require database_path('migrations/2026_12_27_000001_invoice_minor_units.php');
+    $migration->down();
+    $owner = Tenant::factory()->create();
+    $account = BillingAccount::create(['tenant_id' => $owner->id, 'name' => 'Historical', 'currency' => 'KWD']);
+    $invoice = Invoice::create(['billing_account_id' => $account->id, 'invoice_number' => 'HISTORICAL',
+        'period_from' => '2020-01-01', 'period_to' => '2020-01-31', 'subtotal' => '9999999999999.99',
+        'tax' => '0.00', 'total' => '9999999999999.99', 'currency' => 'KWD']);
+    $migration->up();
+    expect($invoice->refresh()->total)->toBe('9999999999999.99')->and($invoice->minor_units)->toBe(2);
+    $migration->down();
+    expect($invoice->refresh()->total)->toBe('9999999999999.99');
+    $migration->up();
+    $invoice->update(['minor_units' => 3, 'subtotal' => '1.001', 'total' => '1.001']);
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Rollback would discard invoice precision.');
+    expect($invoice->refresh()->total)->toBe('1.001');
 });

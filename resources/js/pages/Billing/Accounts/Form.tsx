@@ -19,12 +19,12 @@ export interface Account {
 interface Option { id: string; name: string }
 interface Rate extends Option { currency: string }
 
-export default function AccountForm({ account, rates, contacts }: { account: Account | null; rates: Rate[]; contacts: Option[] }) {
+export default function AccountForm({ account, rates, contacts, defaultTariffs = {} }: { defaultTariffs?: Record<string, string>; account: Account | null; rates: Rate[]; contacts: Option[] }) {
   const { t } = useTranslation();
   const title = t(account ? 'billing_accounts.edit' : 'billing_accounts.new');
   const form = useForm({
     name: account?.name ?? '', currency: account?.currency ?? 'USD', credit_limit: account?.credit_limit ?? '',
-    monthly_limit: account?.monthly_limit ?? '', daily_limit: account?.daily_limit ?? '', rate_table_id: account?.rate_table_id ?? '', contact_id: account?.contact_id ?? '', type: account?.type ?? 'postpaid',
+    monthly_limit: account?.monthly_limit ?? '', daily_limit: account?.daily_limit ?? '', rate_table_id: account ? account.rate_table_id ?? '' : defaultTariffs.USD ?? '', contact_id: account?.contact_id ?? '', type: account?.type ?? 'postpaid',
     enabled: account?.enabled ?? true,
   });
   const choices = rates.filter(rate => rate.currency === form.data.currency);
@@ -48,7 +48,10 @@ export default function AccountForm({ account, rates, contacts }: { account: Acc
           <label className="grid gap-1">
             {t('billing_accounts.currency')}
             <input dir="ltr" className="nx-input" required minLength={3} maxLength={3} value={form.data.currency}
-              onChange={event => form.setData(values => ({ ...values, currency: event.target.value.toUpperCase(), rate_table_id: '' }))} />
+              onChange={event => {
+                const currency = event.target.value.toUpperCase();
+                form.setData(values => ({ ...values, currency, rate_table_id: account ? '' : defaultTariffs[currency] ?? '' }));
+              }} />
             {form.errors.currency && <span role="alert" className="nx-error">{form.errors.currency}</span>}
           </label>
           <label className="grid gap-1">

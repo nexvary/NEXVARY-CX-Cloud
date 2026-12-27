@@ -557,6 +557,8 @@
     <string name="billing_daily_remaining">Remaining daily limit after holds %1$s %2$s</string>
     <string name="billing_monthly_remaining">Remaining monthly limit after holds %1$s %2$s</string>
     <string name="billing_recent_calls">Recent rated calls (up to 20)</string>
+    <string name="billing_used_gateway">Gateway used %1$s</string>
+    <string name="billing_posted_invoice">Posted invoice %1$s</string>
     <string name="billing_rated_call">%1$s · %2$d billed seconds · %3$s %4$s</string>
     <string name="billing_download_ok">Invoice saved</string>
     <string name="billing_download_failed">Could not save. Refresh the invoice and retry.</string>
@@ -586,4 +588,14 @@
     <string name="vm_archive">Archive message</string>
     <string name="vm_trash">Move to trash</string>
     <string name="vm_retention_notice">Moving marks the message read. Retention applies to all folders. Deleting from Trash is permanent.</string>
+    <string name="billing_due">Due date · %1$s</string>
+    <string name="balance_threshold">Low balance threshold (%1$s)</string>
+    <string name="balance_enable">Enable balance alert</string>
+    <string name="balance_replace">Replace existing account alert</string>
+    <string name="balance_disable">Disable balance alert</string>
+    <string name="balance_denied">Allow notifications to receive balance alerts.</string>
+    <string name="balance_low">Low prepaid balance</string>
+    <string name="sip_incoming">Incoming call</string>
+    <string name="sip_notifications">Allow call notifications</string>
+    <string name="fax_photos">Combine up to 5 photos into a PDF</string>
 </resources>

@@ -201,7 +201,7 @@ try {
         await record('19-mobile-navigation');
     }
     await page.locator('#app-navigation [data-section="settings"]').click();
-    await page.locator('dialog a[data-tool="/admin"]').click();
+
     await page.waitForURL('**/admin');
     await record('20-administration-guide');
     for (const module of ['trunks', 'extensions', 'inbound', 'outbound', 'ivr', 'queues', 'sms', 'contacts', 'billing', 'voice', 'security', 'maintenance']) {
@@ -299,14 +299,20 @@ try {
     await record('22-profile');
 
     const openInformation = async (slug) => {
-        if (view === 'mobile') {
-            const toggle = page.locator('button[aria-controls="app-navigation"]');
-            if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        if (!path().startsWith('/info/')) {
+            if (view === 'mobile') {
+                const toggle = page.locator('button[aria-controls="app-navigation"]');
+                if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+            }
+            const navigation = page.locator('#app-navigation');
+            await navigation.waitFor({ state: 'visible' });
+            await navigation.locator('[data-section="info"]').click();
+            await page.waitForURL('**/info/about');
         }
-        const navigation = page.locator('#app-navigation');
-        await navigation.waitFor({ state: 'visible' });
-        await navigation.locator('[data-section="info"]').click();
-        await navigation.locator(`dialog a[data-tool="/info/${slug}"]`).click();
+        if (slug !== 'about') {
+            await page.locator('nav ol button[aria-expanded]').click();
+            await page.locator(`[data-tool-search] a[data-tool="/info/${slug}"]`).click();
+        }
         await page.waitForURL(`**/info/${slug}`);
     };
 
@@ -347,7 +353,7 @@ try {
     await page.getByRole('heading', { name: locale === 'ar' ? 'التواصل مع المطور' : 'Contact Developer' }).waitFor();
     const website = page.getByRole('link', { name: locale === 'ar' ? 'موقع NEXVARY الرسمي' : 'Official NEXVARY website' });
     assert.equal(await website.getAttribute('href'), 'https://nexvary.com');
-    await page.getByText(locale === 'ar' ? 'لم يُضبط بريد دعم لهذا التثبيت.' : 'Support email has not been configured for this installation.').waitFor();
+    assert.equal(await page.getByRole("link", { name: "cx@nexvary.com", exact: true }).getAttribute("href"), "mailto:cx@nexvary.com");
     if (locale === 'ar') {
         const families = await page.evaluate(async () => {
             const regular = await document.fonts.load('400 16px Amiri', 'التواصل');

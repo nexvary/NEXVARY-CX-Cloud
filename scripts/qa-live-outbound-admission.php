@@ -102,7 +102,7 @@ if (in_array($stage, ['approved', 'unsupported', 'unauthorized', 'conflict'], tr
         $route = OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} {$key}")->sole();
         $gateway = \App\Models\Trunk::forTenant($tenant->id)->findOrFail($route->trunk_id);
         abort_unless($gateway->sip_host === '127.0.0.1' && in_array((int) $gateway->sip_port, [5610, 5612], true), 500);
-        $gateway->forceFill(['caller_id_number' => '+12025550100'])->saveOrFail();
+        $gateway->forceFill(['provider' => 'telnyx', 'preset_key' => 'telnyx', 'caller_id_number' => '+12025550100'])->saveOrFail();
         $settings[CallerPrivacy::KEY][$gateway->id] = [
             'mode' => $stage === 'unsupported' ? 'off' : 'telnyx',
             'binding' => $stage === 'conflict' ? 'stale' : CallerPrivacy::binding($gateway->refresh()),

@@ -5,7 +5,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -42,13 +42,13 @@ class LiveIvrTest {
             fixture.pairedRetrofit("ivr", it).create(IvrApiService::class.java)
         }
         var selected by mutableStateOf(0)
-        var opened by mutableStateOf(false)
+        var opened by mutableStateOf<String?>(null)
         compose.setContent {
-            if (opened) key(selected) {
-                val model = remember { IvrViewModel(onMain(clients[selected])) }
-                IvrScreen(onBack = { opened = false }, viewModel = model)
+            if (opened != null) key(selected) {
+                val model = viewModel<IvrViewModel>(key = "$opened:$selected") { IvrViewModel(onMain(clients[selected])) }
+                IvrScreen(onBack = { opened = null }, viewModel = model)
             } else {
-                TextButton(onClick = { opened = true }) { Text("Open IVR menus") }
+                TextButton(onClick = { opened = java.util.UUID.randomUUID().toString() }) { Text("Open IVR menus") }
             }
         }
 

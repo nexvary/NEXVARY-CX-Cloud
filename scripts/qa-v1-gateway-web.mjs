@@ -167,11 +167,11 @@ try {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.keyboard.press('Control+k');
         await page.getByRole('searchbox', { name: strings.common.search_navigation }).fill(strings.nav.trunks);
-        await page.locator('nav').getByRole('link', { name: strings.nav.trunks, exact: true }).click();
+        await page.locator('[data-tool-search] a[data-tool="/pbx/trunks"]').click();
         await page.waitForURL('**/pbx/trunks');
-        assert.equal(await page.locator('nav [data-section="pbx"]').getAttribute('aria-current'), 'true');
-        await page.locator('nav [data-section="pbx"]').click();
-        assert.equal(await page.locator('dialog a[data-tool="/pbx/trunks"]').getAttribute('aria-current'), 'page');
+        assert.equal(await page.locator('nav [data-section="pbx"]').getAttribute('aria-current'), 'page');
+        await page.keyboard.press('Control+k');
+        assert.equal(await page.locator('[data-tool-search] a[data-tool="/pbx/trunks"]').getAttribute('aria-current'), 'page');
         await page.keyboard.press('Escape');
         const details = page.getByRole('link', { name: 'Synthetic gateway', exact: true });
         await details.click();
@@ -373,9 +373,10 @@ try {
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });
     await login(restricted, 'v1-operator');
+    await restricted.keyboard.press("Control+k");
     await restricted.getByRole('searchbox', { name: 'Search navigation' }).fill(JSON.parse(readFileSync(new URL('../lang/en/messages.json', import.meta.url), 'utf8')).nav.trunks);
     await restricted.getByText('No matching pages.').waitFor();
-    assert.equal(await restricted.locator('nav a[href="/pbx/trunks"]').count(), 0);
+    assert.equal(await restricted.locator('nav a[href="/pbx/trunks"], [data-tool-search] a[href="/pbx/trunks"]').count(), 0);
     assert.equal((await restricted.goto('/pbx/trunks'))?.status(), 403);
     console.log('PASS restricted operator: administrative page hidden in navigation and denied by the server.');
 } finally {

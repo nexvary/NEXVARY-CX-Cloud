@@ -23,8 +23,12 @@ fun ActiveCallScreen(model: PhoneModel) {
     val state by model.sip.collectAsState()
     var keypad by remember { mutableStateOf(false) }
     var video by remember { mutableStateOf(false) }
+    var requestedCall by remember { mutableStateOf<String?>(null) }
     var denied by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val target = requestedCall
+        requestedCall = null
+        if (target == null || target != model.sip.value.callToken) return@rememberLauncherForActivityResult
         if (result[Manifest.permission.RECORD_AUDIO] == true && (!video || result[Manifest.permission.CAMERA] == true)) {
             if (model.sip.value.incoming) model.engine.accept(video)
         } else denied = true
@@ -50,9 +54,9 @@ fun ActiveCallScreen(model: PhoneModel) {
             } else Spacer(Modifier.weight(1f))
             if (state.incoming) {
                 if (denied) Text(tr("تحقق من الأذونات","Permission required"))
-                Button({ video = false; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text(tr("رد صوتي","Answer audio")) }
+                Button({ requestedCall = state.callToken; video = false; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text(tr("رد صوتي","Answer audio")) }
                 if (state.offeredVideo) Button({
-                    video = true; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA))
+                    requestedCall = state.callToken; video = true; permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA))
                 }) { Text(tr("رد بالفيديو","Answer video")) }
             } else {
                 if (keypad) listOf("123","456","789","*0#").forEach { row ->
@@ -76,7 +80,7 @@ fun ActiveCallScreen(model: PhoneModel) {
 @Composable
 internal fun CallFrame(
     onEnd: () -> Unit,
-    insets: WindowInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures),
+    insets: WindowInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures).union(WindowInsets.tappableElement),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Some three-button Android builds report zero bottom inset. Keep the entire

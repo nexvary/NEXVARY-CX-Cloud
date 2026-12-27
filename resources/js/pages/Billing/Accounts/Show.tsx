@@ -10,9 +10,10 @@ interface LedgerEntry { reverses_id: string | null; id: string; kind: string; am
 interface Extension { id: string; number: string }
 interface Reconciliation { status: 'uninitialized' | 'balanced' | 'mismatch'; ledger_total: string; legacy_charges: number }
 
-interface Budget { status: 'within' | 'prepaid' | 'credit' | 'daily' | 'monthly' | 'disabled'; daily_spend: string; weekly_spend: string; monthly_spend: string; reserved: string; timezone: string }
+interface Budget { depletion_days: string | null; status: 'within' | 'prepaid' | 'credit' | 'daily' | 'monthly' | 'disabled'; daily_spend: string; weekly_spend: string; monthly_spend: string; reserved: string; timezone: string }
 
-export default function AccountDetails({ account, charges, ledger, reconciliation, budget, extensions, assigned_extensions }: {
+export default function AccountDetails({ account, alerts = [], charges, ledger, reconciliation, budget, extensions, assigned_extensions }: {
+  alerts?: { kind: 'low' | 'spike'; observed: string; threshold: string; created_at: string }[];
   account: Details; charges: Charge[]; ledger: LedgerEntry[]; reconciliation: Reconciliation; budget: Budget;
   extensions: Extension[]; assigned_extensions: Extension[];
 }) {
@@ -40,6 +41,15 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
         </div>
       </header>
       <div className="space-y-4 p-6">
+        {alerts.map(alert => (
+          <section key={alert.kind} role="alert" className="nx-card max-w-3xl border-s-4 border-amber-500 p-4">
+            <strong>{alert.kind === 'low'
+              ? (i18n.language.startsWith('ar') ? 'انخفاض الرصيد' : 'Low balance')
+              : (i18n.language.startsWith('ar') ? 'ارتفاع تكلفة المكالمات خلال ساعة' : 'High hourly call spend')}</strong>
+            <p>{i18n.language.startsWith('ar') ? 'عند التنبيه' : 'At trigger'} <bdi>{alert.observed} {account.currency}</bdi>
+              {' · '}{i18n.language.startsWith('ar') ? 'الحد' : 'Threshold'} <bdi>{alert.threshold} {account.currency}</bdi></p>
+          </section>
+        ))}
         <dl className="nx-card grid max-w-3xl gap-4 p-6 sm:grid-cols-2">
           {details.map(([label, value]) => (
             <div key={label}><dt className="text-sm text-nx-secondary">{label}</dt><dd dir="auto">{value}</dd></div>
@@ -55,6 +65,10 @@ export default function AccountDetails({ account, charges, ledger, reconciliatio
             <div><dt>{t('billing_accounts.weekly_spend')}</dt><dd><bdi dir="ltr">{budget.weekly_spend} {account.currency}</bdi></dd></div>
             <div><dt>{t('billing_accounts.monthly_spend')}</dt><dd><bdi dir="ltr">{budget.monthly_spend} {account.currency}</bdi></dd></div>
             <div><dt>{t('billing_accounts.reserved')}</dt><dd><bdi dir="ltr">{budget.reserved} {account.currency}</bdi></dd></div>
+            <div>
+              <dt>{i18n.language.startsWith('ar') ? 'الأيام المتوقعة لنفاد المتاح حسب آخر 7 أيام مكتملة' : 'Estimated days of funds left based on the last 7 complete days'}</dt>
+              <dd><bdi>{budget.depletion_days ?? (i18n.language.startsWith('ar') ? 'لا يتوفر تقدير' : 'No estimate')}</bdi></dd>
+            </div>
             <div><dt>{t('billing_accounts.billing_timezone')}</dt><dd><bdi dir="ltr">{budget.timezone}</bdi></dd></div>
           </dl>
         </section>

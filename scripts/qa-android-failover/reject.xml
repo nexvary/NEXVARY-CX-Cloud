@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<scenario name="unavailable primary">
+  <recv request="INVITE"/>
+  <send retrans="500"><![CDATA[
+SIP/2.0 503 Service Unavailable
+[last_Via:]
+[last_From:]
+[last_To:];tag=primary
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+
+]]></send>
+  <recv request="ACK"/>
+</scenario>

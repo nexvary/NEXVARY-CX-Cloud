@@ -44,6 +44,11 @@ internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean, privateC
         403 -> text("رُفض إنشاء مكالمة SIP.", "SIP call setup was refused.")
         408 -> text("انتهت مهلة إعداد المكالمة. تحقّق من الشبكة قبل المحاولة مجددًا.", "Call setup timed out. Check connectivity before retrying.")
         480 -> text("الوجهة غير متاحة حاليًا.", "The destination is currently unavailable.")
+        484 -> text("رقم الوجهة غير مكتمل.", "The destination address is incomplete.")
+        488, 606 -> text("لم يقبل الطرف الآخر إعدادات الوسائط.", "The peer rejected the media offer.")
+        502 -> text("تلقّت بوابة SIP استجابة غير صالحة.", "The SIP gateway received an invalid response.")
+        503 -> text("خدمة SIP غير متاحة مؤقتًا.", "SIP service is temporarily unavailable.")
+        504 -> text("انتهت مهلة انتظار الخادم التالي.", "The downstream server timed out.")
         486, 600 -> text("الوجهة مشغولة.", "The destination is busy.")
         else -> text("تعذّر إنشاء مكالمة SIP.", "SIP call setup failed.")
     }

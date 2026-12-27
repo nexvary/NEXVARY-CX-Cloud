@@ -11,9 +11,18 @@ class Rate extends Model
     use HasFactory, HasUuids;
 
     protected $fillable = [
-        'rate_table_id', 'prefix', 'destination_name',
+        'rate_table_id', 'prefix', 'description', 'destination_name',
         'rate_per_minute', 'billing_increment', 'minimum_duration', 'enabled',
     ];
+
+    // Keep the legacy API name while writing the same column as CSV imports.
+    protected function destinationName(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::make(
+            get: fn () => $this->attributes['description'] ?? null,
+            set: fn ($value) => ['description' => $value],
+        );
+    }
 
     protected function casts(): array
     {

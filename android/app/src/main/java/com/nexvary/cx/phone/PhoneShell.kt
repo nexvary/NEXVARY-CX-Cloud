@@ -167,6 +167,15 @@ fun PhoneShell(model: PhoneModel, mode: Int, theme: (Int) -> Unit, lang: String,
                 }
                 page == 0 -> Page(labels[0]) {
                     AccountHeader(me, sip.registered, model.reachable)
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        var allowed by remember { mutableStateOf(ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED) }
+                        val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+                            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { allowed = it }
+                        if (!allowed) TextButton(onClick = { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) {
+                            Text(androidx.compose.ui.res.stringResource(R.string.sip_notifications))
+                        }
+                    }
                     Tile(Icons.Default.Dns, tones[0], tr("حالة الخادم","Server status"),
                         when (model.reachable) {
                             true -> tr("متاح","Available")

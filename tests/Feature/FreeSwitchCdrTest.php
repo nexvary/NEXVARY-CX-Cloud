@@ -374,3 +374,31 @@ it('does not charge an answered caller on legacy gateway setup failure', functio
     ['RECOVERY_ON_TIMER_EXPIRE', 0], ['USER_BUSY', 0], ['CALL_REJECTED', 0],
     ['NORMAL_CLEARING', 7],
 ]);
+
+it('resolves mixed-case DNS names but rejects ambiguous tenant ownership before inserting a CDR', function () {
+    $secret = Str::random(40);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    $tenant = Tenant::factory()->create(['slug' => 'Mixed-Case-Tenant']);
+    $other = Tenant::factory()->create();
+    $send = function (string $domain, Tenant $owner) use ($secret) {
+        $uuid = (string) Str::uuid();
+        $xml = <<<XML
+        <cdr><variables>
+        <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name><direction>internal</direction>
+        <nexvary_tenant_id>{$owner->id}</nexvary_tenant_id>
+        <start_epoch>1795944952</start_epoch><answer_epoch>1795944952</answer_epoch><end_epoch>1795944959</end_epoch>
+        <duration>7</duration><billsec>7</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+        </variables></cdr>
+        XML;
+
+        return cdrPost($xml, 'Basic '.base64_encode('nexvary:'.$secret));
+    };
+    $send('mixed-case-tenant.pbx', $tenant)->assertSuccessful();
+    Domain::create(['name' => 'Mixed.Example.Invalid', 'type' => 'sip', 'tenant_id' => $tenant->id, 'enabled' => true]);
+    $send('MIXED.example.invalid', $tenant)->assertSuccessful();
+    $send('mixed.example.invalid', $other)->assertUnprocessable();
+    Domain::create(['name' => 'mixed.example.invalid', 'type' => 'sip', 'tenant_id' => $other->id, 'enabled' => true]);
+    $send('mixed.example.invalid', $tenant)->assertUnprocessable();
+    $send('mixed.example.invalid', $other)->assertUnprocessable();
+    $this->assertDatabaseCount('call_records', 2);
+});

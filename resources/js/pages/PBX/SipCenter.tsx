@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { ProductIcon } from '@/components/icons/ProductIcon';
 
 type Line = { id:string; number:string };
-type Gateway = { id:string; review:string; name:string; provider:string; enabled:boolean; register:boolean; caller_id_number?:string;
+type Gateway = { id:string; review:string; name:string; provider:string; private_capable:boolean; enabled:boolean; register:boolean; caller_id_number?:string;
     failure?:string; changed:boolean; routes:{id:string; name:string; enabled:boolean}[];
     policy:{mode?:string; routes?:string[]; lines?:string[]} };
 type Props = { organizationId:string;checks:Record<string,boolean>;limits?:Limits|null; organization:string; admission:boolean; gateways:Gateway[]; lines:Line[] };
@@ -124,7 +124,7 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
                 <select className="nx-input w-full" aria-label="Caller ID" value={mode} onChange={e=>{setMode(e.target.value);setConfirmed(false)}}>
                     <option value="legacy">{t('السلوك الحالي دون إخفاء','Existing routing, no CLIR')}</option>
                     <option value="public">{t('رقم البوابة المعتمد','Verified gateway number')}</option>
-                    <option value="telnyx">{t('إخفاء اختياري · محمول مصر فقط','Optional CLIR · Egypt mobile only')}</option>
+                    <option disabled={!g.private_capable} value="telnyx">{t('إخفاء اختياري · محمول مصر فقط','Optional CLIR · Egypt mobile only')}</option>
                 </select>
                 {!admission && <p>{t('راجع حالة القبول والمتطلبات أعلاه.','Check admission readiness above.')}</p>}
                 {mode==='telnyx' && <>
@@ -132,7 +132,7 @@ function GatewayCard({g,lines,ar,admission}:{g:Gateway;lines:Line[];ar:boolean;a
                     <fieldset><legend>{t('الخطوط المصرّح لها','Authorized lines')}</legend>{lines.map(l=><label key={l.id} className="me-3"><input type="checkbox" checked={allowed.includes(l.id)} onChange={()=>{setAllowed(toggle(allowed,l.id));setConfirmed(false)}}/> {l.number}</label>)}</fieldset>
                 </>}
                 <label className="block"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {t('أقر بصلاحية استخدام الرقم لدى المزود ومراجعة سياسة الإخفاء وعدم تعارض التجاوزات.','I verified number authorization, provider privacy support and absence of conflicting overrides.')}</label>
-                <button className="nx-btn-primary" disabled={!confirmed||pending||(mode!=='legacy'&&(!admission||!/^\+[1-9]\d{6,14}$/.test(g.caller_id_number??'')))||(mode==='telnyx'&&(!allowed.length||!routes.length))} onClick={()=>run('policy')}>{t('حفظ السياسة','Save policy')}</button>
+                <button className="nx-btn-primary" disabled={!confirmed||pending||(mode==='telnyx'&&!g.private_capable)||(mode!=='legacy'&&(!admission||!/^\+[1-9]\d{6,14}$/.test(g.caller_id_number??'')))||(mode==='telnyx'&&(!allowed.length||!routes.length))} onClick={()=>run('policy')}>{t('حفظ السياسة','Save policy')}</button>
             </div>
         </details>
     </article>

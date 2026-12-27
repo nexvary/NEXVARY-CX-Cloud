@@ -25,6 +25,11 @@ final class RateCsv
             && in_array($fields[7], ['0', '1'], true);
     }
 
+    private function firstChargeFits(string $minute, string $fee, int $step, int $minimum): bool
+    {
+        return CallPricing::fits(CallPricing::amount(CallPricing::seconds(1, $step, $minimum), $minute, $fee));
+    }
+
     private function invalid(int $line): never
     {
         throw ValidationException::withMessages(['csv' => __('billing_accounts.invalid_csv', ['line' => $line])]);
@@ -40,7 +45,15 @@ final class RateCsv
         $rows = [];
         foreach ($lines as $index => $line) {
             $fields = explode(',', $line);
-            if (!$this->valid($fields, $table->currency) || isset($rows[$fields[1]])) {
+            if (str_starts_with($fields[1] ?? '', 'country:')) {
+                $prefix = DestinationCountries::PREFIXES[substr($fields[1], 8)] ?? null;
+                if ($prefix === null) {
+                    $this->invalid($index + 2);
+                }
+                $fields[1] = $prefix;
+            }
+            if (!$this->valid($fields, $table->currency) || isset($rows[$fields[1]])
+                || !$this->firstChargeFits($fields[3], $fields[4], (int) $fields[5], (int) $fields[6])) {
                 $this->invalid($index + 2);
             }
             [, $prefix, $label, $minute, $fee, $step, $minimum, $enabled] = $fields;
@@ -118,6 +131,7 @@ final class RateCsv
                 }
                 [$currency, $prefix, $minute, $fee, $step, $minimum, $start, $end, $day, $from, $until] = $fields;
                 if (!$this->valid([$currency, $prefix, '', $minute, $fee, $step, $minimum, '1'], $current->currency)
+                    || !$this->firstChargeFits($minute, $fee, (int) $step, (int) $minimum)
                     || !$ids->has($prefix) || !preg_match('/^[1-7]?$/D', $day)
                     || !preg_match('/^[0-9]{1,4}$/D', $from) || !preg_match('/^[0-9]{1,4}$/D', $until)
                     || (int) $from >= (int) $until || (int) $until > 1440 || ($end !== '' && $end <= $start)) {

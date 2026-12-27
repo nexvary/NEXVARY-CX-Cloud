@@ -66,6 +66,9 @@ final class ProfitReport
         $totals = $matched ? ProviderReconciliation::totals($buy, $sell) : null;
         if (!$complete && $totals) {
             $totals['margin'] = null;
+            foreach ($rows as $index => $row) {
+                $rows[$index]['totals']['margin'] = null;
+            }
         }
 
         return ['account_id' => $account->id, 'currency' => $account->currency, 'matched' => $matched,

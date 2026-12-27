@@ -1,0 +1,28 @@
+target=10
+uac:  0 calls (limit 10)                      Peak was 10 calls, after 0 s
+uac:  Successful call        |        0                  |      250
+uac:  Failed call            |        0                  |        0
+uas:  0 calls                                 Peak was 57 calls, after 19 s
+uas:  Successful call        |        0                  |      250
+uas:  Failed call            |        0                  |        0
+target=25
+uac:  0 calls (limit 25)                      Peak was 25 calls, after 1 s
+uac:  Successful call        |        0                  |      250
+uac:  Failed call            |        0                  |        0
+uas:  0 calls                                 Peak was 75 calls, after 7 s
+uas:  Successful call        |        0                  |      250
+uas:  Failed call            |        0                  |        0
+target=50
+uac:  0 calls (limit 50)                      Peak was 50 calls, after 3 s
+uac:  Successful call        |        0                  |      250
+uac:  Failed call            |        0                  |        0
+uas:  0 calls                                 Peak was 100 calls, after 8 s
+uas:  Successful call        |        0                  |      250
+uas:  Failed call            |        0                  |        0
+target=100
+uac:  0 calls (limit 100)                     Peak was 100 calls, after 6 s
+uac:  Successful call        |        0                  |      250
+uac:  Failed call            |        0                  |        0
+uas:  0 calls                                 Peak was 160 calls, after 15 s
+uas:  Successful call        |        0                  |      250
+uas:  Failed call            |        0                  |        0

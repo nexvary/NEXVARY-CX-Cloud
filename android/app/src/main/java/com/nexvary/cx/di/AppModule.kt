@@ -125,8 +125,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideBillingApiService(retrofit: Retrofit): BillingApiService =
-        retrofit.create(BillingApiService::class.java)
+    fun provideBillingApiService(retrofit: Retrofit, client: OkHttpClient): BillingApiService =
+        retrofit.newBuilder().client(client.newBuilder().followRedirects(false).followSslRedirects(false).build())
+            .build().create(BillingApiService::class.java)
 
     @Provides
     @Singleton

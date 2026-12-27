@@ -15,19 +15,21 @@ interface UsageRow {
 }
 
 interface Props extends Partial<ProfitProps> {
+    traffic?: { direction: string; calls: number; seconds: number; unrated: number }[];
     canViewCosts?: boolean;
-    period: { from: string; to: string; group: 'destination' | 'extension' | 'gateway' | 'direction' };
+    period: { from: string; to: string; group: 'destination' | 'extension' | 'gateway' | 'direction' | 'country' | 'top_destination' };
     summary?: { currency: string; minutes: string; amount: string; previous: string }[];
     previous?: string[];
     usage: { data: UsageRow[]; prev_page_url: string | null; next_page_url: string | null } | null;
 }
 
-export default function BillingReports({ period, usage, summary = [], previous = [], canViewCosts, accounts, profit }: Props) {
+export default function BillingReports({ period, usage, traffic = [], summary = [], previous = [], canViewCosts, accounts, profit }: Props) {
     const { t, i18n } = useTranslation();
     const ar = i18n.language.startsWith('ar');
     const groups = {
         destination: t('usage_report.destination'), extension: ar ? 'الامتداد' : 'Extension',
-        gateway: ar ? 'البوابة' : 'Gateway', direction: ar ? 'الاتجاه' : 'Direction',
+        top_destination: ar ? 'أعلى الوجهات تكلفة' : 'Top destinations by cost',
+        country: ar ? 'الدولة' : 'Country', gateway: ar ? 'البوابة' : 'Gateway', direction: ar ? 'الاتجاه' : 'Direction',
     };
     const { data, setData, get, errors, processing } = useForm(period);
     const title = t(accounts ? 'profit_report.title' : 'usage_report.title');
@@ -77,6 +79,19 @@ export default function BillingReports({ period, usage, summary = [], previous =
                             {(errors.from || errors.to) && <p role="alert">{t('usage_report.invalid_dates')}</p>}
                         </form>
 
+                        {period.group === 'direction' && (
+                            <section className="nx-card space-y-2 p-4">
+                                <h2>{ar ? 'المكالمات المنتهية حسب تاريخ البدء' : 'Completed calls by start date'}</h2>
+                                {traffic.map(row => (
+                                    <p key={row.direction}>
+                                        <strong>{ar ? new Map([['internal', 'داخلية'], ['outbound', 'صادرة'], ['inbound', 'واردة']]).get(row.direction) ?? row.direction : row.direction}</strong>
+                                        {' · '}{row.calls} {ar ? 'مكالمة' : 'calls'} · {row.seconds} {ar ? 'ثانية فوترة في السجل' : 'CDR billable seconds'}
+                                        {' · '}{row.unrated} {ar ? 'دون سجل تسعير' : 'without a charge row'}
+                                    </p>
+                                ))}
+                                <p>{ar ? 'المبالغ أدناه حسب تاريخ التسعير.' : 'Amounts below use the rating date.'}</p>
+                            </section>
+                        )}
                         {summary.map(row => (
                             <section className="nx-card flex flex-wrap gap-4 p-4" key={row.currency}>
                                 <strong><bdi>{row.amount} {row.currency}</bdi></strong>
@@ -106,7 +121,7 @@ export default function BillingReports({ period, usage, summary = [], previous =
                                                         ))
                                                         : <bdi>{row.account_name}</bdi>}
                                                 </td>
-                                                <td className="px-4 py-3"><bdi>{row.destination ?? '—'}</bdi></td>
+                                                <td className="px-4 py-3"><bdi>{row.destination ?? (period.group === 'country' ? (ar ? 'غير مصنف' : 'Unclassified') : '—')}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.calls}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.billable_seconds}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.amount} {row.currency}</bdi></td>

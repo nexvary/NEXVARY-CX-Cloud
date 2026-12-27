@@ -7,6 +7,7 @@ use App\Models\BillingAccount;
 use App\Models\Invoice;
 use App\Models\Tenant;
 use App\Services\Billing\InvoiceDrafts;
+use App\Services\Billing\InvoiceReceipts;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -18,12 +19,14 @@ use Inertia\Response;
 
 class InvoiceController extends Controller
 {
-    public function index(Request $request): Response|JsonResponse
+    public function index(Request $request, InvoiceReceipts $receipts): Response|JsonResponse
     {
         $tenant = $this->tenant($request);
 
+        $today = $receipts->today($tenant);
         $details = [
-            'invoices' => $this->scoped($tenant)->latest()->orderBy('id')->paginate(25),
+            'invoices' => $this->scoped($tenant)->latest()->orderBy('id')->paginate(25)
+                ->through(fn (Invoice $bill) => $receipts->present($bill, $today)),
             'accounts' => BillingAccount::forTenant($tenant)->where('enabled', true)
                 ->orderBy('name')->get(['id', 'name', 'currency']),
         ];
@@ -39,13 +42,21 @@ class InvoiceController extends Controller
             : Inertia::render('Billing/Invoices', $details);
     }
 
-    public function show(Request $request, string $invoice): Response|JsonResponse
+    public function show(Request $request, string $invoice, InvoiceReceipts $receipts): Response|JsonResponse
     {
-        $invoice = $this->scoped($this->tenant($request))->findOrFail($invoice);
+        $tenant = $this->tenant($request);
+        $invoice = $this->scoped($tenant)->findOrFail($invoice);
+        $receipts->present($invoice, $receipts->today($tenant));
+        $invoice->outstanding = $receipts->outstanding($invoice, $tenant);
 
         return $request->routeIs('mobile.billing.*')
             ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
-            : Inertia::render('Billing/Invoice', compact('invoice'));
+            : Inertia::render('Billing/Invoice', [
+                'invoice' => $invoice,
+                'receipts' => DB::table('invoice_receipts')->where('tenant_id', $tenant)
+                    ->where('invoice_id', $invoice->id)->orderBy('created_at')->orderBy('id')
+                    ->get(['id', 'reference', 'amount', 'refund_of']),
+            ]);
     }
 
     public function draft(Request $request, InvoiceDrafts $drafts): RedirectResponse|JsonResponse
@@ -61,6 +72,36 @@ class InvoiceController extends Controller
         return $request->routeIs('mobile.billing.*')
             ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
             : redirect()->route('billing.invoices.show', $invoice);
+    }
+
+    public function issue(Request $request, string $invoice, InvoiceDrafts $drafts): RedirectResponse
+    {
+        $data = $request->validate(['due_date' => ['required', 'date_format:Y-m-d']]);
+        $issued = $drafts->issue($this->tenant($request), $invoice, $data['due_date']);
+
+        return redirect()->route('billing.invoices.show', $issued);
+    }
+
+    public function receipt(Request $request, string $invoice, InvoiceReceipts $receipts): RedirectResponse
+    {
+        $tenant = $this->tenant($request);
+        $data = $request->validate([
+            'reference' => ['required', 'string', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/D'],
+            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
+            'amount' => ['required', 'string', 'regex:/^[0-9]{1,13}(?:[.][0-9]{1,6})?$/D'],
+            'refund_of' => ['nullable', 'uuid'],
+        ]);
+        try {
+            $receipts->record($tenant, $invoice, $request->user()->id, $data);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+            if (!$request->header('X-Inertia') || !in_array($error->getStatusCode(), [409, 422], true)) {
+                throw $error;
+            }
+
+            return back()->withErrors(['amount' => __('billing_accounts.receipt_invalid')]);
+        }
+
+        return redirect()->route('billing.invoices.show', $invoice);
     }
 
     public function tax(Request $request, string $account): RedirectResponse

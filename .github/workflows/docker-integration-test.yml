@@ -143,11 +143,15 @@ jobs:
 
     env:
       # Opt in only for the named, in-repository draft with disposable PBX credentials.
-      CX17_ANDROID: >-
+      CX_DRAFT_ANDROID: >-
         ${{ github.event_name == 'pull_request' && github.repository == 'nexvary/NEXVARY-CX-Cloud'
-            && github.event.number == 14 && github.event.pull_request.head.repo.full_name == github.repository
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && ((github.event.number == 14
             && github.head_ref == 'feature/cx-update-17' && github.base_ref == 'feature/cx-update-16'
-            && contains(github.event.pull_request.body, '[cx17-android-lab]') }}
+            && contains(github.event.pull_request.body, '[cx17-android-lab]'))
+            || (github.event.number == 15 && github.event.pull_request.draft
+            && github.head_ref == 'feature/cx-update-18' && github.base_ref == 'feature/cx-update-17'
+            && contains(github.event.pull_request.body, '[cx18-android-lab]'))) }}
       DOMAIN: ci.nexvary-test.local
       HTTP_PORT: 8080
       FS_VERSION: 1.10.11
@@ -1171,18 +1175,18 @@ jobs:
           echo "PASS: Bidirectional RTP verified — FS→sipp: ${RTP_OUT} pkts, sipp→FS: ${RTP_IN} pkts (echoed)"
 
       - name: Set up Java for live Android acceptance
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')) }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')) }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up the Gradle cache for live Android acceptance
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')) }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')) }}
         uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare Android instrumentation dependencies
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')) }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')) }}
         working-directory: android
         timeout-minutes: 12
         run: |
@@ -1202,7 +1206,7 @@ jobs:
           done
 
       - name: Enable emulator access for live Android acceptance
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')) }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')) }}
         run: |
           printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -1211,7 +1215,7 @@ jobs:
 
       - name: Test — HTTPS sessions and live Android device management
         id: live-auth
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')
         timeout-minutes: 15
         run: |
           playwright_version=$(node -p 'require("./package-lock.json").packages["node_modules/playwright-core"].version')
@@ -1232,7 +1236,7 @@ jobs:
 
       - name: Test — Android SIP profiles and interrupted worker recovery
         id: live-android-sip-profiles
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true') }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true') }}
         timeout-minutes: 18
         run: bash scripts/qa-android-live-pbx.sh sip-profiles
 
@@ -1783,7 +1787,7 @@ jobs:
           register /tmp/register_expect_403.xml "$interrupted"
           register /tmp/register_ext.xml "$replacement"
           echo "PASS: worker recovery restored the committed SIP credential after a real reload"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feature/cx-engineering-integration || "$CX17_ANDROID" == true ) ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feature/cx-engineering-integration || "$CX_DRAFT_ANDROID" == true ) ]]; then
             (umask 077; printf '%s\n' "$replacement" > "$RUNNER_TEMP/nexvary-ring-groups-sip-credential")
           fi
 
@@ -1868,7 +1872,7 @@ jobs:
 
       - name: Test — Android gateway controls against live FreeSWITCH
         id: live-android-gateway
-        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true'))
+        if: github.event_name == 'pull_request' && (github.base_ref == 'fix/tel-002-extension-enable-guard' || (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true'))
         timeout-minutes: 18
         run: bash scripts/qa-android-live-pbx.sh trunks
 
@@ -1882,7 +1886,7 @@ jobs:
 
       - name: Test — Android extension controls against live FreeSWITCH
         id: live-android-extension
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')
         timeout-minutes: 18
         run: bash scripts/qa-android-live-pbx.sh extensions
 
@@ -1896,7 +1900,7 @@ jobs:
 
       - name: Test — Android ring groups against live FreeSWITCH
         id: live-android-ring-groups
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')
         timeout-minutes: 18
         run: bash scripts/qa-android-live-pbx.sh ring-groups
 
@@ -1910,7 +1914,7 @@ jobs:
 
       - name: Test — Android IVR against live FreeSWITCH
         id: live-android-ivr
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX17_ANDROID == 'true')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/cx-engineering-integration' || env.CX_DRAFT_ANDROID == 'true')
         timeout-minutes: 18
         run: bash scripts/qa-android-live-pbx.sh ivr
 

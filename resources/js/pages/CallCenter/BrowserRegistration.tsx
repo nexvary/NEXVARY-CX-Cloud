@@ -18,6 +18,7 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
   const [phase, setPhase] = useState<Phase>('idle');
   const [callsEnabled, setCallsEnabled] = useState(false);
   const [number, setNumber] = useState('');
+  const [sipStatus, setSipStatus] = useState<number>();
   const [callPhase, setCallPhase] = useState<CallPhase>('idle');
   const [peer, setPeer] = useState<RTCPeerConnection>();
   const [caller, setCaller] = useState('');
@@ -55,6 +56,7 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
   function clearCall() {
     call.current = null;
     setCallPhase('idle');
+    setSipStatus(undefined);
     setCaller('');
     setPeer(undefined);
     setMuted(false);
@@ -68,7 +70,8 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
   async function dial(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const agent = current.current;
-    if (!agent || phase !== 'registered' || !callsEnabled || callPhase === 'calling' || call.current || !/^\+?[0-9]{1,20}$/.test(number)) return;
+    if (!agent || phase !== 'registered' || !callsEnabled || callPhase === 'calling' || call.current || !/^(?:[0-9]{1,20}|\+[1-9][0-9]{6,14})$/.test(number)) return;
+    setSipStatus(undefined);
     setCallPhase('calling');
     const attempt = generation.current;
     try {
@@ -81,8 +84,14 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
       });
       watchCall(invite, sip);
       await invite.invite({ requestDelegate: {
-        onReject: () => {
-          if (generation.current === attempt) setCallPhase('failed');
+        onReject: response => {
+          if (generation.current !== attempt || (call.current && call.current !== invite)) return;
+          clearCall();
+          const code = response.message.statusCode;
+          if (code && code >= 400 && code <= 699 && code !== 487) {
+            setSipStatus(code);
+            setCallPhase('failed');
+          }
         },
       } });
     } catch {
@@ -221,6 +230,7 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
               void invitation.reject({ statusCode: 486 }).catch(() => {});
               return;
             }
+            setSipStatus(undefined);
             watchCall(invitation, sip);
             setCaller(invitation.remoteIdentity.uri.user ?? '');
             setCallPhase('ringing');
@@ -305,11 +315,11 @@ export default function BrowserRegistration({ extensions, callQuality = false }:
           <form className="nx-card p-6 space-y-4" onSubmit={dial}>
             <label className="nx-label">
               {t('rtc.number')}
-              <input className="nx-input" type="tel" inputMode="tel" required maxLength={21} value={number}
+              <input className="nx-input" type="tel" inputMode="tel" required maxLength={20} pattern="(?:[0-9]{1,20}|[+][1-9][0-9]{6,14})" value={number}
                 disabled={callPhase !== 'idle' && callPhase !== 'failed'} onChange={event => setNumber(event.target.value)} />
             </label>
             <audio ref={remoteAudio} autoPlay aria-label={t('rtc.remote_audio')} />
-            {callPhase !== 'idle' && <p role={callPhase === 'failed' ? 'alert' : 'status'} className="text-sm text-nx-secondary">{t('rtc.call_'+callPhase)}</p>}
+            {callPhase !== 'idle' && <p role={callPhase === 'failed' ? 'alert' : 'status'} className="text-sm text-nx-secondary">{t('rtc.call_'+callPhase)}{callPhase === 'failed' && sipStatus && <bdi> (SIP {sipStatus})</bdi>}</p>}
             {callPhase === 'ringing' && (
               <>
                 {caller && <p dir="auto">{caller}</p>}

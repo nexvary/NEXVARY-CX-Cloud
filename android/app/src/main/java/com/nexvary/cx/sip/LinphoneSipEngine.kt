@@ -2,6 +2,10 @@ package com.nexvary.cx.sip
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,10 +32,73 @@ class LinphoneSipEngine @Inject constructor(
     override val state: StateFlow<SipState> = _state.asStateFlow()
 
     private var core: Core? = null
+    private var previousOutputId: String? = null
     private var currentCall: Call? = null
     private var pendingReview: ReviewedLine? = null
 
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private var observer: ConnectivityManager.NetworkCallback? = null
+
+    private var retry: Runnable? = null
+    private var failures = 0
+
+    private fun cancelRetry() {
+        retry?.let(main::removeCallbacks)
+        retry = null
+    }
+
+    private fun stopMonitoring() {
+        cancelRetry()
+        failures = 0
+        val previous = observer ?: return
+        observer = null
+        runCatching { connectivity?.unregisterNetworkCallback(previous) }
+    }
+
+    private fun monitorRegistration(c: Core, account: Account) {
+        val manager = connectivity ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private var active: Network? = manager.activeNetwork
+
+            override fun onLost(network: Network) {
+                if (observer !== this || active != network || c.defaultAccount != account) return
+                active = null
+                cancelRetry()
+                _state.value = _state.value.copy(registered = false)
+            }
+
+            override fun onAvailable(network: Network) {
+                if (observer !== this || active == network || c.defaultAccount != account) return
+                active = network
+                cancelRetry()
+                failures = 0
+                _state.value = _state.value.copy(registered = false)
+                // Let Linphone migrate its sockets. Refresh registration only, never redial.
+                main.postDelayed({
+                    if (observer === this && active == network && c.defaultAccount == account &&
+                        manager.activeNetwork == network && c.globalState == GlobalState.On) {
+                        c.refreshRegisters()
+                    }
+                }, 750L)
+            }
+        }
+        try {
+            manager.registerDefaultNetworkCallback(callback, main)
+            observer = callback
+        } catch (_: RuntimeException) {
+            // Linphone still monitors the transport if Android refuses an additional callback.
+        }
+    }
+
     private val coreListener = object : CoreListenerStub() {
+        override fun onAudioDeviceChanged(core: Core, audioDevice: org.linphone.core.AudioDevice) {
+            val call = currentCall ?: return
+            _state.value = _state.value.copy(
+                speakerOn = call.outputAudioDevice?.type == org.linphone.core.AudioDevice.Type.Speaker,
+            )
+        }
+
         override fun onAccountRegistrationStateChanged(
             core: Core,
             account: Account,
@@ -39,18 +106,36 @@ class LinphoneSipEngine @Inject constructor(
             message: String,
         ) {
             if (core.defaultAccount != account) return
+            cancelRetry()
+            if (state == RegistrationState.Ok) failures = 0
+            if (state == RegistrationState.Failed) {
+                registrationDelay(account.errorInfo?.protocolCode ?: 0, failures)?.let { delay ->
+                    failures++
+                    retry = Runnable {
+                        if (core.defaultAccount == account && account.state == RegistrationState.Failed &&
+                            connectivity?.activeNetwork != null && core.globalState == GlobalState.On) {
+                            account.refreshRegister()
+                        }
+                    }.also { main.postDelayed(it, delay) }
+                }
+            }
             _state.value = _state.value.copy(
                 registered = state == RegistrationState.Ok,
             )
         }
 
         override fun onCallStateChanged(core: Core, call: Call, state: Call.State?, message: String) {
-            if (currentCall != null && call != currentCall) return
+            if (currentCall != null && call != currentCall) {
+                if (state == Call.State.IncomingReceived) call.decline(org.linphone.core.Reason.Busy)
+                return
+            }
             when (state) {
                 Call.State.Connected, Call.State.StreamsRunning -> {
                     pendingReview = null
                     currentCall = call
+                    SipCallService.dismissIncoming(context)
                     _state.value = _state.value.copy(
+                        callToken = _state.value.callToken ?: java.util.UUID.randomUUID().toString(),
                         inCall = true, incoming = false, video = call.currentParams.isVideoEnabled,
                         callNumber = call.remoteAddress?.username ?: "",
                     )
@@ -60,6 +145,7 @@ class LinphoneSipEngine @Inject constructor(
                     if (call != currentCall) return
                     val failure = pendingReview?.failure(call.errorInfo?.protocolCode ?: 0, state == Call.State.Error)
                     pendingReview = null
+                    previousOutputId = null
                     currentCall = null
                     core.isMicEnabled = true
                     core.setVideoCaptureEnabled(false)
@@ -67,20 +153,22 @@ class LinphoneSipEngine @Inject constructor(
                     _state.value = _state.value.copy(
                         inCall = false, incoming = false, video = false, offeredVideo = false, hideMyNumber = false,
                         callNumber = "",
-                        durationSeconds = 0L, setupFailure = failure,
+                        callToken = null, durationSeconds = 0L, setupFailure = failure,
                         muted = false,
                         speakerOn = false,
                     )
+                    SipCallService.dismissIncoming(context)
                     runCatching { stopService() }
                 }
                 Call.State.IncomingReceived -> {
                     pendingReview = null
                     currentCall = call
                     _state.value = _state.value.copy(
+                        callToken = java.util.UUID.randomUUID().toString(),
                         setupFailure = null, inCall = true, incoming = true, offeredVideo = call.remoteParams?.isVideoEnabled == true,
                         callNumber = call.remoteAddress?.username ?: "",
                     )
-
+                    SipCallService.ring(context)
                 }
                 else -> Unit
             }
@@ -99,6 +187,7 @@ class LinphoneSipEngine @Inject constructor(
     }
 
     override fun reset() {
+        stopMonitoring()
         // Clear accounts and credentials immediately so the UI reflects
         // unregistered state between a cross-server pairing and SIP re-setup.
         core?.let { c ->
@@ -111,6 +200,7 @@ class LinphoneSipEngine @Inject constructor(
     override fun configure(config: SipConfig) {
         val c = ensureCore()
         check(!_state.value.inCall)
+        stopMonitoring()
         _state.value = SipState(extension = config.extension)
         c.clearAccounts()
         c.clearAllAuthInfo()
@@ -143,6 +233,7 @@ class LinphoneSipEngine @Inject constructor(
         c.setMediaEncryptionMandatory(true)
 
         if (c.globalState != GlobalState.On) c.start()
+        monitorRegistration(c, account)
     }
 
     override fun makeCall(number: String, hideNumber: Boolean) = callPeer(number, false, hideNumber)
@@ -179,7 +270,9 @@ class LinphoneSipEngine @Inject constructor(
         }
         currentCall = call
         pendingReview = line
-        _state.value = _state.value.copy(setupFailure = null, inCall = true, video = video, callNumber = number, hideMyNumber = privateId)
+        _state.value = _state.value.copy(setupFailure = null, inCall = true, video = video, callNumber = number,
+            hideMyNumber = privateId, callToken = _state.value.callToken ?: java.util.UUID.randomUUID().toString())
+        runCatching { startService() }
     }
 
     override fun videoSurface(surface: Any?) { core?.setNativeVideoWindowId(surface) }
@@ -195,12 +288,13 @@ class LinphoneSipEngine @Inject constructor(
         params.setVideoEnabled(allowed)
         params.mediaEncryption = MediaEncryption.SRTP
         if (call.acceptWithParams(params) != 0) c.setVideoCaptureEnabled(false)
+        else runCatching { startService() }
     }
 
     override fun hangUp() {
         pendingReview = null
-        currentCall?.terminate()
-        core?.terminateAllCalls()
+        val active = currentCall ?: return
+        if (active.terminate() != 0 && currentCall == active) core?.terminateAllCalls()
     }
 
     override fun mute(muted: Boolean) {
@@ -210,10 +304,18 @@ class LinphoneSipEngine @Inject constructor(
 
     override fun setSpeaker(enabled: Boolean) {
         val call = currentCall ?: return
-        val route = if (enabled) org.linphone.core.AudioDevice.Type.Speaker else org.linphone.core.AudioDevice.Type.Earpiece
-        val device = core?.audioDevices?.firstOrNull { it.type == route } ?: return
+        val devices = core?.audioDevices ?: return
+        val speaker = org.linphone.core.AudioDevice.Type.Speaker
+        val device = if (enabled) {
+            call.outputAudioDevice?.takeUnless { it.type == speaker }?.let { previousOutputId = it.id }
+            devices.firstOrNull { it.type == speaker }
+        } else {
+            // Reuse a connected headset only if this call was already using it.
+            devices.firstOrNull { it.id == previousOutputId && it.type != speaker }
+                ?: devices.firstOrNull { it.type == org.linphone.core.AudioDevice.Type.Earpiece }
+        } ?: return
         call.outputAudioDevice = device
-        _state.value = _state.value.copy(speakerOn = enabled)
+        _state.value = _state.value.copy(speakerOn = call.outputAudioDevice?.type == org.linphone.core.AudioDevice.Type.Speaker)
     }
 
     private fun extractHost(serverUrl: String): String =

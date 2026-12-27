@@ -93,6 +93,10 @@ final class AccountStatement
             return $identity + ['changed' => false, 'complete' => $ledgerKnown && $holdsKnown,
                 'status' => $audit['status'], 'ledger_known' => $ledgerKnown, 'holds_known' => $holdsKnown,
                 'credit_limit' => $current->type === 'postpaid' ? $current->credit_limit : null,
+                // Credit limits have no effective-date history. Never project today's limit onto a past statement.
+                'current_credit_available' => $current->type === 'postpaid' && $current->credit_limit !== null
+                    && $ledgerKnown && $holdsKnown && now()->gte($from) && now()->lt($end)
+                    ? bcsub(bcadd($balance, $current->credit_limit, 6), $reserved, 6) : null,
                 'opening' => $opening, 'closing' => $position($balance, $reserved), 'totals' => $totals,
                 'movements' => $movements->appends($period + ['snapshot' => $token])->toArray()];
         });

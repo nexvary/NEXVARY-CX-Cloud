@@ -37,6 +37,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:voice-ai:purge-content')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:audit:prune-details')->hourly()->withoutOverlapping(30);
+        $schedule->command('nexvary:billing:alerts')->everyFiveMinutes()->withoutOverlapping(10);
+        $schedule->command('nexvary:billing:release-expired-holds')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:billing:monthly-drafts')->dailyAt('03:20')->withoutOverlapping(60);
         $schedule->command('nexvary:billing:refresh-outbound-limits')->everyMinute()->withoutOverlapping(3);
         $schedule->command('nexvary:sms:dispatch')->everyMinute()->withoutOverlapping(10);

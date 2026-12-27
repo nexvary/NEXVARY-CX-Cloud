@@ -1,0 +1,22 @@
+<document type="freeswitch/xml">
+<section name="configuration">
+  <configuration name="modules.conf"><modules>
+    <load module="mod_console"/><load module="mod_sndfile"/><load module="mod_tone_stream"/>
+    <load module="mod_commands"/><load module="mod_dptools"/><load module="mod_dialplan_xml"/><load module="mod_sofia"/>
+  </modules></configuration>
+  <configuration name="sofia.conf"><profiles><profile name="local"><settings>
+    <param name="sip-ip" value="127.0.0.1"/><param name="rtp-ip" value="127.0.0.1"/>
+    <param name="sip-port" value="5080"/><param name="inbound-codec-prefs" value="PCMU"/>
+    <param name="auth-calls" value="false"/><param name="context" value="tone"/>
+  </settings></profile></profiles></configuration>
+</section>
+<section name="dialplan"><context name="tone"><extension name="record"><condition field="destination_number" expression="^1010$">
+  <action application="answer"/>
+  <action application="set" data="RECORD_MIN_SEC=0"/>
+  <action application="record_session" data="/tmp/capture.wav"/>
+  <action application="record_session" data="/tmp/capture.ul"/>
+  <action application="playback" data="tone_stream://%(2000,0,1000)"/>
+  <action application="stop_record_session" data="all"/>
+  <action application="park"/>
+</condition></extension></context></section>
+</document>

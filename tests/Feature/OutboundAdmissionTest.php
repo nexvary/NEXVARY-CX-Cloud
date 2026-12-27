@@ -15,7 +15,7 @@ use Spatie\Permission\Models\Role;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
-it('authenticates the switch tenant, applies policy to rewritten digits, and keeps one hold per call', function () {
+it('authenticates the switch tenant, applies policy to rewritten digits, and keeps one hold per call', function (bool $late) {
     config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
     $policy = ['outbound_policy' => ['allowed_prefixes' => ['99'], 'denied_prefixes' => ['998'],
         'concurrent_limit' => 1, 'maximum_seconds' => 60, 'reserve_spending' => true]];
@@ -77,9 +77,9 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
   <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
 </variables></cdr>
 XML;
-    $deliver = fn () => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+    $deliver = fn (?string $payload = null) => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
         'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $cdrSecret, 'CONTENT_TYPE' => 'application/xml',
-    ], content: $xml);
+    ], content: $payload ?? $xml);
     config(['nexvary.freeswitch.cdr_secret' => '']);
     $deliver()->assertServiceUnavailable();
     $post(['call' => (string) Str::uuid()])->assertForbidden()->assertContent('NX-DENY:concurrency');
@@ -100,8 +100,45 @@ XML;
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('ended_at'))->toBeNull()
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->exists())->toBeFalse();
 
+    if ($late) {
+        $this->travel(4)->minutes();
+        $this->artisan('nexvary:billing:release-expired-holds')->expectsOutput('Released 0 overdue reservations.')->assertSuccessful();
+        $this->travel(3)->minutes();
+        $this->artisan('nexvary:billing:release-expired-holds')->expectsOutput('Released 2 overdue reservations.')->assertSuccessful();
+        $this->artisan('nexvary:billing:release-expired-holds')->expectsOutput('Released 0 overdue reservations.')->assertSuccessful();
+        expect($budget->reserved($funded))->toBe('0.000000')
+            ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->count())->toBe(0);
+        $post()->assertForbidden();
+    }
     $deliver()->assertOk();
     $deliver()->assertOk();
+    $this->assertDatabaseCount('cdr_settlement_conflicts', 0);
+    $changed = str_replace("<end_epoch>{$end}</end_epoch>", '<end_epoch>'.($end + 1).'</end_epoch>', $xml);
+    $deliver($changed)->assertOk();
+    $deliver($changed)->assertOk();
+    $this->assertDatabaseCount('cdr_settlement_conflicts', 1);
+    $scope = ['tenant' => $tenant->id, 'uuid' => $uuid];
+    $debit = fn () => \App\Services\Billing\ProviderReconciliation::calls(
+        $funded, new DateTimeImmutable('@'.($start - 10)), new DateTimeImmutable('@'.($end + 10))
+    )->sole()->debit_id;
+    expect($debit())->toBeNull();
+    $command = 'nexvary:billing:review-cdr';
+    $this->artisan($command, ['tenant' => $foreign->id, 'uuid' => $uuid])->assertFailed();
+    $this->artisan($command, $scope + ['--keep-original' => 'invalid', '--ticket' => 'QA-18'])->assertFailed();
+    expect(\Illuminate\Support\Facades\Artisan::call($command, $scope))->toBe(0);
+    $token = substr(trim(\Illuminate\Support\Facades\Artisan::output()), -64);
+    $decision = $scope + ['--keep-original' => $token, '--ticket' => 'QA-18'];
+    $balance = $funded->fresh()->balance;
+    $this->artisan($command, $decision)->assertSuccessful();
+    $this->artisan($command, $decision)->assertSuccessful();
+    $deliver($changed)->assertOk();
+    $deliver()->assertOk();
+    expect($debit())->not->toBeNull();
+    $second = str_replace("<end_epoch>{$end}</end_epoch>", '<end_epoch>'.($end + 2).'</end_epoch>', $xml);
+    $deliver($second)->assertOk();
+    expect($debit())->toBeNull()->and($funded->fresh()->balance)->toBe($balance);
+    $this->assertDatabaseCount('cdr_settlement_conflicts', 2);
+    $this->assertDatabaseCount('cdr_settlement_reviews', 1);
     expect($budget->reserved($funded))->toBe('0.000000');
     $charge = DB::table('call_charges')->where('billing_account_id', $accountId)->sole();
     expect((string) $charge->amount)->toBe('0.350000')
@@ -109,8 +146,8 @@ XML;
     expect(DB::table('call_records')->where('uuid', $uuid)->count())->toBe(1)
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()
-        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe(1);
-});
+        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe($late ? 0 : 1);
+})->with(['normal' => [false], 'late after release' => [true]]);
 
 it('records one tenant-scoped policy denial per call and reason without retaining dialing details', function () {
     config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
@@ -197,4 +234,124 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     }
     $member = User::factory()->create(['tenant_id' => $tenant->id]);
     $this->actingAs($member)->getJson(route('admin.call_freeze'))->assertForbidden();
+});
+
+it('pins a line override through admission and restores account pricing on revocation', function () {
+    $this->freezeSecond();
+    config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
+    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+        'allowed_prefixes' => ['99'], 'concurrent_limit' => 8, 'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    foreach (['0.60', '0.25'] as $minute) {
+        $table = RateTable::create(['name' => "Tariff $minute", 'currency' => 'USD', 'enabled' => true]);
+        $table->rates()->create(['prefix' => '99', 'rate_per_minute' => $minute]);
+        $tables[] = $table;
+    }
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Test', 'type' => 'prepaid',
+        'currency' => 'USD', 'balance' => '10.00', 'rate_table_id' => $tables[0]->id, 'enabled' => true]);
+    foreach (['101', '102'] as $number) {
+        $lines[] = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number,
+            'billing_account_id' => $account->id, 'enabled' => true]);
+    }
+    $scope = ['tenant' => $tenant->id, 'extension' => $lines[0]->id, 'account' => $account->id];
+    $set = fn (string $table, array $replace = []) => $this->artisan('nexvary:billing:extension-tariff',
+        $replace + $scope + ['table' => $table]);
+    $set($tables[1]->id, ['tenant' => Tenant::factory()->create()->id])->assertFailed();
+    $set(RateTable::create(['name' => 'Wrong', 'currency' => 'EUR', 'enabled' => true])->id)->assertFailed();
+    $set($tables[1]->id)->assertSuccessful();
+    $set($tables[1]->id)->assertSuccessful();
+    $set('clear')->assertFailed();
+    $engine = app(RatingEngine::class);
+    expect($engine->firstMinute($lines[0], '+9911'))->toBe('0.600000 USD');
+    $this->travel(2)->seconds();
+    $during = now();
+    expect($engine->firstMinute($lines[0], '+9911'))->toBe('0.250000 USD')
+        ->and($engine->firstMinute($lines[1], '+9911'))->toBe('0.600000 USD');
+    $admit = fn ($uuid) => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), [
+        'tenant' => $tenant->id, 'token' => OutboundAdmission::credential($tenant->id), 'realm' => $tenant->sipDomain(),
+        'extension' => '101', 'call' => $uuid, 'destination' => '+9911',
+    ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $first = (string) Str::uuid();
+    $admit($first)->assertOk();
+    $tables[1]->update(['enabled' => false]);
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $tables[1]->update(['enabled' => true]);
+    $set('clear')->assertSuccessful();
+    $this->travel(2)->seconds();
+    $second = (string) Str::uuid();
+    $admit($second)->assertOk();
+    expect($engine->firstMinute($lines[0], '+9911'))->toBe('0.600000 USD')
+        ->and($engine->quote($account, '+9911', 60, $during, $lines[0]->id)['amount'])->toBe('0.250000');
+    foreach ([$first => '0.250000', $second => '0.600000'] as $uuid => $expected) {
+        expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->sole()->reserved_amount)->toBe($expected);
+    }
+    $this->assertDatabaseCount('extension_tariff_events', 2);
+});
+
+it('limits one line including open holds and posted debits through local midnight', function () {
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-04 20:58:00 UTC'));
+    $tenant = Tenant::factory()->create(['slug' => 'Synthetic-Line-Limit', 'timezone' => 'Asia/Kuwait', 'settings' => ['outbound_policy' => [
+        'allowed_prefixes' => ['99'], 'concurrent_limit' => 8, 'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    $plan = RateTable::create(['name' => 'Shared', 'currency' => 'USD', 'enabled' => true]);
+    $plan->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.600001']);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Test', 'type' => 'prepaid',
+        'daily_limit' => '5.00', 'monthly_limit' => '12.00', 'currency' => 'USD', 'balance' => '10.00', 'rate_table_id' => $plan->id, 'enabled' => true]);
+    foreach (['101', '102'] as $number) {
+        $lines[] = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number,
+            'billing_account_id' => $account->id, 'enabled' => true]);
+    }
+    $set = fn ($amount, $currency = 'USD') => $this->artisan('nexvary:billing:extension-limit', [
+        'tenant' => $tenant->id, 'extension' => $lines[0]->id, 'account' => $account->id,
+        'currency' => $currency, 'amount' => $amount,
+    ]);
+    $set('0.60', 'EUR')->assertFailed();
+    $set('0.6000001')->assertExitCode(2);
+    $set('0.600001')->assertSuccessful();
+    $admit = fn ($number, $uuid) => app(OutboundAdmission::class)->admit($tenant->id, $uuid, $tenant->sipDomain(), $number, '+9911');
+    $uuid = (string) Str::uuid();
+    expect($admit('101', $uuid))->toBe(60)
+        ->and($admit('101', $uuid))->toBe(60)
+        ->and($admit('101', (string) Str::uuid()))->toBe('spending')
+        ->and($admit('102', (string) Str::uuid()))->toBe(60);
+    $engine = app(RatingEngine::class);
+    expect($engine->retailReview($lines[0]->fresh(), '+9911', 60))->toBe(['error' => 'spending_unavailable']);
+    $this->travel(1)->minutes();
+    $cdrSecret = Str::random(48);
+    $start = now()->subMinute()->timestamp;
+    $end = $start + 60;
+    $domain = $tenant->sipDomain();
+    Domain::create(['tenant_id' => $tenant->id, 'name' => $domain, 'type' => 'sip', 'enabled' => true]);
+    $xml = <<<XML
+<cdr><variables>
+  <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name>
+  <nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+  <nexvary_admission_attempted>true</nexvary_admission_attempted><sip_auth_realm>{$domain}</sip_auth_realm>
+  <sip_auth_username>101</sip_auth_username><destination_number>+9911</destination_number>
+  <start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch>
+  <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+</variables></cdr>
+XML;
+    $deliver = fn (?string $payload = null) => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $cdrSecret, 'CONTENT_TYPE' => 'application/xml',
+    ], content: $payload ?? $xml);
+    config(['nexvary.freeswitch.cdr_secret' => $cdrSecret]);
+    $deliver()->assertSuccessful();
+    expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull();
+    $this->assertDatabaseCount('call_charges', 1);
+    $budget = app(App\Services\Billing\BillingBudget::class);
+    $usage = $budget->assess($account->fresh(), includePeriods: true);
+    expect($usage['daily_spend'])->toBe('0.600001')
+        ->and($usage['monthly_spend'])->toBe('0.600001')
+        ->and($usage['reserved'])->toBe('0.600001')
+        ->and($account->fresh()->balance)->toBe('9.399999');
+    foreach (['daily' => '3.799998', 'monthly' => '10.799998'] as $period => $left) {
+        $spent = bcadd($usage[$period.'_spend'], $usage['reserved'], 6);
+        expect(bcsub($account->{$period.'_limit'}, $spent, 6))->toBe($left);
+    }
+    expect($admit('101', (string) Str::uuid()))->toBe('spending');
+    $this->travel(1)->minutes();
+    expect($admit('101', (string) Str::uuid()))->toBe(60);
+    $set('clear')->assertSuccessful();
+    expect($admit('101', (string) Str::uuid()))->toBe(60);
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\BillingAccount;
+use App\Services\Billing\DestinationCountries;
 use App\Services\Billing\ProfitReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class UsageReportController extends Controller
             'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
         ])->validate();
 
-        $group = $request->validate(['group' => ['sometimes', 'in:destination,extension,gateway,direction']])['group'] ?? 'destination';
+        $group = $request->validate(['group' => ['sometimes', 'in:destination,extension,gateway,direction,country,top_destination']])['group'] ?? 'destination';
         $start = Carbon::parse($dates['from'])->startOfDay();
         $end = Carbon::parse($dates['to'])->startOfDay()->addDay();
         $previous = $start->copy()->subDays((int) $start->diffInDays($end));
@@ -52,6 +53,19 @@ class UsageReportController extends Controller
         }
 
         $usage = null;
+        $traffic = [];
+        if ($tenantId && $group === 'direction') {
+            $traffic = DB::table('call_records as c')
+                ->where('c.tenant_id', $tenantId)->whereNotNull('c.ended_at')
+                ->where('c.started_at', '>=', $start)->where('c.started_at', '<', $end)
+                ->select('c.direction')
+                ->selectRaw('COUNT(*) AS calls, SUM(c.billable_seconds) AS seconds')
+                ->selectRaw('COUNT(*) FILTER (WHERE NOT EXISTS (
+                    SELECT 1 FROM call_charges ch JOIN billing_accounts a ON a.id = ch.billing_account_id
+                    WHERE ch.call_record_id = c.id AND a.tenant_id = c.tenant_id
+                )) AS unrated')
+                ->groupBy('c.direction')->orderBy('c.direction')->get();
+        }
         if ($tenantId) {
             $base = DB::table('call_charges as charge')
                 ->join('billing_accounts as account', 'account.id', '=', 'charge.billing_account_id')
@@ -74,7 +88,11 @@ class UsageReportController extends Controller
                     'previous' => $before[$currency]->amount ?? '0.000000',
                 ];
             }
+            if ($group === 'country') {
+                $current->leftJoinLateral(DestinationCountries::matchCharge(), 'country');
+            }
             $column = match ($group) {
+                'country' => 'country.iso',
                 'extension' => 'call.extension_id',
                 'gateway' => 'call.trunk_id',
                 'direction' => 'call.direction',
@@ -84,8 +102,8 @@ class UsageReportController extends Controller
                 $column.' as destination', 'charge.currency')
                 ->selectRaw('COUNT(*) AS calls, SUM(charge.billable_seconds) AS billable_seconds, SUM(charge.amount) AS amount')
                 ->groupBy('account.id', 'account.name', $column, 'charge.currency');
-            if ($group === 'extension') {
-                // Rank a transferred line once per currency. Keep unattributed calls separate by account.
+            if (in_array($group, ['extension', 'country', 'top_destination'], true)) {
+                // Rank each known value once per currency. Keep unattributed calls separate by account.
                 $usage = DB::query()->fromSub($byAccount, 'parts')
                     ->select('destination', 'currency')
                     ->selectRaw("SUM(calls)::bigint AS calls, SUM(billable_seconds)::bigint AS billable_seconds,
@@ -101,17 +119,20 @@ class UsageReportController extends Controller
                     ->orderBy('account.id')->orderBy($column);
             }
             $usage = $usage->paginate(25)->appends($dates + ['group' => $group]);
-            if (in_array($group, ['gateway', 'extension'], true)) {
+            if (in_array($group, ['gateway', 'extension', 'country', 'top_destination'], true)) {
                 $gateway = $group === 'gateway';
-                $names = DB::table($gateway ? 'trunks' : 'extensions')->where('tenant_id', $tenantId)
+                $lookup = in_array($group, ['gateway', 'extension'], true);
+                $names = !$lookup ? [] : DB::table($gateway ? 'trunks' : 'extensions')->where('tenant_id', $tenantId)
                     ->whereIn('id', $usage->pluck('destination')->filter())->pluck($gateway ? 'name' : 'number', 'id');
-                $usage->through(function ($row) use ($names, $gateway) {
+                $usage->through(function ($row) use ($names, $gateway, $lookup) {
                     if (!$gateway) {
                         $row->accounts = json_decode($row->accounts, true, flags: JSON_THROW_ON_ERROR);
                         $row->account_id = count($row->accounts) === 1 ? $row->accounts[0]['id'] : null;
                         $row->account_name = count($row->accounts) === 1 ? $row->accounts[0]['name'] : null;
                     }
-                    $row->destination = $names[$row->destination] ?? null;
+                    if ($lookup) {
+                        $row->destination = $names[$row->destination] ?? null;
+                    }
 
                     return $row;
                 });
@@ -122,7 +143,7 @@ class UsageReportController extends Controller
             'period' => $dates + ['group' => $group],
             'summary' => $summary,
             'previous' => [$previous->toDateString(), $start->copy()->subDay()->toDateString()],
-            'usage' => $usage, 'canViewCosts' => $canViewCosts,
+            'traffic' => $traffic, 'usage' => $usage, 'canViewCosts' => $canViewCosts,
         ]);
     }
 }

@@ -21,7 +21,9 @@ final class SupplierTariffs
         }
         $file = new SplFileObject($path, 'rb');
         $file->setMaxLineLen(512);
-        if (rtrim($file->fgets(), "\r\n") !== self::HEADER) {
+        $header = rtrim($file->fgets(), "\r\n");
+        $explicit = $header === self::HEADER.',rounding_policy';
+        if (!$explicit && $header !== self::HEADER) {
             throw new InvalidArgumentException('Expected '.self::HEADER);
         }
         $amount = '/^[0-9]{1,12}(?:\.[0-9]{1,6})?$/D';
@@ -33,7 +35,8 @@ final class SupplierTariffs
             }
             $row = str_getcsv($line, ',', '"', '');
             $gateway = strtolower($row[0] ?? '');
-            if (++$count > 50000 || count($row) !== 7 || ($gateway !== 'unassigned' && !Str::isUuid($gateway))
+            if (++$count > 50000 || count($row) !== ($explicit ? 8 : 7)
+                || ($explicit && !in_array($row[7], ['elapsed', 'after_minimum'], true)) || ($gateway !== 'unassigned' && !Str::isUuid($gateway))
                 || !preg_match('/^[0-9]{1,29}$/D', $row[1]) || $row[2] !== $currency
                 || !preg_match($amount, $row[3]) || !preg_match($amount, $row[4])
                 || !preg_match('/^[0-9]{1,6}$/D', $row[5]) || !preg_match('/^[1-9][0-9]{0,5}$/D', $row[6])
@@ -41,6 +44,9 @@ final class SupplierTariffs
                 throw new InvalidArgumentException('Invalid or duplicate tariff at row '.($count + 1));
             }
             $this->rates[$gateway][$row[1]] = [$row[3], $row[4], (int) $row[5], (int) $row[6]];
+            if ($explicit) {
+                $this->rates[$gateway][$row[1]][] = $row[7];
+            }
         }
         if (!$count) {
             throw new InvalidArgumentException('Empty tariff file.');
@@ -72,13 +78,11 @@ final class SupplierTariffs
                 return '0.000000';
             }
             [$minute, $setup, $minimum, $step] = $rates[$prefix];
-            // First minimum block, then whole additional increments. Round once in micro-units.
-            $extra = max(0, $seconds - $minimum);
-            $units = $minimum + intdiv($extra + $step - 1, $step) * $step;
-            $product = bcmul(bcmul($minute, '1000000', 0), (string) $units, 0);
-            $micros = bcdiv(bcadd($product, '30', 0), '60', 0);
+            // Seven-column historical contracts always used an initial minimum block.
+            $policy = $rates[$prefix][4] ?? 'after_minimum';
+            $units = CallPricing::seconds($seconds, $step, $minimum, $policy);
 
-            return bcadd($setup, bcdiv($micros, '1000000', 6), 6);
+            return CallPricing::amount($units, $minute, $setup);
         }
 
         return null;
