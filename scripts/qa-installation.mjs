@@ -201,7 +201,7 @@ try {
         await record('19-mobile-navigation');
     }
     await page.locator('#app-navigation [data-section="settings"]').click();
-    await page.locator('dialog a[data-tool="/admin"]').click();
+
     await page.waitForURL('**/admin');
     await record('20-administration-guide');
     for (const module of ['trunks', 'extensions', 'inbound', 'outbound', 'ivr', 'queues', 'sms', 'contacts', 'billing', 'voice', 'security', 'maintenance']) {
@@ -306,7 +306,11 @@ try {
         const navigation = page.locator('#app-navigation');
         await navigation.waitFor({ state: 'visible' });
         await navigation.locator('[data-section="info"]').click();
-        await navigation.locator(`dialog a[data-tool="/info/${slug}"]`).click();
+        await page.waitForURL('**/info/about');
+        if (slug !== 'about') {
+            await page.locator('nav ol button[aria-expanded]').click();
+            await page.locator(`[data-tool-search] a[data-tool="/info/${slug}"]`).click();
+        }
         await page.waitForURL(`**/info/${slug}`);
     };
 
