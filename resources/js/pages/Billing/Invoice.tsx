@@ -5,15 +5,24 @@ import InvoicePrint from './InvoicePrint';
 import type { Invoice } from './Invoices';
 
 interface Details extends Invoice {
+  outstanding: string | null;
   due_date: string | null;
   subtotal: string;
   tax: string;
   line_items: { tax_percent?: string; kind: string; count: number; amount: string }[] | null;
 }
 
-export default function InvoiceDetails({ invoice }: { invoice: Details }) {
+interface Receipt {
+  id: string;
+  reference: string;
+  amount: string;
+  refund_of: string | null;
+}
+
+export default function InvoiceDetails({ invoice, receipts }: { invoice: Details; receipts: Receipt[] }) {
   const { t, i18n } = useTranslation();
   const issue = useForm({ due_date: '' });
+  const entry = useForm({ reference: '', currency: invoice.currency, amount: '', refund_of: '' });
   const items = Array.isArray(invoice.line_items) ? invoice.line_items.filter(item => item?.kind === 'call_debits') : [];
   const states = ['draft', 'issued', 'paid', 'overdue', 'cancelled'];
   const status = states.includes(invoice.status) ? t('billing_accounts.invoice_' + invoice.status) : invoice.status;
@@ -55,6 +64,42 @@ export default function InvoiceDetails({ invoice }: { invoice: Details }) {
             <button type="submit" className="nx-btn-primary" disabled={issue.processing}>{t('billing_accounts.issue_invoice')}</button>
             {issue.errors.due_date && <p role="alert">{issue.errors.due_date}</p>}
           </form>
+        )}
+        {invoice.outstanding != null && (
+          <section className="space-y-3">
+            <p>{t('billing_accounts.receipt_open')} <bdi dir="ltr">{invoice.outstanding} {invoice.currency}</bdi></p>
+            <ul>{receipts.map(row => <li key={row.id}>
+              <bdi dir="ltr">{row.reference} · {row.amount} {invoice.currency}</bdi>
+              {row.refund_of && <> {t('billing_accounts.receipt_refund')} <bdi>{receipts.find(r => r.id === row.refund_of)?.reference}</bdi></>}
+            </li>)}</ul>
+            <details>
+              <summary>{t('billing_accounts.receipt_title')}</summary>
+              <p>{t('billing_accounts.receipt_help')}</p>
+              <form className="grid gap-3" onSubmit={event => {
+                event.preventDefault();
+                entry.post('/billing/invoices/' + invoice.id + '/receipts', { onSuccess: () => entry.reset() });
+              }}>
+                <label>{t('billing_accounts.receipt_reference')}
+                  <input className="nx-input" required dir="ltr" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}"
+                    value={entry.data.reference} onChange={event => entry.setData('reference', event.target.value)} />
+                </label>
+                <label>{t('billing_accounts.receipt_title')}
+                  <select className="nx-input" value={entry.data.refund_of} onChange={event => entry.setData('refund_of', event.target.value)}>
+                    <option value="">{t('billing_accounts.receipt_payment')}</option>
+                    {receipts.filter(r => !r.refund_of).map(r => <option key={r.id} value={r.id}>
+                      {t('billing_accounts.receipt_refund')} {r.reference}
+                    </option>)}
+                  </select>
+                </label>
+                <label>{invoice.currency}
+                  <input className="nx-input" required dir="ltr" inputMode="decimal" value={entry.data.amount}
+                    onChange={event => entry.setData('amount', event.target.value)} />
+                </label>
+                {Object.values(entry.errors).map(error => <p role="alert" key={error}>{error}</p>)}
+                <button className="nx-btn-primary" type="submit" disabled={entry.processing}>{t('billing_accounts.receipt_save')}</button>
+              </form>
+            </details>
+          </section>
         )}
         <ul className="space-y-2">
           {items.map((item, index) => (

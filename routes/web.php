@@ -402,6 +402,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('invoice')->middleware('throttle:15,1')->name('invoices.csv');
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices');
         Route::post('/invoices', [InvoiceController::class, 'draft'])->name('invoices.draft');
+        Route::post('/invoices/{invoice}/receipts', [InvoiceController::class, 'receipt'])
+            ->whereUuid('invoice')->middleware('throttle:20,1')->name('invoices.receipt');
         Route::post('/invoices/{invoice}/issue', [InvoiceController::class, 'issue'])
             ->whereUuid('invoice')->middleware('throttle:20,1')->name('invoices.issue');
         Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->whereUuid('invoice')->name('invoices.show');

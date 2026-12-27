@@ -103,6 +103,8 @@ export default function Invoices({ invoices, accounts, monthly, taxRates }: Prop
                   <Link className="font-medium underline" href={`/billing/invoices/${invoice.id}`}>{invoice.account?.name ?? invoice.invoice_number}</Link>
                   <p dir="ltr" className="text-sm text-nx-secondary">{invoice.period_from} – {invoice.period_to}</p>
                 </div>
+                <span>{['draft', 'issued', 'paid', 'overdue', 'cancelled'].includes(invoice.status)
+                  ? t('billing_accounts.invoice_' + invoice.status) : invoice.status}</span>
                 <span dir="ltr">{invoice.total} {invoice.currency}</span>
               </li>
             ))}
