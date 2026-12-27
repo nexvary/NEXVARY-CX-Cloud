@@ -11,12 +11,25 @@ sed '/CSeq: 1 INVITE/a\      Privacy: id\n      X-Nexvary-Privacy: id
 s/\[media_port\]/8000/g' client.xml > uac.xml
 sed 's/\[media_port\]/9000/g' server.xml > uas.xml
 sed 's/__TENANT__/synthetic/g;s/__CREDENTIAL__/fixture/g;s|__ENDPOINT__|http://127.0.0.1:8123|g' outbound-admission.lua > admit.lua
+umask 077
+test -n "${FREESWITCH_ESL_PASSWORD:?}"
+sed -i '/<section name="configuration">/a <configuration name="event_socket.conf"><settings><param name="listen-ip" value="127.0.0.1"/><param name="listen-port" value="8021"/><param name="password" value="'"$FREESWITCH_ESL_PASSWORD"'"/></settings></configuration>
+/<configuration name="modules.conf"><modules>/a <load module="mod_event_socket"/>
+' freeswitch.xml
 ./mock >mock.log 2>&1 &
 mock=$!
 freeswitch -nonat -nf -conf /tmp -log /tmp -db /tmp -run /tmp >switch.log 2>&1 &
 fs=$!
 trap 'kill "$fs" "$mock" 2>/dev/null || true' EXIT
 sleep 35
+check_esl() {
+    fs_cli -H 127.0.0.1 -P 8021 -p "$FREESWITCH_ESL_PASSWORD" -x status | grep -q '^UP '
+}
+check_esl
+if [ "${1:-matrix}" = soak ]; then
+    . ./soak.sh
+    exit 0
+fi
 result=0
 for n in 10 25 50 100; do
     kill -0 "$fs" "$mock"
