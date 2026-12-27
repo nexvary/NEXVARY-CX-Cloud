@@ -10,6 +10,17 @@ def rows(folder):
 
 
 class Register(unittest.TestCase):
+    def test_recovered_android_steps(self):
+        runs = json.loads((HERE / "android-docker-steps.json").read_text())
+        baseline = runs["52095104017"]["android"]
+        self.assertEqual(len(baseline), 16)
+        self.assertEqual(set(baseline.values()), {"skipped"})
+        for run, sha in [("52098174780", "54d152d"), ("52100132602", "9cb8e41")]:
+            with self.subTest(run=run):
+                self.assertTrue(runs[run]["commit"].startswith(sha))
+                self.assertEqual(runs[run]["counts"], {"success": 99})
+                self.assertEqual(runs[run]["android"], dict.fromkeys(baseline, "success"))
+
     def test_history_and_proof(self):
         previous, current = rows(HERE.parent / "update17"), rows(HERE)
         self.assertEqual(len(previous), 253)
