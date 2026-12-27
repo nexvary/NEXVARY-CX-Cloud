@@ -411,7 +411,7 @@ it('keeps preview throttling in force and attaches a trace to its response', fun
 it('binds privacy to the approved gateway, route and authenticated line without revealing its number', function () {
     config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
         'nexvary.freeswitch.admission_secret' => str_repeat('s', 32)]);
-    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test',
+    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test', 'provider' => 'telnyx',
         'sip_host' => 'test.invalid', 'enabled' => true, 'caller_id_number' => '+12025550100'])->refresh();
     $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Synthetic mobile',
         'dial_pattern' => '^2010[0-9]{8}$', 'enabled' => true, 'trunk_id' => $trunk->id]);
@@ -423,6 +423,17 @@ it('binds privacy to the approved gateway, route and authenticated line without 
     $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_unsupported');
     $policy = ['mode' => 'telnyx', 'binding' => \App\Services\PBX\CallerPrivacy::binding($trunk),
         'lines' => [$this->a->id], 'routes' => [$route->id]];
+    $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
+        'outbound_identity_v1' => [$trunk->id => $policy]]]);
+    foreach (['signalwire', 'generic'] as $provider) {
+        $trunk->update(['provider' => $provider]);
+        $unsupported = $policy;
+        $unsupported['binding'] = \App\Services\PBX\CallerPrivacy::binding($trunk);
+        $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
+            'outbound_identity_v1' => [$trunk->id => $unsupported]]]);
+        $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_unsupported');
+    }
+    $trunk->update(['provider' => 'telnyx']);
     $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
         'outbound_identity_v1' => [$trunk->id => $policy]]]);
     $preview(true)->assertOk()->assertJsonPath('privacy', true)->assertJsonMissingPath('number');
@@ -487,7 +498,7 @@ it('requires switch readiness and activates admission once before authorizing pr
     try {
         $this->postJson($url, $body)->assertStatus(503);
         config(['nexvary.freeswitch.cdr_secret' => Str::random(48)]);
-        $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Test', 'sip_host' => 'lab.invalid',
+        $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Test', 'provider' => 'telnyx', 'sip_host' => 'lab.invalid',
             'enabled' => true, 'caller_id_number' => '+12025550100']);
         $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Allowed', 'enabled' => true,
             'dial_pattern' => '2010[0-9]{8}', 'trunk_id' => $trunk->id]);
@@ -571,7 +582,7 @@ it('projects authenticated CDRs once per participant and never exposes withheld 
 $phoneJourney = function () {
     config(['nexvary.freeswitch.admission_url' => 'http://127.0.0.1',
         'nexvary.freeswitch.admission_secret' => str_repeat('s', 32)]);
-    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test',
+    $trunk = Trunk::create(['tenant_id' => $this->tenant->id, 'name' => 'Private test', 'provider' => 'telnyx',
         'sip_host' => 'test.invalid', 'enabled' => true, 'caller_id_number' => '+12025550100'])->refresh();
     $route = OutboundRoute::create(['tenant_id' => $this->tenant->id, 'name' => 'Synthetic mobile',
         'dial_pattern' => '^2010[0-9]{8}$', 'enabled' => true, 'trunk_id' => $trunk->id]);

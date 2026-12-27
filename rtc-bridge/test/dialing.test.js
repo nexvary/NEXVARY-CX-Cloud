@@ -53,6 +53,10 @@ test('only routes a registered identity’s protected call and ends the dialog a
     })), true);
     assert.equal(dialing.clientRequest(invite({}, 'sip:1102@other.example.test')), false);
     assert.equal(dialing.clientRequest(invite({ sdp: body.replace('UDP/TLS/RTP/SAVPF', 'RTP/AVP') })), false);
+    for (const invalid of ['+0123456789', '+123', '+1234567890123456']) {
+        const uri = 'sip:' + invalid + '@' + realm;
+        assert.equal(dialing.clientRequest(invite({ to: '<' + uri + '>' }, uri)), false);
+    }
     assert.equal(dialing.clientRequest(invite()), true);
     assert.equal(dialing.clientRequest(invite({ id: 'second-call' })), false);
     assert.equal(dialing.response(message('SIP/2.0 200 OK', {

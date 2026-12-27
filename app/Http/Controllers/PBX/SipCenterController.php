@@ -44,6 +44,7 @@ final class SipCenterController
                     ->whereNull('answered_at')->whereNotNull('ended_at')->latest('ended_at')->value('hangup_cause');
 
                 return $gateway->only('id', 'name', 'provider', 'enabled', 'caller_id_number', 'register') + [
+                    'private_capable' => CallerPrivacy::supportsPrivate($gateway),
                     'review' => $this->reviewToken($gateway),
                     'routes' => $routes->where('trunk_id', $gateway->id)->values(),
                     'policy' => array_intersect_key($policy, array_flip(['mode', 'lines', 'routes'])),
@@ -96,7 +97,7 @@ final class SipCenterController
                     ->whereIn('id', $data['lines'])->count() === count($data['lines']), 422);
                 abort_unless(OutboundRoute::forTenant($tenant->id)->where('trunk_id', $gateway->id)
                     ->whereIn('id', $data['routes'])->count() === count($data['routes']), 422);
-                abort_if($data['mode'] === 'telnyx' && (!$data['lines'] || !$data['routes']), 422);
+                abort_if($data['mode'] === 'telnyx' && (!CallerPrivacy::supportsPrivate($gateway) || !$data['lines'] || !$data['routes']), 422);
                 $settings[CallerPrivacy::KEY][$gateway->id] = [
                     'mode' => $data['mode'], 'binding' => CallerPrivacy::binding($gateway),
                     'lines' => $data['lines'], 'routes' => $data['routes'],

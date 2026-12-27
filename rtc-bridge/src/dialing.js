@@ -77,7 +77,7 @@ function createDialing(grant, authorize, rejectIncoming) {
         if (message.method === 'INVITE') {
             if (remoteTag(message) || !localTag(message) || !message.callId || !secureAudio(message)
                 || !/^z9hG4bK[-.A-Za-z0-9]+$/.test(message.via?.branch ?? '')
-                || !/^\+?[0-9]{1,20}$/.test(message.ruri?.user ?? '')
+                || !/^(?:[0-9]{1,20}|\+[1-9][0-9]{6,14})$/.test(message.ruri?.user ?? '')
                 || message.ruri.toString() !== `sip:${message.ruri.user}@${grant.realm}`
                 || message.to?.uri?.user !== message.ruri.user || message.to?.uri?.host !== grant.realm
                 || message.getHeaders('Contact').length !== 1
