@@ -5,7 +5,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -43,13 +43,13 @@ class LiveRingGroupsTest {
             fixture.pairedRetrofit("ring-groups", it).create(RingGroupApiService::class.java)
         }
         var site by mutableStateOf(0)
-        var opened by mutableStateOf(false)
+        var opened by mutableStateOf<String?>(null)
         compose.setContent {
-            if (opened) key(site) {
-                val model = remember<RingGroupsViewModel> { RingGroupsViewModel(onMain(clients[site])) }
-                RingGroupsScreen(onBack = { opened = false }, viewModel = model)
+            if (opened != null) key(site) {
+                val model = viewModel<RingGroupsViewModel>(key = "$opened:$site") { RingGroupsViewModel(onMain(clients[site])) }
+                RingGroupsScreen(onBack = { opened = null }, viewModel = model)
             } else {
-                TextButton(onClick = { opened = true }) { Text("Open ring groups") }
+                TextButton(onClick = { opened = java.util.UUID.randomUUID().toString() }) { Text("Open ring groups") }
             }
         }
 

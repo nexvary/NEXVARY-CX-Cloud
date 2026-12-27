@@ -6,7 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -37,13 +37,13 @@ class LiveSipProfilesTest {
             fixture.pairedRetrofit("sip-profiles", it).create(SipProfileApiService::class.java)
         }
         var selected by mutableStateOf(0)
-        var opened by mutableStateOf(false)
+        var opened by mutableStateOf<String?>(null)
         compose.setContent {
-            if (opened) key(selected) {
-                val model = remember<SipProfilesViewModel> { SipProfilesViewModel(onMain(clients[selected])) }
-                SipProfilesScreen(onBack = { opened = false }, viewModel = model)
+            if (opened != null) key(selected) {
+                val model = viewModel<SipProfilesViewModel>(key = "$opened:$selected") { SipProfilesViewModel(onMain(clients[selected])) }
+                SipProfilesScreen(onBack = { opened = null }, viewModel = model)
             } else {
-                TextButton(onClick = { opened = true }) { Text("Open SIP profiles") }
+                TextButton(onClick = { opened = java.util.UUID.randomUUID().toString() }) { Text("Open SIP profiles") }
             }
         }
 

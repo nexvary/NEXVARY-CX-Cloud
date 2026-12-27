@@ -49,7 +49,7 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var box by remember { mutableStateOf<FaxBox?>(null) }
-    var outgoing by remember { mutableStateOf(false) }
+    var outgoing by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(1) }
     var revision by remember { mutableIntStateOf(0) }
@@ -94,6 +94,36 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
             }
         }
     }
+    val photos = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty() && outgoing) action {
+            document = withContext(Dispatchers.IO) {
+                require(uris.size <= 5)
+                val files = mutableListOf<File>()
+                try {
+                    var remaining = 24000000L
+                    for (uri in uris) {
+                        ensureActive()
+                        require(uri.scheme == "content")
+                        val file = File.createTempFile("fax-page-", ".jpg", context.cacheDir)
+                        files.add(file)
+                        requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                            file.outputStream().use { output ->
+                                val buffer = ByteArray(16384)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    require(count > 0 && count <= remaining)
+                                    remaining -= count
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                    }
+                    faxPhotos(files)
+                } finally { files.forEach { it.delete() } }
+            }
+        }
+    }
     val save = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { uri ->
         val data = document
         if (uri != null && data != null && !outgoing) action {
@@ -126,6 +156,9 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
         }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { notice = R.string.fax_error }
+    }
+    com.nexvary.cx.RefreshOnReturn {
+        if (!busy && document == null && capture == null && retry == null) revision++
     }
     LaunchedEffect(box, outgoing, page, filter, revision) {
         boxes = null; inbox = null; outbox = null
@@ -232,6 +265,9 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
                         }
                         if (outbox?.lines?.isNotEmpty() == true) {
                             Button(enabled = !busy, onClick = { open.launch(arrayOf("application/pdf")) }) { Text(stringResource(R.string.fax_pick)) }
+                            OutlinedButton(enabled = !busy, onClick = { photos.launch(arrayOf("image/jpeg")) }) {
+                                Text(stringResource(R.string.fax_photos))
+                            }
                             OutlinedButton(enabled = !busy, onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.fax_camera)) }
                         } else if (outbox != null) Text(stringResource(R.string.fax_unavailable))
                     }

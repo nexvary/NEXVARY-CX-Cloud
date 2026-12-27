@@ -32,6 +32,7 @@ class LinphoneSipEngine @Inject constructor(
     override val state: StateFlow<SipState> = _state.asStateFlow()
 
     private var core: Core? = null
+    private var previousOutputId: String? = null
     private var currentCall: Call? = null
     private var pendingReview: ReviewedLine? = null
 
@@ -144,6 +145,7 @@ class LinphoneSipEngine @Inject constructor(
                     if (call != currentCall) return
                     val failure = pendingReview?.failure(call.errorInfo?.protocolCode ?: 0, state == Call.State.Error)
                     pendingReview = null
+                    previousOutputId = null
                     currentCall = null
                     core.isMicEnabled = true
                     core.setVideoCaptureEnabled(false)
@@ -302,8 +304,16 @@ class LinphoneSipEngine @Inject constructor(
 
     override fun setSpeaker(enabled: Boolean) {
         val call = currentCall ?: return
-        val route = if (enabled) org.linphone.core.AudioDevice.Type.Speaker else org.linphone.core.AudioDevice.Type.Earpiece
-        val device = core?.audioDevices?.firstOrNull { it.type == route } ?: return
+        val devices = core?.audioDevices ?: return
+        val speaker = org.linphone.core.AudioDevice.Type.Speaker
+        val device = if (enabled) {
+            call.outputAudioDevice?.takeUnless { it.type == speaker }?.let { previousOutputId = it.id }
+            devices.firstOrNull { it.type == speaker }
+        } else {
+            // Reuse a connected headset only if this call was already using it.
+            devices.firstOrNull { it.id == previousOutputId && it.type != speaker }
+                ?: devices.firstOrNull { it.type == org.linphone.core.AudioDevice.Type.Earpiece }
+        } ?: return
         call.outputAudioDevice = device
         _state.value = _state.value.copy(speakerOn = call.outputAudioDevice?.type == org.linphone.core.AudioDevice.Type.Speaker)
     }
