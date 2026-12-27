@@ -45,7 +45,7 @@ class LiveIvrTest {
         var opened by mutableStateOf(false)
         compose.setContent {
             if (opened) key(selected) {
-                val model = remember { IvrViewModel(onMain(clients[selected])) }
+                val model = remember<IvrViewModel> { IvrViewModel(onMain(clients[selected])) }
                 IvrScreen(onBack = { opened = false }, viewModel = model)
             } else {
                 TextButton(onClick = { opened = true }) { Text("Open IVR menus") }

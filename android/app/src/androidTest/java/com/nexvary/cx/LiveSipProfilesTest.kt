@@ -40,7 +40,7 @@ class LiveSipProfilesTest {
         var opened by mutableStateOf(false)
         compose.setContent {
             if (opened) key(selected) {
-                val model = remember { SipProfilesViewModel(onMain(clients[selected])) }
+                val model = remember<SipProfilesViewModel> { SipProfilesViewModel(onMain(clients[selected])) }
                 SipProfilesScreen(onBack = { opened = false }, viewModel = model)
             } else {
                 TextButton(onClick = { opened = true }) { Text("Open SIP profiles") }

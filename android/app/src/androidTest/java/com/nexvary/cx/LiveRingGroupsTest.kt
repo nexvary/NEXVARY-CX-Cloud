@@ -46,7 +46,7 @@ class LiveRingGroupsTest {
         var opened by mutableStateOf(false)
         compose.setContent {
             if (opened) key(site) {
-                val model = remember { RingGroupsViewModel(onMain(clients[site])) }
+                val model = remember<RingGroupsViewModel> { RingGroupsViewModel(onMain(clients[site])) }
                 RingGroupsScreen(onBack = { opened = false }, viewModel = model)
             } else {
                 TextButton(onClick = { opened = true }) { Text("Open ring groups") }
