@@ -287,3 +287,61 @@ it('pins a line override through admission and restores account pricing on revoc
     }
     $this->assertDatabaseCount('extension_tariff_events', 2);
 });
+
+it('limits one line including open holds and posted debits through local midnight', function () {
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-04 20:58:00 UTC'));
+    $tenant = Tenant::factory()->create(['slug' => 'synthetic-line-limit', 'timezone' => 'Asia/Kuwait', 'settings' => ['outbound_policy' => [
+        'allowed_prefixes' => ['99'], 'concurrent_limit' => 8, 'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    $plan = RateTable::create(['name' => 'Shared', 'currency' => 'USD', 'enabled' => true]);
+    $plan->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.600001']);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Test', 'type' => 'prepaid',
+        'daily_limit' => '5.00', 'currency' => 'USD', 'balance' => '10.00', 'rate_table_id' => $plan->id, 'enabled' => true]);
+    foreach (['101', '102'] as $number) {
+        $lines[] = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number,
+            'billing_account_id' => $account->id, 'enabled' => true]);
+    }
+    $set = fn ($amount, $currency = 'USD') => $this->artisan('nexvary:billing:extension-limit', [
+        'tenant' => $tenant->id, 'extension' => $lines[0]->id, 'account' => $account->id,
+        'currency' => $currency, 'amount' => $amount,
+    ]);
+    $set('0.60', 'EUR')->assertFailed();
+    $set('0.6000001')->assertExitCode(2);
+    $set('0.600001')->assertSuccessful();
+    $admit = fn ($number, $uuid) => app(OutboundAdmission::class)->admit($tenant->id, $uuid, $tenant->sipDomain(), $number, '+9911');
+    $uuid = (string) Str::uuid();
+    expect($admit('101', $uuid))->toBe(60)
+        ->and($admit('101', $uuid))->toBe(60)
+        ->and($admit('101', (string) Str::uuid()))->toBe('spending')
+        ->and($admit('102', (string) Str::uuid()))->toBe(60);
+    $engine = app(RatingEngine::class);
+    expect($engine->retailReview($lines[0]->fresh(), '+9911', 60))->toBe(['error' => 'spending_unavailable']);
+    $this->travel(1)->minutes();
+    $cdrSecret = Str::random(48);
+    $start = now()->subMinute()->timestamp;
+    $end = $start + 60;
+    $domain = $tenant->sipDomain();
+    Domain::create(['tenant_id' => $tenant->id, 'name' => $domain, 'type' => 'sip', 'enabled' => true]);
+    $xml = <<<XML
+<cdr><variables>
+  <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name>
+  <nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id><nexvary_managed_outbound>true</nexvary_managed_outbound>
+  <nexvary_admission_attempted>true</nexvary_admission_attempted><sip_auth_realm>{$domain}</sip_auth_realm>
+  <sip_auth_username>101</sip_auth_username><destination_number>+9911</destination_number>
+  <start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch>
+  <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
+</variables></cdr>
+XML;
+    $deliver = fn (?string $payload = null) => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $cdrSecret, 'CONTENT_TYPE' => 'application/xml',
+    ], content: $payload ?? $xml);
+    config(['nexvary.freeswitch.cdr_secret' => $cdrSecret]);
+    $deliver()->assertSuccessful();
+    expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull();
+    $this->assertDatabaseCount('call_charges', 1);
+    expect($admit('101', (string) Str::uuid()))->toBe('spending');
+    $this->travel(1)->minutes();
+    expect($admit('101', (string) Str::uuid()))->toBe(60);
+    $set('clear')->assertSuccessful();
+    expect($admit('101', (string) Str::uuid()))->toBe(60);
+});

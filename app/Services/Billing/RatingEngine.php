@@ -96,7 +96,7 @@ class RatingEngine
                 return ['error' => 'tariff_unavailable'];
             }
             $amount = $this->price($rate, $holdSeconds)['amount'];
-            if (!app(BillingBudget::class)->funded($account, $amount)) {
+            if (!app(BillingBudget::class)->funded($account, $amount, $line)) {
                 return ['error' => 'spending_unavailable'];
             }
             $hold['holdEstimate'] = $amount.' '.$account->currency;

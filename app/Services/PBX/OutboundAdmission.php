@@ -95,13 +95,16 @@ class OutboundAdmission
             $seconds = (int) $policy['maximum_seconds'];
             $account = null;
             $quote = null;
+            if ($extension->daily_spending_limit !== null && !($policy['reserve_spending'] ?? false)) {
+                return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
+            }
             if ($policy['reserve_spending'] ?? false) {
                 $account = $extension->billing_account_id === null ? null : BillingAccount::forTenant($tenantId)
                     ->whereKey($extension->billing_account_id)->where('enabled', true)->lockForUpdate()->first();
                 $table = $account?->rateTable;
                 $quote = $table?->enabled && $table->currency === $account->currency
                     ? $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id) : null;
-                if ($quote === null || !$this->budget->funded($account, $quote['amount'])) {
+                if ($quote === null || !$this->budget->funded($account, $quote['amount'], $extension)) {
                     return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
             }

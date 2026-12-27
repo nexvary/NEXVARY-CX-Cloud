@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Models\BillingAccount;
+use App\Models\Extension;
 use App\Models\Tenant;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
@@ -60,7 +61,32 @@ class BillingBudget
         return ['status' => $status, 'daily_spend' => $spend, 'timezone' => $timezone] + $periods;
     }
 
-    public function funded(BillingAccount $account, string $amount): bool
+    private function lineFunded(BillingAccount $account, Extension $line, string $amount, string $timezone): bool
+    {
+        if ($line->tenant_id !== $account->tenant_id || $line->limit_account_id !== $account->id
+            || $line->limit_currency !== $account->currency) {
+            return false;
+        }
+        $start = CarbonImmutable::now($timezone)->startOfDay();
+        $storage = config('app.timezone', 'UTC');
+        $spent = DB::table('billing_ledger_entries as e')
+            ->join('call_charges as ch', 'ch.id', '=', 'e.call_charge_id')
+            ->join('call_records as c', 'c.id', '=', 'ch.call_record_id')
+            ->where('e.tenant_id', $account->tenant_id)->where('c.tenant_id', $account->tenant_id)
+            ->where('e.billing_account_id', $account->id)->where('ch.billing_account_id', $account->id)
+            ->where('c.extension_id', $line->id)->where('e.currency', $account->currency)
+            ->where('e.kind', 'call_debit')->where('e.amount', '<', 0)
+            ->where('e.created_at', '>=', $start->setTimezone($storage))
+            ->where('e.created_at', '<', $start->addDay()->setTimezone($storage))
+            ->selectRaw('CAST(COALESCE(SUM(ABS(e.amount)), 0) AS VARCHAR) AS total')->first()->total;
+        $held = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('billing_account_id', $account->id)->where('extension_id', $line->id)->whereNull('hold_released_at')
+            ->selectRaw('CAST(COALESCE(SUM(reserved_amount), 0) AS VARCHAR) AS total')->first()->total;
+
+        return bccomp(bcadd(bcadd($spent, $held, 6), $amount, 6), $line->daily_spending_limit, 6) <= 0;
+    }
+
+    public function funded(BillingAccount $account, string $amount, ?Extension $line = null): bool
     {
         $held = $this->reserved($account);
         $required = bcadd((string) $held, $amount, 6);
@@ -75,7 +101,8 @@ class BillingBudget
         }
         $usage = $this->assess($account);
 
-        return ($available === null || bccomp($available, $required, 6) >= 0)
+        return ($line?->daily_spending_limit === null || $this->lineFunded($account, $line, $amount, $usage['timezone']))
+            && ($available === null || bccomp($available, $required, 6) >= 0)
             && ($account->daily_limit === null || bccomp(bcadd($usage['daily_spend'], $required, 6), $account->daily_limit, 6) <= 0)
             && ($account->monthly_limit === null || bccomp(bcadd($usage['monthly_spend'], $required, 6), $account->monthly_limit, 6) <= 0);
     }

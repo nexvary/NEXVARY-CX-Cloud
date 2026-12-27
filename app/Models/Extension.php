@@ -20,7 +20,7 @@ class Extension extends Model
         'mac_address', 'device_type', 'user_id', 'direct_pickup_enabled',
     ];
 
-    protected $hidden = ['sip_password', 'voicemail_pin', 'pbx_operation_id'];
+    protected $hidden = ['sip_password', 'voicemail_pin', 'pbx_operation_id', 'daily_spending_limit', 'limit_currency', 'limit_account_id'];
 
     protected function casts(): array
     {
