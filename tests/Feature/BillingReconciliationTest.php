@@ -164,3 +164,25 @@ it('ranks transferred and disabled extensions by currency across stable pages', 
     expect(array_column($summary, 'amount', 'currency'))->toBe(['GBP' => '1.670000', 'USD' => '0.900000'])
         ->and($summary[0]['previous'])->toBe('0.500000');
 });
+
+it('counts completed traffic independently of posted charges and excludes other tenants and dates', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $account = usageAccount($this->tenant, 'Local', 'GBP', '0.60');
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    usageCall($account, $line, 10);
+    expect($this->engine->rateUnratedCalls($account))->toBe(1);
+    usageCall($account, $line, 12);
+    usageCall($account, $line, 8)->update(['direction' => 'internal']);
+    usageCall($account, $line, 9)->update(['direction' => 'inbound']);
+    usageCall($account, $line, 13)->update(['ended_at' => null]);
+    usageCall(usageAccount($this->other, 'Foreign', 'GBP', '1.20'),
+        Extension::factory()->create(['tenant_id' => $this->other->id, 'number' => '1001']), 70);
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 12:00 UTC'));
+    usageCall($account, $line, 11);
+    $response = $this->actingAs($this->admin)->get('/billing/reports?group=direction&from=2026-12-04&to=2026-12-04')->assertOk();
+    expect($response->inertiaProps('traffic'))->toBe([
+        ['direction' => 'inbound', 'calls' => 1, 'seconds' => 9, 'unrated' => 1],
+        ['direction' => 'internal', 'calls' => 1, 'seconds' => 8, 'unrated' => 1],
+        ['direction' => 'outbound', 'calls' => 2, 'seconds' => 22, 'unrated' => 1],
+    ])->and($response->inertiaProps('summary.0.amount'))->toBe('0.100000');
+});

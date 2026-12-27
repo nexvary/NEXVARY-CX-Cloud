@@ -52,6 +52,19 @@ class UsageReportController extends Controller
         }
 
         $usage = null;
+        $traffic = [];
+        if ($tenantId && $group === 'direction') {
+            $traffic = DB::table('call_records as c')
+                ->where('c.tenant_id', $tenantId)->whereNotNull('c.ended_at')
+                ->where('c.started_at', '>=', $start)->where('c.started_at', '<', $end)
+                ->select('c.direction')
+                ->selectRaw('COUNT(*) AS calls, SUM(c.billable_seconds) AS seconds')
+                ->selectRaw('COUNT(*) FILTER (WHERE NOT EXISTS (
+                    SELECT 1 FROM call_charges ch JOIN billing_accounts a ON a.id = ch.billing_account_id
+                    WHERE ch.call_record_id = c.id AND a.tenant_id = c.tenant_id
+                )) AS unrated')
+                ->groupBy('c.direction')->orderBy('c.direction')->get();
+        }
         if ($tenantId) {
             $base = DB::table('call_charges as charge')
                 ->join('billing_accounts as account', 'account.id', '=', 'charge.billing_account_id')
@@ -122,7 +135,7 @@ class UsageReportController extends Controller
             'period' => $dates + ['group' => $group],
             'summary' => $summary,
             'previous' => [$previous->toDateString(), $start->copy()->subDay()->toDateString()],
-            'usage' => $usage, 'canViewCosts' => $canViewCosts,
+            'traffic' => $traffic, 'usage' => $usage, 'canViewCosts' => $canViewCosts,
         ]);
     }
 }
