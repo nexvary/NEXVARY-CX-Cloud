@@ -235,3 +235,55 @@ it('records one tenant-scoped policy denial per call and reason without retainin
     $member = User::factory()->create(['tenant_id' => $tenant->id]);
     $this->actingAs($member)->getJson(route('admin.call_freeze'))->assertForbidden();
 });
+
+it('pins a line override through admission and restores account pricing on revocation', function () {
+    $this->freezeSecond();
+    config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
+    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+        'allowed_prefixes' => ['99'], 'concurrent_limit' => 8, 'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    foreach (['0.60', '0.25'] as $minute) {
+        $table = RateTable::create(['name' => "Tariff $minute", 'currency' => 'USD', 'enabled' => true]);
+        $table->rates()->create(['prefix' => '99', 'rate_per_minute' => $minute]);
+        $tables[] = $table;
+    }
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Test', 'type' => 'prepaid',
+        'currency' => 'USD', 'balance' => '10.00', 'rate_table_id' => $tables[0]->id, 'enabled' => true]);
+    foreach (['101', '102'] as $number) {
+        $lines[] = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number,
+            'billing_account_id' => $account->id, 'enabled' => true]);
+    }
+    $scope = ['tenant' => $tenant->id, 'extension' => $lines[0]->id, 'account' => $account->id];
+    $set = fn (string $table, array $replace = []) => $this->artisan('nexvary:billing:extension-tariff',
+        $replace + $scope + ['table' => $table]);
+    $set($tables[1]->id, ['tenant' => Tenant::factory()->create()->id])->assertFailed();
+    $set(RateTable::create(['name' => 'Wrong', 'currency' => 'EUR', 'enabled' => true])->id)->assertFailed();
+    $set($tables[1]->id)->assertSuccessful();
+    $set($tables[1]->id)->assertSuccessful();
+    $set('clear')->assertFailed();
+    $engine = app(RatingEngine::class);
+    expect($engine->firstMinute($lines[0], '+9911'))->toBe('0.600000 USD');
+    $this->travel(2)->seconds();
+    $during = now();
+    expect($engine->firstMinute($lines[0], '+9911'))->toBe('0.250000 USD')
+        ->and($engine->firstMinute($lines[1], '+9911'))->toBe('0.600000 USD');
+    $admit = fn ($uuid) => $this->call('POST', route('webhooks.freeswitch.outbound_admission'), [
+        'tenant' => $tenant->id, 'token' => OutboundAdmission::credential($tenant->id), 'realm' => $tenant->sipDomain(),
+        'extension' => '101', 'call' => $uuid, 'destination' => '+9911',
+    ], server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
+    $first = (string) Str::uuid();
+    $admit($first)->assertOk();
+    $tables[1]->update(['enabled' => false]);
+    $admit((string) Str::uuid())->assertForbidden()->assertContent('NX-DENY:spending');
+    $tables[1]->update(['enabled' => true]);
+    $set('clear')->assertSuccessful();
+    $this->travel(2)->seconds();
+    $second = (string) Str::uuid();
+    $admit($second)->assertOk();
+    expect($engine->firstMinute($lines[0], '+9911'))->toBe('0.600000 USD')
+        ->and($engine->quote($account, '+9911', 60, $during, $lines[0]->id)['amount'])->toBe('0.250000');
+    foreach ([$first => '0.250000', $second => '0.600000'] as $uuid => $expected) {
+        expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->sole()->reserved_amount)->toBe($expected);
+    }
+    $this->assertDatabaseCount('extension_tariff_events', 2);
+});

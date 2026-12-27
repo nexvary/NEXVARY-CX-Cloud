@@ -40,7 +40,7 @@ class RatingEngine
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
-        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at)
+        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at, $call->extension_id)
             : $this->price($snapshot, min($call->billable_seconds, $snapshot['maximum_seconds']));
         if ($quote === null) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
@@ -84,7 +84,7 @@ class RatingEngine
         if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
             return null;
         }
-        $rate = $this->quote($account, $destination, 60);
+        $rate = $this->quote($account, $destination, 60, extensionId: $line->id);
 
         if ($rate === null) {
             return null;
@@ -116,7 +116,7 @@ class RatingEngine
         ];
     }
 
-    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null): ?array
+    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null, ?string $extensionId = null): ?array
     {
         if ($seconds < 1) {
             return null;
@@ -126,6 +126,17 @@ class RatingEngine
             throw new RuntimeException("No enabled rate table in the account currency for {$account->id}");
         }
         $at = $startedAt ? CarbonImmutable::instance($startedAt)->utc() : CarbonImmutable::now('UTC');
+        if ($extensionId && $account->tenant_id && $account->id) {
+            $override = DB::table('extension_tariff_events')->where('tenant_id', $account->tenant_id)
+                ->where('billing_account_id', $account->id)->where('extension_id', $extensionId)
+                ->where('effective_at', '<=', $at)->latest('effective_at')->value('rate_table_id');
+            if ($override !== null) {
+                $table = RateTable::where('enabled', true)->where('currency', $account->currency)->find($override);
+                if (!$table) {
+                    return null;
+                }
+            }
+        }
         $rate = $this->findRate($table, $destination, $at);
 
         return $rate === null ? null : $this->price($rate + ['maximum_seconds' => $seconds], $seconds);

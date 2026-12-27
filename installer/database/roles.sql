@@ -24,7 +24,7 @@ DECLARE
         'call_queues', 'call_records', 'cdr_settlement_conflicts', 'cdr_settlement_reviews', 'contacts', 'day_night_modes', 'device_provisions', 'dialplan_rules',
         'dids', 'domains', 'email_messages', 'extensions', 'fax_attempts', 'fax_drafts',
         'fax_email_deliveries', 'fax_email_preferences', 'fraud_alert_deliveries', 'inbound_routes',
-        'invoices', 'invoice_receipts', 'ivr_entries', 'ivr_menus', 'mfa_devices', 'migrations', 'model_has_permissions',
+        'invoices', 'invoice_receipts', 'extension_tariff_events', 'ivr_entries', 'ivr_menus', 'mfa_devices', 'migrations', 'model_has_permissions',
         'model_has_roles', 'moh_classes', 'number_translations', 'organization_settings',
         'outbound_call_reservations', 'outbound_routes', 'password_reset_tokens', 'pbx_announcements',
         'pbx_fax_inboxes', 'pbx_fax_jobs', 'pbx_fax_receipts', 'pbx_flow_publications',
@@ -114,6 +114,7 @@ BEGIN
             WHEN 'migrations' THEN 'SELECT' WHEN 'billing_hold_coverage' THEN 'SELECT'
             WHEN 'billing_invoice_entries' THEN 'SELECT,INSERT'
             WHEN 'invoice_receipts' THEN 'SELECT,INSERT'
+            WHEN 'extension_tariff_events' THEN 'SELECT,INSERT'
             WHEN 'cdr_settlement_conflicts' THEN 'SELECT,INSERT'
             WHEN 'cdr_settlement_reviews' THEN 'SELECT,INSERT'
             WHEN 'billing_hold_history' THEN 'SELECT,INSERT,UPDATE'
