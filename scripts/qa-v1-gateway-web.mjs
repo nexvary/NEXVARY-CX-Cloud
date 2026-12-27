@@ -373,9 +373,10 @@ try {
     }
     const restricted = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } });
     await login(restricted, 'v1-operator');
+    await restricted.keyboard.press("Control+k");
     await restricted.getByRole('searchbox', { name: 'Search navigation' }).fill(JSON.parse(readFileSync(new URL('../lang/en/messages.json', import.meta.url), 'utf8')).nav.trunks);
     await restricted.getByText('No matching pages.').waitFor();
-    assert.equal(await restricted.locator('nav a[href="/pbx/trunks"]').count(), 0);
+    assert.equal(await restricted.locator('nav a[href="/pbx/trunks"], [data-tool-search] a[href="/pbx/trunks"]').count(), 0);
     assert.equal((await restricted.goto('/pbx/trunks'))?.status(), 403);
     console.log('PASS restricted operator: administrative page hidden in navigation and denied by the server.');
 } finally {
