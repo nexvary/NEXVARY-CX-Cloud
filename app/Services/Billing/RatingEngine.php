@@ -188,6 +188,9 @@ class RatingEngine
             if (!$charge['billable']) {
                 return 0;
             }
+            if (!CallPricing::fits($charge['amount']) || !CallPricing::fits(bcsub($account->balance, $charge['amount'], 6))) {
+                throw new \DomainException(__('billing_accounts.balance_range'));
+            }
             unset($charge['billable']);
             $chargeId = (string) Str::uuid();
             $inserted = DB::table('call_charges')->insertOrIgnore($charge + [
@@ -280,19 +283,7 @@ class RatingEngine
         int $increment,
         int $minimum
     ): int {
-        if ($actualSeconds <= 0) {
-            return 0;
-        }
-        if ($actualSeconds < $minimum) {
-            return $minimum;
-        }
-
-        if ($increment <= 0) {
-            return $actualSeconds;
-        }
-
-        // Round up to nearest billing increment
-        return (intdiv($actualSeconds - 1, $increment) + 1) * $increment;
+        return CallPricing::seconds($actualSeconds, $increment, $minimum);
     }
 
     private function computeAmount(
@@ -300,38 +291,10 @@ class RatingEngine
         string $ratePerMinute,
         string $connectionFee
     ): string {
-        if ($billableSeconds <= 0) {
-            return '0.000000';
-        }
-        $usage = bcmul((string) $billableSeconds, $ratePerMinute, 6);
-        $fee = bcmul($connectionFee, '60', 6);
-        $total = bcdiv(bcadd($usage, $fee, 6), '60', 7);
-
-        return $this->currency->format($total);
+        return CallPricing::amount($billableSeconds, $ratePerMinute, $connectionFee);
     }
 
     // ── Balance Management ────────────────────────────────────────────────────
-
-    public function deductBalance(BillingAccount $account, string $amount): bool
-    {
-        if ($account->type !== 'prepaid') {
-            return true; // Postpaid: always allow
-        }
-
-        return DB::transaction(function () use ($account, $amount) {
-            $fresh = BillingAccount::lockForUpdate()->find($account->id);
-
-            if (bccomp($fresh->balance, $amount, 6) < 0) {
-                return false; // Insufficient balance
-            }
-
-            $fresh->update([
-                'balance' => bcsub($fresh->balance, $amount, 6),
-            ]);
-
-            return true;
-        });
-    }
 
     public function checkSpendingLimit(BillingAccount $account, string $estimatedCost): bool
     {

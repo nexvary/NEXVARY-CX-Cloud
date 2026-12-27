@@ -1451,6 +1451,7 @@
     "reserved": "Reserved",
     "available": "Available",
     "credit": "Current postpaid credit limit",
+    "current_credit_available": "Current credit after reservations",
     "unlimited": "No limit set",
     "hold": "New holds",
     "release": "Released holds",

@@ -52,16 +52,17 @@ final class InvoiceDrafts
                 ->where('entries.billing_account_id', $account->id)->where('entries.currency', $invoice->currency)
                 ->where('entries.kind', 'call_debit')->where('entries.amount', '<', 0)
                 ->selectRaw('COUNT(*) AS n, CAST(SUM(ABS(entries.amount)) AS VARCHAR) AS amount')->first();
+            $scale = $invoice->minor_units ?? 2;
             $item = $invoice->line_items[0] ?? [];
             $percent = $item['tax_percent'] ?? '';
             abort_unless(count($invoice->line_items ?? []) === 1 && ($item['kind'] ?? null) === 'call_debits'
                 && ($item['amount'] ?? null) === $invoice->subtotal && is_string($percent)
                 && preg_match('/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', $percent) && bccomp($percent, '100', 2) <= 0
-                && $this->tax($invoice->subtotal, $percent, $invoice->currency) === $invoice->tax
+                && $this->tax($invoice->subtotal, $percent, $invoice->currency, $scale) === $invoice->tax
                 && DB::table('billing_invoice_entries')->where('invoice_id', $id)->count() === (int) $entries->n
                 && $entries->n > 0 && (int) $entries->n === ($item['count'] ?? null)
-                && $this->currency->format((string) $entries->amount, $invoice->currency, 2) === $invoice->subtotal
-                && bcadd($invoice->subtotal, $invoice->tax, 2) === $invoice->total, 409);
+                && $this->currency->format((string) $entries->amount, $invoice->currency, $scale) === $invoice->subtotal
+                && bcadd($invoice->subtotal, $invoice->tax, $scale) === $invoice->total, 409);
 
             // The immutable primary key keeps retries stable across transaction rollbacks.
             $invoice->invoice_number = 'INV-'.$invoice->id;
@@ -114,19 +115,20 @@ final class InvoiceDrafts
                 }
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.no_invoice_debits')]);
             }
-            $subtotal = $this->currency->format((string) $summary->amount, $account->currency, 2);
+            $scale = $this->currency->minorUnits($account->currency);
+            $subtotal = $this->currency->format((string) $summary->amount, $account->currency, $scale);
             $percent = $organization->settings[self::TAX_SETTING][$account->id] ?? '0.00';
             // Apply the account rate once to the rounded invoice subtotal, without altering the ledger.
-            $tax = $this->tax($subtotal, $percent, $account->currency);
-            $total = bcadd($subtotal, $tax, 2);
-            if (bccomp($total, '9999999999999.99', 2) > 0) {
+            $tax = $this->tax($subtotal, $percent, $account->currency, $scale);
+            $total = bcadd($subtotal, $tax, $scale);
+            if (bccomp($total, '9999999999999.9999', 4) > 0) {
                 throw ValidationException::withMessages(['period_to' => __('billing_accounts.invoice_range')]);
             }
             $invoice = Invoice::create([
                 'invoice_number' => 'DRAFT-'.Str::uuid(),
                 'billing_account_id' => $account->id, 'status' => 'draft',
                 'period_from' => $data['period_from'], 'period_to' => $data['period_to'],
-                'subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'currency' => $account->currency,
+                'minor_units' => $scale, 'subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'currency' => $account->currency,
                 'line_items' => [['kind' => 'call_debits', 'count' => (int) $summary->entry_count, 'amount' => $subtotal,
                     'tax_percent' => $percent]],
             ]);
@@ -137,8 +139,8 @@ final class InvoiceDrafts
         });
     }
 
-    private function tax(string $subtotal, string $percent, string $currency): string
+    private function tax(string $subtotal, string $percent, string $currency, int $scale): string
     {
-        return $this->currency->format(bcdiv(bcmul($subtotal, $percent, 4), '100', 6), $currency, 2);
+        return $this->currency->format(bcdiv(bcmul($subtotal, $percent, 6), '100', 8), $currency, $scale);
     }
 }

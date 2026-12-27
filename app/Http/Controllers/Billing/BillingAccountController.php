@@ -288,7 +288,7 @@ class BillingAccountController extends Controller
             || $account->extensions()->where('tenant_id', $account->tenant_id)->exists()
             || CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)->exists()
             || DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
-                ->where('billing_account_id', $account->id)->whereNull('hold_released_at')->exists();
+                ->where('billing_account_id', $account->id)->where(fn ($q) => $q->whereNull('hold_released_at')->orWhereNull('ended_at'))->exists();
     }
 
     private function tenantId(Request $request): string

@@ -11,7 +11,7 @@ type Movement = Position & {
 };
 type Statement = Account & { type: string; timezone: string; as_of: string } & ({ changed: true } | {
     changed: false; ledger_known: boolean; holds_known: boolean; opening: Position; closing: Position;
-    credit_limit: Amount; totals: Record<string, Amount>;
+    credit_limit: Amount; current_credit_available: Amount; totals: Record<string, Amount>;
     movements: { data: Movement[]; prev_page_url: string | null; next_page_url: string | null; current_page: number; last_page: number; total: number };
 });
 type Props = { statement: Statement; accounts: Account[]; period: { from: string; to: string } };
@@ -70,6 +70,7 @@ export default function StatementPage({ statement: s, period, accounts }: Props)
                     </section>)}
                 </div>
                 {s.type === 'postpaid' && <p>{t('statement.credit')} · {s.credit_limit === null ? t('statement.unlimited') : amount(s.credit_limit)}</p>}
+                {s.current_credit_available != null && <p>{t('statement.current_credit_available')} · {amount(s.current_credit_available)}</p>}
                 <section className="nx-card space-y-3 p-4">
                     <h2 className="font-semibold">{t('statement.totals')}</h2>
                     <dl className="flex flex-wrap justify-between gap-4">

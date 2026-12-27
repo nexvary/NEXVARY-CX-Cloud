@@ -182,3 +182,21 @@ it('separates the two occurrences of the repeated hour on a 25-hour day', functi
             '2030-11-03 01:30:00 -04:00', '2030-11-03 01:30:00 -05:00', '2030-11-03 23:59:59 -05:00',
         ]);
 });
+
+it('subtracts open holds from postpaid credit and rejects out-of-range debits before reservation', function () {
+    $this->account->update(['type' => 'postpaid', 'credit_limit' => '15.00']);
+    $this->travelTo($this->start);
+    $this->ledger->postAdjustment($this->account, Str::uuid(), $this->admin->id, '-11.5', 'Synthetic correction');
+    statementHold($this, '+44222');
+    $report = $this->actingAs($this->admin)->get($this->url)->assertOk()->inertiaProps('statement');
+    expect($report['closing'])->toBe(['balance' => '-1.500000', 'reserved' => '2.000000', 'available' => null])
+        ->and($report['current_credit_available'])->toBe('11.500000');
+    $this->account->update(['credit_limit' => null]);
+    $budget = app(\App\Services\Billing\BillingBudget::class);
+    expect($budget->funded($this->account->refresh(), '999999996.499999'))->toBeTrue()
+        ->and($budget->funded($this->account, '999999996.500000'))->toBeFalse()
+        ->and($budget->funded($this->account, '1000000000.000000'))->toBeFalse();
+    expect(fn () => $this->ledger->postAdjustment($this->account, Str::uuid(), $this->admin->id, '1000000000', 'Overflow'))
+        ->toThrow(DomainException::class);
+    expect($this->account->refresh()->balance)->toBe('-1.500000');
+});

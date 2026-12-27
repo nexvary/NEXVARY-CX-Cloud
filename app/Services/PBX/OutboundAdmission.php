@@ -89,7 +89,7 @@ class OutboundAdmission
                 return $this->recordPolicyDenial($tenantId, $uuid, 'destination');
             }
             $limit = $policy['concurrent_limit'] ?? null;
-            if ($limit !== null && (clone $reservations)->whereNull('ended_at')->count() >= $limit) {
+            if ($limit !== null && (clone $reservations)->whereNull('ended_at')->whereNull('hold_released_at')->count() >= $limit) {
                 return $this->recordPolicyDenial($tenantId, $uuid, 'concurrency');
             }
             $seconds = (int) $policy['maximum_seconds'];

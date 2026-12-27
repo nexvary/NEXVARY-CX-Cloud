@@ -15,7 +15,7 @@ use Spatie\Permission\Models\Role;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
-it('authenticates the switch tenant, applies policy to rewritten digits, and keeps one hold per call', function () {
+it('authenticates the switch tenant, applies policy to rewritten digits, and keeps one hold per call', function (bool $late) {
     config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);
     $policy = ['outbound_policy' => ['allowed_prefixes' => ['99'], 'denied_prefixes' => ['998'],
         'concurrent_limit' => 1, 'maximum_seconds' => 60, 'reserve_spending' => true]];
@@ -77,9 +77,9 @@ it('authenticates the switch tenant, applies policy to rewritten digits, and kee
   <duration>60</duration><billsec>60</billsec><hangup_cause>NORMAL_CLEARING</hangup_cause>
 </variables></cdr>
 XML;
-    $deliver = fn () => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+    $deliver = fn (?string $payload = null) => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
         'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $cdrSecret, 'CONTENT_TYPE' => 'application/xml',
-    ], content: $xml);
+    ], content: $payload ?? $xml);
     config(['nexvary.freeswitch.cdr_secret' => '']);
     $deliver()->assertServiceUnavailable();
     $post(['call' => (string) Str::uuid()])->assertForbidden()->assertContent('NX-DENY:concurrency');
@@ -100,8 +100,23 @@ XML;
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('ended_at'))->toBeNull()
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->exists())->toBeFalse();
 
+    if ($late) {
+        $this->travel(4)->minutes();
+        $this->artisan('nexvary:billing:release-expired-holds')->expectsOutput('Released 0 overdue reservations.')->assertSuccessful();
+        $this->travel(3)->minutes();
+        $this->artisan('nexvary:billing:release-expired-holds')->expectsOutput('Released 2 overdue reservations.')->assertSuccessful();
+        $this->artisan('nexvary:billing:release-expired-holds')->expectsOutput('Released 0 overdue reservations.')->assertSuccessful();
+        expect($budget->reserved($funded))->toBe('0.000000')
+            ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->count())->toBe(0);
+        $post()->assertForbidden();
+    }
     $deliver()->assertOk();
     $deliver()->assertOk();
+    $this->assertDatabaseCount('cdr_settlement_conflicts', 0);
+    $changed = str_replace("<end_epoch>{$end}</end_epoch>", '<end_epoch>'.($end + 1).'</end_epoch>', $xml);
+    $deliver($changed)->assertOk();
+    $deliver($changed)->assertOk();
+    $this->assertDatabaseCount('cdr_settlement_conflicts', 1);
     expect($budget->reserved($funded))->toBe('0.000000');
     $charge = DB::table('call_charges')->where('billing_account_id', $accountId)->sole();
     expect((string) $charge->amount)->toBe('0.350000')
@@ -109,8 +124,8 @@ XML;
     expect(DB::table('call_records')->where('uuid', $uuid)->count())->toBe(1)
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()
-        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe(1);
-});
+        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $foreign->id)->whereNull('hold_released_at')->count())->toBe($late ? 0 : 1);
+})->with(['normal' => [false], 'late after release' => [true]]);
 
 it('records one tenant-scoped policy denial per call and reason without retaining dialing details', function () {
     config(['nexvary.freeswitch.admission_secret' => Str::random(48)]);

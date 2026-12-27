@@ -153,6 +153,7 @@ it('preserves matched subtotals through disputes, missing costs and immutable co
     $this->actingAs($this->admin)->getJson($this->url)->assertJsonPath('matched', 1)->assertJsonPath('excluded', 2)
         ->assertJsonPath('reasons.disputed', 1)->assertJsonPath('reasons.missing_provider', 1)
         ->assertJsonPath('complete', false)->assertJsonPath('totals.margin', null)
+        ->assertJsonPath('gateways.data.0.totals.margin', null)
         ->assertJsonPath('totals.retail', '1.200000')->assertJsonPath('totals.wholesale', '0.750000')
         ->assertJsonPath('totals.gross', '0.450000');
     $rows[] = "$missing,60,GBP,0.75";

@@ -69,6 +69,10 @@ class BillingBudget
             $account->credit_limit !== null => bcadd($account->balance, $account->credit_limit, 6),
             default => null,
         };
+        if (!$account->enabled || bccomp($amount, '0', 6) < 0 || !CallPricing::fits($amount)
+            || !CallPricing::fits(bcsub($account->balance, $required, 6))) {
+            return false;
+        }
         $usage = $this->assess($account);
 
         return ($available === null || bccomp($available, $required, 6) >= 0)

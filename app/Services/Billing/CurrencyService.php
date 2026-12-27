@@ -4,6 +4,17 @@ namespace App\Services\Billing;
 
 class CurrencyService
 {
+    public function minorUnits(string $currency): int
+    {
+        return match (strtoupper($currency)) {
+            'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF',
+            'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF' => 0,
+            'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND' => 3,
+            'CLF', 'UYW' => 4,
+            default => 2,
+        };
+    }
+
     /**
      * Format an amount string to the given decimal places for a currency.
      */

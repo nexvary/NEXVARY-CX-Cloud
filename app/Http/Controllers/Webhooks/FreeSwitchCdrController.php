@@ -236,7 +236,7 @@ class FreeSwitchCdrController extends Controller
                     ->where('call_uuid', $record['uuid']);
                 $held = $reservations->first();
                 $heldAccount = $held?->billing_account_id;
-                if ($heldAccount !== null && $held->hold_released_at === null) {
+                if ($heldAccount !== null && ($held->hold_released_at === null || $held->ended_at === null)) {
                     // Match the account-first locking order used by the rating engine.
                     BillingAccount::forTenant($tenant->id)->whereKey($heldAccount)->lockForUpdate()->firstOrFail();
                 }
@@ -245,19 +245,32 @@ class FreeSwitchCdrController extends Controller
                     $record['destination_number'] = $held->destination;
                     $record['billing_account_id'] = $heldAccount ?? $record['billing_account_id'];
                 }
-                DB::table('call_records')->insertOrIgnore($record);
-
-                if ($held === null || $held->hold_released_at !== null) {
+                $inserted = DB::table('call_records')->insertOrIgnore($record);
+                if ($held === null) {
                     return;
                 }
-
                 $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
-                    ->where('uuid', $record['uuid'])->firstOrFail(['billable_seconds', 'ended_at']);
+                    ->where('uuid', $record['uuid'])->firstOrFail(['id', 'billable_seconds', 'ended_at']);
+                if (!$inserted && ((int) $saved->billable_seconds !== (int) $record['billable_seconds']
+                    || $saved->ended_at !== $record['ended_at']->toDateTimeString())) {
+                    // Quarantine conflicting evidence without rewriting the original charge or storing raw SIP.
+                    DB::table('cdr_settlement_conflicts')->insertOrIgnore([
+                        'tenant_id' => $tenant->id, 'call_record_id' => $saved->id,
+                        'reported_seconds' => $record['billable_seconds'], 'reported_end' => $record['ended_at'],
+                        'detected_at' => now(),
+                    ]);
+
+                    return;
+                }
+                if ($held->hold_released_at !== null && $held->ended_at !== null) {
+                    return;
+                }
                 $final = ['ended_at' => $saved->ended_at];
-                if ($heldAccount === null || $saved->billable_seconds === 0) {
+                if ($held->hold_released_at === null && ($heldAccount === null || $saved->billable_seconds === 0)) {
                     $final['hold_released_at'] = now();
                 }
-                $reservations->whereNull('hold_released_at')->update($final);
+                // A timeout frees capacity only. The first late CDR still settles the original tariff.
+                $reservations->update($final);
 
                 if ($heldAccount !== null && $saved->billable_seconds > 0) {
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
