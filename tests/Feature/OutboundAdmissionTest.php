@@ -117,6 +117,28 @@ XML;
     $deliver($changed)->assertOk();
     $deliver($changed)->assertOk();
     $this->assertDatabaseCount('cdr_settlement_conflicts', 1);
+    $scope = ['tenant' => $tenant->id, 'uuid' => $uuid];
+    $debit = fn () => \App\Services\Billing\ProviderReconciliation::calls(
+        $funded, new DateTimeImmutable('@'.($start - 10)), new DateTimeImmutable('@'.($end + 10))
+    )->sole()->debit_id;
+    expect($debit())->toBeNull();
+    $command = 'nexvary:billing:review-cdr';
+    $this->artisan($command, ['tenant' => $foreign->id, 'uuid' => $uuid])->assertFailed();
+    $this->artisan($command, $scope + ['--keep-original' => 'invalid', '--ticket' => 'QA-18'])->assertFailed();
+    expect(\Illuminate\Support\Facades\Artisan::call($command, $scope))->toBe(0);
+    $token = substr(trim(\Illuminate\Support\Facades\Artisan::output()), -64);
+    $decision = $scope + ['--keep-original' => $token, '--ticket' => 'QA-18'];
+    $balance = $funded->fresh()->balance;
+    $this->artisan($command, $decision)->assertSuccessful();
+    $this->artisan($command, $decision)->assertSuccessful();
+    $deliver($changed)->assertOk();
+    $deliver()->assertOk();
+    expect($debit())->not->toBeNull();
+    $second = str_replace("<end_epoch>{$end}</end_epoch>", '<end_epoch>'.($end + 2).'</end_epoch>', $xml);
+    $deliver($second)->assertOk();
+    expect($debit())->toBeNull()->and($funded->fresh()->balance)->toBe($balance);
+    $this->assertDatabaseCount('cdr_settlement_conflicts', 2);
+    $this->assertDatabaseCount('cdr_settlement_reviews', 1);
     expect($budget->reserved($funded))->toBe('0.000000');
     $charge = DB::table('call_charges')->where('billing_account_id', $accountId)->sole();
     expect((string) $charge->amount)->toBe('0.350000')

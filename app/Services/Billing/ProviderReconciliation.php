@@ -28,9 +28,6 @@ final class ProviderReconciliation
     public static function calls(BillingAccount $owner, DateTimeImmutable $start, DateTimeImmutable $end): Builder
     {
         return DB::table('call_records as c')
-            ->leftJoin('cdr_settlement_conflicts as conflict', function ($join) {
-                $join->on('conflict.call_record_id', '=', 'c.id')->on('conflict.tenant_id', '=', 'c.tenant_id');
-            })
             ->leftJoin('call_charges as p', function ($join) {
                 $join->on('p.call_record_id', '=', 'c.id')->on('p.billing_account_id', '=', 'c.billing_account_id');
             })
@@ -46,7 +43,15 @@ final class ProviderReconciliation
             ->where('c.started_at', '>=', $start)->where('c.started_at', '<', $end)
             ->orderBy('c.started_at')->orderBy('c.id')
             ->select(['c.id', 'c.uuid', 'c.started_at', 'c.destination_number', 'c.billable_seconds', 'c.trunk_id',
-                'p.id as charge_id', 'p.currency', 'p.amount', DB::raw('CASE WHEN conflict.call_record_id IS NULL THEN l.id END AS debit_id')]);
+                'p.id as charge_id', 'p.currency', 'p.amount', DB::raw('CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM cdr_settlement_conflicts f
+                    WHERE f.tenant_id = c.tenant_id AND f.call_record_id = c.id
+                    AND NOT EXISTS (SELECT 1 FROM cdr_settlement_reviews r
+                        WHERE r.tenant_id = f.tenant_id AND r.call_record_id = f.call_record_id
+                        AND r.reported_seconds = f.reported_seconds AND r.reported_end = f.reported_end
+                        AND r.accepted_seconds = c.billable_seconds AND r.accepted_end = c.ended_at
+                        AND r.debit_id = l.id)
+                ) THEN l.id END AS debit_id')]);
     }
 
     public function compare(BillingAccount $owner, DateTimeImmutable $day, array $rows, ?SupplierTariffs $tariffs,

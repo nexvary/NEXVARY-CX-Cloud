@@ -21,7 +21,7 @@ DECLARE
         'ai_sessions', 'audit_logs', 'billing_accounts', 'billing_hold_coverage', 'billing_hold_history',
         'billing_invoice_entries', 'billing_ledger_entries', 'billing_rate_versions', 'business_hours',
         'call_agents', 'call_blacklists', 'call_charges', 'call_freezes', 'call_queue_memberships',
-        'call_queues', 'call_records', 'cdr_settlement_conflicts', 'contacts', 'day_night_modes', 'device_provisions', 'dialplan_rules',
+        'call_queues', 'call_records', 'cdr_settlement_conflicts', 'cdr_settlement_reviews', 'contacts', 'day_night_modes', 'device_provisions', 'dialplan_rules',
         'dids', 'domains', 'email_messages', 'extensions', 'fax_attempts', 'fax_drafts',
         'fax_email_deliveries', 'fax_email_preferences', 'fraud_alert_deliveries', 'inbound_routes',
         'invoices', 'ivr_entries', 'ivr_menus', 'mfa_devices', 'migrations', 'model_has_permissions',
@@ -114,6 +114,7 @@ BEGIN
             WHEN 'migrations' THEN 'SELECT' WHEN 'billing_hold_coverage' THEN 'SELECT'
             WHEN 'billing_invoice_entries' THEN 'SELECT,INSERT'
             WHEN 'cdr_settlement_conflicts' THEN 'SELECT,INSERT'
+            WHEN 'cdr_settlement_reviews' THEN 'SELECT,INSERT'
             WHEN 'billing_hold_history' THEN 'SELECT,INSERT,UPDATE'
             WHEN 'call_charges' THEN 'SELECT,INSERT,UPDATE'
             WHEN 'invoices' THEN 'SELECT,INSERT,UPDATE'
