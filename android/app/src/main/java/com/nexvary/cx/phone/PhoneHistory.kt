@@ -33,7 +33,7 @@ import java.util.Locale
     val id: String, val number: String? = null, val name: String? = null,
     val outgoing: Boolean, val internal: Boolean, val status: String,
     val cause: String? = null, val time: Long, val duration: Int, val talk: Int,
-    val settlement: String? = null, val cost: String? = null
+    val settlement: String? = null, val cost: String? = null, val gateway: String? = null
 ) {
     fun target() = number?.takeIf { validNumber(it, !internal) }
     fun redial(privateId: Boolean, start: StartCall) {
@@ -60,6 +60,7 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
     var loading by remember(me, days) { mutableStateOf(true) }
     var error by remember(me, days) { mutableStateOf(false) }
     var reload by remember(me, days) { mutableIntStateOf(0) }
+    com.nexvary.cx.RefreshOnReturn { page = 1; reload++ }
     val window = remember(me, days, reload) { historyWindow(days) }
     // The active call replaces the navigation tree. Remount fetches the CDR
     // immediately, then checks for delayed settlement without caching on disk.
@@ -67,13 +68,14 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
         loading = true
         error = false
         try {
-            repeat(if (page == 1) 2 else 1) { pass ->
-                if (pass > 0) delay(3500)
+            for (wait in if (page == 1) listOf(0L, 3500L, 8000L, 15000L, 30000L) else listOf(0L)) {
+                if (wait > 8000 && calls.none { it.settlement == "pending" }) break
+                delay(wait)
                 val result = model.api.calls(me.bearer(), page, window?.from, window?.until)
                 if (model.active !== me) return@LaunchedEffect
                 // Published Update 14 servers can ignore the new query parameters.
                 val rows = result.calls.filter { window == null || it.time in window }
-                calls = ((if (page == 1) emptyList() else calls) + rows).distinctBy { it.id }
+                calls = if (page == 1) rows.distinctBy { it.id } else mergeHistory(calls, rows)
                 more = result.more
                 loading = false
             }
@@ -86,6 +88,9 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
             days, { days = it }, start)
     }
 }
+
+internal fun mergeHistory(previous: List<PhoneCall>, next: List<PhoneCall>) =
+    (previous + next).associateBy { it.id }.values.toList()
 
 internal data class HistoryWindow(val from: Long, val until: Long) {
     operator fun contains(epoch: Long) = epoch >= from && epoch < until
@@ -160,6 +165,7 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
                         if(number!=null && number!=title(c)) Text(number)
                         Text(direction(c)+" · "+status(c),style=MaterialTheme.typography.bodySmall,
                             color=if(c.status=="answered") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                        if (c.outgoing && !c.internal && c.settlement == "posted") c.cost?.let { Text(it, style=MaterialTheme.typography.bodySmall) }
                         Text(date(c)+" · "+c.talk+label(" ث"," s"),style=MaterialTheme.typography.bodySmall)
                     }
                     if (number!=null) IconButton({c.redial(false,start)}) { Icon(Icons.Default.Call,label("اتصال عادي","Call")) }
@@ -176,6 +182,7 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
                 Text(date(c))
                 Text(label("المدة / التحدث بالثواني","Duration / talk in seconds")+"  "+c.duration+" / "+c.talk)
                 if (c.outgoing && !c.internal) {
+                    c.gateway?.let { Text(label("البوابة المستخدمة", "Gateway used") + " · " + it) }
                     Text(when (c.settlement) {
                         "posted" -> c.cost?.let { label("التكلفة النهائية", "Final cost") + " · \u2066$it\u2069" }
                             ?: label("التكلفة غير متاحة", "Cost unavailable")

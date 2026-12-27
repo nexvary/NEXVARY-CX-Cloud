@@ -39,12 +39,13 @@ internal suspend fun exportInvoice(
 }
 
 @Composable
-internal fun InvoiceDownload(api: BillingApiService, entry: MobileInvoice, status: String) {
+internal fun InvoiceDownload(api: BillingApiService, entry: MobileInvoice, status: String, onBusy: (Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember(entry.id) { mutableStateOf(false) }
     var result by remember(entry.id) { mutableStateOf<Int?>(null) }
     var pending by remember(entry) { mutableStateOf<MobileInvoice?>(null) }
+    SideEffect { onBusy(saving || pending != null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val requested = pending
         pending = null
@@ -107,6 +108,7 @@ internal fun invoiceDocument(context: Context, entry: MobileInvoice, status: Str
             line(entry.number, 196f, 17f, "#102945", true)
             line(status, 230f, 16f, "#046D69", true)
             line(context.getString(R.string.billing_invoice_period, entry.from ?: "—", entry.to ?: "—"), 285f, 15f, "#102945")
+            entry.dueDate?.let { line(context.getString(R.string.billing_due, it), 320f, 15f, "#102945") }
             entry.subtotal?.let { line(context.getString(R.string.billing_subtotal, it, entry.currency), 360f, 16f, "#102945") }
             entry.tax?.let { line(context.getString(R.string.billing_tax, it, entry.currency), 402f, 16f, "#102945") }
             paint.color = Color.parseColor("#E8F5F4")

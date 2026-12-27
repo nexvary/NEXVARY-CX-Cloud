@@ -22,7 +22,7 @@ typealias StartCall = (String, Boolean, Boolean, Boolean) -> Unit
 private data class Request(val target: Target, val video: Boolean, val privateId: Boolean, val quote: Preview? = null)
 
 @Composable
-fun callControl(model: PhoneModel, me: Account, current: () -> Boolean = { true }): StartCall {
+fun callControl(model: PhoneModel, me: Account, current: () -> Boolean = { true }, onExternal: () -> Unit = {}): StartCall {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var pending by remember(me) { mutableStateOf<Request?>(null) }
@@ -61,8 +61,11 @@ fun callControl(model: PhoneModel, me: Account, current: () -> Boolean = { true 
                     external && req.quote != preview -> error = message("تغيّر الحساب أو المسار أو السعر. راجع الاتصال مجددًا.", "Account, route or price changed. Review the call again.")
                     !external && model.lines.none { it.number == preview.target && it.id == preview.id } ->
                         error = message("تغيّر دليل الخطوط. حدّث الدليل.", "Refresh the directory.")
-                    else -> model.engine.callPeer(dial, req.video, req.privateId,
-                        ReviewedLine(me.number, me.grant.realm, response.headers()["X-Request-ID"].safeTrace(), preview.route.takeIf { req.privateId }))
+                    else -> {
+                        model.engine.callPeer(dial, req.video, req.privateId,
+                            ReviewedLine(me.number, me.grant.realm, response.headers()["X-Request-ID"].safeTrace(), preview.route.takeIf { req.privateId }))
+                        if (external) onExternal()
+                    }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: retrofit2.HttpException) {

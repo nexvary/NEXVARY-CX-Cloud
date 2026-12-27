@@ -1,5 +1,6 @@
 package com.nexvary.cx.data
 
+import com.nexvary.cx.clearBalanceAlert
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -76,6 +77,7 @@ class CredentialStore @Inject constructor(
     override fun save(credentials: SipCredentials) {
         val p = prefs ?: throw StorageUnavailableException()
         try {
+            if (_credentials.value != credentials) context.clearBalanceAlert()
             p.edit()
                 .putString(KEY_SERVER_URL,   credentials.serverUrl)
                 .putString(KEY_EXTENSION,    credentials.extension)
@@ -95,6 +97,7 @@ class CredentialStore @Inject constructor(
     override fun clear() {
         prefs?.edit()?.clear()?.apply()
         _credentials.value = null
+        context.clearBalanceAlert()
     }
 
     /**
@@ -105,6 +108,7 @@ class CredentialStore @Inject constructor(
      */
     override fun clearForRecovery() {
         _credentials.value = null
+        context.clearBalanceAlert()
         context.deleteSharedPreferences("nexvary_credentials")
     }
 

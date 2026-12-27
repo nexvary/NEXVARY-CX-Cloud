@@ -634,6 +634,8 @@ XML;
 
 it('reviews a private call through reservation, replayed CDR and one draft invoice', function () use ($phoneJourney) {
     [$account, $rates, $admit, $uuid, $xml, $secret, $tenant] = $phoneJourney->call($this);
+    $actual = Trunk::create(['tenant_id' => $tenant, 'name' => 'Final leg', 'sip_host' => 'final.invalid']);
+    $xml = str_replace('</variables>', "<nexvary_gateway_id>{$actual->id}</nexvary_gateway_id></variables>", $xml);
     // An already answered caller leg rang for two seconds before the gateway refused.
     $failed = (string) Str::uuid();
     $admit($failed)->assertOk();
@@ -664,7 +666,8 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
         expect((string) $draft()->total)->toBe('0.60');
     }
     $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(2, 'calls')
-        ->assertJsonFragment(['settlement' => 'posted', 'cost' => '0.600000 USD'])
+        ->assertJsonFragment(['settlement' => 'posted', 'cost' => '0.600000 USD', 'gateway' => 'Final leg'])
+        ->assertDontSee('final.invalid')->assertDontSee($actual->id)
         ->assertJsonFragment(['settlement' => 'nonbillable', 'status' => 'failed'])
         ->assertDontSee($account->id)->assertDontSee('rate_per_minute');
     ($this->login)($this->b);

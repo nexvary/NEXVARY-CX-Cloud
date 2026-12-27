@@ -85,6 +85,7 @@ data class MobileInvoice(
     val currency: String,
     val subtotal: String? = null,
     val tax: String? = null,
+    @SerialName("due_date") val dueDate: String? = null,
 )
 
 @Serializable
