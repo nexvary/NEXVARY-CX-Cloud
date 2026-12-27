@@ -1,0 +1,81 @@
+{
+  "52095104017": {
+    "commit": "d2d7ecfc784e7b1058d30ebc9587bcd1492aa366",
+    "job": "https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/52095104017/job/161082781940",
+    "end": "2026-12-27T10:56:40Z",
+    "counts": {
+      "success": 81,
+      "skipped": 16
+    },
+    "android": {
+      "Set up Java for live Android acceptance": "skipped",
+      "Set up the Gradle cache for live Android acceptance": "skipped",
+      "Prepare Android instrumentation dependencies": "skipped",
+      "Enable emulator access for live Android acceptance": "skipped",
+      "Test — HTTPS sessions and live Android device management": "skipped",
+      "Upload sanitized authentication acceptance receipt": "skipped",
+      "Test — Android SIP profiles and interrupted worker recovery": "skipped",
+      "Upload live Android SIP profile test results": "skipped",
+      "Test — Android gateway controls against live FreeSWITCH": "skipped",
+      "Upload live Android gateway test results": "skipped",
+      "Test — Android extension controls against live FreeSWITCH": "skipped",
+      "Upload live Android extension test results": "skipped",
+      "Test — Android ring groups against live FreeSWITCH": "skipped",
+      "Upload live Android ring-group test results": "skipped",
+      "Test — Android IVR against live FreeSWITCH": "skipped",
+      "Upload live Android IVR test results": "skipped"
+    }
+  },
+  "52098174780": {
+    "commit": "54d152ddfc02ea697da9ef908a0a4995d2e23aee",
+    "job": "https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/52098174780/job/161092642326",
+    "end": "2026-12-27T11:38:38Z",
+    "counts": {
+      "success": 99
+    },
+    "android": {
+      "Set up Java for live Android acceptance": "success",
+      "Set up the Gradle cache for live Android acceptance": "success",
+      "Prepare Android instrumentation dependencies": "success",
+      "Enable emulator access for live Android acceptance": "success",
+      "Test — HTTPS sessions and live Android device management": "success",
+      "Upload sanitized authentication acceptance receipt": "success",
+      "Test — Android SIP profiles and interrupted worker recovery": "success",
+      "Upload live Android SIP profile test results": "success",
+      "Test — Android gateway controls against live FreeSWITCH": "success",
+      "Upload live Android gateway test results": "success",
+      "Test — Android extension controls against live FreeSWITCH": "success",
+      "Upload live Android extension test results": "success",
+      "Test — Android ring groups against live FreeSWITCH": "success",
+      "Upload live Android ring-group test results": "success",
+      "Test — Android IVR against live FreeSWITCH": "success",
+      "Upload live Android IVR test results": "success"
+    }
+  },
+  "52100132602": {
+    "commit": "9cb8e417c2ae89b37ad8b08e92dada08a4e29a91",
+    "job": "https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/52100132602/job/161098893131",
+    "end": "2026-12-27T11:55:29Z",
+    "counts": {
+      "success": 99
+    },
+    "android": {
+      "Set up Java for live Android acceptance": "success",
+      "Set up the Gradle cache for live Android acceptance": "success",
+      "Prepare Android instrumentation dependencies": "success",
+      "Enable emulator access for live Android acceptance": "success",
+      "Test — HTTPS sessions and live Android device management": "success",
+      "Upload sanitized authentication acceptance receipt": "success",
+      "Test — Android SIP profiles and interrupted worker recovery": "success",
+      "Upload live Android SIP profile test results": "success",
+      "Test — Android gateway controls against live FreeSWITCH": "success",
+      "Upload live Android gateway test results": "success",
+      "Test — Android extension controls against live FreeSWITCH": "success",
+      "Upload live Android extension test results": "success",
+      "Test — Android ring groups against live FreeSWITCH": "success",
+      "Upload live Android ring-group test results": "success",
+      "Test — Android IVR against live FreeSWITCH": "success",
+      "Upload live Android IVR test results": "success"
+    }
+  }
+}
