@@ -76,7 +76,7 @@ fun ActiveCallScreen(model: PhoneModel) {
 @Composable
 internal fun CallFrame(
     onEnd: () -> Unit,
-    insets: WindowInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures),
+    insets: WindowInsets = WindowInsets.safeDrawing.union(WindowInsets.mandatorySystemGestures).union(WindowInsets.tappableElement),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Some three-button Android builds report zero bottom inset. Keep the entire

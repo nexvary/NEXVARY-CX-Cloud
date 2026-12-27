@@ -2,6 +2,10 @@ package com.nexvary.cx.sip
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +34,43 @@ class LinphoneSipEngine @Inject constructor(
     private var core: Core? = null
     private var currentCall: Call? = null
     private var pendingReview: ReviewedLine? = null
+
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private var observer: ConnectivityManager.NetworkCallback? = null
+
+    private fun stopMonitoring() {
+        val previous = observer ?: return
+        observer = null
+        connectivity?.unregisterNetworkCallback(previous)
+    }
+
+    private fun monitorRegistration(c: Core, account: Account) {
+        val manager = connectivity ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private var active: Network? = manager.activeNetwork
+
+            override fun onLost(network: Network) {
+                if (observer !== this || active != network || c.defaultAccount != account) return
+                active = null
+                _state.value = _state.value.copy(registered = false)
+            }
+
+            override fun onAvailable(network: Network) {
+                if (observer !== this || active == network || c.defaultAccount != account) return
+                active = network
+                // Let Linphone migrate its sockets. Refresh registration only, never redial.
+                main.postDelayed({
+                    if (observer === this && active == network && c.defaultAccount == account &&
+                        manager.activeNetwork == network && c.globalState == GlobalState.On) {
+                        c.refreshRegisters()
+                    }
+                }, 750L)
+            }
+        }
+        manager.registerDefaultNetworkCallback(callback, main)
+        observer = callback
+    }
 
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
@@ -99,6 +140,7 @@ class LinphoneSipEngine @Inject constructor(
     }
 
     override fun reset() {
+        stopMonitoring()
         // Clear accounts and credentials immediately so the UI reflects
         // unregistered state between a cross-server pairing and SIP re-setup.
         core?.let { c ->
@@ -111,6 +153,7 @@ class LinphoneSipEngine @Inject constructor(
     override fun configure(config: SipConfig) {
         val c = ensureCore()
         check(!_state.value.inCall)
+        stopMonitoring()
         _state.value = SipState(extension = config.extension)
         c.clearAccounts()
         c.clearAllAuthInfo()
@@ -143,6 +186,7 @@ class LinphoneSipEngine @Inject constructor(
         c.setMediaEncryptionMandatory(true)
 
         if (c.globalState != GlobalState.On) c.start()
+        monitorRegistration(c, account)
     }
 
     override fun makeCall(number: String, hideNumber: Boolean) = callPeer(number, false, hideNumber)

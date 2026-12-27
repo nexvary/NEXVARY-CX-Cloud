@@ -13,12 +13,12 @@ class PhoneFailureTest {
 
     @Test fun refusalBusyTimeoutAndUnavailableAreDistinctInBothLanguages() {
         for (ar in listOf(true, false)) {
-            val messages = listOf(403,408,480,486).map { code ->
+            val messages = listOf(403,408,480,486,484,488,502,503,504).map { code ->
                 val result = sipFailure(code, id, ar, true)
                 assertTrue("SIP $code" in result && id in result)
                 result.substringBefore(" (SIP")
             }
-            assertEquals(4, messages.distinct().size)
+            assertEquals(9, messages.distinct().size)
             for (code in listOf(401,403,404,502)) {
                 val result = previewFailure(code, "privacy_denied", id, ar)
                 assertTrue("HTTP $code" in result && id in result)
