@@ -299,14 +299,16 @@ try {
     await record('22-profile');
 
     const openInformation = async (slug) => {
-        if (view === 'mobile') {
-            const toggle = page.locator('button[aria-controls="app-navigation"]');
-            if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        if (!path().startsWith('/info/')) {
+            if (view === 'mobile') {
+                const toggle = page.locator('button[aria-controls="app-navigation"]');
+                if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+            }
+            const navigation = page.locator('#app-navigation');
+            await navigation.waitFor({ state: 'visible' });
+            await navigation.locator('[data-section="info"]').click();
+            await page.waitForURL('**/info/about');
         }
-        const navigation = page.locator('#app-navigation');
-        await navigation.waitFor({ state: 'visible' });
-        await navigation.locator('[data-section="info"]').click();
-        await page.waitForURL('**/info/about');
         if (slug !== 'about') {
             await page.locator('nav ol button[aria-expanded]').click();
             await page.locator(`[data-tool-search] a[data-tool="/info/${slug}"]`).click();
