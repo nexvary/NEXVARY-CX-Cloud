@@ -1,6 +1,6 @@
 -- Run from the repository root with Lua 5.3+ or texlua.
 local queue = "nexvary-q-aaaa@lab.invalid"
-local function exercise(failures, duplicate, overflow, bridged, dropped)
+local function exercise(failures, duplicate, overflow, bridged, dropped, replay)
     local attempts, transfers, inserts, sleeps = 0, 0, 0, 0
     local vars = {cc_agent_bridged = bridged and "true" or "false"}
     argv = {queue, "1", "-", overflow and "backup" or "_continue_", "lab.invalid"}
@@ -24,8 +24,9 @@ local function exercise(failures, duplicate, overflow, bridged, dropped)
         Dbh = function()
             attempts = attempts + 1
             if attempts <= failures then error("database unavailable") end
-            return {release = function() end, query = function(_, sql)
-                if sql:match("^INSERT") then inserts = inserts + 1 end
+            return {release = function() end, query = function(_, sql, callback)
+                if replay and sql:match("^SELECT leg FROM attempts") then callback({leg = "aa-bb"}) end
+                if sql:match("^INSERT OR IGNORE INTO slots") then inserts = inserts + 1 end
                 return true
             end}
         end,
@@ -34,7 +35,7 @@ local function exercise(failures, duplicate, overflow, bridged, dropped)
     assert(attempts == (dropped and 1 or math.min(3, failures + 1)))
     if dropped then
         assert(not vars.cause and transfers == 0 and inserts == 0)
-    elseif duplicate or bridged then
+    elseif duplicate or bridged or replay then
         assert(vars.cause and transfers == 0 and inserts == 0)
     elseif failures < 3 then
         assert(vars.nexvary_admitted == "true" and inserts == 1 and transfers == 0)
@@ -52,4 +53,5 @@ exercise(0, true, true)
 exercise(0, false, true, true)
 exercise(3, false, true, true)
 exercise(2, false, true, false, true)
-print("8 queue admission scenarios passed")
+exercise(0, false, true, false, false, true)
+print("9 queue admission scenarios passed")

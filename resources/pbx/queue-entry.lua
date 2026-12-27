@@ -6,7 +6,16 @@ local function reserve(db)
     assert(queue:match("^nexvary%-q%-%x[%x%-]+@[%w%.%-]+$") and uuid:match("^[%x%-]+$"))
     assert(db:query("BEGIN IMMEDIATE"))
     assert(db:query("CREATE TABLE IF NOT EXISTS slots (q TEXT, leg TEXT, PRIMARY KEY(q,leg))"))
+    -- Keep a short-lived replay fence across restarts. A vanished UUID is
+    -- inconclusive until correlated with a CDR, never an instruction to redial.
+    assert(db:query("CREATE TABLE IF NOT EXISTS attempts (q TEXT, leg TEXT, started INTEGER, state TEXT, PRIMARY KEY(q,leg))"))
+    assert(db:query("CREATE INDEX IF NOT EXISTS attempts_age ON attempts(q,started)"))
     local filter = " WHERE q='" .. queue .. "'"
+    assert(db:query("DELETE FROM attempts" .. filter .. " AND started < " .. (os.time() - 7*86400)))
+    local replay = false
+    assert(db:query("SELECT leg FROM attempts" .. filter .. " AND leg='" .. uuid .. "'", function()
+        replay = true
+    end))
     local pending, seen, columns = {}, {}, {}
     assert(db:query("SELECT leg FROM slots" .. filter, function(row)
         pending[#pending+1] = row.leg
@@ -40,18 +49,21 @@ local function reserve(db)
                 and api:execute("uuid_getvar", leg .. " cc_agent_bridged") ~= "true" then
                 seen[leg] = true
             else
+                local state = live == "false" and "unconfirmed" or "released"
+                assert(db:query("UPDATE attempts SET state='" .. state .. "'" .. filter .. " AND leg='" .. leg .. "'"))
                 assert(db:query("DELETE FROM slots" .. filter .. " AND leg='" .. leg .. "'"))
             end
         end
     end
     -- Never re-enter callcenter for an already queued or reserved channel.
-    if seen[uuid] or session:getVariable("cc_agent_bridged") == "true" then
+    if replay or seen[uuid] or session:getVariable("cc_agent_bridged") == "true" then
         assert(db:query("COMMIT"))
         return -1
     end
     local waiting = 0
     for _ in pairs(seen) do waiting = waiting + 1 end
     if cap == 0 or waiting < cap then
+        assert(db:query("INSERT INTO attempts VALUES('" .. queue .. "','" .. uuid .. "'," .. os.time() .. ",'admitted')"))
         session:setVariable("nexvary_slot", queue)
         assert(db:query("INSERT OR IGNORE INTO slots VALUES('" .. queue .. "','" .. uuid .. "')"))
     end
