@@ -353,7 +353,7 @@ try {
     await page.getByRole('heading', { name: locale === 'ar' ? 'التواصل مع المطور' : 'Contact Developer' }).waitFor();
     const website = page.getByRole('link', { name: locale === 'ar' ? 'موقع NEXVARY الرسمي' : 'Official NEXVARY website' });
     assert.equal(await website.getAttribute('href'), 'https://nexvary.com');
-    await page.getByText(locale === 'ar' ? 'لم يُضبط بريد دعم لهذا التثبيت.' : 'Support email has not been configured for this installation.').waitFor();
+    assert.equal(await page.getByRole("link", { name: "cx@nexvary.com", exact: true }).getAttribute("href"), "mailto:cx@nexvary.com");
     if (locale === 'ar') {
         const families = await page.evaluate(async () => {
             const regular = await document.fonts.load('400 16px Amiri', 'التواصل');
