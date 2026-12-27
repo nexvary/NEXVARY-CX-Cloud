@@ -22,6 +22,41 @@ import java.io.File
 class PhoneHistoryScreenTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun reconnectedHistoryShowsOneFinalCostAndTheAnsweringGateway() {
+        val pending = PhoneCall("receipt", "+201000000000", outgoing = true, internal = false,
+            status = "answered", cause = "NORMAL_CLEARING", time = 1797353100L,
+            duration = 3, talk = 3, settlement = "pending")
+        val posted = pending.copy(settlement = "posted", cost = "0.600000 EUR", gateway = "Backup")
+        var offline by mutableStateOf(false)
+        var rows by mutableStateOf(listOf(pending))
+        ui.setContent {
+            CompositionLocalProvider(Arabic provides false) {
+                PhoneTheme(1) {
+                    Column(Modifier.fillMaxSize()) {
+                        HistoryList(rows, emptyList(), false, offline, false, {
+                            offline = false
+                            rows = mergeHistory(emptyList(), listOf(pending, posted, posted))
+                        }, {}, 0, {}) { _, _, _, _ -> error("Unexpected call") }
+                    }
+                }
+            }
+        }
+        ui.onNodeWithContentDescription("Details").performClick()
+        ui.onNodeWithText("Settlement pending").assertExists()
+        ui.onNodeWithText("Close").performClick()
+        ui.runOnIdle { offline = true; rows = emptyList() }
+        ui.onNodeWithText("History unavailable. Check the session and retry.").assertExists()
+        ui.onNodeWithContentDescription("Details").assertDoesNotExist()
+        repeat(2) {
+            ui.onNodeWithContentDescription("Refresh").performClick()
+            ui.onAllNodesWithText("0.600000 EUR").assertCountEquals(1)
+            ui.onNodeWithContentDescription("Details").performClick()
+            ui.onNodeWithText("Gateway used · Backup").assertExists()
+            ui.onNodeWithText("Final cost · \u20660.600000 EUR\u2069").assertExists()
+            ui.onNodeWithText("Close").performClick()
+        }
+    }
+
     @Test fun history() {
         val rows = listOf(
             PhoneCall("1","110",null,false,true,"missed","NO_ANSWER",1797354100,12,0),

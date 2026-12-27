@@ -25,17 +25,20 @@ beforeEach(function () {
     $this->engine = app(RatingEngine::class);
 });
 
-// Exercise the mobile response contract with an authenticated principal supplied by the fixture.
-// Pairing and grant rejection are tested separately in MobileExtensionPairingTest.
 function mobileBillingSnapshot(BillingAccount $account, User $admin): array
 {
-    $request = Illuminate\Http\Request::create('/api/mobile/v1/billing/accounts/'.$account->id);
-    $request->setUserResolver(fn () => $admin);
-    $request->setLaravelSession(session()->driver());
-    $route = app('router')->getRoutes()->match($request);
-    $request->setRouteResolver(fn () => $route);
-    return app()->call([app(App\Http\Controllers\Billing\BillingAccountController::class), 'show'],
-        ['request' => $request, 'account' => $account])->getData(true);
+    $admin->forceFill(['mfa_enabled' => true])->saveOrFail();
+    $grant = $admin->createToken('Synthetic billing review', ['mobile', 'mobile.billing.manage'], now()->addHour());
+    auth('web')->logout();
+    auth()->forgetGuards();
+    try {
+        return test()->withToken($grant->plainTextToken)->getJson('/api/mobile/v1/billing/accounts/'.$account->id)
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json();
+    } finally {
+        $grant->accessToken->delete();
+        test()->withoutToken();
+        auth()->forgetGuards();
+    }
 }
 
 function usageAccount(Tenant $tenant, string $name, string $currency, string $minute): BillingAccount

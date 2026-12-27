@@ -75,7 +75,7 @@ fun PhoneHistory(model: PhoneModel, me: Account, start: StartCall) {
                 if (model.active !== me) return@LaunchedEffect
                 // Published Update 14 servers can ignore the new query parameters.
                 val rows = result.calls.filter { window == null || it.time in window }
-                calls = if (page == 1) rows.distinctBy { it.id } else mergeHistory(calls, rows)
+                calls = mergeHistory(if (page == 1) emptyList() else calls, rows)
                 more = result.more
                 loading = false
             }

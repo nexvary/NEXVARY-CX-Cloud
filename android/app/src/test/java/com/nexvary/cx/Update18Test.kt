@@ -54,6 +54,7 @@ class Update18Test {
             duration = 31, talk = 31, settlement = "pending")
         val final = pending.copy(settlement = "posted", cost = "0.600000 USD", gateway = "Final leg")
         assertEquals(listOf(final), mergeHistory(listOf(pending), listOf(final, final)))
+        assertEquals(listOf(final), mergeHistory(emptyList(), listOf(pending, final, final)))
         assertEquals("0.600000 USD", final.cost)
         assertEquals("Final leg", final.gateway)
     }
