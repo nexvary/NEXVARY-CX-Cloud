@@ -223,9 +223,21 @@ class BillingAccountController extends Controller
 
     private function form(string $tenant, ?BillingAccount $account = null): Response
     {
+        $rates = RateTable::query()->where('enabled', true)->orderBy('name')->get(['id', 'name', 'currency']);
+        $defaults = [];
+        if (!$account) {
+            $configured = Tenant::findOrFail($tenant)->settings['billing_default_tariffs'] ?? [];
+            foreach ($rates as $rate) {
+                if (($configured[$rate->currency] ?? null) === $rate->id) {
+                    $defaults[$rate->currency] = $rate->id;
+                }
+            }
+        }
+
         return Inertia::render('Billing/Accounts/Form', [
             'account' => $account,
-            'rates' => RateTable::query()->where('enabled', true)->orderBy('name')->get(['id', 'name', 'currency']),
+            'rates' => $rates,
+            'defaultTariffs' => $defaults,
             'contacts' => Contact::forTenant($tenant)->orderBy('name')->get(['id', 'name']),
         ]);
     }

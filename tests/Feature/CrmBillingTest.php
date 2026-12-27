@@ -423,3 +423,26 @@ it('posts an adjustment once and reconciles the exact account balance', function
     ]))->assertSessionHasErrors('amount');
     expect($account->ledgerEntries()->count())->toBe(2);
 });
+
+it('suggests the selected tenant tariff per currency and freezes the confirmed choice on creation', function () {
+    $owners = [crmAdmin(), crmAdmin()];
+    foreach ($owners as $i => [$tenant]) {
+        $table = App\Models\RateTable::create(['name' => "Plan $i", 'enabled' => true, 'currency' => 'USD']);
+        $table->rates()->create(['prefix' => '44', 'rate_per_minute' => $i ? '0.30' : '0.60']);
+        $tables[] = $table;
+        $this->artisan('nexvary:billing:default-tariff', ['tenant' => $tenant->id, 'currency' => 'USD', 'table' => $table->id])->assertSuccessful();
+    }
+    foreach ($owners as $i => [$tenant, $user]) {
+        $params = ['tenant' => $tenant->id, 'table' => $tables[$i]->id];
+        $this->artisan('nexvary:billing:default-tariff', $params + ['currency' => 'GBP'])->assertFailed();
+        $choice = $this->actingAs($user)->get('/billing/accounts/create')->assertOk()->inertiaProps('defaultTariffs');
+        expect($choice)->toBe(['USD' => $tables[$i]->id]);
+        $this->post('/billing/accounts', ['name' => 'New', 'currency' => 'USD', 'rate_table_id' => $choice['USD']])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->artisan('nexvary:billing:default-tariff', ['table' => 'clear', 'currency' => 'USD'] + $params)->assertSuccessful();
+        expect($this->get('/billing/accounts/create')->inertiaProps('defaultTariffs'))->toBe([]);
+        $account = BillingAccount::forTenant($tenant->id)->sole();
+        expect(app(App\Services\Billing\RatingEngine::class)->quote($account, '+44123', 60)['amount'])
+            ->toBe($i ? '0.300000' : '0.600000');
+    }
+});
