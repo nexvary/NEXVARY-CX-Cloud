@@ -45,6 +45,13 @@ final class RateCsv
         $rows = [];
         foreach ($lines as $index => $line) {
             $fields = explode(',', $line);
+            if (str_starts_with($fields[1] ?? '', 'country:')) {
+                $prefix = DestinationCountries::PREFIXES[substr($fields[1], 8)] ?? null;
+                if ($prefix === null) {
+                    $this->invalid($index + 2);
+                }
+                $fields[1] = $prefix;
+            }
             if (!$this->valid($fields, $table->currency) || isset($rows[$fields[1]])
                 || !$this->firstChargeFits($fields[3], $fields[4], (int) $fields[5], (int) $fields[6])) {
                 $this->invalid($index + 2);

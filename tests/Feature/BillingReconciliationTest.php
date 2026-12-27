@@ -186,3 +186,44 @@ it('counts completed traffic independently of posted charges and excludes other 
         ['direction' => 'outbound', 'calls' => 2, 'seconds' => 22, 'unrated' => 1],
     ])->and($response->inertiaProps('summary.0.amount'))->toBe('0.100000');
 });
+
+it('imports explicit country zones and ranks posted countries across accounts in one tenant', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $table = RateTable::create(['name' => 'Countries', 'currency' => 'GBP', 'enabled' => false]);
+    $csv = app(App\Services\Billing\RateCsv::class);
+    $import = fn ($body) => $csv->import($table, Illuminate\Http\UploadedFile::fake()->createWithContent(
+        'zones.csv', App\Services\Billing\RateCsv::HEADER."\n".$body
+    ), $this->admin->id);
+    expect(fn () => $import('GBP,country:ZZ,Unknown,1,0,1,1,1'))->toThrow(Illuminate\Validation\ValidationException::class);
+    expect(fn () => $import("GBP,country:BS,Islands,1,0,1,1,1\nGBP,1242,Duplicate,2,0,1,1,1"))
+        ->toThrow(Illuminate\Validation\ValidationException::class);
+    expect($table->rates()->count())->toBe(0);
+    $import("GBP,1,Shared,0.10,0,1,1,1\nGBP,country:BS,Bahamas,0.70,0,1,1,1\nGBP,country:KW,Kuwait,0.40,0,1,1,1");
+    $table->update(['enabled' => true]);
+    foreach ([$this->tenant, $this->tenant, $this->other] as $i => $owner) {
+        $account = usageAccount($owner, "Plan $i", 'GBP', '0.30');
+        $account->update(['rate_table_id' => $table->id]);
+        $line = Extension::factory()->create(['tenant_id' => $owner->id, 'number' => (string) (110 + $i)]);
+        expect($this->engine->quote($account, '+9995550100', 60))->toBeNull()
+            ->and($this->engine->quote($account, '+12425550100', 60)['prefix'])->toBe('1242');
+        $numbers = match ($i) {
+            0 => ['+12425550100', '+96555550100', '+12025550100'],
+            1 => ['+96555550100'],
+            2 => ['+12425550111', '+12425550112'],
+        };
+        foreach ($numbers as $destination) {
+            usageCall($account, $line, 60)->update(['destination_number' => $destination]);
+        }
+        expect($this->engine->rateUnratedCalls($account))->toBe(count($numbers));
+    }
+    $top = $this->actingAs($this->admin)->get('/billing/reports?group=top_destination&from=2026-12-04&to=2026-12-04')
+        ->assertOk()->inertiaProps('usage.data');
+    expect(array_column($top, 'destination'))->toBe(['+96555550100', '+12425550100', '+12025550100'])
+        ->and($top[0]['amount'])->toBe('0.800000')->and($top[0]['accounts'])->toHaveCount(2);
+    $response = $this->actingAs($this->admin)->get('/billing/reports?group=country&from=2026-12-04&to=2026-12-04')->assertOk();
+    $rows = $response->inertiaProps('usage.data');
+    expect(array_column($rows, 'destination'))->toBe(['KW', 'BS', null])
+        ->and(array_column($rows, 'amount'))->toBe(['0.800000', '0.700000', '0.100000'])
+        ->and(array_column($rows, 'calls'))->toBe([2, 1, 1])
+        ->and($response->inertiaProps('summary.0.amount'))->toBe('1.600000');
+});

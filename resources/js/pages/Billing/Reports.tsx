@@ -17,7 +17,7 @@ interface UsageRow {
 interface Props extends Partial<ProfitProps> {
     traffic?: { direction: string; calls: number; seconds: number; unrated: number }[];
     canViewCosts?: boolean;
-    period: { from: string; to: string; group: 'destination' | 'extension' | 'gateway' | 'direction' };
+    period: { from: string; to: string; group: 'destination' | 'extension' | 'gateway' | 'direction' | 'country' | 'top_destination' };
     summary?: { currency: string; minutes: string; amount: string; previous: string }[];
     previous?: string[];
     usage: { data: UsageRow[]; prev_page_url: string | null; next_page_url: string | null } | null;
@@ -28,7 +28,8 @@ export default function BillingReports({ period, usage, traffic = [], summary = 
     const ar = i18n.language.startsWith('ar');
     const groups = {
         destination: t('usage_report.destination'), extension: ar ? 'الامتداد' : 'Extension',
-        gateway: ar ? 'البوابة' : 'Gateway', direction: ar ? 'الاتجاه' : 'Direction',
+        top_destination: ar ? 'أعلى الوجهات تكلفة' : 'Top destinations by cost',
+        country: ar ? 'الدولة' : 'Country', gateway: ar ? 'البوابة' : 'Gateway', direction: ar ? 'الاتجاه' : 'Direction',
     };
     const { data, setData, get, errors, processing } = useForm(period);
     const title = t(accounts ? 'profit_report.title' : 'usage_report.title');
@@ -120,7 +121,7 @@ export default function BillingReports({ period, usage, traffic = [], summary = 
                                                         ))
                                                         : <bdi>{row.account_name}</bdi>}
                                                 </td>
-                                                <td className="px-4 py-3"><bdi>{row.destination ?? '—'}</bdi></td>
+                                                <td className="px-4 py-3"><bdi>{row.destination ?? (period.group === 'country' ? (ar ? 'غير مصنف' : 'Unclassified') : '—')}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.calls}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.billable_seconds}</bdi></td>
                                                 <td className="px-4 py-3"><bdi>{row.amount} {row.currency}</bdi></td>
