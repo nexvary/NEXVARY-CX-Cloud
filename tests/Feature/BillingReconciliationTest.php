@@ -25,6 +25,19 @@ beforeEach(function () {
     $this->engine = app(RatingEngine::class);
 });
 
+// Exercise the mobile response contract with an authenticated principal supplied by the fixture.
+// Pairing and grant rejection are tested separately in MobileExtensionPairingTest.
+function mobileBillingSnapshot(BillingAccount $account, User $admin): array
+{
+    $request = Illuminate\Http\Request::create('/api/mobile/v1/billing/accounts/'.$account->id);
+    $request->setUserResolver(fn () => $admin);
+    $request->setLaravelSession(session()->driver());
+    $route = app('router')->getRoutes()->match($request);
+    $request->setRouteResolver(fn () => $route);
+    return app()->call([app(App\Http\Controllers\Billing\BillingAccountController::class), 'show'],
+        ['request' => $request, 'account' => $account])->getData(true);
+}
+
 function usageAccount(Tenant $tenant, string $name, string $currency, string $minute): BillingAccount
 {
     $table = RateTable::create(['name' => $name, 'currency' => $currency, 'enabled' => true]);
@@ -309,13 +322,7 @@ it('matches scoped Android period fixtures with posted web and mobile account sp
         usageCall($account, $line, 60);
         expect($this->engine->rateUnratedCalls($account))->toBe(1);
         $web = $this->actingAs($this->admin)->get('/billing/accounts/'.$account->id)->assertOk();
-        $request = Illuminate\Http\Request::create('/api/mobile/v1/billing/accounts/'.$account->id);
-        $request->setUserResolver(fn () => $this->admin);
-        $request->setLaravelSession(session()->driver());
-        $route = app('router')->getRoutes()->match($request);
-        $request->setRouteResolver(fn () => $route);
-        $mobile = app()->call([app(App\Http\Controllers\Billing\BillingAccountController::class), 'show'],
-            ['request' => $request, 'account' => $account])->getData(true);
+        $mobile = mobileBillingSnapshot($account, $this->admin);
         $budget = $web->inertiaProps('budget');
         expect($budget['timezone'])->toBe($zone)
             ->and($budget['daily_spend'])->toBe("$day.000000")
@@ -354,4 +361,47 @@ it('shows only the final scoped gateway and the issued invoice for a delayed pos
         ->and(bccomp($row['amount'], $invoice->total, 6))->toBe(0);
     $call->update(['trunk_id' => $foreign->id]);
     expect($charges()[0]['gateway_name'])->toBeNull();
+});
+
+it('replays the isolated SIPp failover receipt into one mobile charge for the answering gateway', function () {
+    $rows = file(getenv('CX_FAILOVER_CDR') ?: base_path('tests/Fixtures/backup-gateway.csv'), FILE_IGNORE_NEW_LINES);
+    expect($rows)->toHaveCount(1);
+    [$uuid, $gateway, $seconds, $cause] = explode(',', $rows[0]);
+    expect(Str::isUuid($uuid))->toBeTrue()->and($gateway)->toBe('22222222-2222-4222-8222-222222222222')
+        ->and((int) $seconds)->toBeBetween(1, 10)->and($cause)->toBe('NORMAL_CLEARING');
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    foreach (['11111111-1111-4111-8111-111111111111' => 'Primary', $gateway => 'Backup'] as $id => $name) {
+        (new App\Models\Trunk())->forceFill(['id' => $id, 'tenant_id' => $this->tenant->id, 'name' => $name,
+            'sip_host' => 'test.invalid', 'auth_mode' => 'ip', 'enabled' => true])->saveOrFail();
+    }
+    $account = usageAccount($this->tenant, 'Fixture account', 'EUR', '0.60');
+    $account->rateTable->rates()->update(['prefix' => '20', 'minimum_duration' => 60]);
+    Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001',
+        'billing_account_id' => $account->id, 'enabled' => true]);
+    App\Models\Domain::create(['tenant_id' => $this->tenant->id, 'name' => 'lab.invalid', 'type' => 'sip', 'enabled' => true]);
+    $secret = Str::random(48);
+    config(['nexvary.freeswitch.cdr_secret' => $secret]);
+    $end = now()->timestamp;
+    $start = $end - (int) $seconds;
+    $body = <<<XML
+    <cdr><variables>
+      <uuid>{$uuid}</uuid><domain_name>lab.invalid</domain_name><nexvary_tenant_id>{$this->tenant->id}</nexvary_tenant_id>
+      <nexvary_managed_outbound>true</nexvary_managed_outbound><nexvary_gateway_id>{$gateway}</nexvary_gateway_id>
+      <sip_auth_username>1001</sip_auth_username><sip_auth_realm>lab.invalid</sip_auth_realm>
+      <destination_number>+201000000000</destination_number><start_epoch>{$start}</start_epoch>
+      <answer_epoch>{$start}</answer_epoch><end_epoch>{$end}</end_epoch><duration>{$seconds}</duration>
+      <billsec>{$seconds}</billsec><hangup_cause>{$cause}</hangup_cause>
+    </variables></cdr>
+    XML;
+    foreach ([1, 2] as $_) {
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+        ], content: $body)->assertSuccessful();
+    }
+    expect($this->engine->rateUnratedCalls($account))->toBe(1)
+        ->and($this->engine->rateUnratedCalls($account))->toBe(0);
+    $mobile = mobileBillingSnapshot($account, $this->admin);
+    expect($mobile['charges'])->toHaveCount(1)->and($mobile['charges'][0]['gateway_name'])->toBe('Backup')
+        ->and($mobile['charges'][0]['amount'])->toBe('0.600000')
+        ->and($mobile['charges'][0]['billable_seconds'])->toBe(60);
 });
