@@ -110,7 +110,7 @@ class QueueProvisioningService
         if ($action !== null) {
             $orbit = "nexvary-q-overflow-{$id}";
             $timeoutGuard = $managed
-                ? '    <condition field="${cc_cancel_reason}" expression="^(?:TIMEOUT|NO_AGENT_TIMEOUT|FULL)$" break="on-false"/>'."\n" : '';
+                ? '    <condition field="${cc_cancel_reason}" expression="^(?:TIMEOUT|NO_AGENT_TIMEOUT|FULL|ADMISSION_FAILED)$" break="on-false"/>'."\n" : '';
             $overflow = <<<XML
   <extension name="{$orbit}">
     <condition field="\${domain_name}" expression="^{$domainMatch}$" break="on-false"/>

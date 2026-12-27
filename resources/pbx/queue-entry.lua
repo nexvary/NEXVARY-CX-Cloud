@@ -44,7 +44,11 @@ local function reserve(db)
             end
         end
     end
-    seen[uuid] = nil
+    -- Never re-enter callcenter for an already queued or reserved channel.
+    if seen[uuid] or session:getVariable("cc_agent_bridged") == "true" then
+        assert(db:query("COMMIT"))
+        return -1
+    end
     local waiting = 0
     for _ in pairs(seen) do waiting = waiting + 1 end
     if cap == 0 or waiting < cap then
@@ -54,15 +58,36 @@ local function reserve(db)
     assert(db:query("COMMIT"))
     return waiting
 end
-local db = freeswitch.Dbh("sqlite://nexvary_queue_slots")
-local ok, waiting = pcall(reserve, db)
-if not ok then
-    db:query("ROLLBACK")
-    freeswitch.consoleLog("ERR", "Queue admission unavailable: " .. tostring(waiting) .. "\n")
+-- Retry only admission. Never replay a bridge, prompt or transfer.
+local ok, waiting
+for attempt = 1, 3 do
+    if not session:ready() then return end
+    local opened, db = pcall(function() return freeswitch.Dbh("sqlite://nexvary_queue_slots") end)
+    if opened and db then
+        ok, waiting = pcall(reserve, db)
+        if not ok then pcall(function() db:query("ROLLBACK") end) end
+        pcall(function() db:release() end)
+        if ok then break end
+    end
+    if attempt < 3 then freeswitch.msleep(50 * attempt) end
 end
-db:release()
+if not session:ready() then return end
 if not ok then
-    session:hangup("NORMAL_TEMPORARY_FAILURE")
+    freeswitch.consoleLog("ERR", "Queue admission unavailable after three attempts\n")
+    -- A failure here precedes dispatch. Only the configured, single-use
+    -- overflow route may receive a fresh, unbridged channel.
+    if orbit ~= "_continue_" and not session:getVariable("nexvary_slot")
+        and not session:getVariable("nexvary_overflow_used")
+        and session:getVariable("cc_agent_bridged") ~= "true" then
+        session:setVariable("cc_cancel_reason", "ADMISSION_FAILED")
+        session:execute("transfer", orbit .. " XML " .. domain)
+    else
+        session:hangup("NORMAL_TEMPORARY_FAILURE")
+    end
+    return
+end
+if waiting == -1 then
+    session:hangup("CALL_REJECTED")
     return
 end
 local function announce(file, value)

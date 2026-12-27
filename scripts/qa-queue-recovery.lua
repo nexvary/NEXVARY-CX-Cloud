@@ -1,0 +1,55 @@
+-- Run from the repository root with Lua 5.3+ or texlua.
+local queue = "nexvary-q-aaaa@lab.invalid"
+local function exercise(failures, duplicate, overflow, bridged, dropped)
+    local attempts, transfers, inserts, sleeps = 0, 0, 0, 0
+    local vars = {cc_agent_bridged = bridged and "true" or "false"}
+    argv = {queue, "1", "-", overflow and "backup" or "_continue_", "lab.invalid"}
+    session = {
+        setAutoHangup = function() end, get_uuid = function() return "aa-bb" end,
+        ready = function() return not dropped or sleeps == 0 end,
+        getVariable = function(_, key) return vars[key] end,
+        setVariable = function(_, key, value) vars[key] = value end,
+        execute = function(_, cmd, dest)
+            assert(cmd == "transfer" and dest == "backup XML lab.invalid")
+            transfers = transfers + 1
+        end,
+        hangup = function(_, cause) vars.cause = cause end,
+    }
+    freeswitch = {
+        consoleLog = function() end,
+        msleep = function() sleeps = sleeps + 1 end,
+        API = function() return {execute = function()
+            return "queue|state|session_uuid\n" .. (duplicate and (queue .. "|Trying|aa-bb\n") or "") .. "+OK"
+        end} end,
+        Dbh = function()
+            attempts = attempts + 1
+            if attempts <= failures then error("database unavailable") end
+            return {release = function() end, query = function(_, sql)
+                if sql:match("^INSERT") then inserts = inserts + 1 end
+                return true
+            end}
+        end,
+    }
+    dofile("resources/pbx/queue-entry.lua")
+    assert(attempts == (dropped and 1 or math.min(3, failures + 1)))
+    if dropped then
+        assert(not vars.cause and transfers == 0 and inserts == 0)
+    elseif duplicate or bridged then
+        assert(vars.cause and transfers == 0 and inserts == 0)
+    elseif failures < 3 then
+        assert(vars.nexvary_admitted == "true" and inserts == 1 and transfers == 0)
+    elseif overflow then
+        assert(vars.cc_cancel_reason == "ADMISSION_FAILED" and transfers == 1 and inserts == 0)
+    else
+        assert(vars.cause == "NORMAL_TEMPORARY_FAILURE" and transfers == 0)
+    end
+end
+exercise(0)
+exercise(2)
+exercise(3, false, true)
+exercise(3)
+exercise(0, true, true)
+exercise(0, false, true, true)
+exercise(3, false, true, true)
+exercise(2, false, true, false, true)
+print("8 queue admission scenarios passed")
