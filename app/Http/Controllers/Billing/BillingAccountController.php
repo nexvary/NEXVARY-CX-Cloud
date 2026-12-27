@@ -74,8 +74,22 @@ class BillingAccountController extends Controller
                     ->orderBy('number')->get(['id', 'number']),
                 'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
                     ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason', 'reverses_id']),
-                'charges' => $current->charges()->latest('rated_at')->limit(20)
-                    ->get(['id', 'rated_at', 'currency', 'amount', 'billable_seconds']),
+                'charges' => $current->charges()->latest('rated_at')->orderByDesc('id')->limit(20)
+                    ->select(['id', 'rated_at', 'currency', 'amount', 'billable_seconds'])
+                    ->addSelect([
+                        // Only the final CDR identifies the gateway that carried this call.
+                        'gateway_name' => DB::table('call_records as c')->join('trunks as t', 't.id', '=', 'c.trunk_id')
+                            ->whereColumn('c.id', 'call_charges.call_record_id')
+                            ->where('c.tenant_id', $current->tenant_id)->where('t.tenant_id', $current->tenant_id)
+                            ->where('c.billing_account_id', $current->id)->whereNull('t.deleted_at')->select('t.name'),
+                        'invoice_number' => DB::table('billing_ledger_entries as e')
+                            ->join('billing_invoice_entries as link', 'link.billing_ledger_entry_id', '=', 'e.id')
+                            ->join('invoices as i', 'i.id', '=', 'link.invoice_id')
+                            ->whereColumn('e.call_charge_id', 'call_charges.id')->where('e.kind', 'call_debit')
+                            ->where('e.tenant_id', $current->tenant_id)->where('e.billing_account_id', $current->id)
+                            ->where('i.billing_account_id', $current->id)->whereColumn('i.currency', 'call_charges.currency')
+                            ->whereIn('i.status', ['issued', 'paid', 'overdue'])->select('i.invoice_number'),
+                    ])->get(),
             ];
         });
 

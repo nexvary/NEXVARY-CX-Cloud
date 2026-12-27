@@ -106,7 +106,7 @@ class BillingScreenTest {
         compose.runOnIdle {
             first.offline = false
             first.account = first.account.copy(balance = "11.745678")
-            first.charges = List(2) { MobileCharge("call", "2026-12-01", 60, "0.600000", "EUR") }
+            first.charges = List(2) { MobileCharge("call", "2026-12-01", 60, "0.600000", "EUR", "Backup", "INV-18") }
         }
         repeat(2) {
             compose.onNodeWithText("Refresh").performClick()
@@ -114,6 +114,8 @@ class BillingScreenTest {
             val charge = "2026-12-01 · 60 billed seconds · 0.600000 EUR"
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(charge))
             awaitLabel(charge)
+            awaitLabel("Gateway used Backup")
+            awaitLabel("Posted invoice INV-18")
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Refresh"))
         }
         compose.runOnIdle { selected.value = second }
@@ -121,6 +123,29 @@ class BillingScreenTest {
         compose.onNodeWithText("Other account").performClick()
         awaitLabel("Balance 30.000000 EUR")
         compose.onNodeWithText("Balance 11.745678 EUR").assertDoesNotExist()
+    }
+
+    @Test
+    fun remainingLimitsIncludeOtherOpenHoldAndDisappearOnLegacyResponse() {
+        val fixture = BillingFixture(monthlySupported = true)
+        fixture.account = fixture.account.copy(balance = "9.399999", currency = "USD",
+            dailyLimit = "5.000000", monthlyLimit = "12.000000")
+        fixture.budget = MobileBillingBudget("within", "0.600001", "Asia/Kuwait",
+            reserved = "0.600001", monthlySpend = "0.600001")
+        compose.setContent { BillingContent(fixture, onBack = {}) }
+        awaitLabel("Fixture account")
+        compose.onNodeWithText("Fixture account").performClick()
+        val daily = "Remaining daily limit after holds 3.799998 USD"
+        val monthly = "Remaining monthly limit after holds 10.799998 USD"
+        awaitLabel(daily)
+        awaitLabel(monthly)
+        compose.runOnIdle {
+            fixture.budget = MobileBillingBudget("within", "0.600001", "UTC")
+        }
+        compose.onNodeWithText("Refresh").performClick()
+        awaitLabel("Billing time zone UTC")
+        compose.onNodeWithText(daily).assertDoesNotExist()
+        compose.onNodeWithText(monthly).assertDoesNotExist()
     }
 
     private fun awaitLabel(label: String) {

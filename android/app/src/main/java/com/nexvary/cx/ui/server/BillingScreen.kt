@@ -263,7 +263,11 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
                     if (info.charges.isNotEmpty()) {
                         item { Text(stringResource(R.string.billing_recent_calls), style = MaterialTheme.typography.titleMedium) }
                         items(info.charges, key = { "charge-" + it.id }) { charge ->
-                            Text(stringResource(R.string.billing_rated_call, charge.ratedAt.orEmpty(), charge.seconds, charge.amount, charge.currency))
+                            Column {
+                                Text(stringResource(R.string.billing_rated_call, charge.ratedAt.orEmpty(), charge.seconds, charge.amount, charge.currency))
+                                charge.gatewayName?.let { Text(stringResource(R.string.billing_used_gateway, it)) }
+                                charge.invoiceNumber?.let { Text(stringResource(R.string.billing_posted_invoice, it)) }
+                            }
                         }
                     }
                     item { Text(stringResource(R.string.billing_ledger), style = MaterialTheme.typography.titleMedium) }

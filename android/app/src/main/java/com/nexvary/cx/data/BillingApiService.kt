@@ -61,6 +61,8 @@ data class MobileCharge(
     @SerialName("billable_seconds") val seconds: Int,
     val amount: String,
     val currency: String,
+    @SerialName("gateway_name") val gatewayName: String? = null,
+    @SerialName("invoice_number") val invoiceNumber: String? = null,
 )
 
 @Serializable

@@ -325,3 +325,33 @@ it('matches scoped Android period fixtures with posted web and mobile account sp
             ->and($mobile['account']['balance'])->toBe((99 - $index).'.000000');
     }
 })->with(['America/New_York', 'Europe/Berlin', 'Asia/Kuwait']);
+
+it('shows only the final scoped gateway and the issued invoice for a delayed posting', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $account = usageAccount($this->tenant, 'Fixture account', 'EUR', '0.60');
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    $gateway = fn ($owner, $name) => App\Models\Trunk::create(['tenant_id' => $owner->id,
+        'name' => $name, 'sip_host' => 'test.invalid', 'auth_mode' => 'ip', 'enabled' => true]);
+    $gateway($this->tenant, 'Primary');
+    $backup = $gateway($this->tenant, 'Backup');
+    $foreign = $gateway($this->other, 'Foreign');
+    $call = usageCall($account, $line, 60);
+    $call->update(['trunk_id' => $backup->id]);
+    $this->actingAs($this->admin);
+    $charges = fn () => $this->get('/billing/accounts/'.$account->id)->assertOk()->inertiaProps('charges');
+    expect($charges())->toBe([]);
+    $this->travel(1)->days();
+    foreach ([1, 2] as $_) {
+        $this->engine->settleReservation($this->tenant->id, $account->id, $call->uuid);
+    }
+    $this->post(route('billing.invoices.draft'), ['account_id' => $account->id,
+        'period_from' => '2026-12-05', 'period_to' => '2026-12-05'])->assertRedirect();
+    expect($charges())->toHaveCount(1)->and($charges()[0]['invoice_number'])->toBeNull();
+    $invoice = app(App\Services\Billing\InvoiceDrafts::class)->issue($this->tenant->id, Invoice::sole()->id, '2026-12-10');
+    $row = $charges()[0];
+    expect($row['amount'])->toBe('0.600000')->and($row['gateway_name'])->toBe('Backup')
+        ->and($row['invoice_number'])->toBe($invoice->invoice_number)
+        ->and(bccomp($row['amount'], $invoice->total, 6))->toBe(0);
+    $call->update(['trunk_id' => $foreign->id]);
+    expect($charges()[0]['gateway_name'])->toBeNull();
+});

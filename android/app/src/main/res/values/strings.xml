@@ -557,6 +557,8 @@
     <string name="billing_daily_remaining">Remaining daily limit after holds %1$s %2$s</string>
     <string name="billing_monthly_remaining">Remaining monthly limit after holds %1$s %2$s</string>
     <string name="billing_recent_calls">Recent rated calls (up to 20)</string>
+    <string name="billing_used_gateway">Gateway used %1$s</string>
+    <string name="billing_posted_invoice">Posted invoice %1$s</string>
     <string name="billing_rated_call">%1$s · %2$d billed seconds · %3$s %4$s</string>
     <string name="billing_download_ok">Invoice saved</string>
     <string name="billing_download_failed">Could not save. Refresh the invoice and retry.</string>

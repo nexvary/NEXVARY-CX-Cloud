@@ -296,7 +296,7 @@ it('limits one line including open holds and posted debits through local midnigh
     $plan = RateTable::create(['name' => 'Shared', 'currency' => 'USD', 'enabled' => true]);
     $plan->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.600001']);
     $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Test', 'type' => 'prepaid',
-        'daily_limit' => '5.00', 'currency' => 'USD', 'balance' => '10.00', 'rate_table_id' => $plan->id, 'enabled' => true]);
+        'daily_limit' => '5.00', 'monthly_limit' => '12.00', 'currency' => 'USD', 'balance' => '10.00', 'rate_table_id' => $plan->id, 'enabled' => true]);
     foreach (['101', '102'] as $number) {
         $lines[] = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => $number,
             'billing_account_id' => $account->id, 'enabled' => true]);
@@ -339,6 +339,16 @@ XML;
     $deliver()->assertSuccessful();
     expect(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull();
     $this->assertDatabaseCount('call_charges', 1);
+    $budget = app(App\Services\Billing\BillingBudget::class);
+    $usage = $budget->assess($account->fresh(), includePeriods: true);
+    expect($usage['daily_spend'])->toBe('0.600001')
+        ->and($usage['monthly_spend'])->toBe('0.600001')
+        ->and($usage['reserved'])->toBe('0.600001')
+        ->and($account->fresh()->balance)->toBe('9.399999');
+    foreach (['daily' => '3.799998', 'monthly' => '10.799998'] as $period => $left) {
+        $spent = bcadd($usage[$period.'_spend'], $usage['reserved'], 6);
+        expect(bcsub($account->{$period.'_limit'}, $spent, 6))->toBe($left);
+    }
     expect($admit('101', (string) Str::uuid()))->toBe('spending');
     $this->travel(1)->minutes();
     expect($admit('101', (string) Str::uuid()))->toBe(60);
