@@ -169,7 +169,7 @@ try {
         await page.getByRole('searchbox', { name: strings.common.search_navigation }).fill(strings.nav.trunks);
         await page.locator('[data-tool-search] a[data-tool="/pbx/trunks"]').click();
         await page.waitForURL('**/pbx/trunks');
-        assert.equal(await page.locator('nav [data-section="pbx"]').getAttribute('aria-current'), 'true');
+        assert.equal(await page.locator('nav [data-section="pbx"]').getAttribute('aria-current'), 'page');
         await page.keyboard.press('Control+k');
         assert.equal(await page.locator('[data-tool-search] a[data-tool="/pbx/trunks"]').getAttribute('aria-current'), 'page');
         await page.keyboard.press('Escape');
