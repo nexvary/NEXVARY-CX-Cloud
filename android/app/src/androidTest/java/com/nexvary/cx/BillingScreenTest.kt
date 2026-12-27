@@ -1,5 +1,11 @@
 package com.nexvary.cx
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.platform.app.InstrumentationRegistry
+import com.nexvary.cx.data.MobileCharge
+import org.json.JSONObject
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -54,18 +60,88 @@ class BillingScreenTest {
         awaitLabel("Monthly spending limit 4.000000")
     }
 
+    @Test
+    fun rendersTheSamePeriodBoundariesAsTheWebBudget() {
+        val matrix = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("billing-periods.json").bufferedReader().use { JSONObject(it.readText()) }
+        val fixture = BillingFixture(monthlySupported = true)
+        compose.setContent { BillingContent(fixture, onBack = {}) }
+        awaitLabel("Fixture account")
+        compose.onNodeWithText("Fixture account").performClick()
+        awaitLabel("Balance 12.345678 EUR")
+        for (zone in listOf("America/New_York", "Europe/Berlin", "Asia/Kuwait")) {
+            val rows = matrix.getJSONArray(zone)
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONArray(index)
+                compose.runOnIdle {
+                    fixture.account = fixture.account.copy(balance = "${99 - index}.000000")
+                    fixture.budget = MobileBillingBudget("within", "${row.getInt(1)}.000000", zone,
+                        reserved = "0.000000", weeklySpend = "${row.getInt(2)}.000000",
+                        monthlySpend = "${row.getInt(3)}.000000")
+                }
+                compose.onNodeWithText("Refresh").performClick()
+                awaitLabel("Balance ${99 - index}.000000 EUR")
+                awaitLabel("Call debits posted today ${row.getInt(1)}.000000 EUR")
+                awaitLabel("Call debits since Monday ${row.getInt(2)}.000000 EUR")
+                awaitLabel("Call debits this month ${row.getInt(3)}.000000 EUR")
+                awaitLabel("Billing time zone $zone")
+            }
+        }
+    }
+
+    @Test
+    fun reconnectsWithoutStaleTenantDataOrDuplicatingDelayedCharges() {
+        val first = BillingFixture(monthlySupported = true)
+        val second = BillingFixture(monthlySupported = true)
+        second.account = second.account.copy(name = "Other account", balance = "30.000000")
+        val selected = mutableStateOf(first)
+        compose.setContent { androidx.compose.runtime.key(selected.value) { BillingContent(selected.value, onBack = {}) } }
+        awaitLabel("Fixture account")
+        compose.onNodeWithText("Fixture account").performClick()
+        awaitLabel("Balance 12.345678 EUR")
+        compose.runOnIdle { first.offline = true }
+        compose.onNodeWithText("Refresh").performClick()
+        awaitLabel("Could not load billing data. Refresh to retry.")
+        compose.onNodeWithText("Balance 12.345678 EUR").assertDoesNotExist()
+        compose.runOnIdle {
+            first.offline = false
+            first.account = first.account.copy(balance = "11.745678")
+            first.charges = List(2) { MobileCharge("call", "2026-12-01", 60, "0.600000", "EUR") }
+        }
+        repeat(2) {
+            compose.onNodeWithText("Refresh").performClick()
+            awaitLabel("Balance 11.745678 EUR")
+            val charge = "2026-12-01 · 60 billed seconds · 0.600000 EUR"
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(charge))
+            awaitLabel(charge)
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Refresh"))
+        }
+        compose.runOnIdle { selected.value = second }
+        awaitLabel("Other account")
+        compose.onNodeWithText("Other account").performClick()
+        awaitLabel("Balance 30.000000 EUR")
+        compose.onNodeWithText("Balance 11.745678 EUR").assertDoesNotExist()
+    }
+
     private fun awaitLabel(label: String) {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().size == 1 }
     }
 
     private class BillingFixture(private val monthlySupported: Boolean = false) : BillingApiService {
-        private var account = MobileBillingAccount("fixture-account", "Fixture account", "EUR", "12.345678", true, type = if (monthlySupported) "prepaid" else null)
+        var offline = false
+        var charges = emptyList<MobileCharge>()
+        var budget: MobileBillingBudget? = null
+        var account = MobileBillingAccount("fixture-account", "Fixture account", "EUR", "12.345678", true, type = if (monthlySupported) "prepaid" else null)
 
         override suspend fun accounts(page: Int) = BillingPage(listOf(account), page, 1)
 
         override suspend fun account(id: String) = MobileBillingDetail(
-            account = account.also { check(it.id == id) },
-            budget = MobileBillingBudget(if (account.dailyLimit == null) "within" else "daily", "1.250000", "UTC",
+            account = account.also {
+                if (offline) throw java.io.IOException("Offline")
+                check(it.id == id)
+            },
+            charges = charges,
+            budget = budget ?: MobileBillingBudget(if (account.dailyLimit == null) "within" else "daily", "1.250000", "UTC",
                 reserved = if (monthlySupported) "0.749999" else null,
                 monthlySpend = if (monthlySupported) "3.250000" else null),
             ledger = emptyList(),

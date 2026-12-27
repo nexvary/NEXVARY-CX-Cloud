@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.nexvary.cx.R
+import com.nexvary.cx.data.reviewedFor
 import com.nexvary.cx.data.BillingApiService
 import com.nexvary.cx.data.BillingPage
 import com.nexvary.cx.data.MobileBillingAccount
@@ -155,12 +156,14 @@ internal fun BillingContent(api: BillingApiService, onBack: () -> Unit) {
             when (val current = view) {
                 BillingPageView.Accounts -> accounts = api.accounts(page)
                 BillingPageView.Invoices -> invoices = api.invoices(page).invoices
-                is BillingPageView.Account -> detail = api.account(current.id).also { check(it.account.id == current.id) }
+                is BillingPageView.Account -> detail = api.account(current.id).reviewedFor(current.id)
                 is BillingPageView.Invoice -> invoice = api.invoice(current.id).also { check(it.id == current.id) }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            detail = null
+            invoice = null
             loadFailed = true
         } finally {
             loading = false

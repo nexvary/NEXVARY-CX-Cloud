@@ -295,3 +295,33 @@ it('delivers one scoped balance warning until recovery and suppresses repeated h
     $this->artisan('nexvary:billing:alerts', ['low' => 'off', 'hourly' => 'off'] + $params)->assertSuccessful();
     expect($notices())->toBe([]);
 });
+
+it('matches scoped Android period fixtures with posted web and mobile account spend', function (string $zone) {
+    $cases = json_decode(file_get_contents(base_path('android/app/src/androidTest/assets/billing-periods.json')),
+        true, flags: JSON_THROW_ON_ERROR)[$zone];
+    $this->tenant->update(['timezone' => $zone]);
+    $this->travelTo(CarbonImmutable::parse($cases[0][0])->subDay());
+    $account = usageAccount($this->tenant, 'Fixture account', 'EUR', '1.00');
+    $account->update(['type' => 'prepaid']);
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    foreach ($cases as $index => [$utc, $day, $week, $month]) {
+        $this->travelTo(CarbonImmutable::parse($utc)->utc());
+        usageCall($account, $line, 60);
+        expect($this->engine->rateUnratedCalls($account))->toBe(1);
+        $web = $this->actingAs($this->admin)->get('/billing/accounts/'.$account->id)->assertOk();
+        $request = Illuminate\Http\Request::create('/api/mobile/v1/billing/accounts/'.$account->id);
+        $request->setUserResolver(fn () => $this->admin);
+        $request->setLaravelSession(session()->driver());
+        $route = app('router')->getRoutes()->match($request);
+        $request->setRouteResolver(fn () => $route);
+        $mobile = app()->call([app(App\Http\Controllers\Billing\BillingAccountController::class), 'show'],
+            ['request' => $request, 'account' => $account])->getData(true);
+        $budget = $web->inertiaProps('budget');
+        expect($budget['timezone'])->toBe($zone)
+            ->and($budget['daily_spend'])->toBe("$day.000000")
+            ->and($budget['weekly_spend'])->toBe("$week.000000")
+            ->and($budget['monthly_spend'])->toBe("$month.000000")
+            ->and($mobile['budget'])->toBe($budget)
+            ->and($mobile['account']['balance'])->toBe((99 - $index).'.000000');
+    }
+})->with(['America/New_York', 'Europe/Berlin', 'Asia/Kuwait']);
