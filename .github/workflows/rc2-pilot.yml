@@ -1,0 +1,36 @@
+name: RC2 isolated SIP pilot
+on:
+  push:
+    branches: [integration/cx-update-18-rc2]
+    paths:
+      - scripts/qa-session-rate/**
+      - .github/workflows/rc2-pilot.yml
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage Debian SIPp and execute isolated 900s pilot
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/siproot"
+          docker run --rm -v "$RUNNER_TEMP/siproot:/out" debian:bookworm-slim sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends sip-tester
+            cp --parents /usr/bin/sipp /out
+            ldd /usr/bin/sipp | awk "/=> \\// {print \$3}" | while read -r lib; do
+              case "$lib" in */libc.so.*|*/libm.so.*|*/libpthread.so.*) continue;; esac
+              cp -L --parents "$lib" /out
+            done'
+          echo "$GITHUB_SHA" > pilot.txt
+          sh scripts/qa-session-rate/launch.sh "$RUNNER_TEMP/siproot" pilot | tee -a pilot.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sip-only-pilot
+          path: pilot.txt

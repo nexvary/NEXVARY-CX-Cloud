@@ -26,6 +26,10 @@ check_esl() {
     fs_cli -H 127.0.0.1 -P 8021 -p "$FREESWITCH_ESL_PASSWORD" -x status | grep -q '^UP '
 }
 check_esl
+if [ "${1:-matrix}" = pilot ]; then
+    . ./pilot.sh
+    exit 0
+fi
 if [ "${1:-matrix}" = soak ]; then
     . ./soak.sh
     exit 0
