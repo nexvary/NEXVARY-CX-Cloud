@@ -43,7 +43,7 @@ with TemporaryDirectory() as folder:
                 minimum, step, rate, fee = 30, 60, '0.60', '0'
             for digit, policy in enumerate(['elapsed', 'after_minimum'], 1):
                 stream.write(f'unassigned,{digit}{prefix},USD,{rate},{fee},{minimum},{step},{policy}\n')
-            for duration in [0, 1, minimum, minimum+1, step, step+1] + [rng.randrange(86401) for _ in range(94)]:
+            for duration in [0, 1, minimum, minimum+1, step, step+1, 29, 30, 31, 59, 60, 61, 119, 120, 121] + [rng.randrange(86401) for _ in range(85)]:
                 cases.append(f'{prefix},{rate},{fee},{minimum},{step},{duration}\n')
                 retail, block = [reference(duration, minimum, step, rate, fee, p) for p in (False, True)]
                 expected.append(f'{retail},{retail},{block}')

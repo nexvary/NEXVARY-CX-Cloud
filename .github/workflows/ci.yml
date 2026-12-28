@@ -2,7 +2,7 @@ name: NEXVARY CX Cloud — CI
 
 on:
   push:
-    branches: [main, master, develop, "feature/**"]
+    branches: [main, master, develop, "feature/**", "integration/cx-update-18-rc1"]
   pull_request:
     branches: [main, master, develop, feature/stage-1-foundation, docs/engineering-charter, fix/tel-002-extension-enable-guard, feature/fusionpbx-status]
   workflow_dispatch:
@@ -157,8 +157,31 @@ jobs:
           FREESWITCH_HOST: ""
           FREESWITCH_CONF_DIR: ${{ runner.temp }}/nexvary-freeswitch-config
 
+      - name: RC1 isolated arithmetic, register and settlement replay
+        if: github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.5'
+        timeout-minutes: 45
+        env:
+          XDEBUG_MODE: "off"
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: cx18load_test
+          DB_USERNAME: nexvary_cx
+          DB_PASSWORD: nexvary_test_pass
+          PGPASSWORD: nexvary_test_pass
+          CACHE_STORE: array
+          QUEUE_CONNECTION: sync
+          MAIL_MAILER: array
+        run: |
+          set -euo pipefail
+          python3 docs/engineering/update18/test_register.py
+          python3 scripts/qa-call-pricing.py
+          createdb -h 127.0.0.1 -U nexvary_cx cx18load_test
+          php artisan migrate --force
+          cp docs/engineering/update18/SettlementLoad.php tests/Feature/RC1SettlementLoadTest.php
+          vendor/bin/pest tests/Feature/RC1SettlementLoadTest.php
       - name: Exercise managed FusionPBX gateway, inbound and outbound fixtures
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pbx-core-production-12' && matrix.php == '8.3'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/pbx-core-production-12' || github.ref == 'refs/heads/integration/cx-update-18-rc1') && matrix.php == '8.3'
         timeout-minutes: 12
         run: bash scripts/managed-web-lab/run.sh
 

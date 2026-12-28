@@ -1,6 +1,9 @@
 package com.nexvary.cx.ui.server
 
 import java.io.IOException
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -24,6 +27,19 @@ class FaxPollingTest {
         advanceTimeBy(300_000L)
         assertEquals(4, errors)
         assertEquals(listOf(15_000L, 45_000L, 105_000L, 225_000L, 345_000L, 360_000L), reads)
+    }
+
+    @Test fun transientGatewayErrorRetriesButRevokedSessionsStop() = runTest {
+        for (status in listOf(401, 403)) {
+            val reads = mutableListOf<Long>()
+            val start = testScheduler.currentTime
+            pollFaxStatus(15_000L, {}) {
+                reads.add(testScheduler.currentTime - start)
+                val code = if (reads.size == 1) 502 else status
+                throw HttpException(Response.error<Unit>(code, "".toResponseBody()))
+            }
+            assertEquals(listOf(15_000L, 45_000L), reads)
+        }
     }
 
     @Test fun stopsOnNonTransportErrors() = runTest {

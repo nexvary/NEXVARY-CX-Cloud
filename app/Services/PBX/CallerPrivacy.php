@@ -38,6 +38,9 @@ final class CallerPrivacy
             if (!self::supportsPrivate($gateway) || ($policy['mode'] ?? '') !== 'telnyx' || !preg_match('/^\+?201[0125][0-9]{8}$/D', $destination)) {
                 return ['error' => 'privacy_unsupported'];
             }
+            if (!is_array($policy['lines'] ?? null) || !is_array($policy['routes'] ?? null)) {
+                return ['error' => 'privacy_denied'];
+            }
             if (!in_array($line->id, $policy['lines'] ?? [], true) ||
                 !in_array($route->id, $policy['routes'] ?? [], true)) {
                 return ['error' => 'privacy_denied'];
