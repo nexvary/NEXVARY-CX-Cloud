@@ -1,0 +1,22 @@
+name: RC2 isolated bridged tones
+on:
+  push:
+    branches: [qa/cx18-rc2-isolated-media]
+    paths: ['rtp-lab/**','.github/workflows/rc2-tones.yml']
+permissions:
+  contents: read
+jobs:
+  two-way:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
+          path: code
+          persist-credentials: false
+      - name: Exchange and verify actual PCMU and PCMA
+        run: bash rtp-lab/run.sh
