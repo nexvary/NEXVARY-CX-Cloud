@@ -13,6 +13,7 @@ return [
     'daily_precision' => 'Enter a daily limit with no more than two decimal places.',
     'monthly_precision' => 'Enter a monthly limit with no more than two decimal places.',
     'zero_adjustment' => 'Enter a nonzero adjustment.',
+    'usage_refund_conflict' => 'Check the remaining call debit and operation ID.',
     'adjustment_conflict' => 'This operation was used for a different adjustment.',
     'balance_range' => 'The adjustment exceeds the supported balance precision.',
     'ledger_mismatch' => 'The account balance differs from its ledger.',

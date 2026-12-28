@@ -63,7 +63,7 @@ class BillingLedger
     {
         if (!preg_match('/^[0-9]{1,9}(?:\\.[0-9]{1,6})?$/D', $amount) || bccomp($amount, '0', 6) <= 0
             || trim($reason) === '') {
-            throw new DomainException(__('billing_accounts.adjustment_conflict'));
+            throw new DomainException(__('billing_accounts.usage_refund_conflict'));
         }
         DB::transaction(function () use ($account, $entry, $operation, $actor, $amount, $reason): void {
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
@@ -76,14 +76,14 @@ class BillingLedger
                     && $prior->reason === $reason && bccomp($amount, $prior->amount, 6) === 0) {
                     return;
                 }
-                throw new DomainException(__('billing_accounts.adjustment_conflict'));
+                throw new DomainException(__('billing_accounts.usage_refund_conflict'));
             }
             if ($this->reconcile($current)['status'] !== 'balanced') {
                 throw new DomainException(__('billing_accounts.ledger_mismatch'));
             }
             $used = (clone $entries)->where('refund_of', $debit->id)->sum('amount');
             if (bccomp(bcadd((string) $used, $amount, 6), bcsub('0', $debit->amount, 6), 6) > 0) {
-                throw new DomainException(__('billing_accounts.adjustment_conflict'));
+                throw new DomainException(__('billing_accounts.usage_refund_conflict'));
             }
             $this->post($current, 'adjustment', bcadd($amount, '0', 6), [
                 'refund_of' => $debit->id, 'recorded_by' => $actor, 'operation_id' => $operation, 'reason' => $reason,

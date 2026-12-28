@@ -20,9 +20,9 @@ php artisan migrate --force --realpath --path="$lab/old/database/migrations"
 old=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
 ((old > 0))
 backup before
-mkdir "$lab/rc1"
-git archive fb0cc3dcf40239de88f5552aba06482396f53694 database/migrations | tar -xf - -C "$lab/rc1"
-php artisan migrate --force --realpath --path="$lab/rc1/database/migrations"
+mkdir "$lab/rc1-source"
+git archive fb0cc3dcf40239de88f5552aba06482396f53694 database/migrations | tar -xf - -C "$lab/rc1-source"
+php artisan migrate --force --realpath --path="$lab/rc1-source/database/migrations"
 rc1=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
 ((rc1 > old))
 backup rc1
@@ -48,4 +48,4 @@ expected=$(sql "$DB_DATABASE" "$query")
 [[ -n "$expected" && $(sql cx18recover_test "$query") == "$expected" ]]
 [[ $(sql cx18recover_test 'SELECT count(*) FROM migrations') == "$new" ]]
 [[ $(sql cx18recover_test "SELECT count(*) FROM information_schema.columns WHERE table_name='billing_ledger_entries' AND column_name='refund_of'") == 1 ]]
-echo "Verified schema upgrade $old -> $new, repeat migration, blocked destructive rollback and two independent restores."
+echo "Verified schema upgrade $old -> $new, repeat migration, blocked destructive rollback and three independent restores."
