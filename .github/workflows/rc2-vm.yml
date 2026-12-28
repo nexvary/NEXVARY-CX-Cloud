@@ -1,0 +1,33 @@
+name: RC2 voicemail length and media
+on:
+  push:
+    branches: [qa/cx18-rc2-isolated-media]
+    paths: ['vm-boundary/**','.github/workflows/rc2-vm.yml']
+permissions:
+  contents: read
+jobs:
+  duration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
+          path: code
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, bcmath, intl, gd, redis, zip
+          coverage: none
+      - name: Local SIP voicemail with profile time limit
+        working-directory: code
+        run: |
+          set -euo pipefail
+          mkdir -p bootstrap/cache
+          composer install --no-interaction --prefer-dist --no-progress
+          python3 ../vm-boundary/setup.py
+          bash scripts/voicemail-lab/run.sh
