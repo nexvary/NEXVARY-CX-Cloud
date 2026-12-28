@@ -3,7 +3,7 @@ local function call(private, reply, denied, rejected, headers)
     local v = {sip_auth_realm="synthetic.test", sip_auth_username="109",
         nexvary_route_id="123", nexvary_outbound_destination="201000000000",
         nexvary_outbound_target="sofia/gateway/nexvary-abc/201000000000",
-        sip_h_Privacy=private and "id" or nil}
+        ["sip_h_X-Nexvary-Review"]="internal", sip_h_Privacy=private and "id" or nil}
     for k,value in pairs(headers or {}) do v[k]=value end
     local bridges, stops, holds = 0, 0, 0
     session = {
@@ -19,6 +19,7 @@ local function call(private, reply, denied, rejected, headers)
                 bridges=bridges+1
                 assert(not v["sip_h_P-Preferred-Identity"] and not v["sip_h_P-Asserted-Identity"])
                 assert(not v["sip_h_Remote-Party-ID"] and not v.sip_h_Privacy)
+                assert(not v["sip_h_X-Nexvary-Review"])
                 assert(not arg:find("spoof",1,true))
                 assert(arg:find("sip_h_P-Asserted-Identity=<sip:+12025550100@synthetic.test>", 1, true))
                 assert((arg:find("sip_h_Privacy=id", 1, true) ~= nil) == private)
@@ -46,5 +47,7 @@ call(true,ok,false,true)
 call(true,"NX-ADMIT:60",true)
 call(true,"NX-DENY:identity",true)
 call(true,"NX-ADMIT:60:invalid",true)
+call(false,ok,true,false,{nexvary_outbound_target="sofia/gateway/nexvary-abc/201000000001"})
+call(false,ok,true,false,{nexvary_outbound_target="sofia/gateway/nexvary-abc/201000000000|other"})
 call(false,ok)
 print("PASS synthetic private bridge, denials, no fallback and return to public calling")
