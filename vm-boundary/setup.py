@@ -6,7 +6,8 @@ p.write_text(p.read_text().replace('# Allow one', '''sed -i -E 's/(name="max-(re
 p=root/'test.sh'
 p.write_text(p.read_text().replace('grep "1 passed"', 'cat /tmp/duration; grep "1 passed"').replace('echo "Voicemail integration', 'if test -f /tmp/duration; then cat /tmp/duration; fi; echo "Voicemail integration'))
 p=root/'NativeVoicemailTest.php'
-p.write_text(p.read_text().replace('    $tone->setInput', '''    $length = (strlen($bytes)-44)/16000;
+p.write_text(p.read_text().replace('    $tone->setInput', '''    $meter = new Process(['python3','-c','import sys,wave; w=wave.open(sys.argv[1]); print(w.getnframes()/w.getframerate())',$path]);
+    $length = (float) $meter->mustRun()->getOutput();
     file_put_contents('/tmp/duration', sprintf("V12 measured %.3f s\\n", $length));
     expect($length)->toBeBetween(7.8,8.25);
     $tone->setInput'''))
