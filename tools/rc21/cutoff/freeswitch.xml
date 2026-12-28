@@ -1,0 +1,32 @@
+<document type="freeswitch/xml">
+<section name="configuration">
+<configuration name="xml_cdr.conf"><settings>
+<param name="log-dir" value="/tmp/cdr"/>
+<param name="log-b-leg" value="false"/>
+<param name="log-http-and-disk" value="true"/>
+</settings></configuration>
+<configuration name="switch.conf"><settings><param name="sessions-per-second" value="60"/></settings></configuration>
+<configuration name="console.conf"><mappings><map name="all" value="warning,err,crit,alert"/></mappings></configuration>
+<configuration name="modules.conf"><modules>
+<load module="mod_console"/><load module="mod_xml_cdr"/><load module="mod_sndfile"/><load module="mod_lua"/><load module="mod_curl"/><load module="mod_commands"/><load module="mod_dptools"/><load module="mod_dialplan_xml"/><load module="mod_sofia"/>
+</modules></configuration>
+<configuration name="sofia.conf"><profiles><profile name="isolated"><gateways><gateway name="nexvary-11111111-1111-4111-8111-111111111111"><param name="proxy" value="127.0.0.1:5090"/><param name="register" value="false"/><param name="username" value="fixture"/></gateway></gateways><settings>
+<param name="sip-ip" value="127.0.0.1"/><param name="rtp-ip" value="127.0.0.1"/><param name="sip-port" value="5080"/>
+<param name="inbound-codec-prefs" value="PCMU,PCMA"/><param name="outbound-codec-prefs" value="PCMU,PCMA"/>
+<param name="auth-calls" value="false"/><param name="context" value="lab"/><param name="dialplan" value="XML"/>
+</settings></profile></profiles></configuration>
+</section>
+<section name="dialplan"><context name="lab"><extension name="test"><condition field="destination_number" expression="^\+201000000000$">
+<action application="set" data="sip_auth_realm=lab.invalid"/>
+<action application="set" data="lab_review_id=${sip_h_X-Nexvary-Review}"/>
+<action application="set" data="sip_auth_username=1001"/>
+<action application="set" data="nexvary_outbound_destination=+201000000000"/>
+<action application="set" data="nexvary_outbound_target=sofia/gateway/nexvary-11111111-1111-4111-8111-111111111111/+201000000000"/>
+<action application="set" data="RECORD_STEREO=true"/>
+
+<action application="lua" data="/tmp/admit.lua"/>
+</condition></extension><extension name="internal"><condition field="destination_number" expression="^1010$">
+<action application="set" data="RECORD_STEREO=true"/>
+
+<action application="bridge" data="sofia/isolated/1010@127.0.0.1:5090"/>
+</condition></extension></context></section></document>

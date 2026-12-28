@@ -25,7 +25,8 @@ if ($isolated) {
 
 it('serializes invoice credit approvals and reconciles a restored logical copy without new postings', function () {
     $owner = Tenant::factory()->create(['timezone' => 'UTC']);
-    $actor = App\Models\User::factory()->create(['tenant_id' => $owner->id]);
+    $actor = App\Models\User::factory()->create(['tenant_id' => $owner->id])
+        ->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
     $table = RateTable::create(['name' => 'Correction', 'currency' => 'GBP', 'enabled' => true]);
     $table->rates()->create(['prefix' => '44', 'rate_per_minute' => '0.36']);
     $account = BillingAccount::create(['tenant_id' => $owner->id, 'name' => 'Corrected',
@@ -44,6 +45,13 @@ it('serializes invoice credit approvals and reconciles a restored logical copy w
         $ledger->refundUsage($account, $debit->id, (string) Str::uuid(), $actor->id, $delta, 'Correction');
     }
     $refunds = $account->ledgerEntries()->where('refund_of', $debit->id)->orderBy('sequence')->pluck('id');
+    $viewer = App\Models\User::factory()->create(['tenant_id' => $owner->id]);
+    try {
+        app(App\Services\Billing\InvoiceCredits::class)->approve($owner->id, $invoice->id, $refunds[0], $viewer->id);
+        $this->fail('Non-admin approval allowed');
+    } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) {
+        expect($e->getStatusCode())->toBe(403);
+    }
     $worker = <<<'PHP'
     require 'vendor/autoload.php';
     $app = require 'bootstrap/app.php';

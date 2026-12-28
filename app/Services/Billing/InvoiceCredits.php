@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\BillingAccount;
 use App\Models\Invoice;
+use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -39,6 +40,10 @@ final class InvoiceCredits
         DB::transaction(function () use ($tenant, $id, $refund, $actor) {
             // Same lock order as issuance. Receipts serialize on this invoice as well.
             $invoice = Invoice::whereHas('account', fn ($q) => $q->forTenant($tenant))->lockForUpdate()->findOrFail($id);
+            $approver = User::query()->find($actor);
+            abort_unless($approver && $approver->tenantAccessGeneration() !== null
+                && ($approver->isPlatformAdministrator() || ($approver->tenant_id === $tenant
+                    && $approver->hasAnyRole(['admin', 'superadmin']))), 403);
             $account = BillingAccount::forTenant($tenant)->where('currency', $invoice->currency)
                 ->lockForUpdate()->findOrFail($invoice->billing_account_id);
             $row = self::refunds($invoice, $tenant)->where('r.id', $refund)->first(['r.id', 'r.amount']);

@@ -113,7 +113,7 @@ final class BundlePreview
             $this->lock($tenant, $account, $call);
             $scope = ['tenant_id' => $tenant, 'account_id' => $account];
             $calls = DB::table('bundle_preview_calls')->where($scope)->where('call_id', $call);
-            $row = $calls->first();
+            $row = (clone $calls)->first();
             if (!$row || $answered < 0 || $answered > $row->cap) {
                 throw new DomainException('Missing reservation or invalid duration.');
             }
@@ -136,11 +136,15 @@ final class BundlePreview
             }
             $rate = json_decode($row->rate, true, flags: JSON_THROW_ON_ERROR);
             $units = CallPricing::seconds($left, $rate['billing_increment'], $rate['minimum_duration']);
-            $calls->update(['answered_seconds' => $answered, 'used_seconds' => $answered - $left,
+            $changed = (clone $calls)->whereNull('closed_at')->update(['answered_seconds' => $answered, 'used_seconds' => $answered - $left,
                 'overage' => CallPricing::amount($units, $rate['rate_per_minute'], $rate['connection_fee']),
                 'closed_at' => now('UTC')]);
 
-            return $calls->first();
+            if ($changed !== 1) {
+                throw new DomainException('Reservation changed during settlement.');
+            }
+
+            return $calls->sole();
         }, 3);
     }
 }

@@ -39,6 +39,7 @@ final class LowBalanceDeliveryController
         $payload = DB::transaction(function () use ($actor, $id, $lease, $action) {
             // Same serialization order as threshold evaluation and balance posting.
             $account = BillingAccount::forTenant($actor->tenant_id)->lockForUpdate()->findOrFail($id);
+            abort_unless($actor->currentAccessToken() instanceof \Laravel\Sanctum\PersonalAccessToken, 403);
             $token = $actor->tokens()->whereKey($actor->currentAccessToken()->getKey())->sharedLock()->first();
             $owner = $actor->fresh();
             abort_unless($owner && $owner->tenant_id === $account->tenant_id && $owner->mfa_enabled
