@@ -197,6 +197,7 @@ jobs:
           PG_BOX: ${{ job.services.postgres.id }}
         run: |
           git fetch --no-tags --depth=1 origin fb3d3f8a5fc38534b624f48ac56bcae9adb9a920
+          git fetch --no-tags --depth=1 origin fb0cc3dcf40239de88f5552aba06482396f53694
           bash scripts/qa-rc1-upgrade.sh
       - name: RC1 synthetic recording through authorized playback
         if: always() && (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2') && matrix.php == '8.3'

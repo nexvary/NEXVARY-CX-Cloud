@@ -20,13 +20,23 @@ php artisan migrate --force --realpath --path="$lab/old/database/migrations"
 old=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
 ((old > 0))
 backup before
+mkdir "$lab/rc1"
+git archive fb0cc3dcf40239de88f5552aba06482396f53694 database/migrations | tar -xf - -C "$lab/rc1"
+php artisan migrate --force --realpath --path="$lab/rc1/database/migrations"
+rc1=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
+((rc1 > old))
+backup rc1
 php artisan migrate --force
 php artisan migrate --force
 new=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
-((new > old))
+((new > rc1))
 sql "$DB_DATABASE" "INSERT INTO tariff_archives(id,rate_table_id,actor_id,currency,sha256,source_csv,imported_at)
 VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'GBP',encode(sha256('fixture'::bytea),'hex'),'fixture',now())"
 backup after
+recover rc1 cx18rc1_test
+[[ $(sql cx18rc1_test 'SELECT count(*) FROM migrations') == "$rc1" ]]
+php artisan migrate:rollback --force --step=1
+[[ $(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations') == "$rc1" ]]
 if php artisan migrate:rollback --force --step=1 >"$lab/blocked" 2>&1; then exit 1; fi
 grep -Fq 'Preserve tariff archives before rollback' "$lab/blocked"
 recover before cx17rollback_test
@@ -37,4 +47,5 @@ query="SELECT id || ':' || sha256 FROM tariff_archives WHERE sha256 = encode(sha
 expected=$(sql "$DB_DATABASE" "$query")
 [[ -n "$expected" && $(sql cx18recover_test "$query") == "$expected" ]]
 [[ $(sql cx18recover_test 'SELECT count(*) FROM migrations') == "$new" ]]
+[[ $(sql cx18recover_test "SELECT count(*) FROM information_schema.columns WHERE table_name='billing_ledger_entries' AND column_name='refund_of'") == 1 ]]
 echo "Verified schema upgrade $old -> $new, repeat migration, blocked destructive rollback and two independent restores."

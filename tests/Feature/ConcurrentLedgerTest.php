@@ -84,3 +84,40 @@ it('serializes reversals with adjustments and reads only the committed statement
         ->and($account->ledgerEntries()->count())->toBe(5)
         ->and($ledger->reconcile($account->refresh())['status'])->toBe('balanced');
 })->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');
+
+it('reconciles one thousand competing posting attempts in four independent database sessions', function () {
+    $tenant = Tenant::factory()->create();
+    $actor = User::factory()->create(['tenant_id' => $tenant->id]);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Batch',
+        'currency' => 'GBP', 'type' => 'prepaid', 'balance' => '10', 'enabled' => true]);
+    $ids = array_map(fn () => (string) Str::uuid(), range(1, 250));
+    $worker = <<<'PHP'
+    require 'vendor/autoload.php';
+    $app = require 'bootstrap/app.php';
+    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $account = App\Models\BillingAccount::forTenant($argv[1])->findOrFail($argv[2]);
+    $ledger = app(App\Services\Billing\BillingLedger::class);
+    foreach (explode(',', $argv[4]) as $operation) {
+        $ledger->postAdjustment($account, $operation, $argv[3], '-0.01', 'Concurrent test debit');
+    }
+    PHP;
+    $workers = [];
+    try {
+        for ($i = 0; $i < 4; $i++) {
+            shuffle($ids);
+            $process = new Process([PHP_BINARY, '-r', $worker, $tenant->id, $account->id, $actor->id, implode(',', $ids)], base_path());
+            $process->setTimeout(90)->start();
+            $workers[] = $process;
+        }
+        foreach ($workers as $process) {
+            expect($process->wait())->toBe(0, $process->getErrorOutput());
+        }
+    } finally {
+        foreach ($workers as $process) {
+            $process->stop(1);
+        }
+    }
+    expect($account->refresh()->balance)->toBe('7.500000')
+        ->and($account->ledgerEntries()->where('kind', 'adjustment')->count())->toBe(250)
+        ->and(app(BillingLedger::class)->reconcile($account)['status'])->toBe('balanced');
+})->skip(!$isolated, 'Requires the disposable PostgreSQL CI service');
