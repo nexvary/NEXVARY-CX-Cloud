@@ -220,6 +220,12 @@ Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile
         $accounts = \App\Http\Controllers\Billing\BillingAccountController::class;
         $invoices = \App\Http\Controllers\Billing\InvoiceController::class;
         Route::get('/accounts', [$accounts, 'index'])->name('accounts.index');
+        $delivery = \App\Http\Controllers\Billing\LowBalanceDeliveryController::class;
+        Route::post('/accounts/{account}/low-balance/claim', [$delivery, 'claim'])->whereUuid('account')->name('low.claim');
+        Route::post('/accounts/{account}/low-balance/{lease}/receive', [$delivery, 'receive'])
+            ->whereUuid(['account', 'lease'])->name('low.receive');
+        Route::post('/accounts/{account}/low-balance/{lease}/result', [$delivery, 'result'])
+            ->whereUuid(['account', 'lease'])->name('low.result');
         Route::get('/accounts/{account}', [$accounts, 'show'])->whereUuid('account')->name('accounts.show');
         Route::patch('/accounts/{account}/limits', [$accounts, 'updateLimits'])->whereUuid('account')->name('accounts.limits');
         Route::post('/accounts/{account}/adjustments', [$accounts, 'adjust'])->whereUuid('account')->name('accounts.adjust');

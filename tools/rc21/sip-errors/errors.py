@@ -12,13 +12,14 @@ if len(sys.argv)>1:
     found=set()
     for path in Path('/fixture/receipts').rglob('*.xml'):
         v=ET.parse(path).find('variables')
-        trace=v.findtext('sip_h_X-Nexvary-Review','')
+        trace=v.findtext('lab_review_id','')
         if not re.fullmatch('[a-f0-9]{32}',trace):continue
         code=int(trace,16)
         cause=v.findtext('hangup_cause','')
         result=unquote(v.findtext('last_bridge_proto_specific_hangup_cause',''))
         check(code in codes and code not in found and re.fullmatch('[A-Z_0-9]+',cause),'ambiguous CDR')
         check(int(v.findtext('billsec','-1'))==0,'unexpected billing')
+        check(result==f'sip:{code}', 'CDR result mismatch')
         found.add(code)
         print('cdr',code,cause,result if re.fullmatch('sip:[0-9]{3}',result) else 'unavailable')
     check(set(codes)==found,'incomplete XML CDR coverage '+str(len(found)))
