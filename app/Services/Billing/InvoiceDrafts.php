@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 final class InvoiceDrafts
 {
+    public const ADJUSTMENTS = 'invoice_adjustments';
+
     public const SETTING = 'monthly_draft_accounts';
 
     public const TAX_SETTING = 'invoice_tax_percent';
@@ -55,13 +57,17 @@ final class InvoiceDrafts
             $scale = $invoice->minor_units ?? 2;
             $item = $invoice->line_items[0] ?? [];
             $percent = $item['tax_percent'] ?? '';
+            $gross = $this->currency->format((string) ($entries->amount ?? '0'), $invoice->currency, $scale);
+            $terms = $item['adjustments'] ?? null;
+            [$net, $snapshot] = $this->adjust($gross, $terms, $invoice->currency, $scale);
+            abort_unless(($terms === null || (count($snapshot) === count($terms)
+                && collect($snapshot)->every(fn ($value, $key) => ($terms[$key] ?? null) === $value))) && $net === $invoice->subtotal, 409);
             abort_unless(count($invoice->line_items ?? []) === 1 && ($item['kind'] ?? null) === 'call_debits'
                 && ($item['amount'] ?? null) === $invoice->subtotal && is_string($percent)
                 && preg_match('/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', $percent) && bccomp($percent, '100', 2) <= 0
                 && $this->tax($invoice->subtotal, $percent, $invoice->currency, $scale) === $invoice->tax
                 && DB::table('billing_invoice_entries')->where('invoice_id', $id)->count() === (int) $entries->n
                 && $entries->n > 0 && (int) $entries->n === ($item['count'] ?? null)
-                && $this->currency->format((string) $entries->amount, $invoice->currency, $scale) === $invoice->subtotal
                 && bcadd($invoice->subtotal, $invoice->tax, $scale) === $invoice->total, 409);
 
             // The immutable primary key keeps retries stable across transaction rollbacks.
@@ -117,6 +123,8 @@ final class InvoiceDrafts
             }
             $scale = $this->currency->minorUnits($account->currency);
             $subtotal = $this->currency->format((string) $summary->amount, $account->currency, $scale);
+            [$subtotal, $snapshot] = $this->adjust($subtotal, $organization->settings[self::ADJUSTMENTS][$account->id] ?? null,
+                $account->currency, $scale);
             $percent = $organization->settings[self::TAX_SETTING][$account->id] ?? '0.00';
             // Apply the account rate once to the rounded invoice subtotal, without altering the ledger.
             $tax = $this->tax($subtotal, $percent, $account->currency, $scale);
@@ -130,13 +138,33 @@ final class InvoiceDrafts
                 'period_from' => $data['period_from'], 'period_to' => $data['period_to'],
                 'minor_units' => $scale, 'subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'currency' => $account->currency,
                 'line_items' => [['kind' => 'call_debits', 'count' => (int) $summary->entry_count, 'amount' => $subtotal,
-                    'tax_percent' => $percent]],
+                    'tax_percent' => $percent] + ($snapshot ? ['adjustments' => $snapshot] : [])],
             ]);
             DB::table('billing_invoice_entries')->insertUsing(['invoice_id', 'billing_ledger_entry_id'],
                 $entries->selectRaw('?, billing_ledger_entries.id', [$invoice->id]));
 
             return $invoice;
         });
+    }
+
+    // Both percentages use the rounded gross. Round each component once before computing tax.
+    private function adjust(string $gross, mixed $terms, string $currency, int $scale): array
+    {
+        if ($terms === null) {
+            return [$gross, null];
+        }
+        abort_unless(is_array($terms) && is_string($terms['actor'] ?? null) && $terms['actor'] !== '', 409);
+        $snapshot = ['gross' => $gross, 'actor' => $terms['actor']];
+        foreach (['discount', 'surcharge'] as $key) {
+            $rate = $terms[$key] ?? null;
+            abort_unless(is_string($rate) && preg_match('/^[0-9]{1,3}[.][0-9]{2}$/D', $rate)
+                && bccomp($rate, '100', 2) <= 0, 409);
+            $snapshot[$key] = $rate;
+            $snapshot[$key.'_amount'] = $this->tax($gross, $rate, $currency, $scale);
+        }
+        $net = bcadd(bcsub($gross, $snapshot['discount_amount'], $scale), $snapshot['surcharge_amount'], $scale);
+
+        return [$net, $snapshot];
     }
 
     private function tax(string $subtotal, string $percent, string $currency, int $scale): string

@@ -119,6 +119,11 @@ it('round trips UTC tariff windows separately while rejecting overlaps, unknown 
     $this->get($url)->assertOk()->assertContent($header.$line."\r\n".$second."\r\n");
     $this->post($url, $upload($line))->assertSessionHasErrors('csv');
     $this->assertDatabaseCount('billing_rate_versions', 2);
+    $archive = \Illuminate\Support\Facades\DB::table('tariff_archives')->where('rate_table_id', $table->id)->sole();
+    $this->get(route('billing.rates.archive', $archive->id))->assertOk()->assertContent($header.$line."\n".$second."\r\n");
+    $migration = require database_path('migrations/2026_12_28_000001_tariff_archives.php');
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Preserve tariff archives before rollback.');
+    $this->assertDatabaseHas('tariff_archives', ['id' => $archive->id, 'sha256' => $archive->sha256]);
 });
 
 it('accepts exactly five thousand CSV entries and rejects overflow before importing', function () {
@@ -133,4 +138,27 @@ it('accepts exactly five thousand CSV entries and rejects overflow before import
     expect($table->rates()->count())->toBe(0);
     $this->post($url, $upload($body))->assertRedirect();
     $this->get($url)->assertOk()->assertContent($body);
+});
+
+it('retains the exact base import across retirement and checks access and digest', function () {
+    $table = RateTable::create(['name' => 'Archive', 'currency' => 'GBP', 'enabled' => false]);
+    $source = \App\Services\Billing\RateCsv::HEADER."\r\nGBP,44,London,0.12,0,6,30,1\r\n";
+    $this->actingAs($this->owner)->post(route('billing.rates.import', $table), [
+        'csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('rates.csv', $source),
+    ])->assertRedirect();
+    $archive = \Illuminate\Support\Facades\DB::table('tariff_archives')->where('rate_table_id', $table->id);
+    $row = $archive->sole();
+    expect($row->actor_id)->toBe($this->owner->id)->and($row->sha256)->toBe(hash('sha256', $source))
+        ->and($row->first_enabled_at)->toBeNull();
+    $url = route('billing.rates.archive', $row->id);
+    $this->patch(route('billing.rates.update', $table), [
+        'name' => 'Archive', 'currency' => 'GBP', 'enabled' => true,
+    ])->assertRedirect();
+    expect($archive->first()->first_enabled_at)->not->toBeNull();
+    $this->actingAs($this->tenantAdmin)->get($url)->assertForbidden();
+    $this->actingAs($this->owner)->delete(route('billing.rates.destroy', $table))->assertRedirect();
+    expect($table->fresh())->toBeNull();
+    $this->get($url)->assertOk()->assertContent($source);
+    $archive->update(['source_csv' => 'changed']);
+    $this->get($url)->assertStatus(409);
 });

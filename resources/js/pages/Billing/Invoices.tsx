@@ -14,14 +14,15 @@ export interface Invoice {
 }
 
 interface Props {
+  adjustments?: Record<string, { discount: string; surcharge: string }>;
   monthly: string[];
   taxRates: Record<string, string>;
   invoices: { data: Invoice[]; prev_page_url: string | null; next_page_url: string | null };
   accounts: { id: string; name: string; currency: string }[];
 }
 
-function AccountTax({ account, percent, ar }: { account: Props['accounts'][number]; percent: string; ar: boolean }) {
-  const form = useForm({ percent });
+function AccountTax({ account, percent, discount, surcharge, ar }: { account: Props['accounts'][number]; percent: string; discount: string; surcharge: string; ar: boolean }) {
+  const form = useForm({ percent, discount, surcharge });
   return (
     <form className="flex flex-wrap items-end gap-3 py-2" onSubmit={event => {
       event.preventDefault();
@@ -33,7 +34,15 @@ function AccountTax({ account, percent, ar }: { account: Props['accounts'][numbe
         <input className="nx-input" type="number" dir="ltr" min="0" max="100" step="0.01" required
           value={form.data.percent} onChange={event => form.setData('percent', event.target.value)} />
       </label>
-      <button className="nx-btn-secondary" disabled={form.processing || form.data.percent === percent}>
+      {(['discount', 'surcharge'] as const).map(key => (
+        <label className="grid gap-1" key={key}>
+          {key === 'discount' ? (ar ? 'خصم (%)' : 'Discount (%)') : (ar ? 'رسم إضافي (%)' : 'Surcharge (%)')}
+          <input className="nx-input" type="number" dir="ltr" min="0" max="100" step="0.01" required
+            value={form.data[key]} onChange={event => form.setData(key, event.target.value)} />
+          {form.errors[key] && <span role="alert" className="nx-error">{form.errors[key]}</span>}
+        </label>
+      ))}
+      <button className="nx-btn-secondary" disabled={form.processing || !form.isDirty}>
         {ar ? 'حفظ' : 'Save'}
       </button>
       {form.errors.percent && <span role="alert" className="nx-error">{form.errors.percent}</span>}
@@ -41,7 +50,7 @@ function AccountTax({ account, percent, ar }: { account: Props['accounts'][numbe
   );
 }
 
-export default function Invoices({ invoices, accounts, monthly, taxRates }: Props) {
+export default function Invoices({ invoices, accounts, monthly, taxRates, adjustments = {} }: Props) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
   const draft = useForm({ account_id: '', period_from: '', period_to: '' });
@@ -53,8 +62,9 @@ export default function Invoices({ invoices, accounts, monthly, taxRates }: Prop
       <div className="space-y-4 p-6">
         {accounts.length > 0 && <details className="nx-card max-w-3xl p-5">
           <summary>{ar ? 'ضريبة الفاتورة' : 'Invoice tax'}</summary>
-          <p>{ar ? 'تُطبق على المجموع الفرعي للمسودات الجديدة فقط.' : 'Applies to the subtotal of new drafts only.'}</p>
-          {accounts.map(account => <AccountTax key={account.id + (taxRates[account.id] ?? '0.00')}
+          <p>{ar ? 'يُحسب الخصم والرسم كل منهما على رسوم المكالمات قبل الضريبة للمسودات الجديدة فقط.' : 'New drafts only. Discount and surcharge each use gross call charges before tax.'}</p>
+          {accounts.map(account => <AccountTax key={account.id + taxRates[account.id] + JSON.stringify(adjustments[account.id])}
+            discount={adjustments[account.id]?.discount ?? '0.00'} surcharge={adjustments[account.id]?.surcharge ?? '0.00'}
             account={account} percent={taxRates[account.id] ?? '0.00'} ar={ar} />)}
         </details>}
         {accounts.length > 0 && <details className="nx-card max-w-3xl p-5">

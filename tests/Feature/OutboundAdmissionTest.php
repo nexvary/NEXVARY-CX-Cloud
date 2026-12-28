@@ -355,3 +355,20 @@ XML;
     $set('clear')->assertSuccessful();
     expect($admit('101', (string) Str::uuid()))->toBe(60);
 });
+
+it('finds the last affordable second without changing admission or creating a hold', function () {
+    $owner = Tenant::factory()->create(['status' => 'active', 'settings' => ['outbound_policy' => ['maximum_seconds' => 180]]]);
+    $table = RateTable::create(['name' => 'Cutoff', 'currency' => 'GBP', 'enabled' => true]);
+    $table->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.60',
+        'minimum_duration' => 30, 'billing_increment' => 60])->forceFill(['connection_fee' => '0.10'])->saveOrFail();
+    $account = BillingAccount::create(['tenant_id' => $owner->id, 'name' => 'Cutoff', 'type' => 'prepaid',
+        'currency' => 'GBP', 'balance' => '0.70', 'rate_table_id' => $table->id, 'enabled' => true]);
+    $line = Extension::factory()->create(['tenant_id' => $owner->id, 'enabled' => true, 'billing_account_id' => $account->id]);
+    $engine = app(RatingEngine::class);
+    expect($engine->affordableSeconds($line, '+9911', 180))->toBe(60)
+        ->and($engine->affordableSeconds($line, '+9911', 45))->toBe(45)
+        ->and($engine->affordableSeconds($line, '+4411', 180))->toBeNull();
+    $account->forceFill(['daily_limit' => '0.39'])->saveOrFail();
+    expect($engine->affordableSeconds($line, '+9911', 180))->toBe(0);
+    $this->assertDatabaseCount('outbound_call_reservations', 0);
+});

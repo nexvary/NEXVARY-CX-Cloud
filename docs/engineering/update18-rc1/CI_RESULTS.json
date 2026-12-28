@@ -1,0 +1,516 @@
+{
+  "source": "96135770cd133a5d865b02a2a642759592a04125",
+  "docker": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Checkout repository",
+      "conclusion": "success"
+    },
+    {
+      "name": "Set up Docker Buildx",
+      "conclusion": "success"
+    },
+    {
+      "name": "Log in to GHCR",
+      "conclusion": "success"
+    },
+    {
+      "name": "Generate test secrets and deploy/.env",
+      "conclusion": "success"
+    },
+    {
+      "name": "Build app and rtc-bridge images",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify application image contains no runtime key files",
+      "conclusion": "success"
+    },
+    {
+      "name": "Pull or build FreeSWITCH image",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install the host ESL firewall tool",
+      "conclusion": "success"
+    },
+    {
+      "name": "Start Compose stack",
+      "conclusion": "success"
+    },
+    {
+      "name": "Wait for PostgreSQL",
+      "conclusion": "success"
+    },
+    {
+      "name": "Wait for Redis",
+      "conclusion": "success"
+    },
+    {
+      "name": "Wait for Laravel app",
+      "conclusion": "success"
+    },
+    {
+      "name": "Wait for Nginx",
+      "conclusion": "success"
+    },
+    {
+      "name": "Wait for FreeSWITCH to become healthy",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify — distribution identity and bundled notices",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify — secure config directory permissions",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Laravel health endpoint",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — PostgreSQL connection",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Redis connection",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Migrations ran",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — FreeSWITCH required modules loaded",
+      "conclusion": "success"
+    },
+    {
+      "name": "Setup CI SIP test tenants (via artisan)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Locate the FreeSWITCH SIP listener",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install sipp",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — SIP REGISTER (ext 1001 and 1002, tenant A)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — SIP REGISTER rejected with wrong password",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Selective gateway freeze and authorized lift",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload sanitized gateway freeze receipt",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Outbound call admission and spending reservations",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Inbound DID to queue, consultation and CDR",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload sanitized inbound journey receipt",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Real SIP call 1001 → 1002 through FreeSWITCH routing (tenant A)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Bidirectional RTP with registered SIP endpoint (sipp -rtp_echo + ESL uuid_dump)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Set up Java for live Android acceptance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Set up the Gradle cache for live Android acceptance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Prepare Android instrumentation dependencies",
+      "conclusion": "success"
+    },
+    {
+      "name": "Enable emulator access for live Android acceptance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — HTTPS sessions and live Android device management",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload sanitized authentication acceptance receipt",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Android SIP profiles and interrupted worker recovery",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live Android SIP profile test results",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live tenant parking, pickup and bidirectional audio",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live parking evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live FIFO queue routing and tenant isolation",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live FIFO evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live FIFO abandonment while another tenant is bridged",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload FIFO abandonment evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live tenant IVR SIP INFO, RTP events and timeout",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live IVR evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — IVR rollback after a live FreeSWITCH reload",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — IVR destinations validated before publication",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live two-tenant dialplan publishing",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Dialplan condition validation and rollback after reload",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live dialplan evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live ordered and simultaneous ring groups",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live ring group evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Ring group validation before FreeSWITCH publication",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Ring group rollback after a live FreeSWITCH reload",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Authenticated live ringing-group pickup",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live ringing pickup evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Tenant blacklist rejection and allowed SIP media",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live blacklist evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live blind and attended call transfer",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live transfer evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Operator consultation and destination failure recovery",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live hold and resume",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live hold and resume evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live hold music decoded at the SIP recipient",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live hold music evidence",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Live tenant extension DND",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live DND results",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Cross-tenant SIP isolation (wrong credentials rejected with 403)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Dial pattern matching and routing via ESL",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — App restart restores missing storage directories",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Configuration persists after container restart",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Authenticated live directed pickup and restart",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Managed queue login, abandonment and restart",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Managed queue validation and rollback after activation",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Managed queue fairness and tenant-scoped CDR",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — SIP extension lifecycle and interrupted worker recovery",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Apply a SIP gateway edit without changing its credential",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Gateway calls after non-secret SIP edits",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Gateway re-registration against an isolated Digest registrar",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Android gateway controls against live FreeSWITCH",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live Android gateway test results",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Android extension controls against live FreeSWITCH",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live Android extension test results",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Android ring groups against live FreeSWITCH",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live Android ring-group test results",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test — Android IVR against live FreeSWITCH",
+      "conclusion": "success"
+    },
+    {
+      "name": "Upload live Android IVR test results",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify TCP boundary and authorized ESL after switch and Docker restart",
+      "conclusion": "success"
+    },
+    {
+      "name": "Require the managed queue fairness result",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Set up the Gradle cache for live Android acceptance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Set up Java for live Android acceptance",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Set up Docker Buildx",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Checkout repository",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "conclusion": "success"
+    }
+  ],
+  "checks": [
+    {
+      "id": 161492094848,
+      "name": "Security Audit",
+      "conclusion": "success"
+    },
+    {
+      "id": 161492095192,
+      "name": "Frontend — Build & Types",
+      "conclusion": "success"
+    },
+    {
+      "id": 161492095205,
+      "name": "Backend — Tests & Analysis (PHP 8.5)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161492095233,
+      "name": "Backend — Tests & Analysis (PHP 8.3)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161492095304,
+      "name": "Localization Check",
+      "conclusion": "success"
+    },
+    {
+      "id": 161492095897,
+      "name": "Installer — Shell Check",
+      "conclusion": "success"
+    },
+    {
+      "id": 161494574963,
+      "name": "All Checks",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491256890,
+      "name": "devices (32)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257114,
+      "name": "devices (31)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257184,
+      "name": "devices (33)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257239,
+      "name": "devices (34)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257264,
+      "name": "devices (35)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257273,
+      "name": "devices (30)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257339,
+      "name": "devices (29)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257407,
+      "name": "devices (36)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161491257011,
+      "name": "Build, unit and device tests",
+      "conclusion": "success"
+    },
+    {
+      "id": 161495501983,
+      "name": "lab (fax)",
+      "conclusion": "failure"
+    },
+    {
+      "id": 161495502122,
+      "name": "lab (queue)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161495502185,
+      "name": "lab (voicemail)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161495502189,
+      "name": "lab (contact-center)",
+      "conclusion": "success"
+    },
+    {
+      "id": 161496229210,
+      "name": "history",
+      "conclusion": "success"
+    },
+    {
+      "id": 161496229499,
+      "name": "lab (fax)",
+      "conclusion": "success"
+    }
+  ],
+  "auxiliary_source": "6d1369cba6592192bdb63a44180adeaa8f0bc6b5",
+  "initial_media_run": 52223762074,
+  "corrected_fax_run": 52223983698
+}

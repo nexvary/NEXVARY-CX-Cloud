@@ -389,6 +389,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('account')->name('accounts.adjust');
         Route::patch('/accounts/{account}/extensions', [BillingAccountController::class, 'assignExtension'])
             ->whereUuid('account')->name('accounts.extensions');
+        Route::get('/tariff-archives/{archive}', [RateTableController::class, 'archive'])
+            ->whereUuid('archive')->middleware('throttle:20,1')->name('rates.archive');
         Route::resource('rates', RateTableController::class);
         Route::post('/rates/{rate}/csv', [RateTableController::class, 'import'])
             ->whereUuid('rate')->middleware('throttle:10,1')->name('rates.import');

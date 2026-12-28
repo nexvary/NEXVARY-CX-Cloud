@@ -34,6 +34,7 @@ class InvoiceController extends Controller
         if (!$request->routeIs('mobile.billing.*')) {
             $settings = Tenant::findOrFail($tenant)->settings;
             $details['monthly'] = $settings[InvoiceDrafts::SETTING] ?? [];
+            $details['adjustments'] = $settings[InvoiceDrafts::ADJUSTMENTS] ?? [];
             $details['taxRates'] = $settings[InvoiceDrafts::TAX_SETTING] ?? [];
         }
 
@@ -110,11 +111,20 @@ class InvoiceController extends Controller
         $data = $request->validate([
             'percent' => ['required', 'string', 'regex:/^[0-9]{1,3}(?:\.[0-9]{1,2})?$/D', 'numeric', 'between:0,100'],
         ]);
-        DB::transaction(function () use ($tenant, $account, $data) {
+        $terms = null;
+        if ($request->hasAny(['discount', 'surcharge'])) {
+            $rule = ['required', 'string', 'regex:/^[0-9]{1,3}(?:[.][0-9]{1,2})?$/D', 'numeric', 'between:0,100'];
+            $terms = array_map(fn ($value) => bcadd($value, '0', 2),
+                $request->validate(['discount' => $rule, 'surcharge' => $rule]));
+        }
+        DB::transaction(function () use ($tenant, $account, $data, $terms, $request) {
             $owner = Tenant::lockForUpdate()->findOrFail($tenant);
             $target = BillingAccount::forTenant($tenant)->where('enabled', true)->lockForUpdate()->findOrFail($account);
             $settings = $owner->settings ?? [];
             $settings[InvoiceDrafts::TAX_SETTING][$target->id] = bcadd($data['percent'], '0', 2);
+            if ($terms !== null) {
+                $settings[InvoiceDrafts::ADJUSTMENTS][$target->id] = $terms + ['actor' => $request->user()->id];
+            }
             $owner->update(['settings' => $settings]);
         });
 

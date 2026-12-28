@@ -1,7 +1,7 @@
 name: Update 18 Android synthetic devices
 on:
   push:
-    branches: [feature/cx-update-18]
+    branches: [integration/cx-update-18-rc1, feature/cx-update-18]
     paths:
       - .github/workflows/update18-android-lab.yml
       - scripts/qa-android-emulator.sh

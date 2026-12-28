@@ -7,8 +7,8 @@ interface Table {
   rates: { id: string; prefix: string; description: string | null; billing_increment: number; minimum_duration: number; connection_fee: string; rate_per_minute: string; enabled: boolean }[];
 }
 
-export default function RateTableShow({ table, can_manage }: { table: Table; can_manage: boolean }) {
-  const { t } = useTranslation();
+export default function RateTableShow({ table, can_manage, archives = [] }: { archives?: { id: string; actor_id: string; imported_at: string; first_enabled_at: string | null; sha256: string }[]; table: Table; can_manage: boolean }) {
+  const { t, i18n } = useTranslation();
 
   const form = useForm<{ csv: File | null }>({ csv: null });
   const schedule = table.rates.length > 0;
@@ -23,6 +23,12 @@ export default function RateTableShow({ table, can_manage }: { table: Table; can
         {table.description && <p>{table.description}</p>}
       </header>
       {can_manage && <section className="nx-card m-6 space-y-3 p-4">
+        {archives.map(row => <details key={row.id}>
+          <summary>{i18n.language.startsWith('ar') ? 'نسخة الاستيراد الأصلية' : 'Original import'} · {row.imported_at}</summary>
+          <p>{i18n.language.startsWith('ar') ? 'أول تفعيل' : 'First activation'} · {row.first_enabled_at ?? '—'}</p>
+          <p>{i18n.language.startsWith('ar') ? 'المستورد' : 'Imported by'} · <bdi>{row.actor_id}</bdi></p>
+          <a className="break-all underline" href={'/billing/tariff-archives/' + row.id} download>CSV · SHA256 · {row.sha256}</a>
+        </details>)}
         <a href={url} download className="nx-btn-ghost">{t('rate_tables.export_base')}</a>
         {schedule && <a href={url + '?schedule=1'} download className="nx-btn-ghost">{t('rate_tables.export_windows')}</a>}
         {!table.enabled && <form onSubmit={event => {

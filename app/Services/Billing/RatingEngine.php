@@ -116,6 +116,39 @@ class RatingEngine
         ];
     }
 
+    /** Diagnostic only. Never grants a call or changes a reservation. */
+    public function affordableSeconds(\App\Models\Extension $line, string $destination, int $cap): ?int
+    {
+        if (!$line->enabled || !$line->tenant_id || !$line->billing_account_id || $cap < 1 || $cap > 86400) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($line, $destination, $cap) {
+            $account = BillingAccount::forTenant($line->tenant_id)->where('enabled', true)
+                ->lockForUpdate()->find($line->billing_account_id);
+            if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
+                return null;
+            }
+            $rate = $this->quote($account, $destination, 1, extensionId: $line->id);
+            if (!$rate || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
+                return null;
+            }
+            $budget = app(BillingBudget::class);
+            $low = 0;
+            $high = $cap;
+            while ($low < $high) {
+                $seconds = intdiv($low + $high + 1, 2);
+                if ($budget->funded($account, $this->price($rate, $seconds)['amount'], $line)) {
+                    $low = $seconds;
+                } else {
+                    $high = $seconds - 1;
+                }
+            }
+
+            return $low;
+        }, 3);
+    }
+
     public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null, ?string $extensionId = null): ?array
     {
         if ($seconds < 1) {

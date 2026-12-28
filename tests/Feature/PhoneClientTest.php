@@ -436,10 +436,16 @@ it('binds privacy to the approved gateway, route and authenticated line without 
     $trunk->update(['provider' => 'telnyx']);
     $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
         'outbound_identity_v1' => [$trunk->id => $policy]]]);
-    $preview(true)->assertOk()->assertJsonPath('privacy', true)->assertJsonMissingPath('number');
+    foreach ([false, true, false, true] as $requested) {
+        $response = $preview($requested)->assertOk()->assertJsonMissingPath('number');
+        expect($response->json('privacy') ?? false)->toBe($requested);
+    }
     ($this->login)($this->b);
     $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_denied');
     $preview(false)->assertOk();
+    $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
+        'outbound_identity_v1' => [$trunk->id => ['lines' => 'invalid'] + $policy]]]);
+    $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_denied');
     $trunk->update(['caller_id_number' => '+12025550101']);
     $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'identity_conflict');
 });

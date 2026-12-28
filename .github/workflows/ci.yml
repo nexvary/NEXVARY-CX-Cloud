@@ -2,7 +2,7 @@ name: NEXVARY CX Cloud — CI
 
 on:
   push:
-    branches: [main, master, develop, "feature/**"]
+    branches: [main, master, develop, "feature/**", "integration/cx-update-18-rc1"]
   pull_request:
     branches: [main, master, develop, feature/stage-1-foundation, docs/engineering-charter, fix/tel-002-extension-enable-guard, feature/fusionpbx-status]
   workflow_dispatch:
@@ -157,11 +157,73 @@ jobs:
           FREESWITCH_HOST: ""
           FREESWITCH_CONF_DIR: ${{ runner.temp }}/nexvary-freeswitch-config
 
+      - name: RC1 isolated arithmetic, register and settlement replay
+        if: github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.5'
+        timeout-minutes: 45
+        env:
+          XDEBUG_MODE: "off"
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: cx18load_test
+          DB_USERNAME: nexvary_cx
+          DB_PASSWORD: nexvary_test_pass
+          PGPASSWORD: nexvary_test_pass
+          CACHE_STORE: array
+          QUEUE_CONNECTION: sync
+          MAIL_MAILER: array
+        run: |
+          set -euo pipefail
+          python3 docs/engineering/update18/test_register.py
+          python3 scripts/qa-call-pricing.py
+          createdb -h 127.0.0.1 -U nexvary_cx cx18load_test
+          php artisan migrate --force
+          cp docs/engineering/update18/SettlementLoad.php tests/Feature/RC1SettlementLoadTest.php
+          vendor/bin/pest tests/Feature/RC1SettlementLoadTest.php
       - name: Exercise managed FusionPBX gateway, inbound and outbound fixtures
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pbx-core-production-12' && matrix.php == '8.3'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/pbx-core-production-12' || github.ref == 'refs/heads/integration/cx-update-18-rc1') && matrix.php == '8.3'
         timeout-minutes: 12
         run: bash scripts/managed-web-lab/run.sh
 
+      - name: Verify isolated Update 17 migration and two independent restores
+        if: always() && github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.3'
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: cx18upgrade_test
+          DB_USERNAME: nexvary_cx
+          DB_PASSWORD: nexvary_test_pass
+          PG_BOX: ${{ job.services.postgres.id }}
+        run: |
+          git fetch --no-tags --depth=1 origin fb3d3f8a5fc38534b624f48ac56bcae9adb9a920
+          bash scripts/qa-rc1-upgrade.sh
+      - name: RC1 synthetic recording through authorized playback
+        if: always() && github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.3'
+        timeout-minutes: 10
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: nexvary_cx_test
+          DB_USERNAME: nexvary_cx
+          DB_PASSWORD: nexvary_test_pass
+          XDEBUG_MODE: "off"
+          CX_CAPTURE_DIR: ${{ runner.temp }}/capture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          mkdir "$RUNNER_TEMP/siproot" "$CX_CAPTURE_DIR"
+          docker run --rm -v "$RUNNER_TEMP/siproot:/out" debian:bookworm-slim sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends sip-tester
+            cp --parents /usr/bin/sipp /out
+            ldd /usr/bin/sipp | awk "/=> \\// {print \$3}" | while read -r lib; do
+              case "$lib" in */libc.so.*|*/libm.so.*|*/libpthread.so.*) continue;; esac
+              cp -L --parents "$lib" /out
+            done'
+          sh scripts/qa-recording-formats/launch.sh "$RUNNER_TEMP/siproot" "$CX_CAPTURE_DIR"
+          vendor/bin/pest tests/Feature/RecordingRetentionTest.php
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

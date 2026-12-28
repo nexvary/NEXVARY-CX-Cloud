@@ -162,30 +162,34 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     }
     LaunchedEffect(box, outgoing, page, filter, revision) {
         boxes = null; inbox = null; outbox = null
-        try {
-            val selected = box
-            when {
-                outgoing -> outbox = api.outbox(page, filter)
-                selected != null -> inbox = api.receipts(selected.id, page)
-                else -> boxes = api.boxes(page)
+        var loaded = false
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (loaded) return@repeatOnLifecycle
+            pollFaxStatus(15000L, onFailure = { notice = R.string.fax_error }, firstReadOnly = true) {
+                val selected = box
+                when {
+                    outgoing -> outbox = api.outbox(page, filter)
+                    selected != null -> inbox = api.receipts(selected.id, page)
+                    else -> boxes = api.boxes(page)
+                }
+                loaded = true
+                if (notice == R.string.fax_error) notice = 0
             }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { notice = R.string.fax_error }
+            // Permanent failures require a manual refresh or a new authenticated screen.
+            loaded = true
+        }
     }
 
     LaunchedEffect(lifecycle, box, outgoing, page, revision, document, busy) {
         val selected = box ?: return@LaunchedEffect
         if (!outgoing && page == 1 && document == null && !busy) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (isActive) {
-                    delay(30000)
-                    try {
-                        val previous = inbox?.data ?: break
-                        val fresh = api.receipts(selected.id, page)
-                        if (fresh.data.any { item -> previous.none { it.id == item.id } }) notice = R.string.fax_arrived
-                        inbox = fresh
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { notice = R.string.fax_error; break }
+                pollFaxStatus(30000L, onFailure = { notice = R.string.fax_error }) {
+                    val previous = inbox?.data ?: return@pollFaxStatus
+                    val fresh = api.receipts(selected.id, page)
+                    if (notice == R.string.fax_error) notice = 0
+                    if (fresh.data.any { item -> previous.none { it.id == item.id } }) notice = R.string.fax_arrived
+                    inbox = fresh
                 }
             }
         }
@@ -194,20 +198,16 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     LaunchedEffect(lifecycle, pending, outgoing, page, filter, revision, document, busy, retry) {
         if (outgoing && pending && document == null && !busy && retry == null) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (isActive) {
-                    delay(15000)
-                    try {
-                        val previous = outbox?.jobs?.data.orEmpty()
-                        val fresh = api.outbox(page, filter)
-                        if (previous.any { old ->
-                            faxInProgress(old.state) && fresh.jobs.data.any {
-                                it.id == old.id && (it.state != old.state || it.delayed != old.delayed)
-                            }
-                        }) notice = R.string.fax_changed
-                        outbox = fresh
-                    }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { notice = R.string.fax_error; break }
+                pollFaxStatus(15000L, onFailure = { notice = R.string.fax_error }) {
+                    val previous = outbox?.jobs?.data.orEmpty()
+                    val fresh = api.outbox(page, filter)
+                    if (notice == R.string.fax_error) notice = 0
+                    if (previous.any { old ->
+                        faxInProgress(old.state) && fresh.jobs.data.any {
+                            it.id == old.id && (it.state != old.state || it.delayed != old.delayed)
+                        }
+                    }) notice = R.string.fax_changed
+                    outbox = fresh
                 }
             }
         }

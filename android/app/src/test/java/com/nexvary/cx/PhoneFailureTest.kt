@@ -26,6 +26,20 @@ class PhoneFailureTest {
         }
     }
 
+    @Test fun mapsEveryReviewedStatusWithoutLeakingUntrustedTraceData() {
+        val codes = listOf(403, 404, 408, 480, 486, 487, 488, 500, 502, 503, 603)
+        for (ar in listOf(false, true)) {
+            val labels = codes.map {
+                val label = sipFailure(it, "unsafe-trace", ar)
+                assertTrue(label.contains("SIP $it"))
+                assertFalse(label.contains("unsafe-trace"))
+                label.substringBefore(" (SIP")
+            }
+            assertEquals(codes.size, labels.distinct().size)
+            assertNotEquals(sipFailure(603, id, ar), sipFailure(603, id, ar, true))
+        }
+    }
+
     @Test fun missingTariffAndServiceErrorsAreActionable() {
         assertTrue(previewFailure(403, "tariff_unavailable", id, true).contains("تعريفة"))
         assertTrue(previewFailure(403, "tariff_unavailable", id, false).contains("tariff"))

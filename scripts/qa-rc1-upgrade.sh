@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Disposable CI service only. Backup first, then exercise recovery into separate databases.
+set -euo pipefail
+umask 077
+[[ ${GITHUB_ACTIONS:-} == true && ${DB_HOST:-} == 127.0.0.1 && ${APP_ENV:-} == testing ]]
+[[ ${PG_BOX:-} =~ ^[a-f0-9]{12,64}$ && $DB_DATABASE == cx18upgrade_test ]]
+lab=$(mktemp -d)
+trap 'rm -rf "$lab"' EXIT
+pg() { docker exec -i "$PG_BOX" "$@"; }
+sql() { pg psql -XAt -v ON_ERROR_STOP=1 -U "$DB_USERNAME" -d "$1" -c "$2"; }
+backup() { pg pg_dump -Fc --no-owner -U "$DB_USERNAME" "$DB_DATABASE" > "$lab/$1"; }
+recover() {
+    pg createdb -U "$DB_USERNAME" "$2"
+    pg pg_restore -e --no-owner -U "$DB_USERNAME" -d "$2" < "$lab/$1"
+}
+pg createdb -U "$DB_USERNAME" "$DB_DATABASE"
+mkdir "$lab/old"
+git archive fb3d3f8a5fc38534b624f48ac56bcae9adb9a920 database/migrations | tar -xf - -C "$lab/old"
+php artisan migrate --force --realpath --path="$lab/old/database/migrations"
+old=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
+((old > 0))
+backup before
+php artisan migrate --force
+php artisan migrate --force
+new=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
+((new > old))
+sql "$DB_DATABASE" "INSERT INTO tariff_archives(id,rate_table_id,actor_id,currency,sha256,source_csv,imported_at)
+VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'GBP',encode(sha256('fixture'::bytea),'hex'),'fixture',now())"
+backup after
+if php artisan migrate:rollback --force --step=1 >"$lab/blocked" 2>&1; then exit 1; fi
+grep -Fq 'Preserve tariff archives before rollback' "$lab/blocked"
+recover before cx17rollback_test
+[[ $(sql cx17rollback_test 'SELECT count(*) FROM migrations') == "$old" ]]
+[[ $(sql cx17rollback_test "SELECT to_regclass('public.tariff_archives') IS NULL") == t ]]
+recover after cx18recover_test
+query="SELECT id || ':' || sha256 FROM tariff_archives WHERE sha256 = encode(sha256(convert_to(source_csv,'UTF8')),'hex')"
+expected=$(sql "$DB_DATABASE" "$query")
+[[ -n "$expected" && $(sql cx18recover_test "$query") == "$expected" ]]
+[[ $(sql cx18recover_test 'SELECT count(*) FROM migrations') == "$new" ]]
+echo "Verified schema upgrade $old -> $new, repeat migration, blocked destructive rollback and two independent restores."
