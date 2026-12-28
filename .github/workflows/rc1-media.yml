@@ -1,0 +1,73 @@
+name: RC1 isolated media and queue probes
+on:
+  push:
+    branches: ['qa/cx18-rc1-local-media']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [voicemail, queue, contact-center, fax]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 96135770cd133a5d865b02a2a642759592a04125
+          persist-credentials: false
+      - name: Check pinned source
+        run: test "$(git rev-parse HEAD)" = 96135770cd133a5d865b02a2a642759592a04125
+      - uses: shivammathur/setup-php@v2
+        if: matrix.suite != 'fax'
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, bcmath, intl, gd, redis, zip
+          coverage: none
+      - name: Install isolated fixture dependencies
+        if: matrix.suite != 'fax'
+        run: |
+          mkdir -p bootstrap/cache
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Local SIP deposit, MWI, playback and local SMTP
+        if: matrix.suite == 'voicemail'
+        run: bash scripts/voicemail-lab/run.sh
+      - name: Synthetic agent selection
+        if: matrix.suite == 'queue' || matrix.suite == 'contact-center'
+        run: bash scripts/queue-lab/run.sh "${{ matrix.suite }}"
+      - name: PDF raster to local T30 and exact decoded-page fingerprints
+        if: matrix.suite == 'fax'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libspandsp2t64 python3-pil poppler-utils
+          cd scripts/qa-phase12
+          # Extend only the endpoint fixture deadline for larger documents.
+          sed 's/range(9000)/range(90000)/' fax12.py > rc1_fax.py
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          import subprocess
+          from PIL import Image, ImageDraw
+          import rc1_fax as fax12
+          for size in (1, 2, 5, 10, 20):
+              with TemporaryDirectory() as td:
+                  root = Path(td)
+                  pages = []
+                  for n in range(size):
+                      img = Image.new("RGB", (1728,1145), "white")
+                      draw = ImageDraw.Draw(img)
+                      draw.text((80,80), f"Synthetic {n+1}/{size}", fill="black")
+                      draw.rectangle((60,150,120+65*n,380),fill="black")
+                      pages.append(img)
+                  pdf = root/'fixture.pdf'
+                  pages[0].save(pdf,save_all=True,append_images=pages[1:],resolution=144)
+                  subprocess.run(['pdftoppm','-r','144','-mono',str(pdf),str(root/'p')],check=True)
+                  raster = [Image.open(p).convert('1') for p in sorted(root.glob('*.pbm'))]
+                  assert len(raster)==size and len(set(map(fax12.fingerprint,raster)))==size
+                  fax12.pages=lambda:raster
+                  for direction in (0,1):
+                      with TemporaryDirectory() as work:
+                          fax12.run(Path(work),direction)
+                  print("verified pages", size)
+          PY
