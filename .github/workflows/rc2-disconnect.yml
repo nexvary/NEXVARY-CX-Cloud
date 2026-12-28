@@ -1,0 +1,45 @@
+name: RC2 disconnect during offer
+on:
+  push:
+    branches: ['qa/cx18-rc2-isolated-media']
+    paths: ['.github/workflows/rc2-disconnect.yml','qa-rc2/**']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [contact-center]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 80ed81907f378c16c91c0bfccc281ffe7f3fae33
+          persist-credentials: false
+      - name: Check pinned source
+        run: test "$(git rev-parse HEAD)" = 80ed81907f378c16c91c0bfccc281ffe7f3fae33
+      - uses: shivammathur/setup-php@v2
+        if: matrix.suite != 'fax'
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, bcmath, intl, gd, redis, zip
+          coverage: none
+      - name: Install isolated fixture dependencies
+        if: matrix.suite != 'fax'
+        run: |
+          mkdir -p bootstrap/cache
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Local SIP deposit, MWI, playback and local SMTP
+        if: matrix.suite == 'voicemail'
+        run: bash scripts/voicemail-lab/run.sh
+      - uses: actions/checkout@v4
+        with:
+          path: qa-fixtures
+          persist-credentials: false
+          sparse-checkout: qa-rc2
+      - run: cp qa-fixtures/qa-rc2/{probe.php,switch.sh} scripts/queue-lab/
+      - name: Synthetic agent selection
+        if: matrix.suite == 'queue' || matrix.suite == 'contact-center'
+        run: bash scripts/queue-lab/run.sh "${{ matrix.suite }}"
