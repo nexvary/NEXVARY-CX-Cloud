@@ -202,7 +202,7 @@ if ($contactCenter) {
     waitFor(fn () => $snapshot()['active'] === 0, 'Stale active calls');
     // One ringing callback is disconnected. Only the other agent can answer.
     foreach ($ids as $id) {
-        check(api("callcenter_config agent set status $id Logged Out") === '+OK', 'Logout failed');
+        check(api("callcenter_config agent set status $id 'Logged Out'") === '+OK', 'Logout failed');
     }
     check(api("callcenter_config agent set contact $ids[0] sofia/external/8999@127.0.0.1:5081") === '+OK', 'Delayed endpoint failed');
     check(api("callcenter_config agent set status $ids[0] Available") === '+OK', 'First login failed');
@@ -216,7 +216,7 @@ if ($contactCenter) {
         }
         return false;
     }, 'No ringing callback observed');
-    check(api("callcenter_config agent set status $ids[0] Logged Out") === '+OK', 'In-flight logout failed');
+    check(api("callcenter_config agent set status $ids[0] 'Logged Out'") === '+OK', 'In-flight logout failed');
     api("uuid_kill $ring");
     api("uuid_kill $ring");
     check(api("callcenter_config agent set status $ids[1] Available") === '+OK', 'Replacement login failed');
