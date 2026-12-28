@@ -1,0 +1,54 @@
+name: RC2 private unsigned Android handoff
+on:
+  push:
+    branches: [qa/cx18-rc2-isolated-media]
+    paths: [.github/workflows/rc2-handoff.yml]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build without release signing or publication
+        working-directory: android
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -PcxInternalPhone=true --no-daemon
+      - name: Check unsigned metadata and seal for private delivery
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/metadata"
+          grep -F "package: name='com.nexvary.cx.internal' versionCode='26' versionName='1.0.18'" "$RUNNER_TEMP/metadata"
+          if "$sdk/apksigner" verify "$apk" > "$RUNNER_TEMP/verify" 2>&1; then exit 1; fi
+          grep -F 'DOES NOT VERIFY' "$RUNNER_TEMP/verify"
+          sha256sum "$apk"
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-nacl
+          /usr/bin/python3 - "$apk" <<'PY'
+          from nacl.public import SealedBox, PublicKey
+          from pathlib import Path
+          import sys
+          target = PublicKey(bytes.fromhex('e2c639106bb267a79d6fd87aa5c6e77a70fb70e60e6353e3edee051f7c23a776'))
+          Path("handoff.sealed").write_bytes(SealedBox(target).encrypt(Path(sys.argv[1]).read_bytes()))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc2-private-envelope
+          path: handoff.sealed
+          retention-days: 1
+          if-no-files-found: error
