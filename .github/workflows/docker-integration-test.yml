@@ -149,6 +149,9 @@ jobs:
             && ((github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc1'
             && github.base_ref == 'feature/cx-update-18'
             && contains(github.event.pull_request.body, '[cx18-rc1-lab]'))
+            || (github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc2'
+            && github.base_ref == 'integration/cx-update-18-rc1'
+            && contains(github.event.pull_request.body, '[cx18-rc2-lab]'))
             || (github.event.number == 14
             && github.head_ref == 'feature/cx-update-17' && github.base_ref == 'feature/cx-update-16'
             && contains(github.event.pull_request.body, '[cx17-android-lab]'))
@@ -164,7 +167,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.head_ref == 'integration/cx-update-18-rc1' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ (github.head_ref == 'integration/cx-update-18-rc1' || github.head_ref == 'integration/cx-update-18-rc2') && github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
