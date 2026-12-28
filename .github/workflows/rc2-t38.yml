@@ -53,6 +53,7 @@ jobs:
           import subprocess
           from PIL import Image, ImageDraw
           import rc2_fax as fax12
+          import extended_ifp as ifp
           for size in (1, 2, 5, 10, 20):
               with TemporaryDirectory() as td:
                   root = Path(td)
