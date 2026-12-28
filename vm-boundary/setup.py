@@ -19,3 +19,7 @@ p=root/'run.sh'
 p.write_text(p.read_text().replace('docker exec -i "$web" bash', '''sleep 3
 docker exec "$switch" grep -E 'name="(max|min)-[a-z-]+".*value="[0-9]+"' "$root/fs/autoload_configs/voicemail.conf.xml" || true
 docker exec -i "$web" bash'''))
+
+# Include the greeting and enough actual RTP after it for each long deposit.
+p=root/'test.sh'
+p.write_text(p.read_text().replace('range(8000 * 20)','range(8000 * 28)'))
