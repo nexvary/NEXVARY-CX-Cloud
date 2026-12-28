@@ -10,13 +10,15 @@ import retrofit2.HttpException
 internal suspend fun pollFaxStatus(
     interval: Long,
     onFailure: () -> Unit,
+    firstReadOnly: Boolean = false,
     refresh: suspend () -> Unit
 ) {
-    var wait = interval
+    var wait = if (firstReadOnly) 0L else interval
     while (currentCoroutineContext().isActive) {
         delay(wait)
         try {
             refresh()
+            if (firstReadOnly) return
             wait = interval
             continue
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -25,6 +27,6 @@ internal suspend fun pollFaxStatus(
             onFailure()
             if (e !is IOException && !(e is HttpException && e.code() in 500..599)) return
         }
-        wait = (wait * 2).coerceAtMost(120_000L)
+        wait = (if (wait == 0L) interval else wait * 2).coerceAtMost(120_000L)
     }
 }

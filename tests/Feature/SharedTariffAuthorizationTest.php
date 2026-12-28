@@ -119,6 +119,11 @@ it('round trips UTC tariff windows separately while rejecting overlaps, unknown 
     $this->get($url)->assertOk()->assertContent($header.$line."\r\n".$second."\r\n");
     $this->post($url, $upload($line))->assertSessionHasErrors('csv');
     $this->assertDatabaseCount('billing_rate_versions', 2);
+    $archive = \Illuminate\Support\Facades\DB::table('tariff_archives')->where('rate_table_id', $table->id)->sole();
+    $this->get(route('billing.rates.archive', $archive->id))->assertOk()->assertContent($header.$line."\n".$second."\r\n");
+    $migration = require database_path('migrations/2026_12_28_000001_tariff_archives.php');
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Preserve tariff archives before rollback.');
+    $this->assertDatabaseHas('tariff_archives', ['id' => $archive->id, 'sha256' => $archive->sha256]);
 });
 
 it('accepts exactly five thousand CSV entries and rejects overflow before importing', function () {

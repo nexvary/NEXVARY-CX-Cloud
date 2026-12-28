@@ -151,3 +151,28 @@ it('freezes adjustments before tax and rejects a modified component on issue', f
     $this->post($issue, $due)->assertRedirect();
     expect($invoice->refresh()->total)->toBe('0.37')->and($account->refresh()->balance)->toBe($balance);
 });
+
+it('applies rounded adjustments before tax at each supported precision', function ($currency, $rate, $subtotal, $tax, $total) {
+    $owner = Tenant::factory()->create(['timezone' => 'UTC']);
+    $table = RateTable::create(['name' => 'Precision', 'currency' => $currency, 'enabled' => true]);
+    $table->rates()->create(['prefix' => '44', 'rate_per_minute' => $rate]);
+    $account = BillingAccount::create(['tenant_id' => $owner->id, 'name' => 'Precision',
+        'currency' => $currency, 'rate_table_id' => $table->id, 'enabled' => true]);
+    $owner->update(['settings' => [InvoiceDrafts::ADJUSTMENTS => [$account->id => [
+        'actor' => (string) Str::uuid(), 'discount' => '12.50', 'surcharge' => '5.00']],
+        InvoiceDrafts::TAX_SETTING => [$account->id => '12.50']]]);
+    $data = ['account_id' => $account->id, 'period_from' => now()->toDateString(), 'period_to' => now()->toDateString()];
+    CallRecord::create(['uuid' => (string) Str::uuid(), 'tenant_id' => $owner->id, 'billing_account_id' => $account->id,
+        'direction' => 'outbound', 'caller_id_number' => '1001', 'destination_number' => '+441234',
+        'started_at' => now()->subMinute(), 'ended_at' => now(), 'billable_seconds' => 60, 'duration_seconds' => 60]);
+    expect(app(RatingEngine::class)->rateUnratedCalls($account))->toBe(1);
+    $service = app(InvoiceDrafts::class);
+    $draft = $service->create($owner->id, $data);
+    $issued = $service->issue($owner->id, $draft->id, now()->addWeek()->toDateString())->refresh();
+    expect($issued->subtotal)->toBe($subtotal)->and($issued->tax)->toBe($tax)->and($issued->total)->toBe($total);
+})->with([
+    ['JPY', '4.000000', '3', '0', '3'],
+    ['GBP', '0.360000', '0.33', '0.04', '0.37'],
+    ['KWD', '1.236000', '1.143', '0.143', '1.286'],
+    ['CLF', '1.000000', '0.9250', '0.1156', '1.0406'],
+]);

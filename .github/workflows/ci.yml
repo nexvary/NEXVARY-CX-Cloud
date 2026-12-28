@@ -185,6 +185,45 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/managed-web-lab/run.sh
 
+      - name: Verify isolated Update 17 migration and two independent restores
+        if: always() && github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.3'
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: cx18upgrade_test
+          DB_USERNAME: nexvary_cx
+          DB_PASSWORD: nexvary_test_pass
+          PG_BOX: ${{ job.services.postgres.id }}
+        run: |
+          git fetch --no-tags --depth=1 origin fb3d3f8a5fc38534b624f48ac56bcae9adb9a920
+          bash scripts/qa-rc1-upgrade.sh
+      - name: RC1 synthetic recording through authorized playback
+        if: always() && github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.3'
+        timeout-minutes: 10
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: nexvary_cx_test
+          DB_USERNAME: nexvary_cx
+          DB_PASSWORD: nexvary_test_pass
+          XDEBUG_MODE: "off"
+          CX_CAPTURE_DIR: ${{ runner.temp }}/capture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          mkdir "$RUNNER_TEMP/siproot" "$CX_CAPTURE_DIR"
+          docker run --rm -v "$RUNNER_TEMP/siproot:/out" debian:bookworm-slim sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends sip-tester
+            cp --parents /usr/bin/sipp /out
+            ldd /usr/bin/sipp | awk "/=> \\// {print \$3}" | while read -r lib; do
+              case "$lib" in */libc.so.*|*/libm.so.*|*/libpthread.so.*) continue;; esac
+              cp -L --parents "$lib" /out
+            done'
+          sh scripts/qa-recording-formats/launch.sh "$RUNNER_TEMP/siproot" "$CX_CAPTURE_DIR"
+          vendor/bin/pest tests/Feature/RecordingRetentionTest.php
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

@@ -72,11 +72,7 @@ final class RateCsv
             foreach (array_chunk($rows, 250) as $chunk) {
                 DB::table('rates')->insert($chunk);
             }
-            DB::table('tariff_archives')->insert([
-                'id' => (string) Str::uuid(), 'rate_table_id' => $current->id,
-                'actor_id' => $actor, 'currency' => $current->currency, 'imported_at' => now(),
-                'sha256' => hash('sha256', $data), 'source_csv' => $data,
-            ]);
+            $this->archive($current, $actor, $data);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.rates.import',
                 'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),
@@ -84,6 +80,15 @@ final class RateCsv
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         });
+    }
+
+    private function archive(RateTable $current, string $actor, string $data): void
+    {
+        DB::table('tariff_archives')->insert([
+            'id' => (string) Str::uuid(), 'rate_table_id' => $current->id,
+            'actor_id' => $actor, 'currency' => $current->currency, 'imported_at' => now(),
+            'sha256' => hash('sha256', $data), 'source_csv' => $data,
+        ]);
     }
 
     public function export(RateTable $table): string
@@ -169,6 +174,7 @@ final class RateCsv
             foreach (array_chunk($rows, 250) as $chunk) {
                 DB::table('billing_rate_versions')->insert($chunk);
             }
+            $this->archive($current, $actor, $data);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.windows.import',
                 'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),

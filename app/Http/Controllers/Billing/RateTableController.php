@@ -65,7 +65,7 @@ class RateTableController extends Controller
 
         return response($record->source_csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
-            'Content-Disposition' => 'attachment; filename="base-'.$archive.'.csv"',
+            'Content-Disposition' => 'attachment; filename="tariff-'.$archive.'.csv"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

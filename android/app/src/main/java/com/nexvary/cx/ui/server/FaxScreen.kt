@@ -162,15 +162,22 @@ fun FaxScreen(onBack: () -> Unit, viewModel: FaxViewModel = hiltViewModel()) {
     }
     LaunchedEffect(box, outgoing, page, filter, revision) {
         boxes = null; inbox = null; outbox = null
-        try {
-            val selected = box
-            when {
-                outgoing -> outbox = api.outbox(page, filter)
-                selected != null -> inbox = api.receipts(selected.id, page)
-                else -> boxes = api.boxes(page)
+        var loaded = false
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (loaded) return@repeatOnLifecycle
+            pollFaxStatus(15000L, onFailure = { notice = R.string.fax_error }, firstReadOnly = true) {
+                val selected = box
+                when {
+                    outgoing -> outbox = api.outbox(page, filter)
+                    selected != null -> inbox = api.receipts(selected.id, page)
+                    else -> boxes = api.boxes(page)
+                }
+                loaded = true
+                if (notice == R.string.fax_error) notice = 0
             }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { notice = R.string.fax_error }
+            // Permanent failures require a manual refresh or a new authenticated screen.
+            loaded = true
+        }
     }
 
     LaunchedEffect(lifecycle, box, outgoing, page, revision, document, busy) {

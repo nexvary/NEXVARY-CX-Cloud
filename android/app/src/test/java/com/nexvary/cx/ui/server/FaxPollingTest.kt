@@ -42,6 +42,15 @@ class FaxPollingTest {
         }
     }
 
+    @Test fun initialReadRecoversOnceWithoutStartingAnotherPoller() = runTest {
+        var attempts = 0
+        pollFaxStatus(15_000L, {}, firstReadOnly = true) {
+            if (++attempts == 1) throw IOException()
+        }
+        assertEquals(2, attempts)
+        assertEquals(15_000L, testScheduler.currentTime)
+    }
+
     @Test fun stopsOnNonTransportErrors() = runTest {
         var errors = 0
         pollFaxStatus(30_000L, { errors++ }) { error("invalid response") }
