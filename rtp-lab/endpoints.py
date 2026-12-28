@@ -59,7 +59,7 @@ class Endpoint:
             src=src.replace('CSeq: 1 INVITE','CSeq: 1 INVITE\n      Privacy: id\n      X-Nexvary-Privacy: id')
         Path('/tmp/'+names[index]+'.xml').write_text(src)
     def start(self):
-        args=[] if self.index else ['127.0.0.1:5080','-s','+201000000000' if mode=='outbound' else '1010','-d','6000']
+        args=[] if self.index else ['127.0.0.1:5080','-s','+201000000000' if mode=='outbound' else '1010','-d','6000','-cid_str',f'{mode}{codec}-%u-%p@%s']
         self.p=subprocess.Popen(['sipp',*args,'-sf','/tmp/'+names[self.index]+'.xml','-i','127.0.0.1','-p',str([5062,5090][self.index]),'-mi','127.0.0.1','-mp',str(self.port+200),'-m','1','-timeout','18','-trace_msg','-message_file',str(self.log),'-nostdin'],stdout=subprocess.DEVNULL)
     def remote(self):
         if not self.log.exists():return None
@@ -92,11 +92,17 @@ try:
     for e in ends:e.target=e.remote()
     start=time.monotonic()
     for i in range(240):
-        time.sleep(max(0,start+.02*i-time.monotonic()))
+        while time.monotonic()<start+.02*i:
+            for e in ends:e.receive()
+            time.sleep(.001)
         for e in ends:e.send(i)
         for e in ends:e.receive()
+    deadline=time.monotonic()+20
+    while any(e.p.poll() is None for e in ends) and time.monotonic()<deadline:
+        for e in ends:e.receive()
+        time.sleep(.002)
     for e in ends:
-        require(e.p.wait(timeout=15)==0,'SIPp failed')
+        require(e.p.poll()==0,'SIPp failed '+str(e.index))
         e.receive()
         require(e.valid>=210, f'RTP tone degraded {e.index} {e.valid}')
         lost=sum((b-a-1)%65536 for a,b in zip(e.seq,e.seq[1:]))
