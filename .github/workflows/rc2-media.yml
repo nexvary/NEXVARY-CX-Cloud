@@ -2,6 +2,7 @@ name: RC2 isolated media and queue probes
 on:
   push:
     branches: ['qa/cx18-rc2-isolated-media']
+    paths: ['scripts/qa-phase12/**','scripts/queue-lab/**','scripts/voicemail-lab/**']
 permissions:
   contents: read
 jobs:
