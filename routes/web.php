@@ -383,6 +383,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         Route::resource('accounts', BillingAccountController::class);
         Route::get('/accounts/{account}/statement', [BillingAccountController::class, 'statement'])
             ->whereUuid('account')->name('accounts.statement');
+        Route::post('/accounts/{account}/usage/{entry}/refund', [BillingAccountController::class, 'refund'])
+            ->whereUuid(['account', 'entry'])->middleware('throttle:20,1')->name('accounts.refund');
         Route::post('/accounts/{account}/adjustments/{entry}/reverse', [BillingAccountController::class, 'reverse'])
             ->whereUuid(['account', 'entry'])->middleware('throttle:20,1')->name('accounts.reverse');
         Route::post('/accounts/{account}/adjustments', [BillingAccountController::class, 'adjust'])

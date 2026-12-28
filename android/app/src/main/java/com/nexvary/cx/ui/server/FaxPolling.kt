@@ -13,6 +13,7 @@ internal suspend fun pollFaxStatus(
     firstReadOnly: Boolean = false,
     refresh: suspend () -> Unit
 ) {
+    require(interval in 1L..120_000L)
     var wait = if (firstReadOnly) 0L else interval
     while (currentCoroutineContext().isActive) {
         delay(wait)
@@ -25,7 +26,7 @@ internal suspend fun pollFaxStatus(
             throw e
         } catch (e: Exception) {
             onFailure()
-            if (e !is IOException && !(e is HttpException && e.code() in 500..599)) return
+            if (e !is IOException && !(e is HttpException && (e.code() == 408 || e.code() in 500..599))) return
         }
         wait = (if (wait == 0L) interval else wait * 2).coerceAtMost(120_000L)
     }

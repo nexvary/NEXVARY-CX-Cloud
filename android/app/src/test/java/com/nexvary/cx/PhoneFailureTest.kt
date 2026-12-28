@@ -91,4 +91,16 @@ class PhoneFailureTest {
         assertFalse(sipFailure(404, "untrusted", false).contains("untrusted"))
         assertFalse(sipFailure(900, id, false).contains("900"))
     }
+
+    @Test fun terminalResponsesAreLocalizedAndSanitized() {
+        for (code in listOf(400, 401, 403, 404, 408, 480, 484, 486, 487, 488, 500, 502, 503, 504, 600, 603)) {
+            val en = sipFailure(code, "sip:user@example.invalid", false)
+            val ar = sipFailure(code, id, true)
+            assertTrue(en.contains("(SIP $code)") && ar.contains(id))
+            assertFalse(en.contains("example.invalid") || en.startsWith("SIP call setup failed"))
+            assertTrue(ar.any { it in '\u0600'..'\u06ff' })
+        }
+        assertFalse(sipFailure(403, id, false).contains("No public retry"))
+        assertTrue(sipFailure(403, id, false, true).contains("No public retry"))
+    }
 }

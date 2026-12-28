@@ -408,3 +408,33 @@ it('replays the isolated SIPp failover receipt into one mobile charge for the an
         ->and($mobile['charges'][0]['amount'])->toBe('0.600000')
         ->and($mobile['charges'][0]['billable_seconds'])->toBe(60);
 });
+
+it('credits billed airtime in parts once without rewriting invoices or original debits', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $account = usageAccount($this->tenant, 'Refund', 'EUR', '0.60');
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    $call = usageCall($account, $line, 60);
+    $this->engine->settleReservation($this->tenant->id, $account->id, $call->uuid);
+    $this->actingAs($this->admin)->post(route('billing.invoices.draft'), ['account_id' => $account->id,
+        'period_from' => '2026-12-04', 'period_to' => '2026-12-04'])->assertRedirect();
+    $invoice = app(App\Services\Billing\InvoiceDrafts::class)->issue($this->tenant->id, Invoice::sole()->id, '2026-12-10');
+    $debit = $account->ledgerEntries()->where('kind', 'call_debit')->sole();
+    $url = route('billing.accounts.refund', [$account, $debit->id]);
+    $post = fn ($id, $amount) => $this->post($url, ['operation_id' => $id, 'amount' => $amount, 'reason' => 'Test usage credit']);
+    $id = (string) Str::uuid();
+    $post($id, '0.20')->assertSessionHasNoErrors()->assertRedirect();
+    $post($id, '0.200000')->assertSessionHasNoErrors()->assertRedirect();
+    expect($account->refresh()->balance)->toBe('99.600000');
+    $post($id, '0.21')->assertSessionHasErrors('amount');
+    $post((string) Str::uuid(), '0.400001')->assertSessionHasErrors('amount');
+    $post((string) Str::uuid(), '0.40')->assertSessionHasNoErrors();
+    $post((string) Str::uuid(), '0.000001')->assertSessionHasErrors('amount');
+    $this->engine->settleReservation($this->tenant->id, $account->id, $call->uuid);
+    expect($account->refresh()->balance)->toBe('100.000000')
+        ->and($account->ledgerEntries()->where('refund_of', $debit->id)->count())->toBe(2)
+        ->and($debit->refresh()->amount)->toBe('-0.600000')
+        ->and(bccomp($invoice->refresh()->total, '0.60', 6))->toBe(0)
+        ->and(app(App\Services\Billing\BillingLedger::class)->reconcile($account)['status'])->toBe('balanced');
+    $this->actingAs(User::factory()->create(['tenant_id' => $this->other->id])->assignRole('admin'));
+    $post((string) Str::uuid(), '0.1')->assertNotFound();
+});

@@ -51,6 +51,19 @@ class FaxPollingTest {
         assertEquals(15_000L, testScheduler.currentTime)
     }
 
+    @Test fun readTimeoutRecoversButAnExpiredSessionEndsPolling() = runTest {
+        var attempts = 0
+        pollFaxStatus(15_000L, {}) {
+            when (++attempts) {
+                1 -> throw HttpException(Response.error<Unit>(408, "".toResponseBody()))
+                3 -> throw HttpException(Response.error<Unit>(401, "".toResponseBody()))
+                4 -> error("unexpected retry")
+            }
+        }
+        assertEquals(3, attempts)
+        assertEquals(60_000L, testScheduler.currentTime)
+    }
+
     @Test fun stopsOnNonTransportErrors() = runTest {
         var errors = 0
         pollFaxStatus(30_000L, { errors++ }) { error("invalid response") }

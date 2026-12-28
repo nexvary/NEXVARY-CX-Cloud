@@ -2,7 +2,7 @@ name: NEXVARY CX Cloud — CI
 
 on:
   push:
-    branches: [main, master, develop, "feature/**", "integration/cx-update-18-rc1"]
+    branches: [main, master, develop, "feature/**", "integration/cx-update-18-rc1", "integration/cx-update-18-rc2"]
   pull_request:
     branches: [main, master, develop, feature/stage-1-foundation, docs/engineering-charter, fix/tel-002-extension-enable-guard, feature/fusionpbx-status]
   workflow_dispatch:
@@ -158,7 +158,7 @@ jobs:
           FREESWITCH_CONF_DIR: ${{ runner.temp }}/nexvary-freeswitch-config
 
       - name: RC1 isolated arithmetic, register and settlement replay
-        if: github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.5'
+        if: (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2') && matrix.php == '8.5'
         timeout-minutes: 45
         env:
           XDEBUG_MODE: "off"
@@ -181,12 +181,12 @@ jobs:
           cp docs/engineering/update18/SettlementLoad.php tests/Feature/RC1SettlementLoadTest.php
           vendor/bin/pest tests/Feature/RC1SettlementLoadTest.php
       - name: Exercise managed FusionPBX gateway, inbound and outbound fixtures
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/pbx-core-production-12' || github.ref == 'refs/heads/integration/cx-update-18-rc1') && matrix.php == '8.3'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/pbx-core-production-12' || (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2')) && matrix.php == '8.3'
         timeout-minutes: 12
         run: bash scripts/managed-web-lab/run.sh
 
       - name: Verify isolated Update 17 migration and two independent restores
-        if: always() && github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.3'
+        if: always() && (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2') && matrix.php == '8.3'
         env:
           APP_ENV: testing
           DB_CONNECTION: pgsql
@@ -197,9 +197,10 @@ jobs:
           PG_BOX: ${{ job.services.postgres.id }}
         run: |
           git fetch --no-tags --depth=1 origin fb3d3f8a5fc38534b624f48ac56bcae9adb9a920
+          git fetch --no-tags --depth=1 origin fb0cc3dcf40239de88f5552aba06482396f53694
           bash scripts/qa-rc1-upgrade.sh
       - name: RC1 synthetic recording through authorized playback
-        if: always() && github.ref == 'refs/heads/integration/cx-update-18-rc1' && matrix.php == '8.3'
+        if: always() && (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2') && matrix.php == '8.3'
         timeout-minutes: 10
         env:
           DB_CONNECTION: pgsql

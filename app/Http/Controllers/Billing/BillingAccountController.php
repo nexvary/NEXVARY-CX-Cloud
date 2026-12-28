@@ -73,7 +73,7 @@ class BillingAccountController extends Controller
                 'assigned_extensions' => $current->extensions()->where('tenant_id', $current->tenant_id)
                     ->orderBy('number')->get(['id', 'number']),
                 'ledger' => $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->orderByDesc('sequence')
-                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason', 'reverses_id']),
+                    ->limit(20)->get(['id', 'kind', 'currency', 'amount', 'balance_after', 'created_at', 'reason', 'reverses_id', 'refund_of']),
                 'charges' => $current->charges()->latest('rated_at')->orderByDesc('id')->limit(20)
                     ->select(['id', 'rated_at', 'currency', 'amount', 'billable_seconds'])
                     ->addSelect([
@@ -120,6 +120,23 @@ class BillingAccountController extends Controller
             'accounts' => BillingAccount::forTenant($account->tenant_id)->orderBy('name')->orderBy('id')->get(['id', 'name', 'currency']),
             'statement' => $statements->read($account, $period, $zone, $page, $options['snapshot'] ?? null),
         ]);
+    }
+
+    public function refund(Request $request, BillingAccount $account, string $entry, BillingLedger $ledger): RedirectResponse
+    {
+        $this->authorizeAccount($request, $account);
+        $data = $request->validate([
+            'operation_id' => ['required', 'uuid'],
+            'amount' => ['required', 'string', 'regex:/^[0-9]{1,9}(?:\\.[0-9]{1,6})?$/D'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+        try {
+            $ledger->refundUsage($account, $entry, $data['operation_id'], $request->user()->id, $data['amount'], $data['reason']);
+        } catch (DomainException $error) {
+            throw ValidationException::withMessages(['amount' => $error->getMessage()]);
+        }
+
+        return redirect()->route('billing.accounts.show', $account);
     }
 
     public function reverse(Request $request, BillingAccount $account, string $entry, BillingLedger $ledger): RedirectResponse

@@ -40,6 +40,8 @@ internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean, privateC
     val message = if (privateCall && code in listOf(403, 433, 603))
         text("رُفض الاتصال مع طلب الإخفاء. لم تُعد المحاولة برقم ظاهر.", "Call with privacy rejected. No public retry.")
     else when (code) {
+        400 -> text("طلب الاتصال غير صالح.", "Invalid SIP call request.")
+        401, 407 -> text("تعذرت مصادقة الاتصال. راجع تسجيل الخط.", "Call authentication failed. Check line registration.")
         404 -> text("تعذّر العثور على الوجهة أثناء إنشاء مكالمة SIP. راجع مسار الاتصال.", "SIP destination not found during call setup. Check the call route.")
         403 -> text("رُفض إنشاء مكالمة SIP.", "SIP call setup was refused.")
         408 -> text("انتهت مهلة إعداد المكالمة. تحقّق من الشبكة قبل المحاولة مجددًا.", "Call setup timed out. Check connectivity before retrying.")

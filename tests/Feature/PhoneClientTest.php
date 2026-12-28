@@ -425,6 +425,12 @@ it('binds privacy to the approved gateway, route and authenticated line without 
         'lines' => [$this->a->id], 'routes' => [$route->id]];
     $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
         'outbound_identity_v1' => [$trunk->id => $policy]]]);
+    foreach (['lines' => $this->a->id, 'routes' => $route->id] as $field => $id) {
+        $invalid = [$field => ['disabled' => $id]] + $policy;
+        $this->tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 60],
+            'outbound_identity_v1' => [$trunk->id => $invalid]]]);
+        $preview(true)->assertForbidden()->assertHeader('X-Preview-Error', 'privacy_denied');
+    }
     foreach (['signalwire', 'generic'] as $provider) {
         $trunk->update(['provider' => $provider]);
         $unsupported = $policy;

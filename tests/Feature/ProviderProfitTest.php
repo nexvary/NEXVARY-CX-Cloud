@@ -270,3 +270,34 @@ it('retains zero revenue losses and truncates ratios', function (string $sell, s
     ['0.000000', '0.020000', '-0.020000', null],
     ['0.002470', '0.001000', '0.001470', '59.5141'],
 ]);
+
+it('prices the same minute on two gateways at the UTC revision boundary without changing retail', function () {
+    $a = profitGateway($this->tenant);
+    $b = profitGateway($this->tenant);
+    $one = profitCall($this->account, $this->line, $a, 60);
+    $two = profitCall($this->account, $this->line, $b, 60);
+    $state = financialState();
+    profitFiles($this, ["$one,60,GBP,0.30", "$two,60,GBP,0.90"], []);
+    $header = 'gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds,rounding_policy,from_utc,until_utc';
+    $rates = [
+        "$a,442,GBP,0.30,0,1,1,elapsed,2026-12-03,2026-12-04",
+        "$a,442,GBP,0.70,0,1,1,elapsed,2026-12-01,2026-12-03",
+        "$a,44,GBP,0.80,0,1,1,elapsed,2026-12-01,2027-01-01",
+        "$b,44,GBP,0.90,0,1,1,elapsed,2026-12-01,2027-01-01",
+    ];
+    file_put_contents($this->rates, "$header\n".implode("\n", $rates)."\n");
+    $this->artisan($this->command, $this->params + ['--publish' => true])
+        ->expectsOutput('account GBP wholesale=1.200000 retail=2.400000 gross=1.200000 margin_percent=50.0000')
+        ->assertSuccessful();
+    expect(financialState())->toBe($state);
+    $contract = new \App\Services\Billing\SupplierTariffs($this->rates, 'GBP');
+    expect($contract->expected($a, '+44222', 60, '2026-12-02'))->toBe('0.700000')
+        ->and($contract->expected($a, '+44222', 60, '2026-12-04'))->toBe('0.800000')
+        ->and($contract->expected($b, '+44222', 60, '2027-01-01'))->toBeNull()
+        ->and($contract->expected((string) Str::uuid(), '+44222', 60, '2026-12-03'))->toBeNull();
+    foreach (['2026-12-02', '2026-02-30'] as $start) {
+        file_put_contents($this->rates, "$header\n".$rates[0]."\n$a,442,GBP,1,0,1,1,elapsed,$start,2026-12-05\n");
+        expect(fn () => new \App\Services\Billing\SupplierTariffs($this->rates, 'GBP'))
+            ->toThrow(InvalidArgumentException::class);
+    }
+});

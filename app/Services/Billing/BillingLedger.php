@@ -44,7 +44,7 @@ class BillingLedger
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             $existing = $current->ledgerEntries()->where('tenant_id', $current->tenant_id)->where('operation_id', $operation)->first();
             if ($existing) {
-                if ($existing->kind !== 'adjustment' || $existing->amount !== $delta || $existing->reason !== $reason || $existing->recorded_by !== $actor) {
+                if ($existing->refund_of !== null || $existing->kind !== 'adjustment' || $existing->amount !== $delta || $existing->reason !== $reason || $existing->recorded_by !== $actor) {
                     throw new DomainException(__('billing_accounts.adjustment_conflict'));
                 }
 
@@ -57,13 +57,47 @@ class BillingLedger
         });
     }
 
+    /** Airtime credit only. Never modify the original invoice, receipts or CDR. */
+    public function refundUsage(BillingAccount $account, string $entry, string $operation, string $actor,
+        string $amount, string $reason): void
+    {
+        if (!preg_match('/^[0-9]{1,9}(?:\\.[0-9]{1,6})?$/D', $amount) || bccomp($amount, '0', 6) <= 0
+            || trim($reason) === '') {
+            throw new DomainException(__('billing_accounts.usage_refund_conflict'));
+        }
+        DB::transaction(function () use ($account, $entry, $operation, $actor, $amount, $reason): void {
+            $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
+            $entries = $current->ledgerEntries()->where('tenant_id', $current->tenant_id);
+            $debit = (clone $entries)->where('kind', 'call_debit')->where('currency', $current->currency)
+                ->where('amount', '<', 0)->findOrFail($entry);
+            $prior = (clone $entries)->where('operation_id', $operation)->first();
+            if ($prior) {
+                if ($prior->refund_of === $debit->id && $prior->recorded_by === $actor
+                    && $prior->reason === $reason && bccomp($amount, $prior->amount, 6) === 0) {
+                    return;
+                }
+                throw new DomainException(__('billing_accounts.usage_refund_conflict'));
+            }
+            if ($this->reconcile($current)['status'] !== 'balanced') {
+                throw new DomainException(__('billing_accounts.ledger_mismatch'));
+            }
+            $used = (clone $entries)->where('refund_of', $debit->id)->sum('amount');
+            if (bccomp(bcadd((string) $used, $amount, 6), bcsub('0', $debit->amount, 6), 6) > 0) {
+                throw new DomainException(__('billing_accounts.usage_refund_conflict'));
+            }
+            $this->post($current, 'adjustment', bcadd($amount, '0', 6), [
+                'refund_of' => $debit->id, 'recorded_by' => $actor, 'operation_id' => $operation, 'reason' => $reason,
+            ]);
+        });
+    }
+
     public function reverseAdjustment(BillingAccount $account, string $entry, string $operation, string $actor, string $reason): void
     {
         DB::transaction(function () use ($account, $entry, $operation, $actor, $reason): void {
             $current = BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             $entries = $current->ledgerEntries()->where('tenant_id', $current->tenant_id);
             $original = (clone $entries)->where('kind', 'adjustment')->where('currency', $current->currency)
-                ->whereNotNull('operation_id')->findOrFail($entry);
+                ->whereNull('refund_of')->whereNotNull('operation_id')->findOrFail($entry);
             $existing = (clone $entries)->where('operation_id', $operation)->first();
             if ($existing && $existing->kind === 'reversal' && $existing->reverses_id === $original->id
                 && $existing->recorded_by === $actor && $existing->reason === $reason) {
@@ -88,10 +122,12 @@ class BillingLedger
         // Admission and rating still use the indexed tail under the account lock.
         $entries = DB::table('billing_ledger_entries as e')
             ->leftJoin('billing_ledger_entries as original', 'original.id', '=', 'e.reverses_id')
+            ->leftJoin('billing_ledger_entries as debit', 'debit.id', '=', 'e.refund_of')
             ->leftJoin('call_charges as charge', 'charge.id', '=', 'e.call_charge_id')
             ->leftJoin('call_records as c', 'c.id', '=', 'charge.call_record_id')
             ->where('e.billing_account_id', $account->id)->orderBy('e.sequence')
-            ->select(['e.*', 'original.kind as original_kind', 'original.sequence as original_sequence',
+            ->select(['e.*', 'debit.amount as debit_amount', 'debit.sequence as debit_sequence',
+                'debit.kind as debit_kind', 'debit.billing_account_id as debit_account', 'original.refund_of as original_refund', 'original.kind as original_kind', 'original.sequence as original_sequence',
                 'original.operation_id as original_operation', 'original.amount as original_amount',
                 'original.billing_account_id as original_account', 'original.tenant_id as original_tenant',
                 'original.currency as original_currency', 'charge.amount as charged', 'charge.currency as charge_currency',
@@ -101,11 +137,18 @@ class BillingLedger
         $sequence = 0;
         $opening = null;
         $valid = true;
+        $refundTotals = [];
         foreach ($entries->cursor() as $entry) {
             $sequence++;
             if ($entry->tenant_id !== $account->tenant_id || $entry->currency !== $account->currency) {
                 $valid = false;
                 continue;
+            }
+            if ($entry->refund_of !== null) {
+                $credited = bcadd($refundTotals[$entry->refund_of] ?? '0', $entry->amount, 6);
+                $refundTotals[$entry->refund_of] = $credited;
+                $valid = $valid && $entry->debit_account === $account->id && $entry->debit_kind === 'call_debit'
+                    && $entry->debit_sequence < $sequence && bccomp(bcadd($credited, $entry->debit_amount, 6), '0', 6) <= 0;
             }
             $total = bcadd($total, $entry->amount, 6);
             if ($sequence === 1 && $entry->kind === 'opening') {
@@ -120,7 +163,7 @@ class BillingLedger
                     'opening' => true,
                     'adjustment' => $entry->operation_id !== null && bccomp($entry->amount, '0', 6) !== 0,
                     // The unique reverses_id constraint also prevents a second reversal.
-                    'reversal' => $entry->original_kind === 'adjustment' && $entry->original_operation !== null
+                    'reversal' => $entry->original_refund === null && $entry->original_kind === 'adjustment' && $entry->original_operation !== null
                         && $entry->operation_id !== null && $entry->original_sequence < $sequence
                         && $entry->original_account === $account->id && $entry->original_tenant === $account->tenant_id
                         && $entry->original_currency === $account->currency
