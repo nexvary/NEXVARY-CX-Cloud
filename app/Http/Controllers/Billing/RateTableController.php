@@ -49,7 +49,24 @@ class RateTableController extends Controller
         $rate->load('rates');
 
         return Inertia::render('Billing/Rates/Show', [
+            'archives' => $request->user()->isPlatformAdministrator()
+                ? DB::table('tariff_archives')->where('rate_table_id', $rate->id)->latest('imported_at')
+                    ->get(['id', 'imported_at', 'first_enabled_at', 'sha256', 'actor_id']) : [],
             'table' => $rate, 'can_manage' => $request->user()->isPlatformAdministrator(),
+        ]);
+    }
+
+    public function archive(Request $request, string $archive): \Illuminate\Http\Response
+    {
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
+        $record = DB::table('tariff_archives')->where('id', $archive)->first();
+        abort_unless($record, 404);
+        abort_unless(hash_equals($record->sha256, hash('sha256', $record->source_csv)), 409);
+
+        return response($record->source_csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
+            'Content-Disposition' => 'attachment; filename="base-'.$archive.'.csv"',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -99,6 +116,10 @@ class RateTableController extends Controller
             $locked = RateTable::lockForUpdate()->findOrFail($rate->id);
             if ($locked->currency !== $data['currency']) {
                 $this->guardSchedule($locked);
+            }
+            if (!$locked->enabled && ($data['enabled'] ?? false)) {
+                DB::table('tariff_archives')->where('rate_table_id', $locked->id)
+                    ->whereNull('first_enabled_at')->update(['first_enabled_at' => now()]);
             }
             $locked->update($data);
         });

@@ -1,7 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
-import InvoicePrint from './InvoicePrint';
+import InvoicePrint, { Breakdown, type Adjustment } from './InvoicePrint';
 import type { Invoice } from './Invoices';
 
 interface Details extends Invoice {
@@ -9,7 +9,7 @@ interface Details extends Invoice {
   due_date: string | null;
   subtotal: string;
   tax: string;
-  line_items: { tax_percent?: string; kind: string; count: number; amount: string }[] | null;
+  line_items: { adjustments?: Adjustment; tax_percent?: string; kind: string; count: number; amount: string }[] | null;
 }
 
 interface Receipt {
@@ -105,10 +105,14 @@ export default function InvoiceDetails({ invoice, receipts }: { invoice: Details
           {items.map((item, index) => (
             <li key={index} className="flex flex-wrap justify-between gap-3">
               <span>{t('billing_accounts.invoice_items', { count: item.count })}</span>
-              <bdi dir="ltr">{item.amount} {invoice.currency}</bdi>
+              <bdi dir="ltr">{item.adjustments?.gross ?? item.amount} {invoice.currency}</bdi>
             </li>
           ))}
         </ul>
+        {items[0]?.adjustments && <>
+          <Breakdown terms={items[0].adjustments} ar={i18n.language.startsWith('ar')} currency={invoice.currency} />
+          <p>{i18n.language.startsWith('ar') ? 'المجموع الفرعي' : 'Subtotal'} <bdi dir="ltr">{invoice.subtotal} {invoice.currency}</bdi></p>
+        </>}
         <p className="flex justify-between gap-3">
           <span>{i18n.language.startsWith('ar') ? 'الضريبة' : 'Tax'} {items[0]?.tax_percent && <bdi dir="ltr">{items[0].tax_percent}%</bdi>}</span>
           <bdi dir="ltr">{invoice.tax} {invoice.currency}</bdi>

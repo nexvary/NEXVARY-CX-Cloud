@@ -3,7 +3,16 @@ import type { Invoice } from './Invoices';
 import './invoice-print.css';
 
 type Sheet = Invoice & { due_date?: string | null; subtotal: string; tax: string };
-type Entry = { amount: string; count: number; tax_percent?: string };
+export type Adjustment = { gross: string; discount: string; surcharge: string; discount_amount: string; surcharge_amount: string };
+
+export function Breakdown({ terms, ar, currency }: { terms: Adjustment; ar: boolean; currency: string }) {
+  return <>
+    <p>{ar ? 'الخصم' : 'Discount'} <bdi dir="ltr">{terms.discount}% · −{terms.discount_amount} {currency}</bdi></p>
+    <p>{ar ? 'الرسم الإضافي' : 'Surcharge'} <bdi dir="ltr">{terms.surcharge}% · +{terms.surcharge_amount} {currency}</bdi></p>
+  </>;
+}
+
+type Entry = { adjustments?: Adjustment; amount: string; count: number; tax_percent?: string };
 
 export default function InvoicePrint({ invoice, items, ar, status }: {
   invoice: Sheet; items: Entry[]; ar: boolean; status: string;
@@ -34,11 +43,12 @@ export default function InvoicePrint({ invoice, items, ar, status }: {
               {items.map((item, index) => <tr key={index}>
                 <td>{ar ? 'رسوم المكالمات' : 'Call charges'}</td>
                 <td>{item.count}</td>
-                <td>{amount(item.amount)}</td>
+                <td>{amount(item.adjustments?.gross ?? item.amount)}</td>
               </tr>)}
             </tbody>
           </table>
           <section>
+            {items[0]?.adjustments && <Breakdown terms={items[0].adjustments} ar={ar} currency={invoice.currency} />}
             <p>{ar ? 'المجموع الفرعي' : 'Subtotal'} {amount(invoice.subtotal)}</p>
             <p><span>{ar ? 'الضريبة' : 'Tax'} {items[0]?.tax_percent && <bdi dir="ltr">{items[0].tax_percent}%</bdi>}</span> {amount(invoice.tax)}</p>
             <p>{ar ? 'الإجمالي' : 'Total'} {amount(invoice.total)}</p>

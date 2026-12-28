@@ -72,6 +72,11 @@ final class RateCsv
             foreach (array_chunk($rows, 250) as $chunk) {
                 DB::table('rates')->insert($chunk);
             }
+            DB::table('tariff_archives')->insert([
+                'id' => (string) Str::uuid(), 'rate_table_id' => $current->id,
+                'actor_id' => $actor, 'currency' => $current->currency, 'imported_at' => now(),
+                'sha256' => hash('sha256', $data), 'source_csv' => $data,
+            ]);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.rates.import',
                 'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),
