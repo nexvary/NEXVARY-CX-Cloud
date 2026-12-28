@@ -94,7 +94,7 @@ final class ProviderReconciliation
                 } else {
                     [$seconds, $cost, $expected] = $rows[$uuid];
                     unset($rows[$uuid]);
-                    $expectedCost = $tariffs?->expected($call->trunk_id, $call->destination_number, $call->billable_seconds);
+                    $expectedCost = $tariffs?->expected($call->trunk_id, $call->destination_number, $call->billable_seconds, $day->format('Y-m-d'));
                     if ($tariffs && $expectedCost === null) {
                         $unpriced++;
                         $reason = 'unpriced';
