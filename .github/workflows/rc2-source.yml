@@ -11,12 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 80ed81907f378c16c91c0bfccc281ffe7f3fae33
+          ref: 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
           persist-credentials: false
       - name: Verify checkout and exported files
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 80ed81907f378c16c91c0bfccc281ffe7f3fae33
+          test "$(git rev-parse HEAD)" = 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
           git ls-files | grep -E '(^|/)AGENTS.md$' || true
           mkdir "$RUNNER_TEMP/exports"
           prefix="$RUNNER_TEMP/exports/NEXVARY-CX-Cloud-Update18-RC2"
