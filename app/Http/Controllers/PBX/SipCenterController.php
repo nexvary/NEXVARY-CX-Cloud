@@ -163,13 +163,13 @@ final class SipCenterController
                 if (isset($decision['error'])) return $deny($decision['error']);
 
                 $review = $rating->retailReview($line, $number,
-                    ($policy['reserve_spending'] ?? false) ? (int) ($policy['maximum_seconds'] ?? 0) : null);
+                    ($policy['reserve_spending'] ?? false) ? (int) ($policy['maximum_seconds'] ?? 0) : null, $gateway->id);
                 if (isset($review['error'])) return $deny($review['error']);
                 $estimate = $review['estimate'] ?? null;
                 if (($policy['reserve_spending'] ?? false) && $estimate === null) return $deny('tariff_unavailable');
 
                 return response()->json(['number' => $number, 'gateway' => $gateway->name,
-                    'route' => $route === $draft ? null : $route->name, 'estimate' => $estimate]);
+                    'route' => $route === $draft ? null : $route->name, 'estimate' => $estimate] + array_intersect_key($review ?? [], ['affordableSeconds' => true]));
             }
         }
 

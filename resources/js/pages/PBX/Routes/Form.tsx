@@ -102,7 +102,7 @@ const RouteForm: React.FC<Props> = ({ type, route, trunks, readonly, canScope, s
     };
     try {
       const {data:r} = await axios.post('/pbx/sip-center/test-number',trial);
-      setReport({key,message:[r.number,...(r.error?[reasons[r.error]??r.error]:[r.route||data.name||tr('المسودة','Draft'),r.gateway,r.estimate ?? tr('التقدير غير متاح','Estimate unavailable')])].filter(Boolean).join(' · ')});
+      setReport({key,message:[r.number,...(r.error?[reasons[r.error]??r.error]:[r.route||data.name||tr('المسودة','Draft'),r.gateway,r.estimate ?? tr('التقدير غير متاح','Estimate unavailable'),r.affordableSeconds && r.affordableSeconds + tr(' ثانية متاحة',' s available')])].filter(Boolean).join(' · ')});
     } catch {
       setReport({key,message:tr('تعذرت المعاينة. راجع الرقم الدولي والامتداد والبوابة والصلاحية.','Preview failed. Check E.164, extension, gateway and permissions.')});
     }

@@ -393,6 +393,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('account')->name('accounts.extensions');
         Route::get('/tariff-archives/{archive}', [RateTableController::class, 'archive'])
             ->whereUuid('archive')->middleware('throttle:20,1')->name('rates.archive');
+        Route::post('/tariff-archives/{archive}/restore', [RateTableController::class, 'restore'])
+            ->whereUuid('archive')->middleware('throttle:5,1')->name('rates.restore');
         Route::resource('rates', RateTableController::class);
         Route::post('/rates/{rate}/csv', [RateTableController::class, 'import'])
             ->whereUuid('rate')->middleware('throttle:10,1')->name('rates.import');
@@ -406,6 +408,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
             ->whereUuid('invoice')->middleware('throttle:15,1')->name('invoices.csv');
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices');
         Route::post('/invoices', [InvoiceController::class, 'draft'])->name('invoices.draft');
+        Route::post('/invoices/{invoice}/credits/{refund}', [InvoiceController::class, 'credit'])
+            ->whereUuid(['invoice', 'refund'])->middleware('throttle:20,1')->name('invoices.credit');
         Route::post('/invoices/{invoice}/receipts', [InvoiceController::class, 'receipt'])
             ->whereUuid('invoice')->middleware('throttle:20,1')->name('invoices.receipt');
         Route::post('/invoices/{invoice}/issue', [InvoiceController::class, 'issue'])

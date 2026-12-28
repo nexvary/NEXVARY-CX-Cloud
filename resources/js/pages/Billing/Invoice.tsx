@@ -19,8 +19,28 @@ interface Receipt {
   refund_of: string | null;
 }
 
-export default function InvoiceDetails({ invoice, receipts }: { invoice: Details; receipts: Receipt[] }) {
+interface CreditNote {
+  id: string;
+  refund_entry_id: string;
+  subtotal: string;
+  tax: string;
+  total: string;
+  created_at: string;
+}
+
+interface Refund {
+  id: string;
+  sequence: number;
+  amount: string;
+  reason: string;
+}
+
+export default function InvoiceDetails({ invoice, receipts, notes = [], pending = [] }: {
+  invoice: Details; receipts: Receipt[]; notes?: CreditNote[]; pending?: Refund[];
+}) {
   const { t, i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  const credit = useForm({});
   const issue = useForm({ due_date: '' });
   const entry = useForm({ reference: '', currency: invoice.currency, amount: '', refund_of: '' });
   const items = Array.isArray(invoice.line_items) ? invoice.line_items.filter(item => item?.kind === 'call_debits') : [];
@@ -68,6 +88,31 @@ export default function InvoiceDetails({ invoice, receipts }: { invoice: Details
         {invoice.outstanding != null && (
           <section className="space-y-3">
             <p>{t('billing_accounts.receipt_open')} <bdi dir="ltr">{invoice.outstanding} {invoice.currency}</bdi></p>
+            {notes.map(note => (
+              <article key={note.id} className="space-y-1 rounded border p-3">
+                <strong>{ar ? 'إشعار دائن' : 'Credit note'} <bdi dir="ltr">CN-{note.id}</bdi></strong>
+                <p><bdi>{note.created_at}</bdi> · <bdi>{invoice.invoice_number}</bdi></p>
+                <p>{ar ? 'قيد الاسترداد' : 'Usage refund'} <bdi>{note.refund_entry_id}</bdi></p>
+                <p>{ar ? 'صافي التصحيح' : 'Net credit'} <bdi>{note.subtotal}</bdi> · {ar ? 'الضريبة' : 'Tax'} <bdi>{note.tax}</bdi></p>
+                <p>{ar ? 'إجمالي التخفيض' : 'Total reduction'} <bdi>{note.total} {invoice.currency}</bdi></p>
+              </article>
+            ))}
+            {pending.length > 0 && <details>
+              <summary>{ar ? 'استردادات تنتظر اعتماد التصحيح' : 'Refunds eligible for invoice correction'}</summary>
+              <p>{ar ? 'يخفض الاعتماد المبلغ المستحق بما يشمل حصة الضريبة دون إضافة رصيد آخر.' :
+                'Approval reduces the outstanding amount including allocated tax. It does not add more airtime.'}</p>
+              {pending.map(row => (
+                <form key={row.id} onSubmit={event => {
+                  event.preventDefault();
+                  credit.post('/billing/invoices/' + invoice.id + '/credits/' + row.id);
+                }}>
+                  <bdi>#{row.sequence} · {row.amount} {invoice.currency}</bdi> <span dir="auto">{row.reason}</span>
+                  <button type="submit" disabled={credit.processing} className="nx-btn-secondary">
+                    {ar ? 'اعتماد إشعار دائن' : 'Approve credit note'}
+                  </button>
+                </form>
+              ))}
+            </details>}
             <ul>{receipts.map(row => <li key={row.id}>
               <bdi dir="ltr">{row.reference} · {row.amount} {invoice.currency}</bdi>
               {row.refund_of && <> {t('billing_accounts.receipt_refund')} <bdi>{receipts.find(r => r.id === row.refund_of)?.reference}</bdi></>}

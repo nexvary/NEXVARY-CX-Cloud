@@ -18,8 +18,8 @@ local destination = session:getVariable("nexvary_outbound_destination") or ""
 local target = session:getVariable("nexvary_outbound_target") or ""
 local realm = session:getVariable("sip_auth_realm") or ""
 local extension = session:getVariable("sip_auth_username") or ""
-local gateway = target:match("^sofia/gateway/nexvary%-([a-f0-9%-]+)/")
-if not gateway or not destination:match("^%+?%d+$") or #destination > 30 or #realm > 253 or #extension > 20 then
+local gateway, dialed = target:match("^sofia/gateway/nexvary%-([a-f0-9%-]+)/(%+?%d+)$")
+if not gateway or dialed ~= destination or not destination:match("^%+?%d+$") or #destination > 30 or #realm > 253 or #extension > 20 then
     reject(false)
     return
 end
@@ -28,6 +28,7 @@ local route = session:getVariable("nexvary_route_id") or ""
 local function header(name)
     return (session:getVariable(name) or ""):lower()
 end
+local trace = header("sip_h_X-Nexvary-Review")
 local marker = header("sip_h_X-Nexvary-Privacy")
 local requested = header("sip_h_Privacy")
 local parsed = header("sip_privacy")
@@ -83,7 +84,7 @@ if session:ready() then
         -- Never copy caller-provided identity headers or the private review marker.
         session:setVariable("sip_copy_custom_headers", "false")
         for _, name in ipairs({"P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID",
-            "Privacy", "X-Nexvary-Privacy", "X-Nexvary-Route"}) do
+            "Privacy", "X-Nexvary-Privacy", "X-Nexvary-Route", "X-Nexvary-Review"}) do
             session:execute("unset", "sip_h_" .. name)
         end
         session:setVariable("effective_caller_id_number", cid)
@@ -98,7 +99,6 @@ if session:ready() then
     if privacy then
         local cause = session:getVariable("last_bridge_hangup_cause") or "CALL_REJECTED"
         local code = header("last_bridge_proto_specific_hangup_cause"):match("^sip:(%d%d%d)$")
-        local trace = header("sip_h_X-Nexvary-Review")
         if #trace == 32 and trace:match("^%x+$") and cause:match("^[A-Z_]+$") then
             freeswitch.consoleLog("NOTICE", "private_review=" .. trace .. " sip=" .. (code or "unknown") .. " cause=" .. cause .. "\n")
         end

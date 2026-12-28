@@ -41,6 +41,26 @@ class VoicemailMailbox
         return $path;
     }
 
+    public function delivery(Tenant $tenant, Extension $box, string $id): string|\SplTempFileObject
+    {
+        $path = $this->audioPath($tenant, $box, $id);
+        $limit = $this->durationLimit();
+
+        return $limit === null ? $path : VoicemailAudio::bounded($path, $limit);
+    }
+
+    private function durationLimit(): ?int
+    {
+        $raw = config('nexvary.freeswitch.voicemail_max_seconds');
+        if ($raw === null) {
+            return null;
+        }
+        $seconds = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 3600]]);
+        abort_if(is_bool($raw) || $seconds === false, 503, __('voicemail.unavailable'));
+
+        return $seconds;
+    }
+
     private function mutate(Tenant $tenant, Extension $box, string $id, ?string $revision, callable $change): void
     {
         abort_unless(Str::isUuid($id), 404);
@@ -259,7 +279,7 @@ XML;
             'path' => (string) $item->path,
             'created_at' => CarbonImmutable::createFromTimestampUTC($created)->toIso8601String(),
             'read' => $read > 0,
-            'duration_seconds' => $duration,
+            'duration_seconds' => min($duration, $this->durationLimit() ?? $duration),
             'caller_name' => Str::limit((string) $item->{'cid-name'}, 128, ''),
             'caller_number' => Str::limit((string) $item->{'cid-number'}, 64, ''),
         ];

@@ -23,7 +23,8 @@ with socket.socket() as listener:
                     raise ValueError("Unexpected envelope")
                 connection.sendall(b"354 Send data\r\n")
                 message = bytearray()
-                while len(message) < 1024 * 1024:  # Includes base64 for a synthetic SIP deposit.
+                # 120 s at 8 kHz mono PCM16 plus base64 line breaks and MIME headers.
+                while len(message) < 3 * 1024 * 1024:
                     part = source.readline(1024)
                     if part == b".\r\n":
                         break

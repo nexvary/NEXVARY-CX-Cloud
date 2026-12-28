@@ -162,3 +162,24 @@ it('retains the exact base import across retirement and checks access and digest
     $archive->update(['source_csv' => 'changed']);
     $this->get($url)->assertStatus(409);
 });
+
+it('restores retired CSVs only into disabled drafts and refuses damaged or foreign requests', function () {
+    $table = RateTable::create(['name' => 'Legacy export', 'currency' => 'GBP', 'enabled' => false]);
+    $source = \App\Services\Billing\RateCsv::HEADER."\r\nGBP,44,London,0.12,0,6,30,1\r\n";
+    $this->actingAs($this->owner)->post(route('billing.rates.import', $table), [
+        'csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('rates.csv', $source),
+    ])->assertRedirect();
+    $record = \Illuminate\Support\Facades\DB::table('tariff_archives')->where('rate_table_id', $table->id)->sole();
+    $this->delete(route('billing.rates.destroy', $table))->assertRedirect();
+    $url = route('billing.rates.restore', $record->id);
+    $this->actingAs($this->tenantAdmin)->post($url)->assertForbidden();
+    $response = $this->actingAs($this->owner)->post($url);
+    $draft = RateTable::where('name', 'like', 'Restored %')->sole();
+    $response->assertRedirect(route('billing.rates.show', $draft));
+    expect($draft->enabled)->toBeFalse()->and($draft->rates()->sole()->prefix)->toBe('44');
+    $this->assertDatabaseHas('tariff_archives', ['rate_table_id' => $draft->id, 'sha256' => $record->sha256]);
+    $this->assertDatabaseHas('audit_logs', ['user_id' => $this->owner->id, 'action' => 'billing.rates.restore']);
+    \Illuminate\Support\Facades\DB::table('tariff_archives')->where('id', $record->id)->update(['source_csv' => 'tampered']);
+    $this->post($url)->assertStatus(409);
+    expect(RateTable::where('name', 'like', 'Restored %')->count())->toBe(1);
+});

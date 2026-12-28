@@ -1,0 +1,118 @@
+{
+  "scope": "offline-synthetic-only",
+  "rules": [
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "requirement": "LAB-REVIEW-ALPHA",
+      "states": {
+        "funded": "exempt",
+        "low": "exempt",
+        "suspended": "deny"
+      }
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-BETA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "requirement": "LAB-REVIEW-BETA",
+      "states": {
+        "funded": "deny",
+        "low": "deny",
+        "suspended": "deny"
+      }
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-BACKUP",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "requirement": "LAB-REVIEW-GAMMA",
+      "states": {
+        "funded": "deny",
+        "low": "deny",
+        "suspended": "deny"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "funded"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "low"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "suspended"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-BETA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "low"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-BACKUP",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "funded"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-UNKNOWN",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "low"
+    },
+    {
+      "tenant": "LAB-TENANT-BETA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "funded"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-B",
+      "destination": "LAB-DESTINATION-TEST",
+      "state": "low"
+    },
+    {
+      "tenant": "LAB-TENANT-ALPHA",
+      "country": "LAB-COUNTRY-ALPHA",
+      "gateway": "LAB-GATEWAY-LOCAL",
+      "policy": "LAB-POLICY-A",
+      "destination": "LAB-DESTINATION-UNKNOWN",
+      "state": "funded"
+    }
+  ]
+}

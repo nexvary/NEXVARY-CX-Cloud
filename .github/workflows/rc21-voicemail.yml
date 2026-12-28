@@ -1,0 +1,27 @@
+name: RC2.1 voicemail
+on:
+  push:
+    branches: [integration/cx-update-18-rc2.1]
+    paths: ['tests/fixtures/voicemail_smtp.py', 'scripts/voicemail-lab/**', '.github/workflows/rc21-voicemail.yml', 'app/Services/PBX/Voicemail*.php', 'app/Services/PBX/WaveAudio.php']
+permissions:
+  contents: read
+jobs:
+  duration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        cap: [8,5,10,15,30,60,120]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, bcmath, intl, gd, redis, zip
+          coverage: none
+      - run: mkdir -p bootstrap/cache && composer install --no-interaction --prefer-dist --no-progress
+      - run: CX_VM_TEST_CAP=${{ matrix.cap }} bash scripts/voicemail-lab/run.sh

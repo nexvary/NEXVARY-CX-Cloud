@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BillingAccount;
 use App\Models\Invoice;
 use App\Models\Tenant;
+use App\Services\Billing\InvoiceCredits;
 use App\Services\Billing\InvoiceDrafts;
 use App\Services\Billing\InvoiceReceipts;
 use App\Support\TenantContext;
@@ -54,6 +55,12 @@ class InvoiceController extends Controller
             ? response()->json($invoice)->header('Cache-Control', 'private, no-store')
             : Inertia::render('Billing/Invoice', [
                 'invoice' => $invoice,
+                'notes' => InvoiceCredits::notes($invoice, $tenant)->orderBy('created_at')->orderBy('id')
+                    ->get(['id', 'refund_entry_id', 'subtotal', 'tax', 'total', 'created_at']),
+                'pending' => $invoice->status === 'issued' || $invoice->status === 'overdue'
+                    ? InvoiceCredits::refunds($invoice, $tenant)->whereNotExists(fn ($q) => $q->selectRaw('1')
+                        ->from('invoice_credit_notes')->whereColumn('refund_entry_id', 'r.id'))
+                        ->orderBy('r.sequence')->get(['r.id', 'r.sequence', 'r.amount', 'r.reason']) : [],
                 'receipts' => DB::table('invoice_receipts')->where('tenant_id', $tenant)
                     ->where('invoice_id', $invoice->id)->orderBy('created_at')->orderBy('id')
                     ->get(['id', 'reference', 'amount', 'refund_of']),
@@ -81,6 +88,13 @@ class InvoiceController extends Controller
         $issued = $drafts->issue($this->tenant($request), $invoice, $data['due_date']);
 
         return redirect()->route('billing.invoices.show', $issued);
+    }
+
+    public function credit(Request $request, string $invoice, string $refund, InvoiceCredits $credits): RedirectResponse
+    {
+        $credits->approve($this->tenant($request), $invoice, $refund, $request->user()->id);
+
+        return redirect()->route('billing.invoices.show', $invoice);
     }
 
     public function receipt(Request $request, string $invoice, InvoiceReceipts $receipts): RedirectResponse

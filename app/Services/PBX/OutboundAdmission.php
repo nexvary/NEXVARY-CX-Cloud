@@ -103,10 +103,13 @@ class OutboundAdmission
                     ->whereKey($extension->billing_account_id)->where('enabled', true)->lockForUpdate()->first();
                 $table = $account?->rateTable;
                 $quote = $table?->enabled && $table->currency === $account->currency
-                    ? $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id) : null;
+                    ? $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id,
+                        gatewayId: ($intent[0] ?? null) === 'voice' ? ($intent[1] ?? null) : null) : null;
+                $quote = $quote ? $this->rating->fundedQuote($account, $extension, $quote, $seconds) : null;
                 if ($quote === null || !$this->budget->funded($account, $quote['amount'], $extension)) {
                     return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
+                $seconds = $quote['maximum_seconds'];
             }
 
             // A CDR may precede a timed-out or retried admission request.

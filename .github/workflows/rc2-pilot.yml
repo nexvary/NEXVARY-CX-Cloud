@@ -1,7 +1,7 @@
-name: RC2 isolated SIP pilot
+name: RC2.1 isolated SIP pilot
 on:
   push:
-    branches: [integration/cx-update-18-rc2]
+    branches: [integration/cx-update-18-rc2, integration/cx-update-18-rc2.1]
     paths:
       - scripts/qa-session-rate/**
       - .github/workflows/rc2-pilot.yml
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: bash scripts/qa-live-outbound-admission.test.sh
       - name: Stage Debian SIPp and execute isolated 900s pilot
         run: |
           set -euo pipefail

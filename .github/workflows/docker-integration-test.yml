@@ -152,6 +152,9 @@ jobs:
             || (github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc2'
             && github.base_ref == 'integration/cx-update-18-rc1'
             && contains(github.event.pull_request.body, '[cx18-rc2-lab]'))
+            || (github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc2.1'
+            && github.base_ref == 'integration/cx-update-18-rc2'
+            && contains(github.event.pull_request.body, '[cx18-rc21-lab]'))
             || (github.event.number == 14
             && github.head_ref == 'feature/cx-update-17' && github.base_ref == 'feature/cx-update-16'
             && contains(github.event.pull_request.body, '[cx17-android-lab]'))
@@ -167,7 +170,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ (github.head_ref == 'integration/cx-update-18-rc1' || github.head_ref == 'integration/cx-update-18-rc2') && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ (github.head_ref == 'integration/cx-update-18-rc1' || github.head_ref == 'integration/cx-update-18-rc2' || github.head_ref == 'integration/cx-update-18-rc2.1') && github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -528,6 +531,35 @@ jobs:
           RESULT=$(docker compose --env-file deploy/.env exec -T app \
             php artisan migrate:status --no-interaction 2>&1 | tr -d '\r')
           echo "$RESULT" | grep -q 'Ran' || { echo "FAIL: No migrations ran"; echo "$RESULT"; exit 1; }
+          docker compose --env-file deploy/.env exec -T app php <<'PHP'
+          <?php
+          require "vendor/autoload.php";
+          $app = require "bootstrap/app.php";
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $db = $app->make("db")->connection();
+          foreach ([
+              "invoice_credit_notes" => [], "gateway_retail_windows" => [],
+              "plan_preview_events" => [], "plan_preview_months" => [],
+              "bundle_preview_grants" => ["available_seconds"],
+              "bundle_preview_calls" => ["answered_seconds","used_seconds","overage","closed_at"],
+              "billing_alert_receipts" => ["state","updated_at"],
+              "invoice_mail_outbox" => ["state","attempts","available_at","updated_at"],
+          ] as $table => $mutable) {
+              $columns = $db->select("SELECT column_name,
+                  has_column_privilege(current_user, table_name::text, column_name::text, 'UPDATE') AS writable
+                  FROM information_schema.columns WHERE table_schema='public' AND table_name=?", [$table]);
+              if (!$columns || !$db->scalar("SELECT has_table_privilege(current_user, ?::text, 'SELECT')
+                  AND has_table_privilege(current_user, ?::text, 'INSERT')
+                  AND NOT has_table_privilege(current_user, ?::text, 'DELETE,TRUNCATE')", [$table,$table,$table])) {
+                  throw new RuntimeException("Unexpected runtime grants: ".$table);
+              }
+              $actual = array_column(array_filter($columns, fn ($c) => $c->writable), "column_name");
+              sort($actual);
+              sort($mutable);
+              if ($actual !== $mutable) throw new RuntimeException("Unexpected writable columns: ".$table);
+          }
+          echo "PASS: scoped runtime rights for eight billing tables", PHP_EOL;
+          PHP
           echo "PASS: Migrations ran"
           echo "$RESULT" | tail -20
 

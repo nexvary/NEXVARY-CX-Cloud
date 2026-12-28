@@ -130,7 +130,7 @@ class VoicemailController extends Controller
     {
         $tenant = $this->tenant($request);
         try {
-            $response = response()->file($this->mailboxes->audioPath($tenant, $this->extension($tenant, $box), $msg), [
+            $response = new BinaryFileResponse($this->mailboxes->delivery($tenant, $this->extension($tenant, $box), $msg), 200, [
                 'Content-Type' => 'audio/wav',
                 'Cache-Control' => 'private, no-store',
                 'X-Content-Type-Options' => 'nosniff',

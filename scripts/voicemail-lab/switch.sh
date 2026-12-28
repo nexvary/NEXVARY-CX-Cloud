@@ -44,6 +44,11 @@ cat >autoload_configs/sofia.conf.xml <<'XML'
 </settings></profile>
 </profiles></configuration>
 XML
+if [ -n "${CX_VM_TEST_CAP:-}" ]; then
+    case "$CX_VM_TEST_CAP" in 5|8|10|15|30|60|120) ;; *) exit 1 ;; esac
+    sed -i -E 's/(name="max-record-len" value=")[0-9]+/\1'"$CX_VM_TEST_CAP"'/g' autoload_configs/voicemail.conf.xml
+    grep -q "name=\"max-record-len\" value=\"$CX_VM_TEST_CAP\"" autoload_configs/voicemail.conf.xml
+fi
 # Allow one controlled service restart with the same SQLite database and media.
 start_switch() {
     freeswitch -nf -nonat -conf /usr/local/var/lib/freeswitch/storage/fs -log /tmp/fslog -db /tmp/db -run /tmp/run

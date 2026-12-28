@@ -372,6 +372,20 @@ it('does not charge an answered caller on legacy gateway setup failure', functio
         ->and($call->answered_at === null)->toBe($seconds === 0);
 })->with([
     ['RECOVERY_ON_TIMER_EXPIRE', 0], ['USER_BUSY', 0], ['CALL_REJECTED', 0],
+    ['NETWORK_OUT_OF_ORDER', 0],
+    ['NORMAL_TEMPORARY_FAILURE', 0],
+    ['INVALID_NUMBER_FORMAT', 0],
+    ['INCOMPATIBLE_DESTINATION', 0],
+    ['GATEWAY_DOWN', 0],
+    ['INVALID_GATEWAY', 0],
+    ['DESTINATION_OUT_OF_ORDER', 0],
+    ['NO_ROUTE_DESTINATION', 0],
+    ['NORMAL_CIRCUIT_CONGESTION', 0],
+    ['SWITCH_CONGESTION', 0],
+    ['FACILITY_REJECTED', 0],
+    ['NO_ANSWER', 0],
+    ['ORIGINATOR_CANCEL', 0],
+    ['NO_USER_RESPONSE', 0],
     ['NORMAL_CLEARING', 7],
 ]);
 

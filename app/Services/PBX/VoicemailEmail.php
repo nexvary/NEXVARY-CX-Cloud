@@ -164,9 +164,10 @@ class VoicemailEmail
             $audio = null;
             if ($attach) {
                 try {
-                    $path = $this->mailbox->audioPath($tenant, $extension, $messageId);
-                    $bytes = file_get_contents($path, false, null, 0, 4194305);
-                    if (is_string($bytes) && strlen($bytes) <= 4194304 && strlen($bytes) === filesize($path)) {
+                    $file = $this->mailbox->delivery($tenant, $extension, $messageId);
+                    $size = is_string($file) ? filesize($file) : $file->fstat()['size'];
+                    $bytes = is_string($file) ? file_get_contents($file, false, null, 0, 4194305) : $file->fread(4194305);
+                    if (is_string($bytes) && strlen($bytes) <= 4194304 && strlen($bytes) === $size) {
                         $audio = $bytes;
                     }
                 } catch (Throwable) {

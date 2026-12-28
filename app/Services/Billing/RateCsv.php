@@ -37,7 +37,11 @@ final class RateCsv
 
     public function import(RateTable $table, UploadedFile $file, string $actor): void
     {
-        $data = $file->get();
+        $this->importData($table, $file->get(), $actor);
+    }
+
+    private function importData(RateTable $table, string $data, string $actor): void
+    {
         $lines = explode("\n", rtrim(str_replace("\r\n", "\n", $data), "\n"));
         if (array_shift($lines) !== self::HEADER || !$lines || count($lines) > 5000) {
             $this->invalid(1);
@@ -91,6 +95,39 @@ final class RateCsv
         ]);
     }
 
+    /** Restore to a fresh disabled table only, including the original base for scheduled imports. */
+    public function restore(string $archiveId, string $actor): RateTable
+    {
+        return DB::transaction(function () use ($archiveId, $actor) {
+            $archive = DB::table('tariff_archives')->where('id', $archiveId)->first();
+            abort_unless($archive, 404);
+            abort_unless(hash_equals($archive->sha256, hash('sha256', $archive->source_csv)), 409);
+            $schedule = str_starts_with($archive->source_csv, self::WINDOWS);
+            $base = $archive;
+            if ($schedule) {
+                $bases = DB::table('tariff_archives')->where('rate_table_id', $archive->rate_table_id)
+                    ->where('currency', $archive->currency)->where('imported_at', '<=', $archive->imported_at)
+                    ->get()->filter(fn ($row) => str_starts_with($row->source_csv, self::HEADER));
+                abort_unless($bases->count() === 1, 409);
+                $base = $bases->first();
+                abort_unless(hash_equals($base->sha256, hash('sha256', $base->source_csv)), 409);
+            }
+            $draft = RateTable::create(['name' => 'Restored '.Str::uuid(), 'currency' => $archive->currency, 'enabled' => false]);
+            $this->importData($draft, $base->source_csv, $actor);
+            if ($schedule) {
+                $this->importWindowData($draft, $archive->source_csv, $actor);
+            }
+            DB::table('audit_logs')->insert([
+                'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.rates.restore',
+                'new_values' => json_encode(['table' => $draft->id, 'archive' => $archiveId,
+                    'base' => $base->id, 'sha256' => $archive->sha256], JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            return $draft;
+        });
+    }
+
     public function export(RateTable $table): string
     {
         $csv = self::HEADER."\r\n";
@@ -120,7 +157,11 @@ final class RateCsv
 
     public function importWindows(RateTable $table, UploadedFile $file, string $actor): void
     {
-        $data = $file->get();
+        $this->importWindowData($table, $file->get(), $actor);
+    }
+
+    private function importWindowData(RateTable $table, string $data, string $actor): void
+    {
         $lines = explode("\n", rtrim(str_replace("\r\n", "\n", $data), "\n"));
         if (array_shift($lines) !== self::WINDOWS || !$lines || count($lines) > 5000) {
             $this->invalid(1);

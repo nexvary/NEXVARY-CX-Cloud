@@ -153,6 +153,10 @@ class FreeSwitchCdrController extends Controller
                 'CALL_REJECTED', 'USER_BUSY', 'NO_ANSWER', 'NO_USER_RESPONSE',
                 'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'ORIGINATOR_CANCEL',
                 'RECOVERY_ON_TIMER_EXPIRE',
+                'NETWORK_OUT_OF_ORDER', 'NORMAL_TEMPORARY_FAILURE', 'INVALID_NUMBER_FORMAT',
+                'INCOMPATIBLE_DESTINATION', 'GATEWAY_DOWN', 'INVALID_GATEWAY',
+                'DESTINATION_OUT_OF_ORDER', 'NO_ROUTE_DESTINATION', 'NORMAL_CIRCUIT_CONGESTION',
+                'SWITCH_CONGESTION', 'FACILITY_REJECTED',
             ], true);
             if ($bridged === 0 || ($bridged === null && $failed)) {
                 $answer = $billsec = 0;
