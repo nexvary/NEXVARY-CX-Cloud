@@ -18,6 +18,8 @@ DECLARE
     prior text := pg_get_userbyid((SELECT datdba FROM pg_database WHERE datname=db));
     legacy text := CASE WHEN docker THEN session_user ELSE service END;
     allowed text[] := ARRAY[
+        'invoice_credit_notes', 'gateway_retail_windows', 'plan_preview_events', 'plan_preview_months',
+        'billing_alert_receipts', 'bundle_preview_grants', 'bundle_preview_calls', 'invoice_mail_outbox',
         'ai_sessions', 'audit_logs', 'billing_accounts', 'billing_alerts', 'billing_hold_coverage', 'billing_hold_history',
         'billing_invoice_entries', 'billing_ledger_entries', 'billing_rate_versions', 'business_hours',
         'call_agents', 'call_blacklists', 'call_charges', 'call_freezes', 'call_queue_memberships',
@@ -114,6 +116,14 @@ BEGIN
             WHEN 'migrations' THEN 'SELECT' WHEN 'billing_hold_coverage' THEN 'SELECT'
             WHEN 'billing_invoice_entries' THEN 'SELECT,INSERT'
             WHEN 'tariff_archives' THEN 'SELECT,INSERT,UPDATE(first_enabled_at)'
+            WHEN 'invoice_credit_notes' THEN 'SELECT,INSERT'
+            WHEN 'gateway_retail_windows' THEN 'SELECT,INSERT'
+            WHEN 'plan_preview_events' THEN 'SELECT,INSERT'
+            WHEN 'plan_preview_months' THEN 'SELECT,INSERT'
+            WHEN 'billing_alert_receipts' THEN 'SELECT,INSERT,UPDATE(state,updated_at)'
+            WHEN 'bundle_preview_grants' THEN 'SELECT,INSERT,UPDATE(available_seconds)'
+            WHEN 'bundle_preview_calls' THEN 'SELECT,INSERT,UPDATE(answered_seconds,used_seconds,overage,closed_at)'
+            WHEN 'invoice_mail_outbox' THEN 'SELECT,INSERT,UPDATE(state,attempts,available_at,updated_at)'
             WHEN 'invoice_receipts' THEN 'SELECT,INSERT'
             WHEN 'billing_alerts' THEN 'SELECT,INSERT,UPDATE'
             WHEN 'extension_tariff_events' THEN 'SELECT,INSERT'
