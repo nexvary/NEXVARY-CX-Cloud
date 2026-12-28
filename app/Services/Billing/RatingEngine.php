@@ -40,7 +40,11 @@ class RatingEngine
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
-        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at, $call->extension_id)
+        if (isset($snapshot['gateway_window_id']) && $snapshot['gateway_id'] !== $call->trunk_id) {
+            // A differently routed call must be reconciled, not silently billed at the original price.
+            return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'gateway_mismatch'];
+        }
+        $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at, $call->extension_id, $call->trunk_id)
             : $this->price($snapshot, min($call->billable_seconds, $snapshot['maximum_seconds']));
         if ($quote === null) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
@@ -73,8 +77,8 @@ class RatingEngine
         return $this->retailReview($line, $destination)['estimate'] ?? null;
     }
 
-    /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string,holdEstimate?:string}|array{error:string}|null */
-    public function retailReview(\App\Models\Extension $line, string $destination, ?int $holdSeconds = null): ?array
+    /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string,holdEstimate?:string,affordableSeconds?:int}|array{error:string}|null */
+    public function retailReview(\App\Models\Extension $line, string $destination, ?int $holdSeconds = null, ?string $gatewayId = null): ?array
     {
         if (!$line->billing_account_id || !$line->tenant_id) {
             return null;
@@ -84,7 +88,7 @@ class RatingEngine
         if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
             return null;
         }
-        $rate = $this->quote($account, $destination, 60, extensionId: $line->id);
+        $rate = $this->quote($account, $destination, 60, extensionId: $line->id, gatewayId: $gatewayId);
 
         if ($rate === null) {
             return null;
@@ -95,10 +99,15 @@ class RatingEngine
             if ($holdSeconds < 1) {
                 return ['error' => 'tariff_unavailable'];
             }
-            $amount = $this->price($rate, $holdSeconds)['amount'];
-            if (!app(BillingBudget::class)->funded($account, $amount, $line)) {
+            $review = $this->fundedQuote($account, $line, $rate, $holdSeconds);
+            if ($review === null) {
                 return ['error' => 'spending_unavailable'];
             }
+            if ($rate['fit_balance'] ?? false) {
+                $holdSeconds = $review['maximum_seconds'];
+                $hold['affordableSeconds'] = $holdSeconds;
+            }
+            $amount = $review['amount'];
             $hold['holdEstimate'] = $amount.' '.$account->currency;
         }
 
@@ -107,6 +116,10 @@ class RatingEngine
         $terms = [$holdSeconds, $line->tenant_id, $line->id, $account->id, $account->currency, $destination,
             $rate['id'], $rate['rate_version_id'] ?? null, $rate['rate_per_minute'], $rate['connection_fee'],
             $rate['minimum_duration'], $rate['billing_increment']];
+
+        if (isset($rate['gateway_window_id'])) {
+            $terms[] = [$rate['gateway_window_id'], $gatewayId];
+        }
 
         return $hold + [
             'estimate' => $rate['amount'].' '.$account->currency,
@@ -133,23 +146,39 @@ class RatingEngine
             if (!$rate || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
                 return null;
             }
-            $budget = app(BillingBudget::class);
-            $low = 0;
-            $high = $cap;
-            while ($low < $high) {
-                $seconds = intdiv($low + $high + 1, 2);
-                if ($budget->funded($account, $this->price($rate, $seconds)['amount'], $line)) {
-                    $low = $seconds;
-                } else {
-                    $high = $seconds - 1;
-                }
-            }
-
-            return $low;
+            return $this->fundedQuote($account, $line, ['fit_balance' => true] + $rate, $cap)['maximum_seconds'] ?? 0;
         }, 3);
     }
 
-    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null, ?string $extensionId = null): ?array
+    /** Admission calls this under the account lock. Previews remain nonbinding. */
+    public function fundedQuote(BillingAccount $account, \App\Models\Extension $line, array $rate, int $cap): ?array
+    {
+        if ($cap < 1 || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
+            return null;
+        }
+        $budget = app(BillingBudget::class);
+        $full = $this->price(['maximum_seconds' => $cap] + $rate, $cap);
+        if ($budget->funded($account, $full['amount'], $line)) {
+            return $full;
+        }
+        if (!($rate['fit_balance'] ?? false)) {
+            return null;
+        }
+        $low = 0;
+        $high = $cap - 1;
+        while ($low < $high) {
+            $seconds = intdiv($low + $high + 1, 2);
+            if ($budget->funded($account, $this->price($rate, $seconds)['amount'], $line)) {
+                $low = $seconds;
+            } else {
+                $high = $seconds - 1;
+            }
+        }
+
+        return $low === 0 ? null : $this->price(['maximum_seconds' => $low] + $rate, $low);
+    }
+
+    public function quote(BillingAccount $account, string $destination, int $seconds, ?DateTimeInterface $startedAt = null, ?string $extensionId = null, ?string $gatewayId = null): ?array
     {
         if ($seconds < 1) {
             return null;
@@ -170,9 +199,27 @@ class RatingEngine
                 }
             }
         }
+        $binding = [];
+        if ($account->tenant_id && $account->id) {
+            $windows = DB::table('gateway_retail_windows')->where('tenant_id', $account->tenant_id)
+                ->where('billing_account_id', $account->id)->where('source_table_id', $table->id)
+                ->where('starts_at', '<=', $at)->where('ends_at', '>', $at);
+            if (!$gatewayId && $windows->exists()) {
+                return null;
+            }
+            $window = $gatewayId ? $windows->where('trunk_id', $gatewayId)->first() : null;
+            if ($window) {
+                $table = RateTable::where('enabled', true)->where('currency', $account->currency)->find($window->rate_table_id);
+                if (!$table) {
+                    return null;
+                }
+                $binding = ['gateway_window_id' => $window->id, 'gateway_id' => $window->trunk_id,
+                    'fit_balance' => (bool) $window->fit_balance];
+            }
+        }
         $rate = $this->findRate($table, $destination, $at);
 
-        return $rate === null ? null : $this->price($rate + ['maximum_seconds' => $seconds], $seconds);
+        return $rate === null ? null : $this->price($binding + $rate + ['maximum_seconds' => $seconds], $seconds);
     }
 
     private function price(array $rate, int $seconds): array

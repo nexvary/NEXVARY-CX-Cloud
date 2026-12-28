@@ -28,6 +28,9 @@ export default function RateTableShow({ table, can_manage, archives = [] }: { ar
           <p>{i18n.language.startsWith('ar') ? 'أول تفعيل' : 'First activation'} · {row.first_enabled_at ?? '—'}</p>
           <p>{i18n.language.startsWith('ar') ? 'المستورد' : 'Imported by'} · <bdi>{row.actor_id}</bdi></p>
           <a className="break-all underline" href={'/billing/tariff-archives/' + row.id} download>CSV · SHA256 · {row.sha256}</a>
+          <Link method="post" as="button" className="nx-btn-ghost" href={'/billing/tariff-archives/' + row.id + '/restore'}>
+            {i18n.language.startsWith('ar') ? 'استعادة في مسودة جديدة' : 'Restore as new draft'}
+          </Link>
         </details>)}
         <a href={url} download className="nx-btn-ghost">{t('rate_tables.export_base')}</a>
         {schedule && <a href={url + '?schedule=1'} download className="nx-btn-ghost">{t('rate_tables.export_windows')}</a>}

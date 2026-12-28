@@ -36,11 +36,13 @@ final class InvoiceReceipts
             return null;
         }
         $total = $this->rows($invoice, $tenant)->selectRaw('SUM(amount) AS net')->first()->net;
-        if ($total === null && ($invoice->status === 'paid' || $invoice->paid_at !== null)) {
+        $credit = InvoiceCredits::notes($invoice, $tenant)->selectRaw('SUM(total) AS amount')->first()->amount;
+        if ($total === null && $credit === null && ($invoice->status === 'paid' || $invoice->paid_at !== null)) {
             return null; // Legacy payment without a verifiable receipt history.
         }
 
-        return bcsub($invoice->total, $total ?? '0', $invoice->minor_units);
+        return bcsub(bcsub($invoice->total, $credit ?? '0', $invoice->minor_units),
+            $total ?? '0', $invoice->minor_units);
     }
 
     public function record(string $tenant, string $id, string $actor, array $data): void

@@ -438,3 +438,47 @@ it('credits billed airtime in parts once without rewriting invoices or original 
     $this->actingAs(User::factory()->create(['tenant_id' => $this->other->id])->assignRole('admin'));
     $post((string) Str::uuid(), '0.1')->assertNotFound();
 });
+
+it('allocates frozen tax to approved refund credits with rollback, tenant isolation and replay', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 12:00 UTC'));
+    $account = usageAccount($this->tenant, 'Credit', 'EUR', '0.60');
+    $line = Extension::factory()->create(['tenant_id' => $this->tenant->id, 'number' => '1001']);
+    $call = usageCall($account, $line, 60);
+    $this->engine->settleReservation($this->tenant->id, $account->id, $call->uuid);
+    $this->actingAs($this->admin)->patch(route('billing.invoices.tax', $account), ['percent' => '12.50'])->assertRedirect();
+    $this->post(route('billing.invoices.draft'), ['account_id' => $account->id,
+        'period_from' => '2026-12-04', 'period_to' => '2026-12-04'])->assertRedirect();
+    $invoice = app(App\Services\Billing\InvoiceDrafts::class)->issue($this->tenant->id, Invoice::sole()->id, '2026-12-10');
+    $this->patch(route('billing.invoices.tax', $account), ['percent' => '0'])->assertRedirect();
+    $debit = $account->ledgerEntries()->where('kind', 'call_debit')->sole();
+    $ledger = app(App\Services\Billing\BillingLedger::class);
+    $credits = app(App\Services\Billing\InvoiceCredits::class);
+    $foreign = User::factory()->create(['tenant_id' => $this->other->id])->assignRole('admin');
+    foreach (['0.45', '0.23', '0.00'] as $index => $outstanding) {
+        $ledger->refundUsage($account, $debit->id, (string) Str::uuid(), $this->admin->id, '0.20', 'Synthetic correction');
+        $refund = $account->ledgerEntries()->where('refund_of', $debit->id)->orderByDesc('sequence')->firstOrFail();
+        $path = route('billing.invoices.credit', [$invoice, $refund->id]);
+        $this->actingAs($foreign)->post($path)->assertNotFound();
+        $this->actingAs($this->admin);
+        if ($index === 0) {
+            DB::beginTransaction();
+            $credits->approve($this->tenant->id, $invoice->id, $refund->id, $this->admin->id);
+            DB::rollBack();
+            $this->assertDatabaseCount('invoice_credit_notes', 0);
+        }
+        $this->post($path)->assertRedirect();
+        $this->post($path)->assertRedirect();
+        $this->get(route('billing.invoices.show', $invoice))->assertInertia(
+            fn ($page) => $page->where('invoice.outstanding', $outstanding)->has('notes', $index + 1)
+        );
+    }
+    expect($invoice->refresh()->total)->toBe('0.68')->and($invoice->status)->toBe('paid')
+        ->and($account->refresh()->balance)->toBe('100.000000')
+        ->and($ledger->reconcile($account)['status'])->toBe('balanced')
+        ->and(DB::table('invoice_credit_notes')->sum('tax'))->toBe('0.080000')
+        ->and(DB::table('invoice_credit_notes')->sum('total'))->toBe('0.680000');
+    $this->assertDatabaseCount('invoice_receipts', 0);
+    $this->post(route('billing.invoices.receipt', $invoice), [
+        'reference' => 'AFTER-CREDIT', 'amount' => '0.01', 'currency' => 'EUR',
+    ])->assertConflict();
+});

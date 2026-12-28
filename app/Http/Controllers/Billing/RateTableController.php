@@ -70,6 +70,13 @@ class RateTableController extends Controller
         ]);
     }
 
+    public function restore(Request $request, string $archive, RateCsv $csv): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()->isPlatformAdministrator(), 403);
+
+        return redirect()->route('billing.rates.show', $csv->restore($archive, $request->user()->id));
+    }
+
     public function import(Request $request, RateTable $rate, RateCsv $csv): \Illuminate\Http\RedirectResponse
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);

@@ -343,7 +343,7 @@ final class PhoneController
                 $requiresRate = $policy['reserve_spending'] ?? false;
                 if ($flexible || $requiresRate) {
                     $estimate = app(\App\Services\Billing\RatingEngine::class)->retailReview(
-                        $me, $number, $requiresRate ? (int) ($policy['maximum_seconds'] ?? 0) : null
+                        $me, $number, $requiresRate ? (int) ($policy['maximum_seconds'] ?? 0) : null, $trunk->id
                     );
                     if ($requiresRate && ($estimate === null || isset($estimate['error']))) {
                         $request->attributes->set('phone_preview_failure', $estimate['error'] ?? 'tariff_unavailable');

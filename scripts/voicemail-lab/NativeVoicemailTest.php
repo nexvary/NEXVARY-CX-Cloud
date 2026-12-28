@@ -44,6 +44,10 @@ function voicemailFrame($socket): array
 
 it('stores a SIP deposit, plays and emails the same signal once, and updates native MWI', function () {
     config(['mail.default' => 'array', 'nexvary.installed' => true, 'nexvary.freeswitch.fusionpbx' => false, 'nexvary.freeswitch.voicemail_email' => true]);
+    $cap = (int) getenv('CX_VM_TEST_CAP');
+    if ($cap) {
+        config(['nexvary.freeswitch.voicemail_max_seconds' => $cap]);
+    }
     $tenant = Tenant::factory()->create(['slug' => 'vm-lab']);
     $password = Str::random(32);
     $owner = User::factory()->create(['password' => bcrypt($password), 'tenant_id' => $tenant->id, 'email' => 'mailbox-owner@example.test'])
@@ -85,7 +89,7 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
     expect(trim($switch->api('user_data 4101@vm-lab.pbx var nexvary_extension_id')))->toBe($box->id);
     $subscribe = function () {
         $events = stream_socket_client('tcp://127.0.0.1:8021');
-        stream_set_timeout($events, 45);
+        stream_set_timeout($events, 165);
         expect(voicemailFrame($events)['Content-Type'])->toBe('auth/request');
         fwrite($events, 'auth '.config('nexvary.freeswitch.esl_password')."\n\n");
         expect(voicemailFrame($events)['Reply-Text'])->toStartWith('+OK');
@@ -119,7 +123,22 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
     ob_start();
     $response->baseResponse->sendContent();
     $bytes = ob_get_clean();
-    expect(hash('sha256', $bytes))->toBe(hash_file('sha256', $path));
+    if ($cap) {
+        $frames = new Process(['python3', '-c', <<<'PY'
+import io, sys, wave
+with wave.open(io.BytesIO(sys.stdin.buffer.read())) as clipped, wave.open(sys.argv[1]) as raw:
+    assert raw.getparams()[:3] == clipped.getparams()[:3] == (1, 2, 8000)
+    allowed = int(sys.argv[2]) * raw.getframerate()
+    assert raw.getnframes() >= allowed == clipped.getnframes()
+    assert raw.readframes(allowed) == clipped.readframes(allowed)
+    print('V12 raw_frames=%d delivered_frames=%d rate=8000' % (raw.getnframes(), allowed))
+PY, $path, (string) $cap]);
+        $frames->setInput($bytes)->mustRun();
+        file_put_contents('/tmp/verified-frames', $frames->getOutput());
+        expect($message['duration_seconds'])->toBeLessThanOrEqual($cap);
+    } else {
+        expect(hash('sha256', $bytes))->toBe(hash_file('sha256', $path));
+    }
     $tone = new Process(['python3', '-c', <<<'PY'
 import io, math, struct, sys, wave
 with wave.open(io.BytesIO(sys.stdin.buffer.read())) as audio:

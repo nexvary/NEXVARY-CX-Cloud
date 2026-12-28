@@ -236,3 +236,30 @@ it('checks the shared mailbox grant at every read, management and audio request'
     $this->patchJson($move, $data)->assertNotFound();
     $this->get('/shared-voicemail')->assertInertia(fn ($p) => $p->has('boxes', 0));
 });
+
+it('enforces the configured WAV duration on ranges and downloads without mutating native media', function () {
+    $root = sys_get_temp_dir().'/cx-limited-'.Str::uuid();
+    $path = "$root/{$this->tenant->sipDomain()}/4101/message.wav";
+    \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
+    config(['nexvary.freeswitch.voicemail_dir' => $root, 'nexvary.freeswitch.voicemail_max_seconds' => '8']);
+    $pcm = str_repeat("\x01\x02", 71840);
+    $body = 'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16).'data'.pack('V', strlen($pcm)).$pcm;
+    $raw = 'RIFF'.pack('V', strlen($body)).$body;
+    file_put_contents($path, $raw);
+    $entry = str_replace('/private/synthetic/media.wav', $path, ($this->xml)($this->tenant->sipDomain()));
+    $switch = $this->mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with('vm_list '.$this->own.' xml')->twice()->andReturn($entry);
+    $target = route('pbx.voicemail.audio', [$this->box->id, $this->message]);
+    try {
+        $this->actingAs($this->admin)->get($target, ['Range' => 'bytes=0-7'])->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 0-7/128044');
+        $response = $this->get($target.'?download=1')->assertOk()->assertHeader('Content-Length', '128044');
+        ob_start();
+        $response->baseResponse->sendContent();
+        $bytes = ob_get_clean();
+        expect(substr($bytes, 44))->toBe(substr($pcm, 0, 128000))
+            ->and(hash_file('sha256', $path))->toBe(hash('sha256', $raw));
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});

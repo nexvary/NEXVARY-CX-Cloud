@@ -32,6 +32,8 @@ return [
         'voicemail_dir' => env('FREESWITCH_VOICEMAIL_DIR',
             env('FREESWITCH_CONF_DIR') === '/usr/local/freeswitch/conf'
                 ? '/usr/local/freeswitch/storage/voicemail/default' : '/var/lib/freeswitch/storage/voicemail/default'),
+        // Match the native default profile's max-record-len. Unset preserves legacy media.
+        'voicemail_max_seconds' => env('NEXVARY_VOICEMAIL_MAX_SECONDS'),
         'voicemail_email' => env('NEXVARY_VOICEMAIL_EMAIL', false),
         'announcements_dir' => env('FREESWITCH_ANNOUNCEMENTS_DIR'),
         'fax_dir' => env('FREESWITCH_FAX_DIR'),

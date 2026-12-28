@@ -5,8 +5,9 @@ namespace App\Services\PBX;
 final class WaveAudio
 {
     // Skip metadata and scan for signal in bounded blocks.
-    public static function hasSamples(string $path, bool $requireDecodedSignal = false): bool
+    public static function hasSamples(string $path, bool $requireDecodedSignal = false, ?array &$layout = null): bool
     {
+        $layout = null;
         $file = @fopen($path, 'rb');
         if (!$file) {
             return false;
@@ -59,6 +60,7 @@ final class WaveAudio
                         return false;
                     }
                     $seenData = true;
+                    $frames = ['format' => $fmt, 'offset' => ftell($file), 'length' => $length];
                     // Voicemail retains the structural fallback for external codecs.
                     if ($silence === null) {
                         if ($requireDecodedSignal) {
@@ -77,7 +79,12 @@ final class WaveAudio
                 }
             }
 
-            return $samples && $offset === $size;
+            if (!$samples || $offset !== $size) {
+                return false;
+            }
+            $layout = $frames;
+
+            return true;
         } finally {
             fclose($file);
         }

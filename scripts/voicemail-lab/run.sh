@@ -5,6 +5,8 @@ umask 077
 cd "$(git rev-parse --show-toplevel)"
 test -f vendor/bin/pest
 lab=scripts/voicemail-lab
+case "${CX_VM_TEST_CAP:-}" in ''|5|8|10|15|30|60|120) ;; *) exit 1 ;; esac
+export CX_VM_TEST_CAP="${CX_VM_TEST_CAP:-}"
 fs=ghcr.io/nexvary/nexvary-cx-freeswitch@sha256:68ea332636d6c6f5131cc23fb3db4408ff16ea5a92bfcb64feb1a1ea92b7dac8
 image=$(docker build -q scripts/managed-web-lab)
 web=
@@ -17,7 +19,7 @@ cleanup() {
 }
 trap cleanup EXIT
 root=/usr/local/var/lib/freeswitch/storage
-web=$(docker run -d --network none -v "$media:$root" -w /work -e CX_VM_LAB=ephemeral -e APP_ENV=testing \
+web=$(docker run -d --network none -v "$media:$root" -w /work -e CX_VM_TEST_CAP -e CX_VM_LAB=ephemeral -e APP_ENV=testing \
     -e DB_CONNECTION=pgsql -e DB_HOST=/tmp -e DB_PORT=55791 -e DB_USERNAME=postgres -e DB_DATABASE=cx_vm_test \
     -e FREESWITCH_VOICEMAIL_DIR="$root/voicemail/default" "$image" sleep 300)
 git archive HEAD | docker exec -i "$web" tar -xf -
@@ -25,7 +27,7 @@ docker cp vendor "$web":/work/vendor
 docker cp "$lab/NativeVoicemailTest.php" "$web":/work/tests/Feature/NativeVoicemailTest.php
 docker cp tests/fixtures/voicemail_smtp.py "$web":/work/tests/fixtures/voicemail_smtp.py
 openssl rand -hex 32 | docker exec -i "$web" sh -c 'umask 077; cat > /tmp/esl'
-switch=$(docker run -d -e CX_VM_LAB=ephemeral --network "container:$web" -v "$media:$root" --entrypoint sh "$fs" \
+switch=$(docker run -d -e CX_VM_TEST_CAP -e CX_VM_LAB=ephemeral --network "container:$web" -v "$media:$root" --entrypoint sh "$fs" \
     -c 'while ! test -f /tmp/start; do sleep 1; done; exec sh /tmp/switch.sh')
 docker cp "$lab/switch.sh" "$switch":/tmp/switch.sh
 docker exec "$web" cat /tmp/esl | docker exec -i "$switch" sh -c 'umask 077; cat > /tmp/esl; touch /tmp/start'
