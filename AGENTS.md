@@ -1,5 +1,9 @@
 # NEXVARY CX Cloud engineering
 
+## Update 18 RC1
+
+[Draft 19](https://github.com/nexvary/NEXVARY-CX-Cloud/pull/19) targets feature/cx-update-18. [RC1 evidence](docs/engineering/update18-rc1/README.md) applies to source 96135770cd133a5d865b02a2a642759592a04125. Preserve the 198 historical decisions and the scoped B53 result. 54 criteria remain open. Keep HOLD until uninterrupted stability, platform recovery, original signing and physical acceptance are evidenced. Do not infer recipient privacy from a local proxy or a complete installation from migration tests.
+
 ## Update 17
 
 [Batch 04 recovery](docs/engineering/update17/batch-04-recovery.md) verified B44 on `d15f237d88eaf6332b5186c8f378bac46f2dd8bb`. Preserve service isolation, both Debian upgrade checks, independent test-key pins and quarantine of verification restores. The register has 173/253 verified. B71 still needs an authorized independent supplier statement.
