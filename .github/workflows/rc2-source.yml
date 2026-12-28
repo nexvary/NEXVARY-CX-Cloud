@@ -1,0 +1,36 @@
+name: RC2 source archives
+on:
+  push:
+    branches: [qa/cx18-rc2-isolated-media]
+    paths: [.github/workflows/rc2-source.yml]
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: da6b8f5bdf121bdcb8a6f8034678ab66f4ca3d4b
+          persist-credentials: false
+      - name: Verify checkout and exported files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = da6b8f5bdf121bdcb8a6f8034678ab66f4ca3d4b
+          git ls-files | grep -E '(^|/)AGENTS.md$' || true
+          mkdir "$RUNNER_TEMP/exports"
+          prefix="$RUNNER_TEMP/exports/NEXVARY-CX-Cloud-Update18-RC2"
+          git archive --format=zip -o "$prefix-Source.zip" HEAD
+          git archive --format=zip -o "$prefix-Server.zip" HEAD -- . ':(exclude)android' ':(exclude).github' ':(exclude).claude'
+          cd "$RUNNER_TEMP/exports"
+          for f in *.zip; do
+            unzip -tq "$f"
+            if unzip -Z1 "$f" | grep -Ei '(^|/)(\.env|id_rsa|[^/]+\.(jks|keystore|p12|apk))$'; then exit 1; fi
+          done
+          sha256sum *.zip | tee archives.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc2-source-and-server-source
+          path: ${{ runner.temp }}/exports
+          retention-days: 14
+          if-no-files-found: error
