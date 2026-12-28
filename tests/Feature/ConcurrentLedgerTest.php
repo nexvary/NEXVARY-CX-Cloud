@@ -167,7 +167,7 @@ it('serializes competing full and partial airtime credits with CDR replay after 
     $workers = [];
     try {
         DB::transaction(function () use ($account, $entry, $actor, $call, $worker, $label, &$workers) {
-            BillingAccount::lockForUpdate()->findOrFail($account->id);
+            BillingAccount::forTenant($account->tenant_id)->lockForUpdate()->findOrFail($account->id);
             foreach (['0.36', '0.20', 'replay'] as $action) {
                 $process = new Process([PHP_BINARY, '-r', $worker, $label, $account->tenant_id, $account->id,
                     $entry->id, $actor->id, $action, $action === 'replay' ? $call->uuid : (string) Str::uuid()], base_path());
