@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   duration:
+    strategy:
+      fail-fast: false
+      matrix:
+        cap: [8,11,14]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -29,5 +33,5 @@ jobs:
           set -euo pipefail
           mkdir -p bootstrap/cache
           composer install --no-interaction --prefer-dist --no-progress
-          python3 ../vm-boundary/setup.py
+          python3 ../vm-boundary/setup.py ${{ matrix.cap }}
           bash scripts/voicemail-lab/run.sh
