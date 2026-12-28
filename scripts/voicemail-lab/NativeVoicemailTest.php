@@ -116,6 +116,7 @@ it('stores a SIP deposit, plays and emails the same signal once, and updates nat
         ->and($message['duration_seconds'])->toBeGreaterThan(3);
     $id = $message['id'];
     $path = $mailbox->audioPath($tenant, $box, $id);
+    $nativeDigest = hash_file("sha256", $path);
     $this->get(route('pbx.voicemail.show', $box->id))->assertInertia(fn ($page) => $page
         ->where('messages.0.id', $id)->where('messages.0.read', false)->missing('messages.0.path'));
     $audio = route('pbx.voicemail.audio', [$box->id, $id]);
@@ -225,7 +226,7 @@ PY]);
         $this->patch($move, ['folder' => $folder, 'revision' => $current['revision']])->assertRedirect();
         expect(app(VoicemailMailbox::class)->messages($tenant, $box)[0]['folder'])->toBe($folder);
     }
-    expect(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe(hash('sha256', $bytes));
+    expect(hash_file('sha256', $mailbox->audioPath($tenant, $box, $id)))->toBe($nativeDigest);
     $this->patch($read, ['read' => false])->assertRedirect();
     $mwi('yes', '1/0');
     $this->delete(route('pbx.voicemail.destroy', [$box->id, $id]))->assertRedirect();

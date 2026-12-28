@@ -18,6 +18,6 @@ with wave.open('/usr/local/var/lib/freeswitch/storage/caller.wav', 'wb') as audi
                                for i in range(8000 * duration)))
 PY
 php vendor/bin/pest --colors=never --fail-on-warning --fail-on-skipped tests/Feature/NativeVoicemailTest.php >/tmp/result 2>&1 ||
-    { echo "Voicemail integration failed. Synthetic messages and raw events suppressed." >&2; exit 1; }
+    { grep -Eo "(NativeVoicemailTest.php:[0-9]+|[A-Za-z]+Exception|[A-Za-z]+Error)" /tmp/result | sort -u || true; echo "Voicemail integration failed. Synthetic messages and raw events suppressed." >&2; exit 1; }
 grep "1 passed" /tmp/result
 if [[ -n ${CX_VM_TEST_CAP:-} ]]; then cat /tmp/verified-frames; fi

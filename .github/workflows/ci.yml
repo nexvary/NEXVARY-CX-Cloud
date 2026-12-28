@@ -185,7 +185,7 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/managed-web-lab/run.sh
 
-      - name: Verify isolated Update 17 migration and two independent restores
+      - name: Verify Update 17, RC1, RC2 and four independent restores
         if: always() && (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2' || github.ref == 'refs/heads/integration/cx-update-18-rc2.1') && matrix.php == '8.3'
         env:
           APP_ENV: testing
@@ -206,13 +206,15 @@ jobs:
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_DATABASE: nexvary_cx_test
+          DB_DATABASE: cx21recording_test
+          PG_BOX: ${{ job.services.postgres.id }}
           DB_USERNAME: nexvary_cx
           DB_PASSWORD: nexvary_test_pass
           XDEBUG_MODE: "off"
           CX_CAPTURE_DIR: ${{ runner.temp }}/capture
         run: |
           set -euo pipefail
+          docker exec "$PG_BOX" createdb -U "$DB_USERNAME" "$DB_DATABASE"
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
           mkdir "$RUNNER_TEMP/siproot" "$CX_CAPTURE_DIR"
