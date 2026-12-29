@@ -35,6 +35,25 @@ it('reconstructs transferred time, ignores consults, deduplicates replays and ex
     }
 });
 
+it('does not charge setup or usage for an unbridged consultation leg', function () {
+    $snapshot = (string) Str::uuid();
+    $gateway = (string) Str::uuid();
+    $consult = ['original' => $this->root, 'parent' => $this->legs[0]['id'], 'id' => (string) Str::uuid(),
+        'gateway' => $gateway, 'snapshot' => $snapshot, 'kind' => 'consult', 'start' => 110,
+        'answer' => 115, 'bridge' => 120, 'end' => 140, 'media_seconds' => 20];
+    $terms = $this->terms + [$snapshot => ['currency' => 'GBP', 'gateway' => $gateway,
+        'sell' => ['minute' => '1.00', 'setup' => '8.00', 'minimum' => 1, 'increment' => 1],
+        'buy' => ['minute' => '0.50', 'setup' => '3.00', 'minimum' => 1, 'increment' => 1]]];
+
+    $result = $this->engine->compare($this->root, 'GBP', [$this->legs[0], $consult], $terms);
+
+    expect($result['legs'][$consult['id']]['seconds'])->toBe(0)
+        ->and($result['legs'][$consult['id']]['sell'])->toBe('0.000000')
+        ->and($result['legs'][$consult['id']]['buy'])->toBe('0.000000')
+        ->and($result['totals']['retail'])->toBe('0.600000')
+        ->and($result['totals']['wholesale'])->toBe('0.300000');
+});
+
 it('limits an explicit failure fee to its own contract and side', function (string $cause) {
     $leg = ['kind' => 'failure', 'cause' => $cause, 'bridge' => 0, 'answer' => 0, 'media_seconds' => 0] + $this->legs[0];
     $totals = $this->engine->compare($this->root, 'GBP', [$leg, $leg], $this->terms)['totals'];

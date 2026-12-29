@@ -85,8 +85,12 @@ final class BridgeReconciliation
                 foreach (['minimum', 'increment'] as $unit) {
                     self::ensure(is_int($terms[$unit] ?? null) && $terms[$unit] >= 0 && $terms[$unit] <= 86400);
                 }
+                // A consultation leg is an unbridged attempt. It must not
+                // create setup or usage charges on either side of the route.
                 $seconds = CallPricing::seconds($line['seconds'], $terms['increment'], $terms['minimum'], $terms['rounding'] ?? 'elapsed');
-                $amount = CallPricing::amount($seconds, $terms['minute'], $terms['setup']);
+                $amount = $leg['kind'] === 'consult'
+                    ? '0.000000'
+                    : CallPricing::amount($seconds, $terms['minute'], $terms['setup']);
                 if ($leg['kind'] === 'failure') {
                     // A purchase fee never implies permission for a retail charge.
                     $fee = $terms['failure'][$leg['cause']] ?? '0';
