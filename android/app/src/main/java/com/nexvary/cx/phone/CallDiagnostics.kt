@@ -64,3 +64,33 @@ internal fun sipFailure(code: Int, previewId: String?, arabic: Boolean, privateC
 
 // A missing directory endpoint is not evidence that the saved line was revoked.
 internal fun revokeAfterDirectoryFailure(status: Int) = status == 401 || status == 403
+
+internal fun localizedHangupCause(cause: String, arabic: Boolean): String {
+    val labels = mapOf(
+        "NORMAL_CLEARING" to ("انتهت المكالمة بصورة طبيعية." to "Call ended normally."),
+        "NO_ANSWER" to ("لم يتم الرد على المكالمة." to "The call was not answered."),
+        "USER_BUSY" to ("الوجهة مشغولة." to "The destination is busy."),
+        "CALL_REJECTED" to ("رُفضت المكالمة." to "The call was rejected."),
+        "ORIGINATOR_CANCEL" to ("ألغى المتصل طلب المكالمة." to "The caller cancelled the call."),
+        "NO_USER_RESPONSE" to ("لم تستجب الوجهة." to "The destination did not respond."),
+        "USER_NOT_REGISTERED" to ("الامتداد غير مسجل." to "The extension is not registered."),
+        "NORMAL_TEMPORARY_FAILURE" to ("تعذر الاتصال مؤقتًا." to "The call failed temporarily."),
+        "UNALLOCATED_NUMBER" to ("الرقم غير مخصص." to "The number is not allocated."),
+        "INVALID_NUMBER_FORMAT" to ("صيغة الرقم غير صالحة." to "The number format is invalid."),
+        "INCOMPATIBLE_DESTINATION" to ("الوجهة غير متوافقة مع إعدادات الاتصال." to "The destination is incompatible with the call."),
+        "DESTINATION_OUT_OF_ORDER" to ("الوجهة خارج الخدمة." to "The destination is out of service."),
+        "NO_ROUTE_DESTINATION" to ("لا يوجد مسار إلى الوجهة." to "No route is available to the destination."),
+        "NORMAL_CIRCUIT_CONGESTION" to ("شبكة الاتصال مزدحمة." to "The telephone network is congested."),
+        "SWITCH_CONGESTION" to ("شبكة الاتصال مزدحمة." to "The telephone network is congested."),
+        "FACILITY_REJECTED" to ("رفضت الشبكة خدمة الاتصال المطلوبة." to "The network rejected the requested call service."),
+        "RECOVERY_ON_TIMER_EXPIRE" to ("انتهت مهلة الاتصال." to "The call timed out."),
+        "ALLOTTED_TIMEOUT" to ("انتهت مهلة الاتصال." to "The call timed out."),
+        "NETWORK_OUT_OF_ORDER" to ("تعذر الوصول إلى بوابة الاتصال." to "The calling gateway is unavailable."),
+        "GATEWAY_DOWN" to ("تعذر الوصول إلى بوابة الاتصال." to "The calling gateway is unavailable."),
+        "INVALID_GATEWAY" to ("تعذر الوصول إلى بوابة الاتصال." to "The calling gateway is unavailable.")
+    )
+    val known = labels[cause]
+    return if (known == null) {
+        if (arabic) "تعذر إكمال المكالمة." else "The call could not be completed."
+    } else if (arabic) known.first else known.second
+}

@@ -651,7 +651,7 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
     // An already answered caller leg rang for two seconds before the gateway refused.
     $failed = (string) Str::uuid();
     $admit($failed)->assertOk();
-    $refusal = str_replace([$uuid, 'NORMAL_CLEARING', '<billsec>60</billsec>'], [$failed, 'CALL_REJECTED',
+    $refusal = str_replace([$uuid, 'NORMAL_CLEARING', '<billsec>60</billsec>'], [$failed, 'INVALID_NUMBER_FORMAT',
         '<billsec>2</billsec><bridge_epoch>0</bridge_epoch><originate_disposition>CALL_REJECTED</originate_disposition>'], $xml);
     foreach ([1, 2] as $attempt) {
         $this->call('POST', '/webhooks/freeswitch/cdr', server: [
@@ -679,6 +679,7 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
     }
     $this->getJson("$this->url/calls")->assertOk()->assertJsonCount(2, 'calls')
         ->assertJsonFragment(['settlement' => 'posted', 'cost' => '0.600000 USD', 'gateway' => 'Final leg'])
+        ->assertJsonFragment(['cause' => 'INVALID_NUMBER_FORMAT'])
         ->assertDontSee('final.invalid')->assertDontSee($actual->id)
         ->assertJsonFragment(['settlement' => 'nonbillable', 'status' => 'failed'])
         ->assertDontSee($account->id)->assertDontSee('rate_per_minute');

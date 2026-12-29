@@ -191,7 +191,7 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
                         else -> label("التكلفة غير متاحة", "Cost unavailable")
                     })
                 }
-                c.cause?.let { Text(label("سبب الإنهاء","End reason")+" · "+it) }
+                c.cause?.let { Text(label("سبب الإنهاء","End reason")+" · "+localizedHangupCause(it, arabic)) }
                 c.target()?.let { n ->
                     Text(n)
                     Button({selected=null;c.redial(false,start)}){Text(label("اتصال عادي","Call"))}

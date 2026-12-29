@@ -172,7 +172,9 @@ final class PhoneController
             $cause = in_array($row->hangup_cause, ['NORMAL_CLEARING', 'NO_ANSWER', 'USER_BUSY', 'CALL_REJECTED',
                 'ORIGINATOR_CANCEL', 'NO_USER_RESPONSE', 'USER_NOT_REGISTERED', 'NORMAL_TEMPORARY_FAILURE',
                 'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'RECOVERY_ON_TIMER_EXPIRE', 'ALLOTTED_TIMEOUT',
-                'NETWORK_OUT_OF_ORDER', 'GATEWAY_DOWN', 'INVALID_GATEWAY'], true) ? $row->hangup_cause : null;
+                'NETWORK_OUT_OF_ORDER', 'GATEWAY_DOWN', 'INVALID_GATEWAY', 'INVALID_NUMBER_FORMAT',
+                'INCOMPATIBLE_DESTINATION', 'DESTINATION_OUT_OF_ORDER', 'NO_ROUTE_DESTINATION',
+                'NORMAL_CIRCUIT_CONGESTION', 'SWITCH_CONGESTION', 'FACILITY_REJECTED'], true) ? $row->hangup_cause : null;
             $status = $row->answered_at ? 'answered' : (!$out && in_array($cause, [
                 'NO_ANSWER', 'NO_USER_RESPONSE', 'ORIGINATOR_CANCEL', 'NORMAL_CLEARING', 'USER_BUSY',
             ], true) ? 'missed' : 'failed');

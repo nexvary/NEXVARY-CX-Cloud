@@ -1,7 +1,7 @@
 name: RC2.1 isolated SIP pilot
 on:
   push:
-    branches: [integration/cx-update-18-rc2, integration/cx-update-18-rc2.1]
+    branches: [integration/cx-update-18-rc2, integration/cx-update-18-rc2.1, integration/cx-update-18-rc3]
     paths:
       - scripts/qa-session-rate/**
       - .github/workflows/rc2-pilot.yml
