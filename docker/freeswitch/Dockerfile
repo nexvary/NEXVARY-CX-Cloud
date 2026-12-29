@@ -99,7 +99,7 @@ COPY modules.conf /usr/src/freeswitch/modules.conf
 # file does not yet exist. Creating it empty here prevents that bad rule.
 RUN touch /usr/src/freeswitch/src/mod/modules.inc
 
-ADD --checksum=sha256:24a2baad88696169950c84cafc236124b2bfa63114c7c8ac7d330fd980c8db05 https://files.freeswitch.org/freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz /tmp/freeswitch-sounds/
+ADD --checksum=sha256:57403f57887e9ad0b61a8c940a81eac8a84dea075a236c03e0cc6406f2ed0c36 https://files.freeswitch.org/freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz /tmp/freeswitch-sounds/
 ADD --checksum=sha256:6cbf7147f50bb855c4cb2012669f3c4fa89e60cf80a91ce8080121fe8a34fdde https://files.freeswitch.org/freeswitch-sounds-music-8000-1.0.52.tar.gz /tmp/freeswitch-sounds/
 
 RUN ./bootstrap.sh -j \

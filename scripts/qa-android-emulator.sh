@@ -10,7 +10,30 @@ test -x "$sdkmanager"
 expected_sdk="${CX_ANDROID_API:-35}"
 [[ "$expected_sdk" =~ ^(29|3[0-6])$ ]]
 system_image="system-images;android-$expected_sdk;google_apis;x86_64"
-"$sdkmanager" --sdk_root="$sdk_root" emulator platform-tools "$system_image"
+install_sdk_package() {
+  local package="$1" attempt log
+  for attempt in 1 2 3; do
+    log="$(mktemp "${RUNNER_TEMP:-/tmp}/nexvary-sdkmanager.XXXXXX")"
+    if "$sdkmanager" --sdk_root="$sdk_root" --install --channel=0 "$package" >"$log" 2>&1; then
+      rm -f "$log"
+      return 0
+    fi
+    printf 'sdkmanager failed to install %s (attempt %s/3); retrying with a clean temporary download cache.\n' \
+      "$package" "$attempt" >&2
+    tail -n 40 "$log" >&2
+    rm -f "$log"
+    # Only discard incomplete SDK download staging files on this ephemeral runner.
+    rm -rf "$sdk_root/temp" "$sdk_root/.temp"
+    sleep "$attempt"
+  done
+  return 1
+}
+for package in emulator platform-tools "$system_image"; do
+  install_sdk_package "$package"
+done
+test -x "$sdk_root/emulator/emulator"
+test -x "$sdk_root/platform-tools/adb"
+test -d "$sdk_root/$system_image"
 export ANDROID_USER_HOME="$RUNNER_TEMP/nexvary-android"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"

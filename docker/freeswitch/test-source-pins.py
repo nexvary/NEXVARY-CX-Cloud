@@ -38,11 +38,16 @@ class SourcePins(unittest.TestCase):
             self.assertRegex(base, r"@sha256:[a-f0-9]{64}$")
 
     def test_build_prefetches_both_sound_packs_by_digest(self):
-        sounds = re.findall(r"^ADD --checksum=sha256:[a-f0-9]{64} "
+        sounds = re.findall(r"^ADD --checksum=sha256:([a-f0-9]{64}) "
                             r"https://files.freeswitch.org/(freeswitch-sounds-[^ ]+) ",
                             DOCKERFILE, re.M)
-        self.assertEqual(sounds, ["freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz",
-                                  "freeswitch-sounds-music-8000-1.0.52.tar.gz"])
+        expected = [
+            (re.search(r"NX_FS_VOICE_SHA256='([a-f0-9]{64})'", INSTALLER)[1],
+             re.search(r"NX_FS_VOICE_ARCHIVE='([^']+)'", INSTALLER)[1]),
+            (re.search(r"NX_FS_MOH_SHA256='([a-f0-9]{64})'", INSTALLER)[1],
+             re.search(r"NX_FS_MOH_ARCHIVE='([^']+)'", INSTALLER)[1]),
+        ]
+        self.assertEqual(sounds, expected)
         self.assertIn("FS_SOUNDS_DIR=/tmp/freeswitch-sounds make sounds-install moh-install", DOCKERFILE)
 
     def test_native_patches_match_the_docker_build(self):
