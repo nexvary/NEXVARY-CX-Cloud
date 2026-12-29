@@ -2,9 +2,10 @@
 
 namespace App\Services\Billing;
 
-use App\Models\CallRecord;
-use App\Models\RateTable;
 use App\Models\BillingAccount;
+use App\Models\CallRecord;
+use App\Models\Extension;
+use App\Models\RateTable;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,8 @@ class RatingEngine
 {
     public function __construct(
         private readonly CurrencyService $currency,
-        private readonly BillingLedger $ledger = new BillingLedger(),
+        private readonly BillingLedger $ledger = new BillingLedger,
+        private readonly BridgeReconciliation $bridges = new BridgeReconciliation,
     ) {}
 
     /**
@@ -29,7 +31,7 @@ class RatingEngine
      */
     public function rateCall(CallRecord $call, BillingAccount $account): array
     {
-        if (!$call->billable || $account->tenant_id === null || $call->tenant_id !== $account->tenant_id) {
+        if (! $call->billable || $account->tenant_id === null || $call->tenant_id !== $account->tenant_id) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency];
         }
 
@@ -45,47 +47,82 @@ class RatingEngine
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'gateway_mismatch'];
         }
         $quote = $snapshot === null ? $this->quote($account, $call->destination_number, $call->billable_seconds, $call->started_at, $call->extension_id, $call->trunk_id)
-            : $this->price($snapshot, min($call->billable_seconds, $snapshot['maximum_seconds']));
+            : $snapshot;
         if ($quote === null) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
         }
+        $actual = min($call->billable_seconds, (int) ($quote['maximum_seconds'] ?? $call->billable_seconds));
+        $quote = $this->reconcileSingleLeg($call, $account->currency, $quote, $actual);
 
         return [
-            'billable'          => true,
-            'call_record_id'    => $call->id,
-            'billing_account_id'=> $account->id,
-            'rate_table_id'     => $quote['rate_table_id'],
-            'rate_id'           => $quote['id'],
-            'rate_version_id'   => $quote['rate_version_id'] ?? null,
-            'minimum_duration'  => $quote['minimum_duration'],
+            'billable' => true,
+            'call_record_id' => $call->id,
+            'billing_account_id' => $account->id,
+            'rate_table_id' => $quote['rate_table_id'],
+            'rate_id' => $quote['id'],
+            'rate_version_id' => $quote['rate_version_id'] ?? null,
+            'minimum_duration' => $quote['minimum_duration'],
             'billing_increment' => $quote['billing_increment'],
-            'destination'       => $call->destination_number,
-            'prefix_matched'    => $quote['prefix'],
-            'duration_seconds'  => $call->duration_seconds,
-            'billable_seconds'  => $quote['billable_seconds'],
-            'rate_per_minute'   => $quote['rate_per_minute'],
-            'connection_fee'    => $quote['connection_fee'],
-            'amount'            => $quote['amount'],
-            'currency'          => $account->currency,
-            'rated_at'          => now()->toDateTimeString(),
+            'destination' => $call->destination_number,
+            'prefix_matched' => $quote['prefix'],
+            'duration_seconds' => $call->duration_seconds,
+            'billable_seconds' => $quote['billable_seconds'],
+            'rate_per_minute' => $quote['rate_per_minute'],
+            'connection_fee' => $quote['connection_fee'],
+            'amount' => $quote['amount'],
+            'currency' => $account->currency,
+            'rated_at' => now()->toDateTimeString(),
         ];
     }
 
+    /** Run the pure bridge comparison before the caller's existing transactional posting step. */
+    private function reconcileSingleLeg(CallRecord $call, string $currency, array $rate, int $actualSeconds): array
+    {
+        $original = (string) Str::uuid();
+        $snapshot = (string) Str::uuid();
+        $gateway = $call->trunk_id && Str::isUuid($call->trunk_id) ? $call->trunk_id : (string) Str::uuid();
+        $start = max(1, $call->started_at?->timestamp ?? now()->timestamp);
+        $answer = max($start, $call->answered_at?->timestamp ?? $start);
+        $actualSeconds = max(1, min(86400, $actualSeconds));
+        $terms = [
+            'minute' => (string) $rate['rate_per_minute'],
+            'setup' => (string) $rate['connection_fee'],
+            'minimum' => (int) $rate['minimum_duration'],
+            'increment' => (int) $rate['billing_increment'],
+            'rounding' => $rate['rounding'] ?? 'elapsed',
+        ];
+        $events = [[
+            'original' => $original, 'id' => $call->uuid, 'parent' => $original,
+            'gateway' => $gateway, 'snapshot' => $snapshot, 'kind' => 'bridge',
+            'start' => $start, 'answer' => $answer, 'bridge' => $answer,
+            'end' => $answer + $actualSeconds, 'media_seconds' => $actualSeconds,
+        ]];
+        $compared = $this->bridges->compare($original, $currency, $events, [$snapshot => [
+            'currency' => $currency, 'gateway' => $gateway, 'sell' => $terms,
+            // Retail posting does not infer supplier costs from the customer's tariff.
+            'buy' => ['minute' => '0', 'setup' => '0', 'minimum' => 0, 'increment' => 1],
+        ]]);
+        $rate['billable_seconds'] = CallPricing::seconds($actualSeconds, $terms['increment'], $terms['minimum'], $terms['rounding']);
+        $rate['amount'] = $compared['legs'][$call->uuid]['sell'];
+
+        return $rate;
+    }
+
     /** Retail estimate only. Admission still checks funding and reserves separately. */
-    public function firstMinute(\App\Models\Extension $line, string $destination): ?string
+    public function firstMinute(Extension $line, string $destination): ?string
     {
         return $this->retailReview($line, $destination)['estimate'] ?? null;
     }
 
     /** @return array{estimate:string,minimumSeconds:int,incrementSeconds:int,tariffReview:string,holdEstimate?:string,affordableSeconds?:int}|array{error:string}|null */
-    public function retailReview(\App\Models\Extension $line, string $destination, ?int $holdSeconds = null, ?string $gatewayId = null): ?array
+    public function retailReview(Extension $line, string $destination, ?int $holdSeconds = null, ?string $gatewayId = null): ?array
     {
-        if (!$line->billing_account_id || !$line->tenant_id) {
+        if (! $line->billing_account_id || ! $line->tenant_id) {
             return null;
         }
         $account = BillingAccount::forTenant($line->tenant_id)->where('enabled', true)
             ->with('rateTable')->find($line->billing_account_id);
-        if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
+        if (! $account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
             return null;
         }
         $rate = $this->quote($account, $destination, 60, extensionId: $line->id, gatewayId: $gatewayId);
@@ -130,28 +167,29 @@ class RatingEngine
     }
 
     /** Diagnostic only. Never grants a call or changes a reservation. */
-    public function affordableSeconds(\App\Models\Extension $line, string $destination, int $cap): ?int
+    public function affordableSeconds(Extension $line, string $destination, int $cap): ?int
     {
-        if (!$line->enabled || !$line->tenant_id || !$line->billing_account_id || $cap < 1 || $cap > 86400) {
+        if (! $line->enabled || ! $line->tenant_id || ! $line->billing_account_id || $cap < 1 || $cap > 86400) {
             return null;
         }
 
         return DB::transaction(function () use ($line, $destination, $cap) {
             $account = BillingAccount::forTenant($line->tenant_id)->where('enabled', true)
                 ->lockForUpdate()->find($line->billing_account_id);
-            if (!$account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
+            if (! $account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
                 return null;
             }
             $rate = $this->quote($account, $destination, 1, extensionId: $line->id);
-            if (!$rate || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
+            if (! $rate || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
                 return null;
             }
+
             return $this->fundedQuote($account, $line, ['fit_balance' => true] + $rate, $cap)['maximum_seconds'] ?? 0;
         }, 3);
     }
 
     /** Admission calls this under the account lock. Previews remain nonbinding. */
-    public function fundedQuote(BillingAccount $account, \App\Models\Extension $line, array $rate, int $cap): ?array
+    public function fundedQuote(BillingAccount $account, Extension $line, array $rate, int $cap): ?array
     {
         if ($cap < 1 || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
             return null;
@@ -161,7 +199,7 @@ class RatingEngine
         if ($budget->funded($account, $full['amount'], $line)) {
             return $full;
         }
-        if (!($rate['fit_balance'] ?? false)) {
+        if (! ($rate['fit_balance'] ?? false)) {
             return null;
         }
         $low = 0;
@@ -184,7 +222,7 @@ class RatingEngine
             return null;
         }
         $table = $account->rateTable;
-        if (!$table?->enabled || $table->currency !== $account->currency) {
+        if (! $table?->enabled || $table->currency !== $account->currency) {
             throw new RuntimeException("No enabled rate table in the account currency for {$account->id}");
         }
         $at = $startedAt ? CarbonImmutable::instance($startedAt)->utc() : CarbonImmutable::now('UTC');
@@ -194,7 +232,7 @@ class RatingEngine
                 ->where('effective_at', '<=', $at)->latest('effective_at')->value('rate_table_id');
             if ($override !== null) {
                 $table = RateTable::where('enabled', true)->where('currency', $account->currency)->find($override);
-                if (!$table) {
+                if (! $table) {
                     return null;
                 }
             }
@@ -204,13 +242,13 @@ class RatingEngine
             $windows = DB::table('gateway_retail_windows')->where('tenant_id', $account->tenant_id)
                 ->where('billing_account_id', $account->id)->where('source_table_id', $table->id)
                 ->where('starts_at', '<=', $at)->where('ends_at', '>', $at);
-            if (!$gatewayId && $windows->exists()) {
+            if (! $gatewayId && $windows->exists()) {
                 return null;
             }
             $window = $gatewayId ? $windows->where('trunk_id', $gatewayId)->first() : null;
             if ($window) {
                 $table = RateTable::where('enabled', true)->where('currency', $account->currency)->find($window->rate_table_id);
-                if (!$table) {
+                if (! $table) {
                     return null;
                 }
                 $binding = ['gateway_window_id' => $window->id, 'gateway_id' => $window->trunk_id,
@@ -252,7 +290,7 @@ class RatingEngine
 
         return DB::transaction(function () use ($account) {
             $fresh = BillingAccount::forTenant($account->tenant_id)->whereKey($account->id)->lockForUpdate()->first();
-            if (!$fresh?->enabled) {
+            if (! $fresh?->enabled) {
                 return 0;
             }
 
@@ -274,12 +312,12 @@ class RatingEngine
     private function post(BillingAccount $account, CallRecord $call): int
     {
         $inserted = 0;
-        if (!$this->ledger->alreadyPosted($account, $call->uuid)) {
+        if (! $this->ledger->alreadyPosted($account, $call->uuid)) {
             $charge = $this->rateCall($call, $account);
-            if (!$charge['billable']) {
+            if (! $charge['billable']) {
                 return 0;
             }
-            if (!CallPricing::fits($charge['amount']) || !CallPricing::fits(bcsub($account->balance, $charge['amount'], 6))) {
+            if (! CallPricing::fits($charge['amount']) || ! CallPricing::fits(bcsub($account->balance, $charge['amount'], 6))) {
                 throw new \DomainException(__('billing_accounts.balance_range'));
             }
             unset($charge['billable']);
@@ -287,7 +325,7 @@ class RatingEngine
             $inserted = DB::table('call_charges')->insertOrIgnore($charge + [
                 'id' => $chargeId, 'created_at' => now(), 'updated_at' => now(),
             ]);
-            if ($inserted === 0 && !DB::table('call_charges')->where('call_record_id', $call->id)
+            if ($inserted === 0 && ! DB::table('call_charges')->where('call_record_id', $call->id)
                 ->where('billing_account_id', $account->id)->exists()) {
                 throw new RuntimeException('The existing charge belongs to a different billing account.');
             }
@@ -321,9 +359,10 @@ class RatingEngine
             ->orderBy('id')
             ->first();
 
-        if (!$rate) {
+        if (! $rate) {
             return null;
         }
+
         return $this->effectiveTerms($rate, $table->currency, $at);
     }
 
@@ -351,7 +390,7 @@ class RatingEngine
             ->where(fn ($q) => $q->whereNull('iso_weekday')->orWhere('iso_weekday', $at->dayOfWeekIso))
             ->where('from_minute', '<=', $minute)->where('until_minute', '>', $minute)
             ->orderByDesc('effective_from')->first();
-        if (!$version) {
+        if (! $version) {
             return (array) $rate;
         }
         if ($version->currency !== $currency) {

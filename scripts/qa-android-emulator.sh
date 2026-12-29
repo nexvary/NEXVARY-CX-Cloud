@@ -29,7 +29,10 @@ install_sdk_package() {
     log="$(mktemp "${RUNNER_TEMP:-/tmp}/nexvary-sdkmanager.XXXXXX")"
     if "$sdkmanager" --sdk_root="$sdk_root" --install --channel=0 "$package" >"$log" 2>&1; then
       if installed_list="$("$sdkmanager" --sdk_root="$sdk_root" --list_installed 2>>"$log")"; then
-        installed="$(printf '%s\n' "$installed_list" | tr -d '\r' | grep -Fx "$package" || true)"
+        installed="$(printf '%s\n' "$installed_list" | tr -d '\r' | awk -F '|' -v wanted="$package" '{
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1)
+          if ($1 == wanted) found = wanted
+        } END {if (found) print found}')"
         if [[ -n "$installed" ]] && [[ -s "$package_dir/package.xml" || -s "$package_dir/source.properties" ]]; then
           rm -f "$log"
           return 0
@@ -45,6 +48,7 @@ install_sdk_package() {
     df -h "$sdk_root" >&2 || true
     if ! "$sdkmanager" --sdk_root="$sdk_root" --clear-cache >>"$log" 2>&1; then
       printf 'sdkmanager cache clear failed; removing only temporary and partial package data.\n' >&2
+      tail -n 10 "$log" >&2
     fi
     rm -f "$log"
     # Only discard incomplete SDK download staging files on this ephemeral runner.
