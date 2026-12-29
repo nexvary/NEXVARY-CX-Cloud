@@ -1,0 +1,11 @@
+ID,Previous Status,Current Status,Implementation,Changed Files,Test Name,Test Environment,Evidence,Commit SHA,Remaining Work,Blocking Reason
+P1,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Complete isolated synthetic provider/SIP/RTP lifecycle and qualify external providers separately,FreeSWITCH/SIPp/PHP/PostgreSQL lab absent
+P2,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Implement and run financial integration and concurrency tests,PHP/Composer/PostgreSQL absent
+P3,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run API 29-36 and real-device upgrade/network tests,Android SDK/ADB/owner device absent
+P4,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Measure raw voicemail capture at all required durations,FreeSWITCH media lab absent
+P5,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Prove interruption recovery and no duplicate queue bridges,FreeSWITCH/PostgreSQL lab absent
+P6,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run recording integrity/consent/MinIO tests,FreeSWITCH/media lab absent
+P7,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run Debian 12/13 full install/upgrade/restore matrix,Disposable Debian hosts absent
+P8,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Build/lint/verify signature and upgrade with original key,Android SDK and original signing key absent
+P9,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run preflight and continuous 24-hour integrated soak,Authorized persistent non-production host absent
+P10,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run internal privacy cases; authorized destination/carrier field check remains separate,FreeSWITCH/provider lab absent
