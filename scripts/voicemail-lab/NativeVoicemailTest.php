@@ -130,7 +130,7 @@ import io, sys, wave
 with wave.open(io.BytesIO(sys.stdin.buffer.read())) as clipped, wave.open(sys.argv[1]) as raw:
     assert raw.getparams()[:3] == clipped.getparams()[:3] == (1, 2, 8000)
     allowed = int(sys.argv[2]) * raw.getframerate()
-    assert raw.getnframes() >= allowed == clipped.getnframes()
+    assert raw.getnframes() == allowed == clipped.getnframes()
     assert raw.readframes(allowed) == clipped.readframes(allowed)
     print('V12 raw_frames=%d delivered_frames=%d rate=8000' % (raw.getnframes(), allowed))
 PY, $path, (string) $cap]);

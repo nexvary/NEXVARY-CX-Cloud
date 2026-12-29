@@ -7,7 +7,10 @@ test -f vendor/bin/pest
 lab=scripts/voicemail-lab
 case "${CX_VM_TEST_CAP:-}" in ''|5|8|10|15|30|60|120) ;; *) exit 1 ;; esac
 export CX_VM_TEST_CAP="${CX_VM_TEST_CAP:-}"
-fs=ghcr.io/nexvary/nexvary-cx-freeswitch@sha256:68ea332636d6c6f5131cc23fb3db4408ff16ea5a92bfcb64feb1a1ea92b7dac8
+fs=nexvary-vm:$(git rev-parse HEAD)
+if ! docker image inspect "$fs" >/dev/null 2>&1; then
+    docker build -q -t "$fs" docker/freeswitch
+fi
 image=$(docker build -q scripts/managed-web-lab)
 web=
 switch=

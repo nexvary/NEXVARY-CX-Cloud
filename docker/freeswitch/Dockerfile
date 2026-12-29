@@ -86,8 +86,11 @@ RUN test "${FS_VERSION}" = 1.10.11 \
 
 COPY patches/ /usr/src/nexvary-patches/
 RUN git apply --unidiff-zero /usr/src/nexvary-patches/local-audio-hold.patch \
+    && git apply /usr/src/nexvary-patches/voicemail-frame-budget.patch \
     && git apply /usr/src/nexvary-patches/freeswitch-pgsql-chunked-rows.patch \
     && printf '%s  %s\n' \
+      d6c00b92f583ea7e6b1835471f3c265dd1f2cb2d8197e5c94ff03918f0078d44 src/switch_ivr_play_say.c \
+      ec161b3b3d003d765d45f80774523932ba5ae6bca283986fa074a4068ad4da87 src/mod/applications/mod_voicemail/mod_voicemail.c \
       9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e src/switch_core_media.c \
       a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e src/mod/databases/mod_pgsql/mod_pgsql.c \
       | sha256sum --check --strict
@@ -144,6 +147,7 @@ COPY --from=builder /usr/local/lib/freeswitch    /usr/local/lib/freeswitch
 COPY --from=builder /usr/local/lib/libfreeswitch.so* /usr/local/lib/
 COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
 COPY --from=builder /usr/src/freeswitch/LICENSE /usr/share/doc/freeswitch/LICENSE
+COPY --from=builder /usr/src/nexvary-patches/voicemail-frame-budget.patch /usr/share/doc/freeswitch/voicemail-frame-budget.patch
 COPY --from=builder /usr/src/nexvary-patches/local-audio-hold.patch /usr/share/doc/freeswitch/nexvary-local-audio-hold.patch
 
 COPY --from=builder /usr/src/nexvary-patches/freeswitch-pgsql-chunked-rows.patch /usr/share/doc/freeswitch/nexvary-freeswitch-pgsql-chunked-rows.patch

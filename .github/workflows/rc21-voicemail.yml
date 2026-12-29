@@ -8,12 +8,7 @@ permissions:
 jobs:
   duration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        cap: [8,5,10,15,30,60,120]
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,4 +19,9 @@ jobs:
           extensions: pdo_pgsql, bcmath, intl, gd, redis, zip
           coverage: none
       - run: mkdir -p bootstrap/cache && composer install --no-interaction --prefer-dist --no-progress
-      - run: CX_VM_TEST_CAP=${{ matrix.cap }} bash scripts/voicemail-lab/run.sh
+      - name: Verify native and delivered WAV frames against one local build
+        run: |
+          set -euo pipefail
+          for cap in 8 5 10 15 30 60 120; do
+            CX_VM_TEST_CAP="$cap" bash scripts/voicemail-lab/run.sh
+          done

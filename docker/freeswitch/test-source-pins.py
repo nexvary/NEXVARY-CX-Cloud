@@ -57,7 +57,10 @@ class SourcePins(unittest.TestCase):
         self.assertIn(f"!patches/{patch}", context_rules)
         self.assertEqual((DOCKER / "patches" / patch).read_bytes(),
                          (ROOT / "installer/patches" / patch).read_bytes())
-        for patched in ("PATCHED_MEDIA_SHA256", "PATCHED_PGSQL_SHA256"):
+        vm = "patches/voicemail-frame-budget.patch"
+        self.assertIn("!" + vm, context_rules)
+        self.assertEqual((DOCKER / vm).read_bytes(), (ROOT / "installer" / vm).read_bytes())
+        for patched in ("PATCHED_IVR_SHA256", "PATCHED_VM_SHA256", "PATCHED_MEDIA_SHA256", "PATCHED_PGSQL_SHA256"):
             self.assertIn(self.native_pin(patched), DOCKERFILE)
 
 
