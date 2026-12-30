@@ -255,10 +255,23 @@ class ActiveCallService
             return false;
         }
 
-        return $this->controlTransfer($tenantId, fn (string $domain) =>
-            $this->channelAndPeerBelongToDomain($origUuid, $domain)
-                && $this->channelAndPeerBelongToDomain($consultUuid, $domain)
-                && $this->fs->attendedTransfer($origUuid, $consultUuid));
+        return $this->controlTransfer($tenantId, function (string $domain) use ($tenantId, $origUuid, $consultUuid) {
+            if (!$this->channelAndPeerBelongToDomain($origUuid, $domain)
+                || !$this->channelAndPeerBelongToDomain($consultUuid, $domain)
+                || !$this->fs->attendedTransfer($origUuid, $consultUuid)) {
+                return false;
+            }
+
+            // The ESL client checked both signal_bonds. Never retry a completed
+            // switch command if saving evidence fails. XML CDRs can still link it.
+            try {
+                app(SwitchBridgeTree::class)->confirmed($tenantId, strtolower($origUuid), strtolower($consultUuid));
+            } catch (\Throwable) {
+                Log::warning('Could not persist confirmed bridge. Awaiting CDR evidence.');
+            }
+
+            return true;
+        });
     }
 
     private function controlTransfer(string $tenantId, \Closure $operation): bool

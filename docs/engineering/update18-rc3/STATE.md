@@ -12,6 +12,7 @@
 - API 34 passed on 9d5e343 (52676876218). The PostgreSQL test step on job 163021218447 covered replay through the mobile account and concurrent last-minute reservations. The previous workflow was superseded.
 - c312038 loopback 52677437674 passed 3/3 including 17 failure CDRs, Request-URI, bidirectional PCMA/PCMU, BYE and cutoff. No handset or carrier inference.
 - c312038 PostgreSQL PHP 8.3 test step passed (job 163023739125), including serial paths. 11 local Lua admission cases passed with the new replay guards. B33 offline 5 tests / 9 cases only. No provider statement available.
-- Verify final GatewayRetailTest, ConcurrentAdmissionTest and PhoneClientTest. Serial paths require explicit server binding before the first CDR. Automatic binding from switch transfer events remains open.
+- 4856988 CI and Docker passed. SwitchBridgeTree now consumes reciprocal uuid_br history/source from authenticated managed XML CDRs and confirmed two-way ESL attended transfers. Admission UUIDs must match both switch legs under one tenant, account and extension. Pending or contradictory evidence keeps bridge_wait on the hold and prevents independent rating. Never clear it automatically on timeout.
+- Verify GatewayRetailTest on PostgreSQL, then run a real isolated two-gateway attended transfer and compare channel UUIDs, both raw CDRs, ledger and invoice. B-leg-only UUIDs, blind redirects lacking peer identifiers and conferences are not inferred. No field approval.
 - Check short native deposit in 52677437594. Queue unload guard still needs interrupted-offer recovery. Plan/bundle previews remain isolated and customer email remains disabled.
 - No carrier, production, signing or paid actions. X15 deferred. No change to private acceptance totals.

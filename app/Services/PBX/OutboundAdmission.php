@@ -208,7 +208,7 @@ class OutboundAdmission
             }
             foreach ($holds as $hold) {
                 $rate = json_decode((string) $hold->rate, true, flags: JSON_THROW_ON_ERROR);
-                if ($hold->ended_at || $hold->hold_released_at || isset($rate['route_options']) || !isset($rate['gateway_id'])
+                if ($hold->ended_at || $hold->hold_released_at || isset($rate['bridge_wait']) || isset($rate['route_options']) || !isset($rate['gateway_id'])
                     || (isset($rate['serial_path']) && $rate['serial_path'] !== $path)) {
                     throw new \DomainException('Cannot relink this reservation.');
                 }

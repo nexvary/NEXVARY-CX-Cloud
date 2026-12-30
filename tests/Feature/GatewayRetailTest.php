@@ -117,6 +117,17 @@ it('settles two gateway legs in reverse delivery order without charging consults
     foreach ($routes as $uuid => $gateway) {
         expect($admission->admit($tenant->id, $uuid, $domain, $line->number, '+44222', intent: ['voice', $gateway]))->toBe(60);
     }
+    if ($mode === 'esl') {
+        $fs = Mockery::mock(\App\Services\PBX\FreeSwitchService::class);
+        $fs->shouldReceive('connect')->once()->andReturn(true);
+        $fs->shouldReceive('disconnect')->once();
+        foreach ([$original, $transfer] as $leg) {
+            $fs->shouldReceive('api')->with("uuid_getvar {$leg} domain_name")->once()->andReturn($domain);
+            $fs->shouldReceive('api')->with("uuid_getvar {$leg} signal_bond")->once()->andReturn('_undef_');
+        }
+        $fs->shouldReceive('attendedTransfer')->with($original, $transfer)->once()->andReturn(true);
+        expect((new \App\Services\PBX\ActiveCallService($fs))->attendedTransfer($original, $transfer, $tenant->id))->toBeTrue();
+    }
     if ($mode === 'explicit') {
         $admission->bindSerialPath($tenant->id, $account->id, [
             $original => ['kind' => 'bridge'],
@@ -126,20 +137,34 @@ it('settles two gateway legs in reverse delivery order without charging consults
     }
     $base = now()->timestamp;
     $this->travel(85)->seconds();
-    $send = function ($uuid, $from, $until) use (&$routes, $tenant, $domain, $line, $base, $mode, $original, $transfer, $consult) {
+    $send = function ($uuid, $from, $until, $shift = 0) use (&$routes, $tenant, $domain, $line, $base, $mode, $original, $transfer, $consult) {
         $gateway = $routes[$uuid];
         $authNumber = $mode === 'wrong-line' && $uuid === $transfer ? '199' : $line->number;
         $start = $base + $from;
         $end = $base + $until;
         $seconds = $until - $from;
         $events = '';
-        if ($mode !== 'explicit' && in_array($uuid, [$original, $transfer], true)) {
+        if (!in_array($mode, ['explicit', 'esl'], true) && in_array($uuid, [$original, $transfer], true)) {
             $peer = $uuid === $original ? $transfer : $original;
-            $at = $base + ($mode === 'conflict' && $uuid === $original ? 57 : 52);
+            $at = $base + $shift + ($mode === 'conflict' && $uuid === $original ? 57 : 52);
             $event = rawurlencode("{$at}:{$uuid}:uuid_br:{$peer}");
+            // The switch can repeat the same event in the stacked history and final source.
             $events = "<transfer_history>{$event}</transfer_history><transfer_source>{$event}</transfer_source>";
         }
-        $bridge = $mode !== 'explicit' && $uuid === $consult ? 0 : $start;
+        if ($mode === 'chain') {
+            $events = '';
+            foreach ([[$original, $transfer, 52], [$transfer, $consult, 75]] as [$a, $b, $offset]) {
+                if ($uuid === $a || $uuid === $b) {
+                    $peer = $uuid === $a ? $b : $a;
+                    $event = rawurlencode(($base + $offset).":{$uuid}:uuid_br:{$peer}");
+                    $events .= "<transfer_history>{$event}</transfer_history>";
+                }
+            }
+        }
+        if ($mode === 'missing' && $uuid === $original) {
+            $events = '';
+        }
+        $bridge = !in_array($mode, ['explicit', 'chain'], true) && $uuid === $consult ? 0 : $start;
         $body = <<<XML
 <cdr><variables>
 <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
@@ -155,20 +180,32 @@ XML;
             'CONTENT_TYPE' => 'application/xml',
         ], content: $body)->assertOk();
     };
+    if ($mode === 'chain') {
+        $send($consult, 70, 85);
+        $send($original, 0, 60);
+        expect($account->fresh()->balance)->toBe('10.000000');
+        $send($transfer, 50, 80);
+        $send($consult, 70, 85);
+        $rate = DB::table('outbound_call_reservations')->where('call_uuid', $consult)->value('rate');
+        expect(json_decode($rate, true)['serial_path'][$consult]['parent'])->toBe($transfer)
+            ->and($account->fresh()->balance)->toBe('8.900000')
+            ->and(DB::table('call_charges')->orderBy('billable_seconds')->pluck('billable_seconds')->all())->toBe([5, 20, 60]);
+        return;
+    }
     $send($transfer, 50, 80);
-    $send($transfer, 50, 80);
+    $send($transfer, 50, 80, $mode === 'changed-replay' ? 3 : 0);
     $send($consult, 30, 40);
     $rating = app(RatingEngine::class);
     expect($rating->rateUnratedCalls($account))->toBe(0)->and($account->fresh()->balance)->toBe('10.000000');
     $send($original, 0, 60);
     $send($transfer, 50, 80);
-    if (in_array($mode, ['conflict', 'wrong-line'], true)) {
+    if (in_array($mode, ['conflict', 'wrong-line', 'missing', 'changed-replay'], true)) {
         expect($rating->rateUnratedCalls($account))->toBe(0)
             ->and($account->fresh()->balance)->toBe('10.000000')
             ->and(DB::table('call_charges')->count())->toBe(0);
         return;
     }
-    if ($mode === 'automatic') {
+    if (in_array($mode, ['automatic', 'esl'], true)) {
         $rate = DB::table('outbound_call_reservations')->where('call_uuid', $transfer)->value('rate');
         expect(json_decode($rate, true)['serial_path'][$transfer]['parent'])->toBe($original)
             ->and($account->fresh()->balance)->toBe('9.000000');
@@ -221,4 +258,4 @@ XML;
     expect($account->fresh()->balance)->toBe('8.400000')
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $fallback)->sole()->amount)->toBe('-0.600000')
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->sole()->hold_released_at)->not->toBeNull();
-})->with(['explicit', 'automatic', 'conflict', 'wrong-line']);
+})->with(['explicit', 'automatic', 'conflict', 'wrong-line', 'esl', 'missing', 'chain', 'changed-replay']);

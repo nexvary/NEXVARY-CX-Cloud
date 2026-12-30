@@ -13,11 +13,41 @@ use SimpleXMLElement;
  */
 final class SwitchBridgeTree
 {
+    /** Persist only after two-way signal_bond confirmation, never on a transfer request. */
+    public function confirmed(string $tenantId, string $original, string $child): void
+    {
+        DB::transaction(function () use ($tenantId, $original, $child) {
+            \App\Models\Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $scope = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
+                ->whereIn('call_uuid', [$original, $child])->whereNotNull('billing_account_id')
+                ->whereNotNull('rate')->whereNull('ended_at')->whereNull('hold_released_at');
+            $rows = (clone $scope)->lockForUpdate()->get();
+            if ($rows->count() !== 2 || $rows->pluck('extension_id')->unique()->count() !== 1
+                || $rows->pluck('billing_account_id')->unique()->count() !== 1) {
+                return;
+            }
+            $updates = [];
+            foreach ($rows as $hold) {
+                $data = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
+                if (isset($data['serial_path']) || count($data['confirmed_peers'] ?? []) >= 31) {
+                    return;
+                }
+                $peer = $hold->call_uuid === $original ? $child : $original;
+                $data['confirmed_peers'][$peer] = $hold->call_uuid === $original ? 'child' : 'parent';
+                $data['bridge_wait'] = true;
+                $updates[$hold->call_uuid] = json_encode($data, JSON_THROW_ON_ERROR);
+            }
+            foreach ($updates as $id => $rate) {
+                (clone $scope)->where('call_uuid', $id)->update(['rate' => $rate]);
+            }
+        });
+    }
+
     public static function events(SimpleXMLElement $vars, string $uuid, int $start, int $end): ?array
     {
         $edges = [];
         foreach (['transfer_history', 'transfer_source'] as $field) {
-            if (count($vars->{$field}) > 64) {
+            if (isset($vars->{$field}) && count($vars->{$field}) > 64) {
                 return [];
             }
             foreach ($vars->{$field} as $raw) {
@@ -43,9 +73,17 @@ final class SwitchBridgeTree
         return $edges ?: null;
     }
 
+    public static function eventsFingerprint(array $record, ?array $edges): string
+    {
+        return hash('sha256', json_encode([$edges, $record['trunk_id'], $record['extension_id'],
+            $record['destination_number'], $record['started_at']->timestamp, $record['answered_at']?->timestamp],
+            JSON_THROW_ON_ERROR));
+    }
+
     /** Null = unrelated call, false = pending/review, true = ready for atomic settlement. */
     public function capture(object $held, array $record, ?array $edges): ?bool
     {
+        $received = $edges;
         $rate = json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR);
         if (isset($rate['serial_path']) || ($edges === null && !isset($rate['bridge_wait']))) {
             return null;
@@ -62,6 +100,10 @@ final class SwitchBridgeTree
         if ($gateway && in_array($gateway, $rate['admitted_gateways'] ?? [], true)) {
             $route['gateway_id'] = $rate['gateway_id'] = $gateway;
         }
+        // Zero denotes independent ESL proof, never a fabricated event time.
+        if ($edges !== [] && isset($rate['confirmed_peers'])) {
+            $edges = ($edges ?? []) + array_fill_keys(array_keys($rate['confirmed_peers']), 0);
+        }
         if (!$gateway || !$route || ($route['gateway_id'] ?? null) !== $gateway
             || $record['extension_id'] !== $held->extension_id || $record['destination_number'] !== $held->destination
             || $record['billable_seconds'] < 1 || !$record['answered_at']) {
@@ -70,6 +112,7 @@ final class SwitchBridgeTree
         if (array_diff_key($rate['bridge_expected'] ?? [], $edges ?? [])) {
             $edges = [];
         }
+        $rate['received_edges'] = self::eventsFingerprint($record, $received);
         $rate['bridge_wait'] = true;
         $rate['switch_edges'] = $edges ?? [];
         $save($id, $rate);
@@ -91,7 +134,7 @@ final class SwitchBridgeTree
                 return false;
             }
             $data = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
-            if (isset($data['serial_path'])) {
+            if (isset($data['serial_path']) || isset($data['bridge_conflict'])) {
                 return false;
             }
             if (!isset($data['switch_edges'])) {
@@ -124,7 +167,9 @@ final class SwitchBridgeTree
         foreach ($calls as $uuid => $call) {
             $times[$uuid] = [$call->started_at, $uuid];
             foreach ($graph[$uuid] as $peer => $at) {
-                if (!isset($graph[$peer][$uuid]) || abs($graph[$peer][$uuid] - $at) > 1) {
+                $other = $graph[$peer][$uuid] ?? null;
+                if ($other === null || ($at && $other && abs($other - $at) > 1)
+                    || ((!$at || !$other) && !isset($rates[$uuid]['confirmed_peers'][$peer], $rates[$peer]['confirmed_peers'][$uuid]))) {
                     return false;
                 }
             }
@@ -138,6 +183,11 @@ final class SwitchBridgeTree
             $parents = array_intersect_key($graph[$uuid], $path);
             if (count($parents) !== ($path ? 1 : 0)) {
                 return false;
+            }
+            foreach ($rates[$uuid]['confirmed_peers'] ?? [] as $peer => $role) {
+                if (($role === 'parent') !== isset($parents[$peer])) {
+                    return false;
+                }
             }
             $path[$uuid] = ['parent' => array_key_first($parents), 'kind' => $path ? 'transfer' : 'bridge'];
         }

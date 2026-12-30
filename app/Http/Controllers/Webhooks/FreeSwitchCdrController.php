@@ -259,8 +259,15 @@ class FreeSwitchCdrController extends Controller
                 }
                 $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
                     ->where('uuid', $record['uuid'])->firstOrFail(['id', 'billable_seconds', 'ended_at']);
-                if (!$inserted && ((int) $saved->billable_seconds !== (int) $record['billable_seconds']
+                $prior = !$inserted && $held->rate ? json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+                $changed = isset($prior['received_edges'])
+                    && $prior['received_edges'] !== SwitchBridgeTree::eventsFingerprint($observed, $edges);
+                if (!$inserted && ($changed || (int) $saved->billable_seconds !== (int) $record['billable_seconds']
                     || $saved->ended_at !== $record['ended_at']->toDateTimeString())) {
+                    if (isset($prior['bridge_wait'])) {
+                        $prior['bridge_conflict'] = true;
+                        $reservations->update(['rate' => json_encode($prior, JSON_THROW_ON_ERROR)]);
+                    }
                     // Quarantine conflicting evidence without rewriting the original charge or storing raw SIP.
                     DB::table('cdr_settlement_conflicts')->insertOrIgnore([
                         'tenant_id' => $tenant->id, 'call_record_id' => $saved->id,
