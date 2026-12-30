@@ -148,13 +148,17 @@ capture_cdr() {
     local uuid=$1 output=$2
     for _ in {1..35}; do
         if "${freeswitch[@]}" sh -ec '
-            for name in "$1/xml_cdr/a_$2.cdr.xml" "$1/xml_cdr/$2.cdr.xml"; do
+            for name in "$1/a_$2.cdr.xml" "$1/$2.cdr.xml" \
+                "$1/xml_cdr/a_$2.cdr.xml" "$1/xml_cdr/$2.cdr.xml"; do
                 if [ -s "$name" ]; then cat "$name"; exit 0; fi
             done
             exit 1
         ' sh "$cdr_dir" "$uuid" >"$output"; then return 0; fi
         sleep .2
     done
+    printf 'FreeSWITCH CDR file was not found for channel %s. Captured filenames: ' "$uuid" >&2
+    "${freeswitch[@]}" find "$cdr_dir" -maxdepth 2 -type f -printf '%P ' >&2 || true
+    printf '\n' >&2
     return 1
 }
 raw_a="$test_dir/gateway-a.cdr.xml"
