@@ -352,6 +352,35 @@ class RatingEngine
             }
             $routeIds[] = $gateway;
         }
+        $rootPeers = json_decode((string) ($root->getAttribute('switch_bridge_peers') ?? '[]'), true);
+        if (!is_array($rootPeers)) {
+            $rootPeers = [];
+        }
+        // A failover admission can finish on one of its quoted gateways without
+        // creating a transfer tree. In that case the authenticated final CDR is
+        // the only supplier leg; wait for children only when switch evidence or
+        // supplier CDRs show that a bridge tree actually exists.
+        if ($rootPeers === [] && in_array($root->trunk_id, $routeIds, true)
+            && !DB::table('call_records')->where('tenant_id', $account->tenant_id)
+                ->where('supplier_root_call_uuid', $root->uuid)->exists()) {
+            $quote = $options[$root->trunk_id];
+            if (($quote['gateway_id'] ?? null) === $root->trunk_id
+                && $root->billing_account_id === $account->id
+                && $root->destination_number === DB::table('outbound_call_reservations')
+                    ->where('tenant_id', $account->tenant_id)->where('call_uuid', $root->uuid)
+                    ->where('billing_account_id', $account->id)->value('destination')) {
+                if ($root->billable && $root->billable_seconds > 0) {
+                    $this->post($account, $root);
+                } else {
+                    $this->finish($account, $root);
+                }
+                unset($snapshot['bridge_wait'], $snapshot['bridge_conflict']);
+                $snapshot['bridge_state'] = SwitchBridgeTree::SETTLED;
+                $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+            }
+
+            return;
+        }
         $legs = DB::table('call_records')->where('tenant_id', $account->tenant_id)
             ->where('supplier_root_call_uuid', $root->uuid)->whereIn('trunk_id', $routeIds)
             ->whereNotNull('ended_at')->orderBy('uuid')->get();
@@ -368,10 +397,6 @@ class RatingEngine
             $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
 
             return;
-        }
-        $rootPeers = json_decode((string) ($root->getAttribute('switch_bridge_peers') ?? '[]'), true);
-        if (!is_array($rootPeers)) {
-            $rootPeers = [];
         }
         $events = $contracts = [];
         foreach ($options as $gateway => $quote) {
