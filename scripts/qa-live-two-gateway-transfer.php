@@ -159,6 +159,11 @@ if ($stage === 'verify') {
     $must($callB->trunk_id === $gatewayB, 'supplier B CDR does not match the admitted B gateway');
     $must($callA->supplier_root_call_uuid === $rootUuid && $callB->supplier_root_call_uuid === $rootUuid,
         'supplier CDRs are not bound to the original call');
+    if ($rawRoot['destination'] !== $rootCall->destination_number) {
+        $safe = static fn (string $value): string => preg_replace('/[^0-9+*#]/', '?', substr($value, 0, 32));
+        fwrite(STDERR, 'Sanitized fixture destination mismatch: raw='.$safe($rawRoot['destination'])
+            .' stored='.$safe((string) $rootCall->destination_number).PHP_EOL);
+    }
     $must($rawRoot['destination'] === $rootCall->destination_number,
         'the raw original-call CDR destination differs from the admitted root record');
     $must($rawA['destination'] === $callA->destination_number,
