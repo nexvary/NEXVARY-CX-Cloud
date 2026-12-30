@@ -230,7 +230,7 @@ grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
 echo 'Provider refusal settled without a debit.'
 # Keep the UAS bound across all failures. Sofia OPTIONS must not consume
 # the one INVITE limit or make the next gateway temporarily unavailable.
-peer 5612 9704 0 scripts/qa-live-outbound-admission.failures.xml
+peer 5612 9704 8 scripts/qa-live-outbound-admission.failures.xml
 refusal=${pids[-1]}
 count=1
 for code in 480 486 500 502 503 504 408 603; do
@@ -242,8 +242,16 @@ for code in 480 486 500 502 503 504 408 603; do
     wait_for fixture failure-count "$count" "$code"
     echo "PASS gateway SIP $code hold released without usage debit"
 done
-kill -USR1 "$refusal"
+stage=finish-matrix
+# Let SIPp finish its last ACK/timewait. Soft-stop during that timer
+# can leave the Ubuntu SIPp process waiting indefinitely.
+if ! timeout 12 tail --pid="$refusal" -f /dev/null; then
+    kill -KILL "$refusal" 2>/dev/null || true
+    echo "Failure UAS did not finish eight dialogs" >&2
+    exit 1
+fi
 wait "$refusal"
+echo "PASS gateway SIP failure matrix drained"
 [[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 8 ]]
 stage=private-call
 call a "$approved" 5686 9748 bridge private
