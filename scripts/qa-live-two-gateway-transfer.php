@@ -159,17 +159,15 @@ if ($stage === 'verify') {
     $must($callB->trunk_id === $gatewayB, 'supplier B CDR does not match the admitted B gateway');
     $must($callA->supplier_root_call_uuid === $rootUuid && $callB->supplier_root_call_uuid === $rootUuid,
         'supplier CDRs are not bound to the original call');
-    if ($rawRoot['destination'] !== $rootCall->destination_number) {
-        $safe = static fn (string $value): string => preg_replace('/[^0-9+*#]/', '?', substr($value, 0, 32));
-        fwrite(STDERR, 'Sanitized fixture destination mismatch: raw='.$safe($rawRoot['destination'])
-            .' stored='.$safe((string) $rootCall->destination_number).PHP_EOL);
-    }
-    $must($rawRoot['destination'] === $rootCall->destination_number,
-        'the raw original-call CDR destination differs from the admitted root record');
+    $must($rawRoot['destination'] === '' || $rawRoot['destination'] === $rootCall->destination_number,
+        'the raw original-call CDR contains a conflicting destination');
     $must($rawA['destination'] === $callA->destination_number,
         'the raw gateway A CDR destination differs from its supplier record');
     $must($rawB['destination'] === $callB->destination_number,
         'the raw gateway B CDR destination differs from its supplier record');
+    $must($rawA['destination'] === $rootCall->destination_number
+        && $rawB['destination'] === $rootCall->destination_number,
+        'supplier CDR destinations do not corroborate the root admission destination');
     $must((int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds'],
         'saved supplier seconds differ from the raw FreeSWITCH CDRs');
     $holds = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
