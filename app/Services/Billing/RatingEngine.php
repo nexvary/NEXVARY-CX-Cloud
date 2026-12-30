@@ -450,7 +450,7 @@ class RatingEngine
             ? new SupplierTariffs($tariffPath, $account->currency) : null;
         $review = $this->bridges->compare($root->uuid, $account->currency, $events, $contracts, $supplierTariffs);
         $allocatedSeconds = array_sum(array_column($review['legs'], 'seconds'));
-        if ($allocatedSeconds > 0 && !$this->post($account, $root, $allocatedSeconds, $review['totals']['sell'])) {
+        if ($allocatedSeconds > 0 && !$this->post($account, $root, $allocatedSeconds, $review['totals']['retail'])) {
             return;
         }
         $this->financial->persist($account, $root->uuid, $events, $review, $supplierTariffs);
