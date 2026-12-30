@@ -159,9 +159,12 @@ if ($stage === 'verify') {
     $must($callB->trunk_id === $gatewayB, 'supplier B CDR does not match the admitted B gateway');
     $must($callA->supplier_root_call_uuid === $rootUuid && $callB->supplier_root_call_uuid === $rootUuid,
         'supplier CDRs are not bound to the original call');
-    $must($rawRoot['destination'] === $rootCall->destination_number
-        && $rawA['destination'] === $callA->destination_number && $rawB['destination'] === $callB->destination_number,
-        'raw CDR destinations differ from the admitted root or supplier records');
+    $must($rawRoot['destination'] === $rootCall->destination_number,
+        'the raw original-call CDR destination differs from the admitted root record');
+    $must($rawA['destination'] === $callA->destination_number,
+        'the raw gateway A CDR destination differs from its supplier record');
+    $must($rawB['destination'] === $callB->destination_number,
+        'the raw gateway B CDR destination differs from its supplier record');
     $must((int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds'],
         'saved supplier seconds differ from the raw FreeSWITCH CDRs');
     $holds = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
