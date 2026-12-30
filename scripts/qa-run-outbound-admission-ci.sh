@@ -79,6 +79,9 @@ export QA_XML_CDR_DIR="$cdr_log_dir"
 switch_uid=$(docker exec "$switch_id" stat -c '%u' /proc/1)
 [[ "$switch_uid" =~ ^[0-9]+$ ]]
 docker exec "$switch_id" install -o "$switch_uid" -g 2000 -m 0750 -d "$cdr_log_dir"
+cdr_capture_dir="$private/cdrs"
+install -d -m 0700 "$cdr_capture_dir"
+export QA_CDR_CAPTURE_DIR="$cdr_capture_dir"
 docker exec "$switch_id" sh -ec '
     sed "s#</settings>#  <param name=\"log-dir\" value=\"$1\" /></settings>#" "$2" >"$2.tmp"
     chown --reference="$2" "$2.tmp"

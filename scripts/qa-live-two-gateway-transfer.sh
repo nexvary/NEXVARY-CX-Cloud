@@ -154,6 +154,10 @@ wait "$gateway_b_pid"
 capture_cdr() {
     local uuid=$1 output=$2
     for _ in {1..35}; do
+        if [[ -n ${QA_CDR_CAPTURE_DIR:-} && -s "$QA_CDR_CAPTURE_DIR/$uuid.cdr.xml" ]]; then
+            cp -- "$QA_CDR_CAPTURE_DIR/$uuid.cdr.xml" "$output"
+            return 0
+        fi
         if "${freeswitch[@]}" sh -ec '
             for name in "$1/a_$2.cdr.xml" "$1/$2.cdr.xml" \
                 "$1/xml_cdr/a_$2.cdr.xml" "$1/xml_cdr/$2.cdr.xml"; do
