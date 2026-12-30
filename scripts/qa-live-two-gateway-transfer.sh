@@ -177,6 +177,13 @@ copy_b="/tmp/nexvary-two-gateway-$run-b.cdr.xml"
 docker cp "$raw_a" "$app_id:$copy_a" >/dev/null
 docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
 
+# The captured XML is the original mod_xml_cdr output for this live A→B call.
+# Deliver each original leg through the authenticated production webhook route
+# before checking settlement; every later delivery below is an idempotency replay.
+stage=initial-cdr-ingest
+fixture replay "$gateway_a_uuid" "$copy_a"
+fixture replay "$gateway_b_uuid" "$copy_b"
+
 stage=real-cdr-financials
 if ! fixture verify "$gateway_a_uuid" "$gateway_b_uuid" "$copy_a" "$copy_b" >"$test_dir/financial-verification.log" 2>&1; then
     echo 'A→B financial verification failed:' >&2
