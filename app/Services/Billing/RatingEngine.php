@@ -48,6 +48,9 @@ class RatingEngine
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
+        if (isset($snapshot['bridge_wait'])) {
+            return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'bridge_wait'];
+        }
         if (!$allocated && isset($snapshot['serial_path'])) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'serial_path'];
         }
@@ -294,7 +297,11 @@ class RatingEngine
             $account = BillingAccount::forTenant($tenantId)->whereKey($accountId)->lockForUpdate()->firstOrFail();
             $raw = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
                 ->where('billing_account_id', $accountId)->where('call_uuid', $uuid)->value('rate');
-            $path = $raw ? (json_decode($raw, true, flags: JSON_THROW_ON_ERROR)['serial_path'] ?? null) : null;
+            $snapshot = $raw ? json_decode($raw, true, flags: JSON_THROW_ON_ERROR) : [];
+            if (isset($snapshot['bridge_wait'])) {
+                return;
+            }
+            $path = $snapshot['serial_path'] ?? null;
             if ($path !== null) {
                 $this->settlePath($account, $path);
                 return;
@@ -322,7 +329,11 @@ class RatingEngine
             $call = $calls[$uuid];
             $hold = $holds[$uuid];
             $rate = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
-            if (!$hold->ended_at || $call->rated || $rate['serial_path'] !== $path
+            $linked = $rate['serial_path'] ?? null;
+            if (isset($rate['route_options'])) {
+                $rate = $rate['route_options'][$call->trunk_id] ?? [];
+            }
+            if (!$hold->ended_at || $call->rated || !$rate || $linked !== $path
                 || ($call->billable_seconds > 0 && $rate['gateway_id'] !== $call->trunk_id)
                 || $hold->extension_id !== $call->extension_id || $hold->destination !== $call->destination_number) {
                 throw new \DomainException('Inconsistent serial call evidence.');

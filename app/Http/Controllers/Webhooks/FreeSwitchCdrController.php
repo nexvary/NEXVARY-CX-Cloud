@@ -16,6 +16,7 @@ use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\ManagedFusionPbxGateway;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
+use App\Services\PBX\SwitchBridgeTree;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -234,7 +235,9 @@ class FreeSwitchCdrController extends Controller
         ];
 
         if (!$nativeInbound && $managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
-            DB::transaction(function () use ($tenant, $record, $rating) {
+            $edges = SwitchBridgeTree::events($vars, $record['uuid'], $start, $end);
+            DB::transaction(function () use ($tenant, $record, $rating, $edges) {
+                $observed = $record;
                 Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
                 $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
                     ->where('call_uuid', $record['uuid']);
@@ -277,6 +280,13 @@ class FreeSwitchCdrController extends Controller
                 // A timeout frees capacity only. The first late CDR still settles the original tariff.
                 $reservations->update($final);
 
+                if ($inserted && $heldAccount !== null && $held->rate && !$serial) {
+                    $linked = app(SwitchBridgeTree::class)->capture($held, $observed, $edges);
+                    if ($linked === false) {
+                        return;
+                    }
+                    $serial = $linked ?? false;
+                }
                 if ($heldAccount !== null && ($serial || $saved->billable_seconds > 0)) {
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
                 }

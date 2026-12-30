@@ -122,6 +122,9 @@ class OutboundAdmission
             if (DB::table('call_records')->where('tenant_id', $tenantId)->where('uuid', $uuid)->exists()) {
                 return 'duplicate';
             }
+            if ($quote !== null && ($intent[0] ?? null) === 'voice' && isset($intent[1])) {
+                $quote['gateway_id'] = $intent[1];
+            }
             DB::table('outbound_call_reservations')->insert([
                 'tenant_id' => $tenantId, 'call_uuid' => $uuid, 'extension_id' => $extension->id,
                 'billing_account_id' => $account?->id, 'destination' => $destination,
@@ -152,11 +155,12 @@ class OutboundAdmission
             if (!$option) {
                 return null;
             }
+            $option['gateway_id'] = $id;
             $options[$id] = $option;
         }
         // Keep existing non-windowed routes compatible with legacy CDRs.
         if (!array_column($options, 'gateway_window_id')) {
-            return reset($options);
+            return ['admitted_gateways' => array_keys($options)] + reset($options);
         }
         $duration = min(array_column($options, 'maximum_seconds'));
         $maximum = null;

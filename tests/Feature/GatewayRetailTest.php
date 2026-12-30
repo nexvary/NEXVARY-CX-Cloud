@@ -80,7 +80,7 @@ it('selects gateway windows after line policy and freezes a one-second affordabl
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull();
 });
 
-it('settles two gateway legs in reverse delivery order without charging consults or overlap', function () {
+it('settles two gateway legs in reverse delivery order without charging consults or overlap', function (string $mode) {
     $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-29 12:00 UTC'));
     $tenant = Tenant::factory()->create(['timezone' => 'UTC', 'settings' => ['outbound_policy' => [
         'maximum_seconds' => 60, 'reserve_spending' => true,
@@ -117,25 +117,36 @@ it('settles two gateway legs in reverse delivery order without charging consults
     foreach ($routes as $uuid => $gateway) {
         expect($admission->admit($tenant->id, $uuid, $domain, $line->number, '+44222', intent: ['voice', $gateway]))->toBe(60);
     }
-    $admission->bindSerialPath($tenant->id, $account->id, [
-        $original => ['kind' => 'bridge'],
-        $transfer => ['parent' => $original, 'kind' => 'transfer'],
-        $consult => ['parent' => $original, 'kind' => 'consult'],
-    ]);
+    if ($mode === 'explicit') {
+        $admission->bindSerialPath($tenant->id, $account->id, [
+            $original => ['kind' => 'bridge'],
+            $transfer => ['parent' => $original, 'kind' => 'transfer'],
+            $consult => ['parent' => $original, 'kind' => 'consult'],
+        ]);
+    }
     $base = now()->timestamp;
     $this->travel(85)->seconds();
-    $send = function ($uuid, $from, $until) use (&$routes, $tenant, $domain, $line, $base) {
+    $send = function ($uuid, $from, $until) use (&$routes, $tenant, $domain, $line, $base, $mode, $original, $transfer, $consult) {
         $gateway = $routes[$uuid];
+        $authNumber = $mode === 'wrong-line' && $uuid === $transfer ? '199' : $line->number;
         $start = $base + $from;
         $end = $base + $until;
         $seconds = $until - $from;
+        $events = '';
+        if ($mode !== 'explicit' && in_array($uuid, [$original, $transfer], true)) {
+            $peer = $uuid === $original ? $transfer : $original;
+            $at = $base + ($mode === 'conflict' && $uuid === $original ? 57 : 52);
+            $event = rawurlencode("{$at}:{$uuid}:uuid_br:{$peer}");
+            $events = "<transfer_history>{$event}</transfer_history><transfer_source>{$event}</transfer_source>";
+        }
+        $bridge = $mode !== 'explicit' && $uuid === $consult ? 0 : $start;
         $body = <<<XML
 <cdr><variables>
 <uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
 <nexvary_managed_outbound>true</nexvary_managed_outbound><nexvary_admission_attempted>true</nexvary_admission_attempted>
 <nexvary_gateway_id>{$gateway}</nexvary_gateway_id><sip_auth_realm>{$domain}</sip_auth_realm>
-<sip_auth_username>{$line->number}</sip_auth_username><destination_number>+44222</destination_number>
-<start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><bridge_epoch>{$start}</bridge_epoch>
+<sip_auth_username>{$authNumber}</sip_auth_username><destination_number>+44222</destination_number>
+<start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><bridge_epoch>{$bridge}</bridge_epoch>{$events}
 <end_epoch>{$end}</end_epoch><duration>{$seconds}</duration><billsec>{$seconds}</billsec>
 <hangup_cause>NORMAL_CLEARING</hangup_cause></variables></cdr>
 XML;
@@ -145,11 +156,23 @@ XML;
         ], content: $body)->assertOk();
     };
     $send($transfer, 50, 80);
+    $send($transfer, 50, 80);
     $send($consult, 30, 40);
     $rating = app(RatingEngine::class);
     expect($rating->rateUnratedCalls($account))->toBe(0)->and($account->fresh()->balance)->toBe('10.000000');
     $send($original, 0, 60);
     $send($transfer, 50, 80);
+    if (in_array($mode, ['conflict', 'wrong-line'], true)) {
+        expect($rating->rateUnratedCalls($account))->toBe(0)
+            ->and($account->fresh()->balance)->toBe('10.000000')
+            ->and(DB::table('call_charges')->count())->toBe(0);
+        return;
+    }
+    if ($mode === 'automatic') {
+        $rate = DB::table('outbound_call_reservations')->where('call_uuid', $transfer)->value('rate');
+        expect(json_decode($rate, true)['serial_path'][$transfer]['parent'])->toBe($original)
+            ->and($account->fresh()->balance)->toBe('9.000000');
+    }
     $rating->settleReservation($tenant->id, $account->id, $original);
     $supplier = tempnam(sys_get_temp_dir(), 'rc3-');
     try {
@@ -198,4 +221,4 @@ XML;
     expect($account->fresh()->balance)->toBe('8.400000')
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $fallback)->sole()->amount)->toBe('-0.600000')
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->sole()->hold_released_at)->not->toBeNull();
-});
+})->with(['explicit', 'automatic', 'conflict', 'wrong-line']);
