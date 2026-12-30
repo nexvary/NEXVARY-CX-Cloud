@@ -26,6 +26,9 @@ restore_cdr=false
 curl_was_loaded=$(fs 'module_exists mod_curl')
 cdr_was_loaded=$(fs 'module_exists mod_xml_cdr')
 cleanup() {
+    # Allow any outstanding mod_xml_cdr retry to finish against the
+    # original authenticated endpoint before restoring FreeSWITCH.
+    if [[ -f "$private/suppliers-deferred" ]]; then sleep 6; fi
     if [[ -n "$proxy_pid" ]]; then kill "$proxy_pid" 2>/dev/null || true; fi
     docker exec "$app_id" sh -c 'if [ -f "$1/server.pid" ]; then kill "$(cat "$1/server.pid")" 2>/dev/null || true; fi' sh "$stage" >/dev/null 2>&1 || true
     if [[ "$restore_cdr" == true ]]; then

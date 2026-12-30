@@ -45,6 +45,7 @@ class CallbackProxy(BaseHTTPRequestHandler):
                     time.sleep(2)
                     marker.with_suffix('.delivered').touch()
                 if target.with_suffix('.defer').exists():
+                    (control / 'suppliers-deferred').touch()
                     # Keep the exact body for authenticated redelivery in the
                     # chosen order. Never acknowledge a pending CDR as posted.
                     self.send_error(503)

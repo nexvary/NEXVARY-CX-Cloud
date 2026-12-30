@@ -15,7 +15,7 @@ $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $stage = 'environment';
 set_exception_handler(static function (Throwable $failure) use (&$stage): never {
-    fprintf(STDERR, "Consultation fixture failed at %s.\n", $stage);
+    fprintf(STDERR, "Consultation fixture failed at %s (%s %s:%d).\n", $stage, $failure::class, basename($failure->getFile()), $failure->getLine());
     exit(1);
 });
 if (!$app->environment('ci', 'testing')) {

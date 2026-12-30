@@ -9,6 +9,7 @@ use App\Models\RateTable;
 use App\Services\PBX\SwitchBridgeTree;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -453,8 +454,33 @@ class RatingEngine
             ? new SupplierTariffs($tariffPath, $account->currency) : null;
         $review = $this->bridges->compare($root->uuid, $account->currency, $events, $contracts, $supplierTariffs);
         $allocatedSeconds = array_sum(array_column($review['legs'], 'seconds'));
-        if ($allocatedSeconds > 0 && !$this->post($account, $root, $allocatedSeconds, $review['totals']['retail'])) {
+        if ($root->rated) {
             return;
+        }
+        $reserved = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('billing_account_id', $account->id)->where('call_uuid', $root->uuid)
+            ->lockForUpdate()->value('reserved_amount');
+        $total = $review['totals']['retail'];
+        if ($reserved === null || bccomp($total, $reserved, 6) > 0
+            || ($account->type === 'prepaid' && bccomp($total, $account->balance, 6) > 0)) {
+            $snapshot['bridge_wait'] = true;
+            $snapshot['bridge_state'] = SwitchBridgeTree::CONFLICT_REVIEW;
+            $snapshot['bridge_conflict'] = 'gateway_path_exceeds_funding';
+            $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+
+            return;
+        }
+        // The final supplier can arrive after the root was marked pending.
+        // priceRecord reloads the hold, so publish readiness under the same
+        // account lock and transaction as the debit and audit. Roll it back
+        // if posting fails; never leave an independently chargeable root.
+        unset($snapshot['bridge_wait']);
+        $snapshot['bridge_state'] = SwitchBridgeTree::READY_FOR_SETTLEMENT;
+        $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+        if ($allocatedSeconds === 0) {
+            $this->finish($account, $root);
+        } elseif (!$this->post($account, $root, $allocatedSeconds, $review['totals']['retail'])) {
+            throw new DomainException('Incomplete gateway path settlement.');
         }
         $this->financial->persist($account, $root->uuid, $events, $review, $supplierTariffs);
         unset($snapshot['bridge_wait'], $snapshot['bridge_conflict']);
