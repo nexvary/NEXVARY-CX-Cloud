@@ -125,8 +125,6 @@ class RatingEngine
         ]];
         $compared = $this->bridges->compare($original, $currency, $events, [$snapshot => [
             'currency' => $currency, 'gateway' => $gateway, 'sell' => $terms,
-            // Retail posting does not infer supplier costs from the customer's tariff.
-            'buy' => ['minute' => '0', 'setup' => '0', 'minimum' => 0, 'increment' => 1],
         ]]);
         $rate['billable_seconds'] = CallPricing::seconds($actualSeconds, $terms['increment'], $terms['minimum'], $terms['rounding']);
         $rate['amount'] = $compared['legs'][$call->uuid]['sell'];
@@ -357,14 +355,17 @@ class RatingEngine
             // Zero-length legs consume no interval and never infer a supplier fee.
             $events[] = ['id' => $uuid, 'original' => $root, 'parent' => $leg['parent'] ?? $root,
                 'gateway' => $rate['gateway_id'], 'snapshot' => $call->id, 'kind' => $leg['kind'],
+                'destination' => $call->destination_number,
                 'start' => $call->started_at->timestamp, 'answer' => $seconds ? $answer : $end,
                 'bridge' => $end - $seconds, 'end' => $end, 'media_seconds' => $seconds];
             $contracts[$call->id] = ['gateway' => $rate['gateway_id'], 'currency' => $account->currency,
                 'sell' => ['minute' => $rate['rate_per_minute'], 'setup' => $rate['connection_fee'],
-                    'minimum' => (int) $rate['minimum_duration'], 'increment' => (int) $rate['billing_increment']],
-                'buy' => ['minute' => '0', 'setup' => '0', 'minimum' => 0, 'increment' => 1]];
+                    'minimum' => (int) $rate['minimum_duration'], 'increment' => (int) $rate['billing_increment']]];
         }
-        $review = $this->bridges->compare($root, $account->currency, $events, $contracts);
+        $tariffPath = config('nexvary.billing.supplier_tariffs');
+        $supplierTariffs = is_string($tariffPath) && $tariffPath !== ''
+            ? new SupplierTariffs($tariffPath, $account->currency) : null;
+        $review = $this->bridges->compare($root, $account->currency, $events, $contracts, $supplierTariffs);
         foreach ($review['legs'] as $uuid => $leg) {
             $call = $calls[$uuid];
             if ($leg['seconds'] === 0) {

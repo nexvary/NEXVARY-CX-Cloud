@@ -10,12 +10,13 @@ use InvalidArgumentException;
 
 final class ProviderReconciliation
 {
-    public static function totals(string $buy, string $sell): array
+    public static function totals(?string $buy, string $sell): array
     {
-        $gross = bcsub($sell, $buy, 6);
+        // A missing supplier contract is unknown cost, never a zero-cost margin.
+        $gross = $buy === null ? null : bcsub($sell, $buy, 6);
 
         return ['retail' => $sell, 'wholesale' => $buy, 'gross' => $gross,
-            'margin' => bccomp($sell, '0', 6) === 0 ? null : bcdiv(bcmul($gross, '100', 6), $sell, 4)];
+            'margin' => $gross === null || bccomp($sell, '0', 6) === 0 ? null : bcdiv(bcmul($gross, '100', 6), $sell, 4)];
     }
 
     public static function scope(BillingAccount $owner): Builder
@@ -35,6 +36,11 @@ final class ProviderReconciliation
                 $join->on('l.call_charge_id', '=', 'p.id')->on('l.call_uuid', '=', 'c.uuid')
                     ->on('l.billing_account_id', '=', 'p.billing_account_id')->on('l.tenant_id', '=', 'c.tenant_id')
                     ->on('l.currency', '=', 'p.currency')->where('l.kind', 'call_debit')->whereRaw('l.amount = -p.amount');
+            })
+            ->leftJoin('outbound_call_reservations as h', function ($join) {
+                $join->on('h.tenant_id', '=', 'c.tenant_id')
+                    ->on('h.billing_account_id', '=', 'c.billing_account_id')
+                    ->whereRaw('h.call_uuid::text = c.uuid');
             })
             ->where('c.tenant_id', $owner->tenant_id)->where('c.billing_account_id', $owner->id)
             ->where('c.direction', 'outbound')

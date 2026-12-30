@@ -20,7 +20,8 @@ final class BridgeReconciliation
         }
     }
 
-    public function compare(string $original, string $currency, array $events, array $contracts): array
+    public function compare(string $original, string $currency, array $events, array $contracts,
+        ?SupplierTariffs $supplierTariffs = null): array
     {
         self::ensure(Str::isUuid($original) && preg_match('/^[A-Z]{3}$/D', $currency) === 1);
         self::ensure(count($events) > 0 && count($events) <= 2048);
@@ -75,6 +76,7 @@ final class BridgeReconciliation
             <=> [$b['bridge'], $depth[$b['id']], $b['id']]);
         $cursor = 0;
         $total = ['buy' => '0.000000', 'sell' => '0.000000'];
+        $supplierPriced = true;
         $timeline = [];
         foreach ($byId as $leg) {
             $contract = $contracts[$leg['snapshot']] ?? null;
@@ -92,6 +94,28 @@ final class BridgeReconciliation
                 'kind' => $leg['kind'], 'gateway' => $leg['gateway'], 'snapshot' => $leg['snapshot']];
             foreach (['buy', 'sell'] as $side) {
                 $terms = $contract[$side] ?? null;
+                if ($side === 'buy' && $terms === null && $supplierTariffs !== null) {
+                    $terms = null;
+                    $supplierAmount = $supplierTariffs->expected(
+                        $leg['gateway'], $leg['destination'] ?? null, $leg['media_seconds'], gmdate('Y-m-d', $leg['start'])
+                    );
+                    if ($leg['kind'] === 'consult') {
+                        $supplierAmount = '0.000000';
+                    }
+                    if ($supplierAmount === null) {
+                        $supplierPriced = false;
+                    } else {
+                        $line['buy'] = $supplierAmount;
+                        $total['buy'] = bcadd($total['buy'], $supplierAmount, 6);
+                        self::ensure(CallPricing::fits($total['buy']));
+                    }
+                    continue;
+                }
+                if ($side === 'buy' && $terms === null) {
+                    $supplierPriced = false;
+                    $line['buy'] = null;
+                    continue;
+                }
                 self::ensure(is_array($terms));
                 foreach (['minute', 'setup'] as $price) {
                     self::money($terms[$price] ?? null);
@@ -118,7 +142,9 @@ final class BridgeReconciliation
             $timeline[$leg['id']] = $line;
         }
 
-        return ['currency' => $currency, 'legs' => $timeline, 'totals' => ProviderReconciliation::totals($total['buy'], $total['sell'])];
+        return ['currency' => $currency, 'legs' => $timeline,
+            'supplier_status' => $supplierPriced ? 'priced' : ($supplierTariffs ? 'missing_tariff' : 'not_configured'),
+            'totals' => ProviderReconciliation::totals($supplierPriced ? $total['buy'] : null, $total['sell'])];
     }
 
     private static function money(mixed $value): void

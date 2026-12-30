@@ -54,6 +54,8 @@ return [
 
     'billing' => [
         'enforce_outbound_limits' => env('NEXVARY_BILLING_OUTBOUND_LIMITS', false),
+        // Optional private local file; supplier costs are reported only when a contract is configured.
+        'supplier_tariffs' => env('NEXVARY_SUPPLIER_TARIFFS'),
     ],
 
     // ── WebRTC Bridge ─────────────────────────────────────────────────────

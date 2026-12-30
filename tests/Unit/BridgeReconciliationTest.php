@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Billing\BridgeReconciliation;
+use App\Services\Billing\SupplierTariffs;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -52,6 +53,43 @@ it('does not charge setup or usage for an unbridged consultation leg', function 
         ->and($result['legs'][$consult['id']]['buy'])->toBe('0.000000')
         ->and($result['totals']['retail'])->toBe('0.600000')
         ->and($result['totals']['wholesale'])->toBe('0.300000');
+});
+
+it('prices supplier legs with the gateway contract and keeps missing costs unknown', function () {
+    $path = tempnam(sys_get_temp_dir(), 'supplier-');
+    file_put_contents($path, "gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds\n"
+        .$this->legs[0]['gateway'].",44,GBP,0.30,0,1,1\n"
+        .$this->legs[1]['gateway'].",44,GBP,0.45,0,1,1\n");
+    try {
+        $first = ['destination' => '+44222'] + $this->legs[0];
+        $first['media_seconds'] = 60;
+        $second = ['destination' => '+44222', 'parent' => $first['id'], 'kind' => 'transfer',
+            'bridge' => 150, 'end' => 190, 'media_seconds' => 40] + $this->legs[1];
+        // 10 seconds overlap is removed from retail, but supplier records retain each provider's actual duration.
+        $contract = $this->terms;
+        foreach ($contract as &$row) {
+            unset($row['buy']);
+        }
+        unset($row);
+        $service = new SupplierTariffs($path, 'GBP');
+        $result = $this->engine->compare($this->root, 'GBP', [$second, $first], $contract, $service);
+
+        expect($result['supplier_status'])->toBe('priced')
+            ->and($result['legs'][$first['id']]['buy'])->toBe('0.300000')
+            ->and($result['legs'][$second['id']]['seconds'])->toBe(30)
+            ->and($result['legs'][$second['id']]['buy'])->toBe('0.300000')
+            ->and($result['totals']['wholesale'])->toBe('0.600000');
+
+        $unknown = $this->engine->compare($this->root, 'GBP', [$first], [
+            $first['snapshot'] => ['currency' => 'GBP', 'gateway' => $first['gateway'],
+                'sell' => ['minute' => '0.60', 'setup' => '0', 'minimum' => 1, 'increment' => 1]],
+        ]);
+        expect($unknown['supplier_status'])->toBe('not_configured')
+            ->and($unknown['totals']['wholesale'])->toBeNull()
+            ->and($unknown['totals']['gross'])->toBeNull();
+    } finally {
+        unlink($path);
+    }
 });
 
 it('keeps the parent interval when a simultaneous transfer sorts first by UUID', function () {
