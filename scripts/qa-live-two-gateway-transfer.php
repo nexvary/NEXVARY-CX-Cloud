@@ -153,13 +153,17 @@ if ($stage === 'verify') {
     $rootCall = $calls[$rootUuid];
     $callA = $calls[$aUuid];
     $callB = $calls[$bUuid];
-    $must($rootCall->billing_account_id === $account->id && $rootCall->rated
-        && $callA->trunk_id === $gatewayA && $callB->trunk_id === $gatewayB
-        && $callA->supplier_root_call_uuid === $rootUuid && $callB->supplier_root_call_uuid === $rootUuid
-        && $rawRoot['destination'] === $rootCall->destination_number
-        && $rawA['destination'] === $callA->destination_number && $rawB['destination'] === $callB->destination_number
-        && (int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds'],
-        'CDR legs do not match the trusted root, A/B gateways, destination, or supplier seconds');
+    $must($rootCall->billing_account_id === $account->id && $rootCall->rated,
+        'the original customer call did not settle against its admitted account');
+    $must($callA->trunk_id === $gatewayA, 'supplier A CDR does not match the admitted A gateway');
+    $must($callB->trunk_id === $gatewayB, 'supplier B CDR does not match the admitted B gateway');
+    $must($callA->supplier_root_call_uuid === $rootUuid && $callB->supplier_root_call_uuid === $rootUuid,
+        'supplier CDRs are not bound to the original call');
+    $must($rawRoot['destination'] === $rootCall->destination_number
+        && $rawA['destination'] === $callA->destination_number && $rawB['destination'] === $callB->destination_number,
+        'raw CDR destinations differ from the admitted root or supplier records');
+    $must((int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds'],
+        'saved supplier seconds differ from the raw FreeSWITCH CDRs');
     $holds = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
         ->where('billing_account_id', $account->id)->where('call_uuid', $rootUuid)->get();
     $must($holds->count() === 1 && $holds->every(fn ($hold) => $hold->hold_released_at !== null), 'the root reservation was not released');
