@@ -5,6 +5,7 @@ import re
 import ssl
 import sys
 import tempfile
+import time
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,6 +39,16 @@ class CallbackProxy(BaseHTTPRequestHandler):
                     captured_path = Path(captured.name)
                 os.chmod(captured_path, 0o600)
                 os.replace(captured_path, target)
+                marker = target.with_suffix('.delay')
+                if marker.exists():
+                    # Only the explicitly selected lab UUID is delayed.
+                    time.sleep(2)
+                    marker.with_suffix('.delivered').touch()
+                if target.with_suffix('.defer').exists():
+                    # Keep the exact body for authenticated redelivery in the
+                    # chosen order. Never acknowledge a pending CDR as posted.
+                    self.send_error(503)
+                    return
             with control_lock:
                 target = control / 'interrupted-uuid'
                 if target.is_file() and b'<uuid>' + target.read_bytes() + b'</uuid>' in data:

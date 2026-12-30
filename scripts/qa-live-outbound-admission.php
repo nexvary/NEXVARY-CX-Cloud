@@ -358,6 +358,21 @@ if ($stage === 'retry-same') {
     $failed = (clone $held)->where('destination', '5843')->whereNotNull('hold_released_at')->sole();
     $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $failed->call_uuid)->sole();
     abort_unless($cdr->hangup_cause === 'USER_BUSY' && (int) $cdr->billable_seconds === 0 && ! (clone $charged)->where('call_uuid', $failed->call_uuid)->exists(), 500);
+    // Compare the same busy CDR with the lab's separate purchase-only
+    // contract. The result must never be posted to the subscriber wallet.
+    $terms = ['minute' => '0.60', 'setup' => '0.05', 'minimum' => 30, 'increment' => 60];
+    $comparison = app(App\Services\Billing\BridgeReconciliation::class)->compare($cdr->id, 'GBP', [[
+        'id' => $cdr->uuid, 'original' => $cdr->id, 'parent' => $cdr->id, 'gateway' => $cdr->trunk_id,
+        'snapshot' => $cdr->id, 'kind' => 'failure', 'cause' => 'busy',
+        'start' => Carbon\CarbonImmutable::parse($cdr->started_at)->timestamp,
+        'end' => Carbon\CarbonImmutable::parse($cdr->ended_at)->timestamp,
+        'answer' => 0, 'bridge' => 0, 'media_seconds' => (int) $cdr->billable_seconds,
+    ]], [$cdr->id => ['gateway' => $cdr->trunk_id, 'currency' => 'GBP',
+        'buy' => ['failure' => ['busy' => '0.02']] + $terms, 'sell' => $terms]]);
+    abort_unless($comparison['legs'][$cdr->uuid]['buy'] === '0.020000'
+        && $comparison['legs'][$cdr->uuid]['sell'] === '0.000000'
+        && !(clone $charged)->where('call_uuid', $cdr->uuid)->exists(), 500);
+    echo "PASS busy CDR contractual purchase fee 0.02 retail 0.00\n";
 } else {
     abort(422);
 }

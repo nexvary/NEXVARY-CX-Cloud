@@ -27,12 +27,14 @@ cdr_dir=''
 copy_root=''
 copy_a=''
 copy_b=''
+copy_consult=''
 setup_started=false
 cleanup() {
     cleanup_calls
     if [[ -n "$app_id" ]]; then
         [[ -z "$copy_root" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_root" >/dev/null 2>&1 || true
         [[ -z "$copy_a" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_a" >/dev/null 2>&1 || true
+        [[ -z "$copy_consult" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_consult" >/dev/null 2>&1 || true
         [[ -z "$copy_b" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_b" >/dev/null 2>&1 || true
     fi
     if [[ "$setup_started" == true ]]; then
@@ -58,8 +60,8 @@ app_id=$("${compose[@]}" ps -q app)
 stage=gateways
 peer 5610 9700 1 scripts/qa-live-two-gateway-gateway-a.xml
 gateway_a_pid=${pids[-1]}
-peer 5612 9704 2 scripts/qa-live-two-gateway-gateway-b.xml
-gateway_b_pid=${pids[-1]}
+peer 5612 9704 1 scripts/qa-ring-cancel-endpoint.xml
+consult_peer=${pids[-1]}
 
 stage=call-a
 port=5710
@@ -115,8 +117,42 @@ for channel in "$caller" "$gateway_a_uuid"; do
     [[ $(fs "uuid_setvar $channel xml_cdr_base $cdr_dir") == +OK* ]]
 done
 
+stage=ringing-consultation
+# B rings while A carries media. Ask the real transfer service to refuse the
+# unconnected channel, then clear it and require a SIP CANCEL at gateway B.
+sed '/response="603"/c\  <recv response="180" response_txn="authenticated"/>\n  <recv response="487" optional="true" response_txn="authenticated" next="ended"/>\n  <recv response="408" optional="true" response_txn="authenticated" next="ended"/>\n  <recv response="480" response_txn="authenticated"/>\n  <label id="ended"/>' scripts/qa-blacklist-uac.xml > "$test_dir/consult.xml"
+consult_id="consult-$run@fixture.test"
+"${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$test_dir/consult.xml" -i "$client_ip" -mi "$client_ip" -bind_local \
+    -cid_str "$consult_id" -key caller 1001 -key domain ci-tenant-a.pbx.test -s 201000000001 \
+    -au 1001 -ap "$CI_SIP_PASS_A" -p 5712 -min_rtp_port 9724 -max_rtp_port 9727 \
+    -m 1 -t u1 -timeout 18 -nostdin >"$test_dir/consult.log" 2>&1 &
+consult_pid=$!
+pids+=("$consult_pid")
+wait_for grep -q '^SIP/2.0 180' "$test_dir/peer-5612.messages"
+consult=''
+mapfile -t candidates < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
+for candidate in "${candidates[@]}"; do
+    if [[ $(fs "uuid_getvar $candidate sip_call_id") == "$consult_id" ]]; then consult=$candidate; break; fi
+done
+[[ "$consult" =~ ^[a-f0-9-]{36}$ && "$consult" != "$caller" ]]
+channels+=("$consult")
+[[ $(run_app_fixture scripts/qa-live-transfer.php attended "$caller" "$consult") == false ]]
+[[ $(fs "uuid_getvar $caller bridge_uuid") == "$gateway_a_uuid" ]]
+sleep 2
+[[ $(fs "uuid_kill $consult NO_ANSWER") == +OK* ]]
+wait "$consult_pid"
+wait "$consult_peer"
+grep -q '^CANCEL ' "$test_dir/peer-5612.messages"
+wait_for test -s "$QA_CDR_CAPTURE_DIR/$consult.cdr.xml"
+copy_consult="/tmp/nexvary-two-gateway-$run-consult.cdr.xml"
+docker cp "$QA_CDR_CAPTURE_DIR/$consult.cdr.xml" "$app_id:$copy_consult" >/dev/null
+wait_for fixture consult-ended "$caller" "$consult"
+mv "$test_dir/peer-5612.messages" "$test_dir/consult-peer.messages"
+peer 5612 9704 2 scripts/qa-live-two-gateway-gateway-b.xml
+gateway_b_pid=${pids[-1]}
 sleep 2
 stage=move-to-b
+touch "$QA_CDR_CAPTURE_DIR/$gateway_a_uuid.cdr.defer"
 fixture move-route-to-b
 transfer_result=$(fs "uuid_transfer $caller 201000000000 XML ci-tenant-a.pbx.test")
 [[ "$transfer_result" == +OK* ]]
@@ -146,6 +182,7 @@ verify_media "$caller" "$gateway_b_uuid" 'gateway B two-way RTP after transfer'
 sleep 2
 
 stage=hangup
+touch "$QA_CDR_CAPTURE_DIR/$gateway_b_uuid.cdr.defer"
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
 wait "$caller_pid"
 finish_gateway_peer "$gateway_a_pid" 1
@@ -192,6 +229,8 @@ docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
 # before checking settlement; every later delivery below is an idempotency replay.
 stage=initial-cdr-ingest
 fixture replay "$caller" "$copy_root"
+fixture pending "$caller"
+rm "$QA_CDR_CAPTURE_DIR/$gateway_a_uuid.cdr.defer" "$QA_CDR_CAPTURE_DIR/$gateway_b_uuid.cdr.defer"
 fixture replay "$gateway_b_uuid" "$copy_b" &
 initial_b=$!
 fixture replay "$gateway_a_uuid" "$copy_a" &
@@ -200,7 +239,7 @@ wait "$initial_b"
 wait "$initial_a"
 
 stage=real-cdr-financials
-if ! fixture verify "$caller" "$gateway_a_uuid" "$gateway_b_uuid" "$copy_root" "$copy_a" "$copy_b" >"$test_dir/financial-verification.log" 2>&1; then
+if ! fixture verify "$caller" "$gateway_a_uuid" "$gateway_b_uuid" "$copy_root" "$copy_a" "$copy_b" "$consult" "$copy_consult" >"$test_dir/financial-verification.log" 2>&1; then
     echo 'A→B financial verification failed:' >&2
     tail -n 8 "$test_dir/financial-verification.log" >&2
     exit 1
@@ -211,6 +250,7 @@ if ! before=$(fixture snapshot); then
     exit 1
 fi
 stage=replay-normal
+fixture replay "$consult" "$copy_consult"
 fixture replay "$caller" "$copy_root"
 fixture replay "$gateway_a_uuid" "$copy_a"
 fixture replay "$gateway_b_uuid" "$copy_b"

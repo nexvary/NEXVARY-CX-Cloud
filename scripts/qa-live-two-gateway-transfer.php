@@ -37,7 +37,7 @@ if ($stage === 'setup') {
     DB::transaction(function () use ($alternate, $tenant): void {
         $routes = app(OutboundRouteProvisioningService::class);
         $routes->lock($tenant->sipDomain());
-        $alternate->update(['dial_pattern' => '5842']);
+        $alternate->update(['dial_pattern' => '201000000001']);
         $routes->reconcile($tenant->id, $tenant->sipDomain());
     });
     $retail = RateTable::create(['name' => "Synthetic transfer B {$run}", 'currency' => 'GBP', 'enabled' => true]);
@@ -60,6 +60,25 @@ if ($stage === 'setup') {
     exit;
 }
 
+if ($stage === 'consult-ended') {
+    $root = $argv[3];
+    $consult = $argv[4];
+    $scope = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+        ->where('billing_account_id', $account->id);
+    $live = (clone $scope)->where('call_uuid', $root)->whereNull('hold_released_at')->sole();
+    $attempt = (clone $scope)->where('call_uuid', $consult)->whereNotNull('hold_released_at')->sole();
+    $record = DB::table('call_records')->where('tenant_id', $tenant->id)
+        ->where('billing_account_id', $account->id)->where('uuid', $consult)->sole();
+    abort_unless($attempt->extension_id === $live->extension_id && $attempt->destination === '201000000001'
+        && $record->trunk_id === $alternate->trunk_id && $record->billable_seconds === 0
+        && $record->answered_at === null && $record->started_at >= substr($live->reserved_at, 0, 19)
+        && !$record->billable && $account->balance === '10.000000'
+        && !DB::table('billing_ledger_entries')->where('billing_account_id', $account->id)->where('kind', 'call_debit')->exists()
+        && !DB::table('call_charges')->where('billing_account_id', $account->id)->exists(), 409);
+    echo "PASS consultation overlapped active A, no answer, hold released, zero usage and debits\n";
+    exit;
+}
+
 if ($stage === 'move-route-to-b') {
     DB::transaction(function () use ($tenant, $selected, $alternate, $account): void {
         $routes = app(OutboundRouteProvisioningService::class);
@@ -69,6 +88,17 @@ if ($stage === 'move-route-to-b') {
         $routes->reconcile($tenant->id, $tenant->sipDomain());
         abort_unless($account->fresh()->enabled, 500);
     });
+    exit;
+}
+
+if ($stage === 'pending') {
+    $hold = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+        ->where('billing_account_id', $account->id)->where('call_uuid', $argv[3])->sole();
+    $rate = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
+    abort_unless($hold->hold_released_at === null && $hold->ended_at !== null
+        && $rate['bridge_state'] === App\Services\PBX\SwitchBridgeTree::PENDING_BRIDGE
+        && $account->balance === '10.000000' && !DB::table('call_charges')->where('billing_account_id', $account->id)->exists(), 409);
+    echo "PASS delayed suppliers: root pending without debit\n";
     exit;
 }
 
@@ -152,6 +182,14 @@ if ($stage === 'verify') {
     $rawRoot = $rawLeg($rootRawPath, $rootUuid);
     $rawA = $rawLeg($aRawPath, $aUuid);
     $rawB = $rawLeg($bRawPath, $bUuid);
+    $consult = simplexml_load_file($argv[9], options: LIBXML_NONET)->variables;
+    $overlap = min($rawA['end'], (int) $consult->end_epoch)
+        - max($rawA['end'] - $rawA['seconds'], (int) $consult->start_epoch);
+    $must((string) $consult->uuid === $argv[8] && (string) $consult->billsec === '0'
+        && (int) $consult->answer_epoch === 0 && (int) $consult->bridge_epoch === 0
+        && (string) $consult->nexvary_gateway_id === $alternate->trunk_id && $overlap > 0,
+        'consultation must overlap answered A without answer or bridge');
+    echo "PASS raw consultation overlap={$overlap}s customer=0 supplier_usage=0\n";
     $calls = DB::table('call_records')->where('tenant_id', $tenant->id)
         ->whereIn('uuid', [$rootUuid, $aUuid, $bUuid])->get()->keyBy('uuid');
     $must($calls->count() === 3, 'the original call and both FreeSWITCH supplier CDRs were not ingested');
@@ -306,9 +344,18 @@ if ($stage === 'snapshot') {
         'open_holds' => DB::table('outbound_call_reservations')->where('billing_account_id', $account->id)
             ->whereNull('hold_released_at')->count(),
     ];
+    $invoice = Invoice::where('billing_account_id', $account->id)->where('status', 'issued')->sole();
+    $debit = DB::table('billing_ledger_entries')->where('billing_account_id', $account->id)->where('kind', 'call_debit')->sole();
+    $charge = DB::table('call_charges')->where('billing_account_id', $account->id)->sole();
+    $rows = DB::table('call_financial_reconciliations')->where('billing_account_id', $account->id)->orderBy('id')->get();
+    $retail = bcsub('10', $expected['balance'], 6);
+    abort_unless($debit->call_uuid === $rootUuid && $debit->amount === '-'.$retail
+        && $charge->amount === $retail && bccomp($invoice->subtotal, $retail, 6) === 0
+        && $rows->where('record_type', 'path')->sole()->retail === $retail, 409);
     ksort($expected);
     ksort($current);
     abort_unless($expected === $current, 409);
+    $current['audit_digest'] = hash('sha256', json_encode([$rows, $debit, $charge], JSON_THROW_ON_ERROR));
     echo json_encode($current, JSON_THROW_ON_ERROR).PHP_EOL;
     exit;
 }

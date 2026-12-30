@@ -116,6 +116,7 @@ if [[ ${1:-} == prepare-cutoff ]]; then
     winner=5670
     if [[ -f "$test_dir/answered-5672" ]]; then winner=5672; fi
     wait_for find_caller "$winner"
+    touch "$QA_CDR_CAPTURE_DIR/$caller.cdr.delay"
     fixture cutoff-held "$caller"
     fixture spending-denials 1
     verify_media "$caller" "$gateway" 'Cutoff race winner'
@@ -125,6 +126,7 @@ if [[ ${1:-} == prepare-cutoff ]]; then
     finish_gateway_peer "$uas" 1
     wait_for test -s "$QA_CDR_CAPTURE_DIR/$caller.cdr.xml"
     python3 scripts/qa-live-outbound-admission.clock.py "$test_dir/clock" "$QA_CDR_CAPTURE_DIR/$caller.cdr.xml"
+    wait_for test -e "$QA_CDR_CAPTURE_DIR/$caller.cdr.delivered"
     wait_for fixture cutoff-final 1 "$caller"
     exit
 fi
@@ -220,19 +222,24 @@ fixture approved
 stage=provider-rejection
 sed 's/486 Busy Here/403 Forbidden/' scripts/qa-ring-reject-endpoint.xml > "$test_dir/refusal.xml"
 peer 5612 9704 1 "$test_dir/refusal.xml"
+refused_peer=${pids[-1]}
 call a 201000000001 5684 9744 403 private
+wait "$refused_peer"
 wait_for fixture rejected
 grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
 echo 'Provider refusal settled without a debit.'
 count=1
 for code in 480 486 500 502 503 504 408 603; do
     stage="failure-$code"
+    echo "Checking lab failure SIP $code"
     sed "s/486 Busy Here/$code Lab failure/;s/1400/400/" scripts/qa-ring-reject-endpoint.xml > "$test_dir/refusal.xml"
     peer 5612 9704 1 "$test_dir/refusal.xml"
     refusal=${pids[-1]}
-    call a 201000000001 5690 9760 failure
+    # Each dialog must have a fresh Call-ID, even when the previous
+    # INVITE transaction is still cached by Sofia.
+    call a 201000000001 "$((5740+count))" 9760 failure
+    wait_for grep -q "^SIP/2.0 $code " "$test_dir/peer-5612.messages"
     wait "$refusal"
-    grep -q "^SIP/2.0 $code " "$test_dir/peer-5612.messages"
     count=$((count+1))
     wait_for fixture failure-count "$count"
     echo "PASS gateway SIP $code hold released without usage debit"

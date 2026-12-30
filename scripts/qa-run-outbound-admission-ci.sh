@@ -105,6 +105,18 @@ for _ in {1..25}; do
     sleep .25
 done
 [[ "$status" == 401 ]]
-bash scripts/qa-live-outbound-admission.sh
-bash scripts/qa-live-outbound-admission.sh prepare-cutoff
-bash scripts/qa-live-two-gateway-transfer.sh
+# Independent disposable accounts. Preserve every failed exit status in CI.
+failed=0
+for suite in admission cutoff transfer; do
+    echo "Starting settlement suite $suite"
+    case $suite in
+        admission) args=(scripts/qa-live-outbound-admission.sh) ;;
+        cutoff) args=(scripts/qa-live-outbound-admission.sh prepare-cutoff) ;;
+        transfer) args=(scripts/qa-live-two-gateway-transfer.sh) ;;
+    esac
+    if ! bash "${args[@]}"; then
+        echo "::error::Settlement suite $suite failed"
+        failed=1
+    fi
+done
+exit "$failed"

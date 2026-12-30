@@ -902,8 +902,22 @@ jobs:
 
       - name: Test — Outbound call admission and spending reservations
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
-        timeout-minutes: 4
-        run: bash scripts/qa-run-outbound-admission-ci.sh
+        id: settlement
+        timeout-minutes: 6
+        run: |
+          set -o pipefail
+          bash scripts/qa-run-outbound-admission-ci.sh 2>&1 | tee >(
+            grep -E '^(PASS (cutoff|gateway SIP|busy CDR|raw consultation|consultation overlapped|delayed suppliers|A→B raw|actual XML)|Cutoff clock us|Starting settlement suite|Checking lab failure|Outbound admission (fixture )?failed|Two-gateway lab failed|A→B acceptance failed|::error::Settlement suite)' \
+              > "$RUNNER_TEMP/settlement.txt"
+          )
+
+      - name: Upload settlement measurements
+        if: ${{ !cancelled() && (steps.settlement.outcome == 'success' || steps.settlement.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: settlement-measurements
+          path: ${{ runner.temp }}/settlement.txt
+          if-no-files-found: error
 
       - name: Test — Inbound DID to queue, consultation and CDR
         id: live-inbound-journey

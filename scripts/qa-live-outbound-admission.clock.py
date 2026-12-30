@@ -48,12 +48,13 @@ else:
     bill = int(v.findtext("billsec"))
     bridge = int(v.findtext("bridge_epoch"))
     end = int(v.findtext("end_epoch"))
-    media = {d: t[d + "_last"] - t[d] for d in ("up", "down")}
+    media = {d: t[d + "_last"] - t[d] + 20_000 for d in ("up", "down")}
     print("Cutoff clock us", t, "bridge_epoch", bridge, "end_epoch", end,
           "cdr_us", raw.stat().st_mtime_ns // 1000, "media_us", media, "billsec", bill)
     assert t["answer"] - t["ring"] >= 3_000_000
     assert abs(t["answer"] - bridge * 1_000_000) <= 1_000_000
     assert abs(t["bye"] - end * 1_000_000) <= 1_000_000
     assert abs(t["bye"] - t["answer"] - 12_000_000) <= 1_000_000
+    assert abs(media["up"] - media["down"]) < 200_000
     for duration in media.values():
         assert abs(duration - bill * 1_000_000) <= 1_000_000
