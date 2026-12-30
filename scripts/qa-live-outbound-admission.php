@@ -9,6 +9,7 @@ use App\Models\RateTable;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Models\User;
+use App\Services\Billing\BillingBudget;
 use App\Services\Billing\InvoiceDrafts;
 use App\Services\Billing\RatingEngine;
 use App\Services\PBX\AdmissionReadiness;
@@ -98,6 +99,20 @@ if (in_array($stage, ['prepare', 'raise-limit'], true)) {
     $loaded = (string) $switch->api("xml_locate dialplan context name {$domain}");
     $foreign = (string) $switch->api('xml_locate dialplan context name '.$other->sipDomain());
     abort_unless(str_contains($loaded, 'nexvary-outbound-admission.lua') && ! str_contains($foreign, 'nexvary-outbound-admission.lua'), 500);
+    exit;
+}
+
+if ($stage === 'spend-limit') {
+    $spent = app(BillingBudget::class)->assess($account, includePeriods: true)['monthly_spend'];
+    abort_unless(bccomp($spent, '0', 6) > 0, 409);
+    $account->update(['monthly_limit' => $spent]);
+    echo "Synthetic monthly spend cap set to already-posted spend.\n";
+    exit;
+}
+
+if ($stage === 'clear-spend-limit') {
+    $account->update(['monthly_limit' => null]);
+    echo "Synthetic monthly spend cap cleared.\n";
     exit;
 }
 

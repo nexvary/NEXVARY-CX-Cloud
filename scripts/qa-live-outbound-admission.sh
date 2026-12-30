@@ -48,7 +48,11 @@ call() {
     call_pid=$!
     pids+=("$call_pid")
     if [[ "$result" != bridge ]]; then
-        wait "$call_pid"
+        if ! wait "$call_pid"; then
+            echo "SIPp expected final response $result on local port $port; observed:" >&2
+            awk '/^SIP\/2.0 [1-6][0-9][0-9] / {print $2, $3}' "$test_dir/caller-$port.messages" >&2 || true
+            return 1
+        fi
     fi
 }
 
@@ -132,7 +136,9 @@ echo 'Concurrent attempts admitted one caller and rejected one; same-call retry 
 
 stage=spending-and-isolation
 fixture raise-limit
+fixture spend-limit
 call a "$approved" 5674 9724 403
+fixture clear-spend-limit
 call b 5841 5676 9728 bridge
 other_pid=$call_pid
 wait_for test -f "$test_dir/answered-5676"
