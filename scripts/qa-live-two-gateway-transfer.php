@@ -80,6 +80,10 @@ if ($stage === 'replay') {
     $raw = file_get_contents($cdrPath);
     $xml = $raw === false ? false : simplexml_load_string($raw, options: LIBXML_NONET);
     abort_unless($xml && (string) $xml->variables->uuid === $uuid, 422);
+    // The harness is an isolated CLI test process. Enable structured exception
+    // details here only so a failed acceptance replay has a useful diagnostic.
+    config(['app.debug' => true]);
+    app('log')->setDefaultDriver('single');
     $request = Request::create('/webhooks/freeswitch/cdr', 'POST', server: [
         'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => config('nexvary.freeswitch.cdr_secret'),
         'CONTENT_TYPE' => 'application/xml', 'HTTP_ACCEPT' => 'application/json',
@@ -91,6 +95,12 @@ if ($stage === 'replay') {
             ? preg_replace('/[^A-Za-z0-9 _.,:-]/', '?', substr($payload['message'], 0, 160))
             : 'no structured diagnostic';
         fwrite(STDERR, 'Authenticated raw CDR replay returned HTTP '.$response->getStatusCode().': '.$reason.PHP_EOL);
+        if (is_string($payload['exception'] ?? null)) {
+            $exception = preg_replace('/[^A-Za-z0-9_\\\\]/', '?', substr($payload['exception'], 0, 120));
+            $detail = is_string($payload['message'] ?? null)
+                ? preg_replace('/[^A-Za-z0-9 _.,:;()\\-]/', '?', substr($payload['message'], 0, 180)) : '';
+            fwrite(STDERR, 'Sanitized exception: '.$exception.($detail !== '' ? ': '.$detail : '').PHP_EOL);
+        }
         $logPath = storage_path('logs/laravel.log');
         if (is_file($logPath) && !is_link($logPath) && filesize($logPath) <= 16_000_000) {
             $log = file_get_contents($logPath);
