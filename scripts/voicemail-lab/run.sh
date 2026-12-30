@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 root=/usr/local/var/lib/freeswitch/storage
-web=$(docker run -d --network none -v "$media:$root" -w /work -e CX_VM_TEST_CAP -e CX_VM_LAB=ephemeral -e APP_ENV=testing \
+web=$(docker run -d --network none -v "$media:$root" -w /work -e CX_VM_SHORT -e CX_VM_TEST_CAP -e CX_VM_LAB=ephemeral -e APP_ENV=testing \
     -e DB_CONNECTION=pgsql -e DB_HOST=/tmp -e DB_PORT=55791 -e DB_USERNAME=postgres -e DB_DATABASE=cx_vm_test \
     -e FREESWITCH_VOICEMAIL_DIR="$root/voicemail/default" "$image" sleep 300)
 git archive HEAD | docker exec -i "$web" tar -xf -

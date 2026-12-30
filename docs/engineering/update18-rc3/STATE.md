@@ -11,4 +11,6 @@
 - 474ad461065cf16dee9898e35ce70ae532b29cfd — V12 PCM recording budget. Native and delivered audio identical at seven limits (5–120 s), run 52629058080. Docker 52629064246 and CI 52629058074 passed. Separate shorter-message and notification evidence still required.
 - API 34 passed on 20ef7ac (52626872338). Revalidate only API 34 for duration and localized call diagnostics.
 - PostgreSQL regression targets: OutboundAdmissionTest, GatewayRetailTest and FreeSwitchCdrTest. Check wallet, ledger, invoice and mobile account after replay. Keep serial transfer and queue interruption evidence separate.
+- Serial paths require explicit server binding before the first CDR. Test gateway snapshots, overlapping transfers, non-charging consultation, out-of-order arrivals and replay. Automatic switch binding is outstanding.
+- Add a short native deposit with MWI and enforce gateway Request-URI and BYE checks on isolated endpoints. Verify CI before updating acceptance.
 - No carrier, production, signing or paid actions. X15 deferred. No change to private acceptance totals.

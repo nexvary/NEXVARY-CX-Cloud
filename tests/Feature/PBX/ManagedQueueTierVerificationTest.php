@@ -56,3 +56,16 @@ it('confirms actual FreeSWITCH tier ordering before accepting managed agent allo
     'stale observed level' => [[2, 3], false],
     'invalid tier metadata' => [['bad', 3], false],
 ]);
+
+it('never unloads a live or unverifiable queue during disable', function (string $reply) {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $queue = new CallQueue;
+    $queue->id = (string) Str::uuid();
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->once()
+        ->with("callcenter_config queue list members nexvary-q-{$queue->id}@lab.test")->andReturn($reply);
+    $writer = Mockery::mock(FusionPbxConfigService::class);
+    $writer->shouldNotReceive('reconcileManagedQueue');
+    expect(fn () => (new ManagedQueueProvisioningService($writer, $switch))
+        ->reconcile($queue, 'lab.test', null, false))->toThrow(RuntimeException::class, 'Cannot unload');
+})->with(["uuid|state\nx|Trying\n+OK", "uuid|state\nx|Answered\n+OK", "uuid|state\nx|Waiting\n+OK", "-ERR"]);

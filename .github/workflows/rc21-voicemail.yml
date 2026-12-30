@@ -25,3 +25,4 @@ jobs:
           for cap in 8 5 10 15 30 60 120; do
             CX_VM_TEST_CAP="$cap" bash scripts/voicemail-lab/run.sh
           done
+          CX_VM_SHORT=1 CX_VM_TEST_CAP=30 bash scripts/voicemail-lab/run.sh

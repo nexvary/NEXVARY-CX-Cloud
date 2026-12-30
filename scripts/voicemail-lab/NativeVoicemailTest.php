@@ -130,10 +130,14 @@ import io, sys, wave
 with wave.open(io.BytesIO(sys.stdin.buffer.read())) as clipped, wave.open(sys.argv[1]) as raw:
     assert raw.getparams()[:3] == clipped.getparams()[:3] == (1, 2, 8000)
     allowed = int(sys.argv[2]) * raw.getframerate()
-    assert raw.getnframes() == allowed == clipped.getnframes()
+    if sys.argv[3] == 'short':
+        assert 3 * raw.getframerate() < raw.getnframes() < allowed
+    else:
+        assert raw.getnframes() == allowed
+    assert raw.getnframes() == clipped.getnframes()
     assert raw.readframes(allowed) == clipped.readframes(allowed)
-    print('V12 raw_frames=%d delivered_frames=%d rate=8000' % (raw.getnframes(), allowed))
-PY, $path, (string) $cap]);
+    print('V12 raw_frames=%d delivered_frames=%d rate=8000' % (raw.getnframes(), clipped.getnframes()))
+PY, $path, (string) $cap, getenv('CX_VM_SHORT') === '1' ? 'short' : 'limit']);
         $frames->setInput($bytes)->mustRun();
         file_put_contents('/tmp/verified-frames', $frames->getOutput());
         expect($message['duration_seconds'])->toBeLessThanOrEqual($cap);

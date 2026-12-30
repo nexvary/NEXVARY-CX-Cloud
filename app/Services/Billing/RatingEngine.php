@@ -277,10 +277,69 @@ class RatingEngine
     {
         DB::transaction(function () use ($tenantId, $accountId, $uuid) {
             $account = BillingAccount::forTenant($tenantId)->whereKey($accountId)->lockForUpdate()->firstOrFail();
+            $raw = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
+                ->where('billing_account_id', $accountId)->where('call_uuid', $uuid)->value('rate');
+            $path = $raw ? (json_decode($raw, true, flags: JSON_THROW_ON_ERROR)['serial_path'] ?? null) : null;
+            if ($path !== null) {
+                $this->settlePath($account, $path);
+                return;
+            }
             $call = CallRecord::forTenant($tenantId)->where('uuid', $uuid)->where('billing_account_id', $accountId)
                 ->whereNotNull('ended_at')->where('billable', true)->lockForUpdate()->firstOrFail();
             $this->post($account, $call);
         });
+    }
+
+    /** Account lock is held. Never post a partial tree as independent calls. */
+    private function settlePath(BillingAccount $account, array $path): void
+    {
+        $holds = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('billing_account_id', $account->id)->whereIn('call_uuid', array_keys($path))
+            ->lockForUpdate()->get()->keyBy('call_uuid');
+        $calls = CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)
+            ->whereIn('uuid', array_keys($path))->whereNotNull('ended_at')->lockForUpdate()->get()->keyBy('uuid');
+        if ($calls->count() !== count($path) || $holds->count() !== count($path) || $calls->every('rated')) {
+            return;
+        }
+        $root = $calls[array_key_first($path)]->id;
+        $events = $contracts = [];
+        foreach ($path as $uuid => $leg) {
+            $call = $calls[$uuid];
+            $hold = $holds[$uuid];
+            $rate = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
+            if (!$hold->ended_at || $call->rated || $rate['serial_path'] !== $path || $rate['gateway_id'] !== $call->trunk_id
+                || $hold->extension_id !== $call->extension_id || $hold->destination !== $call->destination_number) {
+                throw new \DomainException('Inconsistent serial call evidence.');
+            }
+            $seconds = $call->billable_seconds;
+            $end = $call->ended_at->timestamp;
+            $answer = $call->answered_at?->timestamp;
+            if ($seconds && (!$answer || $answer > $end - $seconds)) {
+                throw new \DomainException('Missing bridge evidence.');
+            }
+            // Zero-length legs consume no interval and never infer a supplier fee.
+            $events[] = ['id' => $uuid, 'original' => $root, 'parent' => $leg['parent'] ?? $root,
+                'gateway' => $call->trunk_id, 'snapshot' => $call->id, 'kind' => $leg['kind'],
+                'start' => $call->started_at->timestamp, 'answer' => $seconds ? $answer : $end,
+                'bridge' => $end - $seconds, 'end' => $end, 'media_seconds' => $seconds];
+            $contracts[$call->id] = ['gateway' => $call->trunk_id, 'currency' => $account->currency,
+                'sell' => ['minute' => $rate['rate_per_minute'], 'setup' => $rate['connection_fee'],
+                    'minimum' => (int) $rate['minimum_duration'], 'increment' => (int) $rate['billing_increment']],
+                'buy' => ['minute' => '0', 'setup' => '0', 'minimum' => 0, 'increment' => 1]];
+        }
+        $review = $this->bridges->compare($root, $account->currency, $events, $contracts);
+        foreach ($review['legs'] as $uuid => $leg) {
+            $call = $calls[$uuid];
+            if ($leg['seconds'] === 0) {
+                $call->billable = false;
+                $this->finish($account, $call);
+                continue;
+            }
+            $call->billable = true;
+            if (!$this->post($account, $call, $leg['seconds'])) {
+                throw new \DomainException('Serial settlement incomplete.');
+            }
+        }
     }
 
     /**
@@ -314,11 +373,15 @@ class RatingEngine
         });
     }
 
-    private function post(BillingAccount $account, CallRecord $call): int
+    private function post(BillingAccount $account, CallRecord $call, ?int $allocated = null): int
     {
         $inserted = 0;
         if (! $this->ledger->alreadyPosted($account, $call->uuid)) {
-            $charge = $this->rateCall($call, $account);
+            $priced = clone $call;
+            if ($allocated !== null) {
+                $priced->billable_seconds = $allocated;
+            }
+            $charge = $this->rateCall($priced, $account);
             if (! $charge['billable']) {
                 return 0;
             }
@@ -338,12 +401,17 @@ class RatingEngine
                 $this->ledger->postCallDebit($account, $chargeId, $call->uuid, $charge['amount']);
             }
         }
-        $call->forceFill(['rated' => true, 'rated_at' => now()])->save();
+        $this->finish($account, $call);
+
+        return $inserted;
+    }
+
+    private function finish(BillingAccount $account, CallRecord $call): void
+    {
+        $call->forceFill(['rated' => true, 'rated_at' => now()])->saveOrFail();
         DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)
             ->whereNotNull('ended_at')->whereNull('hold_released_at')->update(['hold_released_at' => now()]);
-
-        return $inserted;
     }
 
     // ── Rate Lookup ───────────────────────────────────────────────────────────

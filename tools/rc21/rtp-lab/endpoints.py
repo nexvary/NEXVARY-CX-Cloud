@@ -104,6 +104,13 @@ try:
     for e in ends:
         require(e.p.poll()==0,'SIPp failed '+str(e.index))
         e.receive()
+        trace=e.log.read_text(errors='replace')
+        invites=re.findall(r'(?m)^INVITE sip:([^@ ]+)@([^ ;\r\n]+)',trace)
+        target='+201000000000' if mode=='outbound' else '1010'
+        if e.index:
+            require(set(invites)=={(target,'127.0.0.1:5090')},'unexpected gateway Request-URI')
+        require(re.search(r'(?m)^BYE sip:',trace) and re.search(r'(?im)^CSeq:\s*\d+\s+BYE',trace),
+                'missing BYE on call leg')
         require(e.valid>=210, f'RTP tone degraded {e.index} {e.valid}')
         lost=sum((b-a-1)%65536 for a,b in zip(e.seq,e.seq[1:]))
         require(lost<5,'unexpected sequence loss')

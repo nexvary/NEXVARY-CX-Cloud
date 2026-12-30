@@ -20,6 +20,16 @@ class ManagedQueueProvisioningService
     {
         PbxMode::requireLocalManagement();
         $name = "nexvary-q-{$queue->id}@{$domain}";
+        // Refuse destructive reconciliation before writing XML when an agent
+        // already has an offer or bridge. An unavailable snapshot fails closed.
+        if (!$enabled) {
+            $members = $this->fs->api("callcenter_config queue list members {$name}");
+            $rows = is_string($members) ? preg_split('/\r?\n/', trim($members), -1, PREG_SPLIT_NO_EMPTY) : [];
+            if (array_pop($rows) !== '+OK' || count($rows) > 1
+                || ($rows && !in_array('state', explode('|', $rows[0]), true))) {
+                throw new \RuntimeException('Cannot unload a busy or unverified queue.');
+            }
+        }
         $definitions = [];
         if ($enabled) {
             $this->config->assertTenantManifestsManaged($domain);

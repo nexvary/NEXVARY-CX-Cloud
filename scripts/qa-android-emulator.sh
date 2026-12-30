@@ -20,6 +20,14 @@ ensure_sdk_space() {
     return 1
   }
 }
+sdk_payload_ready() {
+  case "$1" in
+    "$system_image") [[ -s "$2/system.img" && -s "$2/ramdisk.img" ]] ;;
+    emulator) [[ -x "$2/emulator" ]] ;;
+    platform-tools) [[ -x "$2/adb" ]] ;;
+    *) return 1 ;;
+  esac
+}
 install_sdk_package() {
   local package="$1" attempt log package_path package_dir installed installed_list
   package_path="${package//;//}"
@@ -33,11 +41,11 @@ install_sdk_package() {
           gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1)
           if ($1 == wanted) found = wanted
         } END {if (found) print found}')"
-        if [[ -n "$installed" ]] && [[ -s "$package_dir/package.xml" || -s "$package_dir/source.properties" ]]; then
+        if [[ -n "$installed" ]] && [[ -s "$package_dir/package.xml" || -s "$package_dir/source.properties" ]] && sdk_payload_ready "$package" "$package_dir"; then
           rm -f "$log"
           return 0
         fi
-        printf 'sdkmanager did not list package %s as installed.\n' "$package" >&2
+        printf 'SDK package %s is absent from the inventory or has incomplete payload files.\n' "$package" >&2
       else
         printf 'sdkmanager --list_installed failed after installing %s.\n' "$package" >&2
       fi
@@ -52,7 +60,12 @@ install_sdk_package() {
     fi
     rm -f "$log"
     # Only discard incomplete SDK download staging files on this ephemeral runner.
-    rm -rf "$sdk_root/temp" "$sdk_root/.temp" "$package_dir"
+    if [[ ${RUNNER_ENVIRONMENT:-} == github-hosted && "$sdk_root" == /* && "$sdk_root" != / ]]; then
+      rm -rf -- "$sdk_root/temp" "$sdk_root/.temp"
+      if ! sdk_payload_ready "$package" "$package_dir"; then
+        rm -rf -- "$package_dir"
+      fi
+    fi
     sleep "$attempt"
   done
   return 1

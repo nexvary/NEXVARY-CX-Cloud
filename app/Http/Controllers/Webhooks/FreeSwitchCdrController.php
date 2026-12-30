@@ -249,6 +249,11 @@ class FreeSwitchCdrController extends Controller
                     $record['destination_number'] = $held->destination;
                     $record['billing_account_id'] = $heldAccount ?? $record['billing_account_id'];
                 }
+                $serial = $held?->rate && isset(json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR)['serial_path']);
+                if ($serial) {
+                    // Keep incomplete paths out of the ordinary batch rater.
+                    $record['billable'] = false;
+                }
                 $inserted = DB::table('call_records')->insertOrIgnore($record);
                 if ($held === null) {
                     return;
@@ -276,7 +281,7 @@ class FreeSwitchCdrController extends Controller
                 // A timeout frees capacity only. The first late CDR still settles the original tariff.
                 $reservations->update($final);
 
-                if ($heldAccount !== null && $saved->billable_seconds > 0) {
+                if ($heldAccount !== null && ($serial || $saved->billable_seconds > 0)) {
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
                 }
             });

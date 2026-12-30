@@ -130,6 +130,46 @@ class OutboundAdmission
         });
     }
 
+    /** Trusted server routing only. Bind pre-authorized legs before any CDR, parents first. */
+    public function bindSerialPath(string $tenantId, string $accountId, array $legs): void
+    {
+        if (count($legs) < 2 || count($legs) > 32) {
+            throw new \InvalidArgumentException('Invalid path size.');
+        }
+        DB::transaction(function () use ($tenantId, $accountId, $legs) {
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            BillingAccount::forTenant($tenantId)->whereKey($accountId)->lockForUpdate()->firstOrFail();
+            $path = [];
+            foreach ($legs as $uuid => $leg) {
+                $parent = $leg['parent'] ?? null;
+                $kind = $leg['kind'] ?? null;
+                if (!Uuid::isValid((string) $uuid) || strtolower($uuid) !== $uuid
+                    || (!$path ? ($parent !== null || $kind !== 'bridge') :
+                        (!isset($path[$parent]) || $path[$parent]['kind'] === 'consult'
+                            || !in_array($kind, ['transfer', 'forward', 'consult'], true)))) {
+                    throw new \InvalidArgumentException('Invalid switch path.');
+                }
+                $path[$uuid] = ['parent' => $parent, 'kind' => $kind];
+            }
+            $query = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
+                ->where('billing_account_id', $accountId)->whereIn('call_uuid', array_keys($path));
+            $holds = (clone $query)->lockForUpdate()->get();
+            if ($holds->count() !== count($path) || $holds->pluck('extension_id')->unique()->count() !== 1
+                || DB::table('call_records')->where('tenant_id', $tenantId)->whereIn('uuid', array_keys($path))->exists()) {
+                throw new \DomainException('Incomplete or finalized switch path.');
+            }
+            foreach ($holds as $hold) {
+                $rate = json_decode((string) $hold->rate, true, flags: JSON_THROW_ON_ERROR);
+                if ($hold->ended_at || $hold->hold_released_at || !isset($rate['gateway_id'])
+                    || (isset($rate['serial_path']) && $rate['serial_path'] !== $path)) {
+                    throw new \DomainException('Cannot relink this reservation.');
+                }
+                $rate['serial_path'] = $path;
+                (clone $query)->where('call_uuid', $hold->call_uuid)->update(['rate' => json_encode($rate, JSON_THROW_ON_ERROR)]);
+            }
+        });
+    }
+
     private function recordPolicyDenial(string $tenantId, string $callId, string $reason): string
     {
         // The switch may retry a policy decision. Record each reason once per tenant and call.

@@ -79,3 +79,93 @@ it('selects gateway windows after line policy and freezes a one-second affordabl
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull();
 });
+
+it('settles two gateway legs in reverse delivery order without charging consults or overlap', function () {
+    $this->freezeSecond();
+    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+        'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    foreach (['0.15', '0.60', '1.20'] as $price) {
+        $table = RateTable::create(['name' => 'Retail '.$price, 'currency' => 'GBP', 'enabled' => true]);
+        $table->rates()->create(['prefix' => '4', 'rate_per_minute' => '4.00']);
+        $table->rates()->create(['prefix' => '44', 'rate_per_minute' => $price, 'minimum_duration' => 1, 'billing_increment' => 1]);
+        $tables[] = $table;
+    }
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Prepaid', 'type' => 'prepaid',
+        'currency' => 'GBP', 'balance' => '10.00', 'rate_table_id' => $tables[0]->id, 'enabled' => true]);
+    $line = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '101',
+        'billing_account_id' => $account->id, 'enabled' => true]);
+    $scope = ['tenant' => $tenant->id, 'account' => $account->id, 'source' => $tables[0]->id,
+        'start' => now('UTC')->addMinute()->format('Y-m-d\TH:i'),
+        'end' => now('UTC')->addMinutes(5)->format('Y-m-d\TH:i'), '--fit-balance' => true];
+    foreach ([1, 2] as $i) {
+        $gw[$i] = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Transit '.$i, 'sip_host' => 'example.test',
+            'auth_mode' => 'ip', 'enabled' => true])->id;
+        $args = $scope + ['gateway' => $gw[$i], 'table' => $tables[$i]->id];
+        $this->artisan('nexvary:billing:gateway-tariff', $args)->assertSuccessful();
+        $this->artisan('nexvary:billing:gateway-tariff', $args)->assertFailed();
+    }
+    $this->travel(2)->minutes();
+    config(['nexvary.installed' => true, 'nexvary.freeswitch.cdr_secret' => Str::random(48)]);
+    $domain = $tenant->sipDomain();
+    \App\Models\Domain::create(['tenant_id' => $tenant->id, 'name' => $domain, 'type' => 'sip', 'enabled' => true]);
+    $admission = app(OutboundAdmission::class);
+    $original = (string) Str::uuid();
+    $transfer = (string) Str::uuid();
+    $consult = (string) Str::uuid();
+    $routes = [$original => $gw[1], $transfer => $gw[2], $consult => $gw[2]];
+    foreach ($routes as $uuid => $gateway) {
+        expect($admission->admit($tenant->id, $uuid, $domain, $line->number, '+44222', intent: ['voice', $gateway]))->toBe(60);
+    }
+    $admission->bindSerialPath($tenant->id, $account->id, [
+        $original => ['kind' => 'bridge'],
+        $transfer => ['parent' => $original, 'kind' => 'transfer'],
+        $consult => ['parent' => $original, 'kind' => 'consult'],
+    ]);
+    $base = now()->timestamp;
+    $this->travel(85)->seconds();
+    $send = function ($uuid, $from, $until) use ($routes, $tenant, $domain, $line, $base) {
+        $gateway = $routes[$uuid];
+        $start = $base + $from;
+        $end = $base + $until;
+        $seconds = $until - $from;
+        $body = <<<XML
+<cdr><variables>
+<uuid>{$uuid}</uuid><domain_name>{$domain}</domain_name><nexvary_tenant_id>{$tenant->id}</nexvary_tenant_id>
+<nexvary_managed_outbound>true</nexvary_managed_outbound><nexvary_admission_attempted>true</nexvary_admission_attempted>
+<nexvary_gateway_id>{$gateway}</nexvary_gateway_id><sip_auth_realm>{$domain}</sip_auth_realm>
+<sip_auth_username>{$line->number}</sip_auth_username><destination_number>+44222</destination_number>
+<start_epoch>{$start}</start_epoch><answer_epoch>{$start}</answer_epoch><bridge_epoch>{$start}</bridge_epoch>
+<end_epoch>{$end}</end_epoch><duration>{$seconds}</duration><billsec>{$seconds}</billsec>
+<hangup_cause>NORMAL_CLEARING</hangup_cause></variables></cdr>
+XML;
+        $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+            'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => config('nexvary.freeswitch.cdr_secret'),
+            'CONTENT_TYPE' => 'application/xml',
+        ], content: $body)->assertOk();
+    };
+    $send($transfer, 50, 80);
+    $send($consult, 30, 40);
+    $rating = app(RatingEngine::class);
+    expect($rating->rateUnratedCalls($account))->toBe(0)->and($account->fresh()->balance)->toBe('10.000000');
+    $send($original, 0, 60);
+    $send($transfer, 50, 80);
+    $rating->settleReservation($tenant->id, $account->id, $original);
+    $supplier = tempnam(sys_get_temp_dir(), 'rc3-');
+    try {
+        file_put_contents($supplier, "gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds\n"
+            ."{$gw[1]},44,GBP,0.30,0,1,1\n{$gw[2]},44,GBP,0.45,0,1,1\n");
+        $buy = new \App\Services\Billing\SupplierTariffs($supplier, 'GBP');
+        expect($buy->expected($gw[1], '+44222', 60))->toBe('0.300000')
+            ->and($buy->expected($gw[2], '+44222', 20))->toBe('0.150000');
+    } finally {
+        unlink($supplier);
+    }
+    $charges = DB::table('call_charges')->where('billing_account_id', $account->id);
+    expect($charges->orderBy('billable_seconds')->pluck('billable_seconds')->all())->toBe([20, 60])
+        ->and($account->fresh()->balance)->toBe('9.000000')
+        ->and(DB::table('billing_ledger_entries')->where('kind', 'call_debit')->count())->toBe(2)
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $consult)->count())->toBe(0)
+        ->and(DB::table('outbound_call_reservations')->whereIn('call_uuid', array_keys($routes))->whereNull('hold_released_at')->count())->toBe(0)
+        ->and(app(\App\Services\Billing\BillingLedger::class)->reconcile($account->fresh())['status'])->toBe('balanced');
+});
