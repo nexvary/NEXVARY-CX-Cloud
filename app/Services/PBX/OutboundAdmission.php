@@ -72,15 +72,28 @@ class OutboundAdmission
             $binding = hash_hmac('sha256', json_encode([
                 $tenantId, $uuid, $managedRealm, $extension->billing_account_id, $policy, $intent,
             ], JSON_THROW_ON_ERROR), app('encrypter')->getKey());
+            $identityBinding = hash_hmac('sha256', json_encode([
+                $tenantId, $uuid, $managedRealm, $extension->billing_account_id, $policy, array_slice($intent, 3),
+            ], JSON_THROW_ON_ERROR), app('encrypter')->getKey());
             $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId);
-            $existing = (clone $reservations)->where('call_uuid', $uuid)->first();
+            $existing = (clone $reservations)->where('call_uuid', $uuid)->lockForUpdate()->first();
             if ($existing !== null) {
                 $remaining = CarbonImmutable::parse($existing->expires_at)->timestamp - now()->timestamp;
+                if ($existing->ended_at !== null || $existing->hold_released_at !== null
+                    || $existing->extension_id !== $extension->id || $existing->destination !== $destination
+                    || $remaining <= 0) {
+                    return 'duplicate';
+                }
+                if (hash_equals($binding, (string) $existing->admission_binding)) {
+                    return $remaining;
+                }
+                if ($existing->admission_identity === null
+                    || !hash_equals($identityBinding, (string) $existing->admission_identity)) {
+                    return 'duplicate';
+                }
 
-                return $existing->ended_at === null && $existing->hold_released_at === null
-                    && hash_equals($binding, (string) $existing->admission_binding)
-                    && $existing->extension_id === $extension->id
-                    && $existing->destination === $destination && $remaining > 0 ? $remaining : 'duplicate';
+                return $this->admitGatewayTransfer($tenantId, $uuid, $destination, $extension, $intent,
+                    $existing, $binding, $identityBinding, $policy);
             }
 
             $digits = ltrim($destination, '+');
@@ -124,11 +137,16 @@ class OutboundAdmission
             }
             if ($quote !== null && ($intent[0] ?? null) === 'voice' && isset($intent[1])) {
                 $quote['gateway_id'] = $intent[1];
+                if (Uuid::isValid((string) ($intent[2] ?? ''))) {
+                    $quote['admission_routes'] = [$intent[2] => [
+                        'gateway_id' => $intent[1], 'quote' => $quote,
+                    ]];
+                }
             }
             DB::table('outbound_call_reservations')->insert([
                 'tenant_id' => $tenantId, 'call_uuid' => $uuid, 'extension_id' => $extension->id,
                 'billing_account_id' => $account?->id, 'destination' => $destination,
-                'admission_binding' => $binding,
+                'admission_binding' => $binding, 'admission_identity' => $identityBinding,
                 'reserved_amount' => $quote['amount'] ?? '0',
                 'rate' => $quote === null ? null : json_encode($quote, JSON_THROW_ON_ERROR),
                 'reserved_at' => now(),
@@ -137,6 +155,69 @@ class OutboundAdmission
 
             return $seconds;
         });
+    }
+
+    /** Re-authorize another trusted gateway for the same live call and extend its hold atomically. */
+    private function admitGatewayTransfer(string $tenantId, string $uuid, string $destination, Extension $extension,
+        array $intent, object $existing, string $binding, string $identityBinding, array $policy): int|string
+    {
+        $gateway = $intent[1] ?? null;
+        $routeId = $intent[2] ?? null;
+        if (($intent[0] ?? null) !== 'voice' || !Uuid::isValid((string) $gateway) || !Uuid::isValid((string) $routeId)
+            || $extension->billing_account_id === null || $existing->billing_account_id !== $extension->billing_account_id
+            || $existing->rate === null) {
+            return 'duplicate';
+        }
+        $account = BillingAccount::forTenant($tenantId)->whereKey($extension->billing_account_id)
+            ->where('enabled', true)->lockForUpdate()->first();
+        if (!$account) {
+            return 'spending';
+        }
+        $snapshot = json_decode((string) $existing->rate, true, flags: JSON_THROW_ON_ERROR);
+        $routes = $snapshot['admission_routes'] ?? null;
+        if (!is_array($routes)) {
+            return 'duplicate';
+        }
+        if (isset($routes[$routeId])) {
+            if (($routes[$routeId]['gateway_id'] ?? null) !== $gateway) {
+                return 'duplicate';
+            }
+            $quote = $routes[$routeId]['quote'];
+        } else {
+            $seconds = (int) ($policy['maximum_seconds'] ?? 0);
+            $rate = $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id, gatewayId: $gateway);
+            $quote = $rate ? $this->rating->fundedQuote($account, $extension, $rate, $seconds) : null;
+            if ($quote === null) {
+                return 'spending';
+            }
+            $quote['gateway_id'] = $gateway;
+            $routes[$routeId] = ['gateway_id' => $gateway, 'quote' => $quote];
+        }
+        $routeOptions = [];
+        $reserved = '0.000000';
+        $allowedSeconds = 86400;
+        foreach ($routes as $route) {
+            $routeGateway = $route['gateway_id'] ?? null;
+            $routeQuote = $route['quote'] ?? null;
+            if (!Uuid::isValid((string) $routeGateway) || !is_array($routeQuote)
+                || (isset($routeOptions[$routeGateway]) && $routeOptions[$routeGateway] !== $routeQuote)) {
+                return 'duplicate';
+            }
+            $routeOptions[$routeGateway] = $routeQuote;
+            $reserved = bcadd($reserved, (string) ($routeQuote['amount'] ?? '0'), 6);
+            $allowedSeconds = min($allowedSeconds, (int) ($routeQuote['maximum_seconds'] ?? 0));
+        }
+        if ($allowedSeconds < 1 || !$this->budget->funded($account, $reserved, $extension, $uuid)) {
+            return 'spending';
+        }
+        $snapshot['admission_routes'] = $routes;
+        $snapshot['route_options'] = $routeOptions;
+        DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)->where('call_uuid', $uuid)
+            ->update(['admission_binding' => $binding, 'admission_identity' => $identityBinding,
+                'reserved_amount' => $reserved, 'rate' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+                'expires_at' => now()->addSeconds($allowedSeconds)]);
+
+        return $allowedSeconds;
     }
 
     /** Pre-answer failover uses one hold covering any of the authorized routes. */

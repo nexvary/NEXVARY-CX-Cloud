@@ -25,6 +25,38 @@ use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
 
+it('re-authorizes a gateway transfer on the same live call only for its original tenant, account and destination', function () {
+    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+        'allowed_prefixes' => ['99'], 'maximum_seconds' => 60, 'reserve_spending' => true,
+    ]]]);
+    $table = RateTable::create(['name' => 'Gateway transfer funding', 'currency' => 'GBP', 'enabled' => true]);
+    $table->rates()->create(['prefix' => '99', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
+        'billing_increment' => 1, 'enabled' => true]);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Gateway transfer account',
+        'type' => 'prepaid', 'currency' => 'GBP', 'balance' => '10.00', 'rate_table_id' => $table->id, 'enabled' => true]);
+    $line = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'enabled' => true,
+        'billing_account_id' => $account->id]);
+    $gatewayA = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Transfer A', 'sip_host' => 'a.test',
+        'auth_mode' => 'ip_acl', 'enabled' => true]);
+    $gatewayB = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Transfer B', 'sip_host' => 'b.test',
+        'auth_mode' => 'ip_acl', 'enabled' => true]);
+    $routeA = (string) Str::uuid();
+    $routeB = (string) Str::uuid();
+    $uuid = (string) Str::uuid();
+    $admit = fn (string $gateway, string $route, string $destination = '+9912345') => app(OutboundAdmission::class)->admit(
+        $tenant->id, $uuid, $tenant->sipDomain(), $line->number, $destination,
+        intent: ['voice', $gateway, $route, false, '+12025550101'],
+    );
+
+    expect($admit($gatewayA->id, $routeA))->toBe(60)
+        ->and($admit($gatewayB->id, $routeB))->toBe(60)
+        ->and(DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->count())->toBe(1)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('reserved_amount'))->toBe('1.200000')
+        ->and($admit($gatewayB->id, $routeB))->toBeGreaterThan(0)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('reserved_amount'))->toBe('1.200000')
+        ->and($admit($gatewayB->id, $routeB, '+9912999'))->toBe('duplicate');
+});
+
 it('settles one admitted CDR through hold release, wallet, ledger, invoice and mobile billing', function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-29 12:00:00 UTC'));
     config(['nexvary.installed' => true, 'nexvary.freeswitch.cdr_secret' => Str::random(48)]);
