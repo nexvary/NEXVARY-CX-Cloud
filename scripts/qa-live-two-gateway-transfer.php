@@ -161,10 +161,13 @@ if ($stage === 'verify') {
         'supplier CDRs are not bound to the original call');
     $must($rawRoot['destination'] === '' || $rawRoot['destination'] === $rootCall->destination_number,
         'the raw original-call CDR contains a conflicting destination');
+    $digits = static fn (string $value): string => preg_replace('/\D+/', '', $value) ?? '';
     $must($rawA['destination'] === $callA->destination_number,
-        'the raw gateway A CDR destination differs from its supplier record');
+        'the raw gateway A CDR destination differs from its supplier record (raw digits '
+            .$digits($rawA['destination']).', stored digits '.$digits((string) $callA->destination_number).')');
     $must($rawB['destination'] === $callB->destination_number,
-        'the raw gateway B CDR destination differs from its supplier record');
+        'the raw gateway B CDR destination differs from its supplier record (raw digits '
+            .$digits($rawB['destination']).', stored digits '.$digits((string) $callB->destination_number).')');
     $must($rawA['destination'] === $rootCall->destination_number
         && $rawB['destination'] === $rootCall->destination_number,
         'supplier CDR destinations do not corroborate the root admission destination');
