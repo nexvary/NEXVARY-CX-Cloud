@@ -139,7 +139,14 @@ if ($stage === 'verify') {
         $vars = $xml->variables;
         $must(ctype_digit((string) $vars->billsec) && (int) $vars->billsec > 0, 'raw CDR has no answered media seconds');
 
-        return ['seconds' => (int) $vars->billsec, 'destination' => (string) $vars->destination_number,
+        // The webhook uses FreeSWITCH's caller profile when a channel-variable
+        // destination is absent. Assert that same value from the raw CDR.
+        $profile = $xml->callflow[0]->caller_profile ?? null;
+        $destination = isset($vars->destination_number)
+            ? rawurldecode((string) $vars->destination_number)
+            : (string) ($profile?->destination_number ?? '');
+
+        return ['seconds' => (int) $vars->billsec, 'destination' => $destination,
             'start' => (int) $vars->start_epoch, 'end' => (int) $vars->end_epoch];
     };
     $rawRoot = $rawLeg($rootRawPath, $rootUuid);
