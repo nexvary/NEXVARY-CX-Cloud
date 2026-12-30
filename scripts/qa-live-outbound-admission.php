@@ -74,7 +74,8 @@ if ($stage === 'cleanup') {
     exit;
 }
 
-if ($stage === 'prepare') {
+$cutoff = $stage === 'prepare-cutoff';
+if ($stage === 'prepare' || $cutoff) {
     abort_if(isset($tenant->settings[CallerPrivacy::KEY]) || isset($tenant->settings[OutboundAdmission::POLICY]) || $extension->billing_account_id !== null || $account !== null, 409);
     $table = RateTable::create(['name' => $name, 'currency' => 'GBP', 'enabled' => true]);
     $table->rates()->create(['prefix' => '584', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
@@ -82,14 +83,25 @@ if ($stage === 'prepare') {
     $table->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
         'billing_increment' => 1, 'enabled' => true]);
     $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => $name, 'type' => 'prepaid',
-        'balance' => '10.00', 'monthly_limit' => '0.60', 'currency' => 'GBP', 'rate_table_id' => $table->id, 'enabled' => true]);
+        'balance' => $cutoff ? '0.14' : '10.00', 'monthly_limit' => $cutoff ? null : '0.60', 'currency' => 'GBP', 'rate_table_id' => $table->id, 'enabled' => true]);
+    if ($cutoff) {
+        $plan = RateTable::create(['name' => "Cutoff {$run}", 'currency' => 'GBP', 'enabled' => true]);
+        $plan->rates()->make(['prefix' => '2010', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
+            'billing_increment' => 4, 'enabled' => true])->forceFill(['connection_fee' => '0.02'])->saveOrFail();
+        DB::table('gateway_retail_windows')->insert([
+            'id' => (string) Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
+            'billing_account_id' => $account->id, 'source_table_id' => $table->id,
+            'trunk_id' => $selected->sole()->trunk_id, 'rate_table_id' => $plan->id, 'fit_balance' => true,
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addDay(), 'created_at' => now(),
+        ]);
+    }
     $extension->forceFill(['billing_account_id' => $account->id])->saveOrFail();
     abort_unless($selected->update(['dial_pattern' => PHONE_DIGITS]) === 1, 500);
     OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")
         ->update(['dial_pattern' => '(?:584[23]|201000000001)']);
 }
 
-if ($stage === 'prepare') {
+if ($stage === 'prepare' || $cutoff) {
     $request = Request::create('/admin/fraud-protection/policy', 'PATCH', [
         'enabled' => true, 'allowed_prefixes' => ['584', '2010'], 'denied_prefixes' => ['5842'],
         'concurrent_limit' => 2, 'maximum_seconds' => 60, 'reserve_spending' => true,
@@ -220,6 +232,24 @@ if (in_array($stage, ['preview', 'history'], true)) {
 $held = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id);
 $charged = DB::table('billing_ledger_entries')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)
     ->where('kind', 'call_debit');
+if ($stage === 'cutoff-held') {
+    $hold = $held->whereNull('hold_released_at')->sole();
+    $rate = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
+    abort_unless($account->balance === '0.140000' && $hold->reserved_amount === $account->balance
+        && $hold->call_uuid === $argv[3] && $rate['maximum_seconds'] === 12 && !$charged->exists(), 409);
+    echo "PASS cutoff opening=0.14 reserved=0.14 available=0 max_seconds=12 fee=0.02 increment=4\n";
+    exit;
+}
+if ($stage === 'failure-count') {
+    $ids = $held->where('destination', '201000000001')->whereNotNull('hold_released_at')->pluck('call_uuid');
+    abort_unless($ids->count() === (int) $argv[3] && $charged->count() === 1
+        && $account->balance === bcadd('10', $charged->sole()->amount, 6)
+        && DB::table('call_charges')->where('billing_account_id', $account->id)->count() === 1
+        && DB::table('call_records')->where('tenant_id', $tenant->id)->whereIn('uuid', $ids)
+            ->where('billable_seconds', 0)->count() === $ids->count()
+        && app(BillingBudget::class)->reserved($account) === '0.000000', 409);
+    exit;
+}
 if ($stage === 'retry-same') {
     $row = (clone $held)->whereNull('ended_at')->sole();
     $callback = Request::create('/webhooks/freeswitch/outbound-admission', 'POST', [
@@ -236,20 +266,28 @@ if ($stage === 'retry-same') {
     $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($retry);
     abort_unless($response->getStatusCode() === 200 && str_starts_with($response->getContent(), 'NX-ADMIT:')
         && $held->count() === 1 && (string) $row->reserved_amount === '0.600000', 500);
-} elseif ($stage === 'completed') {
+} elseif (in_array($stage, ['completed', 'cutoff-final'], true)) {
+    $cutoff = $stage === 'cutoff-final';
     $expected = (int) ($argv[3] ?? 1);
     $settled = (clone $held)->whereNotNull('hold_released_at')->where('destination', PHONE_DIGITS)->pluck('call_uuid');
     abort_unless($settled->count() === $expected && $charged->count() === $expected
         && DB::table('call_records')->where('tenant_id', $tenant->id)->whereIn('uuid', $settled)->count() === $expected
         && ! DB::table('call_records')->where('tenant_id', $other->id)->whereIn('uuid', $settled)->exists(), 500);
     abort_unless($settled->containsStrict($argv[4] ?? null), 500);
-    $balance = '10.000000';
+    $balance = $cutoff ? '0.140000' : '10.000000';
     $gatewayId = $selected->sole()->trunk_id;
     foreach ($settled as $uuid) {
         $cdr = DB::table('call_records')->where('tenant_id', $tenant->id)->where('uuid', $uuid)->sole();
         $debit = (clone $charged)->where('call_uuid', $uuid)->sole();
         // The fixture charges one cent per second with no fee or minimum.
         $amount = bcmul((string) $cdr->billable_seconds, '0.01', 6);
+        if ($cutoff) {
+            $charge = DB::table('call_charges')->where('call_record_id', $cdr->id)->sole();
+            abort_unless($cdr->hangup_cause === 'ALLOTTED_TIMEOUT' && abs(12 - $cdr->billable_seconds) <= 1
+                && $charge->billable_seconds === 12 && $charge->amount === '0.140000'
+                && app(BillingBudget::class)->reserved($account) === '0.000000', 409);
+            $amount = '0.140000';
+        }
         abort_unless($cdr->rated && $cdr->direction === 'outbound' && $cdr->billable_seconds > 0
             && $cdr->destination_number === PHONE_DIGITS && $cdr->trunk_id === $gatewayId
             && $cdr->extension_id === $extension->id && $cdr->billing_account_id === $account->id
@@ -257,7 +295,7 @@ if ($stage === 'retry-same') {
         $balance = bcsub($balance, $amount, 6);
     }
     abort_unless(bccomp($account->fresh()->balance, $balance, 6) === 0, 500);
-    if ($expected === 3) {
+    if ($expected === 3 || $cutoff) {
         // Each record above came from FreeSWITCH's real mod_xml_cdr delivery
         // for a SIPp call through the loopback gateway. Replay settlement on
         // those persisted UUIDs to prove charge and ledger idempotency.
@@ -266,8 +304,8 @@ if ($stage === 'retry-same') {
             $rating->settleReservation($tenant->id, $account->id, $uuid);
             $rating->settleReservation($tenant->id, $account->id, $uuid);
         }
-        abort_unless($charged->count() === 3
-            && DB::table('call_charges')->where('billing_account_id', $account->id)->count() === 3, 500);
+        abort_unless($charged->count() === $expected
+            && DB::table('call_charges')->where('billing_account_id', $account->id)->count() === $expected, 500);
 
         $zone = InvoiceDrafts::timezone($tenant);
         $period = now($zone)->toDateString();
@@ -282,7 +320,7 @@ if ($stage === 'retry-same') {
             $invoice = $invoiceService->issue($tenant->id, $invoice->id, now($zone)->addDay()->toDateString());
         }
         abort_unless($invoice->status === 'issued'
-            && DB::table('billing_invoice_entries')->where('invoice_id', $invoice->id)->count() === 3, 500);
+            && DB::table('billing_invoice_entries')->where('invoice_id', $invoice->id)->count() === $expected, 500);
 
         // Verify the owner-facing mobile balance API against the wallet that
         // funded these actual loopback SIP calls. The token is short-lived and
@@ -304,6 +342,10 @@ if ($stage === 'retry-same') {
         } finally {
             $grant->accessToken->delete();
             auth()->forgetGuards();
+        }
+        if ($cutoff) {
+            abort_unless($account->fresh()->balance === '0.000000' && bccomp($invoice->subtotal, '0.14', 6) === 0, 500);
+            echo "PASS cutoff cdr={$cdr->billable_seconds} billed=12 closing=0 debit=0.14 holds=0 invoice={$invoice->invoice_number}\n";
         }
         echo 'PASS real SIP CDR settlement replay, issued invoice, and mobile balance agree.'.PHP_EOL;
     }

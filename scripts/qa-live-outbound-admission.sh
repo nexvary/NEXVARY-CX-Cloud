@@ -20,7 +20,7 @@ stage=prepare
 trap 'printf "Outbound admission failed during %s at line %s.\n" "$stage" "$LINENO" >&2' ERR
 
 gateways setup
-fixture prepare
+fixture "${1:-prepare}"
 fixture approved
 
 call() {
@@ -37,6 +37,10 @@ call() {
         sed -e "s/response=\"603\"/response=\"$result\"/" \
             -e '/<recv response="100" optional="true" response_txn="authenticated"/a\  <recv response="180" optional="true" response_txn="authenticated" />' \
             scripts/qa-blacklist-uac.xml > "$scenario"
+    fi
+    if [[ "$result" == failure ]]; then
+        # Sofia maps several gateway replies to the same Q.850 cause.
+        sed -i '/response="failure"/c\  <recv response="403" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="408" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="480" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="486" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="500" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="502" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="503" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="603" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="504" response_txn="authenticated"/>\n  <label id="failed"/>' "$scenario"
     fi
     if [[ ${6:-} == private ]]; then
         sed -i '/^Contact:/i Privacy: id\nX-Nexvary-Privacy: id' "$scenario"
@@ -89,6 +93,41 @@ race_decided() {
     [[ -f "$test_dir/answered-5670" && -f "$test_dir/denied-5672" ]] ||
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
+
+if [[ ${1:-} == prepare-cutoff ]]; then
+    stage=cutoff
+    # Use a real 180 and delay the final answer by three seconds.
+    awk '/<send retrans=/ && !sent {while ((getline x < "scripts/qa-ring-reject-endpoint.xml") > 0) {
+        if (x ~ /<send>/) copying=1
+        if (x ~ /<pause/) break
+        if (copying) print x
+    } print "  <pause milliseconds=\"3000\"/>"; sent=1} {print}' scripts/qa-live-outbound-admission.xml > "$test_dir/delayed.xml"
+    peer 5610 9700 1 "$test_dir/delayed.xml"
+    uas=${pids[-1]}
+    sudo -n python3 scripts/qa-live-outbound-admission.clock.py >"$test_dir/clock" &
+    clock=$!
+    pids+=("$clock")
+    wait_for test -s "$test_dir/clock"
+    call a 201000000000 5670 9716 bridge
+    one=$call_pid
+    call a 201000000000 5672 9720 bridge
+    two=$call_pid
+    wait_for race_decided
+    winner=5670
+    if [[ -f "$test_dir/answered-5672" ]]; then winner=5672; fi
+    wait_for find_caller "$winner"
+    fixture cutoff-held "$caller"
+    fixture spending-denials 1
+    verify_media "$caller" "$gateway" 'Cutoff race winner'
+    wait "$one"
+    wait "$two"
+    wait "$clock"
+    finish_gateway_peer "$uas" 1
+    wait_for test -s "$QA_CDR_CAPTURE_DIR/$caller.cdr.xml"
+    python3 scripts/qa-live-outbound-admission.clock.py "$test_dir/clock" "$QA_CDR_CAPTURE_DIR/$caller.cdr.xml"
+    wait_for fixture cutoff-final 1 "$caller"
+    exit
+fi
 
 peer 5610 9700 2 scripts/qa-live-outbound-admission.xml
 initial_peer=${pids[-1]}
@@ -185,6 +224,19 @@ call a 201000000001 5684 9744 403 private
 wait_for fixture rejected
 grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
 echo 'Provider refusal settled without a debit.'
+count=1
+for code in 480 486 500 502 503 504 408 603; do
+    stage="failure-$code"
+    sed "s/486 Busy Here/$code Lab failure/;s/1400/400/" scripts/qa-ring-reject-endpoint.xml > "$test_dir/refusal.xml"
+    peer 5612 9704 1 "$test_dir/refusal.xml"
+    refusal=${pids[-1]}
+    call a 201000000001 5690 9760 failure
+    wait "$refusal"
+    grep -q "^SIP/2.0 $code " "$test_dir/peer-5612.messages"
+    count=$((count+1))
+    wait_for fixture failure-count "$count"
+    echo "PASS gateway SIP $code hold released without usage debit"
+done
 stage=private-call
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid

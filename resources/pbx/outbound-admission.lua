@@ -79,7 +79,13 @@ do
         return
     end
     if session:getVariable("nexvary_admitted_destination") ~= destination then
-        session:execute("sched_hangup", "+" .. seconds .. " ALLOTTED_TIMEOUT")
+        -- Ringing and early media do not consume the funded talk time.
+        -- The A-leg keeps its original deadline across a same-number transfer.
+        if session:answered() then
+            session:execute("sched_hangup", "+" .. seconds .. " ALLOTTED_TIMEOUT")
+        else
+            session:setVariable("execute_on_answer_nexvary", "sched_hangup +" .. seconds .. " ALLOTTED_TIMEOUT")
+        end
     end
     session:setVariable("nexvary_admitted_destination", destination)
 end

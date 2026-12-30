@@ -8,13 +8,20 @@ local function call(private, reply, denied, rejected, headers)
     local bridges, stops, holds = 0, 0, 0
     session = {
         getVariable=function(_,key) return v[key] end,
-        setVariable=function(_,key,value) v[key]=value end,
+        answered=function() return false end,
+        setVariable=function(_,key,value)
+            if key=="execute_on_answer_nexvary" then
+                assert(value=="sched_hangup +60 ALLOTTED_TIMEOUT")
+                holds=holds+1
+            end
+            v[key]=value
+        end,
         get_uuid=function() return "fixture" end,
         ready=function() return true end,
         hangup=function() stops=stops+1 end,
         execute=function(_,op,arg)
             if op == "unset" then v[arg]=nil end
-            if op == "sched_hangup" then holds=holds+1 end
+            assert(op ~= "sched_hangup")
             if op == "bridge" then
                 bridges=bridges+1
                 assert(not v["sip_h_P-Preferred-Identity"] and not v["sip_h_P-Asserted-Identity"])

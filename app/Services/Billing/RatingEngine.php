@@ -360,7 +360,10 @@ class RatingEngine
         // creating a transfer tree. In that case the authenticated final CDR is
         // the only supplier leg; wait for children only when switch evidence or
         // supplier CDRs show that a bridge tree actually exists.
-        if ($rootPeers === [] && in_array($root->trunk_id, $routeIds, true)
+        // Multiple independently admitted routes are transfer evidence even
+        // when the root XML arrives before either supplier or lacks bridge_uuid.
+        if (count($snapshot['admission_routes'] ?? []) < 2
+            && $rootPeers === [] && in_array($root->trunk_id, $routeIds, true)
             && !DB::table('call_records')->where('tenant_id', $account->tenant_id)
                 ->where('supplier_root_call_uuid', $root->uuid)->exists()) {
             $quote = $options[$root->trunk_id];

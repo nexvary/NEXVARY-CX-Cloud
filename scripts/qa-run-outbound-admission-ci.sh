@@ -106,4 +106,5 @@ for _ in {1..25}; do
 done
 [[ "$status" == 401 ]]
 bash scripts/qa-live-outbound-admission.sh
+bash scripts/qa-live-outbound-admission.sh prepare-cutoff
 bash scripts/qa-live-two-gateway-transfer.sh

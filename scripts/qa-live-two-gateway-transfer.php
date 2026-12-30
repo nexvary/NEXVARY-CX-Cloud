@@ -191,10 +191,10 @@ if ($stage === 'verify') {
         && $legs[$aUuid]->supplier_seconds === $rawA['seconds'] && $legs[$bUuid]->supplier_seconds === $rawB['seconds'],
         'auditable supplier/customer reconciliation rows do not match both raw CDRs');
     $charges = DB::table('call_charges')->where('billing_account_id', $account->id)
-        ->where('call_record_id', $rootCall->id)->get()->keyBy('call_record_id');
+        ->where('call_record_id', $rootCall->id)->get();
     $debits = DB::table('billing_ledger_entries')->where('tenant_id', $tenant->id)
         ->where('billing_account_id', $account->id)->where('kind', 'call_debit')
-        ->where('call_uuid', $rootUuid)->get()->keyBy('call_uuid');
+        ->where('call_uuid', $rootUuid)->get();
     $must($charges->count() === 1 && $debits->count() === 1, 'expected one customer charge and one ledger debit for the original call');
 
     // Independently allocate customer intervals from raw CDR epochs and price
@@ -225,7 +225,7 @@ if ($stage === 'verify') {
         && $legs[$aUuid]->retail === $sellA && $legs[$bUuid]->retail === $sellB
         && $pathTotal->wholesale === $buy && $pathTotal->retail === $sell && $pathTotal->gross === $gross,
         'independent exact-decimal supplier, retail, or gross totals differ from saved reconciliation');
-    $must($charges[$rootCall->id]->amount === $sell, 'customer charge differs from independently priced A/B intervals');
+    $must($charges->sole()->amount === $sell, 'customer charge differs from independently priced A/B intervals');
     $account->refresh();
     $expectedBalance = bcsub('10.000000', $sell, 6);
     $debitSum = DB::table('billing_ledger_entries')->whereIn('id', $debits->pluck('id'))

@@ -191,9 +191,13 @@ docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
 # Deliver each original leg through the authenticated production webhook route
 # before checking settlement; every later delivery below is an idempotency replay.
 stage=initial-cdr-ingest
-fixture replay "$gateway_a_uuid" "$copy_a"
-fixture replay "$gateway_b_uuid" "$copy_b"
 fixture replay "$caller" "$copy_root"
+fixture replay "$gateway_b_uuid" "$copy_b" &
+initial_b=$!
+fixture replay "$gateway_a_uuid" "$copy_a" &
+initial_a=$!
+wait "$initial_b"
+wait "$initial_a"
 
 stage=real-cdr-financials
 if ! fixture verify "$caller" "$gateway_a_uuid" "$gateway_b_uuid" "$copy_root" "$copy_a" "$copy_b" >"$test_dir/financial-verification.log" 2>&1; then
