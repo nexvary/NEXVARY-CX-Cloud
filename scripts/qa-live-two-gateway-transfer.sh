@@ -97,10 +97,16 @@ verify_media "$caller" "$gateway_a_uuid" 'gateway A two-way RTP'
 
 if [[ $(fs 'module_exists mod_xml_cdr') == false ]]; then [[ $(fs 'load mod_xml_cdr') == +OK* ]]; fi
 [[ $(fs 'module_exists mod_xml_cdr') == true ]]
-cdr_dir=$("${freeswitch[@]}" mktemp -d /tmp/nexvary-two-gateway-cdr.XXXXXXXX)
-[[ "$cdr_dir" =~ ^/tmp/nexvary-two-gateway-cdr\.[A-Za-z0-9]+$ ]]
-switch_uid=$("${freeswitch[@]}" stat -c '%u' /proc/1)
-"${freeswitch[@]}" chown -- "$switch_uid" "$cdr_dir"
+if [[ -n ${QA_XML_CDR_DIR:-} ]]; then
+    cdr_dir=$QA_XML_CDR_DIR
+    [[ "$cdr_dir" =~ ^/tmp/nexvary-outbound-admission-[[:xdigit:]]{16}/xml_cdr$ ]]
+    [[ -d "$cdr_dir" && ! -L "$cdr_dir" ]]
+else
+    cdr_dir=$("${freeswitch[@]}" mktemp -d /tmp/nexvary-two-gateway-cdr.XXXXXXXX)
+    [[ "$cdr_dir" =~ ^/tmp/nexvary-two-gateway-cdr\.[A-Za-z0-9]+$ ]]
+    switch_uid=$("${freeswitch[@]}" stat -c '%u' /proc/1)
+    "${freeswitch[@]}" chown -- "$switch_uid" "$cdr_dir"
+fi
 for channel in "$caller" "$gateway_a_uuid"; do
     [[ $(fs "uuid_setvar $channel force_process_cdr true") == +OK* ]]
     [[ $(fs "uuid_setvar $channel xml_cdr_base $cdr_dir") == +OK* ]]

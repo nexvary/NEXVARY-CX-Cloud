@@ -71,6 +71,20 @@ docker exec "$switch_id" cp -p "$cdr_target" "$stage/xml_cdr.bak"
 restore_cdr=true
 docker exec -u nexvary "$app_id" cat "$stage/autoload_configs/xml_cdr.conf.xml" | docker exec -i "$switch_id" \
     sh -ec 'umask 077; cat >"$1/cdr.xml"; install -o 0 -g 2000 -m 0640 "$1/cdr.xml" "$2"' sh "$stage" "$cdr_target"
+# Production config posts CDRs to the authenticated webhook and intentionally
+# has no disk log. Enable a private disposable log directory only in this
+# isolated integration stack so acceptance can replay exact mod_xml_cdr XML.
+cdr_log_dir="$stage/xml_cdr"
+export QA_XML_CDR_DIR="$cdr_log_dir"
+switch_uid=$(docker exec "$switch_id" stat -c '%u' /proc/1)
+[[ "$switch_uid" =~ ^[0-9]+$ ]]
+docker exec "$switch_id" install -o "$switch_uid" -g 2000 -m 0750 -d "$cdr_log_dir"
+docker exec "$switch_id" sh -ec '
+    sed "s#</settings>#  <param name=\"log-dir\" value=\"$1\" /></settings>#" "$2" >"$2.tmp"
+    chown --reference="$2" "$2.tmp"
+    chmod --reference="$2" "$2.tmp"
+    mv "$2.tmp" "$2"
+' sh "$cdr_log_dir" "$cdr_target"
 
 if [[ "$curl_was_loaded" != true ]]; then fs 'load mod_curl' >/dev/null; fi
 if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null; else fs 'load mod_xml_cdr' >/dev/null; fi
