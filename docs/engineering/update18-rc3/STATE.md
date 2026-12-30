@@ -17,6 +17,14 @@
 - Check short native deposit in 52677437594. Queue unload guard still needs interrupted-offer recovery. Plan/bundle previews remain isolated and customer email remains disabled.
 - No carrier, production, signing or paid actions. X15 deferred. No change to private acceptance totals.
 
+## RC3 checkpoint — settlement states and live billing path
+
+- Starting HEAD: `a4dff788ba16fe289bd7d5d267011b625f7f3e92`.
+- `SwitchBridgeTree::capture` now validates CDR tenant, call UUID, account, extension, destination and admitted gateway before the no-edge/serial-path exits. It distinguishes an unreserved `bridge_uuid` gateway B-leg from `uuid_br`/ESL transfer evidence, retains incomplete transfer edges as `PENDING_BRIDGE`, and sends mismatched or malformed evidence to `CONFLICT_REVIEW` without standalone rating. Pending duplicate CDR deliveries retry matching; a compatible monotonic addition of peer evidence is accepted. Successful graphs move to `READY_FOR_SETTLEMENT`, and the rating transaction records `SETTLED` after ledger posting.
+- `GatewayRetailTest.php` now covers the no-edge wrong-identity case, ordinary settlement, pending bridge and final settled states. Local PostgreSQL 16 / PHP 8.3 run: 11 cases, 301 assertions, no warnings or failures (the runner had an ephemeral empty `.env`, removed on exit). Pint and PHP syntax checks passed.
+- Extended the existing Docker `qa-live-outbound-admission` qualification to replay settlement for three actual SIPp/FreeSWITCH CDR UUIDs, issue an invoice from the posted ledger debits, and compare its count with the mobile balance API. This requires the standard Docker Integration workflow; no local FreeSWITCH/SIPp image is available here. It does not yet exercise a transfer between both gateways in that same call lifecycle, nor replay the raw XML CDR body.
+- B5/B28/B34/B36/B37/B38 remain partial pending a successful Docker run of the extended SIP lifecycle and an actual two-gateway transfer-to-invoice qualification. No acceptance item is closed in this checkpoint; owner baseline remains 202/253 (79.84%).
+
 ## RC3 checkpoint — automatic bridge evidence
 
 - Starting HEAD: `cf33d99cba985930b377106245e2418fcf6ce951`.

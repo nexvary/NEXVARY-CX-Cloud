@@ -263,14 +263,30 @@ class FreeSwitchCdrController extends Controller
                     return;
                 }
                 $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
-                    ->where('uuid', $record['uuid'])->firstOrFail(['id', 'billable_seconds', 'ended_at']);
+                    ->where('uuid', $record['uuid'])->firstOrFail([
+                        'id', 'billable_seconds', 'ended_at', 'started_at', 'answered_at', 'extension_id',
+                        'billing_account_id', 'destination_number', 'trunk_id',
+                    ]);
                 $prior = ! $inserted && $held->rate ? json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR) : [];
                 $changed = isset($prior['received_edges'])
                     && $prior['received_edges'] !== SwitchBridgeTree::eventsFingerprint($observed, $edges);
-                if (! $inserted && ($changed || (int) $saved->billable_seconds !== (int) $record['billable_seconds']
-                    || $saved->ended_at !== $record['ended_at']->toDateTimeString())) {
+                $recordChanged = ! $inserted && ((int) $saved->billable_seconds !== (int) $record['billable_seconds']
+                    || $saved->ended_at !== $record['ended_at']->toDateTimeString()
+                    || $saved->started_at !== $record['started_at']->toDateTimeString()
+                    || $saved->answered_at !== $record['answered_at']?->toDateTimeString()
+                    || $saved->extension_id !== $observed['extension_id']
+                    || $saved->billing_account_id !== $observed['billing_account_id']
+                    || $saved->destination_number !== $observed['destination_number']
+                    || $saved->trunk_id !== $observed['trunk_id']);
+                $priorEdges = $prior['switch_edges'] ?? [];
+                $newEdges = $edges ?? [];
+                $evidenceOnlyAdded = ! $recordChanged && isset($prior['bridge_wait'])
+                    && ! array_diff_key($priorEdges, $newEdges)
+                    && ! array_diff_assoc(array_intersect_key($priorEdges, $newEdges), $newEdges);
+                if (! $inserted && (($changed && ! $evidenceOnlyAdded) || $recordChanged)) {
                     if (isset($prior['bridge_wait'])) {
                         $prior['bridge_conflict'] = true;
+                        $prior['bridge_state'] = SwitchBridgeTree::CONFLICT_REVIEW;
                         $reservations->update(['rate' => json_encode($prior, JSON_THROW_ON_ERROR)]);
                     }
                     // Quarantine conflicting evidence without rewriting the original charge or storing raw SIP.
@@ -292,7 +308,9 @@ class FreeSwitchCdrController extends Controller
                 // A timeout frees capacity only. The first late CDR still settles the original tariff.
                 $reservations->update($final);
 
-                if ($inserted && $heldAccount !== null && $held->rate && ! $serial) {
+                $retryPendingBridge = isset($heldRate['bridge_wait']);
+                if ($heldAccount !== null && $held->rate && ! $serial
+                    && ($inserted || $retryPendingBridge || $edges !== null)) {
                     $linked = app(SwitchBridgeTree::class)->capture($held, $observed, $edges);
                     if ($linked === false) {
                         return;

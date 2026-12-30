@@ -14,6 +14,14 @@ use SimpleXMLElement;
  */
 final class SwitchBridgeTree
 {
+    public const PENDING_BRIDGE = 'PENDING_BRIDGE';
+
+    public const READY_FOR_SETTLEMENT = 'READY_FOR_SETTLEMENT';
+
+    public const CONFLICT_REVIEW = 'CONFLICT_REVIEW';
+
+    public const SETTLED = 'SETTLED';
+
     /** Persist only after two-way signal_bond confirmation, never on a transfer request. */
     public function confirmed(string $tenantId, string $original, string $child): void
     {
@@ -36,6 +44,7 @@ final class SwitchBridgeTree
                 $peer = $hold->call_uuid === $original ? $child : $original;
                 $data['confirmed_peers'][$peer] = $hold->call_uuid === $original ? 'child' : 'parent';
                 $data['bridge_wait'] = true;
+                $data['bridge_state'] = self::PENDING_BRIDGE;
                 $updates[$hold->call_uuid] = json_encode($data, JSON_THROW_ON_ERROR);
             }
             foreach ($updates as $id => $rate) {
@@ -96,10 +105,6 @@ final class SwitchBridgeTree
     {
         $received = $edges;
         $rate = json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR);
-        if (isset($rate['serial_path']) || ($edges === null && ! isset($rate['bridge_wait']))) {
-            return null;
-        }
-
         $scope = DB::table('outbound_call_reservations')->where('tenant_id', $held->tenant_id)
             ->where('billing_account_id', $held->billing_account_id)->where('extension_id', $held->extension_id);
         $save = static function (string $id, array $data) use ($scope): void {
@@ -114,32 +119,64 @@ final class SwitchBridgeTree
         // The CDR's authenticated extension is part of the admission proof.
         // Keep ambiguous/mismatched identity in review instead of allowing the
         // reservation UUID alone to turn an unverified leg into a charge.
-        if ($record['extension_id'] !== $held->extension_id
+        if (($record['tenant_id'] ?? null) !== $held->tenant_id
+            || ($record['uuid'] ?? null) !== $held->call_uuid
+            || ($record['billing_account_id'] ?? null) !== $held->billing_account_id
+            || $record['extension_id'] !== $held->extension_id
             || $record['destination_number'] !== $held->destination) {
-            $rate['bridge_wait'] = true;
-            $rate['bridge_conflict'] = true;
-            $save($id, $rate);
-
-            return false;
+            return $this->review($id, $rate, $save, 'cdr_identity_mismatch');
+        }
+        if (! $gateway || ! $route || ($route['gateway_id'] ?? null) !== $gateway) {
+            return $this->review($id, $rate, $save, 'gateway_mismatch');
+        }
+        if (isset($rate['serial_path'])) {
+            return null;
+        }
+        if ($edges === []) {
+            return $this->review($id, $rate, $save, 'malformed_switch_bridge_evidence');
         }
         // Zero denotes independent ESL proof, never a fabricated event time.
         if (isset($rate['confirmed_peers'])) {
             $edges = ($edges ?? []) + array_fill_keys(array_keys($rate['confirmed_peers']), 0);
         }
-        if (! $gateway || ! $route || ($route['gateway_id'] ?? null) !== $gateway
-            || $record['billable_seconds'] < 1 || ! $record['answered_at']) {
-            $edges = [];
-        }
-        // A gateway's ordinary B-leg may not have an admission hold. Ignore
-        // that ordinary bridge, while retaining only same-tenant/account/line
-        // admitted peers as possible transferred legs. Never bridge accounts.
+        // A standard bridge_uuid to an unreserved channel is the expected
+        // outbound gateway B-leg. uuid_br and ESL-confirmed peers are transfer
+        // evidence and remain pending if the other admission record is absent.
+        $transferEvidence = isset($rate['confirmed_peers']);
+        $cdrBridgePeers = array_filter($received ?? [], static fn ($at) => $at === 0);
         foreach ($edges ?? [] as $peer => $at) {
-            if (! (clone $scope)->where('call_uuid', $peer)->whereNotNull('rate')->exists()) {
+            $peerHold = DB::table('outbound_call_reservations')->where('call_uuid', $peer)->first();
+            if ($peerHold !== null) {
+                if ($peerHold->tenant_id !== $held->tenant_id
+                    || $peerHold->billing_account_id !== $held->billing_account_id
+                    || $peerHold->extension_id !== $held->extension_id || ! $peerHold->rate) {
+                    return $this->review($id, $rate, $save, 'bridge_peer_scope_mismatch');
+                }
+                $transferEvidence = true;
+
+                continue;
+            }
+            if ($at === 0 && isset($cdrBridgePeers[$peer]) && ! isset($rate['confirmed_peers'][$peer])) {
+                // This is the switch's ordinary, unreserved gateway B-leg.
                 unset($edges[$peer]);
+
+                continue;
+            }
+            if ($at !== 0 || isset($rate['confirmed_peers'][$peer])) {
+                $transferEvidence = true;
+                $rate['bridge_expected'][$peer] = true;
+
+                continue;
             }
         }
-        if (! $edges && ! isset($rate['bridge_wait'])) {
+        if (! $transferEvidence && ! isset($rate['bridge_wait'])) {
+            $rate['bridge_state'] = self::READY_FOR_SETTLEMENT;
+            $save($id, $rate);
+
             return null;
+        }
+        if ($record['billable_seconds'] < 1 || ! $record['answered_at']) {
+            $edges = [];
         }
         $rate['bridge_uuid_peers'] = array_fill_keys(array_keys(array_filter($edges ?? [], static fn ($at) => $at === 0)), true);
         if (array_diff_key($rate['bridge_expected'] ?? [], $edges ?? [])) {
@@ -147,6 +184,7 @@ final class SwitchBridgeTree
         }
         $rate['received_edges'] = self::eventsFingerprint($record, $received);
         $rate['bridge_wait'] = true;
+        $rate['bridge_state'] = self::PENDING_BRIDGE;
         $rate['switch_edges'] = $edges ?? [];
         $save($id, $rate);
 
@@ -160,7 +198,7 @@ final class SwitchBridgeTree
                 continue;
             }
             if (count($graph) >= 32) {
-                return false;
+                return $this->review($id, $rate, $save, 'bridge_tree_limit');
             }
             $hold = (clone $scope)->where('call_uuid', $current)->lockForUpdate()->first();
             if (! $hold || ! $hold->rate) {
@@ -168,14 +206,13 @@ final class SwitchBridgeTree
             }
             $data = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
             if (isset($data['serial_path']) || isset($data['bridge_conflict'])) {
-                return false;
+                return $this->review($id, $rate, $save, 'bridge_peer_already_finalized');
             }
             if (! isset($data['switch_edges'])) {
-                if (! $hold->ended_at) {
-                    $data['bridge_wait'] = true;
-                    $data['bridge_expected'][$source] = true;
-                    $save($current, $data);
-                }
+                $data['bridge_wait'] = true;
+                $data['bridge_state'] = self::PENDING_BRIDGE;
+                $data['bridge_expected'][$source] = true;
+                $save($current, $data);
                 $graph[$current] = [];
 
                 continue;
@@ -183,7 +220,7 @@ final class SwitchBridgeTree
             $rates[$current] = $data;
             $graph[$current] = $data['switch_edges'];
             if (count($graph[$current]) > 31) {
-                return false;
+                return $this->review($id, $rate, $save, 'bridge_peer_limit');
             }
             foreach ($graph[$current] as $peer => $at) {
                 $pending[] = [$peer, $current];
@@ -196,6 +233,12 @@ final class SwitchBridgeTree
             ->where('billing_account_id', $held->billing_account_id)->where('extension_id', $held->extension_id)
             ->whereIn('uuid', array_keys($graph))->where('rated', false)->lockForUpdate()->get()->keyBy('uuid');
         if ($calls->count() !== count($graph)) {
+            if (DB::table('call_records')->where('tenant_id', $held->tenant_id)
+                ->where('billing_account_id', $held->billing_account_id)->whereIn('uuid', array_keys($graph))
+                ->where('rated', true)->exists()) {
+                return $this->review($id, $rate, $save, 'late_bridge_after_settlement');
+            }
+
             return false;
         }
         foreach ($calls as $uuid => $call) {
@@ -207,7 +250,7 @@ final class SwitchBridgeTree
                 if ($other === null || ($at && $other && abs($other - $at) > 1)
                     || ((! $at || ! $other) && ! $reciprocalCdr
                         && ! isset($rates[$uuid]['confirmed_peers'][$peer], $rates[$peer]['confirmed_peers'][$uuid]))) {
-                    return false;
+                    return $this->review($id, $rate, $save, 'non_reciprocal_bridge_evidence');
                 }
             }
         }
@@ -219,11 +262,11 @@ final class SwitchBridgeTree
         foreach ($times as $uuid => $_) {
             $parents = array_intersect_key($graph[$uuid], $path);
             if (count($parents) !== ($path ? 1 : 0)) {
-                return false;
+                return $this->review($id, $rate, $save, 'ambiguous_bridge_tree');
             }
             foreach ($rates[$uuid]['confirmed_peers'] ?? [] as $peer => $role) {
                 if (($role === 'parent') !== isset($parents[$peer])) {
-                    return false;
+                    return $this->review($id, $rate, $save, 'confirmed_transfer_role_mismatch');
                 }
             }
             $path[$uuid] = ['parent' => array_key_first($parents), 'kind' => $path ? 'transfer' : 'bridge'];
@@ -231,9 +274,21 @@ final class SwitchBridgeTree
         foreach ($rates as $uuid => $data) {
             unset($data['bridge_wait'], $data['bridge_expected'], $data['bridge_uuid_peers']);
             $data['serial_path'] = $path;
+            $data['bridge_state'] = self::READY_FOR_SETTLEMENT;
             $save($uuid, $data);
         }
 
         return true;
+    }
+
+    /** Persist ambiguous switch evidence for an explicit review; never charge it independently. */
+    private function review(string $id, array $rate, \Closure $save, string $reason): false
+    {
+        $rate['bridge_wait'] = true;
+        $rate['bridge_state'] = self::CONFLICT_REVIEW;
+        $rate['bridge_conflict'] = $reason;
+        $save($id, $rate);
+
+        return false;
     }
 }

@@ -6,6 +6,7 @@ use App\Models\BillingAccount;
 use App\Models\CallRecord;
 use App\Models\Extension;
 use App\Models\RateTable;
+use App\Services\PBX\SwitchBridgeTree;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
@@ -51,12 +52,12 @@ class RatingEngine
         if (isset($snapshot['bridge_wait'])) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'bridge_wait'];
         }
-        if (!$allocated && isset($snapshot['serial_path'])) {
+        if (! $allocated && isset($snapshot['serial_path'])) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'serial_path'];
         }
         if (isset($snapshot['route_options'])) {
             $snapshot = $snapshot['route_options'][$call->trunk_id] ?? null;
-            if (!$snapshot) {
+            if (! $snapshot) {
                 return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'gateway_mismatch'];
             }
         }
@@ -304,11 +305,20 @@ class RatingEngine
             $path = $snapshot['serial_path'] ?? null;
             if ($path !== null) {
                 $this->settlePath($account, $path);
+                $settled = CallRecord::forTenant($tenantId)->where('billing_account_id', $accountId)
+                    ->whereIn('uuid', array_keys($path))->where('rated', false)->doesntExist();
+                if ($settled) {
+                    $this->markBridgeSettlement($tenantId, $accountId, array_keys($path));
+                }
+
                 return;
             }
             $call = CallRecord::forTenant($tenantId)->where('uuid', $uuid)->where('billing_account_id', $accountId)
                 ->whereNotNull('ended_at')->where('billable', true)->lockForUpdate()->firstOrFail();
             $this->post($account, $call);
+            if ($call->fresh()->rated) {
+                $this->markBridgeSettlement($tenantId, $accountId, [$uuid]);
+            }
         });
     }
 
@@ -333,7 +343,7 @@ class RatingEngine
             if (isset($rate['route_options'])) {
                 $rate = $rate['route_options'][$call->trunk_id] ?? [];
             }
-            if (!$hold->ended_at || $call->rated || !$rate || $linked !== $path
+            if (! $hold->ended_at || $call->rated || ! $rate || $linked !== $path
                 || ($call->billable_seconds > 0 && $rate['gateway_id'] !== $call->trunk_id)
                 || $hold->extension_id !== $call->extension_id || $hold->destination !== $call->destination_number) {
                 throw new \DomainException('Inconsistent serial call evidence.');
@@ -341,7 +351,7 @@ class RatingEngine
             $seconds = $call->billable_seconds;
             $end = $call->ended_at->timestamp;
             $answer = $call->answered_at?->timestamp;
-            if ($seconds && (!$answer || $answer > $end - $seconds)) {
+            if ($seconds && (! $answer || $answer > $end - $seconds)) {
                 throw new \DomainException('Missing bridge evidence.');
             }
             // Zero-length legs consume no interval and never infer a supplier fee.
@@ -360,10 +370,11 @@ class RatingEngine
             if ($leg['seconds'] === 0) {
                 $call->billable = false;
                 $this->finish($account, $call);
+
                 continue;
             }
             $call->billable = true;
-            if (!$this->post($account, $call, $leg['seconds'])) {
+            if (! $this->post($account, $call, $leg['seconds'])) {
                 throw new \DomainException('Serial settlement incomplete.');
             }
         }
@@ -439,6 +450,21 @@ class RatingEngine
         DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)
             ->whereNotNull('ended_at')->whereNull('hold_released_at')->update(['hold_released_at' => now()]);
+    }
+
+    /** Mark accepted switch evidence settled only after the financial records commit. */
+    private function markBridgeSettlement(string $tenantId, string $accountId, array $uuids): void
+    {
+        foreach (DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
+            ->where('billing_account_id', $accountId)->whereIn('call_uuid', $uuids)->lockForUpdate()->get() as $hold) {
+            $rate = $hold->rate ? json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+            if (isset($rate['serial_path']) || isset($rate['bridge_state'])) {
+                $rate['bridge_state'] = SwitchBridgeTree::SETTLED;
+                DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
+                    ->where('billing_account_id', $accountId)->where('call_uuid', $hold->call_uuid)
+                    ->update(['rate' => json_encode($rate, JSON_THROW_ON_ERROR)]);
+            }
+        }
     }
 
     // ── Rate Lookup ───────────────────────────────────────────────────────────

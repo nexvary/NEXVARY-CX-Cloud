@@ -15,6 +15,7 @@ use App\Services\Billing\SupplierTariffs;
 use App\Services\PBX\ActiveCallService;
 use App\Services\PBX\FreeSwitchService;
 use App\Services\PBX\OutboundAdmission;
+use App\Services\PBX\SwitchBridgeTree;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -148,7 +149,8 @@ it('settles two gateway legs in reverse delivery order without charging consults
     $this->travel(85)->seconds();
     $send = function ($uuid, $from, $until, $shift = 0) use (&$routes, $tenant, $domain, $line, $base, $mode, $original, $transfer, $consult) {
         $gateway = $routes[$uuid];
-        $authNumber = $mode === 'wrong-line' && $uuid === $transfer ? '199' : $line->number;
+        $authNumber = in_array($mode, ['wrong-line', 'wrong-line-no-bridge'], true) && $uuid === $transfer
+            ? '199' : $line->number;
         $start = $base + $from;
         $end = $base + $until;
         $seconds = $until - $from;
@@ -156,7 +158,8 @@ it('settles two gateway legs in reverse delivery order without charging consults
         // be represented by the switch as zero billable seconds.
         $billsec = $uuid === $consult && $mode !== 'chain' ? 0 : $seconds;
         $events = '';
-        if (! in_array($mode, ['explicit', 'esl', 'bridge-uuid'], true) && in_array($uuid, [$original, $transfer], true)) {
+        if (! in_array($mode, ['explicit', 'esl', 'bridge-uuid', 'wrong-line-no-bridge'], true)
+            && in_array($uuid, [$original, $transfer], true)) {
             $peer = $uuid === $original ? $transfer : $original;
             $at = $base + $shift + ($mode === 'conflict' && $uuid === $original ? 57 : 52);
             $event = rawurlencode("{$at}:{$uuid}:uuid_br:{$peer}");
@@ -215,10 +218,24 @@ XML;
     $send($transfer, 50, 80, $mode === 'changed-replay' ? 3 : 0);
     $send($consult, 30, 40);
     $rating = app(RatingEngine::class);
+    if (in_array($mode, ['automatic', 'bridge-uuid', 'esl'], true)) {
+        $rate = DB::table('outbound_call_reservations')->where('call_uuid', $transfer)->value('rate');
+        expect(json_decode($rate, true)['bridge_state'])->toBe(SwitchBridgeTree::PENDING_BRIDGE);
+    }
     expect($rating->rateUnratedCalls($account))->toBe(0)->and($account->fresh()->balance)
         ->toBe('10.000000', "Unexpected early charge in {$mode} bridge case");
     $send($original, 0, 60);
     $send($transfer, 50, 80);
+    if ($mode === 'wrong-line-no-bridge') {
+        $holdRate = json_decode(DB::table('outbound_call_reservations')->where('call_uuid', $transfer)->value('rate'), true);
+        $transferRecord = DB::table('call_records')->where('uuid', $transfer)->value('id');
+        expect($holdRate['bridge_state'])->toBe(SwitchBridgeTree::CONFLICT_REVIEW)
+            ->and(DB::table('call_charges')->where('call_record_id', $transferRecord)->count())->toBe(0)
+            ->and(DB::table('call_charges')->count())->toBe(1)
+            ->and($account->fresh()->balance)->toBe('9.400000');
+
+        return;
+    }
     if (in_array($mode, ['conflict', 'wrong-line', 'missing', 'changed-replay'], true)) {
         expect($rating->rateUnratedCalls($account))->toBe(0)
             ->and($account->fresh()->balance)->toBe('10.000000')
@@ -229,6 +246,7 @@ XML;
     if (in_array($mode, ['automatic', 'bridge-uuid', 'esl'], true)) {
         $rate = DB::table('outbound_call_reservations')->where('call_uuid', $transfer)->value('rate');
         expect(json_decode($rate, true)['serial_path'][$transfer]['parent'])->toBe($original)
+            ->and(json_decode($rate, true)['bridge_state'])->toBe(SwitchBridgeTree::SETTLED)
             ->and($account->fresh()->balance)->toBe('9.000000');
     }
     $rating->settleReservation($tenant->id, $account->id, $original);
@@ -278,9 +296,12 @@ XML;
     $send($fallback, 85, 145);
     expect($account->fresh()->balance)->toBe('8.400000')
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $fallback)->sole()->amount)->toBe('-0.600000')
-        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->sole()->hold_released_at)->not->toBeNull();
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->sole()->hold_released_at)->not->toBeNull()
+        ->and(json_decode(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->value('rate'), true)['bridge_state'])
+        ->toBe(SwitchBridgeTree::SETTLED);
 })->with([
     'explicit binding' => 'explicit', 'uuid_br CDR' => 'automatic', 'reciprocal bridge_uuid CDR' => 'bridge-uuid',
-    'conflicting event' => 'conflict', 'wrong line' => 'wrong-line', 'confirmed ESL transfer' => 'esl',
+    'conflicting event' => 'conflict', 'wrong line' => 'wrong-line', 'wrong line without bridge event' => 'wrong-line-no-bridge',
+    'confirmed ESL transfer' => 'esl',
     'missing peer' => 'missing', 'transfer chain' => 'chain', 'changed replay' => 'changed-replay',
 ]);
