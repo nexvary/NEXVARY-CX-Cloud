@@ -14,6 +14,14 @@ run=$(openssl rand -hex 6)
 fixture() { run_app_fixture scripts/qa-live-two-gateway-transfer.php "$1" "$run" "${@:2}"; }
 admission() { run_app_fixture scripts/qa-live-outbound-admission.php "$1" "$run" "${@:2}"; }
 gateways() { run_app_fixture scripts/qa-live-gateway-freeze.php "$1" "$run"; }
+wait_for() {
+    local attempt
+    for attempt in {1..35}; do
+        if "$@"; then return 0; fi
+        sleep .2
+    done
+    return 1
+}
 app_id=''
 cdr_dir=''
 copy_a=''
