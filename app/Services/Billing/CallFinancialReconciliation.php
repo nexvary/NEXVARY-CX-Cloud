@@ -31,8 +31,28 @@ final class CallFinancialReconciliation
         foreach ($review['legs'] as $uuid => $line) {
             $event = $eventsById[$uuid] ?? throw new RuntimeException('Reconciliation leg is missing its switch evidence.');
             $call = CallRecord::forTenant($account->tenant_id)->where('uuid', $uuid)->firstOrFail();
-            if ($uuid !== $rootUuid && $call->supplier_root_call_uuid !== $rootUuid) {
-                throw new RuntimeException('Supplier CDR leg is not bound to the billed root call.');
+            if ($uuid !== $rootUuid) {
+                // Supplier legs with an explicit root (the multi-route path) are
+                // preferred. Older single-reservation bridge trees do not carry
+                // that column, so accept them only when the switch reconciler has
+                // already persisted the same-account, tenant-scoped serial path.
+                $rootHold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+                    ->where('call_uuid', $rootUuid)->where('billing_account_id', $account->id)->first();
+                $rootRate = $rootHold?->rate ? json_decode($rootHold->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+                $path = $rootRate['serial_path'] ?? null;
+                $childHold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+                    ->where('call_uuid', $uuid)->where('billing_account_id', $account->id)->first();
+                $childRate = $childHold?->rate ? json_decode($childHold->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+                $sameValidatedPath = is_array($path) && isset($path[$rootUuid], $path[$uuid])
+                    && ($childRate['serial_path'] ?? null) === $path
+                    && $rootHold?->destination === $call->destination_number
+                    && $childHold?->destination === $call->destination_number
+                    && $rootHold?->extension_id === $childHold?->extension_id
+                    && $rootHold?->extension_id === $call->extension_id
+                    && $call->billing_account_id === $account->id;
+                if ($call->supplier_root_call_uuid !== $rootUuid && ! $sameValidatedPath) {
+                    throw new RuntimeException('Supplier CDR leg is not bound to the billed root call.');
+                }
             }
             $buy = $line['buy'];
             $sell = $line['sell'];
