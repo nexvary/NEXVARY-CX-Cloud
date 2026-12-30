@@ -58,7 +58,21 @@ final class BridgeReconciliation
             }
             $seen += $chain;
         }
-        uasort($byId, static fn ($a, $b) => [$a['bridge'], $a['id']] <=> [$b['bridge'], $b['id']]);
+        // If a transfer occurs within the same second, its parent owns the overlap.
+        $depth = [$original => 0];
+        foreach (array_keys($byId) as $id) {
+            $path = [];
+            while (!isset($depth[$id])) {
+                $path[] = $id;
+                $id = $byId[$id]['parent'];
+            }
+            foreach (array_reverse($path) as $child) {
+                $depth[$child] = $depth[$id] + 1;
+                $id = $child;
+            }
+        }
+        uasort($byId, static fn ($a, $b) => [$a['bridge'], $depth[$a['id']], $a['id']]
+            <=> [$b['bridge'], $depth[$b['id']], $b['id']]);
         $cursor = 0;
         $total = ['buy' => '0.000000', 'sell' => '0.000000'];
         $timeline = [];

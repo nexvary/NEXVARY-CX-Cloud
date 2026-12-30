@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PhonePreviewContractTest {
+    @Test fun fundedDurationIsOptionalAndBoundToTheReviewedHold() {
+        val target = Target("+12025550123", "external", true)
+        val quote = Json.decodeFromString<Preview>("""{"target":"+12025550123","label":"Test","id":"g","holdEstimate":"0.10 USD","affordableSeconds":10}""")
+        assertEquals(10, quote.affordableSeconds)
+        assertEquals(target.number, quote.checkedDial(target))
+        assertNotEquals(quote, quote.copy(affordableSeconds = 9))
+        assertNull(quote.copy(affordableSeconds = 0).checkedDial(target))
+        assertNull(quote.copy(holdEstimate = null).checkedDial(target))
+    }
+
     @Test fun tariffChangesInvalidateAnOtherwiseIdenticalEstimate() {
         val old = Json.decodeFromString<Preview>("""{"target":"1234567","label":"Test","id":"g","estimate":"0.60 USD"}""")
         assertNull(old.incrementSeconds)

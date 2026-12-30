@@ -67,8 +67,19 @@ XML;
         'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => config('nexvary.freeswitch.cdr_secret'),
         'CONTENT_TYPE' => 'application/xml',
     ], content: $body);
-    $deliver($cdr)->assertOk();
-    $deliver($cdr)->assertOk();
+    // Caller answers ten seconds before the provider. The switch reports the full A-leg.
+    $early = $start - 10;
+    $connected = str_replace(
+        ["<start_epoch>{$start}</start_epoch>", "<answer_epoch>{$start}</answer_epoch>", '<duration>90</duration><billsec>90</billsec>'],
+        ["<start_epoch>{$early}</start_epoch>", "<answer_epoch>{$early}</answer_epoch><bridge_epoch>{$start}</bridge_epoch>", '<duration>100</duration><billsec>100</billsec>'],
+        $cdr
+    );
+    $deliver($connected)->assertOk();
+    $deliver($connected)->assertOk();
+    $engine = app(RatingEngine::class);
+    $engine->settleReservation($tenant->id, $account->id, $uuid);
+    expect($engine->rateUnratedCalls($account))->toBe(0)
+        ->and(DB::table('call_records')->where('uuid', $uuid)->value('billable_seconds'))->toBe(90);
 
     expect($account->fresh()->balance)->toBe('2.000000')
         ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull()
@@ -99,6 +110,19 @@ XML;
         ->and(DB::table('call_charges')->where('billing_account_id', $account->id)->count())->toBe(1)
         ->and(DB::table('billing_ledger_entries')->where('kind', 'call_debit')->count())->toBe(1)
         ->and($account->fresh()->balance)->toBe('2.000000');
+
+    foreach (['NO_ANSWER', 'SUBSCRIBER_ABSENT', 'USER_NOT_REGISTERED'] as $cause) {
+        $attempt = (string) Str::uuid();
+        expect(app(OutboundAdmission::class)->admit($tenant->id, $attempt, $domain, $line->number, '+9912345', intent: [
+            'voice', $gateway->id, (string) Str::uuid(), false, '+12025550101',
+        ]))->toBe(120);
+        $body = str_replace([$uuid, 'NORMAL_CLEARING'], [$attempt, $cause], $cdr);
+        $deliver($body)->assertOk();
+        $deliver($body)->assertOk();
+        expect(DB::table('call_records')->where('uuid', $attempt)->value('billable_seconds'))->toBe(0)
+            ->and(DB::table('outbound_call_reservations')->where('call_uuid', $attempt)->value('hold_released_at'))->not->toBeNull();
+    }
+    expect(DB::table('billing_ledger_entries')->where('kind', 'call_debit')->count())->toBe(1);
 
     $invoice = app(InvoiceDrafts::class)->create($tenant->id, ['account_id' => $account->id,
         'period_from' => '2026-12-29', 'period_to' => '2026-12-29']);

@@ -2,7 +2,7 @@ ID,Previous Status,Current Status,Implementation,Changed Files,Test Name,Test En
 P1,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Complete isolated synthetic provider/SIP/RTP lifecycle and qualify external providers separately,FreeSWITCH/SIPp/PHP/PostgreSQL lab absent
 P2,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Implement and run financial integration and concurrency tests,PHP/Composer/PostgreSQL absent
 P3,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run API 29-36 and real-device upgrade/network tests,Android SDK/ADB/owner device absent
-P4,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Measure raw voicemail capture at all required durations,FreeSWITCH media lab absent
+P4,NOT TESTED,PARTIAL,Native voicemail PCM limit,voicemail-frame-budget.patch,NativeVoicemailTest,Isolated FreeSWITCH,https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/52629058080,474ad461065cf16dee9898e35ce70ae532b29cfd,Verify short messages and notification,Additional boundary evidence required
 P5,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Prove interruption recovery and no duplicate queue bridges,FreeSWITCH/PostgreSQL lab absent
 P6,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run recording integrity/consent/MinIO tests,FreeSWITCH/media lab absent
 P7,NOT TESTED,NOT TESTED,No implementation change recorded,,Not run,Cloud workspace,, ,Run Debian 12/13 full install/upgrade/restore matrix,Disposable Debian hosts absent

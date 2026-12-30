@@ -73,6 +73,7 @@ internal fun localizedHangupCause(cause: String, arabic: Boolean): String {
         "CALL_REJECTED" to ("رُفضت المكالمة." to "The call was rejected."),
         "ORIGINATOR_CANCEL" to ("ألغى المتصل طلب المكالمة." to "The caller cancelled the call."),
         "NO_USER_RESPONSE" to ("لم تستجب الوجهة." to "The destination did not respond."),
+        "SUBSCRIBER_ABSENT" to ("المشترك غير متاح." to "The subscriber is unavailable."),
         "USER_NOT_REGISTERED" to ("الامتداد غير مسجل." to "The extension is not registered."),
         "NORMAL_TEMPORARY_FAILURE" to ("تعذر الاتصال مؤقتًا." to "The call failed temporarily."),
         "UNALLOCATED_NUMBER" to ("الرقم غير مخصص." to "The number is not allocated."),

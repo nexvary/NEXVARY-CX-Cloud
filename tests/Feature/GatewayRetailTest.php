@@ -46,6 +46,8 @@ it('selects gateway windows after line policy and freezes a one-second affordabl
     expect($review($gw[1])['estimate'])->toBe('0.600000 GBP')
         ->and($review($gw[2])['estimate'])->toBe('1.200000 GBP')
         ->and($review(null))->toBeNull()
+        ->and($rating->affordableSeconds($line, '+44222', 60, $gw[1]))->toBe(1)
+        ->and($rating->affordableSeconds($line, '+44222', 60, $gw[2]))->toBe(0)
         ->and($rating->retailReview($line, '+44222', 60, $gw[1])['affordableSeconds'])->toBe(1)
         ->and($rating->retailReview($line, '+44222', 60, $gw[2]))->toBe(['error' => 'spending_unavailable']);
     $uuid = (string) Str::uuid();
@@ -65,4 +67,15 @@ it('selects gateway windows after line policy and freezes a one-second affordabl
     $this->travel(6)->minutes();
     expect($review($gw[1])['estimate'])->toBe('0.150000 GBP')
         ->and($rating->rateCall($call, $account)['amount'])->toBe('0.010000');
+    $call->forceFill(['direction' => 'outbound', 'caller_id_number' => $line->number,
+        'started_at' => now()->subSeconds(5), 'answered_at' => now()->subSeconds(5), 'ended_at' => now()])->saveOrFail();
+    DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->update(['ended_at' => now()]);
+    foreach ([1, 2] as $pass) {
+        $rating->settleReservation($tenant->id, $account->id, $uuid);
+    }
+    expect($rating->rateUnratedCalls($account))->toBe(0)
+        ->and($account->fresh()->balance)->toBe('0.000000')
+        ->and(DB::table('call_charges')->where('call_record_id', $call->id)->sole()->billable_seconds)->toBe(1)
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->where('kind', 'call_debit')->count())->toBe(1)
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $uuid)->value('hold_released_at'))->not->toBeNull();
 });

@@ -384,6 +384,8 @@ it('does not charge an answered caller on legacy gateway setup failure', functio
     ['SWITCH_CONGESTION', 0],
     ['FACILITY_REJECTED', 0],
     ['NO_ANSWER', 0],
+    ['USER_NOT_REGISTERED', 0],
+    ['SUBSCRIBER_ABSENT', 0],
     ['ORIGINATOR_CANCEL', 0],
     ['NO_USER_RESPONSE', 0],
     ['NORMAL_CLEARING', 7],

@@ -151,7 +151,7 @@ class FreeSwitchCdrController extends Controller
             $bridged = isset($vars->bridge_epoch) ? (int) $vars->bridge_epoch : null;
             $failed = in_array((string) $vars->hangup_cause, [
                 'CALL_REJECTED', 'USER_BUSY', 'NO_ANSWER', 'NO_USER_RESPONSE',
-                'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'ORIGINATOR_CANCEL',
+                'UNALLOCATED_NUMBER', 'SUBSCRIBER_ABSENT', 'USER_NOT_REGISTERED', 'ORIGINATOR_CANCEL',
                 'RECOVERY_ON_TIMER_EXPIRE',
                 'NETWORK_OUT_OF_ORDER', 'NORMAL_TEMPORARY_FAILURE', 'INVALID_NUMBER_FORMAT',
                 'INCOMPATIBLE_DESTINATION', 'GATEWAY_DOWN', 'INVALID_GATEWAY',

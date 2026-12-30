@@ -54,6 +54,17 @@ it('does not charge setup or usage for an unbridged consultation leg', function 
         ->and($result['totals']['wholesale'])->toBe('0.300000');
 });
 
+it('keeps the parent interval when a simultaneous transfer sorts first by UUID', function () {
+    $first = ['id' => 'ffffffff-ffff-4fff-8fff-ffffffffffff'] + $this->legs[0];
+    $next = ['id' => '00000000-0000-4000-8000-000000000001', 'parent' => $first['id'],
+        'kind' => 'transfer', 'end' => 180, 'media_seconds' => 80] + $this->legs[1];
+    $result = $this->engine->compare($this->root, 'GBP', [$next, $first, $next], $this->terms);
+    expect($result['legs'][$first['id']]['seconds'])->toBe(60)
+        ->and($result['legs'][$next['id']]['seconds'])->toBe(20)
+        ->and($result['totals']['retail'])->toBe('1.000000')
+        ->and($result['totals']['wholesale'])->toBe('0.400000');
+});
+
 it('limits an explicit failure fee to its own contract and side', function (string $cause) {
     $leg = ['kind' => 'failure', 'cause' => $cause, 'bridge' => 0, 'answer' => 0, 'media_seconds' => 0] + $this->legs[0];
     $totals = $this->engine->compare($this->root, 'GBP', [$leg, $leg], $this->terms)['totals'];

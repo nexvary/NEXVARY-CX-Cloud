@@ -78,12 +78,19 @@ class RatingEngine
     /** Run the pure bridge comparison before the caller's existing transactional posting step. */
     private function reconcileSingleLeg(CallRecord $call, string $currency, array $rate, int $actualSeconds): array
     {
-        $original = (string) Str::uuid();
-        $snapshot = (string) Str::uuid();
-        $gateway = $call->trunk_id && Str::isUuid($call->trunk_id) ? $call->trunk_id : (string) Str::uuid();
-        $start = max(1, $call->started_at?->timestamp ?? now()->timestamp);
-        $answer = max($start, $call->answered_at?->timestamp ?? $start);
-        $actualSeconds = max(1, min(86400, $actualSeconds));
+        // Do not manufacture leg identifiers or times for incomplete historical records.
+        if (! Str::isUuid((string) $call->uuid) || ! Str::isUuid((string) $call->trunk_id) || ! Str::isUuid((string) $rate['id'])
+            || ! Str::isUuid((string) $call->id) || $call->id === $call->uuid || ! $call->ended_at || ! $call->started_at
+            || $actualSeconds > 86400 || $call->ended_at->timestamp - $call->started_at->timestamp > 86400
+            || $call->ended_at->timestamp - $call->started_at->timestamp < $actualSeconds) {
+            return $this->price($rate, $actualSeconds);
+        }
+        $original = $call->id;
+        $snapshot = $rate['rate_version_id'] ?? $rate['id'];
+        $gateway = $call->trunk_id;
+        $end = $call->ended_at->timestamp;
+        $start = $call->started_at->timestamp;
+        $answer = $end - $actualSeconds;
         $terms = [
             'minute' => (string) $rate['rate_per_minute'],
             'setup' => (string) $rate['connection_fee'],
@@ -95,7 +102,7 @@ class RatingEngine
             'original' => $original, 'id' => $call->uuid, 'parent' => $original,
             'gateway' => $gateway, 'snapshot' => $snapshot, 'kind' => 'bridge',
             'start' => $start, 'answer' => $answer, 'bridge' => $answer,
-            'end' => $answer + $actualSeconds, 'media_seconds' => $actualSeconds,
+            'end' => $end, 'media_seconds' => $actualSeconds,
         ]];
         $compared = $this->bridges->compare($original, $currency, $events, [$snapshot => [
             'currency' => $currency, 'gateway' => $gateway, 'sell' => $terms,
@@ -140,10 +147,8 @@ class RatingEngine
             if ($review === null) {
                 return ['error' => 'spending_unavailable'];
             }
-            if ($rate['fit_balance'] ?? false) {
-                $holdSeconds = $review['maximum_seconds'];
-                $hold['affordableSeconds'] = $holdSeconds;
-            }
+            $holdSeconds = $review['maximum_seconds'];
+            $hold['affordableSeconds'] = $holdSeconds;
             $amount = $review['amount'];
             $hold['holdEstimate'] = $amount.' '.$account->currency;
         }
@@ -167,19 +172,19 @@ class RatingEngine
     }
 
     /** Diagnostic only. Never grants a call or changes a reservation. */
-    public function affordableSeconds(Extension $line, string $destination, int $cap): ?int
+    public function affordableSeconds(Extension $line, string $destination, int $cap, ?string $gatewayId = null): ?int
     {
         if (! $line->enabled || ! $line->tenant_id || ! $line->billing_account_id || $cap < 1 || $cap > 86400) {
             return null;
         }
 
-        return DB::transaction(function () use ($line, $destination, $cap) {
+        return DB::transaction(function () use ($line, $destination, $cap, $gatewayId) {
             $account = BillingAccount::forTenant($line->tenant_id)->where('enabled', true)
                 ->lockForUpdate()->find($line->billing_account_id);
             if (! $account?->rateTable?->enabled || $account->rateTable->currency !== $account->currency) {
                 return null;
             }
-            $rate = $this->quote($account, $destination, 1, extensionId: $line->id);
+            $rate = $this->quote($account, $destination, 1, extensionId: $line->id, gatewayId: $gatewayId);
             if (! $rate || bccomp($rate['rate_per_minute'], '0', 6) < 0 || bccomp($rate['connection_fee'], '0', 6) < 0) {
                 return null;
             }

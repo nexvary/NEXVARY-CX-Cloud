@@ -107,6 +107,7 @@ class PhoneFailureTest {
 
     @Test fun cdrHangupCausesAreLocalizedAndUnknownValuesAreNotShownRaw() {
         val cases = listOf(
+            "SUBSCRIBER_ABSENT" to ("المشترك غير متاح." to "The subscriber is unavailable."),
             "INVALID_NUMBER_FORMAT" to ("صيغة الرقم غير صالحة." to "The number format is invalid."),
             "NO_ROUTE_DESTINATION" to ("لا يوجد مسار إلى الوجهة." to "No route is available to the destination."),
             "GATEWAY_DOWN" to ("تعذر الوصول إلى بوابة الاتصال." to "The calling gateway is unavailable.")
