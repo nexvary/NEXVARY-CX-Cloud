@@ -98,7 +98,7 @@ if ($stage === 'prepare' || $cutoff) {
     $extension->forceFill(['billing_account_id' => $account->id])->saveOrFail();
     abort_unless($selected->update(['dial_pattern' => PHONE_DIGITS]) === 1, 500);
     OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")
-        ->update(['dial_pattern' => '(?:584[23]|201000000001)']);
+        ->update(['dial_pattern' => '(?:584[23]|201000000(?:001|480|486|500|502|503|504|408|603))']);
 }
 
 if ($stage === 'prepare' || $cutoff) {
@@ -241,8 +241,9 @@ if ($stage === 'cutoff-held') {
     exit;
 }
 if ($stage === 'failure-count') {
-    $ids = $held->where('destination', '201000000001')->whereNotNull('hold_released_at')->pluck('call_uuid');
-    abort_unless($ids->count() === (int) $argv[3] && $charged->count() === 1
+    $attempt = (clone $held)->where('destination', '201000000'.$argv[4])->whereNotNull('hold_released_at')->sole();
+    $ids = $held->where('destination', 'like', '201000000%')->where('destination', '!=', PHONE_DIGITS)->whereNotNull('hold_released_at')->pluck('call_uuid');
+    abort_unless($ids->containsStrict($attempt->call_uuid) && $ids->count() === (int) $argv[3] && $charged->count() === 1
         && $account->balance === bcadd('10', $charged->sole()->amount, 6)
         && DB::table('call_charges')->where('billing_account_id', $account->id)->count() === 1
         && DB::table('call_records')->where('tenant_id', $tenant->id)->whereIn('uuid', $ids)

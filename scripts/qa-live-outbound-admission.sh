@@ -228,22 +228,23 @@ wait "$refused_peer"
 wait_for fixture rejected
 grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
 echo 'Provider refusal settled without a debit.'
+# Keep the UAS bound across all failures. Sofia OPTIONS must not consume
+# the one INVITE limit or make the next gateway temporarily unavailable.
+peer 5612 9704 0 scripts/qa-live-outbound-admission.failures.xml
+refusal=${pids[-1]}
 count=1
 for code in 480 486 500 502 503 504 408 603; do
     stage="failure-$code"
     echo "Checking lab failure SIP $code"
-    sed "s/486 Busy Here/$code Lab failure/;s/1400/400/" scripts/qa-ring-reject-endpoint.xml > "$test_dir/refusal.xml"
-    peer 5612 9704 1 "$test_dir/refusal.xml"
-    refusal=${pids[-1]}
-    # Each dialog must have a fresh Call-ID, even when the previous
-    # INVITE transaction is still cached by Sofia.
-    call a 201000000001 "$((5740+count))" 9760 failure
+    call a "201000000$code" "$((5740+count))" 9760 failure
     wait_for grep -q "^SIP/2.0 $code " "$test_dir/peer-5612.messages"
-    wait "$refusal"
     count=$((count+1))
-    wait_for fixture failure-count "$count"
+    wait_for fixture failure-count "$count" "$code"
     echo "PASS gateway SIP $code hold released without usage debit"
 done
+kill -USR1 "$refusal"
+wait "$refusal"
+[[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 8 ]]
 stage=private-call
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid

@@ -12,9 +12,16 @@ printf "Inbound journey phase %s.\n" "$phase"
 cdr_app_file=''
 cdr_dir=''
 cdr_loaded_by_fixture=false
+cdr_config=/etc/freeswitch/autoload_configs/xml_cdr.conf.xml
+restore_cdr=false
 cleanup() {
     cleanup_calls
     if [[ -n "$cdr_app_file" ]]; then "${app[@]}" rm -f -- "$cdr_app_file" >/dev/null || true; fi
+    if [[ "$restore_cdr" == true ]]; then
+        "${freeswitch[@]}" cp -p "$cdr_dir/original.conf" "$cdr_config"
+        fs 'reloadxml' >/dev/null
+        fs 'reload mod_xml_cdr' >/dev/null
+    fi
     if [[ -n "$cdr_dir" ]]; then
         "${freeswitch[@]}" rm -rf -- "$cdr_dir" >/dev/null || true
     fi
@@ -52,6 +59,24 @@ cdr_dir=$capture_dir
 switch_uid=$("${freeswitch[@]}" stat -c '%u' /proc/1)
 [[ "$switch_uid" =~ ^[0-9]+$ ]]
 "${freeswitch[@]}" chown -- "$switch_uid" "$cdr_dir"
+
+# In the disposable CI stack the preceding HTTPS lab can leave an HTTP
+# destination cached in FreeSWITCH. Explicitly select local CDR capture
+# for this lab, which authenticates the original XML in verify-cdr below.
+if [[ ${GITHUB_ACTIONS:-} == true && -z ${QA_SIP_FS_CONTAINER:-} ]]; then
+    "${freeswitch[@]}" cp -p "$cdr_config" "$cdr_dir/original.conf"
+    restore_cdr=true
+    "${freeswitch[@]}" sh -ec 'cat > "$1"' sh "$cdr_config" <<EOF
+<configuration name="xml_cdr.conf"><settings>
+<param name="log-dir" value="$cdr_dir"/>
+<param name="log-b-leg" value="false"/>
+<param name="rotate" value="false"/>
+</settings></configuration>
+EOF
+    fs 'reloadxml' >/dev/null
+    fs 'reload mod_xml_cdr' >/dev/null
+    [[ $(fs 'module_exists mod_xml_cdr') == true ]]
+fi
 
 capture_inbound_channel() {
     local uuid=$1

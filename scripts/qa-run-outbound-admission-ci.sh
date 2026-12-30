@@ -30,7 +30,10 @@ cleanup() {
     docker exec "$app_id" sh -c 'if [ -f "$1/server.pid" ]; then kill "$(cat "$1/server.pid")" 2>/dev/null || true; fi' sh "$stage" >/dev/null 2>&1 || true
     if [[ "$restore_cdr" == true ]]; then
         docker exec "$switch_id" cp -p "$stage/xml_cdr.bak" "$cdr_target" >/dev/null 2>&1 || true
-        if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null 2>&1 || true; fi
+        # Refresh FreeSWITCH's cached configuration before the inbound
+        # lab loads mod_xml_cdr. The temporary HTTPS callback is gone.
+        fs 'reloadxml' >/dev/null
+        if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null; fi
     fi
     if [[ "$cdr_was_loaded" != true ]]; then fs 'unload mod_xml_cdr' >/dev/null 2>&1 || true; fi
     if [[ "$curl_was_loaded" != true ]]; then fs 'unload mod_curl' >/dev/null 2>&1 || true; fi

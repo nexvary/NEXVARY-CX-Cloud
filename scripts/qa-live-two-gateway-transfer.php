@@ -19,6 +19,10 @@ $app = require 'bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 abort_unless($app->environment('ci', 'testing'), 403);
 $stage = $argv[1] ?? '';
+set_exception_handler(static function (Throwable $error) use ($stage): never {
+    fprintf(STDERR, "A→B acceptance failed at %s (%s line %d)\n", $stage, $error::class, $error->getLine());
+    exit(1);
+});
 $run = $argv[2] ?? '';
 abort_unless(preg_match('/\A[0-9a-f]{12}\z/', $run), 422);
 $tenant = Tenant::where('slug', 'ci-tenant-a')->sole();
@@ -182,10 +186,12 @@ if ($stage === 'verify') {
     $rawRoot = $rawLeg($rootRawPath, $rootUuid);
     $rawA = $rawLeg($aRawPath, $aUuid);
     $rawB = $rawLeg($bRawPath, $bUuid);
-    $consult = simplexml_load_file($argv[9], options: LIBXML_NONET)->variables;
+    $must(Str::isUuid($argv[9]) && is_file($argv[10]) && !is_link($argv[10]) && filesize($argv[10]) <= 4000000,
+        'invalid consultation identity or XML file');
+    $consult = simplexml_load_file($argv[10], options: LIBXML_NONET)->variables;
     $overlap = min($rawA['end'], (int) $consult->end_epoch)
         - max($rawA['end'] - $rawA['seconds'], (int) $consult->start_epoch);
-    $must((string) $consult->uuid === $argv[8] && (string) $consult->billsec === '0'
+    $must((string) $consult->uuid === $argv[9] && (string) $consult->billsec === '0'
         && (int) $consult->answer_epoch === 0 && (int) $consult->bridge_epoch === 0
         && (string) $consult->nexvary_gateway_id === $alternate->trunk_id && $overlap > 0,
         'consultation must overlap answered A without answer or bridge');
