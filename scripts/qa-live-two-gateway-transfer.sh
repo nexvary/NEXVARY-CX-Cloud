@@ -100,7 +100,8 @@ if [[ $(fs 'module_exists mod_xml_cdr') == false ]]; then [[ $(fs 'load mod_xml_
 if [[ -n ${QA_XML_CDR_DIR:-} ]]; then
     cdr_dir=$QA_XML_CDR_DIR
     [[ "$cdr_dir" =~ ^/tmp/nexvary-outbound-admission-[[:xdigit:]]{16}/xml_cdr$ ]]
-    [[ -d "$cdr_dir" && ! -L "$cdr_dir" ]]
+    "${freeswitch[@]}" test -d "$cdr_dir"
+    ! "${freeswitch[@]}" test -L "$cdr_dir"
 else
     cdr_dir=$("${freeswitch[@]}" mktemp -d /tmp/nexvary-two-gateway-cdr.XXXXXXXX)
     [[ "$cdr_dir" =~ ^/tmp/nexvary-two-gateway-cdr\.[A-Za-z0-9]+$ ]]
