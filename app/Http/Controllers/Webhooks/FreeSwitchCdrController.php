@@ -82,6 +82,7 @@ class FreeSwitchCdrController extends Controller
         $managedOutbound = (string) $vars->nexvary_managed_outbound === 'true';
         $gateway = (string) $vars->nexvary_gateway_id;
         $tenantId = (string) $vars->nexvary_tenant_id;
+        $rootUuid = strtolower(rawurldecode((string) $vars->nexvary_root_call_uuid));
         $inboundContext = rawurldecode((string) $vars->nexvary_fusionpbx_inbound_context);
         $outboundContext = rawurldecode((string) $vars->nexvary_fusionpbx_outbound_context);
         $nativeInbound = PbxMode::fusionPbx() && $inboundContext !== '';
@@ -177,6 +178,32 @@ class FreeSwitchCdrController extends Controller
         $account = $direction === 'outbound' && $extension?->billing_account_id
             ? BillingAccount::forTenant($tenant->id)->where('enabled', true)->whereKey($extension->billing_account_id)->value('id')
             : null;
+        $supplierRootUuid = null;
+        $rootHold = null;
+        if ($rootUuid !== '' && $rootUuid !== strtolower($uuid)) {
+            abort_unless($managedOutbound && (string) $vars->nexvary_admission_attempted === 'true'
+                && Str::isUuid($rootUuid) && Str::isUuid($gateway) && $trunk !== null, 422, 'Invalid supplier CDR root.');
+            $rootHold = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+                ->where('call_uuid', $rootUuid)->first();
+            $rootRate = $rootHold?->rate ? json_decode($rootHold->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+            $route = $rootRate['route_options'][$gateway] ?? null;
+            if ($route === null) {
+                foreach ($rootRate['admission_routes'] ?? [] as $admitted) {
+                    if (($admitted['gateway_id'] ?? null) === $gateway) {
+                        $route = $admitted['quote'] ?? null;
+                        break;
+                    }
+                }
+            }
+            abort_unless($rootHold && $rootHold->billing_account_id && $rootHold->destination === $destination
+                && ($extension?->id === null || $rootHold->extension_id === $extension->id)
+                && is_array($route) && ($route['gateway_id'] ?? null) === $gateway,
+                422, 'Supplier CDR does not match its trusted root admission.');
+            $supplierRootUuid = $rootUuid;
+            $account = null;
+        }
+        $bridgeEdges = $managedOutbound && (string) $vars->nexvary_admission_attempted === 'true'
+            ? SwitchBridgeTree::events($vars, strtolower($uuid), $start, $end) : null;
         $recording = rawurldecode((string) $vars->record_path);
         $audio = $cdr->{'call-stats'}?->audio?->inbound;
         $mediaPackets = filter_var((string) ($audio?->media_packet_count ?? ''), FILTER_VALIDATE_INT,
@@ -216,6 +243,8 @@ class FreeSwitchCdrController extends Controller
             'id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
             'uuid' => strtolower($uuid),
+            'supplier_root_call_uuid' => $supplierRootUuid,
+            'switch_bridge_peers' => json_encode(array_keys(is_array($bridgeEdges) ? $bridgeEdges : []), JSON_THROW_ON_ERROR),
             'direction' => $direction,
             'caller_id_number' => Str::substr(str_replace("\0", '', $caller), 0, 30),
             'caller_id_name' => Str::substr(str_replace("\0", '', $name), 0, 255) ?: null,
@@ -238,8 +267,8 @@ class FreeSwitchCdrController extends Controller
         ];
 
         if (! $nativeInbound && $managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
-            $edges = SwitchBridgeTree::events($vars, $record['uuid'], $start, $end);
-            DB::transaction(function () use ($tenant, $record, $rating, $edges) {
+            $edges = $bridgeEdges;
+            DB::transaction(function () use ($tenant, $record, $rating, $edges, $supplierRootUuid, $rootHold) {
                 $observed = $record;
                 Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
                 $reservations = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
@@ -260,6 +289,40 @@ class FreeSwitchCdrController extends Controller
                 $bridgePending = isset($heldRate['bridge_wait']);
                 $inserted = DB::table('call_records')->insertOrIgnore($record);
                 if ($held === null) {
+                    if (!$inserted) {
+                        $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
+                            ->where('uuid', $record['uuid'])->first();
+                        $peerMismatch = $saved && $saved->switch_bridge_peers !== $record['switch_bridge_peers'];
+                        $changed = !$saved || $saved->supplier_root_call_uuid !== $record['supplier_root_call_uuid']
+                            || $saved->trunk_id !== $record['trunk_id']
+                            || $saved->destination_number !== $record['destination_number']
+                            || (int) $saved->billable_seconds !== (int) $record['billable_seconds']
+                            || $saved->started_at !== $record['started_at']->toDateTimeString()
+                            || $saved->ended_at !== $record['ended_at']->toDateTimeString() || $peerMismatch;
+                        if ($changed) {
+                            if ($saved) {
+                                DB::table('cdr_settlement_conflicts')->insertOrIgnore([
+                                    'tenant_id' => $tenant->id, 'call_record_id' => $saved->id,
+                                    'reported_seconds' => $record['billable_seconds'], 'reported_end' => $record['ended_at'],
+                                    'detected_at' => now(),
+                                ]);
+                            }
+                            if ($rootHold?->billing_account_id && $rootHold->rate) {
+                                $rootRate = json_decode($rootHold->rate, true, flags: JSON_THROW_ON_ERROR);
+                                $rootRate['bridge_conflict'] = true;
+                                $rootRate['bridge_state'] = SwitchBridgeTree::CONFLICT_REVIEW;
+                                DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+                                    ->where('call_uuid', $supplierRootUuid)
+                                    ->update(['rate' => json_encode($rootRate, JSON_THROW_ON_ERROR)]);
+                            }
+                            return;
+                        }
+                    }
+                    if ($supplierRootUuid !== null && $rootHold?->billing_account_id
+                        && DB::table('call_records')->where('tenant_id', $tenant->id)
+                            ->where('uuid', $supplierRootUuid)->where('billing_account_id', $rootHold->billing_account_id)->exists()) {
+                        $rating->settleReservation($tenant->id, $rootHold->billing_account_id, $supplierRootUuid);
+                    }
                     return;
                 }
                 $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
@@ -309,7 +372,7 @@ class FreeSwitchCdrController extends Controller
                 $reservations->update($final);
 
                 $retryPendingBridge = isset($heldRate['bridge_wait']);
-                if ($heldAccount !== null && $held->rate && ! $serial
+                if ($heldAccount !== null && ! isset($heldRate['route_options']) && $held->rate && ! $serial
                     && ($inserted || $retryPendingBridge || $edges !== null)) {
                     $linked = app(SwitchBridgeTree::class)->capture($held, $observed, $edges);
                     if ($linked === false) {
@@ -318,7 +381,9 @@ class FreeSwitchCdrController extends Controller
                     $serial = $linked ?? false;
                     $bridgePending = $linked === null && $bridgePending;
                 }
-                if ($heldAccount !== null && ! $bridgePending && ($serial || $saved->billable_seconds > 0)) {
+                if ($heldAccount !== null && isset($heldRate['route_options'])) {
+                    $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
+                } elseif ($heldAccount !== null && ! $bridgePending && ($serial || $saved->billable_seconds > 0)) {
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
                 }
             });

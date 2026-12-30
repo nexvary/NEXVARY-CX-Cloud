@@ -298,7 +298,7 @@ class RatingEngine
             $raw = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
                 ->where('billing_account_id', $accountId)->where('call_uuid', $uuid)->value('rate');
             $snapshot = $raw ? json_decode($raw, true, flags: JSON_THROW_ON_ERROR) : [];
-            if (isset($snapshot['bridge_wait'])) {
+            if (isset($snapshot['bridge_wait']) && !isset($snapshot['route_options'])) {
                 return;
             }
             $path = $snapshot['serial_path'] ?? null;
@@ -312,6 +312,15 @@ class RatingEngine
 
                 return;
             }
+            if (isset($snapshot['route_options'])) {
+                $call = CallRecord::forTenant($tenantId)->where('uuid', $uuid)->where('billing_account_id', $accountId)
+                    ->whereNotNull('ended_at')->lockForUpdate()->first();
+                if ($call) {
+                    $this->settleGatewayRoutePath($account, $call, $snapshot);
+                }
+
+                return;
+            }
             $call = CallRecord::forTenant($tenantId)->where('uuid', $uuid)->where('billing_account_id', $accountId)
                 ->whereNotNull('ended_at')->where('billable', true)->lockForUpdate()->firstOrFail();
             $this->post($account, $call);
@@ -319,6 +328,117 @@ class RatingEngine
                 $this->markBridgeSettlement($tenantId, $accountId, [$uuid]);
             }
         });
+    }
+
+    /** Reconcile actual FreeSWITCH supplier B-legs under the single customer admission hold. */
+    private function settleGatewayRoutePath(BillingAccount $account, CallRecord $root, array $snapshot): void
+    {
+        if (isset($snapshot['bridge_conflict']) || ($snapshot['bridge_state'] ?? null) === SwitchBridgeTree::CONFLICT_REVIEW) {
+            return;
+        }
+        $options = $snapshot['route_options'] ?? [];
+        if (!is_array($options) || count($options) < 2 || count($options) > 16) {
+            return;
+        }
+        $routeIds = [];
+        foreach ($options as $gateway => $quote) {
+            if (!Str::isUuid((string) $gateway) || !is_array($quote)
+                || ($quote['gateway_id'] ?? null) !== $gateway) {
+                $snapshot['bridge_state'] = SwitchBridgeTree::CONFLICT_REVIEW;
+                $snapshot['bridge_conflict'] = true;
+                $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+
+                return;
+            }
+            $routeIds[] = $gateway;
+        }
+        $legs = DB::table('call_records')->where('tenant_id', $account->tenant_id)
+            ->where('supplier_root_call_uuid', $root->uuid)->whereIn('trunk_id', $routeIds)
+            ->whereNotNull('ended_at')->orderBy('uuid')->get();
+        $byGateway = $legs->groupBy('trunk_id');
+        if ($byGateway->count() !== count($routeIds)
+            || $byGateway->contains(fn ($rows) => $rows->count() !== 1)) {
+            $snapshot['bridge_state'] = $legs->count() > count($routeIds)
+                ? SwitchBridgeTree::CONFLICT_REVIEW : SwitchBridgeTree::PENDING_BRIDGE;
+            if ($snapshot['bridge_state'] === SwitchBridgeTree::CONFLICT_REVIEW) {
+                $snapshot['bridge_conflict'] = true;
+            } else {
+                $snapshot['bridge_wait'] = true;
+            }
+            $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+
+            return;
+        }
+        $rootPeers = json_decode((string) ($root->getAttribute('switch_bridge_peers') ?? '[]'), true);
+        if (!is_array($rootPeers)) {
+            $rootPeers = [];
+        }
+        $events = $contracts = [];
+        foreach ($options as $gateway => $quote) {
+            $leg = $byGateway[$gateway]->first();
+            $peers = json_decode((string) ($leg->switch_bridge_peers ?? '[]'), true);
+            if (!is_array($peers) || ($leg->tenant_id ?? null) !== $account->tenant_id
+                || ($leg->supplier_root_call_uuid ?? null) !== $root->uuid
+                || ($leg->billing_account_id !== null && $leg->billing_account_id !== $account->id)
+                || $leg->destination_number !== $root->destination_number
+                || (!in_array($root->uuid, $peers, true) && !in_array($leg->uuid, $rootPeers, true))) {
+                $snapshot['bridge_state'] = SwitchBridgeTree::CONFLICT_REVIEW;
+                $snapshot['bridge_conflict'] = true;
+                $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+
+                return;
+            }
+            $start = CarbonImmutable::parse($leg->started_at)->timestamp;
+            $end = CarbonImmutable::parse($leg->ended_at)->timestamp;
+            $seconds = (int) $leg->billable_seconds;
+            $bridge = $end - $seconds;
+            if ($start < 1 || $end < $start || $seconds < 0 || $seconds > $end - $start) {
+                $snapshot['bridge_state'] = SwitchBridgeTree::CONFLICT_REVIEW;
+                $snapshot['bridge_conflict'] = true;
+                $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+
+                return;
+            }
+            $events[] = [
+                'id' => $leg->uuid, 'original' => $root->uuid, 'parent' => $root->uuid,
+                'gateway' => $gateway, 'snapshot' => $leg->id,
+                'kind' => $seconds > 0 ? 'bridge' : 'failure',
+                'cause' => $seconds > 0 ? null : 'gateway',
+                'destination' => $root->destination_number,
+                'start' => $start, 'answer' => $seconds > 0 ? $bridge : 0,
+                'bridge' => $seconds > 0 ? $bridge : 0, 'end' => $end,
+                'media_seconds' => $seconds,
+            ];
+            $contracts[$leg->id] = [
+                'gateway' => $gateway, 'currency' => $account->currency,
+                'sell' => [
+                    'minute' => (string) $quote['rate_per_minute'],
+                    'setup' => (string) $quote['connection_fee'],
+                    'minimum' => (int) $quote['minimum_duration'],
+                    'increment' => (int) $quote['billing_increment'],
+                    'rounding' => $quote['rounding'] ?? 'elapsed',
+                ],
+            ];
+        }
+        $tariffPath = config('nexvary.billing.supplier_tariffs');
+        $supplierTariffs = is_string($tariffPath) && $tariffPath !== '' && is_file($tariffPath) && !is_link($tariffPath)
+            ? new SupplierTariffs($tariffPath, $account->currency) : null;
+        $review = $this->bridges->compare($root->uuid, $account->currency, $events, $contracts, $supplierTariffs);
+        $allocatedSeconds = array_sum(array_column($review['legs'], 'seconds'));
+        if ($allocatedSeconds > 0 && !$this->post($account, $root, $allocatedSeconds, $review['totals']['sell'])) {
+            return;
+        }
+        $this->financial->persist($account, $root->uuid, $events, $review, $supplierTariffs);
+        unset($snapshot['bridge_wait'], $snapshot['bridge_conflict']);
+        $snapshot['bridge_state'] = SwitchBridgeTree::SETTLED;
+        $this->saveReservationSnapshot($account, $root->uuid, $snapshot);
+    }
+
+    private function saveReservationSnapshot(BillingAccount $account, string $uuid, array $snapshot): void
+    {
+        DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('billing_account_id', $account->id)->where('call_uuid', $uuid)
+            ->update(['rate' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
     }
 
     /** Account lock is held. Never post a partial tree as independent calls. */
@@ -414,7 +534,7 @@ class RatingEngine
         });
     }
 
-    private function post(BillingAccount $account, CallRecord $call, ?int $allocated = null): int
+    private function post(BillingAccount $account, CallRecord $call, ?int $allocated = null, ?string $amountOverride = null): int
     {
         $inserted = 0;
         if (! $this->ledger->alreadyPosted($account, $call->uuid)) {
@@ -425,6 +545,12 @@ class RatingEngine
             $charge = $this->priceRecord($priced, $account, $allocated !== null);
             if (! $charge['billable']) {
                 return 0;
+            }
+            if ($amountOverride !== null) {
+                if (!CallPricing::fits($amountOverride)) {
+                    throw new DomainException('Invalid customer total for supplier path.');
+                }
+                $charge['amount'] = $amountOverride;
             }
             if (! CallPricing::fits($charge['amount']) || ! CallPricing::fits(bcsub($account->balance, $charge['amount'], 6))) {
                 throw new \DomainException(__('billing_accounts.balance_range'));

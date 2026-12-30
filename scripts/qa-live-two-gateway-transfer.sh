@@ -24,12 +24,14 @@ wait_for() {
 }
 app_id=''
 cdr_dir=''
+copy_root=''
 copy_a=''
 copy_b=''
 setup_started=false
 cleanup() {
     cleanup_calls
     if [[ -n "$app_id" ]]; then
+        [[ -z "$copy_root" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_root" >/dev/null 2>&1 || true
         [[ -z "$copy_a" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_a" >/dev/null 2>&1 || true
         [[ -z "$copy_b" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_b" >/dev/null 2>&1 || true
     fi
@@ -174,10 +176,14 @@ capture_cdr() {
 }
 raw_a="$test_dir/gateway-a.cdr.xml"
 raw_b="$test_dir/gateway-b.cdr.xml"
+raw_root="$test_dir/original-call.cdr.xml"
+capture_cdr "$caller" "$raw_root"
 capture_cdr "$gateway_a_uuid" "$raw_a"
 capture_cdr "$gateway_b_uuid" "$raw_b"
+copy_root="/tmp/nexvary-two-gateway-$run-root.cdr.xml"
 copy_a="/tmp/nexvary-two-gateway-$run-a.cdr.xml"
 copy_b="/tmp/nexvary-two-gateway-$run-b.cdr.xml"
+docker cp "$raw_root" "$app_id:$copy_root" >/dev/null
 docker cp "$raw_a" "$app_id:$copy_a" >/dev/null
 docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
 
@@ -187,9 +193,10 @@ docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
 stage=initial-cdr-ingest
 fixture replay "$gateway_a_uuid" "$copy_a"
 fixture replay "$gateway_b_uuid" "$copy_b"
+fixture replay "$caller" "$copy_root"
 
 stage=real-cdr-financials
-if ! fixture verify "$gateway_a_uuid" "$gateway_b_uuid" "$copy_a" "$copy_b" >"$test_dir/financial-verification.log" 2>&1; then
+if ! fixture verify "$caller" "$gateway_a_uuid" "$gateway_b_uuid" "$copy_root" "$copy_a" "$copy_b" >"$test_dir/financial-verification.log" 2>&1; then
     echo 'A→B financial verification failed:' >&2
     tail -n 8 "$test_dir/financial-verification.log" >&2
     exit 1
@@ -200,18 +207,23 @@ if ! before=$(fixture snapshot); then
     exit 1
 fi
 stage=replay-normal
+fixture replay "$caller" "$copy_root"
 fixture replay "$gateway_a_uuid" "$copy_a"
 fixture replay "$gateway_b_uuid" "$copy_b"
 stage=replay-reverse
 fixture replay "$gateway_b_uuid" "$copy_b"
 fixture replay "$gateway_a_uuid" "$copy_a"
+fixture replay "$caller" "$copy_root"
 stage=replay-concurrent
 replay_pids=()
 replay_logs=()
 for index in 1 2 3 4 5; do
     replay_log="$test_dir/replay-concurrent-$index.log"
-    if (( index % 2 )); then fixture replay "$gateway_a_uuid" "$copy_a" >"$replay_log" 2>&1 &
-    else fixture replay "$gateway_b_uuid" "$copy_b" >"$replay_log" 2>&1 & fi
+    case $((index % 3)) in
+        1) fixture replay "$gateway_a_uuid" "$copy_a" >"$replay_log" 2>&1 & ;;
+        2) fixture replay "$gateway_b_uuid" "$copy_b" >"$replay_log" 2>&1 & ;;
+        0) fixture replay "$caller" "$copy_root" >"$replay_log" 2>&1 & ;;
+    esac
     replay_pids+=("$!")
     replay_logs+=("$replay_log")
 done

@@ -30,8 +30,10 @@ final class CallFinancialReconciliation
         $supplierSeconds = 0;
         foreach ($review['legs'] as $uuid => $line) {
             $event = $eventsById[$uuid] ?? throw new RuntimeException('Reconciliation leg is missing its switch evidence.');
-            $call = CallRecord::forTenant($account->tenant_id)->where('billing_account_id', $account->id)
-                ->where('uuid', $uuid)->firstOrFail();
+            $call = CallRecord::forTenant($account->tenant_id)->where('uuid', $uuid)->firstOrFail();
+            if ($uuid !== $rootUuid && $call->supplier_root_call_uuid !== $rootUuid) {
+                throw new RuntimeException('Supplier CDR leg is not bound to the billed root call.');
+            }
             $buy = $line['buy'];
             $sell = $line['sell'];
             $supplierSeconds += (int) $event['media_seconds'];

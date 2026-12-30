@@ -104,11 +104,14 @@ if ($stage === 'verify') {
             exit(1);
         }
     };
-    $aUuid = $argv[3] ?? '';
-    $bUuid = $argv[4] ?? '';
-    $aRawPath = $argv[5] ?? '';
-    $bRawPath = $argv[6] ?? '';
-    $must(Str::isUuid($aUuid) && Str::isUuid($bUuid) && $aUuid !== $bUuid, 'invalid leg identities');
+    $rootUuid = $argv[3] ?? '';
+    $aUuid = $argv[4] ?? '';
+    $bUuid = $argv[5] ?? '';
+    $rootRawPath = $argv[6] ?? '';
+    $aRawPath = $argv[7] ?? '';
+    $bRawPath = $argv[8] ?? '';
+    $must(Str::isUuid($rootUuid) && Str::isUuid($aUuid) && Str::isUuid($bUuid)
+        && count(array_unique([$rootUuid, $aUuid, $bUuid])) === 3, 'invalid call or supplier-leg identities');
     $rawLeg = static function (string $file, string $uuid) use ($must): array {
         $must(is_file($file) && !is_link($file) && filesize($file) <= 4000000, 'raw CDR file is missing or unsafe');
         $xml = simplexml_load_file($file, options: LIBXML_NONET);
@@ -116,54 +119,73 @@ if ($stage === 'verify') {
         $vars = $xml->variables;
         $must(ctype_digit((string) $vars->billsec) && (int) $vars->billsec > 0, 'raw CDR has no answered media seconds');
 
-        return ['seconds' => (int) $vars->billsec, 'destination' => (string) $vars->destination_number];
+        return ['seconds' => (int) $vars->billsec, 'destination' => (string) $vars->destination_number,
+            'start' => (int) $vars->start_epoch, 'end' => (int) $vars->end_epoch];
     };
+    $rawRoot = $rawLeg($rootRawPath, $rootUuid);
     $rawA = $rawLeg($aRawPath, $aUuid);
     $rawB = $rawLeg($bRawPath, $bUuid);
-    $calls = DB::table('call_records')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)
-        ->whereIn('uuid', [$aUuid, $bUuid])->get()->keyBy('uuid');
-    $must($calls->count() === 2, 'both FreeSWITCH CDR legs were not ingested');
+    $calls = DB::table('call_records')->where('tenant_id', $tenant->id)
+        ->whereIn('uuid', [$rootUuid, $aUuid, $bUuid])->get()->keyBy('uuid');
+    $must($calls->count() === 3, 'the original call and both FreeSWITCH supplier CDRs were not ingested');
     $gatewayA = $selected->trunk_id;
     $gatewayB = $alternate->trunk_id;
+    $rootCall = $calls[$rootUuid];
     $callA = $calls[$aUuid];
     $callB = $calls[$bUuid];
-    $must($callA->trunk_id === $gatewayA && $callB->trunk_id === $gatewayB
-        && $callA->destination_number === $callB->destination_number
+    $must($rootCall->billing_account_id === $account->id && $rootCall->rated
+        && $callA->trunk_id === $gatewayA && $callB->trunk_id === $gatewayB
+        && $callA->supplier_root_call_uuid === $rootUuid && $callB->supplier_root_call_uuid === $rootUuid
+        && $rawRoot['destination'] === $rootCall->destination_number
         && $rawA['destination'] === $callA->destination_number && $rawB['destination'] === $callB->destination_number
-        && (int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds']
-        && $callA->rated && $callB->rated, 'CDR legs do not match the A/B gateways, destination, seconds, or rating');
-    $must((clone $calls)->where('uuid', $aUuid)->where('direction', 'outbound')->exists(), 'A leg is not outbound');
+        && (int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds'],
+        'CDR legs do not match the trusted root, A/B gateways, destination, or supplier seconds');
     $holds = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
-        ->where('billing_account_id', $account->id)->whereIn('call_uuid', [$aUuid, $bUuid])->get();
-    $must($holds->count() === 2 && $holds->every(fn ($hold) => $hold->hold_released_at !== null), 'both A/B reservations were not released');
+        ->where('billing_account_id', $account->id)->where('call_uuid', $rootUuid)->get();
+    $must($holds->count() === 1 && $holds->every(fn ($hold) => $hold->hold_released_at !== null), 'the root reservation was not released');
     $audit = DB::table('call_financial_reconciliations')->where('tenant_id', $tenant->id)
-        ->where('billing_account_id', $account->id)->where('root_call_uuid', $aUuid)->get();
+        ->where('billing_account_id', $account->id)->where('root_call_uuid', $rootUuid)->get();
     $legs = $audit->where('record_type', 'leg')->keyBy('call_uuid');
     $pathTotal = $audit->firstWhere('record_type', 'path');
     $must($audit->count() === 3 && isset($legs[$aUuid], $legs[$bUuid]) && $pathTotal
         && $legs[$aUuid]->supplier_seconds === $rawA['seconds'] && $legs[$bUuid]->supplier_seconds === $rawB['seconds'],
         'auditable supplier/customer reconciliation rows do not match both raw CDRs');
     $charges = DB::table('call_charges')->where('billing_account_id', $account->id)
-        ->whereIn('call_record_id', [$callA->id, $callB->id])->get()->keyBy('call_record_id');
+        ->where('call_record_id', $rootCall->id)->get()->keyBy('call_record_id');
     $debits = DB::table('billing_ledger_entries')->where('tenant_id', $tenant->id)
         ->where('billing_account_id', $account->id)->where('kind', 'call_debit')
-        ->whereIn('call_uuid', [$aUuid, $bUuid])->get()->keyBy('call_uuid');
-    $must($charges->count() === 2 && $debits->count() === 2, 'expected exactly two call charges and ledger debits');
+        ->where('call_uuid', $rootUuid)->get()->keyBy('call_uuid');
+    $must($charges->count() === 1 && $debits->count() === 1, 'expected one customer charge and one ledger debit for the original call');
 
-    // Independent exact-decimal calculation from the raw supplier CDR seconds
-    // and independently persisted customer charge seconds; no floats or engine reuse.
+    // Independently allocate customer intervals from raw CDR epochs and price
+    // the two legs using exact decimals; do not reuse the billing engine output.
+    $intervals = [
+        ['uuid' => $aUuid, 'bridge' => $rawA['end'] - $rawA['seconds'], 'end' => $rawA['end']],
+        ['uuid' => $bUuid, 'bridge' => $rawB['end'] - $rawB['seconds'], 'end' => $rawB['end']],
+    ];
+    usort($intervals, static fn (array $left, array $right): int => [$left['bridge'], $left['uuid']] <=> [$right['bridge'], $right['uuid']]);
+    $customerSeconds = [];
+    $cursor = 0;
+    foreach ($intervals as $interval) {
+        $from = min($interval['end'], max($interval['bridge'], $cursor));
+        $customerSeconds[$interval['uuid']] = $interval['end'] - $from;
+        $cursor = max($cursor, $interval['end']);
+    }
     $moneyPerMinute = static fn (int $seconds, string $rate): string => bcdiv(bcmul((string) $seconds, $rate, 6), '60', 6);
     $buyA = $moneyPerMinute($rawA['seconds'], '0.30');
     $buyB = $moneyPerMinute($rawB['seconds'], '0.45');
-    $sellA = $moneyPerMinute((int) $charges[$callA->id]->billable_seconds, '0.60');
-    $sellB = $moneyPerMinute((int) $charges[$callB->id]->billable_seconds, '1.20');
+    $sellA = $moneyPerMinute($customerSeconds[$aUuid], '0.60');
+    $sellB = $moneyPerMinute($customerSeconds[$bUuid], '1.20');
     $buy = bcadd($buyA, $buyB, 6);
     $sell = bcadd($sellA, $sellB, 6);
     $gross = bcsub($sell, $buy, 6);
     $must($legs[$aUuid]->wholesale === $buyA && $legs[$bUuid]->wholesale === $buyB
+        && (int) $legs[$aUuid]->customer_seconds === $customerSeconds[$aUuid]
+        && (int) $legs[$bUuid]->customer_seconds === $customerSeconds[$bUuid]
         && $legs[$aUuid]->retail === $sellA && $legs[$bUuid]->retail === $sellB
         && $pathTotal->wholesale === $buy && $pathTotal->retail === $sell && $pathTotal->gross === $gross,
         'independent exact-decimal supplier, retail, or gross totals differ from saved reconciliation');
+    $must($charges[$rootCall->id]->amount === $sell, 'customer charge differs from independently priced A/B intervals');
     $account->refresh();
     $expectedBalance = bcsub('10.000000', $sell, 6);
     $debitSum = DB::table('billing_ledger_entries')->whereIn('id', $debits->pluck('id'))
@@ -171,7 +193,7 @@ if ($stage === 'verify') {
     $must($account->balance === $expectedBalance && $debitSum === $sell, 'wallet closing balance differs from customer debits');
 
     $zone = InvoiceDrafts::timezone($tenant);
-    $period = CarbonImmutable::parse($callA->started_at, 'UTC')->timezone($zone)->toDateString();
+    $period = CarbonImmutable::parse($rootCall->started_at, 'UTC')->timezone($zone)->toDateString();
     $invoice = Invoice::query()->where('billing_account_id', $account->id)
         ->where('period_from', $period)->where('period_to', $period)->where('status', '!=', 'cancelled')->first();
     $invoiceService = app(InvoiceDrafts::class);
@@ -182,8 +204,8 @@ if ($stage === 'verify') {
         $invoice = $invoiceService->issue($tenant->id, $invoice->id, now($zone)->addDay()->toDateString());
     }
     $invoiceEntries = DB::table('billing_invoice_entries')->where('invoice_id', $invoice->id)->count();
-    $must($invoice->status === 'issued' && $invoiceEntries === 2
-        && bccomp($invoice->subtotal, $sell, 6) === 0, 'issued invoice does not equal the two retail call charges');
+    $must($invoice->status === 'issued' && $invoiceEntries === 1
+        && bccomp($invoice->subtotal, $sell, 6) === 0, 'issued invoice does not equal the single reconciled customer charge');
 
     $actor->assignRole(Role::findOrCreate('admin', 'web'));
     if (!$actor->mfa_enabled) {
@@ -204,7 +226,8 @@ if ($stage === 'verify') {
         auth()->forgetGuards();
     }
     $snapshot = [
-        'balance' => $expectedBalance, 'debits' => $debits->count(), 'charges' => $charges->count(),
+        'root_uuid' => $rootUuid, 'balance' => $expectedBalance, 'calls' => $calls->count(),
+        'debits' => $debits->count(), 'charges' => $charges->count(),
         'invoice_entries' => $invoiceEntries, 'invoice_number' => $invoice->invoice_number,
         'audit_rows' => $audit->count(), 'open_holds' => 0,
     ];
@@ -215,10 +238,11 @@ if ($stage === 'verify') {
     abort_unless(file_put_contents($snapshotPath, json_encode($snapshot, JSON_THROW_ON_ERROR), LOCK_EX) !== false, 500);
     echo "PASS A→B raw CDR financial reconciliation; "
         .'A_seconds='.$rawA['seconds'].' B_seconds='.$rawB['seconds']
+        .' A_customer_seconds='.$customerSeconds[$aUuid].' B_customer_seconds='.$customerSeconds[$bUuid]
         .' A_buy='.$buyA.' B_buy='.$buyB.' buy_total='.$buy
         .' A_sell='.$sellA.' B_sell='.$sellB.' sell_total='.$sell.' gross='.$gross
         .' opening=10.000000 closing='.$expectedBalance
-        .' invoice='.$invoice->invoice_number.' debits=2 invoice_entries='.$invoiceEntries.PHP_EOL;
+        .' invoice='.$invoice->invoice_number.' debits=1 invoice_entries='.$invoiceEntries.PHP_EOL;
     exit;
 }
 
@@ -226,8 +250,13 @@ if ($stage === 'snapshot') {
     $snapshotPath = storage_path("framework/testing/rc3-two-gateway-{$run}.json");
     abort_unless(is_file($snapshotPath) && !is_link($snapshotPath), 404);
     $expected = json_decode(file_get_contents($snapshotPath), true, flags: JSON_THROW_ON_ERROR);
+    $rootUuid = $expected['root_uuid'] ?? null;
+    abort_unless(is_string($rootUuid) && Str::isUuid($rootUuid), 500);
     $current = [
+        'root_uuid' => $rootUuid,
         'balance' => $account->fresh()->balance,
+        'calls' => DB::table('call_records')->where('tenant_id', $tenant->id)
+            ->where(fn ($query) => $query->where('uuid', $rootUuid)->orWhere('supplier_root_call_uuid', $rootUuid))->count(),
         'debits' => DB::table('billing_ledger_entries')->where('billing_account_id', $account->id)->where('kind', 'call_debit')->count(),
         'charges' => DB::table('call_charges')->where('billing_account_id', $account->id)->count(),
         'invoice_entries' => DB::table('billing_invoice_entries')->whereIn('invoice_id',
