@@ -16,3 +16,12 @@
 - Verify GatewayRetailTest on PostgreSQL, then run a real isolated two-gateway attended transfer and compare channel UUIDs, both raw CDRs, ledger and invoice. B-leg-only UUIDs, blind redirects lacking peer identifiers and conferences are not inferred. No field approval.
 - Check short native deposit in 52677437594. Queue unload guard still needs interrupted-offer recovery. Plan/bundle previews remain isolated and customer email remains disabled.
 - No carrier, production, signing or paid actions. X15 deferred. No change to private acceptance totals.
+
+## RC3 checkpoint — automatic bridge evidence
+
+- Starting HEAD: `cf33d99cba985930b377106245e2418fcf6ce951`.
+- Added reciprocal authenticated CDR `bridge_uuid` as identity-only evidence when `uuid_br` is absent. The peer still must have a reservation within the same tenant, account and extension, and both legs must corroborate the edge before a serial path is committed.
+- Added a safe review path for a CDR whose resolved extension or destination does not match its admission hold. The CDR remains pending and cannot be independently rated from the reservation UUID alone.
+- Duplicate CDR delivery while bridge evidence is pending no longer settles a leg independently. Updated `GatewayRetailTest` with the reciprocal bridge UUID case and switch-faithful zero-billsec for an unconnected consultation; the connected transfer-chain consultation retains its actual billsec.
+- Targeted local PostgreSQL 16 / PHP 8.3 run: `GatewayRetailTest.php` — 10 dataset cases, 273 assertions, no failures. `git diff --check` passed. This test posts controlled XML fixtures to the webhook; it is not a live FreeSWITCH/SIPp end-to-end call and does not close B5/B28/B34/B36/B37/B38.
+- Remaining: validate these relationships against raw CDRs from a real isolated two-gateway FreeSWITCH transfer, plus invoice/ledger/Android balance and failure recovery in one call lifecycle. Acceptance counts remain at the owner-provided 202/253 baseline; no new item is marked closed.

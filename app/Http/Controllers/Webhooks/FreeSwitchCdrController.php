@@ -7,6 +7,7 @@ use App\Models\BillingAccount;
 use App\Models\Domain;
 use App\Models\Extension;
 use App\Models\PbxFaxJob;
+use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\Trunk;
 use App\Services\Billing\RatingEngine;
@@ -16,6 +17,8 @@ use App\Services\PBX\FusionPbxConfigService;
 use App\Services\PBX\ManagedFusionPbxGateway;
 use App\Services\PBX\PbxMode;
 use App\Services\PBX\PbxServiceMonitor;
+use App\Services\PBX\QueueReport;
+use App\Services\PBX\RecordingQuota;
 use App\Services\PBX\SwitchBridgeTree;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -83,12 +86,12 @@ class FreeSwitchCdrController extends Controller
         $outboundContext = rawurldecode((string) $vars->nexvary_fusionpbx_outbound_context);
         $nativeInbound = PbxMode::fusionPbx() && $inboundContext !== '';
         $nativeOutbound = PbxMode::fusionPbx() && $outboundContext !== '';
-        if ($managed && !$nativeInbound && !$nativeOutbound) {
+        if ($managed && ! $nativeInbound && ! $nativeOutbound) {
             // The vendor keeps its native CDRs for unmanaged calls.
             return response('', 200);
         }
         if ($nativeInbound || $nativeOutbound) {
-            abort_unless(!$nativeInbound || !$nativeOutbound, 422, 'Conflicting CDR contexts.');
+            abort_unless(! $nativeInbound || ! $nativeOutbound, 422, 'Conflicting CDR contexts.');
             $context = $nativeInbound ? $inboundContext : $outboundContext;
             // FreeSWITCH calls from a registered extension have an inbound A-leg.
             abort_unless((string) $vars->direction === 'inbound' && Str::isUuid($tenantId)
@@ -100,7 +103,7 @@ class FreeSwitchCdrController extends Controller
         abort_if($tenant === null, 422, 'Unknown CDR tenant.');
         $trunk = Str::isUuid($gateway) ? Trunk::forTenant($tenant->id)->whereKey($gateway)->value('id') : null;
         abort_if(($nativeInbound || $nativeOutbound) && $gateway !== '' && $trunk === null
-            && (!Str::isUuid($gateway) || Trunk::withoutGlobalScope(\App\Models\Scopes\TenantScope::class)->whereKey($gateway)->exists()), 422, 'Unknown CDR gateway.');
+            && (! Str::isUuid($gateway) || Trunk::withoutGlobalScope(TenantScope::class)->whereKey($gateway)->exists()), 422, 'Unknown CDR gateway.');
         $direction = $nativeInbound ? 'inbound' : ($nativeOutbound || $managedOutbound || $trunk !== null ? 'outbound' : (string) $vars->direction);
         // Reject contradictory timing before insertion so a corrected CDR can
         // still settle the hold. Whole-second epochs may differ by one tick.
@@ -125,7 +128,7 @@ class FreeSwitchCdrController extends Controller
             $destination = (string) $vars->nexvary_fusionpbx_did;
             abort_unless(preg_match('/\A[0-9]{3,20}\z/D', $destination), 422, 'Invalid CDR destination.');
         }
-        if (!$nativeInbound && ($managedOutbound || $trunk !== null)) {
+        if (! $nativeInbound && ($managedOutbound || $trunk !== null)) {
             $realm = rawurldecode((string) $vars->sip_auth_realm);
             $number = rawurldecode((string) $vars->sip_auth_username);
             $extensionNumber = $realm === ($nativeOutbound ? $outboundContext : $tenant->sipDomain()) && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $number)
@@ -137,7 +140,7 @@ class FreeSwitchCdrController extends Controller
         }
         // An originated fax has no authenticated inbound SIP leg. Bind accounting to the reserved job.
         $faxId = (string) $vars->nexvary_fax_job;
-        $externalFax = !$managed && $direction === 'outbound' && Str::isUuid($faxId)
+        $externalFax = ! $managed && $direction === 'outbound' && Str::isUuid($faxId)
             ? PbxFaxJob::forTenant($tenant->id)->where('call_uuid', strtolower($uuid))->whereNotNull('destination')->find($faxId)
             : null;
         if ($externalFax) {
@@ -148,7 +151,7 @@ class FreeSwitchCdrController extends Controller
         // A caller can be answered before the gateway accepts the bridge.
         // A zero bridge epoch is explicit negative evidence. Legacy reports
         // without that field still use the validated answer unless setup failed.
-        if ($managedOutbound && !$nativeInbound && !$externalFax) {
+        if ($managedOutbound && ! $nativeInbound && ! $externalFax) {
             $bridged = isset($vars->bridge_epoch) ? (int) $vars->bridge_epoch : null;
             $failed = in_array((string) $vars->hangup_cause, [
                 'CALL_REJECTED', 'USER_BUSY', 'NO_ANSWER', 'NO_USER_RESPONSE',
@@ -170,7 +173,7 @@ class FreeSwitchCdrController extends Controller
         $extension = $externalFax
             ? Extension::forTenant($tenant->id)->find($externalFax->fax_source_id, ['id', 'billing_account_id'])
             : ($extensionNumber === null ? null : Extension::forTenant($tenant->id)
-            ->where('number', $extensionNumber)->first(['id', 'billing_account_id']));
+                ->where('number', $extensionNumber)->first(['id', 'billing_account_id']));
         $account = $direction === 'outbound' && $extension?->billing_account_id
             ? BillingAccount::forTenant($tenant->id)->where('enabled', true)->whereKey($extension->billing_account_id)->value('id')
             : null;
@@ -185,7 +188,7 @@ class FreeSwitchCdrController extends Controller
         // credentials and the actual tenant-bound recipient independently.
         $origin = null;
         $recipient = null;
-        if (!$managed && !$externalFax) {
+        if (! $managed && ! $externalFax) {
             $auth = rawurldecode((string) $vars->sip_auth_username);
             if (rawurldecode((string) $vars->sip_auth_realm) === $tenant->sipDomain()
                 && preg_match(FusionPbxConfigService::EXTENSION_NUMBER_PATTERN, $auth)) {
@@ -198,15 +201,15 @@ class FreeSwitchCdrController extends Controller
         // A second privacy flag must never be hidden by a leading "none".
         $flags = array_map(static fn ($v) => $v !== null && count($v) > 1
             ? 'ambiguous' : strtolower(trim(rawurldecode((string) $v))), [
-            $vars->sip_privacy, $vars->sip_h_Privacy, $vars->{'sip_h_X-Nexvary-Privacy'},
-            $vars->privacy_hide_number, $vars->privacy_hide_name, $vars->nexvary_private_attempt,
-            $profile?->privacy_hide_number, $profile?->privacy_hide_name,
-        ]);
+                $vars->sip_privacy, $vars->sip_h_Privacy, $vars->{'sip_h_X-Nexvary-Privacy'},
+                $vars->privacy_hide_number, $vars->privacy_hide_name, $vars->nexvary_private_attempt,
+                $profile?->privacy_hide_number, $profile?->privacy_hide_name,
+            ]);
         $masked = array_diff($flags, ['', 'none', 'false', '0']) !== []
             || preg_match('/anonymous|private|withheld|restricted|unknown|unavailable|مخفي|مجهول/iu', $name.' '.$caller)
             || preg_match('/anonymous|restricted/i', rawurldecode((string) $vars->sip_from_user));
 
-        $record = \App\Services\PBX\QueueReport::fields($tenant, $vars, $end) + [
+        $record = QueueReport::fields($tenant, $vars, $end) + [
             'phone_origin' => $origin?->phoneScope(),
             'phone_recipient' => $recipient?->phoneScope(),
             'phone_private' => (bool) $masked,
@@ -234,7 +237,7 @@ class FreeSwitchCdrController extends Controller
             'updated_at' => now(),
         ];
 
-        if (!$nativeInbound && $managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
+        if (! $nativeInbound && $managedOutbound && (string) $vars->nexvary_admission_attempted === 'true') {
             $edges = SwitchBridgeTree::events($vars, $record['uuid'], $start, $end);
             DB::transaction(function () use ($tenant, $record, $rating, $edges) {
                 $observed = $record;
@@ -252,17 +255,19 @@ class FreeSwitchCdrController extends Controller
                     $record['destination_number'] = $held->destination;
                     $record['billing_account_id'] = $heldAccount ?? $record['billing_account_id'];
                 }
-                $serial = $held?->rate && isset(json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR)['serial_path']);
+                $heldRate = $held?->rate ? json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+                $serial = isset($heldRate['serial_path']);
+                $bridgePending = isset($heldRate['bridge_wait']);
                 $inserted = DB::table('call_records')->insertOrIgnore($record);
                 if ($held === null) {
                     return;
                 }
                 $saved = DB::table('call_records')->where('tenant_id', $tenant->id)
                     ->where('uuid', $record['uuid'])->firstOrFail(['id', 'billable_seconds', 'ended_at']);
-                $prior = !$inserted && $held->rate ? json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR) : [];
+                $prior = ! $inserted && $held->rate ? json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR) : [];
                 $changed = isset($prior['received_edges'])
                     && $prior['received_edges'] !== SwitchBridgeTree::eventsFingerprint($observed, $edges);
-                if (!$inserted && ($changed || (int) $saved->billable_seconds !== (int) $record['billable_seconds']
+                if (! $inserted && ($changed || (int) $saved->billable_seconds !== (int) $record['billable_seconds']
                     || $saved->ended_at !== $record['ended_at']->toDateTimeString())) {
                     if (isset($prior['bridge_wait'])) {
                         $prior['bridge_conflict'] = true;
@@ -287,21 +292,22 @@ class FreeSwitchCdrController extends Controller
                 // A timeout frees capacity only. The first late CDR still settles the original tariff.
                 $reservations->update($final);
 
-                if ($inserted && $heldAccount !== null && $held->rate && !$serial) {
+                if ($inserted && $heldAccount !== null && $held->rate && ! $serial) {
                     $linked = app(SwitchBridgeTree::class)->capture($held, $observed, $edges);
                     if ($linked === false) {
                         return;
                     }
                     $serial = $linked ?? false;
+                    $bridgePending = $linked === null && $bridgePending;
                 }
-                if ($heldAccount !== null && ($serial || $saved->billable_seconds > 0)) {
+                if ($heldAccount !== null && ! $bridgePending && ($serial || $saved->billable_seconds > 0)) {
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
                 }
             });
         } elseif (isset($record['queue_id']) && (string) $vars->cc_exit_key === '9') {
             DB::transaction(function () use ($tenant, $vars, $record) {
                 if (DB::table('call_records')->insertOrIgnore($record) === 1) {
-                    \App\Services\PBX\QueueReport::requestCallback($tenant, $vars, $record);
+                    QueueReport::requestCallback($tenant, $vars, $record);
                 }
             });
         } else {
@@ -315,7 +321,7 @@ class FreeSwitchCdrController extends Controller
         }
 
         if (isset($tenant->settings['recording_capacity_holds'][$record['uuid']])) {
-            app(\App\Services\PBX\RecordingQuota::class)->release($tenant, $record['uuid']);
+            app(RecordingQuota::class)->release($tenant, $record['uuid']);
         }
 
         return response('', 200);
@@ -334,12 +340,12 @@ class FreeSwitchCdrController extends Controller
             return null;
         }
         $assigned = $domains->first();
-        if ($assigned && (!$assigned->enabled || $assigned->trashed() || !in_array($assigned->type, ['sip', 'both'], true))) {
+        if ($assigned && (! $assigned->enabled || $assigned->trashed() || ! in_array($assigned->type, ['sip', 'both'], true))) {
             return null;
         }
 
         $tenant = $assigned?->tenant;
-        if (!$assigned && str_ends_with($domain, '.pbx')) {
+        if (! $assigned && str_ends_with($domain, '.pbx')) {
             $matches = Tenant::whereRaw('LOWER(slug) = ?', [substr($domain, 0, -4)])->limit(2)->get();
             $candidate = $matches->first();
             if ($matches->count() === 1 && strtolower($candidate->sipDomain()) === $domain) {

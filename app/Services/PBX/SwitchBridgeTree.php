@@ -2,6 +2,7 @@
 
 namespace App\Services\PBX;
 
+use App\Models\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
@@ -17,7 +18,7 @@ final class SwitchBridgeTree
     public function confirmed(string $tenantId, string $original, string $child): void
     {
         DB::transaction(function () use ($tenantId, $original, $child) {
-            \App\Models\Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
             $scope = DB::table('outbound_call_reservations')->where('tenant_id', $tenantId)
                 ->whereIn('call_uuid', [$original, $child])->whereNotNull('billing_account_id')
                 ->whereNotNull('rate')->whereNull('ended_at')->whereNull('hold_released_at');
@@ -52,12 +53,12 @@ final class SwitchBridgeTree
             }
             foreach ($vars->{$field} as $raw) {
                 $event = rawurldecode((string) $raw);
-                if (!str_contains($event, ':uuid_br:')) {
+                if (! str_contains($event, ':uuid_br:')) {
                     continue;
                 }
                 $parts = explode(':', $event, 4);
-                if (count($parts) !== 4 || $parts[2] !== 'uuid_br' || !ctype_digit($parts[0])
-                    || strtolower($parts[1]) !== $uuid || !Str::isUuid($parts[3])) {
+                if (count($parts) !== 4 || $parts[2] !== 'uuid_br' || ! ctype_digit($parts[0])
+                    || strtolower($parts[1]) !== $uuid || ! Str::isUuid($parts[3])) {
                     return [];
                 }
                 $peer = strtolower($parts[3]);
@@ -67,6 +68,16 @@ final class SwitchBridgeTree
                 }
                 $edges[$peer] = $at;
             }
+        }
+        // Some blind-transfer paths omit uuid_br but retain the established
+        // bridge UUID in the authenticated CDR. It is identity evidence only;
+        // capture() requires a reciprocal CDR and an in-scope reservation.
+        $peer = strtolower(rawurldecode((string) ($vars->bridge_uuid ?? '')));
+        if ($peer !== '') {
+            if (! Str::isUuid($peer) || $peer === $uuid) {
+                return [];
+            }
+            $edges[$peer] ??= 0;
         }
         ksort($edges);
 
@@ -85,7 +96,7 @@ final class SwitchBridgeTree
     {
         $received = $edges;
         $rate = json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR);
-        if (isset($rate['serial_path']) || ($edges === null && !isset($rate['bridge_wait']))) {
+        if (isset($rate['serial_path']) || ($edges === null && ! isset($rate['bridge_wait']))) {
             return null;
         }
 
@@ -100,15 +111,37 @@ final class SwitchBridgeTree
         if ($gateway && in_array($gateway, $rate['admitted_gateways'] ?? [], true)) {
             $route['gateway_id'] = $rate['gateway_id'] = $gateway;
         }
+        // The CDR's authenticated extension is part of the admission proof.
+        // Keep ambiguous/mismatched identity in review instead of allowing the
+        // reservation UUID alone to turn an unverified leg into a charge.
+        if ($record['extension_id'] !== $held->extension_id
+            || $record['destination_number'] !== $held->destination) {
+            $rate['bridge_wait'] = true;
+            $rate['bridge_conflict'] = true;
+            $save($id, $rate);
+
+            return false;
+        }
         // Zero denotes independent ESL proof, never a fabricated event time.
-        if ($edges !== [] && isset($rate['confirmed_peers'])) {
+        if (isset($rate['confirmed_peers'])) {
             $edges = ($edges ?? []) + array_fill_keys(array_keys($rate['confirmed_peers']), 0);
         }
-        if (!$gateway || !$route || ($route['gateway_id'] ?? null) !== $gateway
-            || $record['extension_id'] !== $held->extension_id || $record['destination_number'] !== $held->destination
-            || $record['billable_seconds'] < 1 || !$record['answered_at']) {
+        if (! $gateway || ! $route || ($route['gateway_id'] ?? null) !== $gateway
+            || $record['billable_seconds'] < 1 || ! $record['answered_at']) {
             $edges = [];
         }
+        // A gateway's ordinary B-leg may not have an admission hold. Ignore
+        // that ordinary bridge, while retaining only same-tenant/account/line
+        // admitted peers as possible transferred legs. Never bridge accounts.
+        foreach ($edges ?? [] as $peer => $at) {
+            if (! (clone $scope)->where('call_uuid', $peer)->whereNotNull('rate')->exists()) {
+                unset($edges[$peer]);
+            }
+        }
+        if (! $edges && ! isset($rate['bridge_wait'])) {
+            return null;
+        }
+        $rate['bridge_uuid_peers'] = array_fill_keys(array_keys(array_filter($edges ?? [], static fn ($at) => $at === 0)), true);
         if (array_diff_key($rate['bridge_expected'] ?? [], $edges ?? [])) {
             $edges = [];
         }
@@ -130,20 +163,21 @@ final class SwitchBridgeTree
                 return false;
             }
             $hold = (clone $scope)->where('call_uuid', $current)->lockForUpdate()->first();
-            if (!$hold || !$hold->rate) {
+            if (! $hold || ! $hold->rate) {
                 return false;
             }
             $data = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
             if (isset($data['serial_path']) || isset($data['bridge_conflict'])) {
                 return false;
             }
-            if (!isset($data['switch_edges'])) {
-                if (!$hold->ended_at) {
+            if (! isset($data['switch_edges'])) {
+                if (! $hold->ended_at) {
                     $data['bridge_wait'] = true;
                     $data['bridge_expected'][$source] = true;
                     $save($current, $data);
                 }
                 $graph[$current] = [];
+
                 continue;
             }
             $rates[$current] = $data;
@@ -168,8 +202,11 @@ final class SwitchBridgeTree
             $times[$uuid] = [$call->started_at, $uuid];
             foreach ($graph[$uuid] as $peer => $at) {
                 $other = $graph[$peer][$uuid] ?? null;
+                $reciprocalCdr = $at === 0 && $other === 0
+                    && isset($rates[$uuid]['bridge_uuid_peers'][$peer], $rates[$peer]['bridge_uuid_peers'][$uuid]);
                 if ($other === null || ($at && $other && abs($other - $at) > 1)
-                    || ((!$at || !$other) && !isset($rates[$uuid]['confirmed_peers'][$peer], $rates[$peer]['confirmed_peers'][$uuid]))) {
+                    || ((! $at || ! $other) && ! $reciprocalCdr
+                        && ! isset($rates[$uuid]['confirmed_peers'][$peer], $rates[$peer]['confirmed_peers'][$uuid]))) {
                     return false;
                 }
             }
@@ -192,7 +229,7 @@ final class SwitchBridgeTree
             $path[$uuid] = ['parent' => array_key_first($parents), 'kind' => $path ? 'transfer' : 'bridge'];
         }
         foreach ($rates as $uuid => $data) {
-            unset($data['bridge_wait'], $data['bridge_expected']);
+            unset($data['bridge_wait'], $data['bridge_expected'], $data['bridge_uuid_peers']);
             $data['serial_path'] = $path;
             $save($uuid, $data);
         }
