@@ -82,11 +82,15 @@ if ($stage === 'replay') {
     abort_unless($xml && (string) $xml->variables->uuid === $uuid, 422);
     $request = Request::create('/webhooks/freeswitch/cdr', 'POST', server: [
         'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => config('nexvary.freeswitch.cdr_secret'),
-        'CONTENT_TYPE' => 'application/xml',
+        'CONTENT_TYPE' => 'application/xml', 'HTTP_ACCEPT' => 'application/json',
     ], content: $raw);
     $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
     if (! $response->isSuccessful()) {
-        fwrite(STDERR, 'Authenticated raw CDR replay returned HTTP '.$response->getStatusCode().PHP_EOL);
+        $payload = json_decode($response->getContent(), true);
+        $reason = is_string($payload['message'] ?? null)
+            ? preg_replace('/[^A-Za-z0-9 _.,:-]/', '?', substr($payload['message'], 0, 160))
+            : 'no structured diagnostic';
+        fwrite(STDERR, 'Authenticated raw CDR replay returned HTTP '.$response->getStatusCode().': '.$reason.PHP_EOL);
         exit(1);
     }
     echo "PASS authenticated raw CDR replay {$uuid}".PHP_EOL;
