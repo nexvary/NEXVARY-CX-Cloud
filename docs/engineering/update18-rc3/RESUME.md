@@ -1,6 +1,6 @@
 # Resume instructions
 
-Latest checkpoint: gateway-safe settlement fix and Docker spend-cap fixture repair are staged after `4cb16b740c56fa0930ce0c90054f7af46366c6f8`. Review the newest checkpoint in `STATE.md`, then verify one final CI and Docker run on the follow-up commit. Do not mark B5/B28/B34/B36/B37/B38 closed without the same-call FreeSWITCH/SIPp transfer, raw CDR, settlement, invoice and Android-balance evidence.
+Latest checkpoint: gateway-safe settlement fix is pushed; Docker spend-cap fixture now distinguishes the active reservation from posted spend and is pending push. Review the newest checkpoint in `STATE.md`, then verify one final CI and Docker run on the follow-up commit. Do not mark B5/B28/B34/B36/B37/B38 closed without the same-call FreeSWITCH/SIPp transfer, raw CDR, settlement, invoice and Android-balance evidence.
 
 1. Fetch and check the latest `integration/cx-update-18-rc2.1` and `integration/cx-update-18-rc3`; preserve any newer valid commits before continuing.
 2. Obtain the owner's original private RC2.1 acceptance CSV/evidence/QA from the authorized private location. Do not reconstruct it from public documentation.

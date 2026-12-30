@@ -125,6 +125,7 @@ first_pid=$call_pid
 call a "$approved" 5672 9720 bridge
 second_pid=$call_pid
 wait_for race_decided
+fixture budget
 winner=5670
 if [[ -f "$test_dir/answered-5672" ]]; then winner=5672; fi
 wait_for find_caller "$winner"
@@ -132,13 +133,10 @@ selected=$caller selected_gateway=$gateway
 verify_review "$selected"
 verify_media "$selected" "$selected_gateway" 'Admitted caller after concurrent attempts'
 fixture retry-same
-echo 'Concurrent attempts admitted one caller and rejected one; same-call retry preserved a single spending hold.'
+echo 'A 0.60 GBP reservation blocked the concurrent second call at the 0.60 GBP cap; same-call retry preserved one hold.'
+fixture spending-denials 1
 
 stage=spending-and-isolation
-fixture raise-limit
-fixture spend-limit
-call a "$approved" 5674 9724 403
-fixture clear-spend-limit
 call b 5841 5676 9728 bridge
 other_pid=$call_pid
 wait_for test -f "$test_dir/answered-5676"
@@ -160,9 +158,13 @@ if [[ -n ${QA_CDR_INTERRUPTION_DIR:-} ]]; then
     wait_for test -f "$QA_CDR_INTERRUPTION_DIR/retry-and-replay-observed"
 fi
 wait_for fixture completed 1 "$selected"
+fixture spend-limit
+call a "$approved" 5674 9724 403
+fixture spending-denials 2
+fixture clear-spend-limit
 [[ $(fs "uuid_getvar $foreign bridge_uuid") == "$foreign_gateway" ]]
 verify_media "$foreign" "$foreign_gateway" 'Other tenant after admitted-call CDR recovery'
-echo 'Spending was denied with a free slot. The admitted call settled once after CDR delivery resumed.'
+echo 'The settled CDR debit set the monthly cap; a new call was denied from posted spend while the other tenant remained connected.'
 
 stage=unanswered-release
 call a 5843 5678 9732 486

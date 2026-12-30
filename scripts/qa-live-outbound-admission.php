@@ -82,17 +82,17 @@ if ($stage === 'prepare') {
     $table->rates()->create(['prefix' => '2010', 'rate_per_minute' => '0.60', 'minimum_duration' => 0,
         'billing_increment' => 1, 'enabled' => true]);
     $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => $name, 'type' => 'prepaid',
-        'balance' => '10.00', 'currency' => 'GBP', 'rate_table_id' => $table->id, 'enabled' => true]);
+        'balance' => '10.00', 'monthly_limit' => '0.60', 'currency' => 'GBP', 'rate_table_id' => $table->id, 'enabled' => true]);
     $extension->forceFill(['billing_account_id' => $account->id])->saveOrFail();
     abort_unless($selected->update(['dial_pattern' => PHONE_DIGITS]) === 1, 500);
     OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")
         ->update(['dial_pattern' => '(?:584[23]|201000000001)']);
 }
 
-if (in_array($stage, ['prepare', 'raise-limit'], true)) {
+if ($stage === 'prepare') {
     $request = Request::create('/admin/fraud-protection/policy', 'PATCH', [
         'enabled' => true, 'allowed_prefixes' => ['584', '2010'], 'denied_prefixes' => ['5842'],
-        'concurrent_limit' => $stage === 'prepare' ? 1 : 2, 'maximum_seconds' => 60, 'reserve_spending' => true,
+        'concurrent_limit' => 2, 'maximum_seconds' => 60, 'reserve_spending' => true,
     ]);
     $request->setUserResolver(static fn () => $actor);
     abort_unless(app(OutboundPolicyController::class)->update($request, $routes, $switch)->getStatusCode() === 302, 500);
@@ -107,6 +107,28 @@ if ($stage === 'spend-limit') {
     abort_unless(bccomp($spent, '0', 6) > 0, 409);
     $account->update(['monthly_limit' => $spent]);
     echo "Synthetic monthly spend cap set to already-posted spend.\n";
+    exit;
+}
+
+if ($stage === 'budget') {
+    $fresh = $account->fresh();
+    $usage = app(BillingBudget::class)->assess($fresh, includePeriods: true);
+    $available = bcsub($fresh->balance, $usage['reserved'], 6);
+    abort_unless($fresh->balance === '10.000000' && $usage['reserved'] === '0.600000'
+        && $usage['daily_spend'] === '0.000000' && $usage['monthly_spend'] === '0.000000'
+        && $available === '9.400000' && $fresh->monthly_limit === '0.600000', 409);
+    echo 'Budget snapshot: balance=10.000000 GBP reserved=0.600000 GBP posted=0.000000 GBP available=9.400000 GBP.'.PHP_EOL;
+    exit;
+}
+
+if ($stage === 'spending-denials') {
+    $expected = (int) ($argv[3] ?? 0);
+    abort_unless(in_array($expected, [1, 2], true), 422);
+    $count = DB::table('audit_logs')->where('tenant_id', $tenant->id)
+        ->where('action', OutboundAdmission::DENIAL_ACTION_PREFIX.'spending')
+        ->where('created_at', '>=', $account->created_at)->count();
+    abort_unless($count === $expected, 409);
+    echo "Recorded {$count} isolated spending denial(s) for this fixture.".PHP_EOL;
     exit;
 }
 
