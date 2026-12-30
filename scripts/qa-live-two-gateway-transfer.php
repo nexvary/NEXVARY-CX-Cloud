@@ -85,23 +85,32 @@ if ($stage === 'replay') {
         'CONTENT_TYPE' => 'application/xml',
     ], content: $raw);
     $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
-    abort_unless($response->isSuccessful(), 500);
+    if (! $response->isSuccessful()) {
+        fwrite(STDERR, 'Authenticated raw CDR replay returned HTTP '.$response->getStatusCode().PHP_EOL);
+        exit(1);
+    }
     echo "PASS authenticated raw CDR replay {$uuid}".PHP_EOL;
     exit;
 }
 
 if ($stage === 'verify') {
+    $must = static function (bool $condition, string $reason): void {
+        if (! $condition) {
+            fwrite(STDERR, 'A→B acceptance failed: '.$reason.PHP_EOL);
+            exit(1);
+        }
+    };
     $aUuid = $argv[3] ?? '';
     $bUuid = $argv[4] ?? '';
     $aRawPath = $argv[5] ?? '';
     $bRawPath = $argv[6] ?? '';
-    abort_unless(Str::isUuid($aUuid) && Str::isUuid($bUuid) && $aUuid !== $bUuid, 422);
-    $rawLeg = static function (string $file, string $uuid): array {
-        abort_unless(is_file($file) && !is_link($file) && filesize($file) <= 4000000, 422);
+    $must(Str::isUuid($aUuid) && Str::isUuid($bUuid) && $aUuid !== $bUuid, 'invalid leg identities');
+    $rawLeg = static function (string $file, string $uuid) use ($must): array {
+        $must(is_file($file) && !is_link($file) && filesize($file) <= 4000000, 'raw CDR file is missing or unsafe');
         $xml = simplexml_load_file($file, options: LIBXML_NONET);
-        abort_unless($xml && (string) $xml->variables->uuid === $uuid, 422);
+        $must($xml && (string) $xml->variables->uuid === $uuid, 'raw CDR UUID does not match its SIP leg');
         $vars = $xml->variables;
-        abort_unless(ctype_digit((string) $vars->billsec) && (int) $vars->billsec > 0, 409);
+        $must(ctype_digit((string) $vars->billsec) && (int) $vars->billsec > 0, 'raw CDR has no answered media seconds');
 
         return ['seconds' => (int) $vars->billsec, 'destination' => (string) $vars->destination_number];
     };
@@ -109,32 +118,33 @@ if ($stage === 'verify') {
     $rawB = $rawLeg($bRawPath, $bUuid);
     $calls = DB::table('call_records')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)
         ->whereIn('uuid', [$aUuid, $bUuid])->get()->keyBy('uuid');
-    abort_unless($calls->count() === 2, 409);
+    $must($calls->count() === 2, 'both FreeSWITCH CDR legs were not ingested');
     $gatewayA = $selected->trunk_id;
     $gatewayB = $alternate->trunk_id;
     $callA = $calls[$aUuid];
     $callB = $calls[$bUuid];
-    abort_unless($callA->trunk_id === $gatewayA && $callB->trunk_id === $gatewayB
+    $must($callA->trunk_id === $gatewayA && $callB->trunk_id === $gatewayB
         && $callA->destination_number === $callB->destination_number
         && $rawA['destination'] === $callA->destination_number && $rawB['destination'] === $callB->destination_number
         && (int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds']
-        && $callA->rated && $callB->rated, 409);
-    abort_unless((clone $calls)->where('uuid', $aUuid)->where('direction', 'outbound')->exists(), 409);
+        && $callA->rated && $callB->rated, 'CDR legs do not match the A/B gateways, destination, seconds, or rating');
+    $must((clone $calls)->where('uuid', $aUuid)->where('direction', 'outbound')->exists(), 'A leg is not outbound');
     $holds = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
         ->where('billing_account_id', $account->id)->whereIn('call_uuid', [$aUuid, $bUuid])->get();
-    abort_unless($holds->count() === 2 && $holds->every(fn ($hold) => $hold->hold_released_at !== null), 409);
+    $must($holds->count() === 2 && $holds->every(fn ($hold) => $hold->hold_released_at !== null), 'both A/B reservations were not released');
     $audit = DB::table('call_financial_reconciliations')->where('tenant_id', $tenant->id)
         ->where('billing_account_id', $account->id)->where('root_call_uuid', $aUuid)->get();
     $legs = $audit->where('record_type', 'leg')->keyBy('call_uuid');
     $pathTotal = $audit->firstWhere('record_type', 'path');
-    abort_unless($audit->count() === 3 && isset($legs[$aUuid], $legs[$bUuid]) && $pathTotal
-        && $legs[$aUuid]->supplier_seconds === $rawA['seconds'] && $legs[$bUuid]->supplier_seconds === $rawB['seconds'], 409);
+    $must($audit->count() === 3 && isset($legs[$aUuid], $legs[$bUuid]) && $pathTotal
+        && $legs[$aUuid]->supplier_seconds === $rawA['seconds'] && $legs[$bUuid]->supplier_seconds === $rawB['seconds'],
+        'auditable supplier/customer reconciliation rows do not match both raw CDRs');
     $charges = DB::table('call_charges')->where('billing_account_id', $account->id)
         ->whereIn('call_record_id', [$callA->id, $callB->id])->get()->keyBy('call_record_id');
     $debits = DB::table('billing_ledger_entries')->where('tenant_id', $tenant->id)
         ->where('billing_account_id', $account->id)->where('kind', 'call_debit')
         ->whereIn('call_uuid', [$aUuid, $bUuid])->get()->keyBy('call_uuid');
-    abort_unless($charges->count() === 2 && $debits->count() === 2, 409);
+    $must($charges->count() === 2 && $debits->count() === 2, 'expected exactly two call charges and ledger debits');
 
     // Independent exact-decimal calculation from the raw supplier CDR seconds
     // and independently persisted customer charge seconds; no floats or engine reuse.
@@ -146,14 +156,15 @@ if ($stage === 'verify') {
     $buy = bcadd($buyA, $buyB, 6);
     $sell = bcadd($sellA, $sellB, 6);
     $gross = bcsub($sell, $buy, 6);
-    abort_unless($legs[$aUuid]->wholesale === $buyA && $legs[$bUuid]->wholesale === $buyB
+    $must($legs[$aUuid]->wholesale === $buyA && $legs[$bUuid]->wholesale === $buyB
         && $legs[$aUuid]->retail === $sellA && $legs[$bUuid]->retail === $sellB
-        && $pathTotal->wholesale === $buy && $pathTotal->retail === $sell && $pathTotal->gross === $gross, 409);
+        && $pathTotal->wholesale === $buy && $pathTotal->retail === $sell && $pathTotal->gross === $gross,
+        'independent exact-decimal supplier, retail, or gross totals differ from saved reconciliation');
     $account->refresh();
     $expectedBalance = bcsub('10.000000', $sell, 6);
     $debitSum = DB::table('billing_ledger_entries')->whereIn('id', $debits->pluck('id'))
         ->selectRaw('coalesce(sum(-amount), 0)::numeric(15,6) as total')->value('total');
-    abort_unless($account->balance === $expectedBalance && $debitSum === $sell, 409);
+    $must($account->balance === $expectedBalance && $debitSum === $sell, 'wallet closing balance differs from customer debits');
 
     $zone = InvoiceDrafts::timezone($tenant);
     $period = CarbonImmutable::parse($callA->started_at, 'UTC')->timezone($zone)->toDateString();
@@ -167,8 +178,8 @@ if ($stage === 'verify') {
         $invoice = $invoiceService->issue($tenant->id, $invoice->id, now($zone)->addDay()->toDateString());
     }
     $invoiceEntries = DB::table('billing_invoice_entries')->where('invoice_id', $invoice->id)->count();
-    abort_unless($invoice->status === 'issued' && $invoiceEntries === 2
-        && bccomp($invoice->subtotal, $sell, 6) === 0, 409);
+    $must($invoice->status === 'issued' && $invoiceEntries === 2
+        && bccomp($invoice->subtotal, $sell, 6) === 0, 'issued invoice does not equal the two retail call charges');
 
     $actor->assignRole(Role::findOrCreate('admin', 'web'));
     if (!$actor->mfa_enabled) {
@@ -181,8 +192,9 @@ if ($stage === 'verify') {
             'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$grant->plainTextToken,
         ]);
         $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
-        abort_unless($response->getStatusCode() === 200
-            && ($response->getData(true)['account']['balance'] ?? null) === $expectedBalance, 409);
+        $must($response->getStatusCode() === 200
+            && ($response->getData(true)['account']['balance'] ?? null) === $expectedBalance,
+            'Mobile Balance API differs from wallet closing balance');
     } finally {
         $grant->accessToken->delete();
         auth()->forgetGuards();

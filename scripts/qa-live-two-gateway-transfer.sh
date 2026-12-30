@@ -178,8 +178,16 @@ docker cp "$raw_a" "$app_id:$copy_a" >/dev/null
 docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
 
 stage=real-cdr-financials
-fixture verify "$gateway_a_uuid" "$gateway_b_uuid" "$copy_a" "$copy_b"
-before=$(fixture snapshot)
+if ! fixture verify "$gateway_a_uuid" "$gateway_b_uuid" "$copy_a" "$copy_b" >"$test_dir/financial-verification.log" 2>&1; then
+    echo 'A→B financial verification failed:' >&2
+    tail -n 8 "$test_dir/financial-verification.log" >&2
+    exit 1
+fi
+cat "$test_dir/financial-verification.log"
+if ! before=$(fixture snapshot); then
+    echo 'Could not capture the pre-replay financial snapshot.' >&2
+    exit 1
+fi
 stage=replay-normal
 fixture replay "$gateway_a_uuid" "$copy_a"
 fixture replay "$gateway_b_uuid" "$copy_b"
@@ -188,12 +196,31 @@ fixture replay "$gateway_b_uuid" "$copy_b"
 fixture replay "$gateway_a_uuid" "$copy_a"
 stage=replay-concurrent
 replay_pids=()
+replay_logs=()
 for index in 1 2 3 4 5; do
-    if (( index % 2 )); then fixture replay "$gateway_a_uuid" "$copy_a" &
-    else fixture replay "$gateway_b_uuid" "$copy_b" & fi
+    replay_log="$test_dir/replay-concurrent-$index.log"
+    if (( index % 2 )); then fixture replay "$gateway_a_uuid" "$copy_a" >"$replay_log" 2>&1 &
+    else fixture replay "$gateway_b_uuid" "$copy_b" >"$replay_log" 2>&1 & fi
     replay_pids+=("$!")
+    replay_logs+=("$replay_log")
 done
-for pid in "${replay_pids[@]}"; do wait "$pid"; done
-after=$(fixture snapshot)
-[[ $(jq -S . <<<"$before") == $(jq -S . <<<"$after") ]]
+replay_failed=false
+for index in "${!replay_pids[@]}"; do
+    if ! wait "${replay_pids[$index]}"; then
+        replay_failed=true
+        printf 'Concurrent authenticated CDR replay %s failed: ' "$((index+1))" >&2
+        tail -n 1 "${replay_logs[$index]}" >&2
+    fi
+done
+if [[ "$replay_failed" != false ]]; then exit 1; fi
+if ! after=$(fixture snapshot); then
+    echo 'Could not capture the post-replay financial snapshot.' >&2
+    exit 1
+fi
+before_sorted=$(jq -S . <<<"$before") || { echo 'Initial financial snapshot was not valid JSON.' >&2; exit 1; }
+after_sorted=$(jq -S . <<<"$after") || { echo 'Post-replay financial snapshot was not valid JSON.' >&2; exit 1; }
+if [[ "$before_sorted" != "$after_sorted" ]]; then
+    echo 'Financial snapshots changed after duplicate CDR replay.' >&2
+    exit 1
+fi
 echo 'PASS actual XML CDR replay in normal, reverse and five-way concurrent order preserved wallet, ledger, invoice, audit and released holds.'
