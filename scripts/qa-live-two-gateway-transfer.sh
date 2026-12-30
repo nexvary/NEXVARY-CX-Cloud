@@ -121,7 +121,14 @@ for _ in {1..60}; do
     fi
     sleep .2
 done
-[[ "$gateway_b_uuid" =~ ^[a-f0-9-]{36}$ ]]
+if [[ ! "$gateway_b_uuid" =~ ^[a-f0-9-]{36}$ ]]; then
+    printf 'Transfer did not establish gateway B: caller_exists=%s active_gateway=%s bridge_changed=%s cause=%s sip_cause=%s.\n' \
+        "$(fs "uuid_exists $caller")" "$(fs "uuid_getvar $caller nexvary_gateway_id")" \
+        "$([[ $(fs "uuid_getvar $caller bridge_uuid") != "$gateway_a_uuid" ]] && echo yes || echo no)" \
+        "$(fs "uuid_getvar $caller last_bridge_hangup_cause")" \
+        "$(fs "uuid_getvar $caller last_bridge_proto_specific_hangup_cause")" >&2
+    exit 1
+fi
 [[ $(fs "uuid_exists $caller") == true ]]
 [[ $(fs "uuid_getvar $caller nexvary_admitted_destination") == 201000000000 ]]
 [[ $(fs "uuid_setvar $gateway_b_uuid force_process_cdr true") == +OK* ]]
