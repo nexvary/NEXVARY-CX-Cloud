@@ -32,14 +32,8 @@ cleanup() {
     if [[ -n "$proxy_pid" ]]; then kill "$proxy_pid" 2>/dev/null || true; fi
     docker exec "$app_id" sh -c 'if [ -f "$1/server.pid" ]; then kill "$(cat "$1/server.pid")" 2>/dev/null || true; fi' sh "$stage" >/dev/null 2>&1 || true
     if [[ "$restore_cdr" == true ]]; then
-        docker exec "$switch_id" cp -p "$stage/xml_cdr.bak" "$cdr_target" >/dev/null 2>&1 || true
-        # Refresh FreeSWITCH's cached configuration before the inbound
-        # lab loads mod_xml_cdr. The temporary HTTPS callback is gone.
-        fs 'reloadxml' >/dev/null
-        if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null; fi
+        docker exec "$switch_id" cp -p "$stage/xml_cdr.bak" "$cdr_target"
     fi
-    if [[ "$cdr_was_loaded" != true ]]; then fs 'unload mod_xml_cdr' >/dev/null 2>&1 || true; fi
-    if [[ "$curl_was_loaded" != true ]]; then fs 'unload mod_curl' >/dev/null 2>&1 || true; fi
     if [[ "$restore_cert" == true ]]; then
         docker exec "$switch_id" cp -p "$stage/ca.bak" "$certificate_path" >/dev/null 2>&1 || true
     elif [[ "$install_cert" == true ]]; then
@@ -48,6 +42,20 @@ cleanup() {
     docker exec "$switch_id" rm -rf "$stage" >/dev/null 2>&1 || true
     docker exec "$app_id" rm -rf "$stage" >/dev/null 2>&1 || true
     rm -rf "$private"
+    # All disposable calls have ended. Reload the restored configuration
+    # with a clean switch process, never dlclose an active CDR retry thread.
+    if [[ "$restore_cdr" == true ]]; then
+        "${compose[@]}" restart freeswitch
+        for _ in {1..30}; do
+            if fs 'sofia status profile internal' 2>/dev/null | grep 'SIP-IP' >/dev/null &&
+                fs 'sofia status profile external' 2>/dev/null | grep 'SIP-IP' >/dev/null; then
+                return 0
+            fi
+            sleep 1
+        done
+        echo "FreeSWITCH profiles unavailable after restoring the lab" >&2
+        exit 1
+    fi
 }
 trap cleanup EXIT
 

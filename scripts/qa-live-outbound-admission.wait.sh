@@ -43,7 +43,7 @@ finish_gateway_peer() {
 peer() {
     local port=$1 media=$2 count=$3 scenario="$test_dir/endpoint-$1.xml"
     local -a limit=(-m "$count") auto=(-aa)
-    if [[ $port == 5610 ]]; then
+    if [[ $port == 5610 || $count == 0 ]]; then
         limit=()
         auto=()
     fi

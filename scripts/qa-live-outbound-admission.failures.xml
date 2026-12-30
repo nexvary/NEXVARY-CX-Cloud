@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <scenario name="Loopback failure matrix">
+  <recv request="OPTIONS" optional="true" next="probe"/>
   <recv request="INVITE">
     <action>
       <ereg regexp="INVITE sip:201000000480@" search_in="msg" assign_to="reply480"/>
@@ -113,5 +114,18 @@ Content-Length: 0
   ]]></send>
   <label id="ack"/>
   <recv request="ACK"/>
+  <nop next="done"/>
+  <label id="probe"/>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:];tag=probe-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+
+  ]]></send>
+  <label id="done"/>
   <timewait milliseconds="250"/>
 </scenario>
