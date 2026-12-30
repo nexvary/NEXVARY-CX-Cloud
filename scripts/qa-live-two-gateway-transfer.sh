@@ -92,7 +92,7 @@ find_caller() {
 wait_for test -f "$test_dir/answered-$port"
 wait_for find_caller
 gateway_a_uuid=$gateway
-[[ $(fs "uuid_getvar $gateway_a_uuid nexvary_gateway_id") == "$gateway_a" ]]
+[[ $(fs "uuid_getvar $caller nexvary_gateway_id") == "$gateway_a" ]]
 verify_media "$caller" "$gateway_a_uuid" 'gateway A two-way RTP'
 
 if [[ $(fs 'module_exists mod_xml_cdr') == false ]]; then [[ $(fs 'load mod_xml_cdr') == +OK* ]]; fi
@@ -115,7 +115,7 @@ gateway_b_uuid=''
 for _ in {1..60}; do
     candidate=$(fs "uuid_getvar $caller bridge_uuid")
     if [[ "$candidate" =~ ^[a-f0-9-]{36}$ && "$candidate" != "$gateway_a_uuid" \
-        && $(fs "uuid_getvar $candidate nexvary_gateway_id") == "$gateway_b" ]]; then
+        && $(fs "uuid_getvar $caller nexvary_gateway_id") == "$gateway_b" ]]; then
         gateway_b_uuid=$candidate
         break
     fi
@@ -123,7 +123,7 @@ for _ in {1..60}; do
 done
 [[ "$gateway_b_uuid" =~ ^[a-f0-9-]{36}$ ]]
 [[ $(fs "uuid_exists $caller") == true ]]
-[[ $(fs "uuid_getvar $gateway_b_uuid nexvary_admitted_destination") == 201000000000 ]]
+[[ $(fs "uuid_getvar $caller nexvary_admitted_destination") == 201000000000 ]]
 [[ $(fs "uuid_setvar $gateway_b_uuid force_process_cdr true") == +OK* ]]
 [[ $(fs "uuid_setvar $gateway_b_uuid xml_cdr_base $cdr_dir") == +OK* ]]
 verify_media "$caller" "$gateway_b_uuid" 'gateway B two-way RTP after transfer'
