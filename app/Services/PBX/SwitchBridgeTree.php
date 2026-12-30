@@ -112,8 +112,10 @@ final class SwitchBridgeTree
         };
         $id = $held->call_uuid;
         $gateway = $record['trunk_id'];
-        $route = isset($rate['route_options']) ? ($rate['route_options'][$gateway] ?? null) : $rate;
-        if ($gateway && in_array($gateway, $rate['admitted_gateways'] ?? [], true)) {
+        $route = isset($rate['route_options']) ? ($gateway ? ($rate['route_options'][$gateway] ?? null) : null) : $rate;
+        if (isset($rate['admitted_gateways']) && $gateway && in_array($gateway, $rate['admitted_gateways'], true)) {
+            // Non-windowed managed failover snapshots bind a set of approved
+            // trunks. Resolve the exact route only from the authenticated CDR.
             $route['gateway_id'] = $rate['gateway_id'] = $gateway;
         }
         // The CDR's authenticated extension is part of the admission proof.
@@ -126,7 +128,20 @@ final class SwitchBridgeTree
             || $record['destination_number'] !== $held->destination) {
             return $this->review($id, $rate, $save, 'cdr_identity_mismatch');
         }
-        if (! $gateway || ! $route || ($route['gateway_id'] ?? null) !== $gateway) {
+        // Historical/general tariffs have no gateway binding and can be rated
+        // when the switch CDR omits its trunk. A snapshot that explicitly
+        // names one or more gateways remains strict: missing, unapproved, or
+        // contradictory gateway evidence is held for financial review.
+        $gatewayMismatch = isset($rate['route_options'])
+            ? (! $gateway || ! $route || ($route['gateway_id'] ?? null) !== $gateway)
+            : (isset($rate['admitted_gateways'])
+                ? (! $gateway || ! in_array($gateway, $rate['admitted_gateways'], true))
+                // gateway_id alone records the selected route, not a gateway
+                // tariff. Only a retail window makes this single route price
+                // gateway-specific; general tariffs remain compatible with
+                // historical CDRs and trusted failover outcomes.
+                : (isset($rate['gateway_window_id']) && (! $gateway || $rate['gateway_id'] !== $gateway)));
+        if ($gatewayMismatch) {
             return $this->review($id, $rate, $save, 'gateway_mismatch');
         }
         if (isset($rate['serial_path'])) {

@@ -17,6 +17,15 @@
 - Check short native deposit in 52677437594. Queue unload guard still needs interrupted-offer recovery. Plan/bundle previews remain isolated and customer email remains disabled.
 - No carrier, production, signing or paid actions. X15 deferred. No change to private acceptance totals.
 
+## RC3 checkpoint — gateway-safe settlement regression
+
+- Starting HEAD: `4cb16b740c56fa0930ce0c90054f7af46366c6f8`.
+- Root cause of the six PHP failures: `SwitchBridgeTree::capture` treated every reserved `gateway_id` as a gateway-specific tariff and required a matching `trunk_id` in the CDR. Legacy CDRs with no trunk and ordinary tariffs were sent to bridge review, so the controller skipped settlement, hold release, ledger posting and invoice eligibility. A general tariff can also legitimately use a trusted actual gateway different from the admission route; the tariff snapshot remains the price authority.
+- The capture check now distinguishes general tariffs from gateway-bound pricing. `route_options`, `admitted_gateways`, and `gateway_window_id` remain strict; route-only `gateway_id` metadata does not turn a general tariff into a gateway tariff. Tenant, account, extension, UUID, destination, and pending/conflict bridge checks are unchanged.
+- Local isolated PostgreSQL 16 / PHP 8.3 targeted regression run: six affected admission/phone cases passed (324 assertions). `GatewayRetailTest.php` passed (11 tests, 301 assertions), preserving gateway-specific rejection and transfer review coverage. A broader PhoneClient run also hit two unrelated tests that need GD, which this local PHP image lacks; no test expectations were changed.
+- CI/Docker from the old commit still needs final result review. No Actions run has tested this fix yet. No acceptance item is closed; owner baseline remains 202/253 (79.84%). The same-run two-gateway transfer-to-invoice qualification is still outstanding.
+- Safety: local PostgreSQL container only; no production, carrier, external balance, signing key or paid service was touched.
+
 ## RC3 checkpoint — settlement states and live billing path
 
 - Starting HEAD: `a4dff788ba16fe289bd7d5d267011b625f7f3e92`.
