@@ -91,6 +91,16 @@ if ($stage === 'replay') {
             ? preg_replace('/[^A-Za-z0-9 _.,:-]/', '?', substr($payload['message'], 0, 160))
             : 'no structured diagnostic';
         fwrite(STDERR, 'Authenticated raw CDR replay returned HTTP '.$response->getStatusCode().': '.$reason.PHP_EOL);
+        $logPath = storage_path('logs/laravel.log');
+        if (is_file($logPath) && !is_link($logPath) && filesize($logPath) <= 16_000_000) {
+            $log = file_get_contents($logPath);
+            if (is_string($log) && preg_match_all('/(?:local|testing|production)\\.ERROR: ([^\\r\\n]+)/', $log, $matches)
+                && $matches[1] !== []) {
+                $message = preg_replace('/\\s*\\{.*$/', '', end($matches[1]));
+                $message = preg_replace('/[^A-Za-z0-9 _.,:;()\\-]/', '?', substr((string) $message, 0, 180));
+                fwrite(STDERR, 'Sanitized Laravel exception: '.$message.PHP_EOL);
+            }
+        }
         exit(1);
     }
     echo "PASS authenticated raw CDR replay {$uuid}".PHP_EOL;
