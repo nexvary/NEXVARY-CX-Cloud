@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+# Use the existing disposable tenant, SIPp client, FreeSWITCH, CDR webhook,
+# PostgreSQL and outbound-admission test harness. No carrier endpoint is used.
+source scripts/qa-sip-call-fixture.sh
+source scripts/qa-live-outbound-admission.wait.sh
+if [[ -z ${QA_SIP_FS_CONTAINER:-} ]]; then
+    app=("${compose[@]}" exec -T -e APP_CONFIG_CACHE -e NEXVARY_OUTBOUND_ADMISSION_URL \
+        -e NEXVARY_OUTBOUND_ADMISSION_SECRET -e NEXVARY_CDR_SECRET app)
+fi
+run=$(openssl rand -hex 6)
+fixture() { run_app_fixture scripts/qa-live-two-gateway-transfer.php "$1" "$run" "${@:2}"; }
+admission() { run_app_fixture scripts/qa-live-outbound-admission.php "$1" "$run" "${@:2}"; }
+gateways() { run_app_fixture scripts/qa-live-gateway-freeze.php "$1" "$run"; }
+app_id=''
+cdr_dir=''
+copy_a=''
+copy_b=''
+setup_started=false
+cleanup() {
+    cleanup_calls
+    if [[ -n "$app_id" ]]; then
+        [[ -z "$copy_a" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_a" >/dev/null 2>&1 || true
+        [[ -z "$copy_b" ]] || docker exec "$app_id" sh -c 'test ! -f "$1" || unlink "$1"' sh "$copy_b" >/dev/null 2>&1 || true
+    fi
+    if [[ "$setup_started" == true ]]; then
+        fixture cleanup >/dev/null 2>&1 || true
+        admission cleanup >/dev/null 2>&1 || true
+        gateways cleanup >/dev/null 2>&1 || true
+    fi
+    if [[ -n "$cdr_dir" ]]; then "${freeswitch[@]}" rm -rf -- "$cdr_dir" >/dev/null 2>&1 || true; fi
+}
+trap cleanup EXIT
+stage=prepare
+trap 'printf "Two-gateway lab failed during %s at line %s.\n" "$stage" "$LINENO" >&2' ERR
+
+gateways setup
+setup_started=true
+admission prepare
+admission approved
+read -r gateway_a gateway_b <<<"$(fixture setup)"
+[[ "$gateway_a" =~ ^[a-f0-9-]{36}$ && "$gateway_b" =~ ^[a-f0-9-]{36}$ && "$gateway_a" != "$gateway_b" ]]
+app_id=$("${compose[@]}" ps -q app)
+[[ -n "$app_id" ]]
+
+stage=gateways
+peer 5610 9700 1 scripts/qa-live-two-gateway-gateway-a.xml
+gateway_a_pid=${pids[-1]}
+peer 5612 9704 2 scripts/qa-live-two-gateway-gateway-b.xml
+gateway_b_pid=${pids[-1]}
+
+stage=call-a
+port=5710
+scenario="$test_dir/caller-$port.xml"
+sed -e "s|__TONE__|$test_dir/660.ulaw|" -e "s|__ANSWERED__|$test_dir/answered-$port|" \
+    -e "s|__REJECTED__|$test_dir/denied-$port|" -e 's/timeout="15000"/timeout="80000"/' \
+    -e '/<recv response="404"/i\  <recv response="403" optional="true" response_txn="authenticated" next="rejected" />' \
+    -e '/<recv response="\(404\|408\|480\)"/d' scripts/qa-ringing-pickup-uac.xml >"$scenario"
+"${client[@]}" sipp "$SIP_TEST_IP:5060" -sf "$scenario" -i "$client_ip" -mi "$client_ip" -bind_local \
+    -cid_str "nexvary-two-gateway-$run-$port@fixture.test" -key caller 1001 -key domain ci-tenant-a.pbx.test \
+    -s 201000000000 -au 1001 -ap "$CI_SIP_PASS_A" -p "$port" -min_rtp_port 9716 -max_rtp_port 9719 \
+    -m 1 -t u1 -timeout 100 -nostdin -trace_msg -message_file "$test_dir/caller-$port.messages" \
+    -trace_err -error_file "$test_dir/caller-$port.errors" >"$test_dir/caller-$port.log" 2>&1 &
+caller_pid=$!
+pids+=("$caller_pid")
+
+find_caller() {
+    local channel
+    local wanted="nexvary-two-gateway-$run-$port@fixture.test"
+    local -a candidates
+    mapfile -t candidates < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
+    for channel in "${candidates[@]}"; do
+        if [[ $(fs "uuid_getvar $channel sip_call_id") == "$wanted" ]]; then
+            caller=$channel
+            gateway=$(fs "uuid_getvar $caller bridge_uuid")
+            [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]]
+            return 0
+        fi
+    done
+    return 1
+}
+wait_for test -f "$test_dir/answered-$port"
+wait_for find_caller
+gateway_a_uuid=$gateway
+[[ $(fs "uuid_getvar $gateway_a_uuid nexvary_gateway_id") == "$gateway_a" ]]
+verify_media "$caller" "$gateway_a_uuid" 'gateway A two-way RTP'
+
+if [[ $(fs 'module_exists mod_xml_cdr') == false ]]; then [[ $(fs 'load mod_xml_cdr') == +OK* ]]; fi
+[[ $(fs 'module_exists mod_xml_cdr') == true ]]
+cdr_dir=$("${freeswitch[@]}" mktemp -d /tmp/nexvary-two-gateway-cdr.XXXXXXXX)
+[[ "$cdr_dir" =~ ^/tmp/nexvary-two-gateway-cdr\.[A-Za-z0-9]+$ ]]
+switch_uid=$("${freeswitch[@]}" stat -c '%u' /proc/1)
+"${freeswitch[@]}" chown -- "$switch_uid" "$cdr_dir"
+for channel in "$caller" "$gateway_a_uuid"; do
+    [[ $(fs "uuid_setvar $channel force_process_cdr true") == +OK* ]]
+    [[ $(fs "uuid_setvar $channel xml_cdr_base $cdr_dir") == +OK* ]]
+done
+
+sleep 2
+stage=move-to-b
+fixture move-route-to-b
+transfer_result=$(fs "uuid_transfer $caller 201000000000 XML ci-tenant-a.pbx.test")
+[[ "$transfer_result" == +OK* ]]
+gateway_b_uuid=''
+for _ in {1..60}; do
+    candidate=$(fs "uuid_getvar $caller bridge_uuid")
+    if [[ "$candidate" =~ ^[a-f0-9-]{36}$ && "$candidate" != "$gateway_a_uuid" \
+        && $(fs "uuid_getvar $candidate nexvary_gateway_id") == "$gateway_b" ]]; then
+        gateway_b_uuid=$candidate
+        break
+    fi
+    sleep .2
+done
+[[ "$gateway_b_uuid" =~ ^[a-f0-9-]{36}$ ]]
+[[ $(fs "uuid_exists $caller") == true ]]
+[[ $(fs "uuid_getvar $gateway_b_uuid nexvary_admitted_destination") == 201000000000 ]]
+[[ $(fs "uuid_setvar $gateway_b_uuid force_process_cdr true") == +OK* ]]
+[[ $(fs "uuid_setvar $gateway_b_uuid xml_cdr_base $cdr_dir") == +OK* ]]
+verify_media "$caller" "$gateway_b_uuid" 'gateway B two-way RTP after transfer'
+sleep 2
+
+stage=hangup
+[[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
+wait "$caller_pid"
+finish_gateway_peer "$gateway_a_pid" 1
+kill -USR1 "$gateway_b_pid" 2>/dev/null || true
+wait "$gateway_b_pid"
+[[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 1 ]]
+
+capture_cdr() {
+    local uuid=$1 output=$2
+    for _ in {1..35}; do
+        if "${freeswitch[@]}" sh -ec '
+            for name in "$1/xml_cdr/a_$2.cdr.xml" "$1/xml_cdr/$2.cdr.xml"; do
+                if [ -s "$name" ]; then cat "$name"; exit 0; fi
+            done
+            exit 1
+        ' sh "$cdr_dir" "$uuid" >"$output"; then return 0; fi
+        sleep .2
+    done
+    return 1
+}
+raw_a="$test_dir/gateway-a.cdr.xml"
+raw_b="$test_dir/gateway-b.cdr.xml"
+capture_cdr "$gateway_a_uuid" "$raw_a"
+capture_cdr "$gateway_b_uuid" "$raw_b"
+copy_a="/tmp/nexvary-two-gateway-$run-a.cdr.xml"
+copy_b="/tmp/nexvary-two-gateway-$run-b.cdr.xml"
+docker cp "$raw_a" "$app_id:$copy_a" >/dev/null
+docker cp "$raw_b" "$app_id:$copy_b" >/dev/null
+
+stage=real-cdr-financials
+fixture verify "$gateway_a_uuid" "$gateway_b_uuid" "$copy_a" "$copy_b"
+before=$(fixture snapshot)
+stage=replay-normal
+fixture replay "$gateway_a_uuid" "$copy_a"
+fixture replay "$gateway_b_uuid" "$copy_b"
+stage=replay-reverse
+fixture replay "$gateway_b_uuid" "$copy_b"
+fixture replay "$gateway_a_uuid" "$copy_a"
+stage=replay-concurrent
+replay_pids=()
+for index in 1 2 3 4 5; do
+    if (( index % 2 )); then fixture replay "$gateway_a_uuid" "$copy_a" &
+    else fixture replay "$gateway_b_uuid" "$copy_b" & fi
+    replay_pids+=("$!")
+done
+for pid in "${replay_pids[@]}"; do wait "$pid"; done
+after=$(fixture snapshot)
+[[ $(jq -S . <<<"$before") == $(jq -S . <<<"$after") ]]
+echo 'PASS actual XML CDR replay in normal, reverse and five-way concurrent order preserved wallet, ledger, invoice, audit and released holds.'

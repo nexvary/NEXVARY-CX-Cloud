@@ -115,6 +115,13 @@ it('settles two gateway legs in reverse delivery order without charging consults
         $this->artisan('nexvary:billing:gateway-tariff', $args)->assertSuccessful();
         $this->artisan('nexvary:billing:gateway-tariff', $args)->assertFailed();
     }
+    $financialTariffPath = null;
+    if ($mode === 'automatic') {
+        $financialTariffPath = tempnam(sys_get_temp_dir(), 'rc3-supplier-');
+        file_put_contents($financialTariffPath, "gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds\n"
+            .$gw[1].",44,GBP,0.30,0,1,1\n".$gw[2].",44,GBP,0.45,0,1,1\n");
+        config(['nexvary.billing.supplier_tariffs' => $financialTariffPath]);
+    }
     $this->travel(2)->minutes();
     config(['nexvary.installed' => true, 'nexvary.freeswitch.cdr_secret' => Str::random(48)]);
     $domain = $tenant->sipDomain();
@@ -284,6 +291,27 @@ XML;
     $bill = $drafts->issue($tenant->id, $draft->id, '2027-01-10');
     expect($bill->subtotal)->toBe('1.00')
         ->and(DB::table('billing_invoice_entries')->where('invoice_id', $bill->id)->count())->toBe(2);
+    if ($mode === 'automatic') {
+        $financial = DB::table('call_financial_reconciliations')->where('root_call_uuid', $original)->get();
+        $legs = $financial->where('record_type', 'leg')->keyBy('gateway_id');
+        $pathTotal = $financial->firstWhere('record_type', 'path');
+        expect($financial)->toHaveCount(3)
+            ->and($legs[$gw[1]]->supplier_seconds)->toBe(60)
+            ->and($legs[$gw[1]]->customer_seconds)->toBe(60)
+            ->and($legs[$gw[1]]->wholesale)->toBe('0.300000')
+            ->and($legs[$gw[1]]->retail)->toBe('0.600000')
+            ->and($legs[$gw[2]]->supplier_seconds)->toBe(30)
+            ->and($legs[$gw[2]]->customer_seconds)->toBe(20)
+            ->and($legs[$gw[2]]->wholesale)->toBe('0.225000')
+            ->and($legs[$gw[2]]->retail)->toBe('0.400000')
+            ->and($pathTotal->wholesale)->toBe('0.525000')
+            ->and($pathTotal->retail)->toBe('1.000000')
+            ->and($pathTotal->gross)->toBe('0.475000')
+            ->and($pathTotal->supplier_seconds)->toBe(90)
+            ->and($pathTotal->customer_seconds)->toBe(80);
+        expect(DB::table('call_financial_reconciliations')->where('root_call_uuid', $original)->count())->toBe(3);
+        unlink($financialTariffPath);
+    }
 
     // A pre-answer alternate route shares one hold rather than two separate charges.
     $fallback = (string) Str::uuid();

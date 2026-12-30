@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scenario name="NEXVARY isolated gateway B">
+  <recv request="OPTIONS" optional="true" next="probe"/>
+  <recv request="INVITE"/>
+  <send retrans="500"><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:];tag=nexvary-gateway-b-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Contact: <sip:[local_ip]:[local_port]>
+Content-Type: application/sdp
+Content-Length: [len]
+
+v=0
+o=nexvary-gateway-b 1 1 IN IP4 [local_ip]
+s=Isolated gateway B
+c=IN IP4 [media_ip]
+t=0 0
+m=audio [media_port] RTP/AVP 0 8
+a=rtpmap:0 PCMU/8000
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+  ]]></send>
+  <recv request="ACK"><action><exec rtp_stream="__TONE__,-1,0"/></action></recv>
+  <recv request="BYE" timeout="150000"><action><exec rtp_stream="pause"/></action></recv>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <nop next="done"/>
+  <label id="probe"/>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:];tag=nexvary-probe-b-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="done"/>
+  <timewait milliseconds="250"/>
+</scenario>

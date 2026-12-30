@@ -24,6 +24,7 @@ class RatingEngine
         private readonly CurrencyService $currency,
         private readonly BillingLedger $ledger = new BillingLedger,
         private readonly BridgeReconciliation $bridges = new BridgeReconciliation,
+        private readonly CallFinancialReconciliation $financial = new CallFinancialReconciliation,
     ) {}
 
     /**
@@ -363,7 +364,7 @@ class RatingEngine
                     'minimum' => (int) $rate['minimum_duration'], 'increment' => (int) $rate['billing_increment']]];
         }
         $tariffPath = config('nexvary.billing.supplier_tariffs');
-        $supplierTariffs = is_string($tariffPath) && $tariffPath !== ''
+        $supplierTariffs = is_string($tariffPath) && $tariffPath !== '' && is_file($tariffPath) && !is_link($tariffPath)
             ? new SupplierTariffs($tariffPath, $account->currency) : null;
         $review = $this->bridges->compare($root, $account->currency, $events, $contracts, $supplierTariffs);
         foreach ($review['legs'] as $uuid => $leg) {
@@ -379,6 +380,7 @@ class RatingEngine
                 throw new \DomainException('Serial settlement incomplete.');
             }
         }
+        $this->financial->persist($account, array_key_first($path), $events, $review, $supplierTariffs);
     }
 
     /**

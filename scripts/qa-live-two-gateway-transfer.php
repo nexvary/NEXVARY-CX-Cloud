@@ -1,0 +1,244 @@
+<?php
+
+use App\Models\BillingAccount;
+use App\Models\Invoice;
+use App\Models\RateTable;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Billing\InvoiceDrafts;
+use App\Services\PBX\OutboundRouteProvisioningService;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Carbon\CarbonImmutable;
+use Spatie\Permission\Models\Role;
+
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+abort_unless($app->environment('ci', 'testing'), 403);
+$stage = $argv[1] ?? '';
+$run = $argv[2] ?? '';
+abort_unless(preg_match('/\A[0-9a-f]{12}\z/', $run), 422);
+$tenant = Tenant::where('slug', 'ci-tenant-a')->sole();
+$actor = User::where('email', "synthetic-gateway-freeze-{$run}@example.test")
+    ->where('tenant_id', $tenant->id)->firstOrFail();
+$account = BillingAccount::forTenant($tenant->id)->where('name', "Synthetic admission {$run}")->firstOrFail();
+$selected = App\Models\OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} selected")->sole();
+$alternate = App\Models\OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")->sole();
+$path = config('nexvary.billing.supplier_tariffs');
+abort_unless(is_string($path) && $path !== '' && !is_link($path), 500);
+
+if ($stage === 'setup') {
+    $account->update(['monthly_limit' => null]);
+    // Keep the original number on the first route until A has answered. The
+    // transfer step then atomically moves that same number to gateway B.
+    DB::transaction(function () use ($alternate, $tenant): void {
+        $routes = app(OutboundRouteProvisioningService::class);
+        $routes->lock($tenant->sipDomain());
+        $alternate->update(['dial_pattern' => '5842']);
+        $routes->reconcile($tenant->id, $tenant->sipDomain());
+    });
+    $retail = RateTable::create(['name' => "Synthetic transfer B {$run}", 'currency' => 'GBP', 'enabled' => true]);
+    $retail->rates()->create(['prefix' => '2010', 'rate_per_minute' => '1.20',
+        'minimum_duration' => 0, 'billing_increment' => 1, 'enabled' => true]);
+    $starts = now('UTC')->startOfMinute()->subMinute();
+    DB::table('gateway_retail_windows')->insert([
+        'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'billing_account_id' => $account->id,
+        'source_table_id' => $account->rate_table_id, 'trunk_id' => $alternate->trunk_id,
+        'rate_table_id' => $retail->id, 'fit_balance' => true,
+        'starts_at' => $starts, 'ends_at' => $starts->copy()->addDays(2), 'created_at' => now('UTC'),
+    ]);
+    if (!is_dir(dirname($path))) {
+        mkdir(dirname($path), 0700, true);
+    }
+    abort_unless(file_put_contents($path, "gateway,prefix,currency,per_minute,setup,minimum_seconds,increment_seconds\n"
+        .$selected->trunk_id.",2010,GBP,0.30,0,1,1\n"
+        .$alternate->trunk_id.",2010,GBP,0.45,0,1,1\n") !== false, 500);
+    echo $selected->trunk_id.' '.$alternate->trunk_id.PHP_EOL;
+    exit;
+}
+
+if ($stage === 'move-route-to-b') {
+    DB::transaction(function () use ($tenant, $selected, $alternate, $account): void {
+        $routes = app(OutboundRouteProvisioningService::class);
+        $routes->lock($tenant->sipDomain());
+        $selected->update(['dial_pattern' => '5842']);
+        $alternate->update(['dial_pattern' => '201000000000']);
+        $routes->reconcile($tenant->id, $tenant->sipDomain());
+        abort_unless($account->fresh()->enabled, 500);
+    });
+    exit;
+}
+
+if ($stage === 'replay') {
+    $uuid = $argv[3] ?? '';
+    $cdrPath = $argv[4] ?? '';
+    abort_unless(Str::isUuid($uuid) && $cdrPath !== '' && stream_is_local($cdrPath)
+        && is_file($cdrPath) && !is_link($cdrPath) && filesize($cdrPath) <= 4000000, 422);
+    $raw = file_get_contents($cdrPath);
+    $xml = $raw === false ? false : simplexml_load_string($raw, options: LIBXML_NONET);
+    abort_unless($xml && (string) $xml->variables->uuid === $uuid, 422);
+    $request = Request::create('/webhooks/freeswitch/cdr', 'POST', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => config('nexvary.freeswitch.cdr_secret'),
+        'CONTENT_TYPE' => 'application/xml',
+    ], content: $raw);
+    $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
+    abort_unless($response->isSuccessful(), 500);
+    echo "PASS authenticated raw CDR replay {$uuid}".PHP_EOL;
+    exit;
+}
+
+if ($stage === 'verify') {
+    $aUuid = $argv[3] ?? '';
+    $bUuid = $argv[4] ?? '';
+    $aRawPath = $argv[5] ?? '';
+    $bRawPath = $argv[6] ?? '';
+    abort_unless(Str::isUuid($aUuid) && Str::isUuid($bUuid) && $aUuid !== $bUuid, 422);
+    $rawLeg = static function (string $file, string $uuid): array {
+        abort_unless(is_file($file) && !is_link($file) && filesize($file) <= 4000000, 422);
+        $xml = simplexml_load_file($file, options: LIBXML_NONET);
+        abort_unless($xml && (string) $xml->variables->uuid === $uuid, 422);
+        $vars = $xml->variables;
+        abort_unless(ctype_digit((string) $vars->billsec) && (int) $vars->billsec > 0, 409);
+
+        return ['seconds' => (int) $vars->billsec, 'destination' => (string) $vars->destination_number];
+    };
+    $rawA = $rawLeg($aRawPath, $aUuid);
+    $rawB = $rawLeg($bRawPath, $bUuid);
+    $calls = DB::table('call_records')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)
+        ->whereIn('uuid', [$aUuid, $bUuid])->get()->keyBy('uuid');
+    abort_unless($calls->count() === 2, 409);
+    $gatewayA = $selected->trunk_id;
+    $gatewayB = $alternate->trunk_id;
+    $callA = $calls[$aUuid];
+    $callB = $calls[$bUuid];
+    abort_unless($callA->trunk_id === $gatewayA && $callB->trunk_id === $gatewayB
+        && $callA->destination_number === $callB->destination_number
+        && $rawA['destination'] === $callA->destination_number && $rawB['destination'] === $callB->destination_number
+        && (int) $callA->billable_seconds === $rawA['seconds'] && (int) $callB->billable_seconds === $rawB['seconds']
+        && $callA->rated && $callB->rated, 409);
+    abort_unless((clone $calls)->where('uuid', $aUuid)->where('direction', 'outbound')->exists(), 409);
+    $holds = DB::table('outbound_call_reservations')->where('tenant_id', $tenant->id)
+        ->where('billing_account_id', $account->id)->whereIn('call_uuid', [$aUuid, $bUuid])->get();
+    abort_unless($holds->count() === 2 && $holds->every(fn ($hold) => $hold->hold_released_at !== null), 409);
+    $audit = DB::table('call_financial_reconciliations')->where('tenant_id', $tenant->id)
+        ->where('billing_account_id', $account->id)->where('root_call_uuid', $aUuid)->get();
+    $legs = $audit->where('record_type', 'leg')->keyBy('call_uuid');
+    $pathTotal = $audit->firstWhere('record_type', 'path');
+    abort_unless($audit->count() === 3 && isset($legs[$aUuid], $legs[$bUuid]) && $pathTotal
+        && $legs[$aUuid]->supplier_seconds === $rawA['seconds'] && $legs[$bUuid]->supplier_seconds === $rawB['seconds'], 409);
+    $charges = DB::table('call_charges')->where('billing_account_id', $account->id)
+        ->whereIn('call_record_id', [$callA->id, $callB->id])->get()->keyBy('call_record_id');
+    $debits = DB::table('billing_ledger_entries')->where('tenant_id', $tenant->id)
+        ->where('billing_account_id', $account->id)->where('kind', 'call_debit')
+        ->whereIn('call_uuid', [$aUuid, $bUuid])->get()->keyBy('call_uuid');
+    abort_unless($charges->count() === 2 && $debits->count() === 2, 409);
+
+    // Independent exact-decimal calculation from the raw supplier CDR seconds
+    // and independently persisted customer charge seconds; no floats or engine reuse.
+    $moneyPerMinute = static fn (int $seconds, string $rate): string => bcdiv(bcmul((string) $seconds, $rate, 6), '60', 6);
+    $buyA = $moneyPerMinute($rawA['seconds'], '0.30');
+    $buyB = $moneyPerMinute($rawB['seconds'], '0.45');
+    $sellA = $moneyPerMinute((int) $charges[$callA->id]->billable_seconds, '0.60');
+    $sellB = $moneyPerMinute((int) $charges[$callB->id]->billable_seconds, '1.20');
+    $buy = bcadd($buyA, $buyB, 6);
+    $sell = bcadd($sellA, $sellB, 6);
+    $gross = bcsub($sell, $buy, 6);
+    abort_unless($legs[$aUuid]->wholesale === $buyA && $legs[$bUuid]->wholesale === $buyB
+        && $legs[$aUuid]->retail === $sellA && $legs[$bUuid]->retail === $sellB
+        && $pathTotal->wholesale === $buy && $pathTotal->retail === $sell && $pathTotal->gross === $gross, 409);
+    $account->refresh();
+    $expectedBalance = bcsub('10.000000', $sell, 6);
+    $debitSum = DB::table('billing_ledger_entries')->whereIn('id', $debits->pluck('id'))
+        ->selectRaw('coalesce(sum(-amount), 0)::numeric(15,6) as total')->value('total');
+    abort_unless($account->balance === $expectedBalance && $debitSum === $sell, 409);
+
+    $zone = InvoiceDrafts::timezone($tenant);
+    $period = CarbonImmutable::parse($callA->started_at, 'UTC')->timezone($zone)->toDateString();
+    $invoice = Invoice::query()->where('billing_account_id', $account->id)
+        ->where('period_from', $period)->where('period_to', $period)->where('status', '!=', 'cancelled')->first();
+    $invoiceService = app(InvoiceDrafts::class);
+    $invoice ??= $invoiceService->create($tenant->id, [
+        'account_id' => $account->id, 'period_from' => $period, 'period_to' => $period,
+    ]);
+    if ($invoice->status === 'draft') {
+        $invoice = $invoiceService->issue($tenant->id, $invoice->id, now($zone)->addDay()->toDateString());
+    }
+    $invoiceEntries = DB::table('billing_invoice_entries')->where('invoice_id', $invoice->id)->count();
+    abort_unless($invoice->status === 'issued' && $invoiceEntries === 2
+        && bccomp($invoice->subtotal, $sell, 6) === 0, 409);
+
+    $actor->assignRole(Role::findOrCreate('admin', 'web'));
+    if (!$actor->mfa_enabled) {
+        $actor->forceFill(['mfa_enabled' => true])->saveOrFail();
+    }
+    $grant = $actor->createToken('RC3 two gateway balance', ['mobile', 'mobile.billing.manage'], now()->addMinutes(5));
+    auth()->forgetGuards();
+    try {
+        $request = Request::create('https://localhost/api/mobile/v1/billing/accounts/'.$account->id, 'GET', server: [
+            'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$grant->plainTextToken,
+        ]);
+        $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
+        abort_unless($response->getStatusCode() === 200
+            && ($response->getData(true)['account']['balance'] ?? null) === $expectedBalance, 409);
+    } finally {
+        $grant->accessToken->delete();
+        auth()->forgetGuards();
+    }
+    $snapshot = [
+        'balance' => $expectedBalance, 'debits' => $debits->count(), 'charges' => $charges->count(),
+        'invoice_entries' => $invoiceEntries, 'invoice_number' => $invoice->invoice_number,
+        'audit_rows' => $audit->count(), 'open_holds' => 0,
+    ];
+    $snapshotPath = storage_path("framework/testing/rc3-two-gateway-{$run}.json");
+    if (!is_dir(dirname($snapshotPath))) {
+        mkdir(dirname($snapshotPath), 0700, true);
+    }
+    abort_unless(file_put_contents($snapshotPath, json_encode($snapshot, JSON_THROW_ON_ERROR), LOCK_EX) !== false, 500);
+    echo "PASS A→B raw CDR financial reconciliation; "
+        .'A_seconds='.$rawA['seconds'].' B_seconds='.$rawB['seconds']
+        .' A_buy='.$buyA.' B_buy='.$buyB.' buy_total='.$buy
+        .' A_sell='.$sellA.' B_sell='.$sellB.' sell_total='.$sell.' gross='.$gross
+        .' opening=10.000000 closing='.$expectedBalance
+        .' invoice='.$invoice->invoice_number.' debits=2 invoice_entries='.$invoiceEntries.PHP_EOL;
+    exit;
+}
+
+if ($stage === 'snapshot') {
+    $snapshotPath = storage_path("framework/testing/rc3-two-gateway-{$run}.json");
+    abort_unless(is_file($snapshotPath) && !is_link($snapshotPath), 404);
+    $expected = json_decode(file_get_contents($snapshotPath), true, flags: JSON_THROW_ON_ERROR);
+    $current = [
+        'balance' => $account->fresh()->balance,
+        'debits' => DB::table('billing_ledger_entries')->where('billing_account_id', $account->id)->where('kind', 'call_debit')->count(),
+        'charges' => DB::table('call_charges')->where('billing_account_id', $account->id)->count(),
+        'invoice_entries' => DB::table('billing_invoice_entries')->whereIn('invoice_id',
+            Invoice::where('billing_account_id', $account->id)->pluck('id'))->count(),
+        'invoice_number' => Invoice::where('billing_account_id', $account->id)->where('status', 'issued')->sole()->invoice_number,
+        'audit_rows' => DB::table('call_financial_reconciliations')->where('billing_account_id', $account->id)->count(),
+        'open_holds' => DB::table('outbound_call_reservations')->where('billing_account_id', $account->id)
+            ->whereNull('hold_released_at')->count(),
+    ];
+    ksort($expected);
+    ksort($current);
+    abort_unless($expected === $current, 409);
+    echo json_encode($current, JSON_THROW_ON_ERROR).PHP_EOL;
+    exit;
+}
+
+if ($stage === 'cleanup') {
+    DB::table('gateway_retail_windows')->where('tenant_id', $tenant->id)->where('billing_account_id', $account->id)->delete();
+    RateTable::where('name', "Synthetic transfer B {$run}")->delete();
+    if (is_file($path) && !is_link($path)) {
+        unlink($path);
+    }
+    $snapshotPath = storage_path("framework/testing/rc3-two-gateway-{$run}.json");
+    if (is_file($snapshotPath) && !is_link($snapshotPath)) {
+        unlink($snapshotPath);
+    }
+    exit;
+}
+
+abort(422);
