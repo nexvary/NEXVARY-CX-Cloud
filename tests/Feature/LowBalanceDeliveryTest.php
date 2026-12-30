@@ -83,3 +83,18 @@ it('withholds pending notifications after revocation, recovery and account disab
     $send($b, "$two/receive")->assertNotFound();
     $this->assertDatabaseMissing('billing_alert_receipts', ['state' => 'offered']);
 });
+it('refuses acknowledgement after the offered device loses its token', function () {
+    ($this->postDelta)('-6');
+    $send = $this->receiver;
+    $a = ($this->device)('revoked-after-offer');
+    $b = ($this->device)('eligible');
+    $one = $send($a, 'claim')->assertOk()->json('lease');
+    $event = $send($a, "$one/receive")->assertOk()->json('event');
+    $a->accessToken->delete();
+    $send($a, "$one/result", ['state' => 'acknowledged'])->assertUnauthorized();
+    $send($b, "$one/result", ['state' => 'acknowledged'])->assertNotFound();
+    $two = $send($b, 'claim')->assertOk()->json('lease');
+    $send($b, "$two/receive")->assertOk()->assertJsonPath('event', $event);
+    $send($b, "$two/result", ['state' => 'acknowledged'])->assertOk();
+    $this->assertDatabaseMissing('billing_alert_receipts', ['id' => $one, 'state' => 'acknowledged']);
+});

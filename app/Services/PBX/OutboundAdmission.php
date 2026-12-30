@@ -102,10 +102,16 @@ class OutboundAdmission
                 $account = $extension->billing_account_id === null ? null : BillingAccount::forTenant($tenantId)
                     ->whereKey($extension->billing_account_id)->where('enabled', true)->lockForUpdate()->first();
                 $table = $account?->rateTable;
-                $quote = $table?->enabled && $table->currency === $account->currency
-                    ? $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id,
-                        gatewayId: ($intent[0] ?? null) === 'voice' ? ($intent[1] ?? null) : null) : null;
-                $quote = $quote ? $this->rating->fundedQuote($account, $extension, $quote, $seconds) : null;
+                $quote = null;
+                if ($table?->enabled && $table->currency === $account->currency) {
+                    if (($intent[0] ?? null) === 'managed') {
+                        $quote = $this->managedQuote($account, $extension, $destination, $seconds, $intent[1] ?? []);
+                    } else {
+                        $rate = $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id,
+                            gatewayId: ($intent[0] ?? null) === 'voice' ? ($intent[1] ?? null) : null);
+                        $quote = $rate ? $this->rating->fundedQuote($account, $extension, $rate, $seconds) : null;
+                    }
+                }
                 if ($quote === null || !$this->budget->funded($account, $quote['amount'], $extension)) {
                     return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
@@ -128,6 +134,44 @@ class OutboundAdmission
 
             return $seconds;
         });
+    }
+
+    /** Pre-answer failover uses one hold covering any of the authorized routes. */
+    private function managedQuote(BillingAccount $account, Extension $line, string $destination, int $cap, array $targets): ?array
+    {
+        if (!$targets || count($targets) > 8) {
+            return null;
+        }
+        $options = [];
+        foreach (array_keys($targets) as $id) {
+            if (!Uuid::isValid((string) $id)) {
+                return null;
+            }
+            $rate = $this->rating->quote($account, $destination, $cap, extensionId: $line->id, gatewayId: $id);
+            $option = $rate ? $this->rating->fundedQuote($account, $line, $rate, $cap) : null;
+            if (!$option) {
+                return null;
+            }
+            $options[$id] = $option;
+        }
+        // Keep existing non-windowed routes compatible with legacy CDRs.
+        if (!array_column($options, 'gateway_window_id')) {
+            return reset($options);
+        }
+        $duration = min(array_column($options, 'maximum_seconds'));
+        $maximum = null;
+        foreach ($options as $id => $rate) {
+            unset($rate['maximum_seconds']);
+            $option = $this->rating->fundedQuote($account, $line, $rate, $duration);
+            if (!$option) {
+                return null;
+            }
+            $options[$id] = $option;
+            if ($maximum === null || bccomp($option['amount'], $maximum['amount'], 6) > 0) {
+                $maximum = $option;
+            }
+        }
+        return ['route_options' => $options] + $maximum;
     }
 
     /** Trusted server routing only. Bind pre-authorized legs before any CDR, parents first. */
@@ -160,7 +204,7 @@ class OutboundAdmission
             }
             foreach ($holds as $hold) {
                 $rate = json_decode((string) $hold->rate, true, flags: JSON_THROW_ON_ERROR);
-                if ($hold->ended_at || $hold->hold_released_at || !isset($rate['gateway_id'])
+                if ($hold->ended_at || $hold->hold_released_at || isset($rate['route_options']) || !isset($rate['gateway_id'])
                     || (isset($rate['serial_path']) && $rate['serial_path'] !== $path)) {
                     throw new \DomainException('Cannot relink this reservation.');
                 }

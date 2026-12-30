@@ -67,7 +67,10 @@ it('serializes two simultaneous reservations against the last funded minute', fu
         sort($results);
         expect($results)->toBe(['60', 'spending']);
         $reservation = DB::table('outbound_call_reservations')->where('billing_account_id', $account->id)->sole();
-        expect((string) $reservation->reserved_amount)->toBe('0.250000');
+        expect((string) $reservation->reserved_amount)->toBe('0.250000')
+            ->and($reservation->hold_released_at)->toBeNull()
+            ->and($account->fresh()->balance)->toBe($monthly ? '10.000000' : '0.250000')
+            ->and(DB::table('billing_ledger_entries')->where('kind', 'call_debit')->count())->toBe(0);
     } finally {
         foreach ($workers as $process) {
             $process->stop(1);

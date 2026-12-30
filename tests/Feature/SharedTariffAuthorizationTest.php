@@ -158,6 +158,14 @@ it('retains the exact base import across retirement and checks access and digest
     $this->actingAs($this->tenantAdmin)->get($url)->assertForbidden();
     $this->actingAs($this->owner)->delete(route('billing.rates.destroy', $table))->assertRedirect();
     expect($table->fresh())->toBeNull();
+    foreach (['update', 'retire'] as $event) {
+        $versions = \Illuminate\Support\Facades\DB::table('audit_logs')->where('user_id', $this->owner->id)
+            ->where('action', 'billing.rates.'.$event)->pluck('new_values')
+            ->map(fn ($json) => json_decode($json, true, flags: JSON_THROW_ON_ERROR));
+        expect($versions->contains(fn ($version) => ($version['table'] ?? null) === $table->id
+            && ($version['archives'][0]['sha256'] ?? null) === $row->sha256
+            && !empty($version['effective_at'])))->toBeTrue();
+    }
     $this->get($url)->assertOk()->assertContent($source);
     $archive->update(['source_csv' => 'changed']);
     $this->get($url)->assertStatus(409);

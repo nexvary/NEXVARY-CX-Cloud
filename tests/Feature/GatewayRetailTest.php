@@ -16,7 +16,7 @@ uses(Tests\TestCase::class, RefreshDatabase::class);
 
 it('selects gateway windows after line policy and freezes a one-second affordable hold', function () {
     $this->freezeSecond();
-    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+    $tenant = Tenant::factory()->create(['timezone' => 'UTC', 'settings' => ['outbound_policy' => [
         'maximum_seconds' => 60, 'reserve_spending' => true,
     ]]]);
     foreach (['0.15', '0.60', '1.20'] as $price) {
@@ -81,8 +81,8 @@ it('selects gateway windows after line policy and freezes a one-second affordabl
 });
 
 it('settles two gateway legs in reverse delivery order without charging consults or overlap', function () {
-    $this->freezeSecond();
-    $tenant = Tenant::factory()->create(['settings' => ['outbound_policy' => [
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-29 12:00 UTC'));
+    $tenant = Tenant::factory()->create(['timezone' => 'UTC', 'settings' => ['outbound_policy' => [
         'maximum_seconds' => 60, 'reserve_spending' => true,
     ]]]);
     foreach (['0.15', '0.60', '1.20'] as $price) {
@@ -124,7 +124,7 @@ it('settles two gateway legs in reverse delivery order without charging consults
     ]);
     $base = now()->timestamp;
     $this->travel(85)->seconds();
-    $send = function ($uuid, $from, $until) use ($routes, $tenant, $domain, $line, $base) {
+    $send = function ($uuid, $from, $until) use (&$routes, $tenant, $domain, $line, $base) {
         $gateway = $routes[$uuid];
         $start = $base + $from;
         $end = $base + $until;
@@ -157,7 +157,18 @@ XML;
             ."{$gw[1]},44,GBP,0.30,0,1,1\n{$gw[2]},44,GBP,0.45,0,1,1\n");
         $buy = new \App\Services\Billing\SupplierTariffs($supplier, 'GBP');
         expect($buy->expected($gw[1], '+44222', 60))->toBe('0.300000')
-            ->and($buy->expected($gw[2], '+44222', 20))->toBe('0.150000');
+            ->and($buy->expected($gw[2], '+44222', 30))->toBe('0.225000');
+        // Supplier sees 30 seconds of transferred media. Retail absorbs 10 seconds of overlap.
+        $rows = [$original => [60, '0.300000', null], $transfer => [30, '0.225000', null]];
+        $service = app(\App\Services\Billing\ProviderReconciliation::class);
+        $day = new DateTimeImmutable('2026-12-29 00:00:00 UTC');
+        foreach ([1, 2] as $pass) {
+            $matched = $service->compare($account, $day, $rows, $buy, true, [], []);
+            expect($matched['complete'])->toBeTrue()
+                ->and($matched['groups'][$gw[1]])->toBe(['0.300000', '0.600000', 1])
+                ->and($matched['groups'][$gw[2]])->toBe(['0.225000', '0.400000', 1]);
+        }
+        expect(DB::table('provider_reconciliations')->where('billing_account_id', $account->id)->count())->toBe(1);
     } finally {
         unlink($supplier);
     }
@@ -168,4 +179,23 @@ XML;
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $consult)->count())->toBe(0)
         ->and(DB::table('outbound_call_reservations')->whereIn('call_uuid', array_keys($routes))->whereNull('hold_released_at')->count())->toBe(0)
         ->and(app(\App\Services\Billing\BillingLedger::class)->reconcile($account->fresh())['status'])->toBe('balanced');
+    $drafts = app(\App\Services\Billing\InvoiceDrafts::class);
+    $draft = $drafts->create($tenant->id, ['account_id' => $account->id,
+        'period_from' => '2026-12-29', 'period_to' => '2026-12-29']);
+    $bill = $drafts->issue($tenant->id, $draft->id, '2027-01-10');
+    expect($bill->subtotal)->toBe('1.00')
+        ->and(DB::table('billing_invoice_entries')->where('invoice_id', $bill->id)->count())->toBe(2);
+
+    // A pre-answer alternate route shares one hold rather than two separate charges.
+    $fallback = (string) Str::uuid();
+    $routes[$fallback] = $gw[1];
+    $intent = ['managed', [$gw[2] => 'primary', $gw[1] => 'alternate']];
+    expect($admission->admit($tenant->id, $fallback, $domain, $line->number, '+44222', intent: $intent))->toBe(60);
+    expect(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->sole()->reserved_amount)->toBe('1.200000');
+    $this->travel(65)->seconds();
+    $send($fallback, 85, 145);
+    $send($fallback, 85, 145);
+    expect($account->fresh()->balance)->toBe('8.400000')
+        ->and(DB::table('billing_ledger_entries')->where('call_uuid', $fallback)->sole()->amount)->toBe('-0.600000')
+        ->and(DB::table('outbound_call_reservations')->where('call_uuid', $fallback)->sole()->hold_released_at)->not->toBeNull();
 });

@@ -101,3 +101,17 @@ it('pins allowances at admission, returns failed holds once and rates only exces
         ->and($this->ownerAccount->fresh()->balance)->toBe('2.000000');
     $this->assertDatabaseCount('billing_ledger_entries', 0);
 });
+it('allocates a subscription across local midnight and refuses a conflicting timezone replay', function () {
+    [$tenant, $account] = $this->scope;
+    $plan = app(PlanPreview::class);
+    $this->travelTo(Carbon::parse('2024-01-31 12:00', 'America/New_York'));
+    $plan->transition($tenant, $account, (string) Str::uuid(), 'create', 'monthly', '31');
+    $plan->transition($tenant, $account, (string) Str::uuid(), 'activate');
+    $this->travelTo(Carbon::parse('2024-02-01 12:00', 'America/New_York'));
+    $plan->transition($tenant, $account, (string) Str::uuid(), 'cancel');
+    $this->travelTo(Carbon::parse('2024-03-01 12:00', 'America/New_York'));
+    expect((int) $plan->renew($tenant, $account, '2024-01')->active_seconds)->toBe(43200)
+        ->and((int) $plan->renew($tenant, $account, '2024-02')->active_seconds)->toBe(43200);
+    $this->company->forceFill(['timezone' => 'UTC'])->saveOrFail();
+    expect(fn () => $plan->renew($tenant, $account, '2024-02'))->toThrow(DomainException::class);
+});

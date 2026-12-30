@@ -691,6 +691,21 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->sole()->amount)->toBe('-0.600000');
 });
 
+it('retains a sanitized provider 502 in call history without charging the caller', function () use ($phoneJourney) {
+    [$account, $rates, $admit, $uuid, $xml, $secret] = $phoneJourney->call($this);
+    $admit($uuid)->assertOk();
+    $failed = str_replace(['NORMAL_CLEARING', '</variables>'], ['NETWORK_OUT_OF_ORDER',
+        '<bridge_epoch>0</bridge_epoch><proto_specific_hangup_cause>sip:502</proto_specific_hangup_cause>'
+        .'<sip_term_status>502</sip_term_status><sip_term_phrase>private.example.test</sip_term_phrase></variables>'], $xml);
+    $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+    ], content: $failed)->assertOk();
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonFragment(['cause' => 'NETWORK_OUT_OF_ORDER'])
+        ->assertDontSee('private.example.test')->assertDontSee($account->id);
+    expect(app(\App\Services\Billing\BillingBudget::class)->reserved($account))->toBe('0.000000');
+    $this->assertDatabaseCount('call_charges', 0);
+});
+
 it('reconciles six reviewed calls against the ledger, phone and one 13-cent draft', function () use ($phoneJourney) {
     [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
     $account->update(['balance' => '4.00']);
@@ -730,7 +745,7 @@ it('reconciles six reviewed calls against the ledger, phone and one 13-cent draf
 
 it('previews the entire required hold without reserving and rejects a competing review', function () use ($phoneJourney) {
     [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
-    $preview(true)->assertOk()->assertJsonPath('holdEstimate', '0.600000 USD');
+    $preview(true)->assertOk()->assertJsonPath('holdEstimate', '0.600000 USD')->assertJsonPath('affordableSeconds', 60);
     $this->assertDatabaseCount('outbound_call_reservations', 0);
     $admit($uuid)->assertOk();
     foreach ([false, true] as $private) {

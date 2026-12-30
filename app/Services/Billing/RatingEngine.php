@@ -31,6 +31,11 @@ class RatingEngine
      */
     public function rateCall(CallRecord $call, BillingAccount $account): array
     {
+        return $this->priceRecord($call, $account, false);
+    }
+
+    private function priceRecord(CallRecord $call, BillingAccount $account, bool $allocated): array
+    {
         if (! $call->billable || $account->tenant_id === null || $call->tenant_id !== $account->tenant_id) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency];
         }
@@ -39,9 +44,19 @@ class RatingEngine
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'zero_duration'];
         }
 
+        // Only settlePath may allocate a linked leg. Keep single-call previews from quoting its full duration.
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
+        if (!$allocated && isset($snapshot['serial_path'])) {
+            return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'serial_path'];
+        }
+        if (isset($snapshot['route_options'])) {
+            $snapshot = $snapshot['route_options'][$call->trunk_id] ?? null;
+            if (!$snapshot) {
+                return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'gateway_mismatch'];
+            }
+        }
         if (isset($snapshot['gateway_window_id']) && $snapshot['gateway_id'] !== $call->trunk_id) {
             // A differently routed call must be reconciled, not silently billed at the original price.
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'gateway_mismatch'];
@@ -307,7 +322,8 @@ class RatingEngine
             $call = $calls[$uuid];
             $hold = $holds[$uuid];
             $rate = json_decode($hold->rate, true, flags: JSON_THROW_ON_ERROR);
-            if (!$hold->ended_at || $call->rated || $rate['serial_path'] !== $path || $rate['gateway_id'] !== $call->trunk_id
+            if (!$hold->ended_at || $call->rated || $rate['serial_path'] !== $path
+                || ($call->billable_seconds > 0 && $rate['gateway_id'] !== $call->trunk_id)
                 || $hold->extension_id !== $call->extension_id || $hold->destination !== $call->destination_number) {
                 throw new \DomainException('Inconsistent serial call evidence.');
             }
@@ -319,10 +335,10 @@ class RatingEngine
             }
             // Zero-length legs consume no interval and never infer a supplier fee.
             $events[] = ['id' => $uuid, 'original' => $root, 'parent' => $leg['parent'] ?? $root,
-                'gateway' => $call->trunk_id, 'snapshot' => $call->id, 'kind' => $leg['kind'],
+                'gateway' => $rate['gateway_id'], 'snapshot' => $call->id, 'kind' => $leg['kind'],
                 'start' => $call->started_at->timestamp, 'answer' => $seconds ? $answer : $end,
                 'bridge' => $end - $seconds, 'end' => $end, 'media_seconds' => $seconds];
-            $contracts[$call->id] = ['gateway' => $call->trunk_id, 'currency' => $account->currency,
+            $contracts[$call->id] = ['gateway' => $rate['gateway_id'], 'currency' => $account->currency,
                 'sell' => ['minute' => $rate['rate_per_minute'], 'setup' => $rate['connection_fee'],
                     'minimum' => (int) $rate['minimum_duration'], 'increment' => (int) $rate['billing_increment']],
                 'buy' => ['minute' => '0', 'setup' => '0', 'minimum' => 0, 'increment' => 1]];
@@ -381,7 +397,7 @@ class RatingEngine
             if ($allocated !== null) {
                 $priced->billable_seconds = $allocated;
             }
-            $charge = $this->rateCall($priced, $account);
+            $charge = $this->priceRecord($priced, $account, $allocated !== null);
             if (! $charge['billable']) {
                 return 0;
             }

@@ -42,7 +42,7 @@ final class LowBalanceDeliveryController
             abort_unless($actor->currentAccessToken() instanceof \Laravel\Sanctum\PersonalAccessToken, 403);
             $token = $actor->tokens()->whereKey($actor->currentAccessToken()->getKey())->sharedLock()->first();
             $owner = $actor->fresh();
-            abort_unless($owner && $owner->tenant_id === $account->tenant_id && $owner->mfa_enabled
+            abort_unless($owner && $owner->active && !$owner->deleted_at && $owner->tenant_id === $account->tenant_id && $owner->mfa_enabled
                 && $owner->hasAnyRole(['admin', 'superadmin']) && $token
                 && $owner->tenantAccessGeneration() === (int) $token->tenant_access_generation
                 && (!$token->expires_at || $token->expires_at->isFuture())

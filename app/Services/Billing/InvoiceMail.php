@@ -100,10 +100,19 @@ final class InvoiceMail
         $bill = $this->invoice($row->tenant_id, $row->invoice_id);
         $state = 'revoked';
         if ($bill) {
-            $pdf = $this->document($bill);
             $user = $this->admin($row->tenant_id, $row->recipient_id);
             if ($user && Tenant::find($row->tenant_id)?->isActive() && $this->admin($row->tenant_id, $row->requested_by)
                 && hash_equals($row->fingerprint, $this->version($bill, $user))) {
+                $pdf = $this->document($bill);
+                // Permission or invoice contents may change while rendering a PDF.
+                $bill = $this->invoice($row->tenant_id, $row->invoice_id);
+                $user = $this->admin($row->tenant_id, $row->recipient_id);
+                if (!$bill || !$user || !Tenant::find($row->tenant_id)?->isActive()
+                    || !$this->admin($row->tenant_id, $row->requested_by)
+                    || !hash_equals($row->fingerprint, $this->version($bill, $user))) {
+                    $job->where('state', 'sending')->update(['state' => 'revoked', 'updated_at' => now()]);
+                    return 'revoked';
+                }
                 $mail = (new Email())->from('billing@example.test')->to($user->email)
                     ->subject($user->locale === 'ar' ? 'نسخة الفاتورة' : 'Invoice copy')
                     ->text($user->locale === 'ar' ? 'الفاتورة مرفقة.' : 'Invoice attached.')

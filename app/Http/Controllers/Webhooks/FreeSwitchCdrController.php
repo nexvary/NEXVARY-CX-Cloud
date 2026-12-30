@@ -250,10 +250,6 @@ class FreeSwitchCdrController extends Controller
                     $record['billing_account_id'] = $heldAccount ?? $record['billing_account_id'];
                 }
                 $serial = $held?->rate && isset(json_decode($held->rate, true, flags: JSON_THROW_ON_ERROR)['serial_path']);
-                if ($serial) {
-                    // Keep incomplete paths out of the ordinary batch rater.
-                    $record['billable'] = false;
-                }
                 $inserted = DB::table('call_records')->insertOrIgnore($record);
                 if ($held === null) {
                     return;

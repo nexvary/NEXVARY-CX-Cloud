@@ -32,6 +32,8 @@ local function reserve(db)
             else
                 assert(cells[columns.queue] == queue)
                 local state = cells[columns.state]
+                -- An answered member may outlive the channel variable on a replay.
+                if state == "Answered" and cells[columns.session_uuid] == uuid then replay = true end
                 if state == "Waiting" or state == "Trying" then
                     seen[assert(cells[columns.session_uuid])] = true
                 else
@@ -88,9 +90,11 @@ if not ok then
     freeswitch.consoleLog("ERR", "Queue admission unavailable after three attempts\n")
     -- A failure here precedes dispatch. Only the configured, single-use
     -- overflow route may receive a fresh, unbridged channel.
-    if orbit ~= "_continue_" and not session:getVariable("nexvary_slot")
+    if orbit ~= "_continue_" and not session:getVariable("nexvary_admission_forwarded")
+        and not session:getVariable("nexvary_slot")
         and not session:getVariable("nexvary_overflow_used")
         and session:getVariable("cc_agent_bridged") ~= "true" then
+        session:setVariable("nexvary_admission_forwarded", "true")
         session:setVariable("cc_cancel_reason", "ADMISSION_FAILED")
         session:execute("transfer", orbit .. " XML " .. domain)
     else
@@ -117,7 +121,8 @@ end
 if cap > 0 and waiting >= cap then
     session:setVariable("cc_cancel_reason", "FULL")
     session:setVariable("nexvary_queue_full", queue)
-    if orbit ~= "_continue_" then
+    if orbit ~= "_continue_" and not session:getVariable("nexvary_admission_forwarded") then
+        session:setVariable("nexvary_admission_forwarded", "true")
         session:execute("transfer", orbit .. " XML " .. domain)
     else
         session:hangup("USER_BUSY")

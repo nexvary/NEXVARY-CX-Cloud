@@ -1,8 +1,9 @@
 -- Run from the repository root with Lua 5.3+ or texlua.
 local queue = "nexvary-q-aaaa@lab.invalid"
-local function exercise(failures, duplicate, overflow, bridged, dropped, replay)
+local function exercise(failures, duplicate, overflow, bridged, dropped, replay, forwarded)
     local attempts, transfers, inserts, sleeps = 0, 0, 0, 0
     local vars = {cc_agent_bridged = bridged and "true" or "false"}
+    if forwarded then vars.nexvary_admission_forwarded = "true" end
     argv = {queue, "1", "-", overflow and "backup" or "_continue_", "lab.invalid"}
     session = {
         setAutoHangup = function() end, get_uuid = function() return "aa-bb" end,
@@ -19,7 +20,7 @@ local function exercise(failures, duplicate, overflow, bridged, dropped, replay)
         consoleLog = function() end,
         msleep = function() sleeps = sleeps + 1 end,
         API = function() return {execute = function()
-            return "queue|state|session_uuid\n" .. (duplicate and (queue .. "|Trying|aa-bb\n") or "") .. "+OK"
+            return "queue|state|session_uuid\n" .. (duplicate and (queue .. "|" .. (duplicate == "answered" and "Answered" or "Trying") .. "|aa-bb\n") or "") .. "+OK"
         end} end,
         Dbh = function()
             attempts = attempts + 1
@@ -35,7 +36,7 @@ local function exercise(failures, duplicate, overflow, bridged, dropped, replay)
     assert(attempts == (dropped and 1 or math.min(3, failures + 1)))
     if dropped then
         assert(not vars.cause and transfers == 0 and inserts == 0)
-    elseif duplicate or bridged or replay then
+    elseif duplicate or bridged or replay or forwarded then
         assert(vars.cause and transfers == 0 and inserts == 0)
     elseif failures < 3 then
         assert(vars.nexvary_admitted == "true" and inserts == 1 and transfers == 0)
@@ -54,4 +55,6 @@ exercise(0, false, true, true)
 exercise(3, false, true, true)
 exercise(2, false, true, false, true)
 exercise(0, false, true, false, false, true)
-print("9 queue admission scenarios passed")
+exercise(0, "answered", true)
+exercise(3, false, true, false, false, false, true)
+print("11 queue admission scenarios passed")

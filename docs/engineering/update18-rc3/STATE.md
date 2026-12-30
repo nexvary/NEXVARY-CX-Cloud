@@ -9,8 +9,9 @@
 ## RC3 checkpoint — HOLD
 
 - 474ad461065cf16dee9898e35ce70ae532b29cfd — V12 PCM recording budget. Native and delivered audio identical at seven limits (5–120 s), run 52629058080. Docker 52629064246 and CI 52629058074 passed. Separate shorter-message and notification evidence still required.
-- API 34 passed on 20ef7ac (52626872338). Revalidate only API 34 for duration and localized call diagnostics.
-- PostgreSQL regression targets: OutboundAdmissionTest, GatewayRetailTest and FreeSwitchCdrTest. Check wallet, ledger, invoice and mobile account after replay. Keep serial transfer and queue interruption evidence separate.
-- Serial paths require explicit server binding before the first CDR. Test gateway snapshots, overlapping transfers, non-charging consultation, out-of-order arrivals and replay. Automatic switch binding is outstanding.
-- Add a short native deposit with MWI and enforce gateway Request-URI and BYE checks on isolated endpoints. Verify CI before updating acceptance.
+- API 34 passed on 9d5e343 (52676876218). The PostgreSQL test step on job 163021218447 covered replay through the mobile account and concurrent last-minute reservations. The previous workflow was superseded.
+- c312038 loopback 52677437674 passed 3/3 including 17 failure CDRs, Request-URI, bidirectional PCMA/PCMU, BYE and cutoff. No handset or carrier inference.
+- c312038 PostgreSQL PHP 8.3 test step passed (job 163023739125), including serial paths. 11 local Lua admission cases passed with the new replay guards. B33 offline 5 tests / 9 cases only. No provider statement available.
+- Verify final GatewayRetailTest, ConcurrentAdmissionTest and PhoneClientTest. Serial paths require explicit server binding before the first CDR. Automatic binding from switch transfer events remains open.
+- Check short native deposit in 52677437594. Queue unload guard still needs interrupted-offer recovery. Plan/bundle previews remain isolated and customer email remains disabled.
 - No carrier, production, signing or paid actions. X15 deferred. No change to private acceptance totals.
