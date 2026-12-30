@@ -22,6 +22,7 @@ DECLARE
         'billing_alert_receipts', 'bundle_preview_grants', 'bundle_preview_calls', 'invoice_mail_outbox',
         'ai_sessions', 'audit_logs', 'billing_accounts', 'billing_alerts', 'billing_hold_coverage', 'billing_hold_history',
         'billing_invoice_entries', 'billing_ledger_entries', 'billing_rate_versions', 'business_hours',
+        'call_financial_reconciliations',
         'call_agents', 'call_blacklists', 'call_charges', 'call_freezes', 'call_queue_memberships',
         'call_queues', 'call_records', 'cdr_settlement_conflicts', 'cdr_settlement_reviews', 'contacts', 'day_night_modes', 'device_provisions', 'dialplan_rules',
         'dids', 'domains', 'email_messages', 'extensions', 'fax_attempts', 'fax_drafts',
@@ -131,6 +132,7 @@ BEGIN
             WHEN 'cdr_settlement_reviews' THEN 'SELECT,INSERT'
             WHEN 'billing_hold_history' THEN 'SELECT,INSERT,UPDATE'
             WHEN 'call_charges' THEN 'SELECT,INSERT,UPDATE'
+            WHEN 'call_financial_reconciliations' THEN 'SELECT,INSERT'
             WHEN 'invoices' THEN 'SELECT,INSERT,UPDATE'
             ELSE 'SELECT,INSERT,UPDATE,DELETE' END;
         EXECUTE format('GRANT %s ON public.%I TO %I',rights,obj.relname,service);
