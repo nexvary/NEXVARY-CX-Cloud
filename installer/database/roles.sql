@@ -25,7 +25,7 @@ DECLARE
         'call_financial_reconciliations',
         'call_agents', 'call_blacklists', 'call_charges', 'call_freezes', 'call_queue_memberships',
         'call_queues', 'call_records', 'cdr_settlement_conflicts', 'cdr_settlement_reviews', 'contacts', 'day_night_modes', 'device_provisions', 'dialplan_rules',
-        'dids', 'domains', 'email_messages', 'extensions', 'fax_attempts', 'fax_drafts',
+        'dids', 'domains', 'email_messages', 'extensions', 'fax_attempts', 'fax_contacts', 'fax_drafts',
         'fax_email_deliveries', 'fax_email_preferences', 'fraud_alert_deliveries', 'inbound_routes',
         'invoices', 'invoice_receipts', 'tariff_archives', 'extension_tariff_events', 'ivr_entries', 'ivr_menus', 'mfa_devices', 'migrations', 'model_has_permissions',
         'model_has_roles', 'moh_classes', 'number_translations', 'organization_settings',
@@ -114,6 +114,7 @@ BEGIN
         EXECUTE format('ALTER TABLE public.%I OWNER TO %I',obj.relname,owner_name);
         EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC,%I',obj.relname,service);
         rights := CASE obj.relname WHEN 'billing_ledger_entries' THEN 'SELECT,INSERT'
+            WHEN 'fax_contacts' THEN 'SELECT,INSERT,UPDATE(label),DELETE'
             WHEN 'migrations' THEN 'SELECT' WHEN 'billing_hold_coverage' THEN 'SELECT'
             WHEN 'billing_invoice_entries' THEN 'SELECT,INSERT'
             WHEN 'tariff_archives' THEN 'SELECT,INSERT,UPDATE(first_enabled_at)'

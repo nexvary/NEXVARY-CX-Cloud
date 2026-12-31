@@ -26,7 +26,7 @@ def inventory(db):
         'billing_hold_history', 'billing_hold_coverage', 'billing_invoice_entries', 'cdr_settlement_conflicts', 'provider_reconciliations',
         'billing_accounts', 'billing_ledger_entries', 'outbound_call_reservations', 'call_charges',
         'voicemail_folders', 'billing_rate_versions', 'invoices', 'tariff_archives', 'invoice_receipts', 'extension_tariff_events', 'billing_alerts', 'rate_tables', 'rates', 'personal_access_tokens',
-        'trunks', 'call_records', 'organization_settings', 'recording_holds', 'migrations', 'queue_callbacks', 'call_queue_memberships', 'call_queues', 'voicemail_mailboxes', 'fax_attempts', 'fax_drafts'
+        'trunks', 'call_records', 'organization_settings', 'recording_holds', 'migrations', 'queue_callbacks', 'call_queue_memberships', 'call_queues', 'voicemail_mailboxes', 'fax_attempts', 'fax_contacts', 'fax_drafts'
     }))
     require({'users', 'migrations'}.issubset(selected) and len(selected) >= 4)
     queries = [f"""SELECT count(*), md5(string_agg(d, '' ORDER BY d))
