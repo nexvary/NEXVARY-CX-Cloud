@@ -263,3 +263,40 @@ it('enforces the configured WAV duration on ranges and downloads without mutatin
         \Illuminate\Support\Facades\File::deleteDirectory($root);
     }
 });
+
+it('previews two greetings and keeps the working version after a damaged replacement', function () {
+    $root = sys_get_temp_dir().'/vm-clips-'.Str::uuid();
+    mkdir($root, 0700);
+    config(['nexvary.freeswitch.announcements_dir' => $root]);
+    try {
+        $this->actingAs($this->admin);
+        $this->box->forceFill(['enabled' => true, 'dnd_enabled' => false, 'forward_enabled' => false, 'follow_me_destinations' => null])->save();
+        $clips = [];
+        foreach ([1, 2, 3] as $n) {
+            $pcm = str_repeat(pack('v', $n), 16000);
+            $wave = 'RIFF'.pack('V', strlen($pcm) + 36).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, 16000, 32000, 2, 16)
+                .'data'.pack('V', strlen($pcm)).$pcm;
+            $this->post(route('pbx.announcements.store'), ['name' => "Version $n",
+                'audio' => \Illuminate\Http\UploadedFile::fake()->createWithContent('greeting.wav', $wave)])->assertRedirect();
+            $clip = \App\Models\PbxAnnouncement::forTenant($this->tenant->id)->where('name', "Version $n")->sole();
+            $clips[] = $clip;
+            $this->get(route('pbx.announcements.audio', $clip->id))->assertOk()->assertHeader('Content-Type', 'audio/wav');
+        }
+        $switch = $this->mock(\App\Services\PBX\FusionPbxConfigService::class);
+        $switch->shouldReceive('reconcileMailbox')->times(3)->andReturnUsing(function ($extension, $domain, $xml) {
+            expect($xml)->toContain('vm_skip_greeting=true', app(\App\Services\PBX\AnnouncementMedia::class)
+                ->playback(\App\Models\PbxAnnouncement::forTenant($extension->tenant_id)->findOrFail($extension->vm_prompt_id)));
+        });
+        $apply = fn ($clip) => $this->patchJson(route('pbx.voicemail.policy', $this->box->id),
+            ['vm_prompt_id' => $clip->id, 'vm_fallback' => true, 'vm_retention_days' => null, 'vm_max_messages' => null]);
+        $apply($clips[0])->assertRedirect();
+        $apply($clips[1])->assertRedirect();
+        file_put_contents(app(\App\Services\PBX\AnnouncementMedia::class)->playback($clips[2]), 'damaged');
+        $apply($clips[2])->assertNotFound();
+        expect($this->box->refresh()->vm_prompt_id)->toBe($clips[1]->id);
+        $apply($clips[0])->assertRedirect();
+        expect($this->box->refresh()->vm_prompt_id)->toBe($clips[0]->id);
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});

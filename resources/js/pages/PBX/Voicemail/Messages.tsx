@@ -157,6 +157,8 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                 onChange={e => limits.setData(field, e.target.value ? Number(e.target.value) : null)} />
             </label>)}
           </div>
+          {limits.data.vm_prompt_id && <audio controls preload="none" src={'/pbx/announcements/' + limits.data.vm_prompt_id + '/audio'} />}
+          <a className="nx-btn-secondary" href="/pbx/announcements">{ar ? 'تسجيل أو تعديل ترحيب' : 'Record or edit a greeting'}</a>
           <p className="text-sm">{ar ? 'تُحذف المقروءة فقط. اترك الحقول فارغة لتعطيل الحذف.' : 'Only read messages expire. Leave both limits empty to disable expiry.'}</p>
           {Object.values(limits.errors).map(error => <p key={error} role="alert">{error}</p>)}
           <button className="nx-btn nx-btn-primary" disabled={limits.processing}>{ar ? 'حفظ الإعدادات' : 'Save settings'}</button>

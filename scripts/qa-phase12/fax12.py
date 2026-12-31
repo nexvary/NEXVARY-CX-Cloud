@@ -48,9 +48,9 @@ def fingerprint(page):
     return page.size, hashlib.sha256(page.convert("1").tobytes()).hexdigest()
 
 
-def run(directory, reverse, page_count=2):
+def run(directory, reverse, page_count=2, document=None):
     source, target = directory / "tx.tif", directory / "rx.tif"
-    originals = pages(page_count)[::(-1 if reverse else 1)]
+    originals = document if document is not None else pages(page_count)[::(-1 if reverse else 1)]
     originals[0].save(source, save_all=True, append_images=originals[1:], compression="group3", dpi=(204, 98))
     endpoints = [init(None, int(i == reverse)) for i in range(2)]
     completed = {}

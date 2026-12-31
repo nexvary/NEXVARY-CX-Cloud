@@ -1,3 +1,4 @@
+import { follow } from './follow';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { scanPhoto, scanPdf, type Scan } from './scan';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -21,7 +22,9 @@ type Job = {
   finished_at: string | null;
 };
 
-export default function FaxOutbox({ drafts = [], jobs, extensions, available, external, state, reference, canReport }: {
+export default function FaxOutbox({ watchScope, contacts = [], drafts = [], jobs, extensions, available, external, state, reference, canReport }: {
+  watchScope: string;
+  contacts?: {id: string; extension_id: string; label: string}[];
   drafts?: {id: string; created_at: string}[];
   jobs: FaxPage<Job>;
   state: Job['state'] | 'archive' | null;
@@ -34,6 +37,16 @@ export default function FaxOutbox({ drafts = [], jobs, extensions, available, ex
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const [term, setTerm] = useState('');
+  const [book, setBook] = useState('');
+  const [bookError, setBookError] = useState(false);
+  const [status, setStatus] = useState<{source: Job[]; rows: Job[]}>();
+  const [stale, setStale] = useState(false);
+  const rows = status?.source === jobs.data ? status.rows : jobs.data;
+  useEffect(() => {
+    setStale(!navigator.onLine);
+    return follow(jobs.data, watchScope, rows => setStatus({source: jobs.data, rows}), setStale);
+  }, [jobs.data, watchScope]);
   const search = useForm({ reference: reference ?? '', state: state ?? '' });
   const upload = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
@@ -147,6 +160,41 @@ export default function FaxOutbox({ drafts = [], jobs, extensions, available, ex
           </div>)}
           {draftError && <p role="alert">{ar ? 'تعذّر فتح المسودة' : 'Could not open draft'}</p>}
         </section>
+        {available && <details className="nx-card space-y-3 p-4">
+          <summary>{ar ? 'دفتر الفاكس الخاص بي' : 'My fax contacts'}</summary>
+          <input className="nx-input" type="search" value={term} onChange={e => setTerm(e.target.value)}
+            placeholder={ar ? 'بحث بالاسم أو التحويلة' : 'Search by name or extension'} />
+          {contacts.map(contact => {
+            const line = extensions.find(item => item.id === contact.extension_id);
+            if (!line || !(contact.label + ' ' + line.number).toLowerCase().includes(term.toLowerCase())) return null;
+            return <div key={contact.id} className="flex flex-wrap items-center gap-2">
+              <button type="button" className="nx-btn-secondary" disabled={processing}
+                onClick={() => setData({ ...data, external: false, destination: '', extension_id: line.id })}>
+                <bdi>{contact.label}</bdi> · {line.number}
+              </button>
+              <button type="button" onClick={() => setBook(line.number + ',' + contact.label)}>{ar ? 'تعديل' : 'Edit'}</button>
+              <button type="button" onClick={() => {
+                if (window.confirm(ar ? 'حذف جهة الاتصال؟' : 'Delete contact?')) router.delete('/pbx/fax/contacts/' + contact.id, {preserveScroll: true});
+              }}>{ar ? 'حذف' : 'Delete'}</button>
+            </div>;
+          })}
+          <form className="space-y-2" onSubmit={e => {
+            e.preventDefault();
+            const rows = book.trim().split(/\r?\n/).map(row => {
+              const [number, ...rest] = row.split(',');
+              return {number: number.trim(), label: rest.join(',').trim()};
+            });
+            router.post('/pbx/fax/contacts', {contacts: rows}, {
+              preserveScroll: true, onSuccess: () => { setBook(''); setBookError(false); }, onError: () => setBookError(true),
+            });
+          }}>
+            <label>{ar ? 'استورد حتى 100 سطر. التحويلة، ثم فاصلة إنجليزية، ثم الاسم. يُستبدل الاسم عند تطابق التحويلة.' : 'Paste up to 100 lines. Extension,name per line. Existing extensions are renamed.'}
+              <textarea className="nx-input" dir="ltr" required maxLength={10000} value={book} onChange={e => setBook(e.target.value)} />
+            </label>
+            <button className="nx-btn-secondary">{ar ? 'حفظ' : 'Save contacts'}</button>
+            {bookError && <p role="alert">{ar ? 'تحقق من الأسماء والتحويلات' : 'Check names and extensions'}</p>}
+          </form>
+        </details>}
         {available ? <form className="nx-card space-y-3 p-4" onSubmit={submit}>
           {external && <label className="flex gap-2">
             <input type="checkbox" checked={data.external}
@@ -261,9 +309,10 @@ export default function FaxOutbox({ drafts = [], jobs, extensions, available, ex
         </label>
           <button type="submit" className="nx-btn-secondary" disabled={search.processing}>{ar ? 'بحث' : 'Search'}</button>
         </form>
+        {stale && <p role="status">{ar ? 'قد تكون الحالة قديمة. حدّث القائمة دون إعادة إرسال الملف.' : 'Status may be stale. Refresh the list without resending the file.'}</p>}
         {jobs.data.length === 0 && <p className="nx-card p-4">{t('fax.no_jobs')}</p>}
         <ul className="space-y-3">
-          {jobs.data.map(job => <li key={job.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
+          {rows.map(job => <li key={job.id} className="nx-card flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <p dir="auto">{[job.actor, job.gateway].filter(Boolean).join(' · ')}</p>
               <p className="break-all text-xs"><bdi>{job.id}</bdi></p>

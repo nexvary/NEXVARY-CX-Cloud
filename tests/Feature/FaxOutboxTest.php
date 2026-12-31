@@ -109,6 +109,14 @@ it('queues only local eligible targets and settles delivery from the authenticat
     expect($confirmed->confirmedAt())->not->toBeNull();
     $this->actingAs($this->admin)->get(route('pbx.fax.outbox'))->assertInertia(fn ($page) => $page
         ->where('jobs.data.0.confirmed_at', $confirmed->confirmedAt())->missing('jobs.data.0.tenant_id'));
+    $watch = ['X-Fax-Watch' => $job->id, 'X-Inertia' => 'true',
+        'X-Inertia-Partial-Component' => 'PBX/Fax/Outbox', 'X-Inertia-Partial-Data' => 'jobs,watchScope'];
+    $page = route('pbx.fax.outbox', ['state' => 'queued', 'page' => 2]);
+    $this->get($page, $watch)->assertOk()->assertJsonPath('props.jobs.data.0.state', 'delivered')
+        ->assertJsonPath('props.jobs.data.0.confirmed_at', $confirmed->confirmedAt())
+        ->assertJsonPath('props.jobs.data.0.attempts.0.pages', 1)->assertJsonMissingPath('props.contacts');
+    $this->actingAs($this->other)->get($page, $watch)->assertOk()->assertJsonCount(0, 'props.jobs.data');
+    $this->actingAs($this->admin);
     $confirmed->attempts->first()->result_code = 2;
     expect($confirmed->confirmedAt())->toBeNull();
     $confirmed->attempts->first()->result_code = 0;
@@ -540,3 +548,29 @@ it('stops automatic fax dispatch after rejection, lost acknowledgements, worker 
     expect($job->refresh()->state)->toBe(in_array($scenario, ['reject', 'revoked']) ? 'failed' : 'uncertain')
         ->and($job->attempts()->count())->toBe(1);
 })->with(['reject', 'timeout', 'crash', 'revoked']);
+
+it('imports a private fax book atomically and queues the selected local line', function () {
+    $store = route('pbx.fax.contacts.save');
+    $entry = ['number' => '4580', 'label' => 'مختبر'];
+    $this->actingAs($this->admin)->postJson($store, ['contacts' => [$entry, ['number' => '000', 'label' => 'Invalid']]])
+        ->assertUnprocessable();
+    $this->assertDatabaseCount('fax_contacts', 0);
+    $this->postJson($store, ['contacts' => [$entry]])->assertRedirect();
+    $entry['label'] = 'Reception';
+    $this->postJson($store, ['contacts' => [$entry]])->assertRedirect();
+    $contact = \Illuminate\Support\Facades\DB::table('fax_contacts')->sole();
+    expect($contact->label)->not->toContain('Reception');
+    $delete = route('pbx.fax.contacts.remove', $contact->id);
+    foreach ([$this->other, User::factory()->create(['tenant_id' => $this->tenant->id])->assignRole('admin')] as $actor) {
+        $this->actingAs($actor)->get(route('pbx.fax.outbox'))->assertInertia(fn ($page) => $page->has('contacts', 0));
+        $this->delete($delete)->assertNotFound();
+    }
+    $response = $this->actingAs($this->admin)->get(route('pbx.fax.outbox'));
+    $response->assertInertia(fn ($page) => $page->has('contacts', 1)->where('contacts.0.label', 'Reception'));
+    $this->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $response->inertiaProps('contacts.0.extension_id'), 'document' => ($this->pdf)(),
+    ])->assertRedirect();
+    expect(PbxFaxJob::forTenant($this->tenant->id)->sole()->extension_id)->toBe($this->extension->id);
+    $this->delete($delete)->assertRedirect();
+    $this->assertDatabaseCount('fax_contacts', 0);
+});
