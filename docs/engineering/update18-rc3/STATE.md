@@ -1,5 +1,7 @@
 # Update 18 RC3 execution state
 
+**HOLD** · 218/253 verified (86.17%). 10 newly verified after the four reconciliations. 35 open. [Current qualification](FINAL-STATE.md) · [Remaining](FINAL-REMAINING.csv). Earlier checkpoints follow.
+
 ## Starting point
 
 - Requested base: `integration/cx-update-18-rc2.1`.

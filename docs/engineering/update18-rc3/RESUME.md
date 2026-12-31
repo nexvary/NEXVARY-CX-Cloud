@@ -1,5 +1,7 @@
 # Resume instructions
 
+**HOLD** · 218/253 verified (86.17%). 10 newly verified after the four reconciliations. 35 open. [Current qualification](FINAL-STATE.md) · [Remaining](FINAL-REMAINING.csv). Earlier checkpoints follow.
+
 Financial checkpoint: see STATE.md and the linked raw-CDR measurement receipts. Preserve the 253 original criteria. The owner baseline and the historical public snapshot differ. Check the final Docker job separately from each subtest. X15 deferred.
 
 1. Fetch and check the latest `integration/cx-update-18-rc2.1` and `integration/cx-update-18-rc3`; preserve any newer valid commits before continuing.
